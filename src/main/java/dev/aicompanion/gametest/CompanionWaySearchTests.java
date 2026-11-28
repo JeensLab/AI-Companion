@@ -216,7 +216,8 @@ public final class CompanionWaySearchTests {
             String line = lines.stream().filter(entry -> entry.contains("\"item\":\"minecraft:obsidian\"")
                     && entry.contains("\"chosen\":\"")).findFirst().orElse(null);
             h.assertTrue(line != null, "No way_search line naming the chosen obsidian: " + lines);
-            h.assertTrue(line.contains("\"radius\":" + Math.min(64, c.getSearchRadius())) && line.contains("\"depth\":64"),
+            // The box is the setting itself, across and up and down: twenty-four here, as the search looks.
+            h.assertTrue(line.contains("\"radius\":" + c.getSearchRadius()) && line.contains("\"depth\":" + c.getSearchRadius()),
                     "The box is not named: " + line);
             h.assertTrue(line.contains("\"candidates\":") && line.contains("\"id\":\"minecraft:obsidian\"")
                     && line.contains("\"shape\":\"column\""), "The choice is not named: " + line);
