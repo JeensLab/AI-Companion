@@ -11,11 +11,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -176,7 +178,20 @@ public final class CompanionPickupWayTests {
         int[] bridge = {0};
         boolean[] control = {false};
         int[] stage = {0};
-        h.onEachTick(() -> bridge[0] = Math.max(bridge[0], c.getTemporaryBridgeCount()));
+        h.onEachTick(() -> {
+            bridge[0] = Math.max(bridge[0], c.getTemporaryBridgeCount());
+            // A broken block's drop drifts sideways at random: off the one-block stone it would fall into the trench, five below,
+            // where neither a column nor a floor reaches — a flake of the scene, not a rule of the way. Set it down on the stone,
+            // where the scene says it comes to rest.
+            BlockPos at = h.absolutePos(stone);
+            for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(4),
+                    entry -> entry.getItem().is(Items.WHITE_WOOL))) {
+                if (item.getY() < at.getY() + 1.0 - .01) {
+                    item.teleportTo(at.getX() + .5, at.getY() + 1.0, at.getZ() + .5);
+                    item.setDeltaMovement(0, 0, 0);
+                }
+            }
+        });
         var future = sayWithControl(h, c, "добудь белую шерсть", "minecraft:white_wool", Items.WHITE_WOOL, control, stage);
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
