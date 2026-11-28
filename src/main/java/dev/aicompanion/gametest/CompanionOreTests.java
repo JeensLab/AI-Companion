@@ -783,13 +783,16 @@ public final class CompanionOreTests {
         var origin = h.absolutePos(new BlockPos(16, 1, 16));
         var search = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 128,
                 dev.aicompanion.entity.CompanionOre.Kind.GOLD);
-        // The box is the general one: sixty-four across, and down to sixty-four (or the world's own floor, which is nearer here).
-        int depth = origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 64);
-        h.assertTrue(search.radius() == 64 && search.depth() == depth,
-                "The ore search box is " + search.radius() + " across and " + search.depth() + " down, not the general 64 and " + depth);
+        // The box is the general one: the player's own search distance, across and down, capped at the setting's 128 (or the
+        // world's own floor, which is nearer here).
+        int depth = origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 128);
+        h.assertTrue(search.radius() == 128 && search.depth() == depth,
+                "The ore search box is " + search.radius() + " across and " + search.depth() + " down, not the general 128 and " + depth);
         var small = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 16,
                 dev.aicompanion.entity.CompanionOre.Kind.GOLD);
         h.assertTrue(small.radius() == 16, "The player's own search radius is not kept: " + small.radius());
+        h.assertTrue(small.depth() == origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 16),
+                "The depth of a sixteen box is not sixteen: " + small.depth());
         h.succeed();
     }
 
