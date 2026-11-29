@@ -43,7 +43,6 @@ final class CompanionSleep {
     private boolean sawPlayerSleeping;
     private boolean wokeOutsideOrder;
     private boolean automaticApproach;
-    private long lastNight = Long.MIN_VALUE;
     private long nextAttempt;
     private long nextThreatCheck;
     private BlockPos bed;
@@ -152,7 +151,6 @@ final class CompanionSleep {
     private void lieDown(ServerLevel level, BlockPos head) {
         companion.getNavigation().stop();
         companion.startSleeping(head);
-        lastNight = Math.floorDiv(level.getDayTime(), 24000);
         ServerPlayer player = companion.getOwnerPlayer();
         sawPlayerSleeping = player != null && player.isSleeping();
         companion.work.finish(true, "Лёг спать. До утра.");
@@ -161,26 +159,29 @@ final class CompanionSleep {
     /** True while asleep, when the companion's ordinary idle activities must wait. */
     boolean tick(ServerLevel level) {
         ServerPlayer player = companion.getOwnerPlayer();
+        boolean playerSleeping = player != null && player.level() == level && player.isSleeping();
+        if (!playerSleeping) nextAttempt = 0;
+        if (automaticApproach && (!playerSleeping || !enabled || retryMinutes == 0)) companion.finishFollowing();
         if (wokeOutsideOrder) companion.finishFollowing();
         if (companion.isSleeping()) {
-            if (player != null && player.isSleeping()) sawPlayerSleeping = true;
-            boolean wokeEarly = sawPlayerSleeping && player != null && !player.isSleeping();
+            if (playerSleeping) sawPlayerSleeping = true;
+            boolean wokeEarly = sawPlayerSleeping && !playerSleeping;
             if (enabled && night(level) && !wokeEarly && player != null && player.level() == level
                     && (companion.getTarget() == null || !companion.getTarget().isAlive())
                     && (level.getGameTime() % 10 != 0 || nearbyThreat(level) == null)) return true;
             companion.finishFollowing();
         }
+        if (!playerSleeping) return false;
         long now = level.getGameTime();
         if (companion.hasActiveWorkOrder()) {
             deferAutomatic();
             return false;
         }
-        if (enabled && retryMinutes > 0 && player != null && companion.isFollowing()
+        if (enabled && retryMinutes > 0 && companion.isFollowing()
                 && !companion.hasPendingLoot() && !companion.isSelfRescuing()
                 && companion.canCollectItems() && !companion.isPassenger() && companion.getTarget() == null
                 && !companion.deathTrip.active() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8
-                && now >= nextAttempt && BedBlock.canSetSpawn(level) && night(level)
-                && lastNight != Math.floorDiv(level.getDayTime(), 24000)) {
+                && now >= nextAttempt && BedBlock.canSetSpawn(level) && night(level)) {
             nextAttempt = now + retryMinutes * TICKS_PER_MINUTE;
             if (nearbyThreat(level) != null) return false;
             var choices = findBeds(level);
@@ -287,14 +288,12 @@ final class CompanionSleep {
     }
 
     void save(CompoundTag tag) {
-        if (lastNight != Long.MIN_VALUE) tag.putLong("LastSleepNight", lastNight);
         tag.putBoolean("SleepSawPlayer", sawPlayerSleeping);
         tag.putBoolean("SleepEnabled", enabled);
         tag.putInt("SleepRetryMinutes", retryMinutes);
     }
 
     void load(CompoundTag tag) {
-        lastNight = tag.contains("LastSleepNight") ? tag.getLong("LastSleepNight") : Long.MIN_VALUE;
         sawPlayerSleeping = tag.getBoolean("SleepSawPlayer");
         configure(!tag.contains("SleepEnabled") || tag.getBoolean("SleepEnabled"),
                 tag.contains("SleepRetryMinutes") ? tag.getInt("SleepRetryMinutes") : 1);
