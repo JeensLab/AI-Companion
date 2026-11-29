@@ -74,15 +74,21 @@ final class CompanionEating {
         return own.isEmpty() && c.getHealth() <= c.getMaxHealth() / 2 ? bestFood(missing, true) : own;
     }
 
+    /** Food that does no harm: no rotten flesh, spider eyes, poison, chorus fruit or suspicious stew. Also «еда» of take and give orders. */
+    static boolean safeFood(ItemStack stack) {
+        var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
+        if (stack.isEmpty() || food == null || stack.is(net.minecraft.world.item.Items.CHORUS_FRUIT) || stack.is(net.minecraft.world.item.Items.SUSPICIOUS_STEW)) return false;
+        return food.effects().stream().allMatch(effect -> effect.effect().getEffect().value().isBeneficial());
+    }
+
     /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that best fits the missing health. */
     private ItemStack bestFood(float missing, boolean playersToo) {
         ItemStack best = ItemStack.EMPTY;
         int bestScore = Integer.MIN_VALUE;
         for (ItemStack stack : c.companionInventory) {
-            var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
-            if (stack.isEmpty() || food == null || !playersToo && c.carriedForPlayer(stack) || stack.is(net.minecraft.world.item.Items.CHORUS_FRUIT) || stack.is(net.minecraft.world.item.Items.SUSPICIOUS_STEW)) continue;
+            if (!safeFood(stack) || !playersToo && c.carriedForPlayer(stack)) continue;
             if (c.work.activePet != null && c.getHealth() > c.getMaxHealth() / 2 && c.work.activePet.kind.accepts(stack)) continue;
-            if (food.effects().stream().anyMatch(effect -> !effect.effect().getEffect().value().isBeneficial())) continue;
+            var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
             int score = Math.round(Math.min(missing, food.nutrition()) * 10 + food.saturation());
             if (score > bestScore) { bestScore = score; best = stack; }
         }

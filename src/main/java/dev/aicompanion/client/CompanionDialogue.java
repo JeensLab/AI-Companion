@@ -288,6 +288,7 @@ public final class CompanionDialogue {
     }
 
     public static String itemName(String id) {
+        if ("food".equals(id)) return "еда";
         // «Всё, что лежит» has no item of its own in the registry: its name is the word, not the raw id.
         if (dev.aicompanion.entity.CompanionPickUp.ANY_ITEM.equals(id)) return "вещи";
         // «Всё, кроме …»: the things left lying are named as the game names them.
