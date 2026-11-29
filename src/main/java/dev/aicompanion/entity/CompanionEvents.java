@@ -99,7 +99,13 @@ public final class CompanionEvents {
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
-                    } else if (at != null) { companion.parkWork(); companion.portals.stop(); companion.teleportTo(at.x, at.y, at.z); }
+                    } else if (at != null) {
+                        companion.parkWork(); companion.portals.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
+                        // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
+                        // until a rejoin. Tracked anew, he is sent from where he stands now.
+                        var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
+                    }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
                             ? "Компаньон сейчас выгружен из мира; он не создан повторно."
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды и лавы." : "Компаньон рядом."), false);
