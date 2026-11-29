@@ -8,6 +8,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,7 +21,7 @@ import java.util.Set;
 
 /**
  * The watch against a creeper that sees him: a goal of its own at the top priority, so that nothing (an order, a pickup, a fight)
- * keeps him from it, with no order at all.
+ * keeps him from it, in any stage of the mine and with no order at all.
  * <p>
  * With health to spare and a way out of the blast from where he stands, he fights a creeper as a wary player does: the moment its
  * fuse is lit he strikes it first, while the fuse is young and the creeper within a lunge, and then runs, fast and away from it, until the
@@ -39,6 +40,8 @@ import java.util.Set;
 final class CompanionCreeperGuard {
     /** How near a creeper in sight is a reason to act: its fuse starts at three blocks and a blast kills from full health inside about 2.5. */
     static final double NEAR = 9;
+    /** A foe within reach, or just pushed out of it by his blow (a zombie lands 3.4 to 3.7 blocks off). */
+    private static final double ON_HIM = 5;
     private static final int LOOK_EVERY = 5, FIGHT_LOOK_EVERY = 2, PLAN_EVERY = 10, EPISODE_TICKS = 20 * 12, CALM_TICKS = 20;
     private static final int FLEE_RANGE = 12, FLEE_HEIGHT = 6;
     /** A step away from an unlit creeper keeps this near the player, when he is within the second range (else he is off on his own work). */
@@ -147,7 +150,18 @@ final class CompanionCreeperGuard {
             room = probe.clears();
         }
         shielded = creeper != null && burns(creeper) && shield.covers(level, creeper);
-        return creeper != null && (shielded || plan(level, creeper));
+        return creeper != null && (shielded || !(!lit(creeper) && engaged()) && plan(level, creeper));
+    }
+
+    /**
+     * Armed on an expedition with another hostile on him that the fight goes for: a creeper whose fuse is not lit
+     * is no reason to turn his back on it. The turn is the fight's; the guard takes it back when the fuse is lit, or when the fight itself
+     * leaves its foes for a wound. Only one on him: within reach or just pushed out of it by his blow, as it comes straight back.
+     */
+    private boolean engaged() {
+        if (!owner.work.expedition.active() || !owner.equipment.hasMeleeWeapon()) return false;
+        return !owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(ON_HIM),
+                foe -> !(foe instanceof Creeper) && owner.distanceTo(foe) <= ON_HIM && owner.work.expedition.fight.engages(foe)).isEmpty();
     }
 
     /** A creeper that can hurt him stands in sight within this many blocks, foe or not: a pickup or a torch must not take his turn then. */
@@ -190,8 +204,9 @@ final class CompanionCreeperGuard {
             return;
         }
         int path = -1;
-        // The melee goal does not run while the guard holds the turn, so it cannot bring a weapon out for it.
+        // Neither the melee goal nor the work (with the fight's hold) runs while the guard holds the turn, so they cannot bring a weapon out for it.
         if (fighting || dashing) {
+            owner.work.expedition.fight.fightBegan();
             owner.selectWeaponForCombat();
             path = escape.plan((ServerLevel) owner.level(), threats((ServerLevel) owner.level()), watched);
         }
@@ -257,7 +272,7 @@ final class CompanionCreeperGuard {
         lastSeen = now;
         owner.getLookControl().setLookAt(creeper, 30, 30);
         if (lit(creeper) && !burns(creeper) && (fighting || dashing)) event("stale_fuse", creeper, -1);
-        if (fighting && !burns(creeper)) { finished = true; return; }
+        if ((fighting || engaged()) && !burns(creeper)) { finished = true; return; }
         if (fighting) {
             if (!mayStrike || !strikeFirst(level, creeper)) retreat(level, creeper);
             return;

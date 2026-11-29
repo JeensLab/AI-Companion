@@ -267,7 +267,7 @@ final class CompanionLoot {
     /** The pickup shares the melee goal's priority: once it runs it keeps him walking after a drop while the foe he is fighting strikes. */
     private boolean foeOnHim() {
         LivingEntity foe = owner.getTarget();
-        if (foe instanceof Monster && foe.isAlive() && owner.distanceToSqr(foe) < FOE_NEAR * FOE_NEAR) return true;
+        if (foe instanceof Monster && foe.isAlive() && owner.distanceToSqr(foe) < FOE_NEAR * FOE_NEAR && !owner.work.expedition.shuns(foe)) return true;
         if (!(owner.level() instanceof ServerLevel level)) return false;
         // Series h, 21.11: zombies on him struck while he walked off after a drop. Within three blocks a hostile in sight that goes for him (bow
         // skeletons too), or that he would fight now, is on him, and the pickup starves the retreat. One that goes for nobody (an idle skeleton, a
@@ -561,8 +561,15 @@ final class CompanionLoot {
         // Floating in the water is taken like one on the ground: he swims to it, as a player does.
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
+                && !rubbleFarBelow(item)
                 && owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)));
     }
+    /** In the mine, a cobblestone or a lump of soil that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
+    private boolean rubbleFarBelow(ItemEntity item) {
+        ItemStack stack = item.getItem();
+        return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && (CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS));
+    }
+    private static final int RUBBLE_DEPTH = 3;
     /**
      * His own harvest lying near a spot (tagged as his) that is not on the pickup list: put back on it, each item at most once in
      * five minutes (one out of reach does not keep him busy forever). Returns how many were taken up again.

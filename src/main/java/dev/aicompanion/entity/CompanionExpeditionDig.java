@@ -56,6 +56,8 @@ final class CompanionExpeditionDig {
     BlockPos lastBroken;
     /** Ore cells he mined himself: the hole one leaves is his, not a cave. */
     final Set<BlockPos> minedOre = new HashSet<>();
+    /** The niches he cut for stone this step ({@link CompanionExpeditionStock}, which also clears them): his own air as well. */
+    final Set<BlockPos> ownAir = new HashSet<>();
     /** Cells walked into so far: the same for walking. */
     int walked;
     /** The last NO_TOOL was for an ore (it needs a better pickaxe), not for rock (it needs a stone pickaxe). */
@@ -134,10 +136,13 @@ final class CompanionExpeditionDig {
         }
         List<ItemStack> kept = new ArrayList<>(), spare = new ArrayList<>();
         int room = SEAL_RESERVE - CompanionSeal.available(owner) - w.mine.heldCount();
+        int toolRoom = CompanionExpeditionSupply.STONE_RESERVE - CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS);
         for (ItemStack stack : drops) {
-            if (CompanionSeal.seals(stack) && room > 0 && w.items.canStore(List.of(stack))) {
+            boolean forTools = w.expedition.active() && stack.is(ItemTags.STONE_TOOL_MATERIALS) && toolRoom > 0;
+            if ((forTools || CompanionSeal.seals(stack) && room > 0) && w.items.canStore(List.of(stack))) {
                 kept.add(stack);
                 room -= stack.getCount();
+                toolRoom -= stack.getCount();
             } else spare.add(stack);
         }
         if (!kept.isEmpty()) w.mine.hold(pos, kept);
@@ -243,9 +248,11 @@ final class CompanionExpeditionDig {
     }
 
     /**
-     * The wear the iron pickaxe keeps from the rock: what the climb or a diamond in sight set, else {@link #SPARE_DURABILITY} for ore.
+     * The wear the iron pickaxe keeps from the rock: what the climb or a diamond in sight set, else {@link #SPARE_DURABILITY} for ore and, out of a pit whose
+     * way up begins across a gap, the staircase the climb cuts up from it. Run mobs of seed 20261031 (21.11): the tunnel took the iron pickaxe down to the wear
+     * for ore, and the staircase up from the pit, 55 blocks under the surface, wore it out at height 38 with no wood to make another.
      */
-    private int reserve() { return ironReserve == KEPT ? SPARE_DURABILITY : ironReserve; }
+    private int reserve() { return ironReserve == KEPT ? SPARE_DURABILITY + CompanionExpeditionClimb.cutWear(w.mine) : ironReserve; }
 
     /** A diamond or netherite pickaxe with wear left: it digs rock when there is no stone pickaxe, and no iron is kept for ore that it can take instead. */
     Item hardPickaxe() {
@@ -258,11 +265,12 @@ final class CompanionExpeditionDig {
     boolean spareIron() { return ironLeft(reserve()); }
 
     /**
-     * Pickaxes he can still dig his way up with: those in the bag (stone, diamond, netherite, iron with any wear).
+     * Pickaxes he can still dig his way up with: those in the bag (stone, diamond, netherite, iron with any wear, or out of a pit only with the wear of
+     * the staircase cut up from it) and the stone ones the bag's materials make.
      */
     int pickaxesLeft() {
-        int left = count(Items.STONE_PICKAXE);
-        if (ironLeft(0)) left++;
+        int left = count(Items.STONE_PICKAXE) + CompanionExpeditionSupply.craftable(w);
+        if (ironLeft(CompanionExpeditionClimb.cutWear(w.mine))) left++;
         if (hardPickaxe() != null) left++;
         return left;
     }

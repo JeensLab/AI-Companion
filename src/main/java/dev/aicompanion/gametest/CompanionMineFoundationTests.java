@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionChunkTicket;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionSeal;
@@ -11,10 +12,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ForcedChunksSavedData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.common.world.chunk.ForcedChunkManager;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -23,14 +27,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** The parts the diamond mine is built from: geometry, the mine record and sealing. The arena starts at Y -60. */
+/** The parts the diamond mine is built from: geometry, the mine record, sealing and the chunk ticket. The arena starts at Y -60. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineFoundationTests {
     private static final int SIZE = 32, TOP = 20;
 
     /** Twenty steps east and down: each column three cells high, the way straight, and the block under a stand never dug. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void stairColumnsAreStraightAndNeverUnderTheStand(GameTestHelper h) {
         BlockPos entrance = new BlockPos(0, 100, 0);
         List<BlockPos> stands = CompanionShaftPlan.stands(entrance, Direction.EAST, 20);
@@ -52,7 +56,7 @@ public final class CompanionMineFoundationTests {
     }
 
     /** Water that can be seen from the stand is plugged first; water inside the rock cannot be, so the way is blocked. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void liquidIsSealedWhenSeenAndBlocksWhenHidden(GameTestHelper h) {
         BlockPos stand = buried(h);
         var level = h.getLevel();
@@ -76,7 +80,7 @@ public final class CompanionMineFoundationTests {
     }
 
     /** East is blocked by hidden water and so is the left; the turn takes the free right side, and none when both are blocked. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void forcedTurnTakesTheFreePerpendicularSide(GameTestHelper h) {
         BlockPos stand = buried(h);
         var level = h.getLevel();
@@ -91,7 +95,7 @@ public final class CompanionMineFoundationTests {
     }
 
     /** The tunnel is two wide and two high at diamond depth and the first one goes on in the direction of the stairs. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void tunnelCellsAreTwoByTwoAtDiamondDepth(GameTestHelper h) {
         h.assertTrue(CompanionShaftPlan.targetFeetY(-64) == -58, "Target feet Y for a -64 world: " + CompanionShaftPlan.targetFeetY(-64));
         h.assertTrue(CompanionShaftPlan.targetFeetY(0) == 6, "Target feet Y for a 0 world: " + CompanionShaftPlan.targetFeetY(0));
@@ -108,7 +112,7 @@ public final class CompanionMineFoundationTests {
     }
 
     /** The record survives a save, and the stair is cut back to its open prefix when a stand's cell is filled in. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void mineSiteSavesAndVerifiesItsOpenPrefix(GameTestHelper h) {
         BlockPos entrance = ground(h);
         var level = h.getLevel();
@@ -165,7 +169,7 @@ public final class CompanionMineFoundationTests {
     }
 
     /** One real block from the bag fills a lava cell; a cell in rock or out of reach takes nothing. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void sealConsumesOneCobblestoneAndPlugsLava(GameTestHelper h) {
         BlockPos stand = buried(h);
         var level = h.getLevel();
@@ -193,8 +197,34 @@ public final class CompanionMineFoundationTests {
         h.succeed();
     }
 
+    /** The ticket follows him across a chunk border and leaves no forced chunk behind when released. */
+    // Own batch: the level-wide check below must not see the tickets of expeditions running beside it.
+    @GameTest(template = "marathon_cave", batch = "mine_chunk_ticket")
+    public static void chunkTicketHoldsFollowsAndReleases(GameTestHelper h) {
+        var level = h.getLevel();
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 2, 4);
+        var id = companion.getUUID();
+        try {
+            h.assertTrue(!CompanionChunkTicket.held(id), "Held before hold");
+            boolean baseline = ForcedChunkManager.hasForcedChunks(level);
+            h.assertTrue(CompanionChunkTicket.hold(companion) && CompanionChunkTicket.held(id), "Not held after hold");
+            h.assertTrue(companion.chunkPosition().equals(CompanionChunkTicket.heldChunk(id)), "Wrong chunk held");
+            h.assertTrue(ForcedChunkManager.hasForcedChunks(level) && entityTickets(level), "No forced chunk after hold");
+            companion.setPos(companion.getX() + 32, companion.getY(), companion.getZ());
+            CompanionChunkTicket.follow(companion);
+            h.assertTrue(CompanionChunkTicket.held(id) && companion.chunkPosition().equals(CompanionChunkTicket.heldChunk(id)), "Ticket did not follow to " + companion.chunkPosition());
+            CompanionChunkTicket.release(companion);
+            h.assertTrue(!CompanionChunkTicket.held(id), "Held after release");
+            // The GameTest harness force-loads its own arenas, so the level-wide answer is compared with the one before the hold.
+            h.assertTrue(!entityTickets(level) && ForcedChunkManager.hasForcedChunks(level) == baseline, "A forced chunk is left after release; before hold: " + baseline);
+        } finally {
+            CompanionChunkTicket.release(id);
+        }
+        h.succeed();
+    }
+
     /** An entrance is solid natural ground away from planks and chests. */
-    @GameTest(template = "marathon_cave")
+    @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void entranceKeepsAwayFromBuildings(GameTestHelper h) {
         BlockPos spot = ground(h);
         var level = h.getLevel();
@@ -204,6 +234,11 @@ public final class CompanionMineFoundationTests {
         var moved = CompanionShaftPlan.chooseEntrance(level, spot, 8);
         h.assertTrue(moved != null && Math.max(Math.abs(moved.feet().getX() - spot.east().getX()), Math.abs(moved.feet().getZ() - spot.getZ())) > 2, "Entrance next to planks: " + moved);
         h.succeed();
+    }
+
+    private static boolean entityTickets(ServerLevel level) {
+        var data = level.getDataStorage().get(ForcedChunksSavedData.factory(), "chunks");
+        return data != null && !data.getEntityForcedChunks().isEmpty();
     }
 
     private static CompanionMineSite loadedFrom(CompoundTag tag) {
@@ -228,5 +263,21 @@ public final class CompanionMineFoundationTests {
         BlockPos stand = h.absolutePos(new BlockPos(10, 10, SIZE / 2));
         for (BlockPos cell : CompanionShaftPlan.column(stand)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
         return stand;
+    }
+
+    /** Run s1c/void-2: a mine started again under the ground knows its upper stairs only as the way above it, and an ore under them took a step's floor and the way out. */
+    @GameTest(batch = "mine_core", template = "marathon_cave")
+    public static void theFloorOfAStepAboveARestartIsNoCellForATunnel(GameTestHelper h) {
+        CompanionMineSite site = new CompanionMineSite();
+        BlockPos entrance = new BlockPos(16, 40, 16), step = entrance;
+        site.start(entrance, Direction.NORTH);
+        for (int k = 1; k <= 12; k++) { step = step.below().north(); site.reached(step); }
+        BlockPos upper = entrance.below().north();
+        site.restart(step, Direction.WEST);
+        site.buried(true);
+        h.assertTrue(site.above().contains(upper), "The step is not on the way above the restart: " + site.above());
+        h.assertTrue(site.carriesStand(upper.below()), "The floor of the step at " + upper.toShortString() + " above the restart is free for a tunnel");
+        h.assertTrue(site.carriesStand(entrance.below()), "The floor of the entrance above the restart is free for a tunnel");
+        h.succeed();
     }
 }
