@@ -472,7 +472,6 @@ public final class CompanionWork {
     public CompanionActionResult start(String action, String item, int count, String location) {
         cancel();
         if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
-        if (!owner.sleep.preparingAutomatically()) owner.sleep.deferAutomatic();
         CompanionActionResult switchedOff = CompanionChests.switchedOff(owner, action, location);
         if (switchedOff != null) return switchedOff;
         if (!"walk_heading".equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;

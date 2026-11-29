@@ -131,22 +131,22 @@ public final class CompanionSleepTests {
         BlockPos playerBed = bed(h, new BlockPos(14, 1, 12));
         BlockPos spare = bed(h, new BlockPos(19, 1, 16));
         String previous = companion.getLastTaskResult();
-        CompanionEvents.setSleep(companion, true, 1);
+        CompanionEvents.setSleep(companion, true, true);
         h.startSequence().thenIdle(40).thenExecute(() -> {
                     h.assertTrue(companion.isFollowing() && !companion.hasActiveWorkOrder() && !companion.isSleeping(),
                             "Auto sleep left the player while they were awake at night");
                     h.assertTrue(previous.equals(companion.getLastTaskResult()), "Auto sleep replaced the previous result");
-                    CompanionEvents.setSleep(companion, false, 1);
+                    CompanionEvents.setSleep(companion, false, true);
                     scene.player().startSleeping(playerBed);
                     var refused = CompanionEvents.executeAction(scene.player(), "sleep", "", 1, "auto", "", "near_player");
                     h.assertTrue(!refused.success(), "Disabled command succeeded");
                 }).thenIdle(20)
                 .thenExecute(() -> {
                     h.assertFalse(companion.isSleeping(), "Disabled sleep started");
-                    CompanionEvents.setSleep(companion, true, 0);
+                    CompanionEvents.setSleep(companion, true, false);
                 }).thenIdle(20)
                 .thenExecute(() -> h.assertFalse(companion.isSleeping(), "Disabled auto sleep started"))
-                .thenExecute(() -> CompanionEvents.setSleep(companion, true, 1))
+                .thenExecute(() -> CompanionEvents.setSleep(companion, true, true))
                 .thenWaitUntil(() -> h.assertTrue(companion.getSleepingPos().filter(spare::equals).isPresent(), "Did not join the sleeping player"))
                 .thenExecute(() -> scene.player().stopSleepInBed(true, false))
                 .thenWaitUntil(() -> h.assertFalse(companion.isSleeping(), "Did not wake with the player"))
@@ -166,7 +166,7 @@ public final class CompanionSleepTests {
         var companion = scene.companion();
         var playerBed = bed(h, new BlockPos(14, 1, 12));
         var spare = bed(h, new BlockPos(23, 1, 16));
-        CompanionEvents.setSleep(companion, true, 1);
+        CompanionEvents.setSleep(companion, true, true);
         scene.player().startSleeping(playerBed);
         h.startSequence().thenWaitUntil(() -> h.assertTrue(companion.hasActiveWorkOrder(), "Did not start walking to a bed"))
                 .thenExecute(() -> scene.player().stopSleepInBed(true, false))
@@ -177,21 +177,40 @@ public final class CompanionSleepTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_auto", timeoutTicks = 1550)
+    public static void doesNotRetryABedUntilThePlayerLiesDownAgain(GameTestHelper h) {
+        Scene scene = scene(h);
+        var companion = scene.companion();
+        var playerBed = bed(h, new BlockPos(14, 1, 12));
+        CompanionEvents.setSleep(companion, true, true);
+        scene.player().startSleeping(playerBed);
+        h.startSequence().thenIdle(20).thenExecute(() -> bed(h, new BlockPos(19, 1, 16)))
+                .thenIdle(1250).thenExecute(() -> {
+                    h.assertTrue(companion.isFollowing() && !companion.hasActiveWorkOrder() && !companion.isSleeping(),
+                            "Retried after failing to find a bed during the same player sleep");
+                    scene.player().stopSleepInBed(true, false);
+                }).thenIdle(2)
+                .thenExecute(() -> scene.player().startSleeping(playerBed))
+                .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not try when the player lay down again"))
+                .thenSucceed();
+    }
+
     @GameTest(template = TEMPLATE, batch = "companion_sleep_auto", timeoutTicks = 400)
-    public static void waitsAfterWorkEvenWithAFreeBed(GameTestHelper h) {
+    public static void keepsWorkingInsteadOfJoiningTheSleepingPlayer(GameTestHelper h) {
         Scene scene = scene(h);
         bed(h, new BlockPos(19, 1, 16));
-        scene.player().startSleeping(bed(h, new BlockPos(14, 1, 12)));
+        var playerBed = bed(h, new BlockPos(14, 1, 12));
         CompanionEntity companion = scene.companion();
-        CompanionEvents.setSleep(companion, true, 1);
+        CompanionEvents.setSleep(companion, true, true);
         var started = companion.startWork("come", "", 1);
         h.assertTrue(started.status() == CompanionActionResult.Status.ACCEPTED, started.message());
         long id = companion.activeWorkId();
+        scene.player().startSleeping(playerBed);
         h.startSequence().thenWaitUntil(() -> {
             var result = companion.workResult(id);
             h.assertTrue(result != null && result.status() == CompanionActionResult.Status.SUCCESS, "The previous order did not complete");
         }).thenIdle(200).thenExecute(() -> {
-            h.assertTrue(!companion.isSleeping() && !companion.hasActiveWorkOrder(), "Auto sleep took over before the configured interval");
+            h.assertTrue(!companion.isSleeping() && !companion.hasActiveWorkOrder(), "Auto sleep started after an order that was active when the player lay down");
             h.assertTrue(companion.workResult(id).status() == CompanionActionResult.Status.SUCCESS, "The previous result was replaced");
         }).thenSucceed();
     }
@@ -231,7 +250,7 @@ public final class CompanionSleepTests {
         companion.setOwnerId(player.getUUID());
         player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
         CompanionEvents.getOwnedCompanion(player);
-        CompanionEvents.setSleep(companion, true, 0);
+        CompanionEvents.setSleep(companion, true, false);
         return new Scene(companion, player);
     }
 

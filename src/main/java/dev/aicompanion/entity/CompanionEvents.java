@@ -556,8 +556,8 @@ public final class CompanionEvents {
         companion.places.setLandscapeUnderstanding(enabled);
     }
 
-    public static void setSleep(CompanionEntity companion, boolean enabled, int retryMinutes) {
-        companion.sleep.configure(enabled, retryMinutes);
+    public static void setSleep(CompanionEntity companion, boolean enabled, boolean sleepWithPlayer) {
+        companion.sleep.configure(enabled, sleepWithPlayer);
     }
 
     public static CompanionEntity getOwnedCompanion(ServerPlayer player) {
