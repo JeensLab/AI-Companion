@@ -68,6 +68,20 @@ public final class CompanionDiamondOrderTests {
         helper.succeed();
     }
 
+    /** «0 алмазов» is no order of three, and a diamond in the singular is one; «ноль» and the digit go the same way to the model. */
+    @GameTest(template = "empty")
+    public static void zeroDiamondsStartNothingAndOneDiamondIsOne(GameTestHelper helper) {
+        for (String phrase : new String[]{"добудь 0 алмазов", "найди 0 алмазов", "найди ноль алмазов"})
+            helper.assertTrue(CompanionWorkCommands.parse(phrase, NAME) == null, "A zero became an order: " + phrase + " -> " + CompanionWorkCommands.parse(phrase, NAME));
+        for (String phrase : new String[]{"найди алмаз", "добудь алмаз", "накопай алмаз"}) {
+            PlannedAction action = CompanionWorkCommands.parse(phrase, NAME);
+            helper.assertTrue(action != null && "find_diamonds".equals(action.item()) && action.count() == 1, "A single diamond is not one: " + phrase + " -> " + action);
+        }
+        PlannedAction several = CompanionWorkCommands.parse("найди алмазы", NAME);
+        helper.assertTrue(several != null && several.count() == 3, "Diamonds in the plural without a number are not three: " + several);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void tooManyDiamondsGoToTheModel(GameTestHelper helper) {
         helper.assertTrue(CompanionWorkCommands.parse("добудь 20 алмазов", NAME) == null, "An order beyond the goal's range was parsed");
