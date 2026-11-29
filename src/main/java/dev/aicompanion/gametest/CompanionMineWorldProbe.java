@@ -121,10 +121,12 @@ public final class CompanionMineWorldProbe {
     }
 
     @SubscribeEvent public static void entityBefore(EntityTickEvent.Pre event) {
+        if (STAGE.equals("disabled")) return;
         if (event.getEntity() instanceof CompanionEntity) entityTickStart = System.nanoTime();
     }
 
     @SubscribeEvent public static void entityAfter(EntityTickEvent.Post event) {
+        if (STAGE.equals("disabled")) return;
         if (journal != null && event.getEntity() instanceof CompanionEntity) journal.entityTick(System.nanoTime() - entityTickStart);
     }
 
