@@ -271,12 +271,13 @@ public final class CompanionPlanCodec {
                         (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
                 String location = step.has("location") ? step.get("location").getAsString() : "near_player";
                 if (!validLocation(location, type)) throw invalid();
-                // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order for a block that has it.
+                // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order; for a block without that cell
+                // («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
                 boolean cell = dev.aicompanion.entity.CompanionContainers.CELLS.contains(slot) || dev.aicompanion.entity.CompanionContainers.ANY.equals(slot);
                 boolean storage = "store_items".equals(type) || "take_items".equals(type);
-                if (cell && (!storage || !dev.aicompanion.entity.CompanionContainers.cellOk(location, slot, "take_items".equals(type)))) throw invalid();
+                if (cell && !storage) throw invalid();
                 if (!cell && !Set.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").contains(slot)) throw invalid();
-                if (storage && !cell) slot = "auto";
+                if (storage && (!cell || !dev.aicompanion.entity.CompanionContainers.cellOk(location, slot, "take_items".equals(type)))) slot = "auto";
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))
                         && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || count != 1 || !"near_player".equals(location))) throw invalid();

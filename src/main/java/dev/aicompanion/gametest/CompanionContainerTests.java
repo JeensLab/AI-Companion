@@ -126,6 +126,22 @@ public final class CompanionContainerTests {
         });
     }
 
+    /** Review: a wooden pickaxe is fuel too, but is not burnt unasked; coal waits in the bag while the fire holds charcoal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_furnace_tools")
+    public static void onlyPlainFuelGoesUnderTheFireAndNeverOnTop(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container furnace = container(helper, NEAR, Blocks.FURNACE);
+        furnace.setItem(1, new ItemStack(Items.CHARCOAL, 2));
+        companion.setItem(0, new ItemStack(Items.WOODEN_PICKAXE));
+        companion.setItem(1, new ItemStack(Items.COAL, 8));
+        helper.assertTrue(companion.startWork("store_items", "all", 0, "minecraft:furnace").success(), "The order for the furnace was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            helper.assertTrue(furnace.getItem(1).is(Items.CHARCOAL) && count(companion, Items.COAL) == 8, "The coal left the bag: " + furnace.getItem(0));
+            helper.assertTrue(furnace.getItem(0).is(Items.WOODEN_PICKAXE), "The pickaxe is not on top: " + furnace.getItem(0));
+        });
+    }
+
     /** «Положи брёвна в топку»: a log cooks into charcoal, but the cell the player named wins. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_furnace_fuel")
     public static void theNamedFuelCellTakesWhatCouldAlsoCook(GameTestHelper helper) {
@@ -387,10 +403,16 @@ public final class CompanionContainerTests {
         }
         String fuel = "[{\"action\":\"store_items\",\"item\":\"minecraft:coal\",\"slot\":\"fuel\",\"location\":\"minecraft:blast_furnace\"}]";
         helper.assertTrue("fuel".equals(CompanionPlanCodec.parsePlan(JsonParser.parseString(fuel)).get(0).slot()), "The fuel cell was not kept");
-        String[] refused = {
+        // A cell the block has not, or an equipment slot, on a store or take step is the plain order: the plan is not refused for it.
+        String[] plain = {
                 "[{\"action\":\"store_items\",\"item\":\"stone\",\"slot\":\"fuel\",\"location\":\"minecraft:barrel\"}]",
-                "[{\"action\":\"take_items\",\"item\":\"all\",\"slot\":\"input\",\"location\":\"near_player\"}]",
+                "[{\"action\":\"take_items\",\"item\":\"all\",\"slot\":\"any\",\"location\":\"near_player\"}]",
                 "[{\"action\":\"store_items\",\"item\":\"all\",\"slot\":\"any\",\"location\":\"minecraft:furnace\"}]",
+                "[{\"action\":\"store_items\",\"item\":\"all\",\"slot\":\"result\",\"location\":\"minecraft:furnace\"}]",
+                "[{\"action\":\"store_items\",\"item\":\"stone\",\"slot\":\"mainhand\"}]"};
+        for (String step : plain)
+            helper.assertTrue("auto".equals(CompanionPlanCodec.parsePlan(JsonParser.parseString(step)).get(0).slot()), "Not the plain order: " + step);
+        String[] refused = {
                 "[{\"action\":\"craft_item\",\"item\":\"minecraft:stick\",\"slot\":\"result\"}]",
                 "[{\"action\":\"equip_item\",\"item\":\"minecraft:iron_sword\",\"slot\":\"fuel\"}]"};
         for (String bad : refused) {

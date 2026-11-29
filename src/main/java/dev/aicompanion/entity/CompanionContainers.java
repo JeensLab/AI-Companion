@@ -169,7 +169,11 @@ public final class CompanionContainers {
 
     /** Whether a step may name this cell of this block: a named cell only for a block with cells, «any» only for a take. */
     public static boolean cellOk(String kind, String cell, boolean take) {
-        return cell == null || "auto".equals(cell) || kind != null && CELL_KINDS.contains(kind) && (CELLS.contains(cell) || take && ANY.equals(cell));
+        if (cell == null || "auto".equals(cell)) return true;
+        if (kind == null || !CELL_KINDS.contains(kind)) return false;
+        // A furnace's result takes nothing put in; the brewing stand's «result» is its bottles, which do.
+        if (!take && "result".equals(cell)) return "minecraft:brewing_stand".equals(kind);
+        return CELLS.contains(cell) || take && ANY.equals(cell);
     }
 
     /** The slots of a cell: a furnace 0 on top, 1 under the fire, 2 done; a brewing stand 3 the ingredient, 4 blaze powder, 0–2 the bottles. Null for other blocks. */
@@ -199,18 +203,25 @@ public final class CompanionContainers {
     }
 
     /**
-     * The slots a store order tries for this stack, in order: the named cell only; else under the fire first what does not cook in
-     * this block (coal, while ore and logs go on top), and blaze powder into the stand's fuel before its ingredient. Each slot still
-     * keeps its own rule ({@link #accepts}).
+     * The slots a store order tries for this stack, in order: the named cell only; else plain fuel that does not cook in this block
+     * only under the fire (coal waits in the bag when the fire holds another fuel, it never blocks the top), and blaze powder into the
+     * stand's fuel before its ingredient. Anything else keeps the old order: a wooden pickaxe or a boat is fuel too, but is not burnt
+     * unasked. Each slot still keeps its own rule ({@link #accepts}).
      */
     static int[] storeSlots(Level level, Container container, String cell, ItemStack stack) {
         int[] named = CELLS.contains(cell) ? cell(container, cell) : null;
         if (named != null) return named;
-        if (container instanceof AbstractFurnaceBlockEntity furnace && !cooks(level, furnace, stack)) return new int[] {1, 0, 2};
+        if (container instanceof AbstractFurnaceBlockEntity furnace && plainFuel(stack) && !cooks(level, furnace, stack)) return new int[] {1};
         if (container instanceof BrewingStandBlockEntity) return new int[] {4, 3, 0, 1, 2};
         int[] all = new int[container.getContainerSize()];
         for (int slot = 0; slot < all.length; slot++) all[slot] = slot;
         return all;
+    }
+
+    // ponytail: a short list of what a player feeds a fire with; a mod's own fuel goes the old way (on top first, then the fire).
+    private static boolean plainFuel(ItemStack stack) {
+        return stack.is(net.minecraft.tags.ItemTags.COALS) || stack.is(net.minecraft.world.item.Items.COAL_BLOCK)
+                || stack.is(net.minecraft.world.item.Items.BLAZE_ROD) || stack.is(net.minecraft.world.item.Items.LAVA_BUCKET);
     }
 
     private static boolean cooks(Level level, AbstractFurnaceBlockEntity furnace, ItemStack stack) {
