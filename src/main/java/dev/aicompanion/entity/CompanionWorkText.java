@@ -4,6 +4,17 @@ package dev.aicompanion.entity;
 final class CompanionWorkText {
     private CompanionWorkText() { }
 
+    static String currentDescription(CompanionWork work, CompanionLandmarkGuide guide) {
+        if (work.job == CompanionWork.Job.SURVEY) return "осматривает местность";
+        if (work.job == CompanionWork.Job.CAVE_EXIT) return "ведёт тебя из пещеры";
+        if (work.job == CompanionWork.Job.GUIDE) return "показывает " + guide.landmark.label();
+        return work.job == CompanionWork.Job.COME ? "пытается добраться до игрока" : work.job == CompanionWork.Job.HUNT ? "поручение: ближайшие монстры" : work.job == CompanionWork.Job.PICK_UP ? "подбирает лежащее рядом"
+                : work.job == CompanionWork.Job.PLACE ? (work.placeHome ? "идёт домой" : "идёт к метке «" + work.placeName + "»") : work.job == CompanionWork.Job.GAME ? "охотится, добыл " + work.gameKills + " из " + work.gameWanted
+                : work.job == CompanionWork.Job.SORT ? "раскладывает по сундукам" : work.job == CompanionWork.Job.FARM ? work.farming.describe() : work.job == CompanionWork.Job.PLACE_CHEST ? "устанавливает " + work.requestedItem + " (" + work.newChests + "/" + work.requestedCount + ")"
+                : work.job == CompanionWork.Job.SMELT ? (work.lots.stream().anyMatch(lot -> lot.loaded) ? "плавит в печах (" + work.lots.size() + "), готово " + work.furnaces.smeltReady() + " из " + work.smeltCount : "готовит печь для плавки")
+                : "выполняет работу " + work.job + ", стадия " + work.phase;
+    }
+
     static String taskDescription(CompanionWork work) {
         if (work.job == null) return "";
         String stage = work.phase == null ? "подготовка" : switch (work.phase) {
@@ -24,7 +35,7 @@ final class CompanionWorkText {
             case TRADE -> "обмен с торговцем";
             case FARM -> "в поле";
             case SURVEY -> "осматривается";
-            case GUIDE, COURSE -> "в пути";
+            case GUIDE, CAVE_EXIT, COURSE -> "в пути";
             case WATER -> "за водой";
             case PICKUP -> "подбор";
             case PLACE -> work.placeHome ? "в пути домой" : "в пути к метке";
@@ -62,6 +73,7 @@ final class CompanionWorkText {
             case FARM -> work.farming.jobName();
             case SURVEY -> "осмотр местности";
             case GUIDE -> "путь к знакомому месту";
+            case CAVE_EXIT -> "поиск выхода из пещеры";
             case COURSE -> work.course.jobName();
             case WATER -> "набор воды в ведро";
             case OBSIDIAN -> work.obsidian.jobName();

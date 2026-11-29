@@ -8,7 +8,7 @@ import dev.aicompanion.entity.CompanionMarkerNames;
  */
 public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
-    /** Token positions of "companion work <type> <count> <item> [location]"; the location is optional. */
+    /** Token positions of "companion work <type> <count> [item] [location]". */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
     private static final int WORK_LOCATION = 5;
@@ -213,8 +213,12 @@ public final class CompanionLocalCommands {
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
-            case "work" -> new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), "build_house".equals(parts[2]) ? buildingName(parts[WORK_ITEM]) : parts[WORK_ITEM], "auto",
-                    parts.length > WORK_LOCATION ? parts[WORK_LOCATION] : NEAR_PLAYER);
+            case "work" -> {
+                String item = parts.length > WORK_ITEM ? parts[WORK_ITEM] : "";
+                if ("build_house".equals(parts[2])) item = buildingName(item);
+                yield new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), item, "auto",
+                        parts.length > WORK_LOCATION ? parts[WORK_LOCATION] : NEAR_PLAYER);
+            }
             default -> new PlannedAction(parts[1], 0, 1);
         };
     }

@@ -259,6 +259,8 @@ final class CompanionLoot {
         }
     }
     boolean canChase() {
+        // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
+        if (owner.work.job == CompanionWork.Job.CAVE_EXIT) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
         if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;

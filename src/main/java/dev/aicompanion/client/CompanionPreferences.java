@@ -30,6 +30,9 @@ public final class CompanionPreferences {
         int radius = OpenRouterConfig.SEARCH_RADIUS.get();
         boolean chunks = OpenRouterConfig.CHUNK_LOADING.get(), speech = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
+        boolean caveExit = OpenRouterConfig.CAVE_EXIT.get();
+        int caveTrailSampleTicks = OpenRouterConfig.CAVE_TRAIL_SAMPLE_TICKS.get();
+        int caveTrailMaxPoints = OpenRouterConfig.CAVE_TRAIL_MAX_POINTS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
@@ -54,6 +57,7 @@ public final class CompanionPreferences {
             if (companion != null) {
                 companion.setCompanionName(name); companion.setSearchRadius(radius); companion.setLifestyle(chunks, speech);
                 companion.setMurmurIntervalPercent(murmurInterval);
+                CompanionEvents.setCaveExitPreferences(companion, caveExit, caveTrailSampleTicks, caveTrailMaxPoints);
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.CAT, OpenRouterConfig.PET_CAT.get());
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.DOG, OpenRouterConfig.PET_DOG.get());
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.PARROT, OpenRouterConfig.PET_PARROT.get());
