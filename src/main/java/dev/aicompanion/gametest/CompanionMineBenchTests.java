@@ -118,6 +118,25 @@ public final class CompanionMineBenchTests {
         });
     }
 
+    /**
+     * The bench of his house (or one a player ordered) stands near the entrance and the bag holds none: the expedition takes up only a bench
+     * it set down itself, and this one stays where it is.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aBenchTheExpeditionDidNotSetDownStaysWhereItStands(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        c.setItem(6, ItemStack.EMPTY);
+        BlockPos bench = h.absolutePos(new BlockPos(CENTER + 4, GROUND + 1, CENTER + 4));
+        h.getLevel().setBlock(bench, Blocks.CRAFTING_TABLE.defaultBlockState(), 2 | 16);
+        c.rememberPlaced(bench);
+        h.runAfterDelay(SETTLED, () -> start(h, c));
+        h.succeedWhen(() -> {
+            h.assertTrue(c.mineSite().stands().size() >= 2, "He has not gone down yet | " + report(c));
+            h.assertTrue(h.getLevel().getBlockState(bench).is(Blocks.CRAFTING_TABLE) && count(c, Items.CRAFTING_TABLE) == 0, "A bench he did not set down was taken | " + report(c));
+        });
+    }
+
     /** A bench put down on a player's order in his mine, with no expedition running, is not a temporary block of it. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 200)
     public static void aBenchOrderedInTheMineIsNotATemporaryBlock(GameTestHelper h) {
@@ -215,6 +234,11 @@ public final class CompanionMineBenchTests {
         BlockPos benchPos = h.absolutePos(new BlockPos(CENTER - 20, GROUND + 1, CENTER - 20));
         level.setBlock(benchPos, Blocks.CRAFTING_TABLE.defaultBlockState(), 2 | 16);
         c.rememberPlaced(benchPos);
+        c.mineSite().kitBench(benchPos);
+        // A bench set down on a player's order stands nearer the entrance than the kit's, and stays where it is.
+        BlockPos ordered = h.absolutePos(new BlockPos(CENTER + 4, GROUND + 1, CENTER + 4));
+        level.setBlock(ordered, Blocks.CRAFTING_TABLE.defaultBlockState(), 2 | 16);
+        c.rememberPlaced(ordered);
         // A pit three cells deep under the grass roof (room to jump out of it), and a ramp of one-block steps open to the sky beside it.
         BlockPos pit = h.absolutePos(new BlockPos(CENTER, GROUND - 3, CENTER));
         for (int y = 0; y < 3; y++) level.setBlock(pit.above(y), Blocks.AIR.defaultBlockState(), 2 | 16);
@@ -226,6 +250,7 @@ public final class CompanionMineBenchTests {
         long id = start(h, c);
         h.onEachTick(() -> {
             boolean carried = count(c, Items.CRAFTING_TABLE) == 1;
+            h.assertTrue(level.getBlockState(ordered).is(Blocks.CRAFTING_TABLE), "The bench of the player's order was taken | " + report(c));
             if (c.mineSite().stands().size() >= 2) h.assertTrue(carried, "He went down without the bench of the kit | " + report(c));
             if (!c.isWorking() && !c.isGatheringTask()) {
                 CompanionActionResult result = c.workResult(id);

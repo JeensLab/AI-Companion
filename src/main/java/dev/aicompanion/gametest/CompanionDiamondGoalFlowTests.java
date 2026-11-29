@@ -58,16 +58,19 @@ public final class CompanionDiamondGoalFlowTests {
         Rig r = bind(h, c, 3);
         start(h, r, 1);
         long[] ready = {-1, -1, -1};
+        boolean[] kitBench = {false};
         h.runAtTickTime(EMPTY_BAG_TIMEOUT - 5, () -> h.fail("Out of time, kit at " + Arrays.toString(ready) + " | " + report(h, r)));
         h.onEachTick(() -> {
             h.assertTrue(c.isAlive(), "Died at " + rel(h, c.blockPosition()).toShortString() + " | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            kitBench[0] |= !c.mineSite().kitBenches().isEmpty();
             if (ready[0] < 0 && count(c, Items.IRON_PICKAXE) >= 1) ready[0] = h.getTick();
             if (ready[1] < 0 && count(c, Items.TORCH) >= TORCHES) ready[1] = h.getTick();
             if (ready[2] < 0 && count(c, Items.STONE_PICKAXE) >= STONE_PICKAXES) ready[2] = h.getTick();
             if (c.mineSite().opened() == 0) return;
             h.assertTrue(ready[0] >= 0 && ready[1] >= 0 && ready[2] >= 0, "The first mine cell opened before the kit: iron pickaxe at " + ready[0]
                     + ", torches at " + ready[1] + ", stone pickaxes at " + ready[2] + " | " + report(h, r));
+            h.assertTrue(kitBench[0], "The bench the goal set down for the kit was never recorded as the kit's | " + report(h, r));
             h.succeed();
         });
     }

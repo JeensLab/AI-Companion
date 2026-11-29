@@ -120,6 +120,30 @@ public final class CompanionMineSupplyTests {
         h.succeed();
     }
 
+    /** The kit benches are saved apart from the mine record (the kit is made before the mine), survive a clear of it, and a save from before them loads with none. */
+    @GameTest(batch = "mine_core", template = "marathon_cave")
+    public static void theKitBenchesSurviveASaveAndAnOldSaveLoadsWithNone(GameTestHelper h) {
+        CompanionMineSite site = new CompanionMineSite();
+        BlockPos bench = h.absolutePos(new BlockPos(CENTER + 4, GROUND + 1, CENTER + 4));
+        site.kitBench(bench);
+        CompoundTag tag = new CompoundTag();
+        site.save(tag);
+        CompanionMineSite loaded = new CompanionMineSite();
+        loaded.load(tag);
+        h.assertTrue(loaded.kitBenches().contains(bench), "The bench of the kit was lost over a save without a mine");
+        site.start(h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), Direction.NORTH);
+        site.clear();
+        site.save(tag);
+        loaded.load(tag);
+        h.assertTrue(loaded.kitBenches().contains(bench), "The bench of the kit was lost over a clear of the mine");
+        loaded.taken(bench);
+        h.assertTrue(loaded.kitBenches().isEmpty(), "A bench taken up stays in the record");
+        CompanionMineSite old = new CompanionMineSite();
+        old.load(new CompoundTag());
+        h.assertTrue(old.kitBenches().isEmpty(), "A save from before the kit benches does not load with none");
+        h.succeed();
+    }
+
     /** The bench of the kit stayed where the kit was made, a walk from the entrance: before the way down it goes back into the bag, so that pickaxes can be made below. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void takesHisOwnBenchUpBeforeGoingDown(GameTestHelper h) {
@@ -129,6 +153,7 @@ public final class CompanionMineSupplyTests {
         h.setBlock(bench, Blocks.CRAFTING_TABLE);
         BlockPos at = h.absolutePos(bench);
         c.rememberPlaced(at);
+        c.mineSite().kitBench(at);
         // A tick on the ground first: a fresh spawn is still in the air, and no walk to the bench is searched from there.
         h.runAfterDelay(SETTLE, () -> start(h, c, 1));
         h.succeedWhen(() -> h.assertTrue(count(c, Items.CRAFTING_TABLE) == 1 && !h.getLevel().getBlockState(at).is(Blocks.CRAFTING_TABLE),

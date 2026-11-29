@@ -66,9 +66,10 @@ final class CompanionExpeditionBench {
 
     /**
      * The nearest bench of the mine's temporary blocks within reach of a walk; a cell with nothing in it any more is forgotten.
-     * On the surface with no bench in the bag, a bench he set down himself near by counts too: the kit goes down with him (void-2 of seed 7:
-     * the bench of the kit stayed by the entrance after a craft, and no pickaxe could be made below). The kit's bench counts from a pit the mine
-     * begins in too, not only under the sky (retreat of seed 7: the mine was started again in a roofed pit, and the descent went on without the bench).
+     * On the surface with no bench in the bag, the bench the diamond goal set down for its kit counts too (the mine's kit benches, saved): the kit
+     * goes down with him (void-2 of seed 7: the bench of the kit stayed by the entrance after a craft, and no pickaxe could be made below). It counts
+     * from a pit the mine begins in too, not only under the sky (retreat of seed 7: the mine was started again in a roofed pit, and the descent went
+     * on without the bench). A bench of his house or one set down on a player's order is none of these, and stays where it stands.
      */
     private BlockPos nearest(ServerLevel level) {
         BlockPos best = null;
@@ -82,8 +83,9 @@ final class CompanionExpeditionBench {
         }
         if (best != null || w.items.countCarried(Items.CRAFTING_TABLE) > 0 || !atTopOfTheMine(level)) return best;
         bestDistance = (double) KIT_NEAR * KIT_NEAR;
-        for (BlockPos cell : owner.places.placed("minecraft:crafting_table")) {
-            if (!level.hasChunkAt(cell) || !level.getBlockState(cell).is(Blocks.CRAFTING_TABLE)) continue;
+        for (BlockPos cell : List.copyOf(w.mine.kitBenches())) {
+            if (!level.hasChunkAt(cell)) continue;
+            if (!level.getBlockState(cell).is(Blocks.CRAFTING_TABLE)) { w.mine.taken(cell); continue; }
             double distance = owner.distanceToSqr(cell.getCenter());
             if (distance <= bestDistance) { best = cell; bestDistance = distance; }
         }

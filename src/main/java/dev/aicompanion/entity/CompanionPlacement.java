@@ -71,7 +71,7 @@ final class CompanionPlacement {
                 || !serverLevel.setBlock(tablePosition, Blocks.CRAFTING_TABLE.defaultBlockState(), 3))) {
             return recordActionResult(CompanionActionResult.failed("Не нашёл свободное безопасное место для верстака. Материалы сохранены."));
         }
-        if (tablePosition != null) { c.rememberPlaced(tablePosition); benchSetDown = tablePosition.immutable(); markTemporaryInMine(serverLevel, tablePosition); }
+        if (tablePosition != null) { c.rememberPlaced(tablePosition); benchSetDown = tablePosition.immutable(); markTemporaryInMine(serverLevel, tablePosition); markKitBench(serverLevel, tablePosition); }
         if (tablePosition != null && fieldBench) c.fieldBenches.add(tablePosition.immutable());
         for (int slot = 0; slot < c.companionInventory.size(); slot++) c.companionInventory.set(slot, plan.inventory().get(slot).copy());
         if (gridCell) {
@@ -236,6 +236,11 @@ final class CompanionPlacement {
      * A bench or a furnace the expedition sets down in its mine is a temporary block of it: out of the way it comes up by hand when it shuts the
      * walk. One set down on a player's order or for another work is not the expedition's to take.
      */
+    /** A bench the diamond goal sets down for its kit is the one the expedition takes up before the way down; none else is (CompanionExpeditionBench). */
+    private void markKitBench(ServerLevel level, BlockPos cell) {
+        if (c.getOwnerId() != null && CompanionAgendaDiamonds.goalRuns(level.getServer(), c.getOwnerId())) c.mineSite().kitBench(cell);
+    }
+
     private void markTemporaryInMine(ServerLevel level, BlockPos cell) {
         if (!c.work.expedition.active() || !isWorkBlock(level.getBlockState(cell).getBlock())) return;
         if (CompanionMineSite.mineCells(c.mineSite()).contains(cell)) c.mineSite().temporary(cell);

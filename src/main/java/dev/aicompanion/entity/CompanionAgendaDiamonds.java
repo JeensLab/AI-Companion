@@ -15,6 +15,12 @@ import java.util.UUID;
 final class CompanionAgendaDiamonds {
     private CompanionAgendaDiamonds() { }
 
+    /** A step of the diamond goal is running for the player right now: what it crafts and sets down in it is the goal's own. */
+    static boolean goalRuns(MinecraftServer server, UUID owner) {
+        Goal goal = CompanionAgenda.goal(server, owner);
+        return goal != null && goal.playbook().equals("find_diamonds") && CompanionAgenda.running(owner);
+    }
+
     /**
      * The mined diamonds go to the player by the ordinary give_items (a real drop at his feet); his tools stay in the bag. A player who is away
      * (offline, in another dimension) is waited for like any wait of the goal, and counts as no failure.
