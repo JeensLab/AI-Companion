@@ -69,6 +69,35 @@ public final class CompanionTerrainTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree")
+    public static void caveExitRequestsUseTheSameWorkStepLocallyAndFromAPlan(GameTestHelper h) {
+        var plan = com.google.gson.JsonParser.parseString("[{\"action\":\"find_cave_exit\"}]");
+        var exit = CompanionPlanCodec.parsePlan(plan).getFirst();
+        for (String phrase : java.util.List.of("Найди выход из пещеры", "Олег, выведи меня на поверхность, пожалуйста!",
+                "Проводи нас из пещеры", "Помоги мне выйти из пещеры")) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command != null && CompanionLocalCommands.actions(command).equals(java.util.List.of(exit)), phrase);
+            h.assertTrue(!CompanionLocalCommands.cancelsPlans(command), "Repeated guide request would cancel the current guide");
+        }
+        for (String other : java.util.List.of("Не выводи меня из пещеры", "Расскажи, как найти выход из пещеры",
+                "Найди выход из пещеры и добудь уголь", "Покажи вход в пещеру")) {
+            String command = CompanionLocalCommands.route(other, "Олег");
+            h.assertTrue(command == null || !command.contains("find_cave_exit"), other);
+        }
+        for (String parameter : java.util.List.of("\"count\":2", "\"item\":\"north\"", "\"slot\":\"head\"",
+                "\"location\":\"inside_house\"", "\"seconds\":3")) {
+            boolean rejected = false;
+            try {
+                CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(
+                        "[{\"action\":\"follow\"},{\"action\":\"find_cave_exit\"," + parameter + "}]"));
+            } catch (IllegalStateException expected) {
+                rejected = true;
+            }
+            h.assertTrue(rejected, "Unexpected cave exit parameter accepted: " + parameter);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 240)
     public static void walkingCompanionRemembersVisibleOreWithoutASurvey(GameTestHelper h) {
         floor(h);

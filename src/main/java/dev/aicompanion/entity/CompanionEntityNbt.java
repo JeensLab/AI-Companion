@@ -43,6 +43,7 @@ final class CompanionEntityNbt {
         c.places.save(tag);
         c.traders().save(tag);
         c.landmarks().save(tag);
+        if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.save(tag, level);
         c.deeds.save(tag);
         c.autonomy.save(tag);
         c.sleep.save(tag);
@@ -94,6 +95,7 @@ final class CompanionEntityNbt {
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
         c.landmarks().load(tag);
+        if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.load(tag, level);
         c.setGuardByPlayer(!tag.contains("GuardByPlayer") || tag.getBoolean("GuardByPlayer"));
         c.setOtherContainers(!tag.contains("OtherContainers") || tag.getBoolean("OtherContainers"));
         c.setBoatClutch(!tag.contains("BoatClutch") || tag.getBoolean("BoatClutch"));

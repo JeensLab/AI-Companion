@@ -64,6 +64,7 @@ public final class GameContext {
         String remembered = PromptMemory.section(CompanionMemoryView.current(), message);
         return "Игровая обстановка (снимок на момент сообщения): измерение=" + minecraft.level.dimension().location()
                 + ", биом=" + biome
+                + ", поиск выхода из пещеры=" + (dev.aicompanion.OpenRouterConfig.CAVE_EXIT.get() ? "включён" : "выключен")
                 + ", позиция игрока=" + player.blockPosition().getX() + "," + player.blockPosition().getY() + "," + player.blockPosition().getZ()
                 + ", здоровье=" + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth())
                 + ", сытость=" + player.getFoodData().getFoodLevel()

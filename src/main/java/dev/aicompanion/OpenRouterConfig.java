@@ -1,7 +1,9 @@
 package dev.aicompanion;
 
 import dev.aicompanion.client.SpeechProvider;
+import dev.aicompanion.entity.CompanionCaveTrail;
 import dev.aicompanion.entity.CompanionPet;
+import net.minecraft.SharedConstants;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Client-local settings for the OpenRouter connection and companion personality. */
@@ -228,6 +230,15 @@ public final class OpenRouterConfig {
             .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
+
+    public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER.define("caveExit", true);
+    public static final ModConfigSpec.IntValue CAVE_TRAIL_SAMPLE_TICKS = BUILDER
+            .comment("Ticks between observations of the shared route into a cave.")
+            .defineInRange("caveTrailSampleTicks", SharedConstants.TICKS_PER_SECOND, 5, 20);
+    public static final ModConfigSpec.IntValue CAVE_TRAIL_MAX_POINTS = BUILDER
+            .comment("Maximum number of remembered positions on the shared cave route.")
+            .defineInRange("caveTrailMaxPoints", CompanionCaveTrail.DEFAULT_POINTS,
+                    CompanionCaveTrail.MIN_POINTS, CompanionCaveTrail.MAX_POINTS);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")

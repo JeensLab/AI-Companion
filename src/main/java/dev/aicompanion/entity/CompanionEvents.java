@@ -335,6 +335,11 @@ public final class CompanionEvents {
                 return CompanionActionResult.failed("Не понял, что осмотреть.");
             return companion.work.surveyTerrain(item);
         }
+        if ("find_cave_exit".equals(action)) {
+            if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
+                return CompanionActionResult.failed("Не понял просьбу о выходе из пещеры.");
+            if (!companion.places.caveTrail.enabled()) return CompanionActionResult.blocked("Поиск выхода из пещеры выключен в настройках.");
+        }
         LandmarkMemory.Entry landmark = null;
         if ("recall_landmark".equals(action) || "guide_landmark".equals(action)) {
             if (count != 1 || !"auto".equals(slot) || !"near_player".equals(location) || !LandmarkMemory.validQuery(item))
@@ -436,6 +441,7 @@ public final class CompanionEvents {
             case "go_to_place" -> companion.goToPlace(item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
+            case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);
@@ -567,6 +573,12 @@ public final class CompanionEvents {
 
     public static void setSleep(CompanionEntity companion, boolean enabled, boolean sleepWithPlayer) {
         companion.sleep.configure(enabled, sleepWithPlayer);
+    }
+
+    public static void setCaveExitPreferences(CompanionEntity companion, boolean enabled, int sampleTicks, int maxPoints) {
+        companion.places.caveTrail.preferences(enabled, sampleTicks, maxPoints);
+        if (!enabled && companion.work.job == CompanionWork.Job.CAVE_EXIT)
+            companion.work.finish(CompanionActionResult.cancelled("Поиск выхода выключен. Я остановился."));
     }
 
     public static CompanionEntity getOwnedCompanion(ServerPlayer player) {

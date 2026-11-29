@@ -130,6 +130,9 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(markersLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "«Запомни это место, дача» — метка с названием; «иди к даче», «охраняй дачу» ведут к ней. Выключено: названия не распознаются и походов нет, список меток в настройках остаётся."))).build());
+        addRenderableWidget(Button.builder(Component.literal("Выход из пещеры"),
+                b -> minecraft.setScreen(new CompanionCaveExitSettingsScreen(this)))
+                .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         addRenderableWidget(Button.builder(landscapeLabel(), b -> {
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.set(!OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.save();
