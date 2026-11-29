@@ -61,10 +61,13 @@ final class CompanionCreeperWall {
         breaking = new CompanionBlockBreaking(c);
     }
 
-    /** His own way up, from the depth to the entrance; empty with no mine or out of its dimension. */
+    /**
+     * His own way up, from the depth to the entrance; empty with no mine, with no expedition on (following the player along his old stairs, a
+     * block there would shut the player off from the way out) or out of its dimension.
+     */
     List<BlockPos> way(ServerLevel level) {
         CompanionMineSite mine = c.work.mine;
-        return mine.exists() && level.dimension() == Level.OVERWORLD ? CompanionMineSite.wayUp(mine) : List.of();
+        return mine.exists() && c.work.expedition.active() && level.dimension() == Level.OVERWORLD ? CompanionMineSite.wayUp(mine) : List.of();
     }
 
     /** The cell of his way he stands at under the ground, or -1: on the surface and off his way the guard does as anywhere else. */

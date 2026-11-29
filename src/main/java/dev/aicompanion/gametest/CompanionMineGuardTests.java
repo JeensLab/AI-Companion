@@ -100,6 +100,25 @@ public final class CompanionMineGuardTests {
         });
     }
 
+    /**
+     * The mine stands but no expedition is on (he follows the player along his old stairs): a creeper below him does not make him shut the
+     * stairs, a block there would cut the player off from the way out.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void shutsNoStairsOnACreeperWhenNoExpeditionIsOn(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        place(c, stairs.get(START_STAND));
+        still(creeper(h, stairs.get(CREEPER_STAND)));
+        int blocks = count(c, Items.COBBLESTONE);
+        h.assertTrue(c.mineSite().exists() && !c.isWorking(), "The scene is not a mine with no expedition: " + report(c));
+        h.onEachTick(() -> {
+            h.assertTrue(c.mineSite().temporary().isEmpty() && count(c, Items.COBBLESTONE) == blocks, "He shut the stairs with no expedition on: " + blocks(h, c) + " | " + report(c));
+            if (h.getTick() >= SHUT_TICKS * 2) h.succeed();
+        });
+    }
+
     /** He digs at the foot of the stairs and a creeper comes down them behind him. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperComingDownTheStairsBehindHimLeavesHimAlive(GameTestHelper h) {
@@ -192,6 +211,7 @@ public final class CompanionMineGuardTests {
         c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + ON_THE_EDGE);
         h.assertTrue(c.getBoundingBox().intersects(new AABB(shut)), "SETUP: he does not stand in the cell");
         Creeper creeper = still(creeper(h, stairs.get(SHORT_FOOT + BEYOND_FOOT)));
+        start(h, c, 1);
         long begun = h.getTick();
         h.onEachTick(() -> {
             String trace = trace(h, c, creeper);
@@ -213,6 +233,7 @@ public final class CompanionMineGuardTests {
         List<BlockPos> stairs = shortMine(h, c, SHORT_FOOT);
         BlockPos foot = stairs.get(SHORT_FOOT);
         Creeper creeper = byAPit(h, c, stairs);
+        start(h, c, 1);
         long begun = h.getTick();
         boolean[] seen = {false};
         h.onEachTick(() -> {
@@ -239,6 +260,7 @@ public final class CompanionMineGuardTests {
         BlockPos stand = stairs.get(SHORT_FOOT - 1), foot = stairs.get(SHORT_FOOT);
         Creeper pit = byAPit(h, c, stairs), stairsDown = still(creeper(h, stairs.get(SHORT_FOOT - 1 - ABOVE_HIM)));
         h.assertTrue(pit.distanceTo(c) < stairsDown.distanceTo(c), "SETUP: the creeper in the pit is not the nearer one");
+        start(h, c, 1);
         long begun = h.getTick();
         h.onEachTick(() -> {
             String trace = " | pit " + Math.round(pit.distanceTo(c) * 10) / 10.0 + " off" + trace(h, c, stairsDown);
