@@ -175,6 +175,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     private boolean pickUpNearby = true;
     private int pickUpRadius = 16;
+    /** Whether the long goal of a diamond mine may be taken (the player's setting, off until switched on, not saved: it is sent again on joining). */
+    private boolean diamondMine;
     /** Whether named map markers work at all: recognition, remembering and walks (the player's setting, not saved). */
     private boolean markersEnabled = true;
     private int deathRecoveryAttempts = 5, deathRecoveryDeaths = 10;
@@ -484,8 +486,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override public boolean canContinueToUse() { return gazeLooksAtPlayer() && super.canContinueToUse(); }
         });
         this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.65D) {
-            @Override public boolean canUse() { return following && !protecting && !autonomy.staysAtWork() && inventoryViewers == 0 && super.canUse(); }
-            @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && super.canContinueToUse(); }
+            @Override public boolean canUse() { return following && !protecting && !autonomy.staysAtWork() && inventoryViewers == 0 && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canUse(); }
+            @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition();
                 var owner = getOwnerPlayer();
@@ -746,6 +748,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionFurnaceBatches.State batchState(long id) { return batches.state(id); }
     public String releaseBatch(long id) { return batches.release(id); }
     public CompanionActionResult workResult(long id) { return work.taskResult(id); }
+    /** The last finished work's result, saved with him: the goal reads from it what was handed over before a reload. */
+    CompanionActionResult completedWorkResult() { return work.completedResult; }
     public boolean hasActiveWorkOrder() {
         return gatheringLogs || gatheringDirt || work.isActive() || temporaryPillar.isActive() || temporaryPillar.isRecovering();
     }
@@ -808,6 +812,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean pickUpNearby() { return pickUpNearby; }
     public int pickUpRadius() { return pickUpRadius; }
     public void setPickUpNearby(boolean on, int radius) { pickUpNearby = on; pickUpRadius = Math.clamp(radius, CompanionPickUp.MIN_RADIUS, CompanionPickUp.MAX_RADIUS); }
+    public boolean diamondMine() { return diamondMine; }
+    public void setDiamondMine(boolean on) { diamondMine = on; }
     /** Whether named map markers work at all (the player's setting): recognition, remembering and walks. */
     public boolean markersEnabled() { return markersEnabled; }
     public void setMarkersEnabled(boolean on) { markersEnabled = on; }

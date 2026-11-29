@@ -79,10 +79,19 @@ final class CompanionCombat {
 
     /**
      * With no sword or axe a fist is no fight: a zombie has the better of it (one health a blow, half of them missing, against three). In his mine
-     * he leaves a monster alone and walks off from one that is on him (see {@link StepOffGoal}). Anywhere else nothing changes: he fights with
-     * his fists and stands up for the player. An ordered hunt is still fought.
+     * or while the diamond goal is his work (going, or paused for a danger), he leaves a monster alone and walks off from one that is on him (see
+     * {@link StepOffGoal}). Anywhere else nothing changes: on the other long goals, and on the diamond goal held by an order («охраняй меня», «стой»),
+     * blocked or interrupted, he fights with his fists and stands up for the player. An ordered hunt is still fought.
      */
-    boolean unarmedOnTask() { return !c.work.isHunting() && c.work.expedition.active() && !c.equipment.hasMeleeWeapon(); }
+    boolean unarmedOnTask() {
+        if (c.work.isHunting() || !(c.work.expedition.active() || c.level() instanceof ServerLevel level && diamondGoal(level))) return false;
+        return !c.equipment.hasMeleeWeapon();
+    }
+
+    private boolean diamondGoal(ServerLevel level) {
+        var goal = CompanionAgenda.goal(level.getServer(), c.ownerId);
+        return goal != null && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER) && goal.playbook().equals("find_diamonds");
+    }
 
     /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */
     boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && unarmedOnTask(); }
