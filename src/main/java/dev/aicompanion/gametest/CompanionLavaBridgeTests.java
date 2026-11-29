@@ -21,10 +21,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class CompanionLavaBridgeTests {
     /** The lava runs across the whole arena at x 15..16, level with the ground (y 5); walls at z 0 and 31 leave no way round. */
-    private static CompanionEntity lavaBetween(GameTestHelper h, int cobblestone) {
+    private static CompanionEntity lavaBetween(GameTestHelper h, int cobblestone) { return lavaBetween(h, cobblestone, Blocks.STONE); }
+
+    /** {@code bank}: the top layer of the ground (y 5) on both sides of the lava. */
+    private static CompanionEntity lavaBetween(GameTestHelper h, int cobblestone, Block bank) {
         box(h, 0, 0, 0, 31, 14, 31, Blocks.AIR);
         box(h, 0, 0, 0, 31, 1, 31, Blocks.BEDROCK);
         box(h, 0, 2, 0, 31, 5, 31, Blocks.STONE);
+        box(h, 0, 5, 1, 31, 5, 30, bank);
         box(h, 0, 6, 0, 31, 9, 0, Blocks.STONE);
         box(h, 0, 6, 31, 31, 9, 31, Blocks.STONE);
         box(h, 15, 3, 1, 16, 5, 30, Blocks.LAVA);
@@ -42,8 +46,13 @@ public final class CompanionLavaBridgeTests {
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 400)
-    public static void lavaTwoBlocksWideIsBridgedWithCobblestoneFromTheBag(GameTestHelper h) {
-        CompanionEntity c = lavaBetween(h, 5);
+    public static void lavaTwoBlocksWideIsBridgedWithCobblestoneFromTheBag(GameTestHelper h) { bridged(h, lavaBetween(h, 5)); }
+
+    /** Review 29.11: on soul sand (a floor under a whole block, the Nether's lava shores) the route's node is a block over his cell. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void lavaBetweenSoulSandShoresIsBridgedToo(GameTestHelper h) { bridged(h, lavaBetween(h, 5, Blocks.SOUL_SAND)); }
+
+    private static void bridged(GameTestHelper h, CompanionEntity c) {
         float health = c.getHealth();
         h.onEachTick(() -> h.assertTrue(c.getHealth() >= health && !c.isOnFire() && !c.isInLava(), "Hurt by the lava at " + h.relativePos(c.blockPosition()).toShortString()));
         h.succeedWhen(() -> {
@@ -53,15 +62,22 @@ public final class CompanionLavaBridgeTests {
         });
     }
 
-    /** Two cells of lava and one block: no half a bridge, nothing spent; he stays on his side. */
-    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    /**
+     * Two cells of lava and one block: no half a bridge, nothing spent; he stays on his side and asks for blocks. Given one more, he
+     * bridges the lava, though the player has not moved (in game 29.11: he waited for the player to move).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
     public static void tooFewBlocksForTheLavaAreNotSpent(GameTestHelper h) {
         CompanionEntity c = lavaBetween(h, 1);
         h.runAtTickTime(300, () -> {
             h.assertTrue(c.distanceToSqr(owner(h, c)) > 81, "Crossed the lava: at " + h.relativePos(c.blockPosition()).toShortString());
             h.assertTrue(count(c) == 1 && placed(h) == 0, "A block was spent: " + count(c) + " in the bag, " + placed(h) + " in the lava");
             h.assertTrue(c.autonomyLine().contains("между нами лава. Дай пару булыжников"), "Not asked for blocks: " + c.autonomyLine());
-            h.succeed();
+            c.setItem(1, new ItemStack(Items.COBBLESTONE));
+            h.succeedWhen(() -> {
+                h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16, "Not across with the block given: at " + h.relativePos(c.blockPosition()).toShortString());
+                h.assertTrue(count(c) == 0 && placed(h) == 2, "Not a bridge of both blocks: " + count(c) + " in the bag, " + placed(h) + " in the lava");
+            });
         });
     }
 

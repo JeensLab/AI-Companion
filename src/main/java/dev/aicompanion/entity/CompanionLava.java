@@ -156,21 +156,26 @@ final class CompanionLava {
     static final String NO_WAY = "Не могу пройти к тебе. Подожду, пока ты сдвинешься.";
     static final String NO_WAY_LAVA = "Не могу пройти к тебе: между нами лава. Дай пару булыжников — положу мостик.";
 
+    /** How far ahead on the way to the player lava is looked for (blocks): the lava he stands at, not a cave under a hill. */
+    private static final double LAVA_AHEAD = 6;
+
     /**
-     * What he says when there is no way to the player: across lava with fewer than the two blocks a bridge may take (CompanionMoves.bridge),
-     * he asks for them (stream 29.11, #263). The lava is looked for on the straight line to the player, a block under his feet.
+     * What he says when there is no way to the player: at lava a bridge could cross (one or two cells, CompanionMoves.bridge) with
+     * fewer blocks than it takes, he asks for them (stream 29.11, #263). The lava is looked for on the straight line to the player, at
+     * the level of his floor (on soul sand too), within a few blocks of him; wider lava is no way all the same.
      */
     static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
-        if (plugsCarried(owner) >= 2) return NO_WAY;
         var from = owner.position();
         double dx = player.getX() - from.x, dz = player.getZ() - from.z, length = Math.sqrt(dx * dx + dz * dz);
-        int y = owner.getBlockY() - 1;
+        int y = net.minecraft.util.Mth.floor(owner.getY() - .5);
         Level level = owner.level();
-        for (double t = .5; t < length; t += .5) {
+        // Counted along the main axis of the way: a slant across lava two wide steps through three cells.
+        Set<Integer> lava = new java.util.HashSet<>();
+        for (double t = .5; t < Math.min(length, LAVA_AHEAD); t += .25) {
             BlockPos cell = BlockPos.containing(from.x + dx * t / length, y, from.z + dz * t / length);
-            if (level.isLoaded(cell) && at(level, cell)) return NO_WAY_LAVA;
+            if (level.isLoaded(cell) && at(level, cell)) lava.add(Math.abs(dx) >= Math.abs(dz) ? cell.getX() : cell.getZ());
         }
-        return NO_WAY;
+        return !lava.isEmpty() && lava.size() <= 2 && plugsCarried(owner) < lava.size() ? NO_WAY_LAVA : NO_WAY;
     }
 
     /** Plug blocks in his bag. */

@@ -59,7 +59,7 @@ final class CompanionJumps {
         for (int i = 1; i < width; i++) {
             var under = new net.minecraft.core.BlockPos(from.x + Integer.signum(dx) * i, from.y - 1, from.z + Integer.signum(dz) * i);
             var state = mob.level().getBlockState(under);
-            if (state.is(net.minecraft.world.level.block.Blocks.LAVA) || state.blocksMotion()) return true;
+            if (state.is(net.minecraft.world.level.block.Blocks.LAVA) || state.isCollisionShapeFullBlock(mob.level(), under)) return true;
         }
         return false;
     }

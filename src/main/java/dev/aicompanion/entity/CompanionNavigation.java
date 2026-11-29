@@ -73,21 +73,36 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * a block from his bag into each of them, before he takes the next step, as a player lays them and walks on (CompanionLava.plug:
      * the item used up, the swing, the sound). The walk over is the game's path following on the new floor.
      */
+    private static final int BRIDGE_AGAIN = 40;
+    private long bridgedAt = -BRIDGE_AGAIN;
+
     private void bridge() {
         if (path == null || path.isDone() || path.getNextNodeIndex() == 0 || !(mob instanceof CompanionEntity c)
                 || !(level instanceof net.minecraft.server.level.ServerLevel server)) return;
         var from = path.getNode(path.getNextNodeIndex() - 1);
         var to = path.getNextNode();
         int dx = to.x - from.x, dz = to.z - from.z, width = Math.max(Math.abs(dx), Math.abs(dz));
-        if (width < 2 || from.y != to.y || !mob.blockPosition().equals(from.asBlockPos())) return;
+        if (width < 2 || from.y != to.y) return;
         java.util.List<BlockPos> lava = new java.util.ArrayList<>(width - 1);
         for (int i = 1; i < width; i++) {
             BlockPos under = new BlockPos(from.x + Integer.signum(dx) * i, from.y - 1, from.z + Integer.signum(dz) * i);
             if (CompanionLava.at(level, under)) lava.add(under);
         }
         if (lava.isEmpty()) return;
+        // Laid from the edge cell or the one before it (a node counts as reached short of its centre, and a run carries him on a
+        // quarter of a block a tick); by x and z only: on soul sand, a slab or a path the node is a block over the cell he is in.
+        if (Math.abs(mob.getX() - (from.x + .5)) > 1.5 || Math.abs(mob.getZ() - (from.z + .5)) > 1.5) return;
+        // A fight since the way was searched, or fewer blocks in his bag than lava (given to the player): not one block laid, and no
+        // step over the lava; the way is searched again.
+        // A bridge laid a moment ago: a search begun before it was laid (one still running goes on) may lead over the row beside it.
+        // Not a second one: searched again, the way goes over the first.
+        long now = level.getGameTime();
+        if (c.getTarget() != null || CompanionLava.plugsCarried(c) < lava.size() || now - bridgedAt < BRIDGE_AGAIN) { stop(); return; }
         CompanionLava.plug(c, server, lava);
-        // Fewer blocks in his bag than when the way was searched (given to the player since): not a step into what is left of the lava.
+        bridgedAt = now;
+        // His own bridge is one change, not the stream of them a running search is kept through: one begun before it was laid would
+        // still lead over the lava beside it (soul sand GameTest: the row next to the bridge, and a step into the lava).
+        searches.clear();
         for (BlockPos cell : lava) if (CompanionLava.at(level, cell)) { stop(); return; }
     }
 
@@ -211,9 +226,15 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     boolean lastSearchExhausted() { return ranOut; }
     /** A finished search that did not arrive is kept (and not repeated) this many ticks; one in progress is dropped after this many. */
     private static final int KEEP = 40, STALE = 80;
-    /** {@code bridges}: the way may lay blocks into narrow lava (CompanionMoves.bridge); the game's own goals' ways may not. */
-    private record Key(Set<BlockPos> targets, int accuracy, float range, boolean bridges) { }
-    private record Region(float range, boolean bridges) { }
+    /** {@code plugs}: the blocks the way may lay into narrow lava (CompanionMoves.bridge); 0 for every way but the route's. */
+    private record Key(Set<BlockPos> targets, int accuracy, float range, int plugs) { }
+    private record Region(float range, int plugs) { }
+
+    /** The blocks a way may lay into lava: only a route's (to the player, to work), not in a fight. */
+    private int plugs(boolean bridges) {
+        // No more than one bridge takes: every block picked up on the way (cobblestone from a dig) would else begin the search anew.
+        return bridges && mob instanceof CompanionEntity c && c.getTarget() == null ? Math.min(CompanionLava.plugsCarried(c), CompanionMoves.JUMP_WIDTH) : 0;
+    }
     private final java.util.Map<Key, CompanionSearch> searches = new java.util.LinkedHashMap<>();
     /** Per range: the last search that expanded the whole region it could reach and found none of its targets. */
     private final java.util.Map<Region, CompanionSearch> explored = new java.util.HashMap<>();
@@ -226,7 +247,10 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     public Path search(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false); }
 
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
-    Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, true); }
+    Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, false); }
+
+    /** The way of a route (to the player, to work): it may bridge narrow lava with blocks from his bag (CompanionMoves.bridge). */
+    Path searchBridging(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false, true); }
 
     private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges) {
         if (path instanceof CompanionSearch.Found && !path.isDone() && targets.contains(path.getTarget())) return path;
@@ -242,12 +266,13 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * This tick's share of the search to these cells: the one begun before is gone on with, else a new one is begun (null if he
      * has no cell to stand in). A finished one that did not arrive is given again for a while, not searched from scratch.
      */
+    /** A route's search (CompanionTravel): it may bridge narrow lava, as {@link #searchBridging}. */
     CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range) { return advance(targets, accuracy, range, false, TICK_CELLS, true); }
 
     private CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range, boolean whole, int cap, boolean bridges) {
         if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) return null;
         long now = level.getGameTime();
-        Key key = new Key(Set.copyOf(targets), accuracy, range, bridges);
+        Key key = new Key(Set.copyOf(targets), accuracy, range, plugs(bridges));
         CompanionSearch search = searches.get(key);
         if (search != null && stale(search, now)) { searches.remove(key); search = null; }
         roll(now);
@@ -267,7 +292,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             cells = search.expanded() - before;
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
-            else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.bridges), search);
+            else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.plugs), search);
             return search;
         } finally {
             spent(System.nanoTime() - start, cells);
@@ -287,7 +312,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /** The whole region reachable from here, expanded lately by a search that found none of its targets: the answer for others (none in it). */
     private CompanionSearch known(Key key, long now) {
-        Region region = new Region(key.range, key.bridges);
+        Region region = new Region(key.range, key.plugs);
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
         if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
@@ -324,9 +349,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     private CompanionSearch begin(Key key, long now) {
         CompanionNodeEvaluator own = evaluatorAround(key.range);
-        // Not in a fight: a bridge is for the way to the player or the work, not the chase.
-        int plugs = key.bridges && mob instanceof CompanionEntity c && c.getTarget() == null ? CompanionLava.plugsCarried(c) : 0;
-        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, plugs);
+        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs);
         if (search == null) own.done(); else search.budget = Math.min(search.budget, budget);
         return search;
     }
@@ -340,7 +363,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * share). One begun farther off is no answer for here: the short one from here is asked.
      */
     boolean running(Set<BlockPos> targets, int accuracy, float range) {
-        CompanionSearch search = searches.get(new Key(Set.copyOf(targets), accuracy, range, true));
+        CompanionSearch search = searches.get(new Key(Set.copyOf(targets), accuracy, range, plugs(true)));
         return search != null && search.state() == CompanionSearch.State.RUNNING && !stale(search, level.getGameTime())
                 && search.origin.distanceToSqr(mob.position()) <= 36;
     }
@@ -377,7 +400,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * The same search with three times the range: a goal beyond one search is far, not lost, when this one finds the way. Same cell
      * budget, so no dearer than one search that fails.
      */
-    public Path wide(Set<BlockPos> targets, int accuracy) { return search(targets, accuracy, followRange(3)); }
+    public Path wide(Set<BlockPos> targets, int accuracy) { return search(targets, accuracy, followRange(3), false, true); }
     float followRange(int times) { return (float)(mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * times); }
 
 

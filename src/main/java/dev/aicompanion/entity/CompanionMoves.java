@@ -32,7 +32,7 @@ final class CompanionMoves {
     private static final double STEPPED_OVER = .5;
 
     /** The widest pit he jumps (a player's sprinting jump clears far more; two blocks leave room for a miss of a few tenths). */
-    private static final int JUMP_WIDTH = 2;
+    static final int JUMP_WIDTH = 2;
     /** Extra ticks of a jump: the run-up, the take-off and the landing. */
     private static final float JUMP = 8;
     /** Ticks a block of ladder takes: up by the game's climb, 0.2 a tick; down at the 0.15 a tick a climber's fall is held to. */
@@ -103,7 +103,9 @@ final class CompanionMoves {
             if (eval.floorAt(lx, from.y, lz) != floor) continue;
             Node to = cell(lx, from.y, lz, 0, floor, d);
             if (to != null && to.y == from.y && to.costMalus >= 0 && (to.type == PathType.WALKABLE || to.type == PathType.DANGER_FIRE))
-                sink.offer(to, (gap + 1) * TICKS_PER_BLOCK + gap * PLACE);
+                // Each cell of the bridge is a step by the lava, dear as the edge and the landing are (their «fire near» malus, as
+                // cost() has it): else a new bridge was cheaper than the walk over the one just laid beside it (soul sand GameTest).
+                sink.offer(to, (gap + 1) * TICKS_PER_BLOCK * (1 + Math.max(from.costMalus, to.costMalus) / 2) + gap * PLACE);
         }
     }
 
