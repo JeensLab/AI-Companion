@@ -74,6 +74,23 @@ public final class CompanionGuitarBuiltinTests {
         h.succeed();
     }
 
+    /**
+     * The way the game itself reads: no folder override at all. The run's config folder may hold anything, so the list is only
+     * required to contain all seven built-in recordings, and no disc.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void thePlayersOwnFolderPathAlwaysHasTheBuiltInSet(GameTestHelper h) {
+        CompanionMusicLibrary.readFrom(null);
+        var ids = new java.util.HashSet<String>();
+        for (var track : CompanionMusicLibrary.available()) {
+            h.assertTrue(!track.soundId().startsWith("minecraft:"), "A disc in the list: " + track);
+            ids.add(track.soundId());
+        }
+        for (String name : SET.keySet())
+            h.assertTrue(ids.contains(BUILTIN + name), "The player's folder path lost " + name + ": " + ids);
+        h.succeed();
+    }
+
     /** The player's own file is added to the built-in set, and the mood number steps over both: one shared list. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aFolderFileJoinsTheBuiltInOnesOnOneMoodScale(GameTestHelper h) throws IOException {
@@ -169,7 +186,8 @@ public final class CompanionGuitarBuiltinTests {
                 h.assertTrue(CompanionMusicLibrary.ticks(copy) == track.ticks(), "The length of " + name + " is not the file's: "
                         + track.ticks() + " against " + CompanionMusicLibrary.ticks(copy));
             }
-            h.assertTrue(declared.size() == SET.size(), "sounds.json declares more than the set: " + declared.keySet());
+            h.assertTrue(declared.keySet().stream().filter(key -> key.startsWith("guitar_builtin/")).count() == SET.size(),
+                    "sounds.json declares more or fewer built-in recordings than the set: " + declared.keySet());
             String credits;
             try (var in = CompanionGuitarBuiltinTests.class.getResourceAsStream("/assets/aicompanion/sounds/guitar_builtin/CREDITS.md")) {
                 h.assertTrue(in != null, "The credits are not in the JAR next to the recordings");

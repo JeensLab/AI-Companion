@@ -149,7 +149,7 @@ final class CompanionCampfireAudio {
 
     /**
      * The tune the server names is not one this client's sound engine knows — on a server, a recording that is in the server's
-     * folder and not in this player's. The tune that is sounding goes on rather than stop into silence, and the line says so: the
+     * folder and not in this player's, or a built-in one of a newer mod than this client's. The tune that is sounding goes on rather than stop into silence, and the line says so: the
      * answer already named the tune it picked, and this is the part of it this client can keep.
      */
     private static void keepOld(String wanted) {
@@ -159,7 +159,9 @@ final class CompanionCampfireAudio {
         if (!wanted.equals(reported) && !loading) {
             reported = wanted;
             boolean here = inClientFolder(wanted);
-            String said = here ? "Запись ещё не загружена: перечитайте ресурсы (F3+T)."
+            // A built-in recording is in the JAR of every build that has it: this client's mod is older than the server's, and no folder helps.
+            String said = wanted.startsWith("aicompanion:guitar_builtin/") ? "Встроенной записи нет на клиенте: обновите мод до версии сервера."
+                    : here ? "Запись ещё не загружена: перечитайте ресурсы (F3+T)."
                     : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/aicompanion/music — нет.";
             client.gui.getChat().addMessage(Component.literal(said + (tune.isEmpty() ? "" : " Пока звучит прежняя песня.")));
         }

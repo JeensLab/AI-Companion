@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * What he plays when the player asks for standard Minecraft music by name («сыграй из майнкрафта»): the evening picks one of these
  * discs at random, the client plays it from where he sits as it plays any other recording, and its length is the music's, so the
- * evening goes on to the next one by itself. It is no part of the list the evening normally plays from, the guitar recordings of
+ * evening goes on to the next disc by itself, until another kind of tune is asked for or the evening ends. It is no part of the list the evening normally plays from, the guitar recordings of
  * the JAR and the player's folder ({@link CompanionMusicLibrary}). «Jukebox/Note Blocks» controls the volume.
  */
 public final class CompanionTunes {

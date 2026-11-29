@@ -666,7 +666,10 @@ public final class CompanionCampfireTests {
         h.assertTrue(saddestVanilla.track().mood() == 100 && saddestVanilla.moodMatched()
                         && happiestVanilla.track().mood() == 900 && happiestVanilla.moodMatched(),
                 "The standard music has no tune of a kind: " + saddestVanilla + ", " + happiestVanilla);
-        h.assertTrue(CompanionMusicLibrary.available().size() >= 2, "Nothing to play at all");
+        // This batch reads an empty folder: the evening plays from the seven built-in recordings alone, no disc among them.
+        h.assertTrue(CompanionMusicLibrary.available().size() == 7 && CompanionMusicLibrary.available().stream()
+                        .allMatch(t -> t.soundId().startsWith("aicompanion:guitar_builtin/")),
+                "An empty folder is not the seven built-in recordings: " + CompanionMusicLibrary.available());
         h.succeed();
     }
 
