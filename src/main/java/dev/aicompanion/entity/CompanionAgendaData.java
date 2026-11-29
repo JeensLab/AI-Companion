@@ -58,6 +58,9 @@ public final class CompanionAgendaData extends SavedData {
         boolean mineAsIs;
         /** The top-up for food found no game while diamonds are already in the bag: they go to the player and the goal ends with them. Not saved: a reload hunts once more. */
         boolean handOverShort;
+        /** Diamonds the confirmed throws of the hand-over gave the player, and the work of the last one counted (a throw counts once). Not saved: the short ending is judged within the session. */
+        int handed;
+        long lastThrow = -1;
         /** The iron is out of the ore search's reach (too far down, or none seen): the next step digs down, then the search looks again. Not saved: a reload finds out again. */
         boolean descendForOre;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
@@ -83,6 +86,12 @@ public final class CompanionAgendaData extends SavedData {
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
         public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
+
+        void thrown(CompanionActionResult result) {
+            long work = result.evidence().workId();
+            if (work == lastThrow) return;
+            lastThrow = work; handed += result.evidence().count();
+        }
 
         boolean handedOver() { return results.stream().anyMatch(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone"))); }
 

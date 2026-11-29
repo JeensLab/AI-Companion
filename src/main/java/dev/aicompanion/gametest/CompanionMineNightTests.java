@@ -23,6 +23,7 @@ import static dev.aicompanion.gametest.CompanionDiamondGoalTests.CENTER;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.GROUND;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.Rig;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.givenToPlayer;
+import static dev.aicompanion.gametest.CompanionDiamondGoalTests.goal;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.report;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.rig;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.start;
@@ -167,13 +168,21 @@ public final class CompanionMineNightTests {
         h.succeed();
     }
 
-    /** A diamond already in the bag, no food and no game to hunt (both lost on a death): the diamond goes to the player and the goal ends with it, instead of standing blocked behind the food. */
+    /**
+     * A diamond already in the bag, no food and no game to hunt (both lost on a death), and two asked for: the one diamond goes to the player
+     * instead of standing blocked behind the food, but the goal does not end as done: it stops, says how many he gave of how many, and why.
+     */
     @GameTest(template = "marathon_cave", batch = "mine_hand_over", timeoutTicks = TIMEOUT)
-    public static void aDeathWithoutFoodDoesNotBlockTheHandOver(GameTestHelper h) {
+    public static void aDeathWithoutFoodHandsOverWhatHeHasAndSaysItIsShort(GameTestHelper h) {
         Rig r = rig(h, false, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.STONE_SWORD), new ItemStack(Items.TORCH, 64), new ItemStack(Items.STICK, 8),
                 new ItemStack(Items.COBBLESTONE, 32), new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.DIAMOND));
         start(h, r, 2);
-        h.onEachTick(() -> h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r)));
-        h.succeedWhen(() -> h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED && givenToPlayer(h, r) >= 1, "The diamond stayed in the bag | " + report(h, r)));
+        h.onEachTick(() -> h.assertTrue(state(h, r) != CompanionAgenda.State.COMPLETED, "The goal ended as done with one diamond of two | " + report(h, r)));
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED && givenToPlayer(h, r) == 1, "The diamond stayed in the bag or the goal did not stop | " + report(h, r));
+            String said = goal(h, r).reason() + " | " + r.c().getDeedsForAi();
+            h.assertTrue(goal(h, r).reason().contains("1 из 2"), "The player is not told how many of how many | " + said);
+            h.assertTrue(!r.c().getDeedsForAi().contains("Долгая цель выполнена"), "The journal calls it done | " + said);
+        });
     }
 }

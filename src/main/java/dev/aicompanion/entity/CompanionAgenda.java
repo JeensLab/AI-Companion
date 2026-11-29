@@ -430,8 +430,11 @@ public final class CompanionAgenda {
         // The mine done ends the digging of the goal: a pickaxe that broke on the way is not made again for it.
         boolean mined = goal.playbook().equals("find_diamonds") && last.kind() == Kind.EXPEDITION && last.satisfied(facts, goal.fallback, all);
         if (!goal.handedOver() && goal.playbook().equals("find_diamonds") && goal.counter(HAND_OVER)[0] > 0 && facts.carried(Items.DIAMOND) == 0
-                && CompanionAgendaDiamonds.thrown(c.completedWorkResult(), owner)) goal.record(HAND_OVER, c.completedWorkResult().evidence().workId(), c.level().getGameTime(), c.getUUID());
-        if (goal.handedOver()) { data.setDirty(); complete(data, owner, goal, c); return; }
+                && CompanionAgendaDiamonds.thrown(c.completedWorkResult(), owner)) {
+            goal.thrown(c.completedWorkResult());
+            goal.record(HAND_OVER, c.completedWorkResult().evidence().workId(), c.level().getGameTime(), c.getUUID());
+        }
+        if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
         if (!next.supported()) {

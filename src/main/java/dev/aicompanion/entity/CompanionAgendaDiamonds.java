@@ -59,11 +59,26 @@ final class CompanionAgendaDiamonds {
         var result = c.workResult(workId);
         if (thrown(result, owner)) {
             counter[1] = 0; goal.reason = "";
+            goal.thrown(result);
             if (CompanionFacts.of(c).carried(Items.DIAMOND) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID());
         } else if (!neutral) {
             counter[1]++;
             goal.reason = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome == null ? "" : outcome.report());
         }
         data.setDirty();
+    }
+
+    /**
+     * The hand-over of a top-up that found no food or game gave the player fewer diamonds than the goal asked for: that is no done goal. It
+     * stops and says how many of how many; the throw is forgotten, so «продолжай» (with food in the bag) mines on instead of finding the goal handed over.
+     */
+    static boolean endedShort(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+        int asked = goal.book().tier(), given = goal.handed;
+        if (!goal.handOverShort || given >= asked) return false;
+        goal.results.removeIf(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone")));
+        goal.counters.remove(CompanionAgenda.HAND_OVER);
+        goal.handOverShort = false; goal.handed = 0; goal.announced = "";
+        CompanionAgenda.block(data, owner, goal, c, "отдал " + given + " из " + asked + " алмазов: еды нет, животных поблизости тоже, а без еды вниз не пойду. Принеси еды.");
+        return true;
     }
 }
