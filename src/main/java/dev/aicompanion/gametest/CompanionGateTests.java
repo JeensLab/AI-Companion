@@ -67,9 +67,19 @@ public final class CompanionGateTests {
      */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void aShutGateIsWalkedThroughWithoutAHop(GameTestHelper h) {
+        walkedThroughWithoutAHop(h, false, "gametest-gate-no-hop");
+    }
+
+    /** A gate found open is walked through the same way, without a hop, and left open as he found it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anOpenGateIsWalkedThroughWithoutAHop(GameTestHelper h) {
+        walkedThroughWithoutAHop(h, true, "gametest-gate-open-no-hop");
+    }
+
+    private static void walkedThroughWithoutAHop(GameTestHelper h, boolean open, String id) {
         ground(h);
         garden(h, 16, 12, true, false);
-        gate(h, westGate(16, 12), Direction.EAST, false, false);
+        gate(h, westGate(16, 12), Direction.EAST, open, false);
         h.setBlock(new BlockPos(24, GROUND + 1, 17), Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE, CropBlock.MAX_AGE));
         CompanionEntity c = spawn(h, 11, 17);
         BlockPos gate = westGate(16, 12), at = h.absolutePos(gate);
@@ -85,11 +95,11 @@ public final class CompanionGateTests {
                     + ", his rise " + String.format("%.3f", c.getDeltaMovement().y);
         });
         var order = sayModel(h, c, "принеси морковь из-за забора", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:carrot\",\"count\":1}]",
-                "gametest-gate-no-hop");
+                id);
         h.succeedWhen(() -> {
             h.assertTrue(order.isDone() && !order.isCompletedExceptionally(), "The order is still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.CARROT) >= 1, "No carrot from the garden behind the gate: " + order.join().report());
-            h.assertFalse(isOpen(h, gate), "The gate was left open");
+            h.assertTrue(isOpen(h, gate) == open, "The gate was left " + (open ? "shut" : "open"));
             h.assertTrue(c.getX() < at.getX() - 2.0, "He did not come back out of the garden: " + c.blockPosition());
             h.assertTrue(offGround[0] == 0, "He left the ground " + offGround[0] + " ticks within four blocks of the gate: " + first[0]);
         });
