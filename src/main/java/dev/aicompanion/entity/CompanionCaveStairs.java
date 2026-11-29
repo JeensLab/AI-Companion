@@ -113,6 +113,8 @@ final class CompanionCaveStairs {
         if (!(state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.DIRT) || state.is(Blocks.GRAVEL)
                 || state.is(BlockTags.SAND) || state.is(Blocks.SANDSTONE) || state.is(Blocks.RED_SANDSTONE)
                 || state.is(Blocks.CLAY)) || !state.getFluidState().isEmpty() || state.hasBlockEntity()) return false;
+        // Stone the player set down is his building, not the cave: no step is cut through it.
+        if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedStone(owner.getOwnerId(), level).test(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             if (!loaded(level, near)) return false;

@@ -140,6 +140,35 @@ public final class CompanionCaveExitTests {
         });
     }
 
+    /**
+     * The sealed cave of {@link #refusesToFloodASealedCaveForAnExit}, with the one wall that is not bedrock of stone the player set down
+     * himself (andesite, as the game tells it) and dry rock behind it: no step is cut through his wall, and the guide gives up. Without the
+     * check he cuts through it.
+     */
+    @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 800)
+    public static void cutsNoStairThroughStoneThePlayerSetDown(GameTestHelper h) {
+        Cave cave = new Cave(h);
+        java.util.List<BlockPos> wall = new ArrayList<>();
+        long[] id = {0};
+        cave.descend().thenExecute(() -> {
+            cave.terrain.fill(18, 3, 22, 23, 7, 26, Blocks.BEDROCK);
+            cave.terrain.fill(20, 4, 23, 21, 6, 25, Blocks.AIR);
+            cave.terrain.fill(23, 4, 23, 23, 7, 25, Blocks.STONE);
+            for (int y = 4; y <= 7; y++) for (int z = 23; z <= 25; z++) {
+                BlockPos at = h.absolutePos(new BlockPos(22, y, z));
+                h.getLevel().setBlock(at, Blocks.ANDESITE.defaultBlockState(), 2 | 16);
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                        net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), at), Blocks.AIR.defaultBlockState(), cave.owner));
+                wall.add(at);
+            }
+            id[0] = cave.order();
+        }).thenWaitUntil(() -> {
+            for (BlockPos at : wall) h.assertTrue(h.getLevel().getBlockState(at).is(Blocks.ANDESITE), "Cut through the player's stone at " + cave.relative(at) + " | " + cave.detail());
+            h.assertTrue(cave.guide.workResult(id[0]) != null, "Still guiding: " + cave.detail());
+        }).thenExecute(() -> h.assertTrue(cave.guide.workResult(id[0]).status() == CompanionActionResult.Status.BLOCKED,
+                "Claimed a way out through the player's wall: " + cave.guide.workResult(id[0]).message())).thenSucceed();
+    }
+
     @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 850)
     public static void stoppingACaveGuideKeepsTheSameOrderCancelled(GameTestHelper h) {
         Cave cave = new Cave(h);

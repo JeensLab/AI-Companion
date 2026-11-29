@@ -1,9 +1,7 @@
 package dev.aicompanion;
 
 import dev.aicompanion.client.SpeechProvider;
-import dev.aicompanion.entity.CompanionCaveTrail;
 import dev.aicompanion.entity.CompanionPet;
-import net.minecraft.SharedConstants;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Client-local settings for the OpenRouter connection and companion personality. */
@@ -231,14 +229,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
 
-    public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER.define("caveExit", true);
-    public static final ModConfigSpec.IntValue CAVE_TRAIL_SAMPLE_TICKS = BUILDER
-            .comment("Ticks between observations of the shared route into a cave.")
-            .defineInRange("caveTrailSampleTicks", SharedConstants.TICKS_PER_SECOND, 5, 20);
-    public static final ModConfigSpec.IntValue CAVE_TRAIL_MAX_POINTS = BUILDER
-            .comment("Maximum number of remembered positions on the shared cave route.")
-            .defineInRange("caveTrailMaxPoints", CompanionCaveTrail.DEFAULT_POINTS,
-                    CompanionCaveTrail.MIN_POINTS, CompanionCaveTrail.MAX_POINTS);
+    /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
+    public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER
+            .comment("Remember the last way down into a cave together with the player and lead him back out by it. Off: the way is not recorded and is forgotten, and a guide under way stops.")
+            .translation("config.aicompanion.cave_exit")
+            .define("caveExit", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")

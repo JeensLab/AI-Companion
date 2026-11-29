@@ -575,6 +575,12 @@ public final class CompanionEvents {
         companion.sleep.configure(enabled, sleepWithPlayer);
     }
 
+    /** The player's switch: the trail keeps its own pace (a point a second) and length (1024 points). */
+    public static void setCaveExit(CompanionEntity companion, boolean enabled) {
+        setCaveExitPreferences(companion, enabled, net.minecraft.SharedConstants.TICKS_PER_SECOND, CompanionCaveTrail.DEFAULT_POINTS);
+    }
+
+    /** With the pace and the length of the trail too: for GameTests, which walk a cave faster and trim a short trail. */
     public static void setCaveExitPreferences(CompanionEntity companion, boolean enabled, int sampleTicks, int maxPoints) {
         companion.places.caveTrail.preferences(enabled, sampleTicks, maxPoints);
         if (!enabled && companion.work.job == CompanionWork.Job.CAVE_EXIT)
