@@ -37,6 +37,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 public final class CompanionMineSupplyTests {
     /** The step whose wall holds the coal, and the torches in the bag then: half the stock, far above what a look for coal used to need. */
     private static final int COAL_STEP = 5, TORCHES_SHORT = 32;
+    private static final int BENCH_ASIDE = 20, SETTLE = 5;
     /** The cave he is found in: below the entrance and aside of it, a chamber of three by three. */
     private static final int CAVE_BELOW = 20, CAVE_ASIDE = 10, CAVE_HALF = 1, CAVE_HEIGHT = 2, CAVE_TIMEOUT = 400;
 
@@ -117,5 +118,20 @@ public final class CompanionMineSupplyTests {
         old.load(new CompoundTag());
         h.assertTrue(!old.noCoalAbove(), "A save from before the fact does not load as unknown");
         h.succeed();
+    }
+
+    /** The bench of the kit stayed where the kit was made, a walk from the entrance: before the way down it goes back into the bag, so that pickaxes can be made below. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void takesHisOwnBenchUpBeforeGoingDown(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        BlockPos bench = new BlockPos(CENTER + BENCH_ASIDE, GROUND + 1, CENTER + BENCH_ASIDE);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        BlockPos at = h.absolutePos(bench);
+        c.rememberPlaced(at);
+        // A tick on the ground first: a fresh spawn is still in the air, and no walk to the bench is searched from there.
+        h.runAfterDelay(SETTLE, () -> start(h, c, 1));
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.CRAFTING_TABLE) == 1 && !h.getLevel().getBlockState(at).is(Blocks.CRAFTING_TABLE),
+                "The bench of the kit is not in his bag | " + report(c)));
     }
 }

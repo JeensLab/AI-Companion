@@ -1,12 +1,16 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.gametest.CompanionFixtureCleanup;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.monster.Creeper;
@@ -25,7 +29,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineK14Tests {
-    private static final int SIZE = 48, CENTER = 24, GROUND = 21;
+    private static final int SIZE = 48, CENTER = 24, GROUND = 21, TIMEOUT = 1500, WAIT_TICKS = 1000;
+    private static final float HURT = 7;
+    private static final String NO_FOOD = "нет еды, а без сытости рана сама не заживает";
 
     private CompanionMineK14Tests() { }
 
@@ -173,5 +179,47 @@ public final class CompanionMineK14Tests {
             Block block = y == 0 || edge ? Blocks.BEDROCK : y < GROUND - 2 ? Blocks.STONE : y < GROUND ? Blocks.DIRT : Blocks.GRASS_BLOCK;
             h.setBlock(new BlockPos(x, y, z), block);
         }
+    }
+
+    @AfterBatch(batch = "k14_agenda") public static void afterAgenda(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** Hurt, with nothing to eat: the goal waits for food and tries again instead of spending the stops of the mine on the retreats it ends in. */
+    @GameTest(template = "marathon_cave", batch = "k14_agenda", timeoutTicks = TIMEOUT)
+    public static void aHurtGoalWithNoFoodWaitsInsteadOfBurningItsStops(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        ItemStack[] bag = {new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.STONE_SWORD), new ItemStack(Items.TORCH, 16), new ItemStack(Items.COBBLESTONE, 32)};
+        for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);
+        ServerPlayer player = survivalPlayer(h);
+        player.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(player.getUUID()); c.setSearchRadius(16); c.setLifestyle(false, false);
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        c.setDiamondMine(true);
+        c.setHealth(HURT);
+        c.satiety = 0;
+        var accepted = CompanionEvents.executeAction(player, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(accepted.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + accepted.message());
+
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED,
+                    "The goal stopped at tick " + h.getTick() + ": " + (goal == null ? null : goal.state() + " '" + goal.reason() + "'") + " | hp " + c.getHealth());
+            if (h.getTick() < WAIT_TICKS) return;
+            h.assertTrue(goal.reason().contains(NO_FOOD), "No wait for food by tick " + h.getTick() + ": " + goal.state() + " '" + goal.reason() + "' | " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    private static ServerPlayer survivalPlayer(GameTestHelper h) {
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
+        var p = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, p, cookie);
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        p.setInvulnerable(true);
+        return p;
     }
 }
