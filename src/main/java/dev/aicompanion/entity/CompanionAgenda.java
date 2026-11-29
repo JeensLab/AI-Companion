@@ -67,7 +67,7 @@ public final class CompanionAgenda {
      */
     private static final long IDLE_SAY_TICKS = 20L * 60 * 5, IDLE_BLOCK_TICKS = 20L * 60 * 30;
     /** The things of a dead companion are searched this far round his death place, and fetched from no farther than a trip he can make. */
-    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12;
+    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4;
     /** The health he goes for his things with after a death: the same he rests up to in a retreat. */
     private static final String FOES_AT_THE_THINGS = "рядом с вещами мобы, а оружия у меня нет";
     private static final float RECOVER_HEALTH = CompanionExpeditionRetreat.FIT;
@@ -721,9 +721,24 @@ public final class CompanionAgenda {
         return true;
     }
 
-    /** A living hostile with a mind of its own near the place: without a weapon he would meet it with bare hands, as in the death before. */
+    /**
+     * A living hostile with a mind of its own that can get at the place: without a weapon (after a death the sword lies with the other things)
+     * he would meet it with bare hands, as in the death before. One shut in rock beside the place (underground there is almost always one in
+     * the cube) is no threat: it counts only if it is next to the place, sees it, or has a walk of its own to it.
+     */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
-        return !level.getEntitiesOfClass(Monster.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe.isAlive() && !foe.isNoAi()).isEmpty();
+        return !level.getEntitiesOfClass(Monster.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe.isAlive() && !foe.isNoAi() && reaches(level, foe, place)).isEmpty();
+    }
+
+    private static boolean reaches(ServerLevel level, Monster foe, BlockPos place) {
+        if (Math.abs(foe.getBlockX() - place.getX()) <= FOE_CLOSE && Math.abs(foe.getBlockZ() - place.getZ()) <= FOE_CLOSE && Math.abs(foe.getBlockY() - place.getY()) <= 1) return true;
+        var seen = level.clip(new net.minecraft.world.level.ClipContext(foe.getEyePosition(), net.minecraft.world.phys.Vec3.atCenterOf(place).add(0, .5, 0),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, foe));
+        if (seen.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return true;
+        // The foe's own navigation, asked only whether a walk exists: nothing is led anywhere (the single route is for him).
+        var theirs = foe.getNavigation();
+        var way = theirs.createPath(place, 0);
+        return way != null && way.canReach();
     }
 
     /** Ends the current run; its own work stops only if it is still the active one, so a newer order is never cut. */

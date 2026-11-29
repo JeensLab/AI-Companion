@@ -35,6 +35,9 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_dead") public static void afterDead(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_foe_far") public static void afterFoeFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_foe_round") public static void afterFoeRound(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /** Hurt, with nothing to eat and nothing to heal him: the try for the things is spent at once, with the reason, and he does not set out. */
     @GameTest(template = "tall_tree", batch = "agenda_recover_hurt", timeoutTicks = 600)
@@ -133,6 +136,77 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
+    /**
+     * The real death: everything he carries, the sword too, falls where he dies, and the one who comes back has nothing in his hands. A zombie
+     * shut in rock nine blocks away neither sees the place nor has a way to it, so it is no reason to leave his things lying (underground a
+     * cube of rock around the place almost always has such a mob in it).
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_dead", timeoutTicks = 1500)
+    public static void aMobShutInRockDoesNotKeepHimFromHisThingsAfterARealDeath(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD)); c.setItem(1, new ItemStack(Items.IRON_PICKAXE)); c.setItem(2, new ItemStack(Items.IRON_INGOT, 3));
+        c.setHealth(c.getMaxHealth());
+        shutInRock(h, 25, 1, 16);
+        start(h, player);
+        UUID oldId = c.getUUID();
+        c.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        h.assertTrue(!c.isAlive() && belongingsOnGround(h, player.getUUID()) >= 3, "The death did not drop his things: " + belongingsOnGround(h, player.getUUID()));
+        h.succeedWhen(() -> {
+            var back = CompanionEvents.getOwnedCompanion(player);
+            h.assertTrue(back != null && !back.getUUID().equals(oldId), "He did not come back");
+            h.assertTrue(back.autonomy().said().stream().noneMatch(line -> line.contains("мобы")), "A mob in the rock kept him from his things: " + back.autonomy().said());
+            h.assertTrue(back.autonomy().said().stream().anyMatch(line -> line.contains("Иду за своими вещами")), "He did not set out: " + back.autonomy().said());
+            h.assertTrue(belongingsOnGround(h, player.getUUID()) == 0, "His things are still on the ground");
+        });
+    }
+
+    /** A zombie in the open nine blocks from the place sees it and walks to it: bare-handed he does not go. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_far", timeoutTicks = 600)
+    public static void withoutAWeaponHeDoesNotGoForThingsAZombieInTheOpenWouldReach(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = lieAt(h, player);
+        helmetedZombie(h, 12, 1, 3);
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> bareHandedAndTold(h, player, c));
+    }
+
+    /** A zombie behind a wall, out of sight, with a way round the wall's end: it reaches the place, so bare-handed he does not go. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 600)
+    public static void withoutAWeaponHeDoesNotGoForThingsAZombieBehindAWallCouldWalkTo(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = lieAt(h, player);
+        for (int y = 1; y <= 4; y++) for (int z = 0; z <= 6; z++) h.setBlock(new BlockPos(8, y, z), Blocks.STONE);
+        helmetedZombie(h, 11, 1, 3);
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> bareHandedAndTold(h, player, c));
+    }
+
+    private static void bareHandedAndTold(GameTestHelper h, ServerPlayer player, CompanionEntity c) {
+        var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+        h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+        h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("Иду за своими вещами")), "He set out bare-handed: " + c.autonomy().said());
+        h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("мобы")), "The reason was not said: " + c.autonomy().said());
+    }
+
+    /** A zombie in a one-block shaft in solid stone: no sight of the outside, no way out. */
+    private static void shutInRock(GameTestHelper h, int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 3; dy++) h.setBlock(new BlockPos(x + dx, y + dy, z + dz), Blocks.STONE);
+        h.setBlock(new BlockPos(x, y, z), Blocks.AIR); h.setBlock(new BlockPos(x, y + 1, z), Blocks.AIR);
+        helmetedZombie(h, x, y, z);
+    }
+
+    private static int belongingsOnGround(GameTestHelper h, UUID owner) {
+        return h.getLevel().getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(ItemEntity.class),
+                item -> item.getPersistentData().hasUUID("aicompanion:belongings") && item.getPersistentData().getUUID("aicompanion:belongings").equals(owner)).size();
+    }
+
     /** No bench in the bag and no tree in reach: the mine goal stops at the first search that finds no tree and says so (about 600 ticks here; one more search for each part and each step took about 1700). */
     @GameTest(template = "tall_tree", batch = "agenda_no_wood", timeoutTicks = 1200)
     public static void aGoalWithNoBenchAndNoTreeStopsWithTheReason(GameTestHelper h) {
@@ -193,8 +267,10 @@ public final class CompanionAgendaDeathTests {
     }
 
     /** A helmeted zombie beside the place, so the sun does not take it before the try is made. */
-    private static void guardWithAZombie(GameTestHelper h) {
-        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 4, 1, 3);
+    private static void guardWithAZombie(GameTestHelper h) { helmetedZombie(h, 4, 1, 3); }
+
+    private static void helmetedZombie(GameTestHelper h, int x, int y, int z) {
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, y, z);
         zombie.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         zombie.setPersistenceRequired();
     }
