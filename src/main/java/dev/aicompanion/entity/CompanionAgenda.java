@@ -15,9 +15,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -67,7 +67,7 @@ public final class CompanionAgenda {
      */
     private static final long IDLE_SAY_TICKS = 20L * 60 * 5, IDLE_BLOCK_TICKS = 20L * 60 * 30;
     /** The things of a dead companion are searched this far round his death place, and fetched from no farther than a trip he can make. */
-    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4;
+    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4, FOE_WALK = FOE_RADIUS * 4, FOE_NODES = 4096;
     /** The health he goes for his things with after a death: the same he rests up to in a retreat. */
     private static final String FOES_AT_THE_THINGS = "рядом с вещами мобы, а оружия у меня нет";
     private static final float RECOVER_HEALTH = CompanionExpeditionRetreat.FIT;
@@ -722,23 +722,30 @@ public final class CompanionAgenda {
     }
 
     /**
-     * A living hostile with a mind of its own that can get at the place: without a weapon (after a death the sword lies with the other things)
-     * he would meet it with bare hands, as in the death before. One shut in rock beside the place (underground there is almost always one in
-     * the cube) is no threat: it counts only if it is next to the place, sees it, or has a walk of its own to it.
+     * A living hostile (any {@link Enemy}: slimes and phantoms too) with a mind of its own that can get at the place: without a weapon (after a
+     * death the sword lies with the other things) he would meet it with bare hands, as in the death before. One shut in rock beside the place
+     * (underground there is almost always one in the cube) is no threat: it counts only if it is next to the place, sees it, or has a walk to it.
      */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
-        return !level.getEntitiesOfClass(Monster.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe.isAlive() && !foe.isNoAi() && reaches(level, foe, place)).isEmpty();
+        return !level.getEntitiesOfClass(Mob.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe instanceof Enemy && foe.isAlive() && !foe.isNoAi() && reaches(level, foe, place)).isEmpty();
     }
 
-    private static boolean reaches(ServerLevel level, Monster foe, BlockPos place) {
+    /** For GameTests too: whether this hostile is a threat to the things at the place (see {@link #foeNear}). */
+    public static boolean reaches(ServerLevel level, Mob foe, BlockPos place) {
         if (Math.abs(foe.getBlockX() - place.getX()) <= FOE_CLOSE && Math.abs(foe.getBlockZ() - place.getZ()) <= FOE_CLOSE && Math.abs(foe.getBlockY() - place.getY()) <= 1) return true;
         var seen = level.clip(new net.minecraft.world.level.ClipContext(foe.getEyePosition(), net.minecraft.world.phys.Vec3.atCenterOf(place).add(0, .5, 0),
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, foe));
         if (seen.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return true;
-        // The foe's own navigation, asked only whether a walk exists: nothing is led anywhere (the single route is for him).
-        // It answers null while the foe is off the ground (the tick it spawns or falls): nothing is known then, so it counts as a threat.
-        var theirs = foe.getNavigation();
-        var way = theirs.createPath(place, 0);
+        // Off the ground (the tick it spawns or falls, a flyer) its walk cannot be judged: nothing is known, so it counts as a threat.
+        if (!foe.onGround() && !foe.isInLiquid()) return true;
+        // The search is a finder of our own, not the foe's navigation: that one, asked for a path, remembers the place as its target and
+        // the foe (a spider above all) turns to it. The range is the length of the walk, not the foe's follow range (16 for a skeleton or a spider):
+        // a way round a wall of the cube is longer than the cube is wide.
+        var finder = new net.minecraft.world.level.pathfinder.PathFinder(new net.minecraft.world.level.pathfinder.WalkNodeEvaluator(), FOE_NODES);
+        BlockPos at = foe.blockPosition();
+        int reach = FOE_WALK + 8;
+        var region = new net.minecraft.world.level.PathNavigationRegion(level, at.offset(-reach, -reach, -reach), at.offset(reach, reach, reach));
+        var way = finder.findPath(region, foe, java.util.Set.of(place), FOE_WALK, 1, 1f);
         return way == null || way.canReach();
     }
 

@@ -174,18 +174,71 @@ public final class CompanionAgendaDeathTests {
         h.succeedWhen(() -> bareHandedAndTold(h, player, c));
     }
 
-    /** A zombie behind a wall, out of sight, with a way round the wall's end: it reaches the place, so bare-handed he does not go. */
-    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 600)
-    public static void withoutAWeaponHeDoesNotGoForThingsAZombieBehindAWallCouldWalkTo(GameTestHelper h) {
-        var player = survivalPlayer(h);
-        var c = body(h, player);
-        c.setHealth(c.getMaxHealth());
-        BlockPos place = lieAt(h, player);
-        for (int y = 1; y <= 4; y++) for (int z = 0; z <= 6; z++) h.setBlock(new BlockPos(8, y, z), Blocks.STONE);
-        helmetedZombie(h, 11, 1, 3);
-        start(h, player);
-        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
-        h.succeedWhen(() -> bareHandedAndTold(h, player, c));
+    /**
+     * The threat rule itself (no player, so nobody draws the mob out from behind the wall into sight): a zombie behind a wall, out of sight, with
+     * a way round the wall's end reaches the place.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 100)
+    public static void aZombieBehindAWallWithAWayRoundIsAThreatToTheThings(GameTestHelper h) {
+        BlockPos place = h.absolutePos(new BlockPos(3, 1, 3));
+        floor(h);
+        wall(h, 12);
+        var zombie = helmeted(h, net.minecraft.world.entity.EntityType.ZOMBIE, 11, 1, 3);
+        h.runAfterDelay(10, () -> {
+            h.assertFalse(h.getLevel().clip(new net.minecraft.world.level.ClipContext(zombie.getEyePosition(), net.minecraft.world.phys.Vec3.atCenterOf(place),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, zombie)).getType() == net.minecraft.world.phys.HitResult.Type.MISS,
+                    "The wall does not hide the place, the test proves nothing");
+            h.assertTrue(CompanionAgenda.reaches(h.getLevel(), zombie, place), "A zombie with a way round the wall was not counted");
+            h.succeed();
+        });
+    }
+
+    /** The way round is longer than a skeleton's follow range (16): it is still a way, and the skeleton still reaches the place. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 100)
+    public static void aSkeletonWithAWayRoundLongerThanItsFollowRangeIsAThreat(GameTestHelper h) {
+        BlockPos place = h.absolutePos(new BlockPos(3, 1, 3));
+        floor(h);
+        wall(h, 12);
+        var skeleton = helmeted(h, net.minecraft.world.entity.EntityType.SKELETON, 11, 1, 3);
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(skeleton.onGround(), "The skeleton has not landed");
+            h.assertTrue(CompanionAgenda.reaches(h.getLevel(), skeleton, place), "A skeleton with a long way round the wall was not counted");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A spider in a closed room of rock is no threat, and asking whether it is one does not send it anywhere: a wall climber's own navigation
+     * remembers the place it was asked a path to and turns the spider to it on every tick.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 100)
+    public static void aSpiderInARoomOfRockIsNoThreatAndIsNotSentToThePlace(GameTestHelper h) {
+        BlockPos place = h.absolutePos(new BlockPos(3, 1, 3));
+        floor(h);
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 4; dy++) h.setBlock(new BlockPos(11 + dx, 1 + dy, 3 + dz), Blocks.STONE);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) h.setBlock(new BlockPos(11 + dx, 1 + dy, 3 + dz), Blocks.AIR);
+        var spider = helmeted(h, net.minecraft.world.entity.EntityType.SPIDER, 11, 1, 3);
+        boolean[] asked = {false};
+        h.runAfterDelay(10, () -> {
+            h.assertFalse(CompanionAgenda.reaches(h.getLevel(), spider, place), "A spider shut in rock was counted");
+            asked[0] = true;
+        });
+        h.onEachTick(() -> {
+            var move = spider.getMoveControl();
+            if (asked[0] && move.getWantedX() == place.getX() && move.getWantedZ() == place.getZ())
+                h.fail("The spider was turned to the place by the question");
+        });
+        h.runAfterDelay(60, h::succeed);
+    }
+
+    /** Bare ground: the tree of the template is cleared, so the only thing a foe meets on its way is the wall. */
+    private static void floor(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) { h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK); for (int y = 1; y <= 12; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR); }
+    }
+
+    /** A wall across the arena at x = 8 from z = 0 to {@code to}, four blocks high: what is behind it does not see the place. */
+    private static void wall(GameTestHelper h, int to) {
+        for (int y = 1; y <= 4; y++) for (int z = 0; z <= to; z++) h.setBlock(new BlockPos(8, y, z), Blocks.STONE);
     }
 
     private static void bareHandedAndTold(GameTestHelper h, ServerPlayer player, CompanionEntity c) {
@@ -269,10 +322,13 @@ public final class CompanionAgendaDeathTests {
     /** A helmeted zombie beside the place, so the sun does not take it before the try is made. */
     private static void guardWithAZombie(GameTestHelper h) { helmetedZombie(h, 4, 1, 3); }
 
-    private static void helmetedZombie(GameTestHelper h, int x, int y, int z) {
-        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, y, z);
-        zombie.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-        zombie.setPersistenceRequired();
+    private static void helmetedZombie(GameTestHelper h, int x, int y, int z) { helmeted(h, net.minecraft.world.entity.EntityType.ZOMBIE, x, y, z); }
+
+    private static <T extends net.minecraft.world.entity.Mob> T helmeted(GameTestHelper h, net.minecraft.world.entity.EntityType<T> type, int x, int y, int z) {
+        var mob = h.spawn(type, x, y, z);
+        mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        mob.setPersistenceRequired();
+        return mob;
     }
 
     private static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
