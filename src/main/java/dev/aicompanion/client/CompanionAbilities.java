@@ -72,6 +72,7 @@ public final class CompanionAbilities {
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
+            new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);

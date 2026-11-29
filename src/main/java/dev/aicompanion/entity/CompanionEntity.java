@@ -175,8 +175,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     private boolean pickUpNearby = true;
     private int pickUpRadius = 16;
-    /** Whether the long goal of a diamond mine may be taken (the player's setting, off until switched on, not saved: it is sent again on joining). */
-    private boolean diamondMine;
+    /** Whether the long goal of a diamond mine may be taken (the player's setting, not saved: it is sent again on joining). */
+    private boolean diamondMine = true;
     /** Whether named map markers work at all: recognition, remembering and walks (the player's setting, not saved). */
     private boolean markersEnabled = true;
     private int deathRecoveryAttempts = 5, deathRecoveryDeaths = 10;
