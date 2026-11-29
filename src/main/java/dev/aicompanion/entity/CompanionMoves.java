@@ -13,7 +13,8 @@ import net.minecraft.world.phys.AABB;
  * beside it can be walked, a climb of one block (two out of the water onto a bank), a drop of as far as he may fall (any
  * depth into water; onto a ladder or vine too: he takes hold), swimming, a jump over a pit of one or two blocks, a climb up and down a ladder or vine, a swim straight up through water to air. What a cell is (walkable, a door, a fence, danger, water) is the game's own judgement of it,
  * the evaluator's; which neighbour a step may come to follows the game's walking search, so the same routes are found.
- * A new move (dig, place) is one more method called from {@link #expand} that offers its cells with their cost.
+ * A bridge over narrow lava (blocks from his bag laid into it) is the one move that changes the world; a new one (dig) is one more
+ * method called from {@link #expand} that offers its cells with their cost.
  */
 final class CompanionMoves {
     /** A cell offered by a move and the ticks it takes to get there. */
@@ -31,7 +32,7 @@ final class CompanionMoves {
     private static final double STEPPED_OVER = .5;
 
     /** The widest pit he jumps (a player's sprinting jump clears far more; two blocks leave room for a miss of a few tenths). */
-    private static final int JUMP_WIDTH = 2;
+    static final int JUMP_WIDTH = 2;
     /** Extra ticks of a jump: the run-up, the take-off and the landing. */
     private static final float JUMP = 8;
     /** Ticks a block of ladder takes: up by the game's climb, 0.2 a tick; down at the 0.15 a tick a climber's fall is held to. */
@@ -39,11 +40,17 @@ final class CompanionMoves {
     /** Blocks of water up to the air that he swims up: as far up as CompanionBreath looks for air (his breath lasts some 16 at the float's pace). */
     private static final int AIR_WITHIN = 10;
 
+    /** Extra ticks of each block laid into lava for a bridge: the walk of some four blocks, so a way round that short is walked, the world left alone. */
+    private static final float PLACE = 20;
+
     private final CompanionNodeEvaluator eval;
     private final Mob mob;
+    /** Blocks he may lay into lava for a bridge (CompanionLava's plugs in his bag); 0: no bridge, the world is left as it is. */
+    final int plugs;
     private final Node[] sides = new Node[4];
 
-    CompanionMoves(CompanionNodeEvaluator eval, Mob mob) { this.eval = eval; this.mob = mob; }
+    CompanionMoves(CompanionNodeEvaluator eval, Mob mob) { this(eval, mob, 0); }
+    CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs) { this.eval = eval; this.mob = mob; this.plugs = plugs; }
 
     void expand(Node from, Sink sink) {
         int x = from.x, y = from.y, z = from.z;
@@ -78,6 +85,35 @@ final class CompanionMoves {
             if (malus >= 0) sink.offer(eval.mark(x, y + 1, z, PathType.WATER, malus), CompanionSwimming.TICKS_UP_A_BLOCK);
         }
         if (here == PathType.WALKABLE && from.costMalus >= 0) for (Direction d : Direction.Plane.HORIZONTAL) jump(from, d, floor, sink);
+        // The edge of lava is «fire near» to the game (DANGER_FIRE); by lava that stands its malus is cut (CompanionLava.SETTLED_MALUS).
+        if (plugs > 0 && (here == PathType.WALKABLE || here == PathType.DANGER_FIRE) && from.costMalus >= 0)
+            for (Direction d : Direction.Plane.HORIZONTAL) bridge(from, d, floor, sink);
+    }
+
+    /**
+     * Over lava one or two cells wide that lies a block under his feet (a lake, a stream across the way; stream 29.11, #263: «Не могу
+     * пройти к тебе» across lava two wide) to ground at the same level on its far side: a block from his bag into each cell of it, as a
+     * player lays them, then the walk over (CompanionNavigation.bridge lays them from the edge). Only with a block for every cell.
+     */
+    private void bridge(Node from, Direction d, double floor, Sink sink) {
+        for (int gap = 1; gap <= JUMP_WIDTH && gap <= plugs; gap++) {
+            int x = from.x + d.getStepX() * gap, z = from.z + d.getStepZ() * gap;
+            if (!lavaUnder(x, from.y, z)) return;
+            int lx = x + d.getStepX(), lz = z + d.getStepZ();
+            if (eval.floorAt(lx, from.y, lz) != floor) continue;
+            Node to = cell(lx, from.y, lz, 0, floor, d);
+            if (to != null && to.y == from.y && to.costMalus >= 0 && (to.type == PathType.WALKABLE || to.type == PathType.DANGER_FIRE))
+                // Each cell of the bridge is a step by the lava, dear as the edge and the landing are (their «fire near» malus, as
+                // cost() has it): else a new bridge was cheaper than the walk over the one just laid beside it (soul sand GameTest).
+                sink.offer(to, (gap + 1) * TICKS_PER_BLOCK * (1 + Math.max(from.costMalus, to.costMalus) / 2) + gap * PLACE);
+        }
+    }
+
+    /** Lava right under this cell, and room for his body over it: a block laid there is a floor at the level of the ground beside it. */
+    private boolean lavaUnder(int x, int y, int z) {
+        var level = eval.level();
+        if (!level.getBlockState(new BlockPos(x, y - 1, z)).is(net.minecraft.world.level.block.Blocks.LAVA)) return false;
+        return level.getBlockState(new BlockPos(x, y, z)).isAir() && level.getBlockState(new BlockPos(x, y + 1, z)).isAir();
     }
 
     /** Along the climbable column to the cell at {@code y} if it is climbable too (a vine or ladder needs no wall by it), with room for his head going up. */

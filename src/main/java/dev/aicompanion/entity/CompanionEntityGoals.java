@@ -218,7 +218,8 @@ final class CompanionEntityGoals {
             // no time limit while he is in this world; never a teleport (marathon 23.10). With no way, he says so once and waits
             // where he stands until the player moves, then tries again.
             if (waitingFor != null) {
-                if (owner.blockPosition().distSqr(waitingFor) < 9) return;
+                // Blocks given for a bridge over lava (he asked for them, CompanionLava.noWayLine) are a new chance too.
+                if (owner.blockPosition().distSqr(waitingFor) < 9 && CompanionLava.plugsCarried(companion) <= waitingPlugs) return;
                 waitingFor = null;
             }
             if (companion.level().getGameTime() < retryAt) return;
@@ -246,6 +247,7 @@ final class CompanionEntityGoals {
                     return;
                 }
                 waitingFor = owner.blockPosition();
+                waitingPlugs = CompanionLava.plugsCarried(companion);
                 // Told only where the route search sees there is no way, once per place of the player; a stuck walk is the
                 // self-rescue's, silently (not «no way»), and is tried anew in a few seconds.
                 Boolean none = companion.work.route.noWay(owner.blockPosition());
@@ -262,7 +264,7 @@ final class CompanionEntityGoals {
                     if (passing) { waitingFor = null; retryAt = now + 20; }
                     else if (now - toldAt >= 1200 && (toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9)) {
                         toldAbout = owner.blockPosition(); toldAt = now;
-                        companion.autonomySay("Не могу пройти к тебе. Подожду, пока ты сдвинешься.", companion.hasActiveWorkOrder());
+                        companion.autonomySay(CompanionLava.noWayLine(companion, owner), companion.hasActiveWorkOrder());
                     }
                 } else { waitingFor = null; retryAt = companion.level().getGameTime() + 100; }
             } else toldAbout = null;
@@ -282,6 +284,7 @@ final class CompanionEntityGoals {
         private long retryAt;
         // Where the player was when there was no way to him; he waits until the player is elsewhere.
         private BlockPos waitingFor;
+        private int waitingPlugs;
         private static final int FOLLOW_NEAR = 3;
     }
 }
