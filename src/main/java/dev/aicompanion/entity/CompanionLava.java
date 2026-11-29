@@ -153,6 +153,26 @@ final class CompanionLava {
         return cells;
     }
 
+    static final String NO_WAY = "Не могу пройти к тебе. Подожду, пока ты сдвинешься.";
+    static final String NO_WAY_LAVA = "Не могу пройти к тебе: между нами лава. Дай пару булыжников — положу мостик.";
+
+    /**
+     * What he says when there is no way to the player: across lava with fewer than the two blocks a bridge may take (CompanionMoves.bridge),
+     * he asks for them (stream 29.11, #263). The lava is looked for on the straight line to the player, a block under his feet.
+     */
+    static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
+        if (plugsCarried(owner) >= 2) return NO_WAY;
+        var from = owner.position();
+        double dx = player.getX() - from.x, dz = player.getZ() - from.z, length = Math.sqrt(dx * dx + dz * dz);
+        int y = owner.getBlockY() - 1;
+        Level level = owner.level();
+        for (double t = .5; t < length; t += .5) {
+            BlockPos cell = BlockPos.containing(from.x + dx * t / length, y, from.z + dz * t / length);
+            if (level.isLoaded(cell) && at(level, cell)) return NO_WAY_LAVA;
+        }
+        return NO_WAY;
+    }
+
     /** Plug blocks in his bag. */
     static int plugsCarried(CompanionEntity owner) {
         int count = 0;

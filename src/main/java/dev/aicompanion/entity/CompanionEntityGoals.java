@@ -261,7 +261,7 @@ final class CompanionEntityGoals {
                     if (passing) { waitingFor = null; retryAt = now + 20; }
                     else if ((toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9 && now - toldAt >= 200)) {
                         toldAbout = owner.blockPosition(); toldAt = now;
-                        companion.autonomySay("Не могу пройти к тебе. Подожду, пока ты сдвинешься.", companion.hasActiveWorkOrder());
+                        companion.autonomySay(CompanionLava.noWayLine(companion, owner), companion.hasActiveWorkOrder());
                     }
                 } else { waitingFor = null; retryAt = companion.level().getGameTime() + 100; }
             } else toldAbout = null;
