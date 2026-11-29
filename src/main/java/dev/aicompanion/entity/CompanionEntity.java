@@ -172,6 +172,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private boolean fenceGatesOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     private boolean pickUpNearby = true;
     private int pickUpRadius = 16;
@@ -798,6 +799,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setFenceGates(boolean on) { fenceGatesOn = on; }
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
+    public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
     /** A shut gate in the cell he stands in, opened before the game's movement control reads its 1.5-high shape as a step. */
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */

@@ -175,7 +175,7 @@ final class CompanionLava {
             BlockPos cell = BlockPos.containing(from.x + dx * t / length, y, from.z + dz * t / length);
             if (level.isLoaded(cell) && at(level, cell)) lava.add(Math.abs(dx) >= Math.abs(dz) ? cell.getX() : cell.getZ());
         }
-        return !lava.isEmpty() && lava.size() <= 2 && plugsCarried(owner) < lava.size() ? NO_WAY_LAVA : NO_WAY;
+        return owner.lavaBridgeOn && !lava.isEmpty() && lava.size() <= 2 && plugsCarried(owner) < lava.size() ? NO_WAY_LAVA : NO_WAY;
     }
 
     /** Plug blocks in his bag. */

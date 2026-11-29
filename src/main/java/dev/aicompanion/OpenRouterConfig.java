@@ -220,6 +220,12 @@ public final class OpenRouterConfig {
             .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards. Off: he strikes the creeper as before.")
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
+
+    /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
+            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
+            .translation("config.aicompanion.lava_bridge")
+            .define("lavaBridge", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")

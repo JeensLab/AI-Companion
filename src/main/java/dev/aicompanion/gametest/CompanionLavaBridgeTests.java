@@ -81,6 +81,22 @@ public final class CompanionLavaBridgeTests {
         });
     }
 
+    /**
+     * The switch «Мостик через лаву» off: five blocks in the bag, and the lava stays no way, as before the bridge: none is laid, he stays on his
+     * side and says only that there is no way (no word asking for blocks). Without the check of the switch he lays two and crosses.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void switchedOffTheLavaIsNotBridged(GameTestHelper h) {
+        CompanionEntity c = lavaBetween(h, 5);
+        c.setLavaBridge(false);
+        h.onEachTick(() -> h.assertTrue(count(c) == 5 && placed(h) == 0, "A bridge was laid with the switch off: " + count(c) + " in the bag, " + placed(h) + " in the lava"));
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(c.distanceToSqr(owner(h, c)) > 81, "Crossed the lava: at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(c.autonomyLine().contains("Не могу пройти к тебе. Подожду"), "Not told there is no way: " + c.autonomyLine());
+            h.succeed();
+        });
+    }
+
     private static net.minecraft.server.level.ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
         return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
     }

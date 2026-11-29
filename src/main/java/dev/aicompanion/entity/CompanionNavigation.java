@@ -233,7 +233,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** The blocks a way may lay into lava: only a route's (to the player, to work), not in a fight. */
     private int plugs(boolean bridges) {
         // No more than one bridge takes: every block picked up on the way (cobblestone from a dig) would else begin the search anew.
-        return bridges && mob instanceof CompanionEntity c && c.getTarget() == null ? Math.min(CompanionLava.plugsCarried(c), CompanionMoves.JUMP_WIDTH) : 0;
+        return bridges && mob instanceof CompanionEntity c && c.lavaBridgeOn && c.getTarget() == null ? Math.min(CompanionLava.plugsCarried(c), CompanionMoves.JUMP_WIDTH) : 0;
     }
     private final java.util.Map<Key, CompanionSearch> searches = new java.util.LinkedHashMap<>();
     /** Per range: the last search that expanded the whole region it could reach and found none of its targets. */
