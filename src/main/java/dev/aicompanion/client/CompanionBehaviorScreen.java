@@ -162,6 +162,8 @@ final class CompanionBehaviorScreen extends Screen {
         numberRow(left, "Сам рыбачит, мин., 0 — выкл.", OpenRouterConfig.FISHING_LEISURE_MINUTES,
                 "В режиме самостоятельности Олег может порыбачить рядом с тобой, если у него есть удочка и других дел нет: "
                         + "раз в столько минут или вдвое больше. 0 — не рыбачит сам.", CompanionPreferences::sync);
+        addRenderableWidget(Button.builder(Component.literal("Сон Олега…"), b -> minecraft.setScreen(new CompanionSleepScreen(this)))
+                .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal("Свой питомец"), b -> minecraft.setScreen(new CompanionPetSettingsScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         fitRows(top);

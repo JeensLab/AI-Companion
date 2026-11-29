@@ -224,6 +224,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setUrgentOrder(boolean on) { parked.enable(on); }
     private final CompanionLighting lighting = new CompanionLighting(this);
     final CompanionCampfire campfire = new CompanionCampfire(this);
+    final CompanionSleep sleep = new CompanionSleep(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -337,9 +338,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return dx * dx + dz * dz <= (double) CompanionAutonomy.LEASH * CompanionAutonomy.LEASH;
     }
     /** The orders of the player wait for real work, not for a deed of his own (it ends at the order). */
-    public boolean busyForOrders() { return (hasActiveWorkOrder() || isGatheringTask()) && !autonomy.running(); }
+    public boolean busyForOrders() { return (hasActiveWorkOrder() || isGatheringTask()) && !autonomy.running() && !sleep.preparingAutomatically(); }
     public String getPlacesForAi() { return level().isClientSide ? entityData.get(DATA_PLACES) : places.summary(); }
     public String getActivityForAi() {
+        if (isSleeping()) return "спит";
         if (level().isClientSide) return entityData.get(DATA_ACTIVITY);
         return (recovery.active() ? "пытается выбраться" : temporaryPillar.isRecovering() ? "спускается с опоры"
                 : work.isActive() ? work.currentDescription() : gatheringLogs ? "собирает дерево" : gatheringDirt ? "собирает " + gathering.ground.accusative()
@@ -448,6 +450,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         setPathfindingMalus(net.minecraft.world.level.pathfinder.PathType.DANGER_POWDER_SNOW, -1.0F);
         // Ahead of the goals at 0 that hold the move flag (the creeper guard, breath, the dragon's breath): lava is the one thing none of them may keep him in.
         this.goalSelector.addGoal(-1, new CompanionLavaExit(this));
+        this.goalSelector.addGoal(0, new CompanionSleep.HoldPose(this));
         this.goalSelector.addGoal(0, new CompanionSwimming.WadingFloatGoal(this));
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
@@ -656,6 +659,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (following) loot.resumeCollection();
     }
     private void setFollowing(boolean following, boolean keepHarvest) {
+        sleep.wake();
         woodBreaking.reset(); dirtBreaking.reset();
         recovery.cancel(); movementIntent = null;
         supportSoilTask = false;
@@ -1008,8 +1012,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         loot.resumeCollection();
         CompanionActionResult result = work.start(action, item, count, location, cell);
         // An answer with no work begun («Рядом уже есть портал»): he follows on, and the order put aside stays.
-        if (result.success() && work.isActive()) parked.replacedBy(action); else finishFollowing();
-        recordActionResult(result);
+        if (result.success() && work.isActive()) {
+            if (!sleep.preparingAutomatically()) parked.replacedBy(action);
+        } else finishFollowing();
+        if (!sleep.preparingAutomatically()) recordActionResult(result);
         syncWorkState();
         return result;
     }
@@ -1178,8 +1184,15 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         super.aiStep();
     }
 
+    @Override public void stopSleeping() {
+        BlockPos bed = getSleepingPos().orElse(null);
+        super.stopSleeping();
+        if (bed != null && level() instanceof ServerLevel level) sleep.afterWake(level, bed);
+    }
+
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
+        if (level() instanceof ServerLevel serverLevel && sleep.tick(serverLevel)) return;
         // Back on his feet and with nothing ordered: his own things are the first work (death recovery).
         if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
@@ -1268,6 +1281,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      */
     @Override public void die(net.minecraft.world.damagesource.DamageSource source) {
         if (!dead && !isRemoved() && level() instanceof ServerLevel) {
+            sleep.wake();
             String where = blockPosition().toShortString();
             String cause = source.getLocalizedDeathMessage(this).getString();
             work.cancel(); gatheringLogs = gatheringDirt = false; loot.cancel();

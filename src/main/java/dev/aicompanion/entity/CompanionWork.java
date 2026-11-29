@@ -34,8 +34,8 @@ public final class CompanionWork {
     private dev.aicompanion.terrain.TerrainSurvey survey;
     private CompanionLandmarkGuide guide;
 
-    enum Job { GUIDE, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, BREAK }
-    enum Phase { GUIDE, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, BUILD, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, BREAK }
+    enum Job { GUIDE, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, BREAK, SLEEP }
+    enum Phase { GUIDE, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, BUILD, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, BREAK, SLEEP }
     final CompanionEntity owner;
     final CompanionWorkItems items = new CompanionWorkItems(this);
     final CompanionHunting hunting = new CompanionHunting(this);
@@ -486,6 +486,11 @@ public final class CompanionWork {
         chests.cell = cell == null ? "auto" : cell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");
         switch (action) {
+            case CompanionSleep.ACTION -> {
+                var refusal = owner.sleep.begin(level);
+                if (refusal != null) return refusal;
+                job = Job.SLEEP; phase = Phase.SLEEP;
+            }
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" -> {
                 var pet = pet(CompanionPet.byId(action.substring(action.indexOf('_') + 1)));
@@ -675,7 +680,7 @@ public final class CompanionWork {
     public void cancel() {
         owner.batches().reclaim(job != null && completedId == taskId);
         owner.allowNewBench(false); benchHere = false; packTarget = null;
-        if (job != null && completedId != taskId) {
+        if (job != null && completedId != taskId && reportsResult()) {
             completedId = taskId;
             completedResult = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.takeReplaced() ? CompanionBuildPlacement.DROPPED : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote());
             owner.noteDeed("Прервал: " + jobName() + " — остановили или дали другое дело." + furnaces.furnaceNote(), false);
@@ -690,6 +695,7 @@ public final class CompanionWork {
         clearCracks();
         closeChest();
         if (job == Job.ERRAND) owner.errand.cancelled();
+        if (job == Job.SLEEP) owner.sleep.cancelApproach();
         house.cancel(); templateHouse.cancel(); route.abandon(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel();
         // The chest he set down served this order only: a later store order goes the old way again.
         if (job == Job.STORE) owner.lastPlacedPosition = null;
@@ -782,6 +788,7 @@ public final class CompanionWork {
             case CHORE -> chores.tick(level);
             case ERRAND -> owner.errand.step(level);
             case PET -> activePet.tick(level);
+            case SLEEP -> owner.sleep.approach(level);
             case WOOD -> { }
         }
     }
@@ -1034,9 +1041,10 @@ public final class CompanionWork {
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         owner.goals().skillCompleted(result.evidence());
         boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE;
+        boolean sleeping = job == Job.SLEEP && owner.isSleeping();
         boolean waitingForHabitat = activePet != null && activePet.waitingForHabitat();
         // A travelling bench is not left behind: pick it up first, then report the original result.
-        if (!terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.COME && job != Job.COURSE && job != Job.HUNT && job != Job.PLACE) {
+        if (!sleeping && !terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.COME && job != Job.COURSE && job != Job.HUNT && job != Job.PLACE) {
             BlockPos bench = owner.takeFieldBenchNear(16);
             if (bench != null) { packTarget = bench; packedBenchBefore = items.countCarried(Items.CRAFTING_TABLE); packedBenchFrom = null; packResult = result; phase = Phase.PACK; resetTarget(); return; }
         }
@@ -1045,15 +1053,18 @@ public final class CompanionWork {
         boolean returning = job == Job.COME || job == Job.COURSE || job == Job.GUIDE;
         if (!success && job == Job.STORE && transferred > 0) message = "Сложил " + transferred + " предметов. " + message + " Остальное осталось в моей сумке.";
         if (!terrainOrder) message += (job == Job.SORT ? sorting.endNote() : "") + furnaces.furnaceNote() + trip.note() + houseNote();
-        completedId = taskId;
-        completedResult = new CompanionActionResult(success, message, result.status(), result.evidence());
+        boolean report = reportsResult();
+        if (report) {
+            completedId = taskId;
+            completedResult = new CompanionActionResult(success, message, result.status(), result.evidence());
+        }
         boolean staying = job == Job.PLACE;
         cancel();
         // «Иди ко мне» that did not get there leaves him following, still trying, not standing where he got stuck (marathon 23.10); so does the end of a walk he led (#71).
         // A marker is a place he was sent to: he stays there until the next order, not walks back to the player at once.
         if (staying) owner.setFollowing(false);
-        else if (returning) owner.setFollowing(true); else if (!terrainOrder && !waitingForHabitat) owner.finishFollowing();
-        owner.recordActionResult(completedResult);
+        else if (returning) owner.setFollowing(true); else if (!sleeping && !terrainOrder && !waitingForHabitat) owner.finishFollowing();
+        if (report) owner.recordActionResult(completedResult);
         owner.syncWorkState();
     }
 
@@ -1061,6 +1072,8 @@ public final class CompanionWork {
         if (rememberedChest == null) return "пока не использовал";
         return rememberedChest.toShortString();
     }
+
+    private boolean reportsResult() { return job != Job.SLEEP || !owner.sleep.preparingAutomatically(); }
     public void save(CompoundTag tag) {
         tag.putBoolean("WorkActive", isActive());
         tag.putLong("WorkSequence", taskId);

@@ -45,6 +45,7 @@ final class CompanionEntityNbt {
         c.landmarks().save(tag);
         c.deeds.save(tag);
         c.autonomy.save(tag);
+        c.sleep.save(tag);
         tag.putBoolean("DeathRecovery", c.deathRecovery());
         tag.putBoolean("BoatRide", c.boatRide());
         tag.putBoolean("GuardByPlayer", c.guardByPlayer());
@@ -148,6 +149,7 @@ final class CompanionEntityNbt {
         if (!c.level().isClientSide) c.social.updateExpression();
         // Last: setFollowing above cancels the work, and a cancel lets the held blocks fall, which must wait for the first tick.
         c.work.mine.load(tag);
+        c.sleep.load(tag);
     }
 
     /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house and the chest. */

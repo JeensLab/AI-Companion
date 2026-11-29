@@ -56,6 +56,7 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        if (sleepCommand(normalized, companionName)) return "companion sleep";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -186,6 +187,13 @@ public final class CompanionLocalCommands {
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized);
+    }
+
+    private static boolean sleepCommand(String text, String companionName) {
+        String name = java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'));
+        return text.matches("(?U)\\s*(?:" + name + "[\\s,]+)?(?:пожалуйста[\\s,]+)?"
+                + "(?:иди(?:\\s+ложись)?|ложись|отправляйся|пора|давай)\\s+(?:уже\\s+)?(?:спать|в\\s+кровать)"
+                + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
     }
 
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */

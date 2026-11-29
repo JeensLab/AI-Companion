@@ -25,6 +25,8 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
+    public static final ModConfigSpec.BooleanValue SLEEP = BUILDER.define("companionSleep", true);
+    public static final ModConfigSpec.BooleanValue SLEEP_WITH_PLAYER = BUILDER.define("sleepWithPlayer", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
