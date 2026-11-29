@@ -36,7 +36,7 @@ final class CompanionNumberRow extends AbstractWidget {
             setting.save();
             saved.run();
         });
-        if (tooltip != null) field.setTooltip(Tooltip.create(Component.literal(tooltip)));
+        if (tooltip != null) { setTooltip(Tooltip.create(Component.literal(tooltip))); field.setTooltip(Tooltip.create(Component.literal(tooltip))); }
     }
 
     /** Puts the field where the row now stands and shows it with the row. */
