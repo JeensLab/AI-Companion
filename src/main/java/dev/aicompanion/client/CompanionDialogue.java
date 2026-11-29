@@ -296,6 +296,7 @@ public final class CompanionDialogue {
                 .map(CompanionDialogue::itemName).collect(java.util.stream.Collectors.joining(", "));
         // «Листва» is the family word of the orders until the world names the tree's own leaf block.
         if (dev.aicompanion.entity.CompanionLeaves.isFamily(id)) return "листва";
+        if (dev.aicompanion.entity.CompanionBeds.ANY.equals(id)) return "кровать";
         var key = net.minecraft.resources.ResourceLocation.tryParse(id);
         if (key == null) return id;
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key)
