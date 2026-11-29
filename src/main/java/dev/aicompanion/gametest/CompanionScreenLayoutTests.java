@@ -89,6 +89,12 @@ public final class CompanionScreenLayoutTests {
         // Zero switches his own fishing off, so it stays in that setting's range.
         h.assertTrue(CompanionNumberInput.parse("0", OpenRouterConfig.FISHING_LEISURE_MINUTES).getAsInt() == 0,
                 "Zero no longer switches his own fishing off");
+        // Typed a key at a time, «93» passes through «9», which is a valid voice distance (8–64): the wrong whole must not
+        // leave that half saved, so a wrong field brings the value the screen opened with back.
+        var voice = OpenRouterConfig.VOICE_DISTANCE;
+        h.assertTrue(CompanionNumberInput.kept("9", voice, 32) == 9 && CompanionNumberInput.kept("93", voice, 32) == 32
+                        && CompanionNumberInput.kept("", voice, 32) == 32 && CompanionNumberInput.kept("48", voice, 32) == 48,
+                "A wrong field does not bring back the value the screen opened with");
         h.succeed();
     }
 

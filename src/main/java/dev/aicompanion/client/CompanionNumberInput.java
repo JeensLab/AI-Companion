@@ -17,4 +17,10 @@ public final class CompanionNumberInput {
         int value = Integer.parseInt(text);
         return value < min(setting) || value > max(setting) ? OptionalInt.empty() : OptionalInt.of(value);
     }
+
+    /**
+     * The value to keep while the field reads {@code text}: the number typed, or the one the screen opened with when the text
+     * is wrong. Saved key by key, «93» passes through a valid «9»; a wrong whole must not leave that half in the config.
+     */
+    public static int kept(String text, ModConfigSpec.IntValue setting, int opened) { return parse(text, setting).orElse(opened); }
 }

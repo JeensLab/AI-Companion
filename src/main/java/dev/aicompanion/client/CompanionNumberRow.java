@@ -11,7 +11,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * A settings row for a number: its label with the setting's range on the left, a narrow field on the right. A whole number
- * in range is saved as it is typed and {@code saved} runs; anything else turns the text red and keeps the saved value.
+ * in range is saved as it is typed and {@code saved} runs; anything else turns the text red and brings back the value the
+ * screen opened with.
  * The row itself takes no clicks: the field is a widget of the screen of its own, which {@link #follow} keeps on the row.
  */
 final class CompanionNumberRow extends AbstractWidget {
@@ -25,12 +26,13 @@ final class CompanionNumberRow extends AbstractWidget {
         active = false;
         field = new EditBox(font, x + width - FIELD_WIDTH, 0, FIELD_WIDTH, height, Component.literal(label));
         field.setMaxLength(9);
-        field.setValue(Integer.toString(setting.get()));
+        int opened = setting.get();
+        field.setValue(Integer.toString(opened));
         field.setResponder(text -> {
-            var value = CompanionNumberInput.parse(text, setting);
-            field.setTextColor(value.isPresent() ? TEXT : WRONG);
-            if (value.isEmpty() || value.getAsInt() == setting.get()) return;
-            setting.set(value.getAsInt());
+            field.setTextColor(CompanionNumberInput.parse(text, setting).isPresent() ? TEXT : WRONG);
+            int value = CompanionNumberInput.kept(text, setting, opened);
+            if (value == setting.get()) return;
+            setting.set(value);
             setting.save();
             saved.run();
         });
