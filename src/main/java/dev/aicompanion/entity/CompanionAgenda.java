@@ -50,6 +50,12 @@ public final class CompanionAgenda {
     }
 
     static final int MAX_ATTEMPTS = 12, MAX_FAILURES = 3, MAX_DEATHS = 2, FALLBACK_FAILURES = 2;
+    /**
+     * The mine steps one goal may end without the diamonds being in the bag, over any number of restarts of the mine: a step that opened new cells
+     * spends no attempt, so in a world with no diamond nothing else would stop it. The runs of seeds 7, 314159 and 20261031 had at most 25 steps.
+     */
+    public static final int MAX_MINE_STEPS = 50;
+    public static final String MINE_STEPS = "mine:steps";
     private static final int SAFE_TICKS = 100, LEASE_TICKS = 100;
     /** A fight or a fire that does not let go for this long stops the goal: waiting longer would not change anything. */
     private static final int PAUSE_LIMIT_TICKS = 20 * 60;
@@ -218,6 +224,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.waitUntil = 0;
+            goal.counter(MINE_STEPS)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -586,6 +593,11 @@ public final class CompanionAgenda {
         String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
         goal.reason = why;
         data.setDirty();
+        // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
+        if (milestone.kind() == Kind.EXPEDITION && ++goal.counter(MINE_STEPS)[0] >= MAX_MINE_STEPS) {
+            block(data, owner, goal, c, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
+            return;
+        }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (progressed) {

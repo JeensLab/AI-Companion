@@ -149,8 +149,10 @@ public final class CompanionAgendaData extends SavedData {
             ListTag counterList = tag.getList("Counters", Tag.TAG_COMPOUND);
             for (int i = 0; i < counterList.size(); i++) {
                 CompoundTag counter = counterList.getCompound(i);
-                if (book.milestone(counter.getString("Key")) == null && !CompanionAgenda.HAND_OVER.equals(counter.getString("Key"))) continue;
-                goal.counters.put(counter.getString("Key"), new int[]{Math.max(0, Math.min(CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
+                String key = counter.getString("Key");
+                boolean steps = CompanionAgenda.MINE_STEPS.equals(key);
+                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !steps) continue;
+                goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});
             }
             ListTag resultList = tag.getList("Results", Tag.TAG_COMPOUND);

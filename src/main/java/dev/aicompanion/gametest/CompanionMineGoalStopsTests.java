@@ -43,6 +43,9 @@ public final class CompanionMineGoalStopsTests {
             CREEPER_AT = 8, CANOPY_AT = 12, CANOPY_REACH = 2;
     /** Below the health at which he fights a creeper (CompanionCreeperGuard.FIGHT_HEALTH). */
     private static final float TOO_HURT_TO_FIGHT = 10;
+    /** Cells a step opens before it is cut short, and the health that sends him back up. */
+    private static final int MINE_STEP_CELLS = 3;
+    private static final float CUT_SHORT_HEALTH = 7;
 
     private CompanionMineGoalStopsTests() { }
 
@@ -243,5 +246,36 @@ public final class CompanionMineGoalStopsTests {
         c.teleportTo(deep.getX() + .5, deep.getY(), deep.getZ() + .5);
         CompanionDiamondGoalTests.start(h, r, 1);
         return r;
+    }
+
+    /**
+     * A world with no diamonds: every mine step opens a few cells and is cut short, which counts as progress and spends no attempt, so without a
+     * cap on the goal the mine would be started again for ever. With the steps all but spent, the next one that opens cells and finds nothing
+     * stops the goal, and the player is told why.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = GOAL_TIMEOUT)
+    public static void stopsAfterTooManyMineStepsThatFindNoDiamond(GameTestHelper h) {
+        ItemStack[] bag = CompanionDiamondGoalTests.supplies(32, 4);
+        for (ItemStack stack : bag) if (stack.is(Items.BREAD)) stack.setCount(12);
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, bag);
+        CompanionDiamondGoalTests.start(h, r, 16);
+        CompanionDiamondGoalTests.goal(h, r).counter(CompanionAgenda.MINE_STEPS)[0] = CompanionAgenda.MAX_MINE_STEPS - 1;
+        long[] step = {0};
+        boolean[] hurt = {false};
+        h.onEachTick(() -> {
+            CompanionEntity c = r.c();
+            h.assertTrue(c.isAlive(), "Died | " + CompanionDiamondGoalTests.report(h, r));
+            if (CompanionDiamondGoalTests.state(h, r) == CompanionAgenda.State.BLOCKED) {
+                h.assertTrue(hurt[0], "The goal stopped before the last step of the cap ended | " + CompanionDiamondGoalTests.report(h, r));
+                h.assertTrue(CompanionDiamondGoalTests.goal(h, r).reason().contains("заход"), "Stopped for another reason: " + CompanionDiamondGoalTests.report(h, r));
+                h.succeed();
+                return;
+            }
+            long id = c.activeWorkId();
+            if (id != 0 && id != step[0]) { step[0] = id; hurt[0] = false; }
+            if (id == step[0] && !hurt[0] && c.mineSite().exists() && c.mineSite().opened() >= MINE_STEP_CELLS) {
+                c.setHealth(CUT_SHORT_HEALTH); c.setLastHurtByMob(EntityType.ZOMBIE.create(h.getLevel())); hurt[0] = true;
+            }
+        });
     }
 }
