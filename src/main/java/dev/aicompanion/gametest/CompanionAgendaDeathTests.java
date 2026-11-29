@@ -231,6 +231,53 @@ public final class CompanionAgendaDeathTests {
         h.runAfterDelay(60, h::succeed);
     }
 
+    /** A zombie in a room of rock whose only way out is an open door, off the line to the place: it walks through, as zombies do, so it is a threat. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 100)
+    public static void aZombieBehindAnOpenDoorIsAThreatToTheThings(GameTestHelper h) {
+        BlockPos place = h.absolutePos(new BlockPos(3, 1, 3));
+        floor(h);
+        roomOfRock(h, 11, 3);
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.OPEN, true)
+                .setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.WEST);
+        h.setBlock(new BlockPos(9, 1, 2), door);
+        h.setBlock(new BlockPos(9, 2, 2), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        var zombie = helmeted(h, net.minecraft.world.entity.EntityType.ZOMBIE, 11, 1, 4);
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(zombie.onGround(), "The zombie has not landed");
+            h.assertFalse(h.getLevel().clip(new net.minecraft.world.level.ClipContext(zombie.getEyePosition(), net.minecraft.world.phys.Vec3.atCenterOf(place).add(0, .5, 0),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, zombie)).getType() == net.minecraft.world.phys.HitResult.Type.MISS,
+                    "The zombie sees the place, the test proves nothing");
+            h.assertTrue(CompanionAgenda.reaches(h.getLevel(), zombie, place), "A zombie with an open door out was not counted");
+            h.succeed();
+        });
+    }
+
+    /** A slime shut in rock jumps all the time: in the air it is still shut in, and no tick of its jumping makes it a threat. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_round", timeoutTicks = 100)
+    public static void aJumpingSlimeShutInRockIsNoThreat(GameTestHelper h) {
+        BlockPos place = h.absolutePos(new BlockPos(3, 1, 3));
+        floor(h);
+        roomOfRock(h, 11, 3);
+        var slime = helmeted(h, net.minecraft.world.entity.EntityType.SLIME, 11, 1, 3);
+        slime.setSize(1, true);
+        boolean[] aloft = {false};
+        h.onEachTick(() -> {
+            if (h.getTick() < 5) return;
+            aloft[0] |= !slime.onGround();
+            if (CompanionAgenda.reaches(h.getLevel(), slime, place)) h.fail("A slime shut in rock was counted at tick " + h.getTick() + (slime.onGround() ? " on the ground" : " in a jump"));
+        });
+        h.runAfterDelay(80, () -> {
+            h.assertTrue(aloft[0], "The slime never jumped, the test proves nothing");
+            h.succeed();
+        });
+    }
+
+    /** Solid rock five by five around (x, z), six high from the floor, with a room three by three and two high inside. */
+    private static void roomOfRock(GameTestHelper h, int x, int z) {
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 4; dy++) h.setBlock(new BlockPos(x + dx, 1 + dy, z + dz), Blocks.STONE);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) h.setBlock(new BlockPos(x + dx, 1 + dy, z + dz), Blocks.AIR);
+    }
+
     /** Bare ground: the tree of the template is cleared, so the only thing a foe meets on its way is the wall. */
     private static void floor(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) { h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK); for (int y = 1; y <= 12; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR); }

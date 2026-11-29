@@ -727,7 +727,8 @@ public final class CompanionAgenda {
      * (underground there is almost always one in the cube) is no threat: it counts only if it is next to the place, sees it, or has a walk to it.
      */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
-        return !level.getEntitiesOfClass(Mob.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe instanceof Enemy && foe.isAlive() && !foe.isNoAi() && reaches(level, foe, place)).isEmpty();
+        return level.getEntitiesOfClass(Mob.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe instanceof Enemy && foe.isAlive() && !foe.isNoAi())
+                .stream().anyMatch(foe -> reaches(level, foe, place));
     }
 
     /** For GameTests too: whether this hostile is a threat to the things at the place (see {@link #foeNear}). */
@@ -736,12 +737,20 @@ public final class CompanionAgenda {
         var seen = level.clip(new net.minecraft.world.level.ClipContext(foe.getEyePosition(), net.minecraft.world.phys.Vec3.atCenterOf(place).add(0, .5, 0),
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, foe));
         if (seen.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return true;
-        // Off the ground (the tick it spawns or falls, a flyer) its walk cannot be judged: nothing is known, so it counts as a threat.
-        if (!foe.onGround() && !foe.isInLiquid()) return true;
+        // One that flies, swims or goes through walls is not judged by a walk: a threat. One in a jump or a fall is judged from the ground
+        // under it, where the finder starts (a slime shut in rock jumps all the time).
+        // ponytail: a spider is judged by a walk too, so one in an open pit with no way round counts as none; a climb search when that bites.
+        var navigation = foe.getNavigation();
+        if (!(navigation instanceof net.minecraft.world.entity.ai.navigation.GroundPathNavigation) || foe instanceof net.minecraft.world.entity.FlyingMob
+                || foe.isNoGravity() || foe.noPhysics) return true;
         // The search is a finder of our own, not the foe's navigation: that one, asked for a path, remembers the place as its target and
-        // the foe (a spider above all) turns to it. The range is the length of the walk, not the foe's follow range (16 for a skeleton or a spider):
-        // a way round a wall of the cube is longer than the cube is wide.
-        var finder = new net.minecraft.world.level.pathfinder.PathFinder(new net.minecraft.world.level.pathfinder.WalkNodeEvaluator(), FOE_NODES);
+        // the foe (a spider above all) turns to it. It goes through doors and swims as the foe's own does. The range is the length of the walk,
+        // not the foe's follow range (16 for a skeleton or a spider): a way round a wall of the cube is longer than the cube is wide.
+        var walk = new net.minecraft.world.level.pathfinder.WalkNodeEvaluator();
+        walk.setCanPassDoors(navigation.getNodeEvaluator().canPassDoors());
+        walk.setCanOpenDoors(navigation.getNodeEvaluator().canOpenDoors());
+        walk.setCanFloat(navigation.getNodeEvaluator().canFloat());
+        var finder = new net.minecraft.world.level.pathfinder.PathFinder(walk, FOE_NODES);
         BlockPos at = foe.blockPosition();
         int reach = FOE_WALK + 8;
         var region = new net.minecraft.world.level.PathNavigationRegion(level, at.offset(-reach, -reach, -reach), at.offset(reach, reach, reach));
