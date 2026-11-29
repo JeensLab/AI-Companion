@@ -115,7 +115,7 @@ public final class CompanionMineWorldProbe {
             switch (phase) {
                 case LOGIN -> login(server);
                 case SETTLE -> settle(server);
-                default -> run(server);
+                case RUN -> run(server);
             }
         } catch (Exception ex) { crash(server, ex); }
     }
