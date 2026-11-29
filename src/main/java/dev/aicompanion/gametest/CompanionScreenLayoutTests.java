@@ -1,7 +1,9 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionModelLayout;
+import dev.aicompanion.client.CompanionNumberInput;
 import dev.aicompanion.client.CompanionSwitchLayout;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -64,6 +66,29 @@ public final class CompanionScreenLayoutTests {
                             && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, height, 0) >= 1,
                     "The model entry is not on the first page of «Поведение» at height " + height);
         }
+        h.succeed();
+    }
+
+    /**
+     * Idea NUMIN (#105): a number setting takes what is typed instead of a cycle of ready values. Only a whole number in the
+     * setting's own range of the config is kept; «-5», «3.5», «abc», an empty field, 93 past the radius' 32 and a number too
+     * long for an int are not, and do not throw.
+     */
+    @GameTest(template = "empty")
+    public static void aNumberSettingKeepsOnlyAWholeNumberInItsRange(GameTestHelper h) {
+        var radius = OpenRouterConfig.PICK_UP_RADIUS;
+        h.assertTrue(CompanionNumberInput.min(radius) == 4 && CompanionNumberInput.max(radius) == 32,
+                "The pick-up radius no longer reads 4–32 from the config: " + CompanionNumberInput.min(radius) + "–" + CompanionNumberInput.max(radius));
+        for (String kept : new String[]{"4", "16", "32", "08"}) {
+            h.assertTrue(CompanionNumberInput.parse(kept, radius).isPresent(), "A valid radius is not kept: «" + kept + "»");
+        }
+        h.assertTrue(CompanionNumberInput.parse("16", radius).getAsInt() == 16, "16 is not read as 16");
+        for (String refused : new String[]{"93", "3", "33", "-5", "3.5", "abc", "", " 16", "16 ", "+16", "99999999999", "１６"}) {
+            h.assertTrue(CompanionNumberInput.parse(refused, radius).isEmpty(), "A wrong radius is kept: «" + refused + "»");
+        }
+        // Zero switches his own fishing off, so it stays in that setting's range.
+        h.assertTrue(CompanionNumberInput.parse("0", OpenRouterConfig.FISHING_LEISURE_MINUTES).getAsInt() == 0,
+                "Zero no longer switches his own fishing off");
         h.succeed();
     }
 
