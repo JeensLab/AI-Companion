@@ -84,6 +84,7 @@ public final class CompanionDialogue {
             case "unequip_item" -> "Ага, уберу.";
             case "place_block" -> "Поставлю вот тут.";
             case "survey_terrain" -> "Осмотрюсь.";
+            case "sleep" -> "Поищу кровать.";
             case "guide_landmark" -> "Проверю, смогу ли провести.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
@@ -241,6 +242,7 @@ public final class CompanionDialogue {
             case "go_to_place" -> "дойти до метки «" + action.item() + "»";
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
+            case "sleep" -> "лечь спать";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());

@@ -177,6 +177,15 @@ final class CompanionBehaviorScreen extends Screen {
                 "В режиме самостоятельности Олег может порыбачить рядом с тобой, если у него есть удочка и других дел нет."))).build());
         addRenderableWidget(Button.builder(Component.literal("Свой питомец"), b -> minecraft.setScreen(new CompanionPetSettingsScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
+        addRenderableWidget(Button.builder(sleepLabel(), b -> {
+            OpenRouterConfig.SLEEP.set(!OpenRouterConfig.SLEEP.get()); OpenRouterConfig.SLEEP.save();
+            b.setMessage(sleepLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
+        addRenderableWidget(Button.builder(sleepRetryLabel(), b -> {
+            OpenRouterConfig.SLEEP_RETRY_MINUTES.set((OpenRouterConfig.SLEEP_RETRY_MINUTES.get() + 1) % 11);
+            OpenRouterConfig.SLEEP_RETRY_MINUTES.save(); b.setMessage(sleepRetryLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Как часто Олег ищет кровать ночью, когда он рядом и свободен. На просьбу лечь спать интервал не влияет."))).build());
         fitRows(top);
     }
     private static Component fishingInvitationsLabel() {
@@ -205,6 +214,11 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component gateLabel() { return Component.literal("Калитки по пути: " + (OpenRouterConfig.FENCE_GATES.get() ? "вкл." : "выкл.")); }
     private static Component highGroundLabel() { return Component.literal("Столбик против толпы зомби: " + (OpenRouterConfig.HIGH_GROUND.get() ? "вкл." : "выкл.")); }
     private static Component landscapeLabel() { return Component.literal("Понимание ландшафта: " + (OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get() ? "вкл." : "выкл.")); }
+    private static Component sleepLabel() { return Component.literal("Сон Олега: " + (OpenRouterConfig.SLEEP.get() ? "вкл." : "выкл.")); }
+    private static Component sleepRetryLabel() {
+        int minutes = OpenRouterConfig.SLEEP_RETRY_MINUTES.get();
+        return Component.literal("Сам ищет кровать: " + (minutes == 0 ? "выкл." : "раз в " + minutes + " мин."));
+    }
     private static Component campfireLabel() { return Component.literal("Олег играет у костра: " + (OpenRouterConfig.PLAYS_BY_THE_FIRE.get() ? "вкл." : "выкл.")); }
     private static Component urgentLabel() { return Component.literal("Срочный приказ откладывает работу: " + (OpenRouterConfig.URGENT_ORDER.get() ? "вкл." : "выкл.")); }
     private static Component boatRideLabel() { return Component.literal("Лодка с игроком: " + (OpenRouterConfig.BOAT_RIDE.get() ? "вкл." : "выкл.")); }

@@ -33,6 +33,7 @@ final class CompanionWorkText {
             case CHORE -> "по хозяйству";
             case ERRAND -> "поход в Незер";
             case PET -> work.activePet.stageText();
+            case SLEEP -> "ищет кровать";
         };
         return "Выполняет " + jobName(work) + " · " + stage;
     }
@@ -76,6 +77,7 @@ final class CompanionWorkText {
             case CHORE -> work.chores.jobName();
             case ERRAND -> work.owner.errand.jobName();
             case PET -> "поручение о " + work.activePet.kind.about;
+            case SLEEP -> "подготовку ко сну";
         };
     }
 }
