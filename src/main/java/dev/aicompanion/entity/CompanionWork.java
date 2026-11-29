@@ -876,7 +876,7 @@ public final class CompanionWork {
         // Coming down his own column, walking to the drop of what he just broke, or holding that column standing under the drop it
         // was the way to, is not standing still (PATH7: the order stood on top of its column for ninety seconds waiting for a drop
         // that lay below).
-        if (owner.temporaryPillar.isRecovering() || owner.temporaryPillar.isHeld() || owner.temporaryBridge.isRecovering() || obsidian.waitingForHisDrop() || picking.waitingForHisDrop()) { stallTicks = 0; return false; }
+        if (owner.temporaryPillar.isRecovering() || owner.temporaryPillar.isHeld() || owner.temporaryPillar.waitingForFight() || owner.temporaryBridge.isRecovering() || obsidian.waitingForHisDrop() || picking.waitingForHisDrop()) { stallTicks = 0; return false; }
         long signature = progressSignature();
         boolean news = stallSeen.size() < 256 && stallSeen.add(phase + "|" + owner.getLastTaskResult());
         if (news || signature != stallSignature || stallAnchor == null || owner.position().distanceToSqr(stallAnchor) >= 2 * 2) {

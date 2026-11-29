@@ -113,6 +113,34 @@ public final class CompanionWayRadiusTests {
         h.succeed();
     }
 
+    /**
+     * A pumpkin seventy above is in the hundred box the owner set, and the picking finds it: one box for the plan and for the
+     * hands, never a second, shorter one — a block the plan promised seventy over his head was refused by the picking's own
+     * sixty-four before (the judge, 30.11).
+     */
+    @GameTest(template = "way_high", timeoutTicks = 8000)
+    public static void aBlockSeventyUpIsTakenInAHundredBox(GameTestHelper h) {
+        flat(h);
+        CompanionEntity c = spawn(h);
+        c.setSearchRadius(100);
+        // Beside the column line, not in it: a block in the column's own cells is no clear column to plan from. The pillar
+        // takes absolute cells, the helper's setBlock relative ones.
+        BlockPos relative = new BlockPos(HOME + 1, FEET + 70, HOME);
+        BlockPos target = h.absolutePos(relative);
+        h.setBlock(relative, Blocks.PUMPKIN);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 64));
+        c.setItem(2, new ItemStack(Items.DIRT, 64));
+        var seen = c.obtainAvailable("minecraft:pumpkin");
+        h.assertTrue(seen.some(), "A pumpkin 70 up is not in a hundred box: " + seen);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) >= 1, "The pumpkin 70 up is not in the bag: " + future.join().report());
+            h.assertBlockPresent(Blocks.AIR, relative);
+        });
+    }
+
     /** A pumpkin seventy across is in the box when the search is set to a hundred, and the way walks to it and takes it. */
     @GameTest(template = "way_wide", timeoutTicks = 8000)
     public static void aSeventyAcrossIsInTheBoxWhenTheSearchIsSetToAHundred(GameTestHelper h) {

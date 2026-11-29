@@ -180,16 +180,25 @@ public final class CompanionOre {
         private final List<BlockPos> found = new ArrayList<>();
 
         public Search(ServerLevel level, BlockPos origin, int radius, Kind kind) {
+            this(level, origin, radius, radius, kind);
+        }
+
+        /**
+         * The box across is the caller's own (an autonomy leash, the player's setting); the depth is what he sees, kept apart so
+         * a short leash does not cut the ore above and below him to the leash too — the autonomy's search was 24 deep and missed
+         * ore 25..64 over its centre that it used to see (the judge, 30.11).
+         */
+        public Search(ServerLevel level, BlockPos origin, int radius, int depth, Kind kind) {
             this.kind = kind; this.origin = origin.immutable();
             // The same box the general search uses (CompanionWaySearch): the player's own search distance, across and up and
             // down, capped at the setting's ceiling — what he sees is the horizon he set (the owner, 28.11).
             this.radius = Math.clamp(radius, 8, CompanionWaySearch.MAX_SPAN);
-            this.depth = this.radius;
+            this.depth = Math.clamp(depth, 8, CompanionWaySearch.MAX_SPAN);
             this.minY = Math.max(level.getMinBuildHeight(), origin.getY() - this.depth);
             pending.addAll(CompanionSectionScan.sections(level, this.origin, this.radius, this.depth, kind::is));
         }
 
-        boolean scan(ServerLevel level) {
+        public boolean scan(ServerLevel level) {
             for (int budget = 0; budget < 4 && !pending.isEmpty(); budget++) {
                 CompanionSectionScan.Section next = pending.removeFirst();
                 found.addAll(CompanionSectionScan.cells(level, next, origin, radius, depth, kind::is));
@@ -197,7 +206,7 @@ public final class CompanionOre {
             return pending.isEmpty();
         }
 
-        List<BlockPos> results(ServerLevel level) {
+        public List<BlockPos> results(ServerLevel level) {
             return found.stream().sorted(Comparator.comparingDouble(pos -> Math.sqrt(pos.distSqr(origin)) + (exposed(level, pos) ? 0 : 6))).limit(512).toList();
         }
         public int radius() { return radius; }

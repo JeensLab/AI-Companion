@@ -48,12 +48,11 @@ import java.util.function.Predicate;
 final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
     /**
-     * How far above and below him the picking looks for the loose things it takes (a leaf crown, a flower, a cane): its own
-     * short box, sixty-four either way, whatever the horizon of the way's search is set to — the picking's search is not the
-     * way's, and a leaf is never a hundred blocks over his head. A block it promised hanging in the air or lying under him is
-     * still found within it (PATH7).
+     * How far above and below him the picking looks for the loose things it takes (a leaf crown, a flower, a cane): the same box
+     * as the way's own search — the player's search distance, 16..128 — so a block the plan promised 65..128 over his head or
+     * under him is found by the picking too, and no second, shorter box refuses what the plan offered (the judge, 30.11).
      */
-    private static final int DEPTH = 64;
+    private static int depth(CompanionEntity c) { return CompanionWaySearch.span(c); }
     /** Ticks the drops are given to be picked up before another try, and then before they are counted lost. */
     private static final int SETTLE = 40;
     /** Walks to one block before it is passed over. */
@@ -380,7 +379,7 @@ final class CompanionPicking {
         List<CompanionPickable.Source> all = allowed(level, CompanionPickable.leaves(level));
         if (all.isEmpty() || soilAbout(c, level)) return false;
         Predicate<BlockPos> site = sites(c, level);
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && crownOverSoil(c, level, pos)) != null;
     }
@@ -398,7 +397,7 @@ final class CompanionPicking {
         List<CompanionPickable.Source> all = allowed(level, CompanionPickable.leaves(level));
         if (all.isEmpty()) return false;
         Predicate<BlockPos> site = sites(c, level);
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty())
                 && c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) != null;
@@ -435,7 +434,7 @@ final class CompanionPicking {
 
     private static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(sources, state) > 0, pos -> {
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(sources, state) > 0, pos -> {
             if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;

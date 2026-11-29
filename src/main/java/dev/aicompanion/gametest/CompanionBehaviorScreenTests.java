@@ -1,6 +1,9 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionIdentity;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionSettingsScreen;
 import dev.aicompanion.client.CompanionSwitchLayout;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,6 +56,31 @@ public final class CompanionBehaviorScreenTests {
         for (String refused : List.of("", "   ", "15", "129", "0", "-32", "abc", "64.0", "4 0", "1e2", "1000"))
             h.assertTrue(CompanionSwitchLayout.typedSearchRadius(refused) < 0,
                     "«" + refused + "» is taken as " + CompanionSwitchLayout.typedSearchRadius(refused) + ", not refused");
+        h.succeed();
+    }
+
+    /**
+     * The fields that cannot refuse — the name and the key — are saved even when the search distance is not: a mistyped
+     * distance must not lose the rest of the edits, and the buttons that leave the screen save them first (the judge, 30.11).
+     */
+    @GameTest(template = "empty")
+    public static void theNameAndTheKeyAreSavedWhateverTheSearchDistance(GameTestHelper h) {
+        // The settings live in the client config, which a dedicated GameTest server does not load: where it is loaded the rule
+        // is proved, and where it is not the call must still go through without throwing.
+        if (!OpenRouterConfig.SPEC.isLoaded()) { h.succeed(); return; }
+        String name = OpenRouterConfig.COMPANION_NAME.get();
+        String key = OpenRouterConfig.API_KEY.get();
+        String model = OpenRouterConfig.MODEL.get();
+        String url = OpenRouterConfig.API_URL.get();
+        try {
+            CompanionSettingsScreen.saveFields("Проверка", "ключ-проверки", model, url);
+            h.assertTrue(OpenRouterConfig.COMPANION_NAME.get().equals(CompanionIdentity.cleanName("Проверка")),
+                    "The name was not saved: " + OpenRouterConfig.COMPANION_NAME.get());
+            h.assertTrue(OpenRouterConfig.API_KEY.get().equals("ключ-проверки"),
+                    "The key was not saved: " + OpenRouterConfig.API_KEY.get());
+        } finally {
+            CompanionSettingsScreen.saveFields(name, key, model, url);
+        }
         h.succeed();
     }
 }

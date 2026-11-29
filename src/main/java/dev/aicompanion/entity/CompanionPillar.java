@@ -106,6 +106,8 @@ public final class CompanionPillar {
      */
     private boolean held;
     private int heldTicks;
+    /** Ticks a climb may stand for a fight before it goes on by itself: a foe it cannot come at must not hold it for ever. */
+    private static final int PAUSE_TICKS = 20 * 45;
     /** The held climb could not come at the drop: the column comes down as asked, and the pickup's own way is the drop's. */
     private boolean holdGivenUp;
     /** Ticks a held column may stand before the cleanup asked for goes on (another player may need the ground). */
@@ -122,6 +124,9 @@ public final class CompanionPillar {
     private boolean leftStanding;
     /** The descent of a stand waits for a fight ({@link #waitsForFight}): asked for by its goal, how long it has waited in all, when it last looked, and what that look said. */
     private boolean heldForFight, fightNear;
+    /** The ticks a climb has stood for a fight, and whether that pause is spent: the column then goes on by itself. */
+    private int pauseTicks;
+    private boolean pauseSpent, waitingForFight;
     private int waited, lookedAt = -1;
     private String failureReason = "";
     /** The hand a gather keeps while its column comes down: the tool for a support goes back into it after each break. */
@@ -156,8 +161,11 @@ public final class CompanionPillar {
      * height a block may stand at, and how far the foot of a column may stand from him; {@link #WAY_CEILING} is the only cap.
      */
     public int waySpan() { return Math.clamp(owner.getSearchRadius(), 16, WAY_CEILING); }
+
     /** Whether the column stands held for the drop it was the way to: no descent until that drop is in his bag. */
     public boolean isHeld() { return held; }
+    /** Whether the column stands waiting for a fight to be over: the work's stall watchdog is not to age meanwhile. */
+    public boolean waitingForFight() { return waitingForFight; }
     public int supportCount() { return supports.size(); }
     public String failureReason() { return failureReason; }
 
@@ -197,7 +205,22 @@ public final class CompanionPillar {
         // A fight wins over a climb: a foe he has taken as his target has his feet and his blows, and the column waits where it
         // stands — no jump into its reach, no watchdog of the climb. The same foot goes on with it once the fight is over, so the
         // climb is not cancelled and no second column is planned (the owner, 28.11: «драка важнее, потом доделает»).
-        if (way && !cellWay && owner.getTarget() != null && owner.getTarget().isAlive()) return Outcome.WORKING;
+        // A fight wins over a climb, but not for ever: a foe it cannot come at (behind a wall, out of the melee goal) would hold
+        // the column standing with no watchdog at all, so the pause is counted and spent — after PAUSE_TICKS the same column goes
+        // on. While it waits the work's own stall watchdog does not age (waitingForFight), or the order would die of «стоял без
+        // продвижения» for standing exactly as the owner asked (the judge, 30.11).
+        if (way && !cellWay && owner.getTarget() != null && owner.getTarget().isAlive()) {
+            if (!pauseSpent) {
+                waitingForFight = true;
+                if (++pauseTicks <= PAUSE_TICKS) return Outcome.WORKING;
+                pauseSpent = true;
+            }
+        } else {
+            // No foe: the next one gets its own pause, and the count starts again.
+            pauseTicks = 0;
+            pauseSpent = false;
+        }
+        waitingForFight = false;
         if (!level.hasChunkAt(block) || (wood ? !level.getBlockState(block).is(BlockTags.LOGS) : !cellWay && level.getBlockState(block).isAir())) return Outcome.FAILED;
         if (reached(block)) {
             if (jumpCell == null && owner.onGround()) return Outcome.READY;
@@ -1085,6 +1108,8 @@ public final class CompanionPillar {
         way = false;
         cellWay = false;
         heldForFight = fightNear = false;
+        pauseTicks = 0;
+        pauseSpent = waitingForFight = false;
         waited = 0;
         lookedAt = -1;
         keptHand = null;

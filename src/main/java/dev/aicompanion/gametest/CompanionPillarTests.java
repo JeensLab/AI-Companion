@@ -276,6 +276,63 @@ public final class CompanionPillarTests {
     }
 
     /**
+     * A fight holds a climb, and the same climb goes on once the fight is over: with a live target the column answers WORKING,
+     * knows it waits (so the work's stall watchdog does not age) and lays no support; with the foe gone the same column builds
+     * to the block and comes READY — no second column planned, the pause bounded by its own counter (the judge, 30.11).
+     */
+    @GameTest(template = "way_high", timeoutTicks = 400)
+    public static void aFightHoldsTheClimbAndTheClimbGoesOnAfterIt(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(16);
+        c.setItem(0, new ItemStack(Items.DIRT, 16));
+        c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        // Beside the column line: a block in the column's own cells is no clear column to plan from. The pillar takes absolute
+        // cells, the helper's setBlock relative ones.
+        BlockPos relative = new BlockPos(17, 7, 16);
+        BlockPos block = h.absolutePos(relative);
+        h.setBlock(relative, Blocks.PUMPKIN);
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 19, 1, 16);
+        zombie.setNoAi(true);
+        int[] stage = {0};
+        int[] refused = {0};
+        String[] why = {""};
+        h.onEachTick(() -> {
+            zombie.setHealth(zombie.getMaxHealth());
+            switch (stage[0]) {
+                case 0 -> {
+                    c.setTarget(zombie);
+                    var out = c.temporaryPillar().tickToward(block, false, 8);
+                    h.assertTrue(out == CompanionPillar.Outcome.WORKING, "The climb went on in a fight: " + out
+                            + ", supports " + c.getTemporarySupportCount() + ", target " + c.getTarget());
+                    h.assertTrue(c.getTemporarySupportCount() == 0, "A support was laid in a fight: " + c.getTemporarySupportCount());
+                    h.assertTrue(c.temporaryPillar().waitingForFight(), "The column does not know it waits for a fight");
+                    if (h.getTick() >= 40) { zombie.discard(); c.setTarget(null); c.getNavigation().stop(); stage[0] = 1; }
+                }
+                case 1 -> {
+                    // The fight's own path is given a moment to clear before the column is planned again.
+                    if (h.getTick() < 60) return;
+                    var out = c.temporaryPillar().tickToward(block, false, 8);
+                    if (out == CompanionPillar.Outcome.READY) { stage[0] = 2; h.succeed(); }
+                    else if (out == CompanionPillar.Outcome.FAILED) { refused[0]++; why[0] = c.temporaryPillar().failureReason(); }
+                    h.assertTrue(refused[0] < 60, "The climb never went on after the fight: " + why[0]
+                            + ", supports " + c.getTemporarySupportCount() + ", at " + c.blockPosition()
+                            + ", least=" + c.temporaryPillar().leastStepsNear(block, 8)
+                            + ", steps=" + c.temporaryPillar().columnSteps(block)
+                            + ", soil=" + c.temporaryPillar().soilCarried() + ", span=" + c.temporaryPillar().waySpan()
+                            + ", ground=" + c.onGround() + ", block=" + block + ", state=" + h.getLevel().getBlockState(block));
+                }
+                default -> { }
+            }
+        });
+    }
+
+    /**
      * A stand raised for a fight, with a drop of that fight at his feet, comes down once the drop is in his bag: the goal's own ask
      * for the descent ({@link CompanionPillar#requestCleanupAfterFight}) finds the column held for the drop, the column stays while
      * the drop is there, and with it taken the column comes down and its blocks are back in the bag. A regression pin of that order:

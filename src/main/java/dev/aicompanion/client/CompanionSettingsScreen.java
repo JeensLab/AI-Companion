@@ -78,14 +78,14 @@ public final class CompanionSettingsScreen extends Screen {
         // The header entries share the top band: below 418 px they take two rows, so no entry sits inside another and none
         // runs past the right edge. The fourth place is the «Метки» page.
         addRenderableWidget(Button.builder(Component.literal("Поведение"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionBehaviorScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionBehaviorScreen(this));
         }).bounds(header.behavior().x(), header.behavior().y(), header.behavior().width(), header.behavior().height()).build());
         addRenderableWidget(Button.builder(Component.literal("Вещи после смерти"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionDeathRecoveryScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionDeathRecoveryScreen(this));
         }).bounds(header.death().x(), header.death().y(), header.death().width(), header.death().height()).tooltip(Tooltip.create(Component.literal(
                 "Возвращаться за своими вещами после смерти: выключатель и сколько попыток он делает."))).build());
         addRenderableWidget(Button.builder(Component.literal("Метки"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionMarkersScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionMarkersScreen(this));
         }).bounds(header.markers().x(), header.markers().y(), header.markers().width(), header.markers().height()).tooltip(Tooltip.create(Component.literal(
                 "Запомненные места с названиями: переименовать, удалить, изменить координаты, добавить текущее место и выключатель."))).build());
         addRenderableWidget(Button.builder(memoryLabel(), b -> {
@@ -212,26 +212,28 @@ public final class CompanionSettingsScreen extends Screen {
         if (pager != null) pager.setMessage(Component.literal("Ещё (" + (this.page + 1) + "/" + pages + ")"));
     }
 
-    private void saveAndClose() {
+    /**
+     * The fields that cannot refuse — the name, the key, the model and its address — written apart from the search distance,
+     * which may be refused: an edit of the name is never lost because the distance was mistyped, and the buttons that leave the
+     * screen save it first (the judge, 30.11). Static so the rule is proved by a GameTest with no client.
+     */
+    public static void saveFields(String name, String key, String model, String url) {
+        OpenRouterConfig.COMPANION_NAME.set(CompanionIdentity.cleanName(name));
+        OpenRouterConfig.COMPANION_NAME.save();
+        OpenRouterConfig.API_KEY.set(key.trim());
+        OpenRouterConfig.API_KEY.save();
+        OpenRouterConfig.MODEL.set(model.trim());
+        OpenRouterConfig.MODEL.save();
+        OpenRouterConfig.API_URL.set(url.trim());
+        OpenRouterConfig.API_URL.save();
+    }
+
+    /** False: the search distance was refused, the screen stays with the red field and everything else is saved. */
+    private boolean saveAndClose() {
         // The search distance is the one field that may refuse: no whole number in 16..128 is not saved, the field stays red,
         // and the screen waits for the player to fix it instead of closing on a value nobody typed (NUMIN, #105).
         int radius = CompanionSwitchLayout.typedSearchRadius(searchRadius.getValue());
-        if (radius < 0) {
-            searchRadius.setTextColor(INVALID);
-            setFocused(searchRadius);
-            return;
-        }
-        OpenRouterConfig.COMPANION_NAME.set(CompanionIdentity.cleanName(companionName.getValue()));
-        OpenRouterConfig.COMPANION_NAME.save();
-        OpenRouterConfig.SEARCH_RADIUS.set(radius);
-        OpenRouterConfig.SEARCH_RADIUS.save();
-        CompanionPreferences.sync();
-        OpenRouterConfig.API_KEY.set(openRouterKey.getValue().trim());
-        OpenRouterConfig.API_KEY.save();
-        OpenRouterConfig.MODEL.set(model.getValue().trim());
-        OpenRouterConfig.MODEL.save();
-        OpenRouterConfig.API_URL.set(apiUrl.getValue().trim());
-        OpenRouterConfig.API_URL.save();
+        saveFields(companionName.getValue(), openRouterKey.getValue(), model.getValue(), apiUrl.getValue());
         readSpeechFields();
         for (SpeechProvider provider : SpeechProvider.values()) {
             SpeechCredentials credentials = speechCredentials.get(provider);
@@ -242,7 +244,17 @@ public final class CompanionSettingsScreen extends Screen {
         OpenRouterConfig.SPEECH_PROVIDER.save();
         OpenRouterConfig.PERSONALITY.set(personality.getValue().trim());
         OpenRouterConfig.PERSONALITY.save();
+        if (radius < 0) {
+            searchRadius.setTextColor(INVALID);
+            setFocused(searchRadius);
+            CompanionPreferences.sync();
+            return false;
+        }
+        OpenRouterConfig.SEARCH_RADIUS.set(radius);
+        OpenRouterConfig.SEARCH_RADIUS.save();
+        CompanionPreferences.sync();
         onClose();
+        return true;
     }
 
     @Override

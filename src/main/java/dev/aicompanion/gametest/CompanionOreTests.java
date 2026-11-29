@@ -775,8 +775,9 @@ public final class CompanionOreTests {
 
 
     /**
-     * The ore search is the same box as every other search (CompanionWaySearch): sixty-four across and sixty-four up and down,
-     * cut by the player's own radius — not the old forty-eight across and nine down that refused ore he could see (the owner, 27.11).
+     * The ore search is the same box as every other search (CompanionWaySearch): the player's own search distance across and up
+     * and down, capped at the setting's ceiling — not the old forty-eight across and nine down that refused ore he could see
+     * (the owner, 27.11).
      */
     @GameTest(template = "tall_tree")
     public static void theOreSearchUsesTheSameBoxAsEveryOtherSearch(GameTestHelper h) {
@@ -793,6 +794,27 @@ public final class CompanionOreTests {
         h.assertTrue(small.radius() == 16, "The player's own search radius is not kept: " + small.radius());
         h.assertTrue(small.depth() == origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 16),
                 "The depth of a sixteen box is not sixteen: " + small.depth());
+        h.succeed();
+    }
+
+    /**
+     * A leash across is no leash in depth: the autonomy's ore search keeps its twenty-four across but looks as deep as the
+     * player's setting, so ore forty over its centre is seen — with the depth cut to the leash it was missed (the judge, 30.11).
+     */
+    @GameTest(template = "tall_tree")
+    public static void theAutonomyOreSearchIsAsDeepAsTheSetting(GameTestHelper h) {
+        var origin = h.absolutePos(new BlockPos(16, 1, 16));
+        h.setBlock(new BlockPos(16, 41, 16), Blocks.IRON_ORE);
+        var deep = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 24, 64,
+                dev.aicompanion.entity.CompanionOre.Kind.IRON);
+        while (!deep.scan(h.getLevel())) { }
+        h.assertTrue(deep.results(h.getLevel()).stream().anyMatch(pos -> pos.getY() == origin.getY() + 40),
+                "Ore forty over a twenty-four leash is not found by a deep search: " + deep.results(h.getLevel()));
+        var leashDeep = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 24, 24,
+                dev.aicompanion.entity.CompanionOre.Kind.IRON);
+        while (!leashDeep.scan(h.getLevel())) { }
+        h.assertTrue(leashDeep.results(h.getLevel()).stream().noneMatch(pos -> pos.getY() == origin.getY() + 40),
+                "A twenty-four deep search saw ore forty over it: " + leashDeep.results(h.getLevel()));
         h.succeed();
     }
 
