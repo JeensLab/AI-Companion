@@ -28,6 +28,13 @@ final class CompanionExpeditionClimb {
     static final String CLOSED = " Подняться не вышло: путь наверх закрыт, остался где стою.";
     /** How far round him the ground is looked at, and how many of the eight columns there must lie open for the ground under the sky to be the surface. */
     private static final int OPEN_REACH = 4, OPEN_SIDES = 3;
+    /**
+     * How far below the entrance open ground still counts as the surface: a slope out of the mine (seed 7: five blocks, and one more for a margin). Farther down it is the floor
+     * of a ravine or a pit under a hole in the roof of the caves, and the player is not at the top of any walk from it (seed 20261031: nineteen blocks,
+     * the hand-over walked on through the caves to the place under him and said «не могу к тебе пройти»).
+     */
+    // ponytail: a fixed depth; a hillside entrance with open ground deeper than this below it keeps climbing by stairs. Upgrade: the route search from the spot to the player.
+    private static final int SLOPE = 6;
 
     private final CompanionWork w;
     private final CompanionExpeditionDig dig;
@@ -270,7 +277,7 @@ final class CompanionExpeditionClimb {
         BlockPos top = mine.origin() != null ? mine.origin() : mine.entrance();
         if (top == null || !CompanionExpeditionRecord.underSky(level, here.above())) return false;
         int lowest = top.getY() - CompanionMineSite.UNDERGROUND_DEPTH;
-        return here.getY() >= lowest && !CompanionClimbToPlayer.walledIn(level, here, lowest) || openGround(level, here);
+        return here.getY() >= lowest && !CompanionClimbToPlayer.walledIn(level, here, lowest) || here.getY() >= top.getY() - SLOPE && openGround(level, here);
     }
 
     /**

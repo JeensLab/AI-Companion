@@ -44,6 +44,8 @@ public final class CompanionMineClimbOutTests {
     private static final int DEEP_EAST = 6, DEEP_FEET = 3, OLD_STAND_EAST = 8, LAKE = 1;
     /** The ground taken down east of the entrance: five layers, below the entrance's two of margin; the terrace from four blocks east, the trench round twelve east. */
     private static final int TERRACE_DEPTH = 5, TERRACE_FROM = 4, TRENCH_EAST = 12;
+    /** The same terrace taken down past the slope a climb may come out on. */
+    private static final int DEEP_TERRACE_DEPTH = 9;
     /** The cave with a hole in its roof: his feet eight under the turf, the cave nine across, three high. */
     private static final int CAVE_BELOW = 8, CAVE_HALF = 4;
     /** A corridor of his own off the stairs, the ramp from its far end up to the turf, and the chasm in its floor. */
@@ -119,6 +121,19 @@ public final class CompanionMineClimbOutTests {
         CompanionEntity c = lost(h, stand);
         climb(h, c, h.absolutePos(stand), true, result -> h.assertTrue(result.success() && c.getBlockY() == h.absolutePos(stand).getY() && c.blockPosition().distManhattan(h.absolutePos(stand)) <= 2,
                 "He said «" + result.message() + "» at " + c.blockPosition() + ", not on the open ground at " + h.absolutePos(stand) + " | " + report(c)));
+    }
+
+    /**
+     * Seed 20261031, runs descent and lava of the mine world: the climb for the diamonds' hand-over came out on the slope of a canyon seven to nineteen blocks
+     * below the entrance, open ground to its eye, and ended there; the walk to the player went on through the caves under him and ended «Не могу к тебе пройти»
+     * five times over. Open ground that deep is no surface: the climb goes on out of it, up to the height of the entrance.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void goesOnUpFromOpenGroundFarBelowTheEntrance(GameTestHelper h) {
+        BlockPos stand = lowered(h, CENTER + TERRACE_FROM, SIZE - 2, DEEP_TERRACE_DEPTH);
+        CompanionEntity c = lost(h, stand);
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
+        climb(h, c, h.absolutePos(stand), true, result -> h.assertTrue(result.success() && c.getBlockY() >= surface, "He said «" + result.message() + "» at height " + c.getBlockY() + ", below the surface at " + surface + " | " + report(c)));
     }
 
     /** The floor of a trench three wide is under the sky too, but walled on both sides: no surface to fetch wood on, so the climb goes on out of it. */
@@ -215,13 +230,15 @@ public final class CompanionMineClimbOutTests {
     }
 
     /** The mountain with its top {@code TERRACE_DEPTH} layers taken off from x0 to x1 the whole length of the arena; his feet on the ground there, east of the entrance. */
-    private static BlockPos lowered(GameTestHelper h, int x0, int x1) {
+    private static BlockPos lowered(GameTestHelper h, int x0, int x1) { return lowered(h, x0, x1, TERRACE_DEPTH); }
+
+    private static BlockPos lowered(GameTestHelper h, int x0, int x1, int depth) {
         mountain(h, false);
         for (int x = x0; x <= x1; x++) for (int z = 1; z < SIZE - 1; z++) {
-            for (int y = GROUND - TERRACE_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-            h.setBlock(new BlockPos(x, GROUND - TERRACE_DEPTH, z), Blocks.GRASS_BLOCK);
+            for (int y = GROUND - depth + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+            h.setBlock(new BlockPos(x, GROUND - depth, z), Blocks.GRASS_BLOCK);
         }
-        return new BlockPos(Math.min(x1, CENTER + TRENCH_EAST), GROUND - TERRACE_DEPTH + 1, CENTER);
+        return new BlockPos(Math.min(x1, CENTER + TRENCH_EAST), GROUND - depth + 1, CENTER);
     }
 
     /** The record of a mine started again deep under the ground with only the entrance on the surface above it, and he stands at {@code stand}, far from both. */
