@@ -1,0 +1,30 @@
+{
+  "guitar_builtin/150_recuerdos": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/150_recuerdos", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/300_romance": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/300_romance", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/400_canon": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/400_canon", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/450_fugue_143": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/450_fugue_143", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/500_fugue_144": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/500_fugue_144", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/700_noi": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/700_noi", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  },
+  "guitar_builtin/850_gavotte": {
+    "sounds": [{ "name": "aicompanion:guitar_builtin/850_gavotte", "stream": true }],
+    "subtitle": "subtitles.aicompanion.guitar"
+  }
+}

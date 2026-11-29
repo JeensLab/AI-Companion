@@ -3,11 +3,10 @@ package dev.aicompanion.entity;
 import java.util.List;
 
 /**
- * What he plays while the player's folder has no recordings (the owner's ruling, 13.11): standard Minecraft music, not a guitar
- * recording of the mod's own — no music ships in the JAR any more, only the player's folder does ({@link CompanionMusicLibrary}).
- * The evening picks one of these discs at random, the client plays it from where he sits as it plays a folder recording, and its
- * length is the music's, so the evening goes on to the next one by itself. Nothing is said about it in the chat: the evening simply
- * sounds, and «Jukebox/Note Blocks» controls the volume.
+ * What he plays when the player asks for standard Minecraft music by name («сыграй из майнкрафта»): the evening picks one of these
+ * discs at random, the client plays it from where he sits as it plays any other recording, and its length is the music's, so the
+ * evening goes on to the next one by itself. It is no part of the list the evening normally plays from, the guitar recordings of
+ * the JAR and the player's folder ({@link CompanionMusicLibrary}). «Jukebox/Note Blocks» controls the volume.
  */
 public final class CompanionTunes {
     /**
