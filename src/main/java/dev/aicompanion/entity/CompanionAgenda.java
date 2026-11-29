@@ -736,9 +736,10 @@ public final class CompanionAgenda {
                 net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, foe));
         if (seen.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return true;
         // The foe's own navigation, asked only whether a walk exists: nothing is led anywhere (the single route is for him).
+        // It answers null while the foe is off the ground (the tick it spawns or falls): nothing is known then, so it counts as a threat.
         var theirs = foe.getNavigation();
         var way = theirs.createPath(place, 0);
-        return way != null && way.canReach();
+        return way == null || way.canReach();
     }
 
     /** Ends the current run; its own work stops only if it is still the active one, so a newer order is never cut. */
