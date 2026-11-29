@@ -1,12 +1,15 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionContainers;
+
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * «Сложи 10 камня в бочку», «забери всё из печи», «положи вещи в сундук»: a store or take order, with the container it names.
+ * «Сложи 10 камня в бочку», «забери всё из печи», «положи вещи в сундук»: a store or take order, with the container it names
+ * and, for «всё» from a furnace or a brewing stand, every cell in its slot.
  * The block id travels in the step's {@code location}; «сундук» names none (the chests, as before) and keeps its old reading.
  */
 final class CompanionContainerCommands {
@@ -28,6 +31,7 @@ final class CompanionContainerCommands {
         for (String word : new String[] {"печь", "печку", "печи", "печки"}) kinds.put(word, "minecraft:furnace");
         for (String word : new String[] {"плавильную печь", "плавильной печи"}) kinds.put(word, "minecraft:blast_furnace");
         for (String word : new String[] {"коптильню", "коптильни"}) kinds.put(word, "minecraft:smoker");
+        for (String word : new String[] {"варочную стойку", "варочной стойки"}) kinds.put(word, "minecraft:brewing_stand");
         for (String word : new String[] {"воронку", "воронки"}) kinds.put(word, "minecraft:hopper");
         for (String word : new String[] {"раздатчик", "раздатчика"}) kinds.put(word, "minecraft:dispenser");
         for (String word : new String[] {"выбрасыватель", "выбрасывателя"}) kinds.put(word, "minecraft:dropper");
@@ -61,6 +65,9 @@ final class CompanionContainerCommands {
             default -> "resources";
         };
         String kind = KINDS.get(words.group("place"));
-        return new PlannedAction(type, 0, count, filter, "auto", CHEST.equals(kind) ? "near_player" : kind);
+        // «Забери всё из печи» empties every cell, the input and the fuel too; «забери вещи из печи» only what is done (SLOTX).
+        boolean everything = "take_items".equals(type) && "all".equals(filter) && !"вещи".equals(words.group("items"));
+        String cell = everything && CompanionContainers.cellOk(kind, CompanionContainers.ANY, true) ? CompanionContainers.ANY : "auto";
+        return new PlannedAction(type, 0, count, filter, cell, CHEST.equals(kind) ? "near_player" : kind);
     }
 }

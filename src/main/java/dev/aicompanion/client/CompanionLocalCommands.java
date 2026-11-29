@@ -8,10 +8,11 @@ import dev.aicompanion.entity.CompanionMarkerNames;
  */
 public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
-    /** Token positions of "companion work <type> <count> <item> [location]"; the location is optional. */
+    /** Token positions of "companion work <type> <count> <item> [location [cell]]"; the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
     private static final int WORK_LOCATION = 5;
+    private static final int WORK_CELL = 6;
 
     private CompanionLocalCommands() { }
 
@@ -119,7 +120,9 @@ public final class CompanionLocalCommands {
         if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
                 // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
                 + (workAction.item().isEmpty() ? "resources" : "build_house".equals(workAction.type()) ? workAction.item().replace(' ', '_') : workAction.item())
-                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location());
+                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location())
+                // A cell is named only for a furnace or a brewing stand, so a location always stands before it.
+                + ("auto".equals(workAction.slot()) || NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.slot());
         String water = CompanionWorkCommands.water(text, companionName);
         if (water != null) return water;
         String obsidian = CompanionWorkCommands.obsidian(text, companionName);
@@ -216,7 +219,8 @@ public final class CompanionLocalCommands {
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
-            case "work" -> new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), "build_house".equals(parts[2]) ? buildingName(parts[WORK_ITEM]) : parts[WORK_ITEM], "auto",
+            case "work" -> new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), "build_house".equals(parts[2]) ? buildingName(parts[WORK_ITEM]) : parts[WORK_ITEM],
+                    parts.length > WORK_CELL ? parts[WORK_CELL] : "auto",
                     parts.length > WORK_LOCATION ? parts[WORK_LOCATION] : NEAR_PLAYER);
             default -> new PlannedAction(parts[1], 0, 1);
         };
