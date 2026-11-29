@@ -252,14 +252,15 @@ final class CompanionEntityGoals {
                 // Not known yet (the search goes by the shares of the ticks): asked again next tick.
                 if (none == null) { waitingFor = null; retryAt = companion.level().getGameTime() + 1; }
                 else if (none) {
-                    // Not to a player falling, flying or swimming; again only to one standing at a new place ten seconds after the last
-                    // time: a falling one moves every tick (skyblock probe: 24 lines in 3 s).
+                    // Not to a player falling, flying or swimming; again only to one standing at a new place, and a minute after the
+                    // last time at the soonest: a falling one moves every tick (skyblock probe: 24 lines in 3 s), and one pacing by
+                    // the lava came within four blocks and left again, each time a new occasion (issue #263: 8+ lines in a row).
                     long now = companion.level().getGameTime();
                     boolean passing = owner.fallDistance > 1 || owner.isFallFlying() || owner.getAbilities().flying || owner.isSwimming();
                     // Not waited for at a place he passes through: a fall ends within three blocks of its last place, and the wait
                     // would keep the landing unsaid. Asked again in a second instead.
                     if (passing) { waitingFor = null; retryAt = now + 20; }
-                    else if ((toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9 && now - toldAt >= 200)) {
+                    else if (now - toldAt >= 1200 && (toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9)) {
                         toldAbout = owner.blockPosition(); toldAt = now;
                         companion.autonomySay("Не могу пройти к тебе. Подожду, пока ты сдвинешься.", companion.hasActiveWorkOrder());
                     }
@@ -277,7 +278,7 @@ final class CompanionEntityGoals {
         private boolean resumeAfterTreeDescent;
         // Where the player stood when he was told there is no way: kept while the goal is interrupted (self-rescue, pickup, fight, inventory).
         private BlockPos toldAbout;
-        private long toldAt;
+        private long toldAt = -1200;
         private long retryAt;
         // Where the player was when there was no way to him; he waits until the player is elsewhere.
         private BlockPos waitingFor;

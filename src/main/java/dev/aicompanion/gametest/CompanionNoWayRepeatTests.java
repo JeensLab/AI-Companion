@@ -54,4 +54,46 @@ public final class CompanionNoWayRepeatTests {
             h.succeed();
         });
     }
+
+    /**
+     * Issue #263: across the lava from him the player paced about, and the line came every ten seconds, 8+ times in a row.
+     * Shut in a bedrock box he cannot reach, every five seconds for 90 s the player steps up to the wall three blocks from him
+     * and back eleven blocks away: told once, and once more after a minute at most.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void aPlayerPacingOutOfReachIsToldNoWayOncePerMinute(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 8; y++)
+            h.setBlock(new BlockPos(x, y, z), y <= 1 ? Blocks.BEDROCK : Blocks.AIR);
+        // The box: inside x 22..30, z 13..17, y 2..3; walls (two thick toward him) and roof of bedrock.
+        for (int x = 20; x <= 31; x++) for (int z = 12; z <= 18; z++) for (int y = 2; y <= 4; y++)
+            if (x <= 21 || x == 31 || z == 12 || z == 18 || y == 4) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 8, 2, 15);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos far = h.absolutePos(new BlockPos(30, 2, 15)), near = h.absolutePos(new BlockPos(22, 2, 15));
+        owner.teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        companion.setFollowing(true);
+        int[] said = {0};
+        boolean[] cameNear = {false};
+        int[] serial = {companion.autonomyLineSerial()};
+        h.onEachTick(() -> {
+            long t = h.getTick();
+            BlockPos at = (t / 100) % 2 == 0 ? far : near;
+            if (!owner.blockPosition().equals(at)) owner.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+            owner.setOnGround(true); owner.fallDistance = 0;
+            // The case of the issue: across the barrier within four blocks of him, where the following counts them together.
+            if (companion.distanceToSqr(owner) <= 16) cameNear[0] = true;
+            if (companion.autonomyLineSerial() != serial[0]) {
+                serial[0] = companion.autonomyLineSerial();
+                if (companion.autonomyLine().startsWith("Не могу пройти к тебе")) said[0]++;
+            }
+        });
+        h.runAtTickTime(1800, () -> {
+            h.assertTrue(cameNear[0], "He never got within four blocks of the player at the wall");
+            h.assertTrue(said[0] >= 1 && said[0] <= 2, "No-way lines in 90 s of pacing: " + said[0]);
+            h.succeed();
+        });
+    }
 }
