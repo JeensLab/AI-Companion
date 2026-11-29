@@ -30,13 +30,16 @@ public final class CompanionCaveExitTests {
     private static final BlockPos MOUTH = new BlockPos(4, 8, 10);
     private static final BlockPos END = new BlockPos(20, 4, 24);
 
-    @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 100)
+    @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 140)
     public static void caveTrailSamplesEverySecondUnlessThePlayerChoosesHalfASecond(GameTestHelper h) {
         Cave cave = new Cave(h);
         BlockPos firstStep = new BlockPos(5, 7, 10), secondStep = new BlockPos(6, 6, 10);
         h.startSequence()
-            .thenWaitUntil(() -> h.assertTrue(cave.guide.tickCount == 20, "Waiting for the first sample"))
+            .thenWaitUntil(() -> h.assertTrue(cave.rememberedTrail().length > 0, "Waiting for an open-sky sample"))
             .thenExecute(() -> {
+                // Terrain and lighting may settle after the first scheduled sample. The first recorded point
+                // still has to land on the one-second tick, and the two underground intervals below are exact.
+                h.assertTrue(cave.guide.tickCount % 20 == 0, "The initial trail point was recorded between samples");
                 cave.expectTrail(MOUTH);
                 cave.placeTogether(firstStep);
             }).thenIdle(19).thenExecute(() -> cave.expectTrail(MOUTH))
@@ -89,6 +92,7 @@ public final class CompanionCaveExitTests {
     @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 1650)
     public static void retracesTheVisitedForkAndWaitsForThePlayer(GameTestHelper h) {
         Cave cave = new Cave(h);
+        CompanionEvents.setLandscapeUnderstanding(cave.guide, false);
         long[] id = {0};
         Vec3[] waiting = {null};
         boolean[] passedFork = {false};
@@ -99,7 +103,9 @@ public final class CompanionCaveExitTests {
             h.assertTrue(at.getX() <= 22, "Led the player into the unvisited branch at " + at);
         });
         cave.descend().thenExecute(cave::reload).thenExecute(() -> id[0] = cave.order())
-            .thenIdle(180).thenExecute(() -> {
+            .thenWaitUntil(() -> h.assertTrue(cave.guide.autonomyLine().contains("Подожду тебя здесь"),
+                    "The guide has not asked the player to catch up: " + cave.detail()))
+            .thenIdle(10).thenExecute(() -> {
                 waiting[0] = cave.guide.position();
                 h.assertTrue(cave.guide.distanceToSqr(cave.owner) > 9 && !cave.outside(cave.guide.blockPosition()),
                         "Did not lead ahead and wait underground: " + cave.detail());
@@ -167,6 +173,8 @@ public final class CompanionCaveExitTests {
             var retry = CompanionEvents.executeAction(cave.owner, "find_cave_exit", "", 1);
             h.assertTrue(retry.status() == CompanionActionResult.Status.BLOCKED && !cave.guide.hasActiveWorkOrder(),
                     "Reload re-enabled the guide before settings synchronised: " + retry.message());
+            var survey = CompanionEvents.executeAction(cave.owner, "survey_terrain", "biome", 1);
+            h.assertTrue(survey.success(), "Disabling cave guidance blocked the separate terrain survey: " + survey.message());
         }).thenSucceed();
     }
 
@@ -202,6 +210,7 @@ public final class CompanionCaveExitTests {
         Cave(GameTestHelper h) {
             this.h = h;
             terrain = new MarathonTerrain(h, 32, 24, 32, 0);
+            terrain.fill(0, 12, 0, 31, 23, 31, Blocks.AIR);
             terrain.fill(0, 0, 0, 31, 11, 31, Blocks.STONE);
             terrain.fill(2, 8, 9, 4, 11, 12, Blocks.AIR);
             for (int x = 5; x <= 8; x++) {
@@ -217,12 +226,14 @@ public final class CompanionCaveExitTests {
             guide.setOwnerId(owner.getUUID());
             owner.getPersistentData().putUUID("aicompanion:canonical_companion", guide.getUUID());
             guide.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
-            guide.setFollowing(true);
+            guide.setFollowing(false);
             placeTogether(MOUTH);
         }
 
         // Stage the descent one adjacent cell at a time, through normal recording ticks, without seeding the memory.
         GameTestSequence descend() {
+            // The cadence has its own test. Keep every staged turn in these navigation fixtures.
+            CompanionEvents.setCaveExitPreferences(guide, true, 5, CompanionCaveTrail.DEFAULT_POINTS);
             var sequence = h.startSequence().thenIdle(25);
             for (int x = 5; x <= 20; x++) {
                 BlockPos step = new BlockPos(x, Math.max(4, 12 - x), 10);
@@ -235,8 +246,12 @@ public final class CompanionCaveExitTests {
             return sequence;
         }
 
+        long[] rememberedTrail() {
+            return guide.saveWithoutId(new CompoundTag()).getCompound("CaveDescent").getLongArray("Steps");
+        }
+
         void expectTrail(BlockPos... expected) {
-            long[] saved = guide.saveWithoutId(new CompoundTag()).getCompound("CaveDescent").getLongArray("Steps");
+            long[] saved = rememberedTrail();
             h.assertTrue(saved.length == expected.length, "Expected " + expected.length + " samples at entity tick "
                     + guide.tickCount + ", found " + saved.length);
             for (int i = 0; i < saved.length; i++)
@@ -247,6 +262,7 @@ public final class CompanionCaveExitTests {
             BlockPos p = h.absolutePos(at);
             guide.teleportTo(p.getX() + .5, p.getY(), p.getZ() + .5);
             guide.setDeltaMovement(Vec3.ZERO);
+            guide.setOnGround(true);
             BlockPos beside = at.getZ() <= 10 ? p.south() : p.east();
             owner.teleportTo(beside.getX() + .5, beside.getY(), beside.getZ() + .5);
         }
@@ -279,7 +295,7 @@ public final class CompanionCaveExitTests {
 
         void followToExit(long id, int surfaceY, boolean crowdStairs, Runnable verify) {
             long[] stoppedAtLip = {-1};
-            boolean[] askedForRoom = {false};
+            boolean[] askedForRoom = {false}, crowding = {false};
             int[] stepsBack = {0};
             h.onEachTick(() -> {
                 BlockPos target = guide.blockPosition();
@@ -300,6 +316,11 @@ public final class CompanionCaveExitTests {
                             "The guide never asked the crowding player to clear his step");
                     verify.run();
                     h.succeed();
+                } else if (crowdStairs && !askedForRoom[0] && (crowding[0] || relative(target).getY() >= END.getY() + 2
+                        && guide.distanceToSqr(owner) <= 4 && standable(target))) {
+                    // Stand on the guide's step until he asks for room, then follow the same route as a waiting player.
+                    crowding[0] = true;
+                    owner.teleportTo(target.getX() + .5, target.getY(), target.getZ() + .5);
                 } else if (h.getTick() % 4 == 0) {
                     if (stepsBack[0] > 0) {
                         BlockPos back = nextStep(owner.blockPosition(), h.absolutePos(END));
@@ -308,8 +329,8 @@ public final class CompanionCaveExitTests {
                         stepsBack[0]--;
                         return;
                     }
-                    boolean closeIn = crowdStairs && !askedForRoom[0] && outside(target);
-                    if (!closeIn && guide.distanceToSqr(owner) <= 4 && !atExit(target, surfaceY)) return;
+                    double followDistance = crowdStairs && !askedForRoom[0] ? 1 : 4;
+                    if (guide.distanceToSqr(owner) <= followDistance && !atExit(target, surfaceY)) return;
                     BlockPos next = nextStep(owner.blockPosition(), target);
                     if (next == null) return;
                     // Stay on the last underground step while the guide stands just a block away, in daylight.

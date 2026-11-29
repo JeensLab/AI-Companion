@@ -97,7 +97,11 @@ public final class CompanionAbilities {
 
     /** The answer to the local command «companion abilities <count>»: that many abilities, one short phrase each. */
     public static String answer(String command) {
-        return answer(command, RANDOM);
+        return answer(command, true);
+    }
+
+    static String answer(String command, boolean caveExitEnabled) {
+        return answer(command, RANDOM, caveExitEnabled);
     }
 
     /**
@@ -105,9 +109,15 @@ public final class CompanionAbilities {
      * five: the registry is drawn at random and a phrase never appears twice in one answer.
      */
     public static String answer(String command, Random random) {
-        List<Ability> shown = selection(count(command), random);
+        return answer(command, random, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled) {
+        List<Ability> available = caveExitEnabled ? ALL : ALL.stream()
+                .filter(ability -> !ability.actions().contains("find_cave_exit")).toList();
+        List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
-        StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + ALL.size() + "): ");
+        StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
         for (int i = 0; i < shown.size(); i++) {
             if (i > 0) text.append("; ");
             text.append(i + 1).append(") ").append(shown.get(i).phrase());
@@ -117,9 +127,13 @@ public final class CompanionAbilities {
 
     /** That many abilities drawn from the registry without repeats: a shuffle of the whole list, cut to the count. */
     public static List<Ability> selection(int count, Random random) {
-        List<Ability> pool = new ArrayList<>(ALL);
+        return selection(ALL, count, random);
+    }
+
+    private static List<Ability> selection(List<Ability> available, int count, Random random) {
+        List<Ability> pool = new ArrayList<>(available);
         Collections.shuffle(pool, random);
-        return List.copyOf(pool.subList(0, Math.max(1, Math.min(ALL.size(), count))));
+        return List.copyOf(pool.subList(0, Math.max(1, Math.min(available.size(), count))));
     }
 
     /**
