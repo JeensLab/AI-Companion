@@ -176,6 +176,7 @@ public final class AICompanionClient {
         if (minecraft.level != null && preferenceSyncTicks-- <= 0) { preferenceSyncTicks = 40; CompanionPreferences.sync(); }
         boolean gameplay = minecraft.level != null && minecraft.screen == null;
         boolean pushToTalkDown = gameplay && PUSH_TO_TALK.isDown();
+        CompanionVoiceAudio.hush(pushToTalkDown);
         if (pushToTalkDown && !wasPushToTalkDown) {
             CompanionAmbientClient.conversationActivity();
             SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
