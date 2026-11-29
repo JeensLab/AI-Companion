@@ -469,7 +469,10 @@ public final class CompanionWork {
         activePet.beginHabitatSearch(level);
     }
 
-    public CompanionActionResult start(String action, String item, int count, String location) {
+    public CompanionActionResult start(String action, String item, int count, String location) { return start(action, item, count, location, "auto"); }
+
+    /** {@code cell}: the cell of a furnace or a brewing stand a store or take order named (SLOTX), «auto» for any other order. */
+    public CompanionActionResult start(String action, String item, int count, String location, String cell) {
         cancel();
         if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
         CompanionActionResult switchedOff = CompanionChests.switchedOff(owner, action, location);
@@ -477,6 +480,8 @@ public final class CompanionWork {
         if (!"walk_heading".equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
         if (!insideHouse && chests.kind == null && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
+        if (!CompanionContainers.cellOk(chests.kind, cell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
+        chests.cell = cell == null ? "auto" : cell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");
         switch (action) {
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
@@ -674,7 +679,7 @@ public final class CompanionWork {
         }
         if (survey != null) { owner.getNavigation().stop(); survey = null; }
         if (guide != null) { route.stop(); owner.travel().reset(); guide = null; }
-        lots.clear(); heading = null; chests.kind = null;
+        lots.clear(); heading = null; chests.kind = null; chests.cell = "auto";
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();

@@ -43,9 +43,13 @@ public final class OpenRouterClient {
     private static final int MAX_HISTORY = 25;
     /** The part of the system prompt that lets the model name a container for a store or take step. */
     private static final String CONTAINER_LOCATIONS_HINT =
-            "Для store_items и take_items: если игрок назвал не сундук, а бочку, печь (забрать можно только готовое), воронку, раздатчик, "
+            "Для store_items и take_items: если игрок назвал не сундук, а бочку, печь, варочную стойку, воронку, раздатчик, "
             + "выбрасыватель или шалкер, укажи в location id блока: minecraft:barrel, minecraft:furnace, minecraft:blast_furnace, minecraft:smoker, "
-            + "minecraft:hopper, minecraft:dispenser, minecraft:dropper, minecraft:shulker_box. Для сундука и без названия контейнера — near_player. ";
+            + "minecraft:brewing_stand, minecraft:hopper, minecraft:dispenser, minecraft:dropper, minecraft:shulker_box. Для сундука и без названия контейнера — near_player. "
+            + "У печей и варочной стойки есть ячейки, slot: input — сверху (руда, ингредиент зелья), fuel — топливо (топка, огненный порошок), "
+            + "result — готовое (у стойки — три бутылки). Без slot (auto) уголь сам ляжет в топливо, а руда и брёвна сверху; take_items без slot "
+            + "забирает только готовое, а предмет с точным ID — из любой ячейки. «Забери всё из печи» — take_items, item=all, slot=any. "
+            + "Ячейку указывай, только если игрок её назвал; у других блоков slot для store_items и take_items — auto. ";
     public static synchronized boolean isBusy() { return !pendingRequests.isDone(); }
 
     /** Direct OpenAI uses Responses; OpenRouter and compatible servers keep Chat Completions. */
@@ -1074,7 +1078,7 @@ public final class OpenRouterClient {
         JsonObject slot = new JsonObject();
         slot.addProperty("type", "string");
         JsonArray slotNames = new JsonArray();
-        List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").forEach(slotNames::add);
+        List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet", "input", "fuel", "result", "any").forEach(slotNames::add);
         slot.add("enum", slotNames);
         itemProperties.add("slot", slot);
         JsonObject location = new JsonObject();

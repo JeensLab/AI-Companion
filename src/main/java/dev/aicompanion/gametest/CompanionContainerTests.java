@@ -79,6 +79,86 @@ public final class CompanionContainerTests {
         });
     }
 
+    /** SLOTX (#105): «забери всё из печи» empties the input and the fuel too, not only the result. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_take_furnace_all")
+    public static void takesEveryCellOfAFurnaceWhenAskedForEverything(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container furnace = container(helper, NEAR, Blocks.FURNACE);
+        furnace.setItem(0, new ItemStack(Items.STICK, 3));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        furnace.setItem(2, new ItemStack(Items.IRON_INGOT));
+        helper.assertTrue(companion.startWork("take_items", "all", 64, "minecraft:furnace", "any").success(), "The order for the furnace was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            helper.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(furnace.isEmpty() && count(companion, Items.STICK) == 3 && count(companion, Items.COAL) == 2
+                    && count(companion, Items.IRON_INGOT) == 1, "Not every cell reached the bag");
+        });
+    }
+
+    /** «Забери уголь из печи»: a thing named by its id comes from whichever cell holds it; the rest stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_take_furnace_named")
+    public static void aNamedThingIsTakenFromTheFurnaceCellItLiesIn(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container furnace = container(helper, NEAR, Blocks.FURNACE);
+        furnace.setItem(0, new ItemStack(Items.STICK, 3));
+        furnace.setItem(1, new ItemStack(Items.COAL, 2));
+        helper.assertTrue(companion.startWork("take_items", "minecraft:coal", 64, "minecraft:furnace").success(), "The order for the furnace was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            helper.assertTrue(count(companion, Items.COAL) == 2 && furnace.getItem(1).isEmpty(), "The fuel was not taken: " + companion.getLastTaskResult());
+            helper.assertTrue(furnace.getItem(0).getCount() == 3 && count(companion, Items.STICK) == 0, "The input was taken too");
+        });
+    }
+
+    /** «Положи вещи в печь»: the coal goes under the fire, the dirt on top, whichever lies first in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_furnace_cells")
+    public static void fuelGoesUnderTheFireAndTheRestOnTop(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container furnace = container(helper, NEAR, Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.COAL, 8));
+        companion.setItem(1, new ItemStack(Items.DIRT, 5));
+        helper.assertTrue(companion.startWork("store_items", "all", 0, "minecraft:furnace").success(), "The order for the furnace was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            helper.assertTrue(furnace.getItem(1).is(Items.COAL) && furnace.getItem(1).getCount() == 8, "The coal is not in the fuel: " + furnace.getItem(1));
+            helper.assertTrue(furnace.getItem(0).is(Items.DIRT) && furnace.getItem(0).getCount() == 5, "The dirt is not on top: " + furnace.getItem(0));
+        });
+    }
+
+    /** «Положи брёвна в топку»: a log cooks into charcoal, but the cell the player named wins. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_furnace_fuel")
+    public static void theNamedFuelCellTakesWhatCouldAlsoCook(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container furnace = container(helper, NEAR, Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 4));
+        helper.assertTrue(companion.startWork("store_items", "minecraft:oak_log", 0, "minecraft:furnace", "fuel").success(), "The order was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            helper.assertTrue(furnace.getItem(1).is(Items.OAK_LOG) && furnace.getItem(1).getCount() == 4 && furnace.getItem(0).isEmpty(),
+                    "The logs are not in the fuel: " + furnace.getItem(0) + " / " + furnace.getItem(1));
+        });
+    }
+
+    /** The brewing stand: blaze powder in its fuel, the wart in the ingredient, a bottle in each of the three bottle cells. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_brewing")
+    public static void aBrewingStandGetsEachThingInItsCell(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        Container stand = container(helper, NEAR, Blocks.BREWING_STAND);
+        companion.setItem(0, new ItemStack(Items.GLASS_BOTTLE, 4));
+        companion.setItem(1, new ItemStack(Items.BLAZE_POWDER, 2));
+        companion.setItem(2, new ItemStack(Items.NETHER_WART, 3));
+        helper.assertTrue(companion.startWork("store_items", "all", 0, "minecraft:brewing_stand").success(), "The order for the stand was refused");
+        helper.succeedWhen(() -> {
+            done(helper, companion);
+            // The stand burns one powder into its fuel gauge as soon as it lies there: one of the two is left.
+            helper.assertTrue(stand.getItem(4).is(Items.BLAZE_POWDER) && count(companion, Items.BLAZE_POWDER) == 0, "Fuel: " + stand.getItem(4));
+            helper.assertTrue(stand.getItem(3).is(Items.NETHER_WART) && stand.getItem(3).getCount() == 3, "Ingredient: " + stand.getItem(3));
+            for (int bottle = 0; bottle < 3; bottle++) helper.assertTrue(stand.getItem(bottle).is(Items.GLASS_BOTTLE), "Bottle cell " + bottle + ": " + stand.getItem(bottle));
+            helper.assertTrue(count(companion, Items.GLASS_BOTTLE) == 1, "The fourth bottle did not stay in the bag");
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_store_furnace")
     public static void neverPutsIntoTheResultSlotOfAFurnace(GameTestHelper helper) {
         CompanionEntity companion = setup(helper);
@@ -287,6 +367,37 @@ public final class CompanionContainerTests {
         helper.assertTrue(CompanionDialogue.acknowledge(List.of(chestOrder)).contains("в сундук"), "The chest wording changed");
         PlannedAction oldForm = CompanionLocalCommands.action("companion work store_items 1 resources");
         helper.assertTrue("near_player".equals(oldForm.location()) && oldForm.count() == 1 && "resources".equals(oldForm.item()), "Old form: " + oldForm);
+        helper.succeed();
+    }
+
+    /** «Всё» from a furnace or a brewing stand means every cell; «вещи» the result as before; a cell is named only for a block that has it. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCellIsNamedOnlyForABlockThatHasIt(GameTestHelper helper) {
+        Object[][] orders = {
+                {"забери всё из печи", "minecraft:furnace", "any"},
+                {"забери все вещи из коптильни", "minecraft:smoker", "any"},
+                {"забери вещи из печи", "minecraft:furnace", "auto"},
+                {"забери всё из бочки", "minecraft:barrel", "auto"},
+                {"забери всё из варочной стойки", "minecraft:brewing_stand", "any"},
+                {"положи вещи в варочную стойку", "minecraft:brewing_stand", "auto"}};
+        for (Object[] order : orders) {
+            String command = CompanionLocalCommands.route((String)order[0], "Олег");
+            PlannedAction step = command == null ? null : CompanionLocalCommands.action(command);
+            helper.assertTrue(step != null && step.location().equals(order[1]) && step.slot().equals(order[2]), order[0] + " -> " + command + " -> " + step);
+        }
+        String fuel = "[{\"action\":\"store_items\",\"item\":\"minecraft:coal\",\"slot\":\"fuel\",\"location\":\"minecraft:blast_furnace\"}]";
+        helper.assertTrue("fuel".equals(CompanionPlanCodec.parsePlan(JsonParser.parseString(fuel)).get(0).slot()), "The fuel cell was not kept");
+        String[] refused = {
+                "[{\"action\":\"store_items\",\"item\":\"stone\",\"slot\":\"fuel\",\"location\":\"minecraft:barrel\"}]",
+                "[{\"action\":\"take_items\",\"item\":\"all\",\"slot\":\"input\",\"location\":\"near_player\"}]",
+                "[{\"action\":\"store_items\",\"item\":\"all\",\"slot\":\"any\",\"location\":\"minecraft:furnace\"}]",
+                "[{\"action\":\"craft_item\",\"item\":\"minecraft:stick\",\"slot\":\"result\"}]",
+                "[{\"action\":\"equip_item\",\"item\":\"minecraft:iron_sword\",\"slot\":\"fuel\"}]"};
+        for (String bad : refused) {
+            boolean rejected = false;
+            try { CompanionPlanCodec.parsePlan(JsonParser.parseString(bad)); } catch (IllegalStateException expected) { rejected = true; }
+            helper.assertTrue(rejected, "Accepted: " + bad);
+        }
         helper.succeed();
     }
 

@@ -991,14 +991,17 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return PlaceTarget.refused("Я ещё не знаю, где наш дом. Скажи «это наш дом», и я запомню.");
     }
 
-    public CompanionActionResult startWork(String action, String item, int count, String location) {
+    public CompanionActionResult startWork(String action, String item, int count, String location) { return startWork(action, item, count, location, "auto"); }
+
+    /** {@code cell}: the cell of a furnace or a brewing stand a store or take order named, «auto» for any other order. */
+    public CompanionActionResult startWork(String action, String item, int count, String location, String cell) {
         boolean canWaitForDescent = (action.equals("come") || action.equals("hunt_mobs")) && !work.isActive() && !gatheringLogs && !gatheringDirt;
         if (hasActiveWorkOrder() && !canWaitForDescent) return CompanionActionResult.failed(parked.refusal());
         places.discoverTables(); refreshPlaces();
         // Drops of the last order still on the ground are picked up first, not forgotten (review 22.10, М2).
         setFollowing(false, true);
         loot.resumeCollection();
-        CompanionActionResult result = work.start(action, item, count, location);
+        CompanionActionResult result = work.start(action, item, count, location, cell);
         // An answer with no work begun («Рядом уже есть портал»): he follows on, and the order put aside stays.
         if (result.success() && work.isActive()) parked.replacedBy(action); else finishFollowing();
         recordActionResult(result);
