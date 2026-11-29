@@ -214,6 +214,12 @@ public final class OpenRouterConfig {
             .comment("Against three zombies after him (two when he is hurt) he lays two or three blocks from his bag under his feet, strikes from above and takes the blocks back after the fight. Off: he fights them on the ground.")
             .translation("config.aicompanion.high_ground")
             .define("highGround", true);
+
+    /** Whether a lit creeper he cannot run from under rock is walled out with two blocks from his bag. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CREEPER_WALL = BUILDER
+            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards. Off: he strikes the creeper as before.")
+            .translation("config.aicompanion.creeper_wall")
+            .define("creeperWall", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")
