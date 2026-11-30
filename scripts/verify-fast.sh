@@ -70,6 +70,45 @@ else
 fi
 [ "$dry_run" -eq 1 ] && exit 0
 
+# A run is guarded by what the shards DO, never by a string in a log: an OutOfMemoryError in the log may be a caught one,
+# a warning, or a thread that died while the server goes on, so it is only a label for the report afterwards. The kill
+# signals are silence (no shard log grew for the stall window — a server thread waiting on a chunk that never loads) and
+# the last-resort cap. A run that keeps writing is never killed for being slow, however long its tests take.
+stall_seconds=600
+# The heap of one shard: a full pool needs more than the three gigabytes a small host keeps; AICOMPANION_SHARD_HEAP raises it.
+shard_heap="${AICOMPANION_SHARD_HEAP:-3G}"
+cap_seconds=$(( shards * 20 * 60 ))
+retry_stall=600
+retry_cap=900
+
+# $1 log file, $2 stall window, $3 cap, rest: the command. 0 its exit code, 2 the JVM died of memory, 3 stalled,
+# 4 past the cap, 143 stopped by us for the retry.
+run_guarded() {
+  local log="$1" stall="$2" cap="$3"; shift 3
+  local started last_size=-1 last_change
+  started=$(date +%s); last_change=$started
+  setsid "$@" >> "$log" 2>&1 &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 15
+    local now size=0
+    now=$(date +%s)
+    for f in run/shard-*/logs/latest.log; do
+      [ -f "$f" ] && size=$(( size + $(stat -c %s "$f") ))
+    done
+    if [ "$size" -ne "$last_size" ]; then last_size=$size; last_change=$now; fi
+    if [ $(( now - last_change )) -ge "$stall" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null; return 3
+    fi
+    if [ $(( now - started )) -ge "$cap" ]; then
+      kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null; return 4
+    fi
+  done
+  wait "$pid"
+}
+
 # Reads one shard's own log: the required pool it saw, how many required tests it selected, and how many it passed.
 read_shard() {
   local shard_log="$1"
@@ -101,7 +140,7 @@ for iteration in $(seq 1 "$repetitions"); do
   log="$reports/fast-$iteration.txt"
   started=$(date +%s)
   set +e
-  ./gradlew --offline --continue -PgameTestShards="$shards" runFastGameTests > "$log" 2>&1
+  run_guarded "$log" "$stall_seconds" "$cap_seconds" ./gradlew --offline --continue -PgameTestShards="$shards" -PshardHeap="$shard_heap" runFastGameTests
   batch_rc=$?
   set -e
   seconds=$(( $(date +%s) - started ))
@@ -121,17 +160,28 @@ for iteration in $(seq 1 "$repetitions"); do
       echo "::warning::shard $shard failed, retrying it alone"
       rm -rf "run/shard-$shard/world" "run/shard-$shard/logs/latest.log"
       set +e
-      ./gradlew --offline "runGameTestShard$shard" -PgameTestShards="$shards" >> "$log" 2>&1
+      run_guarded "$log" "$retry_stall" "$retry_cap" ./gradlew --offline "runGameTestShard$shard" -PgameTestShards="$shards" -PshardHeap="$shard_heap"
       retry_rc=$?
       set -e
       retried=$(( retried + 1 ))
       retried_list="$retried_list $shard"
-      if [ "$retry_rc" -ne 0 ]; then broken="$broken shard-$shard:exit-$retry_rc"; fi
+      case "$retry_rc" in
+        2) broken="$broken shard-$shard:jvm-out-of-memory" ;;
+        3) broken="$broken shard-$shard:stalled" ;;
+        4) broken="$broken shard-$shard:past-cap" ;;
+        0) ;;
+        *) broken="$broken shard-$shard:exit-$retry_rc" ;;
+      esac
       read_shard "$shard_log"
     fi
     passed=$(( passed + shard_passed ))
     selected=$(( selected + shard_selected ))
     pools="$pools $shard_pool"
+    if [ -f "$shard_log" ] && grep -qa "unable to create native thread" "$shard_log"; then
+      broken="$broken shard-$shard:jvm-cannot-create-threads"
+    elif [ -f "$shard_log" ] && grep -qa "OutOfMemoryError" "$shard_log"; then
+      broken="$broken shard-$shard:jvm-out-of-memory"
+    fi
     if [ ! -f "$shard_log" ]; then
       broken="$broken shard-$shard:no-log"
     elif [ "$shard_selected" -gt 0 ] && [ "$shard_passed" -ne "$shard_selected" ]; then
@@ -150,6 +200,11 @@ for iteration in $(seq 1 "$repetitions"); do
 JSON
 
   echo "run $iteration: $passed of $selected passed, pool $pool_required, in ${seconds}s (${shards} shards, batch exit $batch_rc, retries $retried)"
+  # Why the guarded run ended, when it was not the shards themselves: a dead JVM or a stalled one is named, not waited for.
+  case "$batch_rc" in
+    3) broken="$broken run:stalled-${stall_seconds}s" ;;
+    4) broken="$broken run:past-cap-${cap_seconds}s" ;;
+  esac
   # Nothing looked broken, yet Gradle failed: a shard that printed its success line and then died on shutdown.
   if [ -z "$broken" ] && [ "$retried" -eq 0 ] && [ "$batch_rc" -ne 0 ]; then
     broken="batch-exit-$batch_rc"
