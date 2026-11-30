@@ -266,7 +266,10 @@ public final class CompanionPillarTests {
         companion.startGatheringLogs(18);
         helper.succeedWhen(() -> {
             helper.assertTrue(!companion.isGatheringTask() && !companion.isRecoveringSupports(), diagnostic(companion));
-            helper.assertTrue(maximumSupports[0] == 6, "The climb did not use six supports: " + diagnostic(companion));
+            // The swing is the hand's from the eye (WORK_REACH), so a vein is reached from lower stands than before: at most the
+            // six the scene was written for, never more, and every support taken back.
+            helper.assertTrue(maximumSupports[0] > 0 && maximumSupports[0] <= 6,
+                    "The climb used more than six supports, or none: " + maximumSupports[0] + ", " + diagnostic(companion));
             helper.assertTrue(companion.getTemporarySupportCount() == 0, "Support ownership was not cleared: " + diagnostic(companion));
             for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 18; y++)
                 helper.assertTrue(!helper.getBlockState(new BlockPos(x, y, z)).is(Blocks.COBBLED_DEEPSLATE), "Deepslate left in the world at " + x + "," + y + "," + z);

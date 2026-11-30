@@ -440,6 +440,8 @@ final class CompanionLoot {
             target = null; owner.work.route.stop(); return;
         }
         if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+        if (jumpFor(owner.position(), target.getBoundingBox()) && owner.onGround()) owner.getJumpControl().jump();
+
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
@@ -759,6 +761,17 @@ final class CompanionLoot {
     /** The same box against a cell: a way that promises a cell promises a pickup ({@link CompanionMiningNavigation#touchesCell}). */
     boolean touches(Vec3 at, AABB box) {
         return owner.getBoundingBox().move(at.subtract(owner.position())).inflate(1, .5, 1).intersects(box);
+    }
+
+    /**
+     * A drop resting above him — the gold ore of a portal's top corner falls onto the obsidian under it, three over the
+     * ground — is reached by a jump, as a player does, not by waiting for it to be sucked in (the owner's two portals, 30.11).
+     * True when it is above his feet and within the hand's reach one across at most; the jump lifts him into it.
+     */
+    private boolean jumpFor(Vec3 at, AABB box) {
+        double up = box.minY - at.y;
+        if (up <= .5 || up > 3.2) return false;
+        return Math.abs(box.getCenter().x - at.x) <= 1.2 && Math.abs(box.getCenter().z - at.z) <= 1.2;
     }
     int collectedLogs() { return collectedLogs; }
     int collectedStone() { return collectedStone; }

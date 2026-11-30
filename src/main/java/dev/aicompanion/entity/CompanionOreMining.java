@@ -239,7 +239,10 @@ final class CompanionOreMining {
         }
         List<BlockPos> sorted = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
         for (BlockPos candidate : sorted) {
-            if (w.owner.distanceToSqr(candidate.getCenter()) > 3.8 * 3.8) break;
+            // The hand's reach from the eye, as a player swings — not 3.8 from the feet: the gold ore of a portal's top corner,
+            // three above the ground and two across, is 4.0 from the feet and refused as out of reach while the swing from
+            // where he stood was well inside it (the owner's two portals, 30.11: he jumped at them instead of mining).
+            if (w.owner.getEyePosition().distanceToSqr(candidate.getCenter()) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH) break;
             if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate)
                     && CompanionMiningNavigation.dropCollectable(level, candidate, w.owner.blockPosition())) return chosenOre(candidate, null);
         }

@@ -36,7 +36,24 @@ final class CompanionMiningNavigation {
             var box = shape.bounds();
             middle = new Vec3(block.getX() + (box.minX + box.maxX) / 2, block.getY() + (box.minY + box.maxY) / 2, block.getZ() + (box.minZ + box.maxZ) / 2);
         }
-        for (Vec3 point : new Vec3[]{block.getCenter(), middle, new Vec3(x, y, z), new Vec3(x, block.getY() + .5, z)}) {
+        // The points a player really aims at: the cell's middle, the shape's middle, the point of the cell nearest the eye, and
+        // the shape's own corners. A block sitting on a column — the gold ore of a portal's corner on the obsidian under it — has
+        // its middle behind that column's edge from below, while its upper corner is in plain sight; aiming only at the middle
+        // refused such a block as unseen (the owner's two portals, 30.11).
+        var points = new java.util.ArrayList<Vec3>(java.util.List.of(block.getCenter(), middle, new Vec3(x, y, z), new Vec3(x, block.getY() + .5, z)));
+        var bounds = shape.isEmpty() ? new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
+
+        // A block resting on a column — the gold ore of a portal's corner on the obsidian under it — has its middle behind
+        // that column's edge from below while the shape's own upper corners are in plain sight: aim there too. Only for such a
+        // block, seen from below: a leaf crown is seen through its gaps but swung at from a stand, and aiming at its corners
+        // would have him swing from lower and then raise a column for the drop.
+        BlockPos under = block.below();
+        BlockState below = level.getBlockState(under);
+        if (eye.y < block.getY() && !below.isAir() && below.isCollisionShapeFullBlock(level, under)) {
+            points.add(new Vec3(block.getX() + bounds.minX + .01, block.getY() + bounds.maxY - .01, block.getZ() + bounds.minZ + .01));
+            points.add(new Vec3(block.getX() + bounds.maxX - .01, block.getY() + bounds.maxY - .01, block.getZ() + bounds.maxZ - .01));
+        }
+        for (Vec3 point : points) {
             var hit = level.clip(new ClipContext(eye, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block)) return true;
         }
@@ -92,7 +109,9 @@ final class CompanionMiningNavigation {
         BlockPos rest = dropRest(level, block);
         if (rest == null || Math.abs(rest.getX() - stand.getX()) > 1 || Math.abs(rest.getZ() - stand.getZ()) > 1) return false;
         int dy = rest.getY() - stand.getY();
-        if (dy >= 0 && dy <= 2) return true;
+        // A drop resting on a column above him — the gold ore of a portal's top corner falls onto the obsidian under it, three
+        // above the ground — is in the hand's reach as much as one at his own level (the owner's two portals, 30.11).
+        if (dy >= 0 && dy <= 3) return true;
         if (dy != -1) return false;
         // A step down into the cell the drop lies in: room for a body there once the block is gone, and for the head on the way
         // in (walking in at his own level and then dropping a block).

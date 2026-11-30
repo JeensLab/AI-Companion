@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -254,7 +255,16 @@ public final class CompanionRoute {
         if (!block.equals(goal)) begin(block);
         if (w.path != null && farPaths.contains(w.path)) setFar(w.path);
         double distance = w.owner.distanceToSqr(block.getCenter());
-        if (distance <= 3.8D * 3.8D && CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), block)
+        // The swing's reach is the hand's own from the eye (WORK_REACH), as a player swings — not 3.8 from the feet, which
+        // refused the gold ore of a portal's top corner three above the ground while the swing was well inside the reach.
+        Vec3 eye = w.owner.getEyePosition();
+        // The hand's reach from the eye counts only where the drop that falls from the block can be taken from the same stand:
+        // swinging from farther is no help if the drop then rests above him and a column must be raised for it (a leaf crown
+        // over a stair). A drop three above — the gold ore of a portal's corner on the obsidian under it — is jumped for.
+        boolean inReach = distance <= 3.8D * 3.8D
+                || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
+                && CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
+        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
                 && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
