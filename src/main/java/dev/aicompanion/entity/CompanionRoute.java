@@ -247,10 +247,18 @@ public final class CompanionRoute {
      * drop, where it can be picked up), 0 walking, -1 no way or no progress. A walk that needed a wider search counts walking as
      * progress; the others, coming closer to the block.
      */
-    int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop)); }
+    int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop), false); }
+
+    /**
+     * The ore's swing: the hand's reach, and a drop that rests above him is no obstacle — he jumps or walks for it once the
+     * block is broken. The plans' own step-down rule stays with the stone orders, which lean on it.
+     */
+    int approachOre(ServerLevel level, BlockPos block) { return approach(level, block, new Need(3.5, false, true, true), true); }
 
     /** The same for a block worked from other cells than ore is (the stairs down: standing on the dug cell is allowed). */
-    int approach(ServerLevel level, BlockPos block, Need need) {
+    int approach(ServerLevel level, BlockPos block, Need need) { return approach(level, block, need, false); }
+
+    private int approach(ServerLevel level, BlockPos block, Need need, boolean handDrop) {
         boolean forTheDrop = need.forTheDrop();
         if (!block.equals(goal)) begin(block);
         if (w.path != null && farPaths.contains(w.path)) setFar(w.path);
@@ -263,8 +271,9 @@ public final class CompanionRoute {
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = distance <= 3.8D * 3.8D
                 || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
-        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
-                && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
+        boolean dropHere = !forTheDrop || handDrop ? CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition())
+                : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
+        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
         // swung at one tick and reset the next, until the watchdog).
