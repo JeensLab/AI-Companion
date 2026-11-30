@@ -131,13 +131,6 @@ public final class CompanionReach {
             // A block farther than his own search is a walk in legs, not a lost one (CompanionTravel).
             return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
         }
-        // No stand cell is a step he can walk to, but the block is in his hand's reach from where he stands and in plain sight:
-        // a player swings at it there and then — the gold ore of a portal's top corner, three above the ground and one across,
-        // was refused as needing a column for want of one step of soil while the swing was in reach all along (the owner's two
-        // portals, 30.11). A column is asked for only what the eye really cannot reach.
-        Vec3 eye = c.getEyePosition();
-        if (eye.distanceToSqr(block.getCenter()) <= reach * reach && CompanionMiningNavigation.visible(c, eye, block))
-            return new How(Way.WALK, 0);
         // No stand cell reaches it: a column of his own soil, or a floor laid across the gap between him and it.
         How up = up(c, level, block, allowDugSoil, maxSteps);
         if (up.yes()) return up;
@@ -147,15 +140,6 @@ public final class CompanionReach {
         int rise = block.getY() - feet.getY();
         double across = Math.hypot(block.getX() + .5D - c.getX(), block.getZ() + .5D - c.getZ());
         return new How(Way.NONE, 0, 0, "up " + rise + ", across " + Math.round(across * 10) / 10D + (up.why().isEmpty() ? "" : ", " + up.why()));
-    }
-
-    /** For the GameTest that proves the portal corners: what how() answers for this block and how many stand cells it finds. */
-    public static String explain(CompanionEntity c, BlockPos block) {
-        ServerLevel level = (ServerLevel)c.level();
-        How how = how(c, level, block, WORK_REACH, true, true, c.temporaryPillar.waySpan());
-        var stands = CompanionMiningNavigation.standCells(c, block, WORK_REACH, false, true);
-        return "shape=" + how.shape() + " why=" + how.why() + " stands=" + stands.size() + " " + stands.stream().limit(4).toList()
-                + " eyeDist=" + Math.sqrt(c.getEyePosition().distanceToSqr(block.getCenter()));
     }
 
     /**

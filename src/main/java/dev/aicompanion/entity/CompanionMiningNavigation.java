@@ -36,17 +36,7 @@ final class CompanionMiningNavigation {
             var box = shape.bounds();
             middle = new Vec3(block.getX() + (box.minX + box.maxX) / 2, block.getY() + (box.minY + box.maxY) / 2, block.getZ() + (box.minZ + box.maxZ) / 2);
         }
-        // The points a player really aims at: the cell's middle, the shape's middle, the point of the cell nearest the eye, and
-        // the shape's own corners. A block sitting on a column — the gold ore of a portal's corner on the obsidian under it — has
-        // its middle behind that column's edge from below, while its upper corner is in plain sight; aiming only at the middle
-        // refused such a block as unreachable and sent him building a column for nothing (the owner's two portals, 30.11).
-        var points = new java.util.ArrayList<Vec3>(java.util.List.of(block.getCenter(), middle, new Vec3(x, y, z), new Vec3(x, block.getY() + .5, z)));
-        var bounds = shape.isEmpty() ? new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
-        for (double fx : new double[]{bounds.minX + .01, bounds.maxX - .01})
-            for (double fy : new double[]{bounds.minY + .01, bounds.maxY - .01})
-                for (double fz : new double[]{bounds.minZ + .01, bounds.maxZ - .01})
-                    points.add(new Vec3(block.getX() + fx, block.getY() + fy, block.getZ() + fz));
-        for (Vec3 point : points) {
+        for (Vec3 point : new Vec3[]{block.getCenter(), middle, new Vec3(x, y, z), new Vec3(x, block.getY() + .5, z)}) {
             var hit = level.clip(new ClipContext(eye, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block)) return true;
         }
@@ -102,10 +92,7 @@ final class CompanionMiningNavigation {
         BlockPos rest = dropRest(level, block);
         if (rest == null || Math.abs(rest.getX() - stand.getX()) > 1 || Math.abs(rest.getZ() - stand.getZ()) > 1) return false;
         int dy = rest.getY() - stand.getY();
-        // A drop resting on a column above him — the gold ore of a portal's top corner falls onto the obsidian under it, three
-        // above the ground — is within the hand's reach as much as one at his own level: the pickup takes it from where he stands
-        // (the owner's two portals, 30.11: the top corners were refused as «drop not collectable» and the order ended 4 of 8).
-        if (dy >= 0 && dy <= 3) return true;
+        if (dy >= 0 && dy <= 2) return true;
         if (dy != -1) return false;
         // A step down into the cell the drop lies in: room for a body there once the block is gone, and for the head on the way
         // in (walking in at his own level and then dropping a block).
