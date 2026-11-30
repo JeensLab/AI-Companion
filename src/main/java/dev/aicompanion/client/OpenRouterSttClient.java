@@ -20,6 +20,11 @@ final class OpenRouterSttClient {
      * ponytail: fixed, not a setting; when Google retires it, swap the id for the next Flash-Lite and re-run the 20 phrases.
      */
     static final String MODEL = "google/gemini-2.5-flash-lite";
+    /**
+     * Asked once when {@link #MODEL} is refused with 400/404, as a retired id is («… is not a valid model ID»; OpenRouter's
+     * own {@code models} fallback does not cover that). 19/20, «-» to silence 3/3, median 1.2 s (30.11).
+     */
+    static final String FALLBACK = "google/gemini-3.1-flash-lite";
     private static final URI CHAT = URI.create("https://openrouter.ai/api/v1/chat/completions");
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 
@@ -27,7 +32,10 @@ final class OpenRouterSttClient {
     }
 
     static CompletableFuture<String> transcribe(byte[] audio, String key) {
-        return HTTP.sendAsync(request(audio, key), HttpResponse.BodyHandlers.ofString())
+        return HTTP.sendAsync(request(audio, key, MODEL), HttpResponse.BodyHandlers.ofString())
+                .thenCompose(response -> retired(response.statusCode())
+                        ? HTTP.sendAsync(request(audio, key, FALLBACK), HttpResponse.BodyHandlers.ofString())
+                        : CompletableFuture.completedFuture(response))
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         throw new IllegalStateException("Распознавание через OpenRouter: HTTP " + response.statusCode()
@@ -37,16 +45,18 @@ final class OpenRouterSttClient {
                 });
     }
 
-    static HttpRequest request(byte[] audio, String key) {
+    static boolean retired(int status) { return status == 400 || status == 404; }
+
+    static HttpRequest request(byte[] audio, String key, String model) {
         return HttpRequest.newBuilder(CHAT)
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body(audio)))
+                .POST(HttpRequest.BodyPublishers.ofString(body(audio, model)))
                 .build();
     }
 
-    static String body(byte[] audio) {
+    static String body(byte[] audio, String model) {
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
         // Measured 30.11: naming the companion made the model invent «Олег, ты не видел мой верстак?» for a silent
@@ -69,7 +79,7 @@ final class OpenRouterSttClient {
         messages.add(system);
         messages.add(user);
         JsonObject body = new JsonObject();
-        body.addProperty("model", MODEL);
+        body.addProperty("model", model);
         body.addProperty("temperature", 0);
         body.addProperty("max_tokens", 300);
         body.add("messages", messages);

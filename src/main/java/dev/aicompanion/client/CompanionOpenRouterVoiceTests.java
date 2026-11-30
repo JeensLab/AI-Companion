@@ -28,13 +28,17 @@ public final class CompanionOpenRouterVoiceTests {
 
     @GameTest(template = "empty")
     public static void openRouterTranscribesTheRecordingAsWavWithTheGameWords(GameTestHelper h) {
-        var request = OpenRouterSttClient.request(new byte[]{1, 2, 3, 4}, "sk-or-test");
+        var request = OpenRouterSttClient.request(new byte[]{1, 2, 3, 4}, "sk-or-test", OpenRouterSttClient.MODEL);
         h.assertTrue(request.uri().toString().equals("https://openrouter.ai/api/v1/chat/completions"),
                 "Unexpected transcription endpoint");
         h.assertTrue(request.headers().firstValue("Authorization").orElseThrow().equals("Bearer sk-or-test"),
                 "OpenRouter key header is missing");
-        var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4})).getAsJsonObject();
+        var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4}, OpenRouterSttClient.MODEL)).getAsJsonObject();
         h.assertTrue(json.get("model").getAsString().equals(OpenRouterSttClient.MODEL), "The measured model was replaced");
+        // A retired id is refused with 400 «not a valid model ID»; that, and only that kind of refusal, asks the fallback.
+        h.assertTrue(OpenRouterSttClient.retired(400) && OpenRouterSttClient.retired(404) && !OpenRouterSttClient.retired(401)
+                && !OpenRouterSttClient.retired(402) && !OpenRouterSttClient.retired(429) && !OpenRouterSttClient.retired(502),
+                "The fallback model is asked for the wrong refusals");
         String prompt = json.getAsJsonArray("messages").get(0).getAsJsonObject().get("content").getAsString();
         h.assertTrue(prompt.contains("Незер") && !prompt.contains("Олег"),
                 "The game words are missing («Незер» was heard as «низине»), or the name is back (silence became «Олег, …»)");
