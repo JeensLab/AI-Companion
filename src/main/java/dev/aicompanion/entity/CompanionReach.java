@@ -115,9 +115,7 @@ public final class CompanionReach {
                 // owner's staircase, 25.11: the block was taken from the step, never built up to beside it).
                 // The drop is taken where it lies beside the stand, or walked to where it rests after the block is broken: a
                 // player does not refuse a block four blocks away for the drop being a step farther (the owner, 28.11).
-                // The hand's own reach, not the plans' step-down rule: a stand under a block whose drop rests three above him —
-                // a portal's top corner on the obsidian under it — is a stand he swings from and jumps for the drop (30.11).
-                if (forTheDrop) stands.removeIf(stand -> !CompanionMiningNavigation.dropInHand(level, block, stand)
+                if (forTheDrop) stands.removeIf(stand -> !CompanionMiningNavigation.dropCollectable(level, block, stand)
                         && !CompanionMiningNavigation.dropWalkable(level, block));
             } else {
                 for (int dy = -2; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {

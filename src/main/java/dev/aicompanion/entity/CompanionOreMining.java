@@ -213,7 +213,10 @@ final class CompanionOreMining {
         }
         // After the block over the ore: the cobblestone it gives may be the plug for a spring behind the ore.
         if (!opensSafely(level, w.target, true)) { rejectOre(); return; }
-        int reach = w.items.reachBlock(level, w.target, true);
+        // The swing is the hand's own reach; where the drop will rest is no part of it — that answer changes as he moves and
+        // as the blocks about him go, and it reset the swing he had begun every tick (the owner's portal corners, 30.11:
+        // «бьёт по блоку прерываясь»). The drop is walked to or jumped for once the block is broken.
+        int reach = w.items.reachBlock(level, w.target, false);
         if (reach < 0) { unreachable(w.target); rejectOre(); return; }
         if (reach == 0) return;
         w.owner.workStatus("Добываю «" + w.ore.oreName + "»: " + w.oreMined + " из " + w.oreWanted + ".");
