@@ -842,6 +842,48 @@ public final class CompanionOreTests {
         h.succeed();
     }
 
+    /**
+     * The owner's live scene (30.11): two lit Nether portals side by side, their corners gold ore and the bottom row level with
+     * the ground. He must mine those corners from where he stands — no jumping, no column, no bridge — and the order must end
+     * with three gold ore in the bag, not «накопал 0 из 3 — до остального не докопаться безопасно».
+     */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void theGoldOreCornersOfTwoLitPortalsAreMinedFromTheGround(GameTestHelper h) {
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+        portal(h, 4, 1, 6);
+        portal(h, 9, 1, 6);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 6, 1, 9);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 2, c.getY(), c.getZ() - 2);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(32);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 3);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(c.obtainGathered("minecraft:gold_ore") >= 3 || count(c, Items.RAW_GOLD) >= 3,
+                    "The corners were not mined: " + c.getLastTaskResult()
+                            + ", raw gold " + count(c, Items.RAW_GOLD) + ", gold ore " + c.obtainGathered("minecraft:gold_ore")
+                            + ", at " + c.blockPosition());
+            int gone = 0;
+            for (BlockPos pos : new BlockPos[]{new BlockPos(4, 1, 6), new BlockPos(7, 1, 6), new BlockPos(4, 4, 6), new BlockPos(7, 4, 6),
+                    new BlockPos(9, 1, 6), new BlockPos(12, 1, 6), new BlockPos(9, 4, 6), new BlockPos(12, 4, 6)})
+                if (h.getBlockState(pos).isAir()) gone++;
+            h.assertTrue(gone >= 3, "Only " + gone + " of the eight corners were mined");
+        });
+    }
+
+    /** A lit Nether portal four tall and four wide: corners gold ore, the frame obsidian, the inside portal blocks. */
+    private static void portal(GameTestHelper h, int x, int y, int z) {
+        for (int dx = 0; dx < 4; dx++) for (int dy = 0; dy < 4; dy++) {
+            boolean side = dx == 0 || dx == 3, top = dy == 0 || dy == 3;
+            boolean corner = side && top;
+            h.setBlock(new BlockPos(x + dx, y + dy, z), corner ? Blocks.GOLD_ORE : side || top ? Blocks.OBSIDIAN : Blocks.NETHER_PORTAL);
+        }
+    }
+
     /** The words of the phrase above, through the player's own router, run by the plan runner. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, List<PlannedAction> actions) {
         return CompanionPlanRunner.run(actions,
