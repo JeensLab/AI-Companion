@@ -191,7 +191,10 @@ public final class CompanionSleepTests {
                     scene.player().stopSleepInBed(true, false);
                 }).thenIdle(2)
                 .thenExecute(() -> scene.player().startSleeping(playerBed))
-                .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not try when the player lay down again"))
+                .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not try when the player lay down again; hostiles within 16: "
+                        + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, companion.getBoundingBox().inflate(16),
+                                mob -> mob instanceof net.minecraft.world.entity.monster.Enemy).size()
+                        + ", following " + companion.isFollowing() + ", order " + companion.hasActiveWorkOrder() + ", " + companion.getLastTaskResult()))
                 .thenSucceed();
     }
 
