@@ -516,7 +516,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** A topic of his own: unlike a remark on an event, it goes to the memory journal with the player's answers to it. */
     static void ownTopic(String text, String trace, boolean voiced) {
-        OpenRouterClient.recordSpokenLine(text);
+        OpenRouterClient.recordOwnTopic(text);
         addVoiceReply(text, trace, "topic", voiced);
     }
 
