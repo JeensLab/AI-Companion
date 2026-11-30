@@ -212,28 +212,15 @@ public final class CompanionSettingsScreen extends Screen {
         if (pager != null) pager.setMessage(Component.literal("Ещё (" + (this.page + 1) + "/" + pages + ")"));
     }
 
-    /**
-     * The fields that cannot refuse — the name, the key, the model and its address — written apart from the search distance,
-     * which may be refused: an edit of the name is never lost because the distance was mistyped, and the buttons that leave the
-     * screen save it first (the judge, 30.11). Static so the rule is proved by a GameTest with no client.
-     */
-    public static void saveFields(String name, String key, String model, String url) {
-        OpenRouterConfig.COMPANION_NAME.set(CompanionIdentity.cleanName(name));
-        OpenRouterConfig.COMPANION_NAME.save();
-        OpenRouterConfig.API_KEY.set(key.trim());
-        OpenRouterConfig.API_KEY.save();
-        OpenRouterConfig.MODEL.set(model.trim());
-        OpenRouterConfig.MODEL.save();
-        OpenRouterConfig.API_URL.set(url.trim());
-        OpenRouterConfig.API_URL.save();
-    }
-
     /** False: the search distance was refused, the screen stays with the red field and everything else is saved. */
     private boolean saveAndClose() {
         // The search distance is the one field that may refuse: no whole number in 16..128 is not saved, the field stays red,
         // and the screen waits for the player to fix it instead of closing on a value nobody typed (NUMIN, #105).
-        int radius = CompanionSwitchLayout.typedSearchRadius(searchRadius.getValue());
-        saveFields(companionName.getValue(), openRouterKey.getValue(), model.getValue(), apiUrl.getValue());
+        boolean saved = dev.aicompanion.CompanionSettingsSave.saveAll(dev.aicompanion.CompanionSettingsSave::writeFields, companionName.getValue(), openRouterKey.getValue(),
+                model.getValue(), apiUrl.getValue(), searchRadius.getValue(), radius -> {
+                    OpenRouterConfig.SEARCH_RADIUS.set(radius);
+                    OpenRouterConfig.SEARCH_RADIUS.save();
+                });
         readSpeechFields();
         for (SpeechProvider provider : SpeechProvider.values()) {
             SpeechCredentials credentials = speechCredentials.get(provider);
@@ -244,14 +231,12 @@ public final class CompanionSettingsScreen extends Screen {
         OpenRouterConfig.SPEECH_PROVIDER.save();
         OpenRouterConfig.PERSONALITY.set(personality.getValue().trim());
         OpenRouterConfig.PERSONALITY.save();
-        if (radius < 0) {
+        if (!saved) {
             searchRadius.setTextColor(INVALID);
             setFocused(searchRadius);
             CompanionPreferences.sync();
             return false;
         }
-        OpenRouterConfig.SEARCH_RADIUS.set(radius);
-        OpenRouterConfig.SEARCH_RADIUS.save();
         CompanionPreferences.sync();
         onClose();
         return true;

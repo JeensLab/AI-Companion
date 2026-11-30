@@ -818,6 +818,30 @@ public final class CompanionOreTests {
         h.succeed();
     }
 
+    /**
+     * Through the autonomy itself, not a Search built by hand: with the leash twenty-four across and the player's setting
+     * sixty-four, ore forty over the workplace is seen — cut to the leash's depth it was missed and no mine_ore deed began
+     * (the judge, 30.11).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void theAutonomySeesOreAsDeepAsTheSetting(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(64);
+        // Forty over the workplace, one across: inside the leash, above the twenty-four a leash-deep search would cut.
+        h.setBlock(new BlockPos(17, 41, 16), Blocks.IRON_ORE);
+        c.autonomy().setEnabled(true);
+        for (int i = 0; i < 400 && !c.autonomy().oreNear(h.getLevel(), dev.aicompanion.entity.CompanionOre.Kind.IRON); i++)
+            c.autonomy().scanOre(h.getLevel());
+        h.assertTrue(c.autonomy().oreNear(h.getLevel(), dev.aicompanion.entity.CompanionOre.Kind.IRON),
+                "The autonomy does not see iron forty over its workplace with the setting at sixty-four");
+        h.succeed();
+    }
+
     /** The words of the phrase above, through the player's own router, run by the plan runner. */
     private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, List<PlannedAction> actions) {
         return CompanionPlanRunner.run(actions,

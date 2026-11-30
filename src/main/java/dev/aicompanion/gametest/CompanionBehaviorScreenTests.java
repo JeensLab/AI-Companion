@@ -3,7 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
-import dev.aicompanion.client.CompanionSettingsScreen;
+import dev.aicompanion.CompanionSettingsSave;
 import dev.aicompanion.client.CompanionSwitchLayout;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -60,27 +60,24 @@ public final class CompanionBehaviorScreenTests {
     }
 
     /**
-     * The fields that cannot refuse — the name and the key — are saved even when the search distance is not: a mistyped
-     * distance must not lose the rest of the edits, and the buttons that leave the screen save them first (the judge, 30.11).
+     * The fields that cannot refuse are written BEFORE the search distance is judged: with «15» the name, key, model and
+     * address are already written and no distance is, and with «40» both happen. Red if the fields were moved after the
+     * check (the writer would stay empty on «15») — no client and no config are needed for that (the judge, 30.11).
      */
     @GameTest(template = "empty")
-    public static void theNameAndTheKeyAreSavedWhateverTheSearchDistance(GameTestHelper h) {
-        // The settings live in the client config, which a dedicated GameTest server does not load: where it is loaded the rule
-        // is proved, and where it is not the call must still go through without throwing.
-        if (!OpenRouterConfig.SPEC.isLoaded()) { h.succeed(); return; }
-        String name = OpenRouterConfig.COMPANION_NAME.get();
-        String key = OpenRouterConfig.API_KEY.get();
-        String model = OpenRouterConfig.MODEL.get();
-        String url = OpenRouterConfig.API_URL.get();
-        try {
-            CompanionSettingsScreen.saveFields("Проверка", "ключ-проверки", model, url);
-            h.assertTrue(OpenRouterConfig.COMPANION_NAME.get().equals(CompanionIdentity.cleanName("Проверка")),
-                    "The name was not saved: " + OpenRouterConfig.COMPANION_NAME.get());
-            h.assertTrue(OpenRouterConfig.API_KEY.get().equals("ключ-проверки"),
-                    "The key was not saved: " + OpenRouterConfig.API_KEY.get());
-        } finally {
-            CompanionSettingsScreen.saveFields(name, key, model, url);
-        }
+    public static void theFieldsAreWrittenBeforeTheDistanceIsChecked(GameTestHelper h) {
+        List<String> written = new ArrayList<>();
+        int[] savedRadius = {-1};
+        dev.aicompanion.CompanionSettingsSave.Fields out = (name, key, model, url) -> written.add(name + "|" + key + "|" + model + "|" + url);
+        h.assertFalse(dev.aicompanion.CompanionSettingsSave.saveAll(out, "Имя", "ключ", "модель", "адрес", "15", radius -> savedRadius[0] = radius),
+                "A refused distance was taken as saved");
+        h.assertTrue(written.size() == 1 && written.get(0).equals("Имя|ключ|модель|адрес"),
+                "The fields were not written before the refused distance: " + written);
+        h.assertTrue(savedRadius[0] == -1, "A refused distance was saved: " + savedRadius[0]);
+        h.assertTrue(dev.aicompanion.CompanionSettingsSave.saveAll(out, "Имя", "ключ", "модель", "адрес", "40", radius -> savedRadius[0] = radius),
+                "A whole number in the setting's own range was refused");
+        h.assertTrue(written.size() == 2 && savedRadius[0] == 40,
+                "The whole number was not saved after the fields: " + savedRadius[0] + ", written " + written);
         h.succeed();
     }
 }
