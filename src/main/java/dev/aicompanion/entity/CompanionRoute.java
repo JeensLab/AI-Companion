@@ -263,7 +263,7 @@ public final class CompanionRoute {
         // over a stair). A drop three above — the gold ore of a portal's corner on the obsidian under it — is jumped for.
         boolean inReach = distance <= 3.8D * 3.8D
                 || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
-                && CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
+                && CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition());
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
                 && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —

@@ -46,8 +46,7 @@ public final class CompanionPortalOreTests {
             int taken = mined(h, corners());
             h.assertTrue(taken >= 3, "Only " + taken + " of the corners were mined: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.RAW_GOLD) >= 3, "The drops are not in the bag: " + count(c, Items.RAW_GOLD));
-            // One step up is a player's own move onto the frame's edge; a column for every corner is the jump the owner saw.
-            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
+            h.assertTrue(supports[0] == 0, "A column was raised for corners in reach: " + supports[0]);
             h.assertTrue(bridges[0] == 0, "A bridge was laid for corners in reach: " + bridges[0]);
         });
     }
@@ -69,8 +68,7 @@ public final class CompanionPortalOreTests {
                     + ", promise " + c.orePromise("minecraft:gold_ore", 8)
                     + ", how " + (left.isEmpty() ? "-" : dev.aicompanion.entity.CompanionReach.how(c, (net.minecraft.server.level.ServerLevel) h.getLevel(), left.get(0), dev.aicompanion.entity.CompanionReach.WORK_REACH, false, true, 8)));
             h.assertTrue(count(c, Items.RAW_GOLD) >= 8, "The eight drops are not in the bag: " + count(c, Items.RAW_GOLD));
-            // One step up is a player's own move onto the frame's edge; a column for every corner is the jump the owner saw.
-            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
+            h.assertTrue(supports[0] == 0, "A column was raised for corners in reach: " + supports[0]);
         });
     }
 
@@ -117,9 +115,13 @@ public final class CompanionPortalOreTests {
         portal(h, 9, PORTAL_Y, PORTAL_Z);
         for (int x : new int[]{4, 7, 9, 12}) h.setBlock(new BlockPos(x, PORTAL_Y, PORTAL_Z), Blocks.OBSIDIAN);
         CompanionEntity c = companion(h, 6, 1, 9, true);
+        int[] supports = {0};
+        h.onEachTick(() -> supports[0] = Math.max(supports[0], c.getTemporarySupportCount()));
         var started = c.startWork("mine_ore", "minecraft:gold_ore", 1);
         h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
         h.succeedWhen(() -> {
+            // A step up onto the frame's own edge is a player's move; a column for the block itself is what the bug did.
+            h.assertTrue(supports[0] <= 1, "The drop was taken from a column, not from the ground: " + supports[0]);
             h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The drop of the top corner was not taken: " + c.getLastTaskResult()
                     + ", raw gold " + count(c, Items.RAW_GOLD) + ", at " + c.blockPosition());
             h.assertTrue(h.getLevel().getEntitiesOfClass(ItemEntity.class,
@@ -175,6 +177,8 @@ public final class CompanionPortalOreTests {
     @GameTest(template = "empty", timeoutTicks = 2400)
     public static void aPortalOnAPlatformHasItsCornersMined(GameTestHelper h) {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
+        // The frame stands on its own platform a block above the ground: the bottom row is not hanging in the air.
+        for (int dx = 0; dx < 4; dx++) h.setBlock(new BlockPos(4 + dx, PORTAL_Y, PORTAL_Z), Blocks.STONE);
         portal(h, 4, PORTAL_Y + 1, PORTAL_Z);
         CompanionEntity c = companion(h, 6, 1, 9, true);
         var started = c.startWork("mine_ore", "minecraft:gold_ore", 4);
@@ -211,7 +215,9 @@ public final class CompanionPortalOreTests {
     public static void aCornerPastTheHandsIsRefusedWithItsReason(GameTestHelper h) {
         // A bedrock floor: no soil in the bag and nothing to dig for a step, so the block five above really is out of reach.
         scene(h, Blocks.BEDROCK);
-        BlockPos high = new BlockPos(4, 6, PORTAL_Z);
+        // Seven above the ground, on its own tower: the eye cannot reach it from any stand the ground gives.
+        BlockPos high = new BlockPos(4, 8, PORTAL_Z);
+        for (int y = 5; y <= 7; y++) h.setBlock(new BlockPos(4, y, PORTAL_Z), Blocks.OBSIDIAN);
         h.setBlock(high, Blocks.GOLD_ORE);
         CompanionEntity c = companion(h, 6, 1, 9, false);
         var started = c.startWork("mine_ore", "minecraft:gold_ore", 9);
@@ -220,10 +226,48 @@ public final class CompanionPortalOreTests {
             h.assertTrue(!c.hasActiveWorkOrder(), "The order never ended: " + c.getLastTaskResult());
             h.assertBlockPresent(Blocks.GOLD_ORE, high);
             String said = c.getLastTaskResult();
-            h.assertTrue(said.contains("из 9"), "The order does not say the exact count it got: " + said);
+            int taken = mined(h, corners());
+            h.assertTrue(taken >= 6, "Fewer than six corners were mined from the ground: " + taken + ", " + said);
+            h.assertTrue(said.contains(taken + " из 9"), "The order does not say the exact count it got: " + said);
             h.assertTrue(said.contains("не нашёл безопасного хода") || said.contains("не хватает земли")
                             || said.contains("Больше доступной руды"),
                     "The refusal does not name the reason: " + said);
+        });
+    }
+
+    /** One portal on the ground, not two: its four corners are mined from the ground. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void aSinglePortalHasItsCornersMined(GameTestHelper h) {
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
+        portal(h, 4, PORTAL_Y, PORTAL_Z);
+        CompanionEntity c = companion(h, 6, 1, 9, true);
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 4);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            int taken = mined(h, java.util.List.of(new BlockPos(4, PORTAL_Y, PORTAL_Z), new BlockPos(7, PORTAL_Y, PORTAL_Z),
+                    new BlockPos(4, 4, PORTAL_Z), new BlockPos(7, 4, PORTAL_Z)));
+            java.util.List<BlockPos> left = new java.util.ArrayList<>();
+            for (BlockPos pos : java.util.List.of(new BlockPos(4, PORTAL_Y, PORTAL_Z), new BlockPos(7, PORTAL_Y, PORTAL_Z),
+                    new BlockPos(4, 4, PORTAL_Z), new BlockPos(7, 4, PORTAL_Z)))
+                if (!h.getBlockState(pos).isAir()) left.add(pos);
+            h.assertTrue(taken == 4, "Only " + taken + " of the single portal's corners were mined, left " + left + ": "
+                    + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.RAW_GOLD) >= 4, "The four drops are not in the bag: " + count(c, Items.RAW_GOLD));
+        });
+    }
+
+    /** Standing on a step beside the frame: the ground is a block higher on his side, and the corner is still taken. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void aCornerIsMinedFromAStepBesideTheFrame(GameTestHelper h) {
+        scene(h, Blocks.DIRT);
+        for (int x = 4; x <= 12; x++) h.setBlock(new BlockPos(x, 1, 8), Blocks.STONE);
+        CompanionEntity c = companion(h, 6, 2, 8, true);
+        BlockPos corner = new BlockPos(4, 4, PORTAL_Z);
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 8);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            h.assertBlockPresent(Blocks.AIR, corner);
+            h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The corner's drop was not taken: " + c.getLastTaskResult());
         });
     }
 

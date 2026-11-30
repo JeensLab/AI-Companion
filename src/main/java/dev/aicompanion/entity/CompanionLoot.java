@@ -440,7 +440,12 @@ final class CompanionLoot {
             target = null; owner.work.route.stop(); return;
         }
         if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
-        if (jumpFor(owner.position(), target.getBoundingBox()) && owner.onGround()) owner.getJumpControl().jump();
+        // A drop resting above him is reached at the top of a jump, as a player does: at the apex his hand is at it, and the
+        // drop is his — no column raised for the gold ore of a portal's top corner on the obsidian under it (30.11).
+        if (jumpFor(owner.position(), target.getBoundingBox())) {
+            if (owner.onGround()) owner.getJumpControl().jump();
+            else { owner.work.route.stop(); return; }
+        }
 
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
@@ -480,7 +485,10 @@ final class CompanionLoot {
                 // from which the actual proximity check succeeds. At a ledge, lean toward the
                 // item within the standing cell so the eye ray clears the edge above the drop.
                 for (var point : new Vec3[]{standing, standing.add(toward)}) {
-                    if (touches(point, target) && level.noCollision(owner, owner.getBoundingBox().move(point.subtract(owner.position())))) {
+                    // A stand he can jump from is a stand: a drop resting three above the ground is taken at the top of a jump,
+                    // not by raising a column for it (the gold ore of a portal's top corner on the obsidian under it, 30.11).
+                    if ((touches(point, target) || jumpFor(point, target.getBoundingBox()))
+                            && level.noCollision(owner, owner.getBoundingBox().move(point.subtract(owner.position())))) {
                         feet.add(spot); points.put(spot, point); break;
                     }
                 }
