@@ -39,7 +39,7 @@ final class OpenRouterSttClient {
 
     static HttpRequest request(byte[] audio, String key, String companionName) {
         return HttpRequest.newBuilder(CHAT)
-                .timeout(Duration.ofSeconds(30))
+                .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body(audio, companionName)))
@@ -76,9 +76,29 @@ final class OpenRouterSttClient {
     }
 
     static String transcript(String response) {
-        var content = JsonParser.parseString(response).getAsJsonObject().getAsJsonArray("choices").get(0)
-                .getAsJsonObject().getAsJsonObject("message").get("content");
-        return content == null || content.isJsonNull() ? "" : content.getAsString().trim();
+        String text;
+        try {
+            var content = JsonParser.parseString(response).getAsJsonObject().getAsJsonArray("choices").get(0)
+                    .getAsJsonObject().getAsJsonObject("message").get("content");
+            text = content == null || content.isJsonNull() ? "" : content.getAsJsonPrimitive().getAsString().trim();
+        } catch (RuntimeException broken) {
+            // OpenRouter reports a failed provider inside a 200 reply too: the player gets one line, not a parser message.
+            throw new IllegalStateException("OpenRouter не вернул текст распознавания" + errorMessage(response) + ".");
+        }
+        return silence(text) ? "" : text;
+    }
+
+    /**
+     * A chat model, unlike a transcriber, may describe a silent recording instead of returning nothing; that description
+     * must not reach the companion as the player's words. A blank result is reported as «не удалось распознать».
+     * ponytail: a spoken question answered instead of written down is not caught; seen 0 times in 40 measured phrases.
+     */
+    private static boolean silence(String text) {
+        String bare = text.replaceAll("[\\p{P}\\s]", "").toLowerCase(java.util.Locale.ROOT);
+        if (bare.isEmpty() || bare.equals("пустойответ") || bare.equals("тишина") || bare.equals("речинет")
+                || bare.equals("нетречи")) return true;
+        // The whole reply inside brackets or quotes is a remark about the audio, never a command.
+        return text.matches("(?s)^[\\[(«\"*].*[\\])»\"*]$") && !text.substring(1, text.length() - 1).matches("(?s).*[\\[(«\"*\\])»].*");
     }
 
     private static String errorMessage(String body) {

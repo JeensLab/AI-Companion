@@ -113,8 +113,8 @@ public final class CompanionSettingsScreen extends Screen {
         apiUrl = addRowField(2, left + fieldWidth / 2 + 8, fieldWidth / 2 - 8, "OpenRouter", OpenRouterConfig.API_URL.get(), false);
         tip(model, "Какая нейросеть отвечает за компаньона: её ID как на OpenRouter, например deepseek/deepseek-v4-flash. "
                 + "openrouter/auto — OpenRouter выберет сам.");
-        tip(apiUrl, "Оставь пустым — будет OpenRouter. Заполняй, только если модель стоит у тебя на компьютере "
-                + "(Ollama, LM Studio) или ты ходишь напрямую в OpenAI.");
+        tip(apiUrl, "Оставь пустым — будет OpenRouter. Заполняй для своего сервера: модели на твоём компьютере "
+                + "(Ollama, LM Studio), OpenAI напрямую или другого по https.");
         speechKey = addRowField(3, left, fieldWidth - 70, LABELS[3], "", true);
         speechKeyVisibility = addRowToggle(3, left + fieldWidth - 66, false);
         voiceId = addRowField(4, left, fieldWidth / 2 - 8, "ID голоса", "", false);
@@ -125,7 +125,7 @@ public final class CompanionSettingsScreen extends Screen {
             loadSpeechFields();
             button.setMessage(Component.literal(speechProvider.displayName()));
         }).bounds(left + fieldWidth / 2 + 8, 0, fieldWidth / 2 - 8, CompanionSettingsLayout.FIELD_HEIGHT).build());
-        tip(providerButton, "Сервис красивого голоса компаньона: нажми, чтобы переключить. Работает, только если вписан его ключ.");
+        tip(providerButton, "Сервис голоса компаньона и распознавания микрофона: нажми, чтобы переключить. Работает, только если вписан его ключ.");
         rowWidgets.get(4).add(providerButton);
         personality = addRowField(5, left, fieldWidth, "Характер компаньона", OpenRouterConfig.PERSONALITY.get(), false);
         personality.setMaxLength(2000);
@@ -190,8 +190,8 @@ public final class CompanionSettingsScreen extends Screen {
         voiceId.setValue(credentials.voiceId());
         voiceId.setHint(Component.literal(speechProvider == SpeechProvider.ELEVENLABS ? "Нужен для озвучки" : "Ashley")
                 .withStyle(ChatFormatting.GRAY));
-        tip(speechKey, "Необязательно. Ключ " + speechProvider.displayName() + " — для красивого голоса компаньона. "
-                + "Без него компаньон говорит голосом Windows, а микрофон работает через ключ API.");
+        tip(speechKey, "Необязательно. Ключ " + speechProvider.displayName() + " — для красивого голоса компаньона и микрофона. "
+                + "Без него говорит системный голос, а микрофон слушает OpenRouter (если адрес сервера модели пустой).");
         tip(voiceId, speechProvider == SpeechProvider.ELEVENLABS
                 ? "ID голоса из библиотеки ElevenLabs. Нужен, только если вписан ключ ElevenLabs."
                 : "Имя голоса Inworld, например Ashley. Нужен, только если вписан ключ Inworld.");

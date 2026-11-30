@@ -186,7 +186,7 @@ public final class AICompanionClient {
             SpeechListener listener = SpeechListener.choose(provider, speechKey, openRouterKey);
             if (listener == SpeechListener.NONE) {
                 minecraft.gui.setOverlayMessage(Component.literal(
-                        "Чтобы говорить голосом, впиши в настройках мода ключ API OpenRouter или ключ " + provider.displayName()), false);
+                        "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()), false);
             } else {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
@@ -197,6 +197,7 @@ public final class AICompanionClient {
             SpeechListener listener = recordingListener;
             String key = recordingKey;
             recordingListener = null;
+            recordingKey = "";
             var recording = MicrophoneRecorder.stop();
             if (gameplay) {
                 CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> CompanionSpeech.transcribe(audio, listener, key)));

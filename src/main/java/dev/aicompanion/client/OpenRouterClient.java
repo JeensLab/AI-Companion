@@ -113,8 +113,9 @@ public final class OpenRouterClient {
     }
     private static URI endpoint() { return endpoint(OpenRouterConfig.API_URL.get()); }
     /** The dialogue key when the dialogue goes to OpenRouter, blank otherwise: the microphone may borrow only that key. */
-    static String openRouterKey() {
-        try { return isOpenRouter(endpoint()) ? OpenRouterConfig.API_KEY.get().trim() : ""; }
+    static String openRouterKey() { return openRouterKey(OpenRouterConfig.API_URL.get(), OpenRouterConfig.API_KEY.get()); }
+    static String openRouterKey(String apiUrl, String key) {
+        try { return isOpenRouter(endpoint(apiUrl)) ? key.trim() : ""; }
         catch (IllegalStateException badAddress) { return ""; }
     }
     private static boolean missingKey(URI endpoint) { return keyRequired(endpoint) && OpenRouterConfig.API_KEY.get().isBlank(); }

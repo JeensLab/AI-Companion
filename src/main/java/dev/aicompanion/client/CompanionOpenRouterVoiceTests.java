@@ -47,4 +47,42 @@ public final class CompanionOpenRouterVoiceTests {
                 .equals("Олег, иди за мной."), "Transcript was not returned to the dialogue as text");
         h.succeed();
     }
+
+    /** A chat model, unlike a transcriber, may describe silence; that must not reach the companion as the player's words. */
+    @GameTest(template = "empty")
+    public static void openRouterSilenceAndBrokenRepliesNeverBecomeThePlayersWords(GameTestHelper h) {
+        for (String silence : new String[]{"Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
+            String reply = "{\"choices\":[{\"message\":{\"content\":\"" + silence + "\"}}]}";
+            h.assertTrue(OpenRouterSttClient.transcript(reply).isEmpty(), "A description of silence was heard as words: " + silence);
+        }
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}")
+                .equals("Пошли в шахту (за железом)"), "A phrase with brackets inside was dropped");
+        for (String broken : new String[]{"{\"error\":{\"message\":\"Provider returned error\",\"code\":502}}", "{\"choices\":[]}",
+                "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\"}]}}]}", "not json"}) {
+            try {
+                OpenRouterSttClient.transcript(broken);
+                h.fail("A broken reply was accepted: " + broken);
+            } catch (IllegalStateException expected) {
+                h.assertTrue(expected.getMessage().startsWith("OpenRouter"), "The player got a raw parser message: " + expected.getMessage());
+            }
+        }
+        var tooShort = CompanionSpeech.transcribe(new byte[1599], SpeechListener.OPENROUTER, "\ninvalid");
+        var error = tooShort.handle((text, failure) -> failure).join();
+        h.assertTrue(error != null && error.getMessage().contains("Запись слишком короткая"), "A tap reached OpenRouter");
+        h.succeed();
+    }
+
+    /** The microphone borrows the dialogue key only while the dialogue itself goes to OpenRouter. */
+    @GameTest(template = "empty")
+    public static void theOpenRouterKeyIsLentToTheMicrophoneOnlyForOpenRouter(GameTestHelper h) {
+        h.assertTrue(OpenRouterClient.openRouterKey("", " sk-or-test ").equals("sk-or-test"), "The OpenRouter key was not lent");
+        h.assertTrue(OpenRouterClient.openRouterKey("https://openrouter.ai/api/v1", "sk-or-test").equals("sk-or-test"),
+                "An explicit OpenRouter address was refused");
+        for (String other : new String[]{"https://openrouter.ai@evil.example/v1", "https://openrouter.ai.evil.example/v1",
+                "http://localhost:11434/v1", "https://api.openai.com/v1", "://broken"}) {
+            h.assertTrue(OpenRouterClient.openRouterKey(other, "sk-or-test").isEmpty(),
+                    "The key typed for another server was lent to the OpenRouter microphone: " + other);
+        }
+        h.succeed();
+    }
 }
