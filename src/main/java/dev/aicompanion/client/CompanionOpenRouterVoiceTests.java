@@ -28,16 +28,16 @@ public final class CompanionOpenRouterVoiceTests {
 
     @GameTest(template = "empty")
     public static void openRouterTranscribesTheRecordingAsWavWithTheGameWords(GameTestHelper h) {
-        var request = OpenRouterSttClient.request(new byte[]{1, 2, 3, 4}, "sk-or-test", "Олег");
+        var request = OpenRouterSttClient.request(new byte[]{1, 2, 3, 4}, "sk-or-test");
         h.assertTrue(request.uri().toString().equals("https://openrouter.ai/api/v1/chat/completions"),
                 "Unexpected transcription endpoint");
         h.assertTrue(request.headers().firstValue("Authorization").orElseThrow().equals("Bearer sk-or-test"),
                 "OpenRouter key header is missing");
-        var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4}, "Олег")).getAsJsonObject();
+        var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4})).getAsJsonObject();
         h.assertTrue(json.get("model").getAsString().equals(OpenRouterSttClient.MODEL), "The measured model was replaced");
         String prompt = json.getAsJsonArray("messages").get(0).getAsJsonObject().get("content").getAsString();
-        h.assertTrue(prompt.contains("Олег") && prompt.contains("Незер"),
-                "The companion's name or the game words are missing from the prompt: «Незер» was heard as «низине»");
+        h.assertTrue(prompt.contains("Незер") && !prompt.contains("Олег"),
+                "The game words are missing («Незер» was heard as «низине»), or the name is back (silence became «Олег, …»)");
         var audio = json.getAsJsonArray("messages").get(1).getAsJsonObject().getAsJsonArray("content")
                 .get(0).getAsJsonObject().getAsJsonObject("input_audio");
         byte[] wav = Base64.getDecoder().decode(audio.get("data").getAsString());
@@ -51,7 +51,7 @@ public final class CompanionOpenRouterVoiceTests {
     /** A chat model, unlike a transcriber, may describe silence; that must not reach the companion as the player's words. */
     @GameTest(template = "empty")
     public static void openRouterSilenceAndBrokenRepliesNeverBecomeThePlayersWords(GameTestHelper h) {
-        for (String silence : new String[]{"Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
+        for (String silence : new String[]{"-", "Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
             String reply = "{\"choices\":[{\"message\":{\"content\":\"" + silence + "\"}}]}";
             h.assertTrue(OpenRouterSttClient.transcript(reply).isEmpty(), "A description of silence was heard as words: " + silence);
         }

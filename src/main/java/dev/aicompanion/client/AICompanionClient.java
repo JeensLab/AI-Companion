@@ -200,7 +200,10 @@ public final class AICompanionClient {
             recordingKey = "";
             var recording = MicrophoneRecorder.stop();
             if (gameplay) {
-                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> CompanionSpeech.transcribe(audio, listener, key)));
+                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
+                    CompanionSpeech.logLevel(audio, listener);
+                    return CompanionSpeech.transcribe(audio, listener, key);
+                }));
             }
         }
         wasPushToTalkDown = pushToTalkDown;

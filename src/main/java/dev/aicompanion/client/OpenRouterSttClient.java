@@ -26,8 +26,8 @@ final class OpenRouterSttClient {
     private OpenRouterSttClient() {
     }
 
-    static CompletableFuture<String> transcribe(byte[] audio, String key, String companionName) {
-        return HTTP.sendAsync(request(audio, key, companionName), HttpResponse.BodyHandlers.ofString())
+    static CompletableFuture<String> transcribe(byte[] audio, String key) {
+        return HTTP.sendAsync(request(audio, key), HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         throw new IllegalStateException("Распознавание через OpenRouter: HTTP " + response.statusCode()
@@ -37,22 +37,23 @@ final class OpenRouterSttClient {
                 });
     }
 
-    static HttpRequest request(byte[] audio, String key, String companionName) {
+    static HttpRequest request(byte[] audio, String key) {
         return HttpRequest.newBuilder(CHAT)
                 .timeout(Duration.ofSeconds(60))
                 .header("Authorization", "Bearer " + key)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body(audio, companionName)))
+                .POST(HttpRequest.BodyPublishers.ofString(body(audio)))
                 .build();
     }
 
-    static String body(byte[] audio, String companionName) {
+    static String body(byte[] audio) {
         JsonObject system = new JsonObject();
         system.addProperty("role", "system");
-        // The game words: without them «в Незер» came back as «в низине».
-        system.addProperty("content", "Дословно запиши русскую речь игрока в Minecraft, обращённую к компаньону по имени "
-                + companionName + ". Игровые слова: Незер, Энд, верстак, кирка, кварц, незерак, булыжник, сундук. "
-                + "Ответь только услышанным текстом, без кавычек и пояснений. Если речи нет — пустой ответ.");
+        // Measured 30.11: naming the companion made the model invent «Олег, ты не видел мой верстак?» for a silent
+        // recording; this wording answers «-» to silence and keeps the game words that turned «в низине» into «в Незер».
+        system.addProperty("content", "Транскрибируй аудио дословно, язык русский. Ничего не придумывай и не дополняй: "
+                + "если в аудио нет разборчивой речи, ответь ровно символом -. "
+                + "Возможные игровые слова: Незер, Энд, верстак, кирка, кварц, незерак, булыжник.");
         JsonObject input = new JsonObject();
         input.addProperty("data", Base64.getEncoder().encodeToString(VoicePcm.wrapAsWav(audio, MicrophoneRecorder.FORMAT)));
         input.addProperty("format", "wav");
