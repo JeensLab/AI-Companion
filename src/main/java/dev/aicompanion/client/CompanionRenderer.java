@@ -159,11 +159,15 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         var consumer = buffers.getBuffer(BAR);
         float healthShare = CompanionHealth.share(entity.getHealth(), entity.getMaxHealth());
         float armorShare = CompanionHealth.share(entity.getArmorValue(), CompanionHealth.ARMOR_BAR_CEILING);
-        // One compact block: a bar as tall as a text line, the armor strip laid over it, and the numbers on top.
-        float barWidth = 34.0F, barHeight = 8.0F;
-        quad(consumer, matrix, -barWidth / 2.0F, 0.0F, barWidth, barHeight, 0x80000000, 0.0F);
-        quad(consumer, matrix, -barWidth / 2.0F, 0.0F, barWidth * healthShare, barHeight, 0xFF3FBF3F, 1.0F);
-        quad(consumer, matrix, -barWidth / 2.0F - 1.0F, -1.0F, (barWidth + 2.0F) * armorShare, barHeight + 3.0F, 0x88C8CDD4, 2.0F);
+        // A dark, opaque frame keeps the bar readable against bright terrain and sky.
+        float barWidth = 34.0F, barHeight = 8.0F, left = -barWidth / 2.0F;
+        float armorHeight = armorShare > 0.0F ? 2.0F : 0.0F;
+        quad(consumer, matrix, left - 1.0F, -armorHeight - 1.0F, barWidth + 2.0F, barHeight + armorHeight + 2.0F, 0xFF101316, 0.0F);
+        quad(consumer, matrix, left, 0.0F, barWidth, barHeight, 0xFF30343A, 1.0F);
+        quad(consumer, matrix, left, 0.0F, barWidth * healthShare, barHeight, 0xFF23802F, 2.0F);
+        if (armorHeight > 0.0F) {
+            quad(consumer, matrix, left, -armorHeight, barWidth * armorShare, armorHeight, 0xFFC8CDD4, 1.0F);
+        }
 
         // The bars are drawn without a depth test, so they must reach the screen before the text does; otherwise they
         // paint over the numbers when both buffers are flushed at the end of the frame. Flush our type only.
@@ -175,8 +179,9 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         float textScale = 0.85F;
         pose.pushPose();
         pose.scale(textScale, textScale, 1.0F);
-        font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale, 0xFFFFFFFF, false,
-                pose.last().pose(), buffers, net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0, light);
+        font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale, 0xFFFFFFFF, true,
+                pose.last().pose(), buffers, net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0,
+                net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         pose.popPose();
         pose.popPose();
     }
