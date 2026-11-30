@@ -234,9 +234,11 @@ public final class CompanionWayAnyGeometryTests {
      * air (PATH7, #105). Before this the mine's own chooser never asked the way and ended with «не нашёл безопасного хода».
      */
     @GameTest(template = "tall_tree", timeoutTicks = 8000)
-    public static void aDiamondOreInTheAirIsMinedFromAColumn(GameTestHelper h) {
+    public static void aDiamondOreSixAboveIsMinedFromAColumn(GameTestHelper h) {
         flat(h, Blocks.GRASS_BLOCK);
-        BlockPos ore = new BlockPos(HOME_X + 2, FEET + 5, HOME_Z);
+        // Six above, two across: 5.3 from the eye, past the hand's reach — so the column is really owed (five above is 4.4
+        // and a player swings at it from the ground, which is the swing's own rule now).
+        BlockPos ore = new BlockPos(HOME_X + 2, FEET + 6, HOME_Z);
         h.setBlock(ore, Blocks.DIAMOND_ORE);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
