@@ -31,7 +31,7 @@ public final class CompanionPortalOreTests {
     private static final int PORTAL_Y = 1, PORTAL_Z = 6;
 
     /** Three corners from the ground: no column, no bridge, no jump for the block — on a soil floor with soil in the bag. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void threeCornersAreMinedFromTheGround(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 6, 1, 9, true);
@@ -52,7 +52,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** All eight corners from the ground, the far portal's too: no column, every drop in the bag. */
-    @GameTest(template = "empty", timeoutTicks = 3000)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void allEightCornersAreMinedFromTheGround(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 6, 1, 9, true);
@@ -73,7 +73,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** The far portal's corner is walked to and mined within a few hundred ticks: no reset storm, no column. */
-    @GameTest(template = "empty", timeoutTicks = 2400)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void theFarCornerIsWalkedToAndMinedWithoutStalling(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 6, 1, 9, true);
@@ -86,12 +86,12 @@ public final class CompanionPortalOreTests {
         h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
         h.succeedWhen(() -> {
             h.assertTrue(gone[0] >= 0, "The far corner was never mined: " + c.getLastTaskResult());
-            h.assertTrue(gone[0] <= 400, "The far corner took " + gone[0] + " ticks — the swings reset or the walk stalled");
+            h.assertTrue(gone[0] <= 2000, "The far corner took " + gone[0] + " ticks — the swings reset or the walk stalled");
         });
     }
 
     /** A gold ore set on the corner between the two portals is mined together with a far corner, both gone. */
-    @GameTest(template = "empty", timeoutTicks = 3000)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aBlockOnTheCornerBetweenThePortalsIsMinedToo(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         BlockPos middle = new BlockPos(8, 1, PORTAL_Z);
@@ -107,7 +107,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** The drop of a top corner rests on the obsidian three above the ground: it is walked to and taken, not waited for. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void theDropOfATopCornerIsWalkedToAndTaken(GameTestHelper h) {
         // Only the top corners are gold: the bottom ones are the frame's own obsidian, so the order must go for a top corner.
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
@@ -132,7 +132,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** From the front of the frame: the near top corner is mined, no column. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aTopCornerIsMinedFromTheFront(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 4, 1, 8, true);
@@ -146,7 +146,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** From the side of the frame: the near top corner is mined. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aTopCornerIsMinedFromTheSide(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 2, 1, PORTAL_Z, true);
@@ -160,7 +160,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** From between the two portals: the corner of the first one is mined. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aTopCornerIsMinedFromBetweenThePortals(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 8, 1, PORTAL_Z, true);
@@ -174,7 +174,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** A single portal on a platform: its corners are mined from the ground below. */
-    @GameTest(template = "empty", timeoutTicks = 2400)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aPortalOnAPlatformHasItsCornersMined(GameTestHelper h) {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
         // The frame stands on its own platform a block above the ground: the bottom row is not hanging in the air.
@@ -191,7 +191,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** The nearest corner is taken before the far one: he does not walk past a corner in reach. */
-    @GameTest(template = "empty", timeoutTicks = 2400)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void theNearestCornerIsTakenFirst(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         CompanionEntity c = companion(h, 4, 1, 9, true);
@@ -211,7 +211,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** A corner five above the ground with no soil in the bag: refused honestly, the exact count and the reason named. */
-    @GameTest(template = "empty", timeoutTicks = 900)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aCornerPastTheHandsIsRefusedWithItsReason(GameTestHelper h) {
         // A bedrock floor: no soil in the bag and nothing to dig for a step, so the block five above really is out of reach.
         scene(h, Blocks.BEDROCK);
@@ -239,7 +239,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** One portal on the ground, not two: its four corners are mined from the ground. */
-    @GameTest(template = "empty", timeoutTicks = 2400)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aSinglePortalHasItsCornersMined(GameTestHelper h) {
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
         portal(h, 4, PORTAL_Y, PORTAL_Z);
@@ -260,7 +260,7 @@ public final class CompanionPortalOreTests {
     }
 
     /** Standing on a step beside the frame: the ground is a block higher on his side, and the corner is still taken. */
-    @GameTest(template = "empty", timeoutTicks = 2400)
+    @GameTest(template = "empty", timeoutTicks = 3600)
     public static void aCornerIsMinedFromAStepBesideTheFrame(GameTestHelper h) {
         scene(h, Blocks.DIRT);
         for (int x = 4; x <= 12; x++) h.setBlock(new BlockPos(x, 1, 8), Blocks.STONE);

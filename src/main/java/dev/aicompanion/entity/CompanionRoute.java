@@ -258,12 +258,11 @@ public final class CompanionRoute {
         // The swing's reach is the hand's own from the eye (WORK_REACH), as a player swings — not 3.8 from the feet, which
         // refused the gold ore of a portal's top corner three above the ground while the swing was well inside the reach.
         Vec3 eye = w.owner.getEyePosition();
-        // The hand's reach from the eye counts only where the drop that falls from the block can be taken from the same stand:
-        // swinging from farther is no help if the drop then rests above him and a column must be raised for it (a leaf crown
-        // over a stair). A drop three above — the gold ore of a portal's corner on the obsidian under it — is jumped for.
+        // The hand's reach from the eye, as a player swings — no condition on where the drop will rest: that answer changes as
+        // he moves and as the blocks about him go, and a reach that flips every other tick reset the swing he had begun (the
+        // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = distance <= 3.8D * 3.8D
-                || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
-                && CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition());
+                || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
                 && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
