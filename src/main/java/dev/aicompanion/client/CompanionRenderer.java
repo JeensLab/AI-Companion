@@ -13,15 +13,14 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Player-shaped arms and armor let actual equipment appear on the companion in the world; the health block above him is drawn here too. */
 public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
-    /** A flat, blendable colour surface for the bars: position + colour only, no texture, no lighting (see Neat 1.21.1). */
+    /** An opaque billboard that writes depth so later passes put distant clouds behind it. */
     private static final net.minecraft.client.renderer.RenderType BAR = net.minecraft.client.renderer.RenderType.create(
             "aicompanion_health_bar", com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR,
             com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, 1536,
             net.minecraft.client.renderer.RenderType.CompositeState.builder()
                     .setShaderState(net.minecraft.client.renderer.RenderStateShard.POSITION_COLOR_SHADER)
-                    .setTransparencyState(net.minecraft.client.renderer.RenderStateShard.TRANSLUCENT_TRANSPARENCY)
-                    .setDepthTestState(net.minecraft.client.renderer.RenderStateShard.NO_DEPTH_TEST)
-                    .setWriteMaskState(net.minecraft.client.renderer.RenderStateShard.COLOR_WRITE)
+                    .setDepthTestState(net.minecraft.client.renderer.RenderStateShard.LEQUAL_DEPTH_TEST)
+                    .setWriteMaskState(net.minecraft.client.renderer.RenderStateShard.COLOR_DEPTH_WRITE)
                     .setCullState(net.minecraft.client.renderer.RenderStateShard.NO_CULL)
                     .createCompositeState(false));
     private static final ResourceLocation[] TEXTURES = java.util.Arrays.stream(dev.aicompanion.CompanionExpression.values())
@@ -169,18 +168,17 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
             quad(consumer, matrix, left, -armorHeight, barWidth * armorShare, armorHeight, 0xFFC8CDD4, 1.0F);
         }
 
-        // The bars are drawn without a depth test, so they must reach the screen before the text does; otherwise they
-        // paint over the numbers when both buffers are flushed at the end of the frame. Flush our type only.
         if (buffers instanceof net.minecraft.client.renderer.MultiBufferSource.BufferSource source) source.endBatch(BAR);
 
-        // The numbers are drawn in the same space, centred on the bar, smaller than a full text line.
+        // Centre the numbers on the bar and place them just in front of all its depth-writing quads.
         var numbers = net.minecraft.network.chat.Component.literal(CompanionHealth.health(entity.getHealth(), entity.getMaxHealth()));
         var font = net.minecraft.client.Minecraft.getInstance().font;
         float textScale = 0.85F;
         pose.pushPose();
+        pose.translate(0.0F, 0.0F, 3.0F);
         pose.scale(textScale, textScale, 1.0F);
         font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale, 0xFFFFFFFF, true,
-                pose.last().pose(), buffers, net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0,
+                pose.last().pose(), buffers, net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0,
                 net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         pose.popPose();
         pose.popPose();
@@ -235,8 +233,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
     /**
      * Whether the crosshair is on him: the game's own pick entity answers for arm's reach, and beyond it the view ray is
      * intersected with his bounding box, so a distant glance at his side still counts. A block nearer than that hit
-     * hides him: the bars are drawn over terrain, so they must not float in front of a wall. Past arm's reach the game's
-     * own pick no longer looks at blocks, so the world is clipped along the same ray here.
+     * keeps the bar hidden even if there is open space above the block. Past arm's reach the game's own pick no longer
+     * looks at blocks, so the world is clipped along the same ray here.
      */
     private static boolean aimedAt(CompanionEntity entity) {
         var client = net.minecraft.client.Minecraft.getInstance();
