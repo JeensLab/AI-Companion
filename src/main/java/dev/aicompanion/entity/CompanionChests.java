@@ -24,6 +24,8 @@ final class CompanionChests {
 
     /** The block id a store or take order named («в бочку»); null for an order that names none, which means the chests. */
     String kind;
+    /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
+    String cell = "auto";
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
@@ -41,7 +43,7 @@ final class CompanionChests {
     static CompanionActionResult switchedOff(CompanionEntity owner, String action, String location) {
         String named = kindFor(action, location);
         if (named == null || !CompanionContainers.NAMEABLE.contains(named) || owner.otherContainers()) return null;
-        return CompanionActionResult.failed("Бочки, шалкеры, печи, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
+        return CompanionActionResult.failed("Бочки, шалкеры, печи, варочные стойки, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
     }
 
     /** 1 to 64; smelt_items, fish, and store_items into a named container, also take ALL_CARRIED: everything (until «стоп»), no number said. */
@@ -217,7 +219,7 @@ final class CompanionChests {
         w.owner.observeEvent("chest", "Открыл сундук, чтобы взять нужные вещи.");
         ItemStack shown = ItemStack.EMPTY; int movedHere = 0;
         for (int slot = 0; slot < chest.getContainerSize() && w.transferred < w.requestedCount; slot++) {
-            ItemStack stack = chest.getItem(slot); if (!eligible(stack) || !CompanionContainers.takeable(chest, slot)) continue;
+            ItemStack stack = chest.getItem(slot); if (!eligible(stack) || !takeable(chest, slot)) continue;
             ItemStack offered = stack.copyWithCount(Math.min(stack.getCount(), w.requestedCount - w.transferred));
             int offeredCount = offered.getCount(); w.owner.storeLoot(offered);
             int moved = offeredCount - offered.getCount();
@@ -386,7 +388,8 @@ final class CompanionChests {
             if (usable != null && !mine.contains(source)) continue;
             int available = Math.min(stack.getCount() - keep, storeQuota() - moved);
             for (int pass = 0; pass < 2 && available > 0; pass++) {
-                for (int slot = 0; slot < destination.getContainerSize() && available > 0; slot++) {
+                for (int slot : CompanionContainers.storeSlots(level, destination, cell, stack)) {
+                    if (available <= 0) break;
                     if (!CompanionContainers.accepts(destination, slot, stack)) continue;
                     ItemStack existing = destination.getItem(slot);
                     if (pass == 0 && existing.isEmpty() || pass == 1 && !existing.isEmpty()) continue;
@@ -394,6 +397,11 @@ final class CompanionChests {
                     int maximum = Math.min(destination.getMaxStackSize(), stack.getMaxStackSize());
                     int amount = Math.min(available, maximum - existing.getCount());
                     if (amount <= 0) continue;
+                    // A bottle cell of a brewing stand holds one: the block's own rule refuses a second once the first lies there.
+                    if (existing.isEmpty() && amount > 1) {
+                        destination.setItem(slot, stack.copyWithCount(1));
+                        if (!CompanionContainers.accepts(destination, slot, stack)) amount = 1;
+                    }
                     ItemStack inserted = existing.isEmpty() ? stack.copyWithCount(amount) : existing.copyWithCount(existing.getCount() + amount);
                     destination.setItem(slot, inserted);
                     stack.shrink(amount); available -= amount; moved += amount;
@@ -413,8 +421,13 @@ final class CompanionChests {
         return false;
     }
 
-    private static boolean hasRoomFor(Container chest, ItemStack stack) {
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+    /** A take order's own cells: a thing named by its id comes from whichever cell holds it. */
+    private boolean takeable(Container chest, int slot) {
+        return CompanionContainers.takeable(chest, slot, cell, w.requestedItem.contains(":"));
+    }
+
+    private boolean hasRoomFor(Container chest, ItemStack stack) {
+        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, cell, stack)) {
             ItemStack existing = chest.getItem(slot);
             if (CompanionContainers.accepts(chest, slot, stack) && (existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, stack)
                     && existing.getCount() < Math.min(stack.getMaxStackSize(), chest.getMaxStackSize()))) return true;
@@ -463,7 +476,7 @@ final class CompanionChests {
         return count;
     }
     private boolean containsRequested(Container chest) {
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) if (eligible(chest.getItem(slot)) && CompanionContainers.takeable(chest, slot)) return true;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) if (eligible(chest.getItem(slot)) && takeable(chest, slot)) return true;
         return false;
     }
 

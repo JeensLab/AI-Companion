@@ -37,7 +37,11 @@ final class CompanionSearch {
     static final class Found extends Path {
         /** How near its target the search had to come and how far it saw: a search of the same path again asks the same. */
         final int accuracy; final float range;
-        Found(List<Node> nodes, BlockPos target, boolean reached, int accuracy, float range) { super(nodes, target, reached); this.accuracy = accuracy; this.range = range; }
+        /** It may lay a bridge over lava (CompanionMoves.bridge): its search again may too. */
+        final boolean bridges;
+        Found(List<Node> nodes, BlockPos target, boolean reached, int accuracy, float range, boolean bridges) {
+            super(nodes, target, reached); this.accuracy = accuracy; this.range = range; this.bridges = bridges;
+        }
     }
 
     private final CompanionNodeEvaluator eval;
@@ -70,9 +74,9 @@ final class CompanionSearch {
     final long born;
     long ended;
 
-    private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now) {
+    private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;
-        this.moves = new CompanionMoves(eval, mob);
+        this.moves = new CompanionMoves(eval, mob, plugs);
         this.origin = mob.position(); this.originBlock = mob.blockPosition();
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
@@ -107,10 +111,10 @@ final class CompanionSearch {
     boolean complete() { return complete; }
     boolean limited() { return limited; }
 
-    /** A search from where the (prepared) evaluator has him, or null if he has no cell to stand in. */
-    static CompanionSearch create(CompanionNodeEvaluator eval, Mob mob, Set<BlockPos> targets, int accuracy, float range, long now) {
+    /** A search from where the (prepared) evaluator has him, or null if he has no cell to stand in; {@code plugs}: blocks he may lay into lava. */
+    static CompanionSearch create(CompanionNodeEvaluator eval, Mob mob, Set<BlockPos> targets, int accuracy, float range, long now, int plugs) {
         Node start = eval.getStart();
-        return start == null ? null : new CompanionSearch(eval, mob, start, targets, accuracy, range, now);
+        return start == null ? null : new CompanionSearch(eval, mob, start, targets, accuracy, range, now, plugs);
     }
 
     /** Cells expanded by the search. */
@@ -184,7 +188,7 @@ final class CompanionSearch {
         if (best <= 0) return best == 0 || keep ? path : null;
         List<Node> nodes = new ArrayList<>(path.getNodeCount() - best);
         for (int i = best; i < path.getNodeCount(); i++) nodes.add(path.getNode(i));
-        return new Found(nodes, path.getTarget(), path.canReach(), path.accuracy, path.range);
+        return new Found(nodes, path.getTarget(), path.canReach(), path.accuracy, path.range, path.bridges);
     }
 
     /**
@@ -215,6 +219,6 @@ final class CompanionSearch {
     private Found build(Node end, BlockPos target, boolean reached) {
         List<Node> nodes = new ArrayList<>();
         for (Node node = end; node != null; node = node.cameFrom) nodes.add(0, node);
-        return new Found(nodes, target, reached, accuracy, range);
+        return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0);
     }
 }

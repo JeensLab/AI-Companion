@@ -57,16 +57,16 @@ final class CompanionPlacement {
                 requestedCount, hasCraftingTableNearby(), cutter != null);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "craft_decision", "entity", c.getUUID(),
                 "item", requestedItemId, "count", requestedCount, "success", plan.success(), "placeTable", plan.placeTable(), "message", plan.message());
-        if (!plan.success()) return recordActionResult(plan.shortage() ? CompanionActionResult.shortage(plan.message()) : CompanionActionResult.failed(plan.message()));
+        if (!plan.success()) return recordCraftResult(plan.shortage() ? CompanionActionResult.shortage(plan.message()) : CompanionActionResult.failed(plan.message()));
         // A remembered bench far away is not worth the walk: a player would set down another one from own wood.
         if (plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK))
-            return recordActionResult(CompanionActionResult.failed("Верстак рядом, но я сейчас не у него. Попроси ещё раз — дойду до него и сделаю."));
+            return recordCraftResult(CompanionActionResult.failed("Верстак рядом, но я сейчас не у него. Попроси ещё раз — дойду до него и сделаю."));
         // With a bench already at the base, a bench set down out here is a travelling one: taken along after use.
         boolean fieldBench = plan.placeTable() && c.hasKnownCraftingTable();
         BlockPos tablePosition = plan.placeTable() ? findPlacementPosition(serverLevel, Blocks.CRAFTING_TABLE, c.blockPosition(), pos -> true) : null;
         if (plan.placeTable() && (tablePosition == null
                 || !serverLevel.setBlock(tablePosition, Blocks.CRAFTING_TABLE.defaultBlockState(), 3))) {
-            return recordActionResult(CompanionActionResult.failed("Не нашёл свободное безопасное место для верстака. Материалы сохранены."));
+            return recordCraftResult(CompanionActionResult.failed("Не нашёл свободное безопасное место для верстака. Материалы сохранены."));
         }
         if (tablePosition != null) { c.rememberPlaced(tablePosition); benchSetDown = tablePosition.immutable(); }
         if (tablePosition != null && fieldBench) c.fieldBenches.add(tablePosition.immutable());
@@ -93,8 +93,12 @@ final class CompanionPlacement {
             serverLevel.playSound(null, tablePosition, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, .7F, 1F);
         }
         c.madeAt.put(requestedItemId, c.level().getGameTime());
-        return recordActionResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
+        return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
+    }
+
+    private CompanionActionResult recordCraftResult(CompanionActionResult result) {
+        return c.sleep.preparingAutomatically() ? result : recordActionResult(result);
     }
 
     public CompanionActionResult placeBlockResult(String requestedBlockId) {

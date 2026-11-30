@@ -1,7 +1,9 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionModelLayout;
+import dev.aicompanion.client.CompanionNumberInput;
 import dev.aicompanion.client.CompanionSwitchLayout;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -54,6 +56,8 @@ public final class CompanionScreenLayoutTests {
         // large one, and a row added to the screen must not break the layout (the loop above proves every row reachable).
         h.assertTrue(CompanionSwitchLayout.perPage(240) < CompanionSwitchLayout.perPage(540),
                 "854×480 no longer pages fewer rows at a time than 1920×1080");
+        h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) > CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540),
+                "854×480 no longer takes more pages than 1920×1080");
         int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;
         h.assertTrue(CompanionSwitchLayout.firstRow(rows, 240, CompanionSwitchLayout.pages(rows, 240)) == 0,
                 "A page past the last does not wrap to the first");
@@ -65,6 +69,35 @@ public final class CompanionScreenLayoutTests {
                             && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, height, 0) >= 1,
                     "The model entry is not on the first page of «Поведение» at height " + height);
         }
+        h.succeed();
+    }
+
+    /**
+     * Idea NUMIN (#105): a number setting takes what is typed instead of a cycle of ready values. Only a whole number in the
+     * setting's own range of the config is kept; «-5», «3.5», «abc», an empty field, 93 past the radius' 32 and a number too
+     * long for an int are not, and do not throw.
+     */
+    @GameTest(template = "empty")
+    public static void aNumberSettingKeepsOnlyAWholeNumberInItsRange(GameTestHelper h) {
+        var radius = OpenRouterConfig.PICK_UP_RADIUS;
+        h.assertTrue(CompanionNumberInput.min(radius) == 4 && CompanionNumberInput.max(radius) == 32,
+                "The pick-up radius no longer reads 4–32 from the config: " + CompanionNumberInput.min(radius) + "–" + CompanionNumberInput.max(radius));
+        for (String kept : new String[]{"4", "16", "32", "08"}) {
+            h.assertTrue(CompanionNumberInput.parse(kept, radius).isPresent(), "A valid radius is not kept: «" + kept + "»");
+        }
+        h.assertTrue(CompanionNumberInput.parse("16", radius).getAsInt() == 16, "16 is not read as 16");
+        for (String refused : new String[]{"93", "3", "33", "-5", "3.5", "abc", "", " 16", "16 ", "+16", "99999999999", "１６"}) {
+            h.assertTrue(CompanionNumberInput.parse(refused, radius).isEmpty(), "A wrong radius is kept: «" + refused + "»");
+        }
+        // Zero switches his own fishing off, so it stays in that setting's range.
+        h.assertTrue(CompanionNumberInput.parse("0", OpenRouterConfig.FISHING_LEISURE_MINUTES).getAsInt() == 0,
+                "Zero no longer switches his own fishing off");
+        // Typed a key at a time, «93» passes through «9», which is a valid voice distance (8–64): the wrong whole must not
+        // leave that half saved, so a wrong field brings the value the screen opened with back.
+        var voice = OpenRouterConfig.VOICE_DISTANCE;
+        h.assertTrue(CompanionNumberInput.kept("9", voice, 32) == 9 && CompanionNumberInput.kept("93", voice, 32) == 32
+                        && CompanionNumberInput.kept("", voice, 32) == 32 && CompanionNumberInput.kept("48", voice, 32) == 48,
+                "A wrong field does not bring back the value the screen opened with");
         h.succeed();
     }
 

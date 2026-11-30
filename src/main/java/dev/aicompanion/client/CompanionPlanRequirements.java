@@ -281,7 +281,7 @@ public final class CompanionPlanRequirements {
     }
 
     /** Steps that carry no count of their own, so a number in the request can only mean the gathering. */
-    private static final java.util.Set<String> COUNTLESS = java.util.Set.of("set_home", "follow", "come", "wait", "store_items", "sort_chests", "stop", "protect", "stop_protect", "remember_place", "go_to_place", "survey_terrain", "recall_landmark", "guide_landmark", "campfire_song");
+    private static final java.util.Set<String> COUNTLESS = java.util.Set.of("set_home", "follow", "come", "wait", "store_items", "sort_chests", "stop", "protect", "stop_protect", "remember_place", "go_to_place", "survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "campfire_song");
     /**
      * The number an ore order without one carries: sixteen, the most one order holds (MAX_ORE). It is the wish the router's own
      * command, the model's step and the spoken count all read from here (CompanionWorkCommands, CompanionPlanCodec, spokenQuantity),

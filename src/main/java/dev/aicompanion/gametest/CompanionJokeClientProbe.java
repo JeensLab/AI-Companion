@@ -10,6 +10,7 @@ import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.Registries;
@@ -185,11 +186,14 @@ public final class CompanionJokeClientProbe {
                 .map(Button.class::cast).findFirst().orElseThrow();
         toggle.onPress(); check(!OpenRouterConfig.JOKES.get(), "UI did not disable jokes");
         toggle.onPress(); check(OpenRouterConfig.JOKES.get(), "UI did not enable jokes");
-        Button interval = screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().startsWith("Пауза между анекдотами:"))
-                .map(Button.class::cast).findFirst().orElseThrow();
-        interval.onPress(); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 10, "UI did not change interval");
-        OpenRouterConfig.JOKE_INTERVAL_MINUTES.set(60); interval.onPress();
-        check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 5, "UI interval did not wrap at maximum");
+        // The pause is a number field (idea NUMIN): a number in range is kept as typed, a wrong one brings back the opening value.
+        int opened = OpenRouterConfig.JOKE_INTERVAL_MINUTES.get();
+        EditBox interval = screen.children().stream().filter(c -> c instanceof EditBox e && e.getMessage().getString().equals("Пауза между анекдотами, мин."))
+                .map(EditBox.class::cast).findFirst().orElseThrow();
+        interval.setValue("10"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 10, "UI did not change interval");
+        interval.setValue("60"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 60, "UI did not take the maximum interval");
+        interval.setValue("0"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == opened, "UI kept an interval below its range");
+        interval.setValue("abc"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == opened, "UI kept an interval that is not a number");
         mc.setScreen(null);
     }
     private static Class<?> ambient() throws ClassNotFoundException { return Class.forName("dev.aicompanion.client.CompanionAmbientClient"); }

@@ -660,10 +660,14 @@ public final class CompanionObtain {
             if (option == null) return false;
             needed.merge(option, crafts, Integer::sum);
         }
-        // A 3x3 recipe and no bench: one more log for it (craft_item sets one down).
+        // A 3x3 recipe and no bench: one more log for it (craft_item sets one down), or the four planks of it the bag holds over the
+        // recipe's own — no tree is cut for a bench the bag makes (BEDCR: planks and wool for a bed, and he went for wood).
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
-        if (large && !bench) needed.merge(LOGS, 1, Integer::sum);
+        if (large && !bench) {
+            boolean planks = bag.getOrDefault(PLANKS, 0) >= needed.getOrDefault(PLANKS, 0) + 4;
+            needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
+        }
         for (var entry : needed.entrySet()) if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
         if (large) bench = true;
         return add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);

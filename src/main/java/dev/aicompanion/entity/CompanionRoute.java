@@ -92,7 +92,7 @@ public final class CompanionRoute {
         provenMiss = false;
         Kind kind = Kind.WALK;
         boolean wideGoing = nav().running(cells, accuracy, nav().followRange(3));
-        Path path = wideGoing ? null : nav().search(cells, accuracy, nav().followRange(1));
+        Path path = wideGoing ? null : nav().searchBridging(cells, accuracy, nav().followRange(1));
         // The search goes on at the next tick (it keeps what it has found): not a failure.
         if (path == CompanionNavigation.BUSY) return new Reach(Kind.NONE, null, null, 0, BUSY);
         if (wideGoing || !reaches(path, cells, accuracy)) {

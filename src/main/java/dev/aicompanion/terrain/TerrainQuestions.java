@@ -10,6 +10,10 @@ public final class TerrainQuestions {
     private static final Pattern GUIDE = Pattern.compile("(?:покажи|проводи|отведи)(?: мне| меня| нас)? (?:где (?:ты )?(?:видел |заметил )?|к |ко |в )?(.+)");
     private static final Pattern RECALL = Pattern.compile("(?:помнишь |помнишь ли ты )?(?:где (?:ты |мы )?(?:видел[иа]? |заметил[иа]? |встречал[иа]? )?|(?:ты )?(?:видел|заметил|встречал)(?: ли ты)? )(.+)");
     private static final Pattern ON_WAY = Pattern.compile("(?:мы |ты )?(.+?) (?:по дороге |по пути )?(?:не )?(?:видели|видел|встречали|встречал)");
+    private static final Pattern CAVE_EXIT = Pattern.compile(
+            "(?:найди|покажи)(?: мне| нам)? выход из (?:этой )?пещеры"
+            + "|(?:выведи|проводи|веди)(?: меня| нас)? (?:из (?:этой )?пещеры|на поверхность|к выходу из пещеры)"
+            + "|выведи (?:меня|нас) отсюда|помоги (?:мне |нам )?выйти из пещеры");
 
     public static String command(String normalized, String companionName) {
         String words = normalized.replaceAll("[\\p{P}\\s]+", " ").strip();
@@ -18,6 +22,7 @@ public final class TerrainQuestions {
             if (words.startsWith(name)) words = words.substring(name.length());
         }
         words = words.replaceFirst("^(?:ну |давай |пожалуйста )+", "").replaceFirst(" пожалуйста$", "");
+        if (CAVE_EXIT.matcher(words).matches()) return "companion work find_cave_exit 1";
         String topic = switch (words) {
             case "осмотрись", "осмотрись вокруг", "оглядись", "посмотри вокруг", "что вокруг", "что ты видишь",
                     "где мы и что рядом", "что здесь за местность", "где гребень", "видишь овраг", "где овраг", "видишь врага" -> "around";

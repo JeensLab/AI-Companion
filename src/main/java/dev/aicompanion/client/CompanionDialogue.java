@@ -83,8 +83,11 @@ public final class CompanionDialogue {
             case "equip_item" -> "Сейчас возьму.";
             case "unequip_item" -> "Ага, уберу.";
             case "place_block" -> "Поставлю вот тут.";
+            case "break_block" -> "Ага, сейчас сломаю.";
             case "survey_terrain" -> "Осмотрюсь.";
+            case "sleep" -> "Поищу кровать.";
             case "guide_landmark" -> "Проверю, смогу ли провести.";
+            case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
                 // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
@@ -220,6 +223,7 @@ public final class CompanionDialogue {
             case "strip_log" -> "обтесать топором: «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
             case "craft_item" -> "сделать «" + itemName(action.item()) + "»";
             case "place_block" -> "поставить «" + itemName(action.item()) + "»";
+            case "break_block" -> "сломать «" + itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : "");
             case "equip_item" -> "взять «" + itemName(action.item()) + "»";
             case "unequip_item" -> "убрать предмет из руки";
             case "store_items" -> "сложить вещи " + CompanionContainers.into(action.location());
@@ -241,8 +245,10 @@ public final class CompanionDialogue {
             case "go_to_place" -> "дойти до метки «" + action.item() + "»";
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
+            case "sleep" -> "лечь спать";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
+            case "find_cave_exit" -> "вывести тебя из пещеры";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
             case "wait" -> "подождать";
@@ -296,6 +302,7 @@ public final class CompanionDialogue {
                 .map(CompanionDialogue::itemName).collect(java.util.stream.Collectors.joining(", "));
         // «Листва» is the family word of the orders until the world names the tree's own leaf block.
         if (dev.aicompanion.entity.CompanionLeaves.isFamily(id)) return "листва";
+        if (dev.aicompanion.entity.CompanionBeds.ANY.equals(id)) return "кровать";
         // A kind («#minecraft:fences») is said by the player's own word for it: the member is not known before the world is.
         if (id != null && id.startsWith("#")) {
             String word = dev.aicompanion.entity.CompanionItemLookup.kindWord(id);
@@ -315,7 +322,7 @@ public final class CompanionDialogue {
 
     private static String summarizeReport(List<PlannedAction> actions, String report) {
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
