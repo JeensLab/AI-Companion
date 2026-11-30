@@ -263,8 +263,11 @@ public final class CompanionRoute {
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = distance <= 3.8D * 3.8D
                 || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
+        // The drop is asked by the hand's own reach (dropInHand), not the plans' step-down rule: a drop three above him — the
+        // gold ore of a portal's top corner on the obsidian under it — is taken at the top of a jump, and the swing that was in
+        // reach must not be reset every tick for it (the owner's portal corners, 30.11: «бьёт по блоку прерываясь»).
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block)
-                && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
+                && (!forTheDrop || CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
         // swung at one tick and reset the next, until the watchdog).

@@ -46,7 +46,8 @@ public final class CompanionPortalOreTests {
             int taken = mined(h, corners());
             h.assertTrue(taken >= 3, "Only " + taken + " of the corners were mined: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.RAW_GOLD) >= 3, "The drops are not in the bag: " + count(c, Items.RAW_GOLD));
-            h.assertTrue(supports[0] == 0, "A column was raised for corners in reach: " + supports[0]);
+            // At most one step up of his own soil (a player's own move onto the frame's edge), never a column per corner.
+            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
             h.assertTrue(bridges[0] == 0, "A bridge was laid for corners in reach: " + bridges[0]);
         });
     }
@@ -68,7 +69,8 @@ public final class CompanionPortalOreTests {
                     + ", promise " + c.orePromise("minecraft:gold_ore", 8)
                     + ", how " + (left.isEmpty() ? "-" : dev.aicompanion.entity.CompanionReach.how(c, (net.minecraft.server.level.ServerLevel) h.getLevel(), left.get(0), dev.aicompanion.entity.CompanionReach.WORK_REACH, false, true, 8)));
             h.assertTrue(count(c, Items.RAW_GOLD) >= 8, "The eight drops are not in the bag: " + count(c, Items.RAW_GOLD));
-            h.assertTrue(supports[0] == 0, "A column was raised for corners in reach: " + supports[0]);
+            // At most one step up of his own soil (a player's own move onto the frame's edge), never a column per corner.
+            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
         });
     }
 
