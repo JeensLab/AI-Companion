@@ -109,6 +109,20 @@ final class CompanionMiningNavigation {
      * corner on the obsidian under it (the owner's two portals, 30.11). The hand's reach alone is no promise: a drop four across
      * a trench is inside the eye's reach and still needs the walk over the gap.
      */
+    /**
+     * The drop is no obstacle to a swing from this cell: it is taken where it rests beside him ({@link #dropFrom}), or it
+     * rests above him — a jump and a step take it, as a player jumps for the gold ore of a portal's top corner on the obsidian
+     * under it. A drop below him is only the swing's business when {@link #dropFrom} says he steps down into it: a hole he
+     * cannot enter keeps the block for a stand he can (the owner, 1.12: «подойти и сломать… подойти ближе и прыгнуть»).
+     */
+    static boolean dropOrAbove(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        if (dropFrom(level, block, stand)) return true;
+        // A drop he walks to once the block is gone — a step aside or a walk of a few blocks — is no obstacle either.
+        if (dropWalkable(level, block)) return true;
+        BlockPos rest = dropRest(level, block);
+        return rest != null && rest.getY() > stand.getY();
+    }
+
     static boolean dropFrom(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
         if (dropCollectable(level, block, stand)) return true;
         BlockPos rest = dropRest(level, block);

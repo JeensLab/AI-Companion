@@ -276,6 +276,23 @@ public final class CompanionPortalOreTests {
         });
     }
 
+    /** From seven blocks off, as the owner stood in his world: the corners are walked to and mined, no column. */
+    @GameTest(template = "empty", timeoutTicks = 3600)
+    public static void aCornerIsWalkedToFromSevenBlocksAway(GameTestHelper h) {
+        scene(h, Blocks.DIRT);
+        CompanionEntity c = companion(h, 6, 1, 13, true);
+        int[] supports = {0};
+        h.onEachTick(() -> supports[0] = Math.max(supports[0], c.getTemporarySupportCount()));
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 8);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            int taken = mined(h, corners());
+            h.assertTrue(taken == 8, "Only " + taken + " of the eight corners were mined from seven blocks off: "
+                    + c.getLastTaskResult() + ", at " + c.blockPosition());
+            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
+        });
+    }
+
     private static int mined(GameTestHelper h, java.util.List<BlockPos> corners) {
         int taken = 0;
         for (BlockPos pos : corners) if (h.getBlockState(pos).isAir()) taken++;
