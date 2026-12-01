@@ -401,6 +401,8 @@ final class CompanionLoot {
         }
     }
     boolean canChase() {
+        // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
+        if (owner.work.job == CompanionWork.Job.CAVE_EXIT) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.isRecoveringBridge()) return false;
         if (!(owner.level() instanceof ServerLevel level)) return false;
         // The soil for the column is dug: the drops the dig leaves are fetched meanwhile, the column's own drop waits for the soil.

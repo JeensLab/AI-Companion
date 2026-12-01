@@ -13,7 +13,7 @@ $budget=[ordered]@{
     'CompanionPillar.java'=1166
     'CompanionPicking.java'=962
     'CompanionObtain.java'=906
-    'CompanionLoot.java'=936
+    'CompanionLoot.java'=938
     'CompanionPortalBuild.java'=825
     'CompanionFarming.java'=811
 }
