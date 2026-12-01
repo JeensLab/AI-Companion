@@ -25,6 +25,8 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
+    public static final ModConfigSpec.BooleanValue SLEEP = BUILDER.define("companionSleep", true);
+    public static final ModConfigSpec.BooleanValue SLEEP_WITH_PLAYER = BUILDER.define("sleepWithPlayer", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -67,6 +69,12 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue MACOS_VOICE = BUILDER
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
+
+    /** Whether the microphone may go to OpenRouter when the selected voice service has no key. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue OPENROUTER_MICROPHONE = BUILDER
+            .comment("Without a key for the selected speech provider, the push-to-talk recording is transcribed by an OpenRouter model with the dialogue's OpenRouter key; OpenRouter and the model's provider receive the audio. Off: the microphone needs the voice service's key, as before.")
+            .translation("config.aicompanion.openrouter_microphone")
+            .define("openRouterMicrophone", true);
 
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Your provider's API key: OpenRouter or direct OpenAI; usually not needed for a local server. Stored in the local Minecraft config folder.")
@@ -214,6 +222,24 @@ public final class OpenRouterConfig {
             .comment("Against three zombies after him (two when he is hurt) he lays two or three blocks from his bag under his feet, strikes from above and takes the blocks back after the fight. Off: he fights them on the ground.")
             .translation("config.aicompanion.high_ground")
             .define("highGround", true);
+
+    /** Whether a lit creeper he cannot run from under rock is walled out with two blocks from his bag. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CREEPER_WALL = BUILDER
+            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards. Off: he strikes the creeper as before.")
+            .translation("config.aicompanion.creeper_wall")
+            .define("creeperWall", true);
+
+    /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
+            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
+            .translation("config.aicompanion.lava_bridge")
+            .define("lavaBridge", true);
+
+    /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
+    public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER
+            .comment("Remember the last way down into a cave together with the player and lead him back out by it. Off: the way is not recorded and is forgotten, and a guide under way stops.")
+            .translation("config.aicompanion.cave_exit")
+            .define("caveExit", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")
@@ -223,6 +249,12 @@ public final class OpenRouterConfig {
             .comment("Let the companion remember facts, promises and recent talk between sessions, adapt his character and raise topics of his own. Stored in the world save.")
             .translation("config.aicompanion.long_term_memory")
             .define("longTermMemory", true);
+
+    /** Whether «принеси такое же» brings a stack like the one in the player's hand. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SAMPLE_ORDER = BUILDER
+            .comment("«Принеси такое же»: the companion brings as many of the item in the player's main hand from his bag, chests and around. Off: such requests are refused.")
+            .translation("config.aicompanion.sample_order")
+            .define("sampleOrder", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER

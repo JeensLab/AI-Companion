@@ -81,6 +81,64 @@ public final class CompanionCreeperGuardTests {
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aLitFuseInADeadEndWithTheZoneOfAFarBuildingIsShutOutWithBlocks(GameTestHelper h) { deadEnd(h, true); }
 
+    /** The same dead end with the switch «Стенка от крипера» off: no block leaves his bag, he strikes as before. Without the check of the switch the wall goes up. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void switchedOffNoWallIsSetInADeadEnd(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        c.setCreeperWall(false);
+        for (int x = 0; x <= DEAD_END_LENGTH; x++) bore(h, x, 0);
+        place(c, cell(h, 0, 0));
+        Creeper creeper = creeper(h, cell(h, DEAD_END_CREEPER, 0));
+        creeper.ignite();
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            h.assertTrue(setInTheTunnel(h) == 0 && count(c, Items.COBBLESTONE) == BAG_OF_COBBLESTONE,
+                    "A wall went up with the switch off: " + count(c, Items.COBBLESTONE) + " cobblestone left of " + BAG_OF_COBBLESTONE + " | " + report(c));
+            if (!creeper.isAlive() || h.getTick() - begun >= FUSE_SETTLED) h.succeed();
+        });
+    }
+
+    /**
+     * The wall is up in the dead end and a blast knocks both its blocks out, each dropping its cobblestone two blocks down the tunnel, out of
+     * his touch (a creeper blast drops a block now and then): the drops are his and come back to the bag, the cells are forgotten, and his
+     * wall is kept in his save while it stands. Without the pick-up the cobblestone lies there and the bag stays two short.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aWallKnockedOutByABlastIsPickedUpFromTheFloor(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        for (int x = 0; x <= DEAD_END_LENGTH; x++) bore(h, x, 0);
+        place(c, cell(h, 0, 0));
+        Creeper creeper = creeper(h, cell(h, DEAD_END_CREEPER, 0));
+        creeper.ignite();
+        long begun = h.getTick();
+        long[] blasted = {-1};
+        h.onEachTick(() -> {
+            String trace = " | walls " + setInTheTunnel(h) + ", cobblestone " + count(c, Items.COBBLESTONE) + " of " + BAG_OF_COBBLESTONE + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            long now = h.getTick() - begun;
+            if (blasted[0] < 0) {
+                h.assertTrue(now < BLAST_TICKS, "No wall was set" + trace);
+                if (setInTheTunnel(h) < 2) return;
+                net.minecraft.nbt.CompoundTag save = c.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                h.assertTrue(save.getLongArray("CreeperWall").length == 2, "The standing wall is not in his save" + trace);
+                creeper.discard();
+                for (int x = 0; x <= DEAD_END_LENGTH; x++) for (int up = 0; up < 2; up++)
+                    if (h.getLevel().getBlockState(cell(h, x, up, 0)).is(Blocks.COBBLESTONE)) h.getLevel().destroyBlock(cell(h, x, up, 0), true);
+                BlockPos down = cell(h, 3, 0);
+                for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(cell(h, 1, 0)).inflate(2)))
+                    drop.teleportTo(down.getX() + .5, down.getY(), down.getZ() + .5);
+                blasted[0] = now;
+                return;
+            }
+            h.assertTrue(now - blasted[0] < TAKEN_DOWN, "The knocked-out blocks are not back in the bag " + (now - blasted[0]) + " ticks after the blast" + trace);
+            if (count(c, Items.COBBLESTONE) < BAG_OF_COBBLESTONE) return;
+            h.assertTrue(!c.saveWithoutId(new net.minecraft.nbt.CompoundTag()).contains("CreeperWall"), "The wall is gone but still in his save" + trace);
+            h.succeed();
+        });
+    }
+
     private static void deadEnd(GameTestHelper h, boolean farBuilding) {
         mountain(h, false);
         CompanionEntity c = armed(h);

@@ -256,6 +256,28 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
+    /**
+     * OpenRouter lists parallel_tool_calls for none of its endpoints, so with provider.require_parameters a body that
+     * carries it finds no endpoint at all: 404, read as a refusal of reasoning and then of tools, and every plan went
+     * without tools after two wasted requests (live 30.11: the same body without the field got a tool call at once).
+     * Another server keeps the field.
+     */
+    @GameTest(template = "empty")
+    public static void openRouterIsNotSentTheParallelToolCallsNoEndpointTakes(GameTestHelper h) {
+        JsonArray messages = new JsonArray();
+        messages.add(message("user", "принеси дерево"));
+        JsonObject chat = OpenRouterClient.requestBody("deepseek/deepseek-v4-flash", messages, 1024, false, null, null);
+        chat.addProperty("tool_choice", "required");
+        chat.addProperty("parallel_tool_calls", false);
+        JsonObject sent = OpenRouterClient.wireBody(OpenRouterClient.endpoint(""), chat);
+        h.assertTrue(!sent.has("parallel_tool_calls"), "OpenRouter was sent parallel_tool_calls, which no endpoint takes");
+        h.assertTrue(sent.get("tool_choice").getAsString().equals("required"), "OpenRouter lost the tool choice");
+        h.assertTrue(OpenRouterClient.wireBody(OpenRouterClient.endpoint("http://localhost:11434/v1"), chat).has("parallel_tool_calls"),
+                "A plain chat server lost parallel_tool_calls");
+        h.assertTrue(chat.has("parallel_tool_calls"), "The chat body itself was changed");
+        h.succeed();
+    }
+
     /** 2048 was below the measured 2263 reasoning tokens + plan; the budget now fits thinking on, and is small without it. */
     @GameTest(template = "empty")
     public static void theBudgetFitsTheReasoningItAsksFor(GameTestHelper h) {

@@ -24,6 +24,8 @@ final class CompanionChests {
 
     /** The block id a store or take order named («в бочку»); null for an order that names none, which means the chests. */
     String kind;
+    /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
+    String cell = "auto";
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
@@ -41,7 +43,7 @@ final class CompanionChests {
     static CompanionActionResult switchedOff(CompanionEntity owner, String action, String location) {
         String named = kindFor(action, location);
         if (named == null || !CompanionContainers.NAMEABLE.contains(named) || owner.otherContainers()) return null;
-        return CompanionActionResult.failed("Бочки, шалкеры, печи, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
+        return CompanionActionResult.failed("Бочки, шалкеры, печи, варочные стойки, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
     }
 
     /** 1 to 64; smelt_items, fish, and store_items into a named container, also take ALL_CARRIED: everything (until «стоп»), no number said. */
@@ -183,7 +185,8 @@ final class CompanionChests {
         w.closeChest();
         w.resetTarget();
         if (w.job == CompanionWork.Job.TAKE) {
-            if (w.transferred >= w.requestedCount)
+            if (w.sample != null) w.phase = CompanionWork.Phase.STORE;
+            else if (w.transferred >= w.requestedCount)
                 w.finish(true, "Забрал " + w.transferred + " предметов " + from() + ". В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.phase = CompanionWork.Phase.STORE;
         }
@@ -192,16 +195,27 @@ final class CompanionChests {
     }
 
     private void retrieve(ServerLevel level) {
+        if (w.sample != null && w.sample.missing() == 0) { w.sample.completeSearch(level); return; }
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
-        if (w.target == null) { w.target = findChest(level); w.resetApproach(); }
         if (w.target == null) {
+            w.target = w.sample == null ? findChest(level) : sampleChest(level);
+            w.resetApproach();
+        }
+        if (w.target == null) {
+            if (w.sample != null) {
+                if (w.trip.toHome()) return;
+                w.sample.beginSearch();
+                return;
+            }
+            // «Еда», like «всё»: the model cannot know how much lies there, so all there was is the whole order (issue 258).
+            boolean whatever = w.requestedItem.equals("all") || w.requestedItem.equals("food");
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
-            boolean seekMore = kind == null && (w.transferred == 0 || !w.requestedItem.equals("all"));
+            boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
-            String taken = "Забрал " + w.transferred + (w.requestedItem.equals("all") ? " предметов" : " из " + w.requestedCount);
-            w.finish(w.transferred > 0 && (w.requestedItem.equals("all") || w.transferred >= w.requestedCount),
+            String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
+            w.finish(w.transferred > 0 && (whatever || w.transferred >= w.requestedCount),
                     taken + ". " + nothingLeft + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
@@ -216,16 +230,23 @@ final class CompanionChests {
         CompanionContainers.playOpen(level, w.target);
         w.owner.observeEvent("chest", "Открыл сундук, чтобы взять нужные вещи.");
         ItemStack shown = ItemStack.EMPTY; int movedHere = 0;
-        for (int slot = 0; slot < chest.getContainerSize() && w.transferred < w.requestedCount; slot++) {
-            ItemStack stack = chest.getItem(slot); if (!eligible(stack) || !CompanionContainers.takeable(chest, slot)) continue;
-            ItemStack offered = stack.copyWithCount(Math.min(stack.getCount(), w.requestedCount - w.transferred));
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            int missing = w.sample == null ? w.requestedCount - w.transferred : w.sample.missing();
+            if (missing <= 0) break;
+            ItemStack stack = chest.getItem(slot); if (!eligible(stack) || !takeable(chest, slot)) continue;
+            ItemStack offered = stack.copyWithCount(Math.min(stack.getCount(), missing));
             int offeredCount = offered.getCount(); w.owner.storeLoot(offered);
             int moved = offeredCount - offered.getCount();
             if (moved > 0) { shown = stack.copyWithCount(1); stack.shrink(moved); chest.setItem(slot, stack.isEmpty() ? ItemStack.EMPTY : stack); w.transferred += moved; movedHere += moved; }
         }
         w.owner.animateAction(3, w.target, shown); chest.setChanged(); w.owner.setChanged();
         w.rememberedChest = w.target.immutable(); w.owner.rememberObserved(w.target); w.owner.storageStatus(w.storageForAi()); w.triedChests.add(w.target);
-        if (movedHere == 0) { w.closeChest(); w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте."); return; }
+        if (movedHere == 0) {
+            w.closeChest();
+            if (w.sample != null) w.sample.completeSearch(level);
+            else w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте.");
+            return;
+        }
         w.owner.workStatus("Забираю вещи " + from() + ".");
         w.phase = CompanionWork.Phase.CLOSE; w.cooldown = 10; // ticks the lid stays up
     }
@@ -245,6 +266,26 @@ final class CompanionChests {
         LinkedHashMap<BlockPos, Container> usable = new LinkedHashMap<>();
         for (BlockPos pos : found) usable.put(pos, containerAt(level, pos));
         return usable;
+    }
+
+    private BlockPos sampleChest(ServerLevel level) {
+        var candidates = new java.util.LinkedHashSet<>(blockEntitiesNear(level, w.sample.center, CompanionSampleSearch.RADIUS));
+        int radius = CompanionSampleSearch.RADIUS;
+        if (w.rememberedChest != null && w.rememberedChest.distSqr(w.owner.blockPosition()) <= radius * radius) candidates.add(w.rememberedChest);
+        var home = w.owner.places.home();
+        BlockPos homePos = home == null ? null : home.pos();
+        int homeRadius = CompanionHomeTrip.HOME_RADIUS;
+        if (homePos != null && w.owner.blockPosition().distSqr(homePos) <= radius * radius)
+            candidates.addAll(blockEntitiesNear(level, homePos, homeRadius));
+        return candidates.stream().filter(pos -> !w.triedChests.contains(pos)
+                        && (!w.owner.ownPlacesOnly() || w.owner.placedByMe(pos) && w.owner.leashAllows(pos)))
+                .sorted(Comparator.comparing((BlockPos pos) -> !pos.equals(w.rememberedChest))
+                        .thenComparing(pos -> homePos == null || pos.distSqr(homePos) > homeRadius * homeRadius)
+                        .thenComparingDouble(pos -> pos.distSqr(w.owner.blockPosition())))
+                .filter(pos -> {
+                    Container chest = containerAt(level, pos);
+                    return chest != null && containsRequested(chest);
+                }).findFirst().orElse(null);
     }
 
     private BlockPos findChest(ServerLevel level) {
@@ -386,7 +427,8 @@ final class CompanionChests {
             if (usable != null && !mine.contains(source)) continue;
             int available = Math.min(stack.getCount() - keep, storeQuota() - moved);
             for (int pass = 0; pass < 2 && available > 0; pass++) {
-                for (int slot = 0; slot < destination.getContainerSize() && available > 0; slot++) {
+                for (int slot : CompanionContainers.storeSlots(level, destination, cell, stack)) {
+                    if (available <= 0) break;
                     if (!CompanionContainers.accepts(destination, slot, stack)) continue;
                     ItemStack existing = destination.getItem(slot);
                     if (pass == 0 && existing.isEmpty() || pass == 1 && !existing.isEmpty()) continue;
@@ -394,6 +436,11 @@ final class CompanionChests {
                     int maximum = Math.min(destination.getMaxStackSize(), stack.getMaxStackSize());
                     int amount = Math.min(available, maximum - existing.getCount());
                     if (amount <= 0) continue;
+                    // A bottle cell of a brewing stand holds one: the block's own rule refuses a second once the first lies there.
+                    if (existing.isEmpty() && amount > 1) {
+                        destination.setItem(slot, stack.copyWithCount(1));
+                        if (!CompanionContainers.accepts(destination, slot, stack)) amount = 1;
+                    }
                     ItemStack inserted = existing.isEmpty() ? stack.copyWithCount(amount) : existing.copyWithCount(existing.getCount() + amount);
                     destination.setItem(slot, inserted);
                     stack.shrink(amount); available -= amount; moved += amount;
@@ -413,8 +460,13 @@ final class CompanionChests {
         return false;
     }
 
-    private static boolean hasRoomFor(Container chest, ItemStack stack) {
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+    /** A take order's own cells: a thing named by its id comes from whichever cell holds it. */
+    private boolean takeable(Container chest, int slot) {
+        return CompanionContainers.takeable(chest, slot, cell, w.requestedItem.contains(":"));
+    }
+
+    private boolean hasRoomFor(Container chest, ItemStack stack) {
+        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, cell, stack)) {
             ItemStack existing = chest.getItem(slot);
             if (CompanionContainers.accepts(chest, slot, stack) && (existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, stack)
                     && existing.getCount() < Math.min(stack.getMaxStackSize(), chest.getMaxStackSize()))) return true;
@@ -463,7 +515,7 @@ final class CompanionChests {
         return count;
     }
     private boolean containsRequested(Container chest) {
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) if (eligible(chest.getItem(slot)) && CompanionContainers.takeable(chest, slot)) return true;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) if (eligible(chest.getItem(slot)) && takeable(chest, slot)) return true;
         return false;
     }
 
@@ -524,8 +576,10 @@ final class CompanionChests {
 
     private boolean eligible(ItemStack stack) {
         if (stack.isEmpty()) return false;
+        if (w.sample != null) return w.sample.matches(stack);
         if (w.requestedItem.equals("all")) return true;
         if (w.requestedItem.equals("logs")) return stack.is(ItemTags.LOGS);
+        if (w.requestedItem.equals("food")) return CompanionEating.safeFood(stack);
         if (w.requestedItem.equals("stone")) return stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(Items.STONE);
         if (!w.requestedItem.isBlank() && !w.requestedItem.equals("resources") && !w.requestedItem.equals(CompanionWork.SURPLUS)) return w.requestedItem.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
         return resource(stack);

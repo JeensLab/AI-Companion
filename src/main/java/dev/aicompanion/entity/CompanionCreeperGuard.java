@@ -137,6 +137,10 @@ final class CompanionCreeperGuard {
         wall = new CompanionCreeperWall(owner);
     }
 
+    /** The cells of his wall, kept over a reload: a wall left standing then is still taken down and its blocks picked up. */
+    void saveWall(net.minecraft.nbt.CompoundTag tag) { wall.save(tag); }
+    void loadWall(net.minecraft.nbt.CompoundTag tag) { wall.load(tag); }
+
     /** The shield is up against a lit fuse: the lowering of it with no other danger near ({@link CompanionShieldDefense}) waits. */
     boolean shielding() { return shield.holding(); }
 
@@ -472,7 +476,7 @@ final class CompanionCreeperGuard {
 
     /** The wall between him and the creeper is set (the first block of it at least); from now on he holds behind it ({@link #tickWall}). */
     private boolean wallUp(ServerLevel level, Creeper creeper) {
-        if (!wall.raise(level, creeper)) return false;
+        if (!owner.creeperWallOn || !wall.raise(level, creeper)) return false;
         quietSince = level.getGameTime();
         mention("wall", creeper, null);
         return true;

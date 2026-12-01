@@ -8,6 +8,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
@@ -15,6 +17,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlastFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
+import net.minecraft.world.level.block.entity.SmokerBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
@@ -36,13 +41,17 @@ public final class CompanionContainers {
     public static final String SHULKER = "minecraft:shulker_box";
     /** The blocks an order may name; a shulker box of any colour counts as {@link #SHULKER}. */
     public static final Set<String> KINDS = Set.of("minecraft:barrel", SHULKER, "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker",
-            "minecraft:hopper", "minecraft:dispenser", "minecraft:dropper", "minecraft:chest", "minecraft:trapped_chest");
+            "minecraft:brewing_stand", "minecraft:hopper", "minecraft:dispenser", "minecraft:dropper", "minecraft:chest", "minecraft:trapped_chest");
     private static final Set<String> CHESTS = Set.of("minecraft:chest", "minecraft:trapped_chest");
     /** The ids an order or the model may name for a place other than a chest: a chest, named or not, is near_player. */
     public static final Set<String> NAMEABLE = KINDS.stream().filter(kind -> !CHESTS.contains(kind)).collect(Collectors.toUnmodifiableSet());
     /** Blocks `storageAt` decides for (a closed lid or a block above means shut); every other kind is opened as it stands. */
     private static final Set<String> STORAGE_KINDS = Set.of("minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", SHULKER);
-    private static final int FURNACE_RESULT_SLOT = 2;
+    /** The cells a store or take order may name in its {@code slot} for a block that has them (SLOTX): on top, under the fire, what is done. */
+    public static final Set<String> CELLS = Set.of("input", "fuel", "result");
+    /** A take order's {@code slot} for «всё»: every cell, the input and the fuel too. */
+    public static final String ANY = "any";
+    private static final Set<String> CELL_KINDS = Set.of("minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker", "minecraft:brewing_stand");
     /** How many chests and barrels the model's snapshot names. */
     private static final int NEARBY_NAMED = 5;
     private static final float SOUND_VOLUME = 0.5F;
@@ -52,17 +61,18 @@ public final class CompanionContainers {
     private record Words(String into, String from, String name) { }
 
     private static final Words CHEST_WORDS = new Words("в сундук", "из сундука", "сундука");
-    private static final Map<String, Words> WORDS = Map.of(
-            "minecraft:barrel", new Words("в бочку", "из бочки", "бочки"),
-            SHULKER, new Words("в шалкер", "из шалкера", "шалкера"),
-            "minecraft:furnace", new Words("в печь", "из печи", "печи"),
-            "minecraft:blast_furnace", new Words("в плавильную печь", "из плавильной печи", "плавильной печи"),
-            "minecraft:smoker", new Words("в коптильню", "из коптильни", "коптильни"),
-            "minecraft:hopper", new Words("в воронку", "из воронки", "воронки"),
-            "minecraft:dispenser", new Words("в раздатчик", "из раздатчика", "раздатчика"),
-            "minecraft:dropper", new Words("в выбрасыватель", "из выбрасывателя", "выбрасывателя"),
-            "minecraft:chest", CHEST_WORDS,
-            "minecraft:trapped_chest", new Words("в сундук-ловушку", "из сундука-ловушки", "сундука-ловушки"));
+    private static final Map<String, Words> WORDS = Map.ofEntries(
+            Map.entry("minecraft:barrel", new Words("в бочку", "из бочки", "бочки")),
+            Map.entry(SHULKER, new Words("в шалкер", "из шалкера", "шалкера")),
+            Map.entry("minecraft:furnace", new Words("в печь", "из печи", "печи")),
+            Map.entry("minecraft:blast_furnace", new Words("в плавильную печь", "из плавильной печи", "плавильной печи")),
+            Map.entry("minecraft:smoker", new Words("в коптильню", "из коптильни", "коптильни")),
+            Map.entry("minecraft:brewing_stand", new Words("в варочную стойку", "из варочной стойки", "варочной стойки")),
+            Map.entry("minecraft:hopper", new Words("в воронку", "из воронки", "воронки")),
+            Map.entry("minecraft:dispenser", new Words("в раздатчик", "из раздатчика", "раздатчика")),
+            Map.entry("minecraft:dropper", new Words("в выбрасыватель", "из выбрасывателя", "выбрасывателя")),
+            Map.entry("minecraft:chest", CHEST_WORDS),
+            Map.entry("minecraft:trapped_chest", new Words("в сундук-ловушку", "из сундука-ловушки", "сундука-ловушки")));
 
     private CompanionContainers() { }
 
@@ -157,9 +167,67 @@ public final class CompanionContainers {
         return state.is(Blocks.CHEST) || barrels && state.is(Blocks.BARREL);
     }
 
-    /** Whether a take order may empty this slot: of a furnace only the result, never the input or the fuel. */
-    static boolean takeable(Container container, int slot) {
-        return !(container instanceof AbstractFurnaceBlockEntity) || slot == FURNACE_RESULT_SLOT;
+    /** Whether a step may name this cell of this block: a named cell only for a block with cells, «any» only for a take. */
+    public static boolean cellOk(String kind, String cell, boolean take) {
+        if (cell == null || "auto".equals(cell)) return true;
+        if (kind == null || !CELL_KINDS.contains(kind)) return false;
+        // A furnace's result takes nothing put in; the brewing stand's «result» is its bottles, which do.
+        if (!take && "result".equals(cell)) return "minecraft:brewing_stand".equals(kind);
+        return CELLS.contains(cell) || take && ANY.equals(cell);
+    }
+
+    /** The slots of a cell: a furnace 0 on top, 1 under the fire, 2 done; a brewing stand 3 the ingredient, 4 blaze powder, 0–2 the bottles. Null for other blocks. */
+    private static int[] cell(Container container, String cell) {
+        boolean furnace = container instanceof AbstractFurnaceBlockEntity;
+        if (!furnace && !(container instanceof BrewingStandBlockEntity)) return null;
+        return switch (cell) {
+            case "input" -> new int[] {furnace ? 0 : 3};
+            case "fuel" -> new int[] {furnace ? 1 : 4};
+            default -> furnace ? new int[] {2} : new int[] {0, 1, 2};
+        };
+    }
+
+    /** Whether a take order may empty this slot without naming a cell: of a furnace or a brewing stand only what is done. */
+    static boolean takeable(Container container, int slot) { return takeable(container, slot, "auto", false); }
+
+    /**
+     * Whether a take order may empty this slot: «any» every cell, a named cell its own; else of a furnace or a brewing stand only what
+     * is done — or whichever cell holds a thing the order names by its id («забери уголь из печи»).
+     */
+    static boolean takeable(Container container, int slot, String cell, boolean namedThing) {
+        if (ANY.equals(cell) || namedThing && !CELLS.contains(cell)) return true;
+        int[] slots = cell(container, CELLS.contains(cell) ? cell : "result");
+        if (slots == null) return true;
+        for (int own : slots) if (own == slot) return true;
+        return false;
+    }
+
+    /**
+     * The slots a store order tries for this stack, in order: the named cell only; else plain fuel that does not cook in this block
+     * only under the fire (coal waits in the bag when the fire holds another fuel, it never blocks the top), and blaze powder into the
+     * stand's fuel before its ingredient. Anything else keeps the old order: a wooden pickaxe or a boat is fuel too, but is not burnt
+     * unasked. Each slot still keeps its own rule ({@link #accepts}).
+     */
+    static int[] storeSlots(Level level, Container container, String cell, ItemStack stack) {
+        int[] named = CELLS.contains(cell) ? cell(container, cell) : null;
+        if (named != null) return named;
+        if (container instanceof AbstractFurnaceBlockEntity furnace && plainFuel(stack) && !cooks(level, furnace, stack)) return new int[] {1};
+        if (container instanceof BrewingStandBlockEntity) return new int[] {4, 3, 0, 1, 2};
+        int[] all = new int[container.getContainerSize()];
+        for (int slot = 0; slot < all.length; slot++) all[slot] = slot;
+        return all;
+    }
+
+    // ponytail: a short list of what a player feeds a fire with; a mod's own fuel goes the old way (on top first, then the fire).
+    private static boolean plainFuel(ItemStack stack) {
+        return stack.is(net.minecraft.tags.ItemTags.COALS) || stack.is(net.minecraft.world.item.Items.COAL_BLOCK)
+                || stack.is(net.minecraft.world.item.Items.BLAZE_ROD) || stack.is(net.minecraft.world.item.Items.LAVA_BUCKET);
+    }
+
+    private static boolean cooks(Level level, AbstractFurnaceBlockEntity furnace, ItemStack stack) {
+        RecipeType<? extends net.minecraft.world.item.crafting.AbstractCookingRecipe> type = furnace instanceof BlastFurnaceBlockEntity ? RecipeType.BLASTING
+                : furnace instanceof SmokerBlockEntity ? RecipeType.SMOKING : RecipeType.SMELTING;
+        return level.getRecipeManager().getRecipeFor(type, new SingleRecipeInput(stack.copyWithCount(1)), level).isPresent();
     }
 
     /** The container's own rule for a slot (the furnace result takes nothing, its fuel slot only fuel), and no shulker box inside a shulker box. */

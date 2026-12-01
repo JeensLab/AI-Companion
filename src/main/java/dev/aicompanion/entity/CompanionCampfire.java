@@ -117,6 +117,7 @@ public final class CompanionCampfire {
                 // rotation only takes over when this tune has played out by its length.
                 silence();
                 start(next);
+                wanted = "vanilla".equals(mood) ? mood : ""; // the discs go on after this one only when they are what was asked
                 return c.placement.recordActionResult(CompanionActionResult.ok(whatStarts(mood, next, tracks)));
             }
             // Still sitting down or resting: the kind asked for is taken by the tune that starts next (now, while resting).
@@ -356,13 +357,14 @@ public final class CompanionCampfire {
 
     /**
      * The next tune: of the kind asked for if the recordings carry it, and never the same one twice running — a tune of the asked
-     * kind that is playing now starts over when it is the only one of that kind; «из майнкрафта» is standard Minecraft music.
-     * Null when there is nothing to play at all.
+     * kind that is playing now starts over when it is the only one of that kind; «из майнкрафта» is standard Minecraft music, and
+     * stays asked for until another kind is or the evening ends, so the discs go on one after another. Null when there is nothing
+     * to play at all.
      */
     private CompanionMusicLibrary.Pick startTune() {
         if (phase == Phase.PLAY) silence();
         var pick = CompanionMusicLibrary.pick(CompanionMusicLibrary.available(), wanted, tune == null ? "" : tune.soundId(), c.getRandom());
-        wanted = "";
+        if (!"vanilla".equals(wanted)) wanted = "";
         if (pick == null) { rest(); return null; } // nothing to play at all: he rests and looks again later
         start(pick);
         return pick;

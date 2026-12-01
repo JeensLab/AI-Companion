@@ -41,6 +41,7 @@ public final class CompanionAbilities {
      * gathering of a named thing and the chores a tool in hand does), and every action of the codec and every deed of the
      * autonomy is named at least once.
      */
+    private static final String SAMPLE_ORDER_PHRASE = "приношу предметы по образцу из твоей руки";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
@@ -63,12 +64,15 @@ public final class CompanionAbilities {
             new Ability("иду в нужную сторону и захожу в портал", List.of("walk_heading", "enter_portal"), List.of()),
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
+            new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере или руде", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
+            new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
+            new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
@@ -98,7 +102,11 @@ public final class CompanionAbilities {
 
     /** The answer to the local command «companion abilities <count>»: that many abilities, one short phrase each. */
     public static String answer(String command) {
-        return answer(command, RANDOM);
+        return answer(command, true, true);
+    }
+
+    static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled);
     }
 
     /**
@@ -106,9 +114,20 @@ public final class CompanionAbilities {
      * five: the registry is drawn at random and a phrase never appears twice in one answer.
      */
     public static String answer(String command, Random random) {
-        List<Ability> shown = selection(count(command), random);
+        return answer(command, random, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled) {
+        return answer(command, random, caveExitEnabled, true);
+    }
+
+    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+        List<Ability> available = ALL.stream()
+                .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
+                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
+        List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
-        StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + ALL.size() + "): ");
+        StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
         for (int i = 0; i < shown.size(); i++) {
             if (i > 0) text.append("; ");
             text.append(i + 1).append(") ").append(shown.get(i).phrase());
@@ -118,9 +137,13 @@ public final class CompanionAbilities {
 
     /** That many abilities drawn from the registry without repeats: a shuffle of the whole list, cut to the count. */
     public static List<Ability> selection(int count, Random random) {
-        List<Ability> pool = new ArrayList<>(ALL);
+        return selection(ALL, count, random);
+    }
+
+    private static List<Ability> selection(List<Ability> available, int count, Random random) {
+        List<Ability> pool = new ArrayList<>(available);
         Collections.shuffle(pool, random);
-        return List.copyOf(pool.subList(0, Math.max(1, Math.min(ALL.size(), count))));
+        return List.copyOf(pool.subList(0, Math.max(1, Math.min(available.size(), count))));
     }
 
     /**

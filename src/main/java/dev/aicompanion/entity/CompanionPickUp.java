@@ -474,4 +474,46 @@ public final class CompanionPickUp {
                 .withEvidence(new CompanionActionResult.Evidence(workId, meaning.fallbackAction(), meaning.fallbackItem(),
                         wanted, null, null, null)));
     }
+
+    /**
+     * pick_up_nearby: the drops of the named meaning were claimed and he walks to them like a player, the game's own
+     * pickup taking them. The order ends when the bag gained what was asked or when nothing is left to walk to.
+     */
+    static void tick(CompanionWork w, ServerLevel level) {
+        int gained = carried(w) - w.pickUpBefore;
+        if (!w.owner.hasPendingLoot()) {
+            int left = left(w, level);
+            if (gained == 0 && left == 0) {
+                w.finish(false, "Не смог подобрать " + w.pickUp.accusative() + ".");
+                return;
+            }
+            if (left == 0) {
+                w.finish(true, "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.).");
+                return;
+            }
+            // What is left lying is counted, never hidden behind a bare «не смог подобрать»: the pieces are still there,
+            // and the next «подбери» takes them (game 08.11: three pieces in the water, one taken, «Не смог подобрать»).
+            String report = gained > 0 ? "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.)" : "Не достал " + w.pickUp.accusative();
+            w.finish(gained > 0 && gained >= w.requestedCount, report + ", осталось " + left + " шт.");
+            return;
+        }
+        if (level.getGameTime() - w.pickUpSince > ORDER_TICKS) {
+            w.finish(false, "Не успел подобрать " + w.pickUp.accusative() + ".");
+            return;
+        }
+        w.owner.workStatus("Подбираю " + w.pickUp.accusative() + ".");
+    }
+
+    /** What of the meaning still lies within the scan radius: the honest count of what the order left behind. */
+    private static int left(CompanionWork w, ServerLevel level) {
+        return total(find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), w.pickUp, ALL_AT_ONCE, w.owner.getOwnerId()));
+    }
+
+    /** What the bag holds of the meaning he went for, for the order's own report; the player's own things kept apart count too. */
+    static int carried(CompanionWork w) {
+        int count = 0;
+        for (ItemStack stack : w.items.carriedItems()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        for (ItemStack stack : w.owner.playersThings.held()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        return count;
+    }
 }

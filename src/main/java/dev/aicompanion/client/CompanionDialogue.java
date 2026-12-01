@@ -85,7 +85,9 @@ public final class CompanionDialogue {
             case "place_block" -> "Поставлю вот тут.";
             case "break_block" -> "Ага, сейчас сломаю.";
             case "survey_terrain" -> "Осмотрюсь.";
+            case "sleep" -> "Поищу кровать.";
             case "guide_landmark" -> "Проверю, смогу ли провести.";
+            case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
                 // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
@@ -234,6 +236,7 @@ public final class CompanionDialogue {
             case "build_golem" -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема";
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
+            case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "отдать тебе «" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
@@ -243,8 +246,10 @@ public final class CompanionDialogue {
             case "go_to_place" -> "дойти до метки «" + action.item() + "»";
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
+            case "sleep" -> "лечь спать";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
+            case "find_cave_exit" -> "вывести тебя из пещеры";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
             case "wait" -> "подождать";
@@ -291,6 +296,7 @@ public final class CompanionDialogue {
     }
 
     public static String itemName(String id) {
+        if ("food".equals(id)) return "еда";
         // «Всё, что лежит» has no item of its own in the registry: its name is the word, not the raw id.
         if (dev.aicompanion.entity.CompanionPickUp.ANY_ITEM.equals(id)) return "вещи";
         // «Всё, кроме …»: the things left lying are named as the game names them.
@@ -299,6 +305,7 @@ public final class CompanionDialogue {
                 .map(CompanionDialogue::itemName).collect(java.util.stream.Collectors.joining(", "));
         // «Листва» is the family word of the orders until the world names the tree's own leaf block.
         if (dev.aicompanion.entity.CompanionLeaves.isFamily(id)) return "листва";
+        if (dev.aicompanion.entity.CompanionBeds.ANY.equals(id)) return "кровать";
         var key = net.minecraft.resources.ResourceLocation.tryParse(id);
         if (key == null) return id;
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key)
@@ -312,8 +319,12 @@ public final class CompanionDialogue {
     }
 
     private static String summarizeReport(List<PlannedAction> actions, String report) {
+        if (report != null && actions.size() == 1 && CompanionSampleOrder.ACTION.equals(actions.getFirst().type())) {
+            String prefix = "План остановлен: ";
+            return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
+        }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.

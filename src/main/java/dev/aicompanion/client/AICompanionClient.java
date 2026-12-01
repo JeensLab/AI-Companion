@@ -65,7 +65,8 @@ public final class AICompanionClient {
             "key.categories.aicompanion"
     );
     private boolean wasPushToTalkDown;
-    private SpeechProvider recordingProvider;
+    private SpeechListener recordingListener;
+    private String recordingKey = "";
     private int preferenceSyncTicks;
     private Object previousWorld;
     static boolean recordingSpeech() { return PUSH_TO_TALK.isDown(); }
@@ -79,6 +80,7 @@ public final class AICompanionClient {
         modEventBus.addListener(this::registerGuiLayers);
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
+        NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
@@ -162,9 +164,9 @@ public final class AICompanionClient {
                     minecraft.level == null ? "disconnected" : minecraft.level.dimension().location());
             CompanionActionExecutor.cancelPendingPlans("", "world_changed"); CompanionSpeech.resetPlaybackQueue();
             CompanionCampfireAudio.forget();
-            if (recordingProvider != null) {
+            if (recordingListener != null) {
                 MicrophoneRecorder.stop();
-                recordingProvider = null;
+                recordingListener = null;
             }
         }
         CompanionVoiceAudio.tick();
@@ -176,24 +178,35 @@ public final class AICompanionClient {
         if (minecraft.level != null && preferenceSyncTicks-- <= 0) { preferenceSyncTicks = 40; CompanionPreferences.sync(); }
         boolean gameplay = minecraft.level != null && minecraft.screen == null;
         boolean pushToTalkDown = gameplay && PUSH_TO_TALK.isDown();
+        CompanionVoiceAudio.hush(pushToTalkDown);
         if (pushToTalkDown && !wasPushToTalkDown) {
             CompanionAmbientClient.conversationActivity();
             SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
-            if (OpenRouterConfig.speechKey(provider).get().isBlank()) {
-                minecraft.gui.setOverlayMessage(Component.literal(
-                        "Добавь ключ " + provider.displayName() + " в настройках мода для голосового чата"), false);
+            String speechKey = OpenRouterConfig.speechKey(provider).get().trim();
+            String openRouterKey = OpenRouterClient.openRouterKey();
+            boolean viaOpenRouter = OpenRouterConfig.OPENROUTER_MICROPHONE.get();
+            SpeechListener listener = SpeechListener.choose(provider, speechKey, openRouterKey, viaOpenRouter);
+            if (listener == SpeechListener.NONE) {
+                minecraft.gui.setOverlayMessage(Component.literal(viaOpenRouter
+                        ? "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()
+                        : "Добавь ключ " + provider.displayName() + " в настройках мода: микрофон через OpenRouter выключен в «Поведении»"), false);
             } else {
-                recordingProvider = provider;
+                recordingListener = listener;
+                recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 MicrophoneRecorder.start();
                 minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
-        } else if (!pushToTalkDown && recordingProvider != null) {
-            SpeechProvider provider = recordingProvider;
-            recordingProvider = null;
+        } else if (!pushToTalkDown && recordingListener != null) {
+            SpeechListener listener = recordingListener;
+            String key = recordingKey;
+            recordingListener = null;
+            recordingKey = "";
             var recording = MicrophoneRecorder.stop();
             if (gameplay) {
-                String key = OpenRouterConfig.speechKey(provider).get().trim();
-                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> CompanionSpeech.transcribe(audio, provider, key)));
+                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
+                    CompanionSpeech.logLevel(audio, listener);
+                    return CompanionSpeech.transcribe(audio, listener, key);
+                }));
             }
         }
         wasPushToTalkDown = pushToTalkDown;

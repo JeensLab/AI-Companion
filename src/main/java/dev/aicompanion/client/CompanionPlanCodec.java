@@ -19,7 +19,7 @@ public final class CompanionPlanCodec {
     public static final int MAX_REPEAT = 100;
     public static final int WOOD_STEP = 16;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location");
@@ -190,6 +190,8 @@ public final class CompanionPlanCodec {
                         : "build_pen".equals(type) ? 4
                         // «Подбери» without a number takes everything of that kind lying around.
                         : "pick_up".equals(type) ? 64
+                        // «Забери/дай еду» without a number is all the food there is (issue 258).
+                        : Set.of("take_items", "give_items").contains(type) && "food".equals(step.has("item") ? step.get("item").getAsString().trim() : "") ? 64
                         // A heading with no distance is walked until «стоп».
                         : "walk_heading".equals(type) ? 0 : 1;
                 int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : 5;
@@ -247,9 +249,13 @@ public final class CompanionPlanCodec {
                 if ("gather_wood".equals(type) && dev.aicompanion.entity.CompanionWoodKind.of(item) == null) item = "";
                 if ("gather_loose".equals(type) && (!LOOSE_ITEMS.contains(item) || FLINT.equals(item) && count > FLINT_STEP)) throw invalid();
                 if ("place_block".equals(type) && !"minecraft:chest".equals(item) && count != 1) throw invalid();
+                // «Еда» for take_items: the model does not see what lies in the chests, so it cannot name the id (issue 258).
+                // A live model wrote «minecraft:food» for it, an id no item has: the same word.
+                if (("take_items".equals(type) || "give_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
                 if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
+                        && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
-                if ("give_items".equals(type) && !"logs".equals(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                if ("give_items".equals(type) && !"logs".equals(item) && !"food".equals(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
@@ -277,6 +283,10 @@ public final class CompanionPlanCodec {
                 }
                 if ("pet_location".equals(type) && (count != 1 || !"all".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
+                // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
+                boolean storage = "store_items".equals(type) || "take_items".equals(type);
+                String cell = storage && (dev.aicompanion.entity.CompanionContainers.CELLS.contains(slot) || dev.aicompanion.entity.CompanionContainers.ANY.equals(slot)) ? slot : null;
+                if (cell != null) slot = "auto";
                 if ("survey_terrain".equals(type) && (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))) throw invalid();
                 if (("recall_landmark".equals(type) || "guide_landmark".equals(type)) &&
                         (count != 1 || !slot.equals("auto") || !dev.aicompanion.terrain.LandmarkMemory.validQuery(item))) throw invalid();
@@ -285,7 +295,12 @@ public final class CompanionPlanCodec {
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
                 String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+                if ("find_cave_exit".equals(type) && (count != 1 || !item.isEmpty() || !slot.equals("auto")
+                        || !location.equals("near_player") || step.has("seconds"))) throw invalid();
                 if (!validLocation(location, type)) throw invalid();
+                // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
+                if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
+                if ("sleep".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))
                         && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || count != 1 || !"near_player".equals(location))) throw invalid();

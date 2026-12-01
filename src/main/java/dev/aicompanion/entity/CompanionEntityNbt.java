@@ -34,6 +34,7 @@ final class CompanionEntityNbt {
         ContainerHelper.saveAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.save(tag);
         c.temporaryPillar.save(tag);
+        c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
         c.work.save(tag);
         c.work.mine.save(tag);
@@ -42,8 +43,10 @@ final class CompanionEntityNbt {
         c.places.save(tag);
         c.traders().save(tag);
         c.landmarks().save(tag);
+        if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.save(tag, level);
         c.deeds.save(tag);
         c.autonomy.save(tag);
+        c.sleep.save(tag);
         tag.putBoolean("DeathRecovery", c.deathRecovery());
         tag.putBoolean("BoatRide", c.boatRide());
         tag.putBoolean("GuardByPlayer", c.guardByPlayer());
@@ -92,6 +95,7 @@ final class CompanionEntityNbt {
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
         c.landmarks().load(tag);
+        if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.load(tag, level);
         c.setGuardByPlayer(!tag.contains("GuardByPlayer") || tag.getBoolean("GuardByPlayer"));
         c.setOtherContainers(!tag.contains("OtherContainers") || tag.getBoolean("OtherContainers"));
         c.setBoatClutch(!tag.contains("BoatClutch") || tag.getBoolean("BoatClutch"));
@@ -112,6 +116,7 @@ final class CompanionEntityNbt {
         c.getEntityData().set(CompanionEntity.DATA_PROTECTING, c.protecting);
         c.getEntityData().set(CompanionEntity.DATA_GATHERING_LOGS, c.gatheringLogs || c.gatheringDirt);
         c.temporaryPillar.load(tag);
+        c.creeperGuard.loadWall(tag);
         c.work.load(tag);
         c.parked.load(tag);
         c.batches().load(tag);
@@ -146,6 +151,7 @@ final class CompanionEntityNbt {
         if (!c.level().isClientSide) c.social.updateExpression();
         // Last: setFollowing above cancels the work, and a cancel lets the held blocks fall, which must wait for the first tick.
         c.work.mine.load(tag);
+        c.sleep.load(tag);
     }
 
     /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house and the chest. */

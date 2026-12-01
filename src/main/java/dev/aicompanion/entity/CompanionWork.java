@@ -33,9 +33,10 @@ import java.util.function.Predicate;
 public final class CompanionWork {
     private dev.aicompanion.terrain.TerrainSurvey survey;
     private CompanionLandmarkGuide guide;
+    CompanionCaveExit caveExit;
 
-    enum Job { GUIDE, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, BREAK }
-    enum Phase { GUIDE, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, BUILD, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, BREAK }
+    enum Job { GUIDE, CAVE_EXIT, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, BREAK, SLEEP }
+    enum Phase { GUIDE, CAVE_EXIT, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, SAMPLE_SEARCH, SAMPLE_CONFIRM, SAMPLE_CRAFT, BUILD, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, BREAK, SLEEP }
     final CompanionEntity owner;
     final CompanionWorkItems items = new CompanionWorkItems(this);
     final CompanionHunting hunting = new CompanionHunting(this);
@@ -71,6 +72,8 @@ public final class CompanionWork {
      * lines the mine's PRs (#194, #195) change. Its own constants once those are merged; till then its phase reads «строительство».
      */
     final CompanionEndPortal endPortal = new CompanionEndPortal(this);
+    /** bring_sample («принеси такое же»): its search, craft question and hand-over; null for every other order. */
+    CompanionSampleSearch sample;
     /** gather_block: what a block gives when broken, found, walked to and picked. */
     final CompanionPicking picking = new CompanionPicking(this);
     /** break_block: the standing block nearest to the player, broken and picked up, and with «отдай» given. */
@@ -342,7 +345,7 @@ public final class CompanionWork {
     boolean allowsRouteRecovery() {
         // Inside our own stair descent, walls around and the next cell above are the plan, not a trap. The generic
         // escape used to fill those stairs with soil and break their steps. It acts only once the walk back is confirmed gone.
-        if (survey != null || guide != null) return false;
+        if (survey != null || guide != null || caveExit != null) return false;
         if (isActive() && phase == Phase.MINE && !quarrySupports.isEmpty() && !returnRouteBlocked) return false;
         // The own ore tunnel is the same: its walls are not a trap, and the way back is the tunnel itself.
         if (isActive() && phase == Phase.ORE && oreExit != null) return false;
@@ -354,15 +357,7 @@ public final class CompanionWork {
         return !isActive() || job != Job.HOUSE && job != Job.PEN && phase != Phase.WOOD
                 || workOrigin != null && owner.getY() < workOrigin.getY() - 1.25;
     }
-    String currentDescription() {
-        if (job == Job.SURVEY) return "осматривает местность";
-        if (job == Job.GUIDE) return "показывает " + guide.landmark.label();
-        return job == Job.COME ? "пытается добраться до игрока" : job == Job.HUNT ? "поручение: ближайшие монстры" : job == Job.PICK_UP ? "подбирает лежащее рядом"
-                : job == Job.PLACE ? (placeHome ? "идёт домой" : "идёт к метке «" + placeName + "»") : job == Job.GAME ? "охотится, добыл " + gameKills + " из " + gameWanted
-                : job == Job.SORT ? "раскладывает по сундукам" : job == Job.FARM ? farming.describe() : job == Job.PLACE_CHEST ? "устанавливает " + requestedItem + " (" + newChests + "/" + requestedCount + ")"
-                : job == Job.SMELT ? (lots.stream().anyMatch(lot -> lot.loaded) ? "плавит в печах (" + lots.size() + "), готово " + furnaces.smeltReady() + " из " + smeltCount : "готовит печь для плавки")
-                : "выполняет работу " + job + ", стадия " + phase;
-    }
+    String currentDescription() { return CompanionWorkText.currentDescription(this, guide); }
     String taskDescription() { return CompanionWorkText.taskDescription(this); }
     String jobName() { return CompanionWorkText.jobName(this); }
     /** Job and phase in short, for the GameTest observer. */
@@ -376,7 +371,11 @@ public final class CompanionWork {
                 + (job == Job.SMELT && smelt != null ? ",smelt=" + BuiltInRegistries.ITEM.getKey(smelt.input()) + "x" + smeltCount + ",furnaces="
                         + lots.stream().map(lot -> lot.pos.toShortString() + ":" + lot.count + "/" + lot.ready + (lot.loaded ? "L" : "") + (lot.emptied ? "E" : "") + (lot.gaveUp ? "G" : "")).toList() : "");
     }
-    public void pause() { breaking.reset(); resetApproach(); }
+    public void pause() {
+        breaking.reset();
+        resetApproach();
+        if (caveExit != null) caveExit.pause();
+    }
 
     /** Ticks the creeper guard held the work off are not the order's: its deadline, and an expedition's step time, move by them. */
     void credit(long ticks) {
@@ -475,16 +474,27 @@ public final class CompanionWork {
         activePet.beginHabitatSearch(level);
     }
 
-    public CompanionActionResult start(String action, String item, int count, String location) {
+    public CompanionActionResult start(String action, String item, int count, String location) { return start(action, item, count, location, "auto"); }
+
+    /** {@code cell}: the cell of a furnace or a brewing stand a store or take order named (SLOTX), «auto» for any other order. */
+    public CompanionActionResult start(String action, String item, int count, String location, String cell) {
         cancel();
         if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
+        if ("find_cave_exit".equals(action)) return CompanionCaveExit.start(this, level, item, count, location);
         CompanionActionResult switchedOff = CompanionChests.switchedOff(owner, action, location);
         if (switchedOff != null) return switchedOff;
-        if (!"walk_heading".equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
+        if (!"walk_heading".equals(action) && !dev.aicompanion.client.CompanionSampleOrder.ACTION.equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
         if (!insideHouse && chests.kind == null && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
+        if (!CompanionContainers.cellOk(chests.kind, cell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
+        chests.cell = cell == null ? "auto" : cell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");
         switch (action) {
+            case CompanionSleep.ACTION -> {
+                var refusal = owner.sleep.begin(level);
+                if (refusal != null) return refusal;
+                job = Job.SLEEP; phase = Phase.SLEEP;
+            }
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" -> {
                 var pet = pet(CompanionPet.byId(action.substring(action.indexOf('_') + 1)));
@@ -511,6 +521,16 @@ public final class CompanionWork {
             case "bench_craft", "cutter_craft" -> { job = Job.CRAFT; phase = Phase.CRAFT; }
             case "store_items" -> { job = Job.STORE; phase = Phase.STORE; }
             case "take_items" -> { job = Job.TAKE; phase = Phase.STORE; }
+            case dev.aicompanion.client.CompanionSampleOrder.ACTION -> {
+                var key = item == null ? null : ResourceLocation.tryParse(item);
+                if (key == null || !BuiltInRegistries.ITEM.containsKey(key) || BuiltInRegistries.ITEM.get(key) == Items.AIR
+                        || count < 1 || count > dev.aicompanion.client.CompanionSampleOrder.MAX_COUNT)
+                    return CompanionActionResult.failed("Покажи, какой предмет и сколько принести.");
+                var player = owner.getOwnerPlayer();
+                if (player == null) return CompanionActionResult.failed("Не вижу тебя рядом.");
+                sample = new CompanionSampleSearch(this, BuiltInRegistries.ITEM.get(key), player.blockPosition());
+                job = Job.TAKE; phase = Phase.STORE;
+            }
             case "sort_chests" -> { job = Job.SORT; phase = Phase.SORT; }
             case "place_chest" -> { job = Job.PLACE_CHEST; phase = Phase.STORE; }
             case "place_block" -> {
@@ -534,7 +554,7 @@ public final class CompanionWork {
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
             case "give_items" -> {
-                if (!"logs".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
+                if (!"logs".equals(item) && !"food".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
                 job = Job.GIVE; phase = Phase.HAND;
             }
@@ -651,7 +671,7 @@ public final class CompanionWork {
             // A second vein must not turn the first descent into the next job's surface.
             oreExit = owner.autonomy().running() ? owner.autonomy().center() : null;
         }
-        if (job == Job.PICK_UP) { pickUpBefore = pickUpCarried(); pickUpSince = level.getGameTime(); }
+        if (job == Job.PICK_UP) { pickUpBefore = CompanionPickUp.carried(this); pickUpSince = level.getGameTime(); }
         gameKills = 0; gameTarget = null; gameLastKind = null; gameKinds.clear(); gameTravel = null; gameTravels = 0; owner.travel().reset(); gameSkipped.clear(); gameBagBefore.clear();
         gameAnchor = owner.autonomy().running() ? owner.autonomy().center() : owner.blockPosition();
         if (job == Job.GAME) for (ItemStack stack : items.carriedItems()) if (!stack.isEmpty()) gameBagBefore.merge(stack.getItem(), stack.getCount(), Integer::sum);
@@ -679,14 +699,16 @@ public final class CompanionWork {
     public void cancel() {
         owner.batches().reclaim(job != null && completedId == taskId);
         owner.allowNewBench(false); benchHere = false; packTarget = null;
-        if (job != null && completedId != taskId) {
+        if (job != null && completedId != taskId && reportsResult()) {
             completedId = taskId;
             completedResult = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.takeReplaced() ? CompanionBuildPlacement.DROPPED : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote());
             owner.noteDeed("Прервал: " + jobName() + " — остановили или дали другое дело." + furnaces.furnaceNote(), false);
         }
         if (survey != null) { owner.getNavigation().stop(); survey = null; }
         if (guide != null) { route.stop(); owner.travel().reset(); guide = null; }
-        lots.clear(); heading = null; chests.kind = null;
+        if (caveExit != null) { caveExit.pause(); caveExit = null; }
+        if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
+        lots.clear(); heading = null; chests.kind = null; chests.cell = "auto";
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();
@@ -694,6 +716,7 @@ public final class CompanionWork {
         clearCracks();
         closeChest();
         if (job == Job.ERRAND) owner.errand.cancelled();
+        if (job == Job.SLEEP) owner.sleep.cancelApproach();
         house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel();
         // The chest he set down served this order only: a later store order goes the old way again.
         if (job == Job.STORE) owner.lastPlacedPosition = null;
@@ -715,11 +738,11 @@ public final class CompanionWork {
         if (!(owner.level() instanceof ServerLevel level) || job == null) return;
         if (level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
                 "Не успел довести тебя до знакомого места. Остановился." : "Не успел закончить работу. Остановился, вещи у меня.")); return; }
-        if (phase != Phase.SURVEY && phase != Phase.GUIDE && stalled()) return;
+        if (phase != Phase.SURVEY && phase != Phase.GUIDE && phase != Phase.CAVE_EXIT && phase != Phase.SAMPLE_CONFIRM && stalled()) return;
         if (job != Job.HOUSE && owner.actionAnimation() != 0) return;
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
-        if (job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
+        if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
                 && owner.hasPendingLoot() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
@@ -751,6 +774,9 @@ public final class CompanionWork {
             case PACK -> handOver.packBench(level);
             case HAND -> handOver.handOver(level);
             case STORE -> chests.store(level);
+            case SAMPLE_SEARCH -> sample.search(level);
+            case SAMPLE_CONFIRM -> sample.waitForCraftAnswer(level);
+            case SAMPLE_CRAFT -> sample.craft(level);
             case SORT -> sorting.step(level);
             case CLOSE -> chests.afterClose();
             case BUILD -> buildHouse(level);
@@ -778,6 +804,7 @@ public final class CompanionWork {
             }
             case COURSE -> course.tick(level);
             case GUIDE -> guide.tick(level);
+            case CAVE_EXIT -> caveExit.tick(level);
             case WATER -> owner.waterFill.orderTick(level);
             case OBSIDIAN -> obsidian.tick(level);
             case BLOCK -> picking.tick(level);
@@ -785,13 +812,14 @@ public final class CompanionWork {
             case PORTAL -> { if (endPortal.active()) endPortal.tick(level); else portal.tick(level); }
             case COBBLE -> cobbleGen.tick(level);
             case GOLEM -> golem.tick(level);
-            case PICKUP -> pickUp(level);
+            case PICKUP -> CompanionPickUp.tick(this, level);
             case PLACE -> walkToPlace(level);
             case GRIND -> grinding.tick(level);
             case COMPOST -> composting.tick(level);
             case CHORE -> chores.tick(level);
             case ERRAND -> owner.errand.step(level);
             case PET -> activePet.tick(level);
+            case SLEEP -> owner.sleep.approach(level);
             case WOOD -> { }
         }
     }
@@ -864,49 +892,6 @@ public final class CompanionWork {
         if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
             finish(true, arrived);
         else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
-    }
-
-    /**
-     * pick_up_nearby: the drops of the named meaning were claimed and he walks to them like a player, the game's own
-     * pickup taking them. The order ends when the bag gained what was asked or when nothing is left to walk to.
-     */
-    private void pickUp(ServerLevel level) {
-        int gained = pickUpCarried() - pickUpBefore;
-        if (!owner.hasPendingLoot()) {
-            int left = pickUpLeft(level);
-            if (gained == 0 && left == 0) {
-                finish(false, "Не смог подобрать " + pickUp.accusative() + ".");
-                return;
-            }
-            if (left == 0) {
-                finish(true, "Подобрал " + pickUp.accusative() + " (" + gained + " шт.).");
-                return;
-            }
-            // What is left lying is counted, never hidden behind a bare «не смог подобрать»: the pieces are still there,
-            // and the next «подбери» takes them (game 08.11: three pieces in the water, one taken, «Не смог подобрать»).
-            String report = gained > 0 ? "Подобрал " + pickUp.accusative() + " (" + gained + " шт.)" : "Не достал " + pickUp.accusative();
-            finish(gained > 0 && gained >= requestedCount, report + ", осталось " + left + " шт.");
-            return;
-        }
-        if (level.getGameTime() - pickUpSince > CompanionPickUp.ORDER_TICKS) {
-            finish(false, "Не успел подобрать " + pickUp.accusative() + ".");
-            return;
-        }
-        owner.workStatus("Подбираю " + pickUp.accusative() + ".");
-    }
-
-    /** What of the meaning still lies within the scan radius: the honest count of what the order left behind. */
-    private int pickUpLeft(ServerLevel level) {
-        return CompanionPickUp.total(CompanionPickUp.find(level, owner.blockPosition(), owner.pickUpRadius(), pickUp,
-                CompanionPickUp.ALL_AT_ONCE, owner.getOwnerId()));
-    }
-
-    /** What the bag holds of the meaning he went for, for the order's own report; the player's own things kept apart count too. */
-    private int pickUpCarried() {
-        int count = 0;
-        for (ItemStack stack : items.carriedItems()) if (pickUp != null && pickUp.is(stack)) count += stack.getCount();
-        for (ItemStack stack : owner.playersThings.held()) if (pickUp != null && pickUp.is(stack)) count += stack.getCount();
-        return count;
     }
 
     private void buildHouse(ServerLevel level) {
@@ -1043,27 +1028,31 @@ public final class CompanionWork {
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         owner.goals().skillCompleted(result.evidence());
-        boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE;
+        boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE || job == Job.CAVE_EXIT;
+        boolean sleeping = job == Job.SLEEP && owner.isSleeping();
         boolean waitingForHabitat = activePet != null && activePet.waitingForHabitat();
         // A travelling bench is not left behind: pick it up first, then report the original result.
-        if (!terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.COME && job != Job.COURSE && job != Job.HUNT && job != Job.PLACE) {
+        if (sample == null && !sleeping && !terrainOrder && !waitingForHabitat && phase != Phase.PACK && job != null && job != Job.COME && job != Job.COURSE && job != Job.HUNT && job != Job.PLACE) {
             BlockPos bench = owner.takeFieldBenchNear(16);
             if (bench != null) { packTarget = bench; packedBenchBefore = items.countCarried(Items.CRAFTING_TABLE); packedBenchFrom = null; packResult = result; phase = Phase.PACK; resetTarget(); return; }
         }
         boolean success = result.success(); String message = result.message();
         owner.allowNewBench(false);
-        boolean returning = job == Job.COME || job == Job.COURSE || job == Job.GUIDE;
+        boolean returning = sample != null || job == Job.COME || job == Job.COURSE || job == Job.GUIDE || job == Job.CAVE_EXIT;
         if (!success && job == Job.STORE && transferred > 0) message = "Сложил " + transferred + " предметов. " + message + " Остальное осталось в моей сумке.";
-        if (!terrainOrder) message += (job == Job.SORT ? sorting.endNote() : "") + furnaces.furnaceNote() + trip.note() + houseNote();
-        completedId = taskId;
-        completedResult = new CompanionActionResult(success, message, result.status(), result.evidence());
+        if (!terrainOrder && sample == null) message += (job == Job.SORT ? sorting.endNote() : "") + furnaces.furnaceNote() + trip.note() + houseNote();
+        boolean report = reportsResult();
+        if (report) {
+            completedId = taskId;
+            completedResult = new CompanionActionResult(success, message, result.status(), result.evidence());
+        }
         boolean staying = job == Job.PLACE;
         cancel();
         // «Иди ко мне» that did not get there leaves him following, still trying, not standing where he got stuck (marathon 23.10); so does the end of a walk he led (#71).
         // A marker is a place he was sent to: he stays there until the next order, not walks back to the player at once.
         if (staying) owner.setFollowing(false);
-        else if (returning) owner.setFollowing(true); else if (!terrainOrder && !waitingForHabitat) owner.finishFollowing();
-        owner.recordActionResult(completedResult);
+        else if (returning) owner.setFollowing(true); else if (!sleeping && !terrainOrder && !waitingForHabitat) owner.finishFollowing();
+        if (report) owner.recordActionResult(completedResult);
         owner.syncWorkState();
     }
 
@@ -1071,6 +1060,8 @@ public final class CompanionWork {
         if (rememberedChest == null) return "пока не использовал";
         return rememberedChest.toShortString();
     }
+
+    private boolean reportsResult() { return job != Job.SLEEP || !owner.sleep.preparingAutomatically(); }
     public void save(CompoundTag tag) {
         tag.putBoolean("WorkActive", isActive());
         tag.putLong("WorkSequence", taskId);

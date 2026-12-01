@@ -44,7 +44,7 @@ final class CompanionJumps {
             Node from = path.getNode(landing - 1), to = path.getNode(landing);
             int dx = to.x - from.x, dz = to.z - from.z, width = Math.max(Math.abs(dx), Math.abs(dz));
             if (from.y - to.y >= 2) slows = true;
-            if (width < 2 || from.y != to.y) continue;
+            if (width < 2 || from.y != to.y || bridge(from, dx, dz, width)) continue;
             sprints = width >= RUN_FROM;
             slows = !sprints;
             // At the edge cell, heading for the landing: how far over its centre he is, along the jump.
@@ -52,6 +52,16 @@ final class CompanionJumps {
             if (landing == next && mob.onGround() && along >= EDGE) mob.getJumpControl().jump();
             return;
         }
+    }
+
+    /** A bridge, not a pit: lava or a floor under a cell between the two nodes (CompanionMoves.bridge, CompanionNavigation.bridge). */
+    private boolean bridge(Node from, int dx, int dz, int width) {
+        for (int i = 1; i < width; i++) {
+            var under = new net.minecraft.core.BlockPos(from.x + Integer.signum(dx) * i, from.y - 1, from.z + Integer.signum(dz) * i);
+            var state = mob.level().getBlockState(under);
+            if (state.is(net.minecraft.world.level.block.Blocks.LAVA) || state.isCollisionShapeFullBlock(mob.level(), under)) return true;
+        }
+        return false;
     }
 
     /** On a ladder or vine, or the next node is one: not at a sprint (it carried him past the ladder, off it). Read by the stroke. */

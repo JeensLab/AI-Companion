@@ -57,6 +57,17 @@ public final class CompanionCampfireTests {
 
     private static java.nio.file.Path empty;
 
+    /** A folder with one 30-second guitar recording, made once like the empty one: the disc tests point the library at it. */
+    private static java.nio.file.Path oneSongFolder() throws java.io.IOException {
+        if (oneSong == null) {
+            oneSong = java.nio.file.Files.createTempDirectory("aicompanion-guitar");
+            writeOgg(oneSong, "song.ogg", 30);
+        }
+        return oneSong;
+    }
+
+    private static java.nio.file.Path oneSong;
+
     /** Before a batch: the library reads the empty folder. */
     private static void readTheEmptyFolder() { CompanionMusicLibrary.readFrom(emptyFolder()); }
 
@@ -71,6 +82,10 @@ public final class CompanionCampfireTests {
     @AfterBatch(batch = "campfire_seat") public static void seatReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_again") public static void againReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
     @AfterBatch(batch = "campfire_again") public static void againReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
+    @BeforeBatch(batch = "campfire_discs") public static void discsReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
+    @AfterBatch(batch = "campfire_discs") public static void discsReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
+    @BeforeBatch(batch = "campfire_discs_end") public static void discsEndReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
+    @AfterBatch(batch = "campfire_discs_end") public static void discsEndReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_sit") public static void sitReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
     @AfterBatch(batch = "campfire_sit") public static void sitReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_bag") public static void bagReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
@@ -227,6 +242,58 @@ public final class CompanionCampfireTests {
                     "Left his seat or stopped after being asked again: " + c.position() + " pose " + c.campfirePose());
         });
         h.succeedWhen(() -> h.assertTrue(stage[0] == 2 && h.getTick() - askedAt[0] > 60, "Not played on after being asked again"));
+    }
+
+    /**
+     * «Сыграй из майнкрафта» is asked for the evening: while the player's folder has a guitar recording, the disc that has played
+     * out is followed by a disc again, not by a silent return to the guitar. The longest disc is 3860 ticks and the rest after it at
+     * most 140.
+     */
+    @GameTest(template = "empty", batch = "campfire_discs", timeoutTicks = 4600)
+    public static void theDiscsGoOnAfterAskingForMinecraftMusic(GameTestHelper h) throws java.io.IOException {
+        ground(h);
+        CompanionMusicLibrary.readFrom(oneSongFolder()); // the batch's @AfterBatch reads the player's folder again
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 9, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "vanilla", 1).success(), "Not taken");
+        int[] firstStart = {-1};
+        h.onEachTick(() -> {
+            if (firstStart[0] >= 0 || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            h.assertTrue(c.campfireTune().startsWith("minecraft:music_disc."), "Not a disc to begin with: " + c.campfireTune());
+            firstStart[0] = c.campfireTuneStart();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(firstStart[0] >= 0 && c.campfireTuneStart() > firstStart[0],
+                    "The disc has not played out yet: start " + c.campfireTuneStart() + ", played " + c.campfire().playedTicks());
+            h.assertTrue(c.campfireTune().startsWith("minecraft:music_disc."), "The evening went back to the guitar: " + c.campfireTune());
+        });
+    }
+
+    /**
+     * Another kind asked for while a disc plays ends the discs: «другую» starts the guitar recording, and when it has played out the
+     * evening goes on with the guitar, not back to the discs. The recording is 30 s, 600 ticks.
+     */
+    @GameTest(template = "empty", batch = "campfire_discs_end", timeoutTicks = 1400)
+    public static void anotherKindAskedWhileADiscPlaysEndsTheDiscs(GameTestHelper h) throws java.io.IOException {
+        ground(h);
+        CompanionMusicLibrary.readFrom(oneSongFolder()); // the batch's @AfterBatch reads the player's folder again
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 9, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "vanilla", 1).success(), "Not taken");
+        int[] guitarStart = {-1};
+        h.onEachTick(() -> {
+            if (guitarStart[0] >= 0 || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "next", 1).success(), "«Другую» not taken");
+            h.assertTrue(c.campfireTune().startsWith("aicompanion:guitar_folder/"), "«Другую» is not the guitar: " + c.campfireTune());
+            guitarStart[0] = c.campfireTuneStart();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(guitarStart[0] >= 0 && c.campfireTuneStart() > guitarStart[0],
+                    "The guitar has not played out yet: start " + c.campfireTuneStart() + ", played " + c.campfire().playedTicks());
+            h.assertTrue(c.campfireTune().startsWith("aicompanion:guitar_folder/"), "The evening went back to the discs: " + c.campfireTune());
+        });
     }
 
     /** /sit: the player sits on the block he stands on; /sit again stands him up, and the seat is gone. Nothing of it is saved. */

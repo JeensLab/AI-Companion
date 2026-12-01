@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.OpenRouterConfig;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -23,11 +24,7 @@ final class CompanionBehaviorScreen extends Screen {
             OpenRouterConfig.CHUNK_LOADING.set(!OpenRouterConfig.CHUNK_LOADING.get()); OpenRouterConfig.CHUNK_LOADING.save();
             b.setMessage(chunksLabel()); CompanionPreferences.sync();
         }).bounds(left, top + 24, 300, 20).build());
-        addRenderableWidget(Button.builder(distanceLabel(), b -> {
-            int next = (OpenRouterConfig.VOICE_DISTANCE.get() / 16 + 1) * 16;
-            OpenRouterConfig.VOICE_DISTANCE.set(next > 64 ? 16 : next);
-            OpenRouterConfig.VOICE_DISTANCE.save(); b.setMessage(distanceLabel());
-        }).bounds(left, top + 48, 300, 20).build());
+        numberRow(left, "Слышимость голоса, блоков", OpenRouterConfig.VOICE_DISTANCE, null, () -> {});
         addRenderableWidget(Button.builder(markerLabel(), b -> {
             OpenRouterConfig.COMPANION_MARKER.set(!OpenRouterConfig.COMPANION_MARKER.get()); OpenRouterConfig.COMPANION_MARKER.save();
             b.setMessage(markerLabel());
@@ -54,17 +51,18 @@ final class CompanionBehaviorScreen extends Screen {
         windowsVoice.setTooltip(Tooltip.create(Component.literal(
                 MacOsVoice.macos() ? "Если ключ выбранного голосового сервиса пуст, Олег говорит установленным русским голосом macOS."
                         : "Если ключ выбранного голосового сервиса пуст, Олег говорит русским голосом Windows. Русский язык с речью можно добавить в параметрах Windows.")));
+        addRenderableWidget(Button.builder(openRouterMicrophoneLabel(), b -> {
+            OpenRouterConfig.OPENROUTER_MICROPHONE.set(!OpenRouterConfig.OPENROUTER_MICROPHONE.get()); OpenRouterConfig.OPENROUTER_MICROPHONE.save();
+            b.setMessage(openRouterMicrophoneLabel());
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Если ключ голосового сервиса пуст, запись с микрофона (клавиша V) распознаёт модель через твой ключ OpenRouter: запись получают OpenRouter и Google. Выключено: микрофону нужен ключ голосового сервиса."))).build());
         addRenderableWidget(Button.builder(shortLabel(), b -> {
             OpenRouterConfig.SHORT_MURMURS.set(!OpenRouterConfig.SHORT_MURMURS.get()); OpenRouterConfig.SHORT_MURMURS.save();
             b.setMessage(shortLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Включено: свои реплики не длиннее 15 слов и без цифр, вдали от игрока он пишет их в чат без голоса. Выключено: как раньше, длинные реплики звучат только рядом."))).build());
-        addRenderableWidget(Button.builder(intervalLabel(), b -> {
-            int next = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get() + 50;
-            OpenRouterConfig.MURMUR_INTERVAL_PERCENT.set(next > 400 ? 50 : next);
-            OpenRouterConfig.MURMUR_INTERVAL_PERCENT.save(); b.setMessage(intervalLabel()); CompanionPreferences.sync();
-        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
-                "Насколько редко он заговаривает сам: 100% как задумано, 200% вдвое реже, 50% вдвое чаще."))).build());
+        numberRow(left, "Пауза между своими репликами, %", OpenRouterConfig.MURMUR_INTERVAL_PERCENT,
+                "Насколько редко он заговаривает сам: 100% как задумано, 200% вдвое реже, 50% вдвое чаще.", CompanionPreferences::sync);
         addRenderableWidget(Button.builder(guardLabel(), b -> {
             OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.set(!OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get()); OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.save();
             b.setMessage(guardLabel()); CompanionPreferences.sync();
@@ -120,22 +118,38 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(highGroundLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "На него идут трое зомби (двое, если он ранен): кладёт под себя два-три блока из сумки, бьёт сверху и после боя забирает блоки. Выключено: дерётся на земле."))).build());
+        addRenderableWidget(Button.builder(creeperWallLabel(), b -> {
+            OpenRouterConfig.CREEPER_WALL.set(!OpenRouterConfig.CREEPER_WALL.get()); OpenRouterConfig.CREEPER_WALL.save();
+            b.setMessage(creeperWallLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Под землёй рядом шипит крипер, а бежать некуда: ставит между собой и крипером два блока из сумки, потом разбирает стенку и подбирает блоки, в том числе выпавшие после взрыва. Выключено: бьёт крипера, как раньше."))).build());
+        addRenderableWidget(Button.builder(lavaBridgeLabel(), b -> {
+            OpenRouterConfig.LAVA_BRIDGE.set(!OpenRouterConfig.LAVA_BRIDGE.get()); OpenRouterConfig.LAVA_BRIDGE.save();
+            b.setMessage(lavaBridgeLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Лава в один-два блока на пути к тебе или к работе: кладёт в неё булыжник, землю или незерак из сумки и проходит; мостик остаётся. Блоков мало — просит пару. Выключено: лава для него непроходима, как раньше."))).build());
         addRenderableWidget(Button.builder(pickUpLabel(), b -> {
             OpenRouterConfig.PICK_UP_NEARBY.set(!OpenRouterConfig.PICK_UP_NEARBY.get()); OpenRouterConfig.PICK_UP_NEARBY.save();
             b.setMessage(pickUpLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "«Подбери курицу» — взять то, что уже лежит рядом, в том числе в воде и на другой высоте, а не начинать охоту или добычу. Выключено: сразу обычная охота или добыча."))).build());
-        addRenderableWidget(Button.builder(pickUpRadiusLabel(), b -> {
-            int next = OpenRouterConfig.PICK_UP_RADIUS.get() + 8;
-            OpenRouterConfig.PICK_UP_RADIUS.set(next > 32 ? 4 : next);
-            OpenRouterConfig.PICK_UP_RADIUS.save(); b.setMessage(pickUpRadiusLabel()); CompanionPreferences.sync();
+        numberRow(left, "Радиус подбора, блоков", OpenRouterConfig.PICK_UP_RADIUS,
+                "Насколько далеко он осматривает землю вокруг себя, блоков.", CompanionPreferences::sync);
+        addRenderableWidget(Button.builder(sampleOrderLabel(), b -> {
+            OpenRouterConfig.SAMPLE_ORDER.set(!OpenRouterConfig.SAMPLE_ORDER.get()); OpenRouterConfig.SAMPLE_ORDER.save();
+            b.setMessage(sampleOrderLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
-                "Насколько далеко он осматривает землю вокруг себя, блоков."))).build());
+                "«Принеси таких же»: Олег запоминает предмет и количество в твоей основной руке и приносит столько же."))).build());
         addRenderableWidget(Button.builder(markersLabel(), b -> {
             OpenRouterConfig.MARKERS.set(!OpenRouterConfig.MARKERS.get()); OpenRouterConfig.MARKERS.save();
             b.setMessage(markersLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "«Запомни это место, дача» — метка с названием; «иди к даче», «охраняй дачу» ведут к ней. Выключено: названия не распознаются и походов нет, список меток в настройках остаётся."))).build());
+        addRenderableWidget(Button.builder(caveExitLabel(), b -> {
+            OpenRouterConfig.CAVE_EXIT.set(!OpenRouterConfig.CAVE_EXIT.get()); OpenRouterConfig.CAVE_EXIT.save();
+            b.setMessage(caveExitLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "«Найди выход из пещеры»: Олег запоминает ваш последний совместный спуск и ведёт тебя назад по нему. Выключено: путь не записывается и забывается, проводник останавливается."))).build());
         addRenderableWidget(Button.builder(landscapeLabel(), b -> {
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.set(!OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.save();
@@ -152,11 +166,8 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(jokesLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Байки до 150 слов без запроса к модели, только в спокойный момент. Один и тот же — не чаще раза в час."))).build());
-        addRenderableWidget(Button.builder(jokeIntervalLabel(), b -> {
-            int next = OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() + 5;
-            OpenRouterConfig.JOKE_INTERVAL_MINUTES.set(next > 60 ? 5 : next); OpenRouterConfig.JOKE_INTERVAL_MINUTES.save();
-            b.setMessage(jokeIntervalLabel());
-        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
+        numberRow(left, "Пауза между анекдотами, мин.", OpenRouterConfig.JOKE_INTERVAL_MINUTES,
+                "Следующий анекдот — не раньше чем через столько минут и не позже чем через вдвое больше.", () -> {});
         addRenderableWidget(Button.builder(Component.literal("Свои анекдоты: файл и перезагрузка"), b -> minecraft.setScreen(new CompanionJokeScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         addRenderableWidget(Button.builder(fishingInvitationsLabel(), b -> {
@@ -165,21 +176,14 @@ final class CompanionBehaviorScreen extends Screen {
             CompanionAmbientClient.resetFishingInvitations();
             b.setMessage(fishingInvitationsLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
-        addRenderableWidget(Button.builder(fishingIntervalLabel(), b -> {
-            int next = OpenRouterConfig.FISHING_INVITE_MINUTES.get() + 5;
-            OpenRouterConfig.FISHING_INVITE_MINUTES.set(next > 60 ? 5 : next);
-            OpenRouterConfig.FISHING_INVITE_MINUTES.save();
-            CompanionAmbientClient.resetFishingInvitations();
-            b.setMessage(fishingIntervalLabel());
-        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
-        addRenderableWidget(Button.builder(leisureFishingLabel(), b -> {
-            int next = OpenRouterConfig.FISHING_LEISURE_MINUTES.get() + 5;
-            OpenRouterConfig.FISHING_LEISURE_MINUTES.set(next > 60 ? 0 : next);
-            OpenRouterConfig.FISHING_LEISURE_MINUTES.save();
-            b.setMessage(leisureFishingLabel());
-            CompanionPreferences.sync();
-        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
-                "В режиме самостоятельности Олег может порыбачить рядом с тобой, если у него есть удочка и других дел нет."))).build());
+        numberRow(left, "Пауза между приглашениями, мин.", OpenRouterConfig.FISHING_INVITE_MINUTES,
+                "Следующее приглашение на рыбалку — не раньше чем через столько минут и не позже чем через вдвое больше.",
+                CompanionAmbientClient::resetFishingInvitations);
+        numberRow(left, "Сам рыбачит, мин., 0 — выкл.", OpenRouterConfig.FISHING_LEISURE_MINUTES,
+                "В режиме самостоятельности Олег может порыбачить рядом с тобой, если у него есть удочка и других дел нет: "
+                        + "раз в столько минут или вдвое больше. 0 — не рыбачит сам.", CompanionPreferences::sync);
+        addRenderableWidget(Button.builder(Component.literal("Сон Олега…"), b -> minecraft.setScreen(new CompanionSleepScreen(this)))
+                .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal("Свой питомец"), b -> minecraft.setScreen(new CompanionPetSettingsScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
         fitRows(top);
@@ -187,28 +191,18 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component fishingInvitationsLabel() {
         return Component.literal("Приглашения на рыбалку: " + (OpenRouterConfig.FISHING_INVITATIONS.get() ? "вкл." : "выкл."));
     }
-    private static Component fishingIntervalLabel() {
-        int minutes = OpenRouterConfig.FISHING_INVITE_MINUTES.get();
-        return Component.literal("Пауза между приглашениями: " + minutes + "–" + (minutes * 2) + " мин.");
-    }
-    private static Component leisureFishingLabel() {
-        int minutes = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
-        return Component.literal("Сам рыбачит: " + (minutes == 0 ? "выкл." : "раз в " + minutes + "–" + (minutes * 2) + " мин."));
-    }
     private Component jokesLabel() { return Component.literal("Анекдоты: " + (OpenRouterConfig.JOKES.get() ? "вкл." : "выкл.")); }
-    private Component jokeIntervalLabel() {
-        int minutes = OpenRouterConfig.JOKE_INTERVAL_MINUTES.get();
-        return Component.literal("Пауза между анекдотами: " + minutes + "–" + (minutes * 2) + " мин.");
-    }
     private Component shortLabel() { return Component.literal("Короткие реплики (до 15 слов): " + (OpenRouterConfig.SHORT_MURMURS.get() ? "вкл." : "выкл.")); }
-    private Component intervalLabel() { return Component.literal("Пауза между своими репликами: " + OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get() + "%"); }
     private Component guardLabel() { return Component.literal("Охрана: цель ближе к игроку: " + (OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get() ? "вкл." : "выкл.")); }
     private Component containersLabel() { return Component.literal("Бочки, шалкеры, печи и другие контейнеры: " + (OpenRouterConfig.OTHER_CONTAINERS.get() ? "вкл." : "выкл.")); }
     private static Component rightToolLabel() { return Component.literal("Олег выбирает инструмент под блок: " + (OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get() ? "вкл." : "выкл.")); }
     private static Component replantLabel() { return Component.literal("Саженцы на месте срубленных деревьев: " + (OpenRouterConfig.REPLANT_SAPLINGS.get() ? "вкл." : "выкл.")); }
     private static Component boatClutchLabel() { return Component.literal("Лодка при падении: " + (OpenRouterConfig.BOAT_CLUTCH.get() ? "вкл." : "выкл.")); }
     private static Component gateLabel() { return Component.literal("Калитки по пути: " + (OpenRouterConfig.FENCE_GATES.get() ? "вкл." : "выкл.")); }
+    private static Component lavaBridgeLabel() { return Component.literal("Мостик через лаву: " + (OpenRouterConfig.LAVA_BRIDGE.get() ? "вкл." : "выкл.")); }
+    private static Component creeperWallLabel() { return Component.literal("Стенка от крипера: " + (OpenRouterConfig.CREEPER_WALL.get() ? "вкл." : "выкл.")); }
     private static Component highGroundLabel() { return Component.literal("Столбик против толпы зомби: " + (OpenRouterConfig.HIGH_GROUND.get() ? "вкл." : "выкл.")); }
+    private static Component caveExitLabel() { return Component.literal("Выход из пещеры: " + (OpenRouterConfig.CAVE_EXIT.get() ? "вкл." : "выкл.")); }
     private static Component landscapeLabel() { return Component.literal("Понимание ландшафта: " + (OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get() ? "вкл." : "выкл.")); }
     private static Component campfireLabel() { return Component.literal("Олег играет у костра: " + (OpenRouterConfig.PLAYS_BY_THE_FIRE.get() ? "вкл." : "выкл.")); }
     private static Component urgentLabel() { return Component.literal("Срочный приказ откладывает работу: " + (OpenRouterConfig.URGENT_ORDER.get() ? "вкл." : "выкл.")); }
@@ -218,8 +212,8 @@ final class CompanionBehaviorScreen extends Screen {
     }
     private Component damageNumbersLabel() { return Component.literal("Цифры урона над Олегом: " + (OpenRouterConfig.DAMAGE_NUMBERS.get() ? "вкл." : "выкл.")); }
     private Component diamondMineLabel() { return Component.literal("Шахта за алмазами: " + (OpenRouterConfig.DIAMOND_MINE.get() ? "вкл." : "выкл.")); }
+    private static Component sampleOrderLabel() { return Component.literal("Принести по образцу: " + (OpenRouterConfig.SAMPLE_ORDER.get() ? "вкл." : "выкл.")); }
     private Component pickUpLabel() { return Component.literal("Подбирать лежащее рядом: " + (OpenRouterConfig.PICK_UP_NEARBY.get() ? "вкл." : "выкл.")); }
-    private Component pickUpRadiusLabel() { return Component.literal("Радиус подбора: " + OpenRouterConfig.PICK_UP_RADIUS.get() + " блоков"); }
     private Component markersLabel() { return Component.literal("Метки на карте: " + (OpenRouterConfig.MARKERS.get() ? "вкл." : "выкл.")); }
     private Component speechLabel() { return Component.literal("Самостоятельные реплики: " + (OpenRouterConfig.AUTONOMOUS_SPEECH.get() ? "вкл." : "выкл.")); }
     private Component chunksLabel() { return Component.literal("Работа вдали от игрока: " + (OpenRouterConfig.CHUNK_LOADING.get() ? "вкл." : "выкл.")); }
@@ -227,14 +221,20 @@ final class CompanionBehaviorScreen extends Screen {
     private static net.neoforged.neoforge.common.ModConfigSpec.BooleanValue localVoiceSetting() {
         return MacOsVoice.macos() ? OpenRouterConfig.MACOS_VOICE : OpenRouterConfig.WINDOWS_VOICE;
     }
+    private static Component openRouterMicrophoneLabel() { return Component.literal("Микрофон через OpenRouter: " + (OpenRouterConfig.OPENROUTER_MICROPHONE.get() ? "вкл." : "выкл.")); }
     private Component windowsVoiceLabel() { return Component.literal("Голос " + (MacOsVoice.macos() ? "macOS" : "Windows") + " без ключа: " + (localVoiceSetting().get() ? "вкл." : "выкл.")); }
-    private Component distanceLabel() { return Component.literal("Слышимость голоса: " + OpenRouterConfig.VOICE_DISTANCE.get() + " блоков"); }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawCenteredString(font, title, width / 2, 18, 0xFFFFFF);
         graphics.drawCenteredString(font, "Свои темы и редкие реплики об обстановке идут на сервер модели и в Inworld.", width / 2, height - 64, 0xB8C3D1);
     }
     @Override public void onClose() { minecraft.setScreen(parent); }
+
+    /** A row with a number field in place of a button that cycled ready values (idea NUMIN, #105). */
+    private void numberRow(int left, String label, net.neoforged.neoforge.common.ModConfigSpec.IntValue setting, String tooltip, Runnable saved) {
+        var row = addRenderableWidget(new CompanionNumberRow(font, left, ROW_WIDTH, ROW_HEIGHT, label, setting, tooltip, saved));
+        addRenderableWidget(row.field);
+    }
 
     private static final int ROW_WIDTH = CompanionSwitchLayout.ROW_WIDTH, ROW_HEIGHT = CompanionSwitchLayout.ROW_HEIGHT;
     /** The page of switches shown when they do not all fit above the note. */
@@ -248,21 +248,22 @@ final class CompanionBehaviorScreen extends Screen {
      * every switch stays reachable, and the button names the page it opens.
      */
     private void fitRows(int top) {
-        var all = children().stream().filter(child -> child instanceof Button button && button.getWidth() == ROW_WIDTH)
-                .map(Button.class::cast).toList();
+        var all = children().stream().filter(child -> child instanceof AbstractWidget widget && widget.getWidth() == ROW_WIDTH)
+                .map(AbstractWidget.class::cast).toList();
         int perPage = CompanionSwitchLayout.perPage(height), pages = CompanionSwitchLayout.pages(all.size(), height);
         var rows = all;
         if (all.size() > perPage) {
             int shown = page % pages, from = CompanionSwitchLayout.firstRow(all.size(), height, shown),
                     onPage = CompanionSwitchLayout.rowsOnPage(all.size(), height, shown);
             rows = all.subList(from, from + onPage);
-            for (Button row : all) row.visible = rows.contains(row);
+            for (AbstractWidget row : all) row.visible = rows.contains(row);
             addRenderableWidget(Button.builder(Component.literal("Ещё (" + (shown + 1) + "/" + pages + ")"), b -> {
                 page = shown + 1; rebuildWidgets();
             }).bounds(width / 2 + 54, height - 35, 100, 20).build());
         }
         int step = CompanionSwitchLayout.step(height, rows.size());
         int y = CompanionSwitchLayout.firstY(top, height, rows.size());
-        for (Button row : rows) { row.setY(y); y += step; }
+        for (AbstractWidget row : rows) { row.setY(y); y += step; }
+        for (AbstractWidget row : all) if (row instanceof CompanionNumberRow number) number.follow();
     }
 }

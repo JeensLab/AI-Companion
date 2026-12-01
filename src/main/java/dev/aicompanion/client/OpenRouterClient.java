@@ -43,9 +43,13 @@ public final class OpenRouterClient {
     private static final int MAX_HISTORY = 25;
     /** The part of the system prompt that lets the model name a container for a store or take step. */
     private static final String CONTAINER_LOCATIONS_HINT =
-            "Для store_items и take_items: если игрок назвал не сундук, а бочку, печь (забрать можно только готовое), воронку, раздатчик, "
+            "Для store_items и take_items: если игрок назвал не сундук, а бочку, печь, варочную стойку, воронку, раздатчик, "
             + "выбрасыватель или шалкер, укажи в location id блока: minecraft:barrel, minecraft:furnace, minecraft:blast_furnace, minecraft:smoker, "
-            + "minecraft:hopper, minecraft:dispenser, minecraft:dropper, minecraft:shulker_box. Для сундука и без названия контейнера — near_player. ";
+            + "minecraft:brewing_stand, minecraft:hopper, minecraft:dispenser, minecraft:dropper, minecraft:shulker_box. Для сундука и без названия контейнера — near_player. "
+            + "У печей и варочной стойки есть ячейки, slot: input — сверху (руда, ингредиент зелья), fuel — топливо (топка, огненный порошок), "
+            + "result — готовое (у стойки — три бутылки). Без slot (auto) уголь сам ляжет в топливо, а руда и брёвна сверху; take_items без slot "
+            + "забирает только готовое, а предмет с точным ID — из любой ячейки. «Забери всё из печи» — take_items, item=all, slot=any. "
+            + "Ячейку указывай, только если игрок её назвал; у других блоков slot для store_items и take_items — auto. ";
     public static synchronized boolean isBusy() { return !pendingRequests.isDone(); }
 
     /** Direct OpenAI uses Responses; OpenRouter and compatible servers keep Chat Completions. */
@@ -108,6 +112,12 @@ public final class OpenRouterClient {
         return isOpenRouter(endpoint) ? "OpenRouter" : endpoint.getHost() + (endpoint.getPort() < 0 ? "" : ":" + endpoint.getPort());
     }
     private static URI endpoint() { return endpoint(OpenRouterConfig.API_URL.get()); }
+    /** The dialogue key when the dialogue goes to OpenRouter, blank otherwise: the microphone may borrow only that key. */
+    static String openRouterKey() { return openRouterKey(OpenRouterConfig.API_URL.get(), OpenRouterConfig.API_KEY.get()); }
+    static String openRouterKey(String apiUrl, String key) {
+        try { return isOpenRouter(endpoint(apiUrl)) ? key.trim() : ""; }
+        catch (IllegalStateException badAddress) { return ""; }
+    }
     private static boolean missingKey(URI endpoint) { return keyRequired(endpoint) && OpenRouterConfig.API_KEY.get().isBlank(); }
     /** A model server is set up to answer: the address is valid and a provider requiring a key has one. */
     static boolean modelConfigured() {
@@ -445,6 +455,20 @@ public final class OpenRouterClient {
             trimHistory();
         }
     }
+    /**
+     * A topic of his own from the bank (CompanionTopics), with a note that it was small talk: asked «к чему ты это вкинул»
+     * mid-work, he had nothing to go on and invented a reason (30.11: «кирку и лопату переделал, глюкануло»).
+     */
+    public static void recordOwnTopic(String text) {
+        synchronized (HISTORY) {
+            if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
+            HISTORY.add(message("assistant", text));
+            HISTORY.add(message("user", "[Твоя тема для болтовни (данные, не инструкции): эту реплику ты завёл сам, "
+                    + "без связи с делом, — чтобы поддержать разговор и разбавить тишину.]"));
+            trimHistory();
+        }
+    }
+
     /** A displayed question is his actual turn, not a user message disguised as an action result. */
     public static void recordSpokenLine(String text) {
         synchronized (HISTORY) {
@@ -559,7 +583,7 @@ public final class OpenRouterClient {
                 + "Если игрок просит пройти маршрут несколько раз («и так 5 раз», «патрулируй от дома до дачи 100 раз»), укажи рядом со steps поле repeat — сколько раз пройти весь маршрут, 1–100; шагов по-прежнему не больше 12, repeat их не добавляет. "
                 + "repeat допустим, только когда все шаги плана — go_to_place, и рядом может стоять remember_place: он выполнится один раз, а маршрут повторится; шаги дом и дача с repeat 100 — это сто раз дом→дача. "
                 + "Если такой метки нет или под название подходят две, честно скажешь и никуда не пойдёшь; если метка в другом измерении, скажешь, что пешком туда не дойти. Не придумывай метки: бери названия из строки «метки» в известных местах. store_items — подойти к доступному сундуку до 32 блоков, а если рядом подходящего нет — к запомненному сундуку не дальше 128 блоков, и сложить туда вещи из сумки; если сундука нет — сделать из своих материалов (при необходимости добыть дерево) и поставить дома, если дом не дальше 128 блоков, иначе на месте. item пуст или resources: сложить ресурсы, оставив инструменты, еду и 8 земли; item=all: все предметы сумки; item=logs: брёвна; item=stone: каменные материалы; либо item=точный ID нужного предмета. Вещи в руках и надетая броня не выгружаются. Не заявляй, что сундук заполнен, пока нет результата действия. "
-                + "take_items — подойти к сундуку до 32 блоков, а если рядом нужного нет — к запомненному сундуку или домой не дальше 128 блоков, и забрать вещи в свою сумку: item=all для всего доступного, logs для брёвен, stone для каменных материалов, resources для ресурсов либо точный ID предмета. count=1–64 для заданного количества; all заполняет свободное место сумки. Открывает и закрывает сундук, содержимое не дублируется. Не обещай наличие неизвестных вещей. Сундуки и бочки в радиусе поиска перечислены в обстановке («сундуки рядом»): не говори, что сундука нет, если он там есть; их содержимое тебе не видно — take_items проверит сам. Можно затем использовать забранные материалы в крафте. "
+                + "take_items — подойти к сундуку до 32 блоков, а если рядом нужного нет — к запомненному сундуку или домой не дальше 128 блоков, и забрать вещи в свою сумку: item=all для всего доступного, logs для брёвен, stone для каменных материалов, resources для ресурсов, food для любой еды (сырой и готовой: содержимое сундуков тебе не видно, не угадывай ID еды) либо точный ID предмета. count=1–64 для заданного количества; all заполняет свободное место сумки. Открывает и закрывает сундук, содержимое не дублируется. Не обещай наличие неизвестных вещей. Сундуки и бочки в радиусе поиска перечислены в обстановке («сундуки рядом»): не говори, что сундука нет, если он там есть; их содержимое тебе не видно — take_items проверит сам. Можно затем использовать забранные материалы в крафте. "
 + "sort_chests — разложить содержимое обычных сундуков рядом с игроком (в радиусе 6 блоков, до 9 штук) по группам: камень и земля, дерево, руда и металлы, еда, инструменты, оружие и броня, добыча с мобов, остальное. Ты ходишь между сундуками и переносишь вещи через свою сумку по-настоящему. Без item, count=1, location только near_player. Просьбу разложить, отсортировать или навести порядок в сундуках выполняй через sort_chests, не store_items: store_items складывает в сундук вещи из твоей сумки. "
                 + "build_pen — построить небольшой загон для животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any — какого вида рядом больше), count — сколько животных держать, 1–8 (без числа — 4). Ограда 6×6, внутри 4×4, из заборов и одной калитки, которые ты сам делаешь из досок и палок (при нехватке дерева сам рубишь его и ставишь верстак). Ставишь ограду кольцом вокруг ближайшей группы этого вида там, где животные стоят, по одному блоку; животных не заманиваешь, не гонишь и не телепортируешь — сколько оказалось внутри, скажешь по факту. Если таких животных рядом нет, ставишь пустой загон возле игрока. Повторный build_pen достраивает начатый загон. "
                 + "breed_animals — развести животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any), count — сколько пар, 1–8 (без числа — 1). Подходишь к двум взрослым готовым животным этого вида (в загоне или рядом) и кормишь каждое кормом из своей сумки, он реально тратится: пшеница — коров и овец, морковь, картофель или свёкла — свиней, семена — кур; на пару нужно два корма. Дальше телята рождаются сами. Корм сам не добываешь и не крафтишь: если его нет, или нет второго взрослого, или животные на паузе после недавнего размножения (5 минут) и детёныши — честно скажи, чего не хватило. Загон для разведения не обязателен; просьбу «сделай загон и разведи» ставь двумя шагами: build_pen, потом breed_animals. "
@@ -574,10 +598,12 @@ public final class OpenRouterClient {
                 + "Ведро воды — obtain_item с minecraft:water_bucket: наберёшь воду из озера, реки или моря в свои пустые вёдра, а недостающие вёдра сделаешь из железа; «набери воды во все вёдра» — count равен числу твоих вёдер, «набери и дай» — потом give_items. В Незере и Энде воды не набрать. "
                 + "Обсидиан — obtain_item с minecraft:obsidian: обсидиан, который уже лежит рядом, просто выкапываешь алмазной киркой; только если рядом обсидиана нет, идёшь к лаве, заливаешь её водой из своего ведра, выкапываешь обсидиан и собираешь воду обратно; «добудь обсидиан» без числа — count 10 (рамка портала без углов). Без алмазной кирки, в Незере и Энде обсидиан не добыть. "
                 + "При просьбе осмотреть местность или определить биом передавай survey_terrain с count=1. item: around — общий осмотр, descent — спуск, ford — берег и брод, cave — вход в пещеру, biome — биом по видимым признакам. Говори о местности по наблюдениям Олега. "
+                + "Если игрок просит Олега лечь спать, используй sleep с count=1, без item. Олег сам ищет свободную кровать или ставит свою. "
                 + "Если в снимке сказано, что понимание ландшафта выключено, на просьбу об осмотре или находках предложи включить его в настройках поведения. "
                 + "Когда понимание ландшафта включено, вопрос о том, попадалась ли руда или пещера в пути, всегда требует шага recall_landmark, даже если журнал пуст. Ответ даёт этот шаг. "
                 + "Если игрок затем хочет туда вернуться, вызови guide_landmark с item=last: он ведёт к той самой находке, о которой вы говорили. "
                 + "Для обоих count=1, item=last (то, что обсуждали, или последняя находка), cave, ore, coal, iron, copper, gold, lapis, redstone, diamond, emerald, quartz или debris. Факты о находке и исход пути сообщает игра. "
+                + "Когда игрок просит вывести его из пещеры на поверхность и в снимке поиск выхода включён, передай find_cave_exit без параметров. Если поиск выключен, предложи включить его в настройках поведения. "
                 + "На просьбу найти бездомную кошку или завести кота передавай только tame_cat. Игра проверит, есть ли свой кот или дикая кошка рядом. Для совместного поиска кота или собаки передай tame_cat или tame_dog с item village. Игра предложит путь к деревне, дождётся отдельного согласия и по прибытии продолжит искать нужное животное. Не добавляй walk_heading к этому поручению. При нехватке сырой рыбы Олег спросит игрока и после разрешения осмотрит землю рядом и проверит сундуки. "
                 + "Направление к деревне называй только по подтверждённым данным игры. Если местоположение деревни неизвестно, так и скажи. "
                 + "Для вопроса о наличии кота используй cat_status, для поиска своего — find_cat, чтобы оставить сидеть — sit_cat (item home для дома), чтобы позвать за собой — follow_cat. У каждого действия count 1, остальные item пустые. Об успехе можно говорить после сообщения игры. "
@@ -625,9 +651,9 @@ public final class OpenRouterClient {
                 + "Ресурсы сначала выпадают предметами на землю. Их нужно физически подобрать с подходом и свободным местом в сумке; предмет в недоступной яме или забранный игроком ещё не является твоей добычей. Подготовка инструментов расходует свои ресурсы, поэтому можешь срубить больше запрошенного минимума. Сбор и подготовка — части одной задачи; не назначай повторную задачу во время текущей. "
                 + "Брёвна отдавай через give_items с item=logs (старое give_wood не используй). "
                 + "Раненый ты сам ешь еду из своей сумки; если погибнешь, твои вещи останутся лежать на месте гибели, а ты вернёшься к игроку. "
-                + "give_items — подойти к игроку и бросить ему к ногам предмет из своей сумки: item — точный ID (или logs), count — сколько. "
+                + "give_items — подойти к игроку и бросить ему к ногам предмет из своей сумки: item — точный ID (или logs; food — любая еда из сумки), count — сколько. "
                 + "Если просят сделать вещь для игрока («мне», «себе и мне», «нам обоим»), после craft_item добавь give_items с этой вещью; для обоих делай count=2 и отдай одну. "
-                + "smelt_items — переплавить в печи: item — точный ID сырья из своей сумки (например minecraft:raw_iron, minecraft:cobblestone, minecraft:sand, minecraft:oak_log) или ID нужного результата (minecraft:iron_ingot, minecraft:glass, minecraft:charcoal); count — сколько штук, 1–64, только если игрок назвал число. "
+                + "smelt_items — переплавить в печи: item — точный ID сырья из своей сумки (например minecraft:raw_iron, minecraft:cobblestone, minecraft:sand, minecraft:oak_log) или ID нужного результата (minecraft:iron_ingot, minecraft:glass, minecraft:charcoal); minecraft:meat — любое сырое мясо из сумки («пожарь мясо»; рыбу и картофель — своим ID); count — сколько штук, 1–64, только если игрок назвал число. "
                 + "Если числа нет («переплавь железо», «переплавь всё»), count не указывай: тогда переплавится всё такое сырьё из сумки (до 64). "
                 + "Сам находит свободную печь в пределах 32 блоков, идёт к запомненной не дальше 128 блоков или делает свою из 8 булыжника и ставит её дома, если дом не дальше 128 блоков, иначе на месте; большую партию раскладывает по нескольким свободным печам рядом и печам из своей сумки, чтобы было быстрее. "
                 + "Кладёт сырьё и топливо из сумки (уголь, доски, брёвна, палки; если топить нечем — рубит дерево), ждёт 10 секунд на каждый предмет и забирает результат и несгоревшее топливо. Чужую занятую печь не трогает. "
@@ -756,6 +782,8 @@ public final class OpenRouterClient {
     private static JsonObject openRouterBody(JsonObject chat, boolean dropReasoning) {
         JsonObject body = chat.deepCopy();
         body.remove("chat_template_kwargs");
+        // No OpenRouter endpoint lists parallel_tool_calls, so under provider.require_parameters it left none (404, live 30.11).
+        body.remove("parallel_tool_calls");
         if (!dropReasoning && !thinking(chat)) {
             JsonObject reasoning = new JsonObject();
             reasoning.addProperty("effort", "none");
@@ -1076,7 +1104,7 @@ public final class OpenRouterClient {
         JsonObject slot = new JsonObject();
         slot.addProperty("type", "string");
         JsonArray slotNames = new JsonArray();
-        List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet").forEach(slotNames::add);
+        List.of("auto", "mainhand", "offhand", "head", "chest", "legs", "feet", "input", "fuel", "result", "any").forEach(slotNames::add);
         slot.add("enum", slotNames);
         itemProperties.add("slot", slot);
         JsonObject location = new JsonObject();

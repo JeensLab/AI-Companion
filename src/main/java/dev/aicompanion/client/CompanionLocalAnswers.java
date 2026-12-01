@@ -15,15 +15,19 @@ public final class CompanionLocalAnswers {
      * The reply a routed action carries, or null when the action is not a local answer. The player's phrase and his
      * answer become the model's history, so the next request sees what the player was told.
      */
-    public static String answer(String action, String text, String trace) {
+    public static String answer(String action, String text, String trace, boolean caveExitEnabled) {
+        return answer(action, text, trace, caveExitEnabled, true);
+    }
+
+    static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action));
+        return record(text, trace, CompanionAbilities.answer(action, caveExitEnabled, sampleOrderEnabled));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */
-    public static String answer(String action, String text, String trace, Random random) {
+    public static String answer(String action, String text, String trace, Random random, boolean caveExitEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action, random));
+        return record(text, trace, CompanionAbilities.answer(action, random, caveExitEnabled));
     }
 
     private static String record(String text, String trace, String answer) {

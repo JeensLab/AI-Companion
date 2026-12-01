@@ -620,6 +620,10 @@ final class CompanionFarming {
     }
 
     /** One seed of the bag into the ground above the farmland, the way a player plants: the gesture, the sound, the crop. */
+    void replantSample(ServerLevel level, BlockPos cell, CompanionCrops.Kind kind) {
+        sow(level, cell.below(), kind.crop, kind.seed);
+    }
+
     private Sowing sow(ServerLevel level, BlockPos soil, Block crop, Item seed) {
         BlockPos cell = soil.above();
         BlockState sown = crop.defaultBlockState();

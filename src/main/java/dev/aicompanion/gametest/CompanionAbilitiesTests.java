@@ -51,7 +51,7 @@ public final class CompanionAbilitiesTests {
         h.assertTrue("companion abilities 5".equals(command), "«" + phrase + "» -> " + command);
         Set<List<String>> answers = new HashSet<>();
         for (int draw = 0; draw < 20; draw++) {
-            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace());
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true);
             h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
             List<String> items = items(answer);
             h.assertTrue(items.size() == 5, "the answer names " + items.size() + " abilities: " + answer);
@@ -216,7 +216,7 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи 3 умения";
         String action = CompanionLocalCommands.route(phrase, "Олег");
         h.assertTrue(action != null, "«" + phrase + "» was not routed locally");
-        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7));
+        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7), true);
         h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
         h.assertTrue(answer.equals(CompanionAbilities.answer(action, new java.util.Random(7))), "the chat path answers «" + answer + "», not the registry");
         List<com.google.gson.JsonObject> history = OpenRouterClient.historySnapshot();
@@ -228,6 +228,21 @@ public final class CompanionAbilitiesTests {
         h.assertTrue("assistant".equals(recorded.get(1).get("role").getAsString())
                         && answer.equals(recorded.get(1).get("content").getAsString()),
                 "his answer is not the assistant turn: " + recorded.get(1));
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theChatListsTheCaveGuideOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String caveGuide = abilityWithAction("find_cave_exit").phrase();
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), false);
+        List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(caveGuide)).toList();
+        h.assertTrue(items(enabled).contains(caveGuide), "Enabled cave guide is missing from the chat reply");
+        h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
+                "Disabling cave guidance must hide only that ability: " + disabled);
+        h.assertTrue(disabled.contains("из " + expected.size()), "The count includes the disabled cave guide: " + disabled);
         h.succeed();
     }
 

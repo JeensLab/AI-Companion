@@ -8,10 +8,11 @@ import dev.aicompanion.entity.CompanionMarkerNames;
  */
 public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
-    /** Token positions of "companion work <type> <count> <item> [location]"; the location is optional. */
+    /** Token positions of "companion work <type> <count> [item] [location [cell]]"; the item, the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
     private static final int WORK_LOCATION = 5;
+    private static final int WORK_CELL = 6;
 
     private CompanionLocalCommands() { }
 
@@ -55,6 +56,7 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        if (sleepCommand(normalized, companionName)) return "companion sleep";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -119,7 +121,9 @@ public final class CompanionLocalCommands {
         if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
                 // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
                 + (workAction.item().isEmpty() ? "resources" : "build_house".equals(workAction.type()) ? workAction.item().replace(' ', '_') : workAction.item())
-                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location());
+                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location())
+                // A cell is named only for a furnace or a brewing stand, so a location always stands before it.
+                + ("auto".equals(workAction.slot()) || NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.slot());
         String water = CompanionWorkCommands.water(text, companionName);
         if (water != null) return water;
         String obsidian = CompanionWorkCommands.obsidian(text, companionName);
@@ -185,6 +189,13 @@ public final class CompanionLocalCommands {
         return CompanionEquipmentCommands.parse(normalized);
     }
 
+    private static boolean sleepCommand(String text, String companionName) {
+        String name = java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'));
+        return text.matches("(?U)\\s*(?:" + name + "[\\s,]+)?(?:пожалуйста[\\s,]+)?"
+                + "(?:иди(?:\\s+ложись)?|ложись|отправляйся|пора|давай)\\s+(?:уже\\s+)?(?:спать|в\\s+кровать)"
+                + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
+    }
+
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
     private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
 
@@ -216,8 +227,13 @@ public final class CompanionLocalCommands {
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
-            case "work" -> new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), "build_house".equals(parts[2]) ? buildingName(parts[WORK_ITEM]) : parts[WORK_ITEM], "auto",
-                    parts.length > WORK_LOCATION ? parts[WORK_LOCATION] : NEAR_PLAYER);
+            case "work" -> {
+                String item = parts.length > WORK_ITEM ? parts[WORK_ITEM] : "";
+                if ("build_house".equals(parts[2])) item = buildingName(item);
+                yield new PlannedAction(parts[2], 0, Integer.parseInt(parts[WORK_COUNT]), item,
+                        parts.length > WORK_CELL ? parts[WORK_CELL] : "auto",
+                        parts.length > WORK_LOCATION ? parts[WORK_LOCATION] : NEAR_PLAYER);
+            }
             default -> new PlannedAction(parts[1], 0, 1);
         };
     }

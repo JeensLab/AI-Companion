@@ -170,6 +170,11 @@ public final class CompanionWorkCommands {
                 .replaceFirst("(?: (?:" + interjection + "))+$", "");
     }
 
+    public static boolean asksToCollectWithoutItem(String text, String name) {
+        return plain(text, name).replaceAll("[,!.?]+", " ").strip().replaceAll("\\s+", " ")
+                .matches("(?:собери|добудь)(?: пожалуйста)?");
+    }
+
     public static String petTripAnswer(String text, String name) {
         String value = petReplyWords(text, name);
         String refusal = "неа?|нету?|не надо(?: идти)?|не (?:пойдем|идем|ходи|хочу)(?: туда| идти)?|давай потом|останемся(?: здесь| тут)?|передумал[а]?";
@@ -443,6 +448,8 @@ public final class CompanionWorkCommands {
             return said.count() <= 64 ? new PlannedAction("smelt_items", 0, said.count(), raw) : null;
         }
         if (value.matches("^(?:сделай|скрафти|создай)(?: мне| нам| себе)? каменную кирку$")) return new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe");
+        // «Сделай кровать» (BEDCR): got by the chain from the bag, of the colour of the bag's wool (CompanionBeds).
+        if (value.matches("^(?:сделай|скрафти|создай)(?: мне| нам| себе)? кровать$")) return new PlannedAction("obtain_item", 0, 1, dev.aicompanion.entity.CompanionBeds.ANY);
         var iron = Pattern.compile("^(?:сделай|скрафти|создай)(?: себе)? (железную кирку|железный топор|железный меч|железную лопату|железную мотыгу)$").matcher(value);
         if (iron.matches()) return new PlannedAction("craft_item", 0, 1, switch (iron.group(1)) {
             case "железную кирку" -> "minecraft:iron_pickaxe";

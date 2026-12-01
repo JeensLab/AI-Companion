@@ -26,6 +26,7 @@ final class CompanionPlaces {
     private static final int HOME_FINDS_MAX = 24;
     static final String LANDSCAPE_DISABLED = "Понимание ландшафта выключено в настройках поведения.";
     private final CompanionEntity owner;
+    final CompanionCaveTrail caveTrail = new CompanionCaveTrail();
     final dev.aicompanion.terrain.LandmarkMemory landmarks = new dev.aicompanion.terrain.LandmarkMemory();
     private final dev.aicompanion.terrain.LandmarkObserver observer = new dev.aicompanion.terrain.LandmarkObserver();
     private boolean landscapeUnderstanding = true;
@@ -48,6 +49,7 @@ final class CompanionPlaces {
     }
 
     void tick() {
+        if (owner.level() instanceof ServerLevel level) caveTrail.sample(owner, level);
         if (landscapeUnderstanding && owner.getOwnerId() != null && owner.canCollectItems() && owner.getTarget() == null && !owner.isSelfRescuing())
             observer.tick(owner, this::observeLandmark);
         String kinds = landscapeKinds();

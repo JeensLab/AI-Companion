@@ -2,6 +2,10 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.monster.Creeper;
@@ -27,13 +31,14 @@ import java.util.function.Predicate;
  * What {@link CompanionCreeperGuard} does against a lit fuse it cannot run from.
  * <p>
  * Under rock a lit fuse he cannot run from is walled out: two blocks from the bag on the next step towards the creeper, which stands while
- * its fuse burns. A wall cuts the creeper's sight of him, and a hiss goes out then, so it may stand with no blast: he remembers its cells (in
- * memory only) and, once no fuse has burned near for a while, takes it down with the visible swing and picks the blocks up
- * ({@link #takeDown}). It is set only where it does no harm (see {@link #raise}). In water, which has no floor for a way out, he swims
- * straight off the creeper.
+ * its fuse burns. A wall cuts the creeper's sight of him, and a hiss goes out then, so it may stand with no blast: he remembers its cells (kept
+ * over a reload) and, once no fuse has burned near for a while, takes it down with the visible swing and picks the blocks up
+ * ({@link #takeDown}); what a blast knocks out of it and drops lies loose, and his gathering of loose things nearby picks it up. It is set
+ * only where it does no harm (see {@link #raise}). In water, which has no floor for a way out, he swims straight off the creeper.
  * <p>
  * On his own stairs or tunnel in the mine the way between him and a creeper is shut a few stands off, before any fuse ({@link #shutCells},
  * {@link #place}): such a block is one of the mine's temporary blocks, taken up again when the walk reaches it ({@link CompanionExpeditionDig}).
+ * That is the mine's own shut-off, not the wall: the switch of the wall does not turn it off.
  */
 final class CompanionCreeperWall {
     /** How far ahead of him the point lies that he swims for, straight off a lit creeper in water. */
@@ -50,11 +55,14 @@ final class CompanionCreeperWall {
     private static final int SEARCH_SPAN = 16, SEARCH_NODES = 256;
     /** A walk that ends this near his stand is near enough: the fuse is lit at three blocks, and he steps about his stand. */
     private static final double LIGHTS_WITHIN = 4;
+    private static final String KEY = "CreeperWall";
 
     final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
     /** The cells of the wall he has set, and the cells of it still to set (a creeper in the cell, a block not in reach yet). */
     private final List<BlockPos> set = new ArrayList<>(), pending = new ArrayList<>();
+    /** The world the wall stands in: another world's cells are none of his. */
+    private ResourceKey<Level> world;
 
     CompanionCreeperWall(CompanionEntity c) {
         this.c = c;
@@ -75,9 +83,13 @@ final class CompanionCreeperWall {
         return level.canSeeSky(c.blockPosition()) ? -1 : indexOf(way, c.blockPosition(), ON_ROUTE_SQR);
     }
 
-    /** Some block of the wall he set stands: the guard holds behind it, then takes it down ({@link #takeDown}). A cell that lost its block (a blast) is forgotten. */
+    /**
+     * Some block of the wall he set stands: the guard holds behind it, then takes it down ({@link #takeDown}). A cell that lost its block (a blast)
+     * is forgotten. In another world (a portal) none of it is his.
+     */
     boolean standing() {
         if (set.isEmpty() && pending.isEmpty()) return false;
+        if (c.level() instanceof ServerLevel level && !level.dimension().equals(world)) { set.clear(); pending.clear(); }
         if (c.level() instanceof ServerLevel level) set.removeIf(cell -> !level.hasChunkAt(cell) || !CompanionSeal.kind(level.getBlockState(cell)));
         if (set.isEmpty()) pending.clear();
         return !set.isEmpty();
@@ -87,7 +99,7 @@ final class CompanionCreeperWall {
     void complete(ServerLevel level) {
         pending.removeIf(cell -> {
             CompanionSeal.Result result = CompanionSeal.place(c, cell);
-            if (result == CompanionSeal.Result.PLACED) set.add(cell);
+            if (result == CompanionSeal.Result.PLACED) added(level, cell);
             return result == CompanionSeal.Result.PLACED || result == CompanionSeal.Result.NO_BLOCK || !free(level, cell);
         });
     }
@@ -122,6 +134,27 @@ final class CompanionCreeperWall {
         return set.isEmpty();
     }
 
+    private void added(ServerLevel level, BlockPos cell) {
+        world = level.dimension();
+        set.add(cell.immutable());
+    }
+
+    void save(CompoundTag tag) {
+        if (set.isEmpty() || world == null) return;
+        tag.putLongArray(KEY, set.stream().mapToLong(BlockPos::asLong).toArray());
+        tag.putString(KEY + "World", world.location().toString());
+    }
+
+    /** An old save has no key: no wall. */
+    void load(CompoundTag tag) {
+        set.clear(); pending.clear(); world = null;
+        if (!tag.contains(KEY + "World")) return;
+        ResourceLocation id = ResourceLocation.tryParse(tag.getString(KEY + "World"));
+        if (id == null) return;
+        world = ResourceKey.create(Registries.DIMENSION, id);
+        for (long cell : tag.getLongArray(KEY)) set.add(BlockPos.of(cell));
+    }
+
     /**
      * Sets the wall: blocks from the bag at his feet and head on the next step towards the creeper, which stands while its fuse burns. True when
      * a block of it was set just now; false where there is no block, no free cell, or the creeper or the reach stand in the way of it. Nobody
@@ -134,7 +167,7 @@ final class CompanionCreeperWall {
         boolean shut = false;
         for (BlockPos cell : wallCells(level, creeper)) {
             CompanionSeal.Result result = CompanionSeal.place(c, cell);
-            if (result == CompanionSeal.Result.PLACED) { set.add(cell.immutable()); shut = true; }
+            if (result == CompanionSeal.Result.PLACED) { added(level, cell); shut = true; }
             else if (result == CompanionSeal.Result.NO_BLOCK) return shut;
             else if (!free(level, cell)) shut = true;
             else { pending.add(cell.immutable()); shut = true; }
