@@ -123,6 +123,7 @@ final class CompanionCreeperGuard {
     private BlockPos stand;
     private Vec3 flee, house;
     private Creeper watched, fuseOf, runOf, walledOff;
+    private long shutAgainAt;
     private String shown = "";
     private final CompanionShieldGuard shield;
     /** The way out while he runs, and a second one only to judge, before the fuse is lit, whether he would have one. */
@@ -140,6 +141,9 @@ final class CompanionCreeperGuard {
     /** The cells of his wall, kept over a reload: a wall left standing then is still taken down and its blocks picked up. */
     void saveWall(net.minecraft.nbt.CompoundTag tag) { wall.save(tag); }
     void loadWall(net.minecraft.nbt.CompoundTag tag) { wall.load(tag); }
+
+    /** He opens his block on a creeper that would not walk off: until then his way is not shut on it again, it is fought. */
+    void leaveOpen(long until) { shutAgainAt = until; }
 
     /** The shield is up against a lit fuse: the lowering of it with no other danger near ({@link CompanionShieldDefense}) waits. */
     boolean shielding() { return shield.holding(); }
@@ -388,7 +392,7 @@ final class CompanionCreeperGuard {
         List<BlockPos> way = wall.way(level);
         int at = wall.at(level, way);
         if (at >= 0 && !lit(creeper) && !walksTo(level, creeper, way.get(at))) return false;
-        if (at >= 0 && !noBlock && CompanionSeal.available(owner) > 0) {
+        if (at >= 0 && !noBlock && level.getGameTime() >= shutAgainAt && CompanionSeal.available(owner) > 0) {
             cells = wall.shutCells(way, at, creeper);
             stand = way.get(at);
             if (!cells.isEmpty()) return true;

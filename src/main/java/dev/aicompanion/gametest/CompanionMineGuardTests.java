@@ -53,6 +53,8 @@ public final class CompanionMineGuardTests {
     private static final double ON_THE_EDGE = .07;
     /** A creeper that stays at the block this long has not wandered off as one would; it is taken away, as a despawn or a stroll would. */
     private static final int DISMISS_TICKS = 400;
+    /** Well within the work's ninety seconds without progress (1800 ticks) after which it gives up. */
+    private static final int FIGHT_IT_OUT = 1200;
     private static final int FUSE_TICKS = 200, STAND = 6, LIT_AT = 8, FRESH_AT = 1, RUN_TICKS = 20, UP_THE_STAIRS = 5, SHUT_UNDER = 4, PIT = 2;
     private static final double SLACK = .25, RUN_GAP = 4, TOWARDS_HIM = .3;
     private static final float KEPT = 10, HURT = 12, TWO_BLOWS = 9;
@@ -96,6 +98,30 @@ public final class CompanionMineGuardTests {
             CompanionActionResult result = c.workResult(id);
             h.assertTrue(result != null && result.success() && count(c, Items.DIAMOND) >= 1, "He did not dig on after the creeper: " + report(c));
             h.assertTrue(site.temporary().isEmpty(), "His block is still on the stairs: " + site.temporary() + " | " + report(c));
+            h.succeed();
+        });
+    }
+
+    /**
+     * Run b2f-s1031b/restart: the creeper below his block was in a pocket of his tunnel with nowhere to go, and «Жду, пока крипер за моим
+     * блоком отойдёт» went on until the work gave up. The same stairs, the creeper below never leaves: after a while he opens the block and
+     * fights it (his sword), and digs on to the diamond alive.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCreeperThatNeverLeavesHisBlockIsFoughtNotWaitedOut(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        place(c, stairs.get(START_STAND));
+        Creeper creeper = still(creeper(h, stairs.get(CREEPER_STAND)));
+        long id = start(h, c, 1);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Died at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            h.assertTrue(!creeper.isAlive() || h.getTick() - begun < FIGHT_IT_OUT, "The creeper below his block still stands after " + FIGHT_IT_OUT + " ticks | " + report(c));
+            if (creeper.isAlive() || c.isWorking() || c.isGatheringTask()) return;
+            CompanionActionResult result = c.workResult(id);
+            h.assertTrue(result != null && result.success() && count(c, Items.DIAMOND) >= 1, "He did not dig on after the creeper: " + report(c));
             h.succeed();
         });
     }

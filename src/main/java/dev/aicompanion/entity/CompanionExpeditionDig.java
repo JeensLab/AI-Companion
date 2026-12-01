@@ -39,6 +39,10 @@ final class CompanionExpeditionDig {
     private static final double CENTRED = .35, RESTING = .1;
     /** A creeper this close to a block of his own is waited out before the block comes out: opened, it would be at his side before the block could be set again. */
     private static final double CREEPER_CLEAR = 3;
+    /** How long he waits at his block for a creeper beyond it to walk off before he opens it and fights. */
+    private static final int CREEPER_PATIENCE = 300;
+    private BlockPos waitAt;
+    private long waitSince;
 
     private final CompanionWork w;
     private final CompanionEntity owner;
@@ -377,12 +381,19 @@ final class CompanionExpeditionDig {
         }
         if (shut == null || owner.getEyePosition().distanceTo(shut.getCenter()) > CompanionSeal.REACH) return false;
         if (!mine.temporary().contains(shut) && !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), shut)) return false;
+        long now = level.getGameTime();
         if (!level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class, new net.minecraft.world.phys.AABB(shut).inflate(CREEPER_CLEAR),
                 creeper -> creeper.isAlive() && !creeper.isNoAi()).isEmpty()) {
-            owner.workStatus("Жду, пока крипер за моим блоком отойдёт.");
-            owner.getNavigation().stop();
-            return true;
-        }
+            if (!shut.equals(waitAt)) { waitAt = shut.immutable(); waitSince = now; }
+            // A creeper in a pocket of his tunnel has nowhere to go (run b2f-s1031b/restart: waited until the work gave up): after a while the
+            // block comes out and the creeper is fought, the guard not shutting the way on it again at once.
+            if (now - waitSince < CREEPER_PATIENCE) {
+                owner.workStatus("Жду, пока крипер за моим блоком отойдёт.");
+                owner.getNavigation().stop();
+                return true;
+            }
+            owner.creeperGuard.leaveOpen(now + CREEPER_PATIENCE);
+        } else waitAt = null;
         CompanionHandOver.Taking taking = w.handOver.takeUp(level, shut, "Убираю свой блок с лестницы.");
         return switch (taking) {
             case WORKING -> true;
