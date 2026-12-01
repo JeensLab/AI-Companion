@@ -22,21 +22,34 @@ public final class CompanionSpeech {
     static synchronized boolean isSpeaking() { return !playbackQueue.isDone(); }
     public static synchronized void resetPlaybackQueue() { playbackQueue = CompletableFuture.completedFuture(null); }
 
-    static CompletableFuture<String> transcribe(byte[] audio, SpeechProvider provider, String key) {
-        if (key.isBlank()) {
+    static CompletableFuture<String> transcribe(byte[] audio, SpeechListener listener, String key) {
+        if (listener == SpeechListener.NONE || key.isBlank()) {
             return CompletableFuture.failedFuture(new IllegalStateException(
-                    "Добавь ключ " + provider.displayName() + " в настройках мода."));
+                    "Впиши в настройках мода ключ API OpenRouter или ключ голосового сервиса."));
         }
         // ElevenLabs requires 100 ms of audio, or 3200 bytes of our mono 16 kHz input.
-        int minimumBytes = provider == SpeechProvider.ELEVENLABS ? 3200 : 1600;
+        int minimumBytes = listener == SpeechListener.ELEVENLABS ? 3200 : 1600;
         if (audio.length < minimumBytes) {
             return CompletableFuture.failedFuture(new IllegalStateException(
                     "Запись слишком короткая. Удерживай клавишу микрофона, пока говоришь."));
         }
-        return switch (provider) {
+        return switch (listener) {
             case INWORLD -> InworldSttClient.transcribe(audio, key);
             case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
+            case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
+            case NONE -> throw new IllegalStateException("No listener");
         };
+    }
+
+    /** How loud the recording was, in the journal: a silent microphone and a misheard phrase look alike in chat. */
+    static void logLevel(byte[] pcm, SpeechListener listener) {
+        int peak = 0; double sum = 0; int samples = pcm.length / 2;
+        for (int i = 0; i + 1 < pcm.length; i += 2) {
+            int sample = (short) ((pcm[i] & 0xFF) | (pcm[i + 1] << 8));
+            peak = Math.max(peak, Math.abs(sample)); sum += (double) sample * sample;
+        }
+        CompanionDiagnostics.event("", "speech_recorded", "listener", listener.name().toLowerCase(Locale.ROOT),
+                "milliseconds", samples / 16, "peak", peak, "rms", samples == 0 ? 0 : (int) Math.sqrt(sum / samples));
     }
 
     public static synchronized CompletableFuture<Void> speak(String text, String trace) {

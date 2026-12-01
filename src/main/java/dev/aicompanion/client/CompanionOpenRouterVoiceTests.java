@@ -1,0 +1,92 @@
+package dev.aicompanion.client;
+
+import com.google.gson.JsonParser;
+import dev.aicompanion.AICompanionMod;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.Base64;
+
+/** The microphone through the OpenRouter key: who listens, and the request, without contacting any provider. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionOpenRouterVoiceTests {
+    @GameTest(template = "empty")
+    public static void microphoneWithoutAVoiceKeyListensThroughOpenRouter(GameTestHelper h) {
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "", "sk-or-test") == SpeechListener.OPENROUTER,
+                "Without a voice key the microphone did not fall back to the OpenRouter key");
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "inworld-key", "sk-or-test") == SpeechListener.INWORLD,
+                "A configured Inworld key was bypassed for OpenRouter");
+        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, "eleven-key", "") == SpeechListener.ELEVENLABS,
+                "A configured ElevenLabs key was not used");
+        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, " ", " ") == SpeechListener.NONE,
+                "With no key at all the microphone still started");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void openRouterTranscribesTheRecordingAsWavWithTheGameWords(GameTestHelper h) {
+        var request = OpenRouterSttClient.request(new byte[]{1, 2, 3, 4}, "sk-or-test", OpenRouterSttClient.MODEL);
+        h.assertTrue(request.uri().toString().equals("https://openrouter.ai/api/v1/chat/completions"),
+                "Unexpected transcription endpoint");
+        h.assertTrue(request.headers().firstValue("Authorization").orElseThrow().equals("Bearer sk-or-test"),
+                "OpenRouter key header is missing");
+        var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4}, OpenRouterSttClient.MODEL)).getAsJsonObject();
+        h.assertTrue(json.get("model").getAsString().equals(OpenRouterSttClient.MODEL), "The measured model was replaced");
+        // A retired id is refused with 400 «not a valid model ID»; that, and only that kind of refusal, asks the fallback.
+        h.assertTrue(OpenRouterSttClient.retired(400) && OpenRouterSttClient.retired(404) && !OpenRouterSttClient.retired(401)
+                && !OpenRouterSttClient.retired(402) && !OpenRouterSttClient.retired(429) && !OpenRouterSttClient.retired(502),
+                "The fallback model is asked for the wrong refusals");
+        String prompt = json.getAsJsonArray("messages").get(0).getAsJsonObject().get("content").getAsString();
+        h.assertTrue(prompt.contains("Незер") && !prompt.contains("Олег"),
+                "The game words are missing («Незер» was heard as «низине»), or the name is back (silence became «Олег, …»)");
+        var audio = json.getAsJsonArray("messages").get(1).getAsJsonObject().getAsJsonArray("content")
+                .get(0).getAsJsonObject().getAsJsonObject("input_audio");
+        byte[] wav = Base64.getDecoder().decode(audio.get("data").getAsString());
+        h.assertTrue(audio.get("format").getAsString().equals("wav") && new String(wav, 0, 4).equals("RIFF")
+                        && wav.length == 44 + 4, "The recording was not sent as one WAV");
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"  Олег, иди за мной.\\n\"}}]}")
+                .equals("Олег, иди за мной."), "Transcript was not returned to the dialogue as text");
+        h.succeed();
+    }
+
+    /** A chat model, unlike a transcriber, may describe silence; that must not reach the companion as the player's words. */
+    @GameTest(template = "empty")
+    public static void openRouterSilenceAndBrokenRepliesNeverBecomeThePlayersWords(GameTestHelper h) {
+        for (String silence : new String[]{"-", "Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
+            String reply = "{\"choices\":[{\"message\":{\"content\":\"" + silence + "\"}}]}";
+            h.assertTrue(OpenRouterSttClient.transcript(reply).isEmpty(), "A description of silence was heard as words: " + silence);
+        }
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}")
+                .equals("Пошли в шахту (за железом)"), "A phrase with brackets inside was dropped");
+        for (String broken : new String[]{"{\"error\":{\"message\":\"Provider returned error\",\"code\":502}}", "{\"choices\":[]}",
+                "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\"}]}}]}", "not json"}) {
+            try {
+                OpenRouterSttClient.transcript(broken);
+                h.fail("A broken reply was accepted: " + broken);
+            } catch (IllegalStateException expected) {
+                h.assertTrue(expected.getMessage().startsWith("OpenRouter"), "The player got a raw parser message: " + expected.getMessage());
+            }
+        }
+        var tooShort = CompanionSpeech.transcribe(new byte[1599], SpeechListener.OPENROUTER, "\ninvalid");
+        var error = tooShort.handle((text, failure) -> failure).join();
+        h.assertTrue(error != null && error.getMessage().contains("Запись слишком короткая"), "A tap reached OpenRouter");
+        h.succeed();
+    }
+
+    /** The microphone borrows the dialogue key only while the dialogue itself goes to OpenRouter. */
+    @GameTest(template = "empty")
+    public static void theOpenRouterKeyIsLentToTheMicrophoneOnlyForOpenRouter(GameTestHelper h) {
+        h.assertTrue(OpenRouterClient.openRouterKey("", " sk-or-test ").equals("sk-or-test"), "The OpenRouter key was not lent");
+        h.assertTrue(OpenRouterClient.openRouterKey("https://openrouter.ai/api/v1", "sk-or-test").equals("sk-or-test"),
+                "An explicit OpenRouter address was refused");
+        for (String other : new String[]{"https://openrouter.ai@evil.example/v1", "https://openrouter.ai.evil.example/v1",
+                "http://localhost:11434/v1", "https://api.openai.com/v1", "://broken"}) {
+            h.assertTrue(OpenRouterClient.openRouterKey(other, "sk-or-test").isEmpty(),
+                    "The key typed for another server was lent to the OpenRouter microphone: " + other);
+        }
+        h.succeed();
+    }
+}

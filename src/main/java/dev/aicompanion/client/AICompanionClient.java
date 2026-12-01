@@ -65,7 +65,8 @@ public final class AICompanionClient {
             "key.categories.aicompanion"
     );
     private boolean wasPushToTalkDown;
-    private SpeechProvider recordingProvider;
+    private SpeechListener recordingListener;
+    private String recordingKey = "";
     private int preferenceSyncTicks;
     private Object previousWorld;
     static boolean recordingSpeech() { return PUSH_TO_TALK.isDown(); }
@@ -163,9 +164,9 @@ public final class AICompanionClient {
                     minecraft.level == null ? "disconnected" : minecraft.level.dimension().location());
             CompanionActionExecutor.cancelPendingPlans("", "world_changed"); CompanionSpeech.resetPlaybackQueue();
             CompanionCampfireAudio.forget();
-            if (recordingProvider != null) {
+            if (recordingListener != null) {
                 MicrophoneRecorder.stop();
-                recordingProvider = null;
+                recordingListener = null;
             }
         }
         CompanionVoiceAudio.tick();
@@ -181,21 +182,29 @@ public final class AICompanionClient {
         if (pushToTalkDown && !wasPushToTalkDown) {
             CompanionAmbientClient.conversationActivity();
             SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
-            if (OpenRouterConfig.speechKey(provider).get().isBlank()) {
+            String speechKey = OpenRouterConfig.speechKey(provider).get().trim();
+            String openRouterKey = OpenRouterClient.openRouterKey();
+            SpeechListener listener = SpeechListener.choose(provider, speechKey, openRouterKey);
+            if (listener == SpeechListener.NONE) {
                 minecraft.gui.setOverlayMessage(Component.literal(
-                        "Добавь ключ " + provider.displayName() + " в настройках мода для голосового чата"), false);
+                        "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()), false);
             } else {
-                recordingProvider = provider;
+                recordingListener = listener;
+                recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 MicrophoneRecorder.start();
                 minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
-        } else if (!pushToTalkDown && recordingProvider != null) {
-            SpeechProvider provider = recordingProvider;
-            recordingProvider = null;
+        } else if (!pushToTalkDown && recordingListener != null) {
+            SpeechListener listener = recordingListener;
+            String key = recordingKey;
+            recordingListener = null;
+            recordingKey = "";
             var recording = MicrophoneRecorder.stop();
             if (gameplay) {
-                String key = OpenRouterConfig.speechKey(provider).get().trim();
-                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> CompanionSpeech.transcribe(audio, provider, key)));
+                CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
+                    CompanionSpeech.logLevel(audio, listener);
+                    return CompanionSpeech.transcribe(audio, listener, key);
+                }));
             }
         }
         wasPushToTalkDown = pushToTalkDown;
