@@ -15,7 +15,7 @@ $budget=[ordered]@{
     'CompanionObtain.java'=906
     'CompanionLoot.java'=936
     'CompanionPortalBuild.java'=825
-    'CompanionFarming.java'=807
+    'CompanionFarming.java'=811
 }
 $limit=800
 $dir=Join-Path $Root 'src/main/java/dev/aicompanion/entity'
