@@ -179,7 +179,7 @@ final class CompanionFootwork {
         return true;
     }
 
-    private static boolean hurts(BlockState state) {
+    static boolean hurts(BlockState state) {
         return state.is(BlockTags.FIRE) || state.is(BlockTags.CAMPFIRES) || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE)
                 || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.CACTUS);
     }

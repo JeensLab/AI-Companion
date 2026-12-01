@@ -67,6 +67,13 @@ final class CompanionWaterBucket {
     private static final int AGAIN = 20, LOOKS = 3;
     static final String FETCHING = "Сбегаю за водой — ведро пустое.";
     static final String LEFT = "Воду не забрал, ведро осталось пустым.";
+    /**
+     * More fire than this left on him (ticks) is worth the bucket: a second, one burn (decided 02.12). The game puts him out the
+     * tick he is in water (Entity.updateInWaterStateAndDoWaterCurrentPushing), so the water stands two ticks, under the five it takes
+     * to run, and runs into nothing, lava included.
+     */
+    static final int FIRE_WORTH = 20, FIRE_STAND = 2;
+    static final List<String> OUT = List.of("Фух, потушился.", "Горячо было!", "Ведро воды — и уже не горю.");
     static final List<String> SAVED = List.of("Фух, ведро выручило.", "Выучил спидранерскую фишку — крутая, да?",
             "Ведро воды — и ни царапины.", "Как у спидранеров, видал?", "Вот это я понимаю — приземление.");
 
@@ -81,13 +88,17 @@ final class CompanionWaterBucket {
 
     CompanionWaterBucket(CompanionEntity c) { this.c = c; }
 
-    /** Water of his: where, when he poured it, how long it stands, whether he has come down since, whether he has said he goes for it. */
+    /**
+     * Water of his: where, when he poured it, how long it stands, whether it put out a fire rather than caught a fall, whether he has
+     * come down since, whether he has said he goes for it.
+     */
     private static final class Pool {
         final BlockPos cell;
         final long at;
         final int stand;
+        final boolean fire;
         boolean down, told;
-        Pool(BlockPos cell, long at, int stand) { this.cell = cell; this.at = at; this.stand = stand; }
+        Pool(BlockPos cell, long at, int stand, boolean fire) { this.cell = cell; this.at = at; this.stand = stand; this.fire = fire; }
     }
 
     /** His landing: his box as he touches down, the fall counted by then, the block he lands on. */
@@ -97,6 +108,7 @@ final class CompanionWaterBucket {
     void tick() {
         if (!(c.level() instanceof ServerLevel level) || !c.isAlive()) return;
         settle(level);
+        if (douse(level)) return;
         if (c.onGround() || c.isInWater() || c.isPassenger() || c.isFallFlying() || c.getDeltaMovement().y >= 0
                 || level.dimensionType().ultraWarm()) return;
         int slot = waterBucket();
@@ -107,7 +119,60 @@ final class CompanionWaterBucket {
         // Two hearts and more, or his death, are worth the bucket; a step's knock is not (decided 05.11).
         if (loss < WORTH && loss < c.getHealth()) return;
         BlockPos cell = cellFor(level, landing.box, loss >= c.getHealth());
-        if (cell != null && inReach(level, cell)) pour(level, slot, cell, loss);
+        if (cell != null && inReach(level, cell)) pour(level, slot, cell, loss, false);
+    }
+
+    /**
+     * On fire with more than a second of it left, standing, he pours a water bucket about his body as a player does, and scoops it back
+     * two ticks later. Not falling (the bucket is the landing's, and water poured into the air would stay there), not in lava
+     * (CompanionLavaExit takes him out first), not in the Nether (the water boils away), not into a cell that touches lava: the water
+     * would make obsidian or stone of it at once (LiquidBlock.shouldSpreadLiquid), so he steps off the bank first (CompanionExtinguish).
+     */
+    private boolean douse(ServerLevel level) {
+        if (!burning(c) || !c.onGround() || dousing()) return false;
+        int slot = waterBucket();
+        BlockPos cell = douseCell(level);
+        if (slot < 0 || cell == null || !inReach(level, cell)) return false;
+        pour(level, slot, cell, 0, true);
+        return true;
+    }
+
+    /**
+     * The cell about his body to put a fire out with water, or null: the fire he stands in itself (the water takes its place, as a
+     * player's bucket's does, else it lights him again as soon as he is out), else the lowest empty or water-holding one, past a lit
+     * campfire or candle (water would put it out for good: CampfireBlock.placeLiquid). Never next to lava, nor in the Nether.
+     */
+    private BlockPos douseCell(ServerLevel level) {
+        if (level.dimensionType().ultraWarm()) return null;
+        AABB box = c.getBoundingBox();
+        for (int y = Mth.floor(box.minY + 1.0E-3); y < box.maxY; y++) {
+            BlockPos cell = BlockPos.containing(box.getCenter().x, y, box.getCenter().z);
+            BlockState state = level.getBlockState(cell);
+            if (state.is(BlockTags.CAMPFIRES) || state.is(BlockTags.CANDLES)) continue;
+            if (state.is(BlockTags.FIRE) || state.isAir() || holdsWater(level, cell, state)) return touchesLava(level, cell) ? null : cell;
+        }
+        return null;
+    }
+
+    /** Water of his putting a fire out stands: his bucket is empty for these two ticks, not gone (CompanionObsidian waits for it). */
+    boolean dousing() { return pools.stream().anyMatch(pool -> pool.fire); }
+
+    /** On fire, with more than a second of it left and nothing about to put it out. */
+    static boolean burning(CompanionEntity c) {
+        return c.isOnFire() && c.getRemainingFireTicks() > FIRE_WORTH && !c.isInLava() && !c.isInWaterRainOrBubble()
+                && !c.fireImmune() && !c.hasEffect(MobEffects.FIRE_RESISTANCE);
+    }
+
+    /** Whether he can put out a fire where he stands: a water bucket in his bag, outside the Nether, his cell clear of lava. */
+    boolean canDouseHere(ServerLevel level) { return waterBucket() >= 0 && douseCell(level) != null; }
+
+    /** Whether he has a water bucket to put out a fire with, here in this dimension. */
+    boolean hasBucketFor(ServerLevel level) { return waterBucket() >= 0 && !level.dimensionType().ultraWarm(); }
+
+    /** Lava in a cell next to this one, face to face: water poured there would turn it. */
+    static boolean touchesLava(ServerLevel level, BlockPos cell) {
+        for (Direction side : Direction.values()) if (level.getFluidState(cell.relative(side)).is(FluidTags.LAVA)) return true;
+        return false;
     }
 
     private int waterBucket() {
@@ -248,14 +313,14 @@ final class CompanionWaterBucket {
     }
 
     /** Pours this bucket into the cell; the journal keeps the health the landing would have cost him. */
-    private void pour(ServerLevel level, int slot, BlockPos cell, float loss) {
+    private void pour(ServerLevel level, int slot, BlockPos cell, float loss, boolean fire) {
         ItemStack bucket = c.getItem(slot);
         if (!((BucketItem) bucket.getItem()).emptyContents(null, level, cell, null, bucket)) return;
         c.setItem(slot, new ItemStack(Items.BUCKET));
         c.animateAction(1, cell, bucket);
-        Pool pool = new Pool(cell, level.getGameTime(), stand(level, cell));
+        Pool pool = new Pool(cell, level.getGameTime(), fire ? FIRE_STAND : stand(level, cell), fire);
         pools.add(pool);
-        event("water_bucket_poured", pool, "loss", loss);
+        event("water_bucket_poured", pool, "loss", loss, "fire", fire);
     }
 
     /** His water, each pool: down by it, once it has stood its while, he scoops it; gone, too far or too late, he leaves it. */
@@ -276,7 +341,7 @@ final class CompanionWaterBucket {
         pool.down = true;
         event("water_bucket_landed", pool);
         long now = level.getGameTime();
-        if (c.isInWater() && c.getBoundingBox().intersects(new AABB(pool.cell)) && now - saidAt >= TALK) {
+        if (!pool.fire && c.isInWater() && c.getBoundingBox().intersects(new AABB(pool.cell)) && now - saidAt >= TALK) {
             saidAt = now;
             c.autonomySay(SAVED.get(c.getRandom().nextInt(SAVED.size())), false);
         }
@@ -295,6 +360,7 @@ final class CompanionWaterBucket {
         if (!scoopInto(c, level, pool.cell)) return false;
         pools.remove(pool);
         event("water_bucket_scooped", pool);
+        if (pool.fire && !c.isOnFire()) putOut();
         return true;
     }
 
@@ -320,6 +386,14 @@ final class CompanionWaterBucket {
         level.gameEvent(c, GameEvent.FLUID_PICKUP, cell);
         c.animateAction(1, cell, filled);
         return true;
+    }
+
+    /** Out of the fire: he says so, at most once a minute (CompanionExtinguish says it too, out in water or rain). */
+    void putOut() {
+        long now = c.level().getGameTime();
+        if (now - saidAt < TALK) return;
+        saidAt = now;
+        c.autonomySay(OUT.get(c.getRandom().nextInt(OUT.size())), false);
     }
 
     /** He gives this water up: it stays where it is, a bucket of his stays empty, and he says so (decided 05.11). */
@@ -376,6 +450,12 @@ final class CompanionWaterBucket {
         lookedAt = now;
         if (path != null) { noWay = 0; c.work.route.walk(path); }
         else if (++noWay >= LOOKS) leave(pool, "no_way");
+    }
+
+    /** His goals for the bucket, beside the self-rescue in rank: back for his water, and out of a fire. */
+    static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
+        goals.addGoal(1, new FetchGoal(c));
+        goals.addGoal(1, new CompanionExtinguish(c));
     }
 
     /**
