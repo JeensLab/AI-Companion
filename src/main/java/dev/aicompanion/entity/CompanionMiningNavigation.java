@@ -49,7 +49,7 @@ final class CompanionMiningNavigation {
         // would have him swing from lower and then raise a column for the drop.
         BlockPos under = block.below();
         BlockState below = level.getBlockState(under);
-        if (false && eye.y < block.getY() && !below.isAir() && below.isCollisionShapeFullBlock(level, under)) {
+        if (eye.y < block.getY() && !below.isAir() && below.isCollisionShapeFullBlock(level, under)) {
             // The middle of the top face too: that is where a player aims at a block resting on a column, and the ray there
             // passes clear above the column's edge.
             points.add(new Vec3(block.getX() + .5, block.getY() + bounds.maxY - .01, block.getZ() + .5));

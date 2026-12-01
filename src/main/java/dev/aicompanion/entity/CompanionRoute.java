@@ -271,8 +271,9 @@ public final class CompanionRoute {
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = distance <= 3.8D * 3.8D
                 || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
-        boolean dropHere = !forTheDrop || handDrop ? CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition())
-                : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition());
+        boolean dropHere = !forTheDrop
+                || (handDrop ? CompanionMiningNavigation.dropInHand(level, block, w.owner.blockPosition())
+                        : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()));
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
         // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
