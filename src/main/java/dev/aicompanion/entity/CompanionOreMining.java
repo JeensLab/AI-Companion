@@ -234,8 +234,10 @@ final class CompanionOreMining {
                     || w.owner.autonomy().running() && candidate.getY() < w.owner.autonomy().center().getY() - CompanionOre.MAX_DROP
                     || !level.hasChunkAt(candidate) || !w.ore.is(level.getBlockState(candidate))) { iterator.remove(); continue; }
             if (!opensSafely(level, candidate, false)) { w.oreRejected.add(candidate); iterator.remove(); continue; }
-            // Neither on foot nor by a tunnel from here (an ore already reported for lack of plugs is not counted again).
-            if (w.oreOffFoot.contains(candidate) && w.oreNoTunnel.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); iterator.remove(); }
+            // Neither on foot nor by a tunnel from here — but a block in the air still has a way of its own (a column, a floor
+            // across the gap, PATH7): the last-resort answer below decides it, so it is not rejected here. The gold ore of a
+            // portal's top corner is such a block: no walk reaches it and no tunnel runs to it in the air, while one step of his
+            // own soil puts the swing at it (the owner's two portals, 30.11).
         }
         List<BlockPos> sorted = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
         for (BlockPos candidate : sorted) {
