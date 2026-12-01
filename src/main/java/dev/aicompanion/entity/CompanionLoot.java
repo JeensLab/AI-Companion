@@ -474,7 +474,10 @@ final class CompanionLoot {
             // From two below (a drop on a ledge at head height) to one above (a drop in a dip). A drop in the water is
             // taken from its own cell: the swimmer's stand there, and a route from the top of the water column can reach it.
             // A cell below it is no use to the swimmer: the search starts at the surface and does not go down the water.
-            for (int dy = target.isInWater() ? 0 : -2; dy <= 1; dy++) for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++) {
+            // Three below too: the drop of a portal's top corner rests on the obsidian three over the ground, and the ground cell
+            // is the stand he jumps from for it (the owner, 1.12: «подойти ближе и прыгнуть, чтобы блок засосался»). Only the
+            // cells the jump or the touch really reaches are kept below, so a drop higher than a jump still gets its own way.
+            for (int dy = target.isInWater() ? 0 : -3; dy <= 1; dy++) for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++) {
                 BlockPos spot = center.offset(ox, dy, oz);
                 // The drop pushed out of a landed block lies clear, while the cell it came from still has the rest of the
                 // column in the air over it: no stand there.

@@ -118,12 +118,18 @@ public final class CompanionPortalOreTests {
         for (int x : new int[]{4, 7, 9, 12}) h.setBlock(new BlockPos(x, PORTAL_Y, PORTAL_Z), Blocks.OBSIDIAN);
         CompanionEntity c = companion(h, 6, 1, 9, true);
         int[] supports = {0};
-        h.onEachTick(() -> supports[0] = Math.max(supports[0], c.getTemporarySupportCount()));
+        double[] highest = {0};
+        h.onEachTick(() -> {
+            supports[0] = Math.max(supports[0], c.getTemporarySupportCount());
+            highest[0] = Math.max(highest[0], c.getY());
+        });
         var started = c.startWork("mine_ore", "minecraft:gold_ore", 1);
         h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
         h.succeedWhen(() -> {
-            // A step up onto the frame's own edge is a player's move; a column for the block itself is what the bug did.
-            h.assertTrue(supports[0] <= 1, "The drop was taken from a column, not from the ground: " + supports[0]);
+            // The drop rests on the obsidian three over the ground: a player jumps for it from the ground — no column, and he
+            // never climbs: his feet stay at the ground or a jump's own height (1.25), never on the frame's wall.
+            h.assertTrue(supports[0] == 0, "The drop was taken from a column, not from a jump: " + supports[0]);
+            h.assertTrue(highest[0] <= 1.3, "He climbed for the drop instead of jumping: feet reached " + highest[0]);
             h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The drop of the top corner was not taken: " + c.getLastTaskResult()
                     + ", raw gold " + count(c, Items.RAW_GOLD) + ", at " + c.blockPosition());
             h.assertTrue(h.getLevel().getEntitiesOfClass(ItemEntity.class,
