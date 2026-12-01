@@ -62,6 +62,7 @@ public final class CompanionTaskQueue {
         private BooleanSupplier readiness;
         private CompletableFuture<Void> resume;
         private Runnable stop = () -> { };
+        private Runnable urgentMark = () -> { };
         private Task(long id, List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
             this.id = id; this.original = List.copyOf(steps); this.steps = original; this.runner = runner;
         }
@@ -71,6 +72,10 @@ public final class CompanionTaskQueue {
         /** Cancelled by the player's own cancel (the word «отмена», the tasks window), not by the next order. */
         public boolean byPlayer() { return byPlayer; }
         public CompletableFuture<String> completion() { return completion; }
+        /** Runs when an urgent order marks the running task, before the plan can see that it is stale ({@link #markUrgent}). */
+        public void onUrgent(Runnable mark) {
+            synchronized (CompanionTaskQueue.this) { this.urgentMark = mark; if (urgent && !cancelled) mark.run(); }
+        }
         public void onCancel(Runnable stop) {
             synchronized (CompanionTaskQueue.this) { this.stop = stop; if (cancelled) stop.run(); }
         }
@@ -322,6 +327,17 @@ public final class CompanionTaskQueue {
     }
     public void cancelAll(boolean clearHistory) { cancelAll(clearHistory, false); }
     public void cancelAll(boolean clearHistory, boolean byPlayer) { cancelAll(clearHistory, byPlayer, false); }
+    /**
+     * An urgent order is coming: the running task is urgent from now on, before the new generation makes its plan stale. A plan cut
+     * between two steps ends at once, and its rest is put aside only when it already reads urgent.
+     */
+    public synchronized void markUrgent() {
+        // The plans at their furnaces or out of the slot too: a tick may resume one before the cancel reaches it.
+        Stream.concat(Stream.ofNullable(active), Stream.concat(awaiting.stream(), yielded.stream())).filter(task -> !task.cancelled).forEach(task -> {
+            task.urgent = true;
+            task.urgentMark.run();
+        });
+    }
     public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         List<Long> queued;
         synchronized (this) { queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id)); }

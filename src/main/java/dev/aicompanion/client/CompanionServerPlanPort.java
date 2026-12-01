@@ -120,7 +120,20 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    /** What {@link #cancelWork} found on the server; -1 when it did not run there. */
+    /**
+     * Takes the token on the server ahead of an urgent order's new generation: a plan cut between two steps puts its rest aside
+     * behind this in the server queue, even when the cancel itself comes later.
+     */
+    void markDeferToken() {
+        if (!server.isRunning()) return;
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            var companion = player == null ? null : CompanionEvents.getOwnedCompanion(player);
+            if (companion != null) deferToken = companion.planDeferToken();
+        });
+    }
+
+    /** What {@link #cancelWork} or {@link #markDeferToken} found on the server; -1 when neither ran there. */
     long deferToken() { return deferToken; }
     private volatile long deferToken = -1;
 
