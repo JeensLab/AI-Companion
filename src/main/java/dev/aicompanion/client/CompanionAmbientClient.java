@@ -217,13 +217,15 @@ final class CompanionAmbientClient {
         if (!speaker.getUUID().equals(companion)) {
             companion = speaker.getUUID();
             String first = speaker.socialObservation();
-            boolean firstUrgent = CompanionConversation.isUrgent(first);
+            // A warning is for the moment it is heard, never replayed on entering the world.
+            boolean firstUrgent = CompanionConversation.isUrgent(first) && !CompanionConversation.isWarning(first);
             conversation.firstSight(speaker.socialSequence(), now() - speaker.socialTime(), now(), firstUrgent);
             urgentText = firstUrgent ? CompanionConversation.stripUrgent(first) : "";
             return;
         }
         int current = speaker.socialSequence();
         boolean fresh = conversation.newObservation(current);
+        if (fresh && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, current); return; }
         // An urgent remark waits until the player can hear it; only idle murmurs go on in chat out of earshot.
         boolean urgentNow = conversation.urgentPending(now()) != 0 || fresh && CompanionConversation.isUrgent(speaker.socialObservation());
         if (urgentNow && !CompanionVoiceAudio.audible(speaker)) return;
@@ -248,6 +250,7 @@ final class CompanionAmbientClient {
         } else if (!fresh || !conversation.takeObservation(current, now() - speaker.socialTime(), now(), safe, busy(), jitter())) {
             return;
         }
+        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), shortMurmurs); return; }
         pending = true;
         Object capturedWorld = world; UUID capturedCompanion = companion;
         long activity = conversation.revision(); boolean wasUrgent = urgent;
@@ -277,6 +280,25 @@ final class CompanionAmbientClient {
             if (murmur == null) { discarded(trace, "too_long", text, false); return; }
             CompanionChatScreen.autonomousReply(murmur, trace, delivery == Delivery.VOICE);
         }));
+    }
+    /** A warning in his voice at once, over a fight, a model request and an open question; stale or out of earshot it is lost. */
+    private static void warn(dev.aicompanion.entity.CompanionEntity speaker, int serial) {
+        String trace = dev.aicompanion.CompanionDiagnostics.newTrace(), text = CompanionConversation.stripLine(speaker.socialObservation());
+        if (!conversation.takeWarning(serial, now() - speaker.socialTime()) || !CompanionVoiceAudio.audible(speaker)) {
+            dev.aicompanion.CompanionDiagnostics.event(trace, "ambient_discarded", "reason", "warning_late", "text", text); return;
+        }
+        CompanionChatScreen.instantLine(text, trace, true);
+    }
+    /** His ready remark, taken like any remark on an event, said as it is: no model request. */
+    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, boolean shortMurmurs) {
+        var client = Minecraft.getInstance();
+        String trace = dev.aicompanion.CompanionDiagnostics.newTrace();
+        String rejection = conversation.rejection(conversation.revision(), text, true, false, false);
+        if (!rejection.isEmpty()) { discarded(trace, rejection, text, false); return; }
+        var delivery = CompanionConversation.decide(safe(speaker), CompanionVoiceAudio.audible(speaker), client.screen != null, client.isPaused(), shortMurmurs);
+        String murmur = delivery == Delivery.DROP ? null : CompanionConversation.fitMurmur(text, shortMurmurs);
+        if (murmur == null) { discarded(trace, delivery == Delivery.DROP ? "not_heard" : "too_long", text, false); return; }
+        CompanionChatScreen.instantLine(murmur, trace, delivery == Delivery.VOICE);
     }
     /** A dropped urgent remark waits for its one retry; an ordinary one is simply lost. */
     private static void discarded(String trace, String reason, String text, boolean urgent) {

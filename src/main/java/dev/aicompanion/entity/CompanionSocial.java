@@ -22,19 +22,22 @@ final class CompanionSocial {
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
+    private final CompanionInstantLines lines = new CompanionInstantLines();
+    private long nextWarning;
     CompanionSocial(CompanionEntity owner) { this.owner = owner; }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
     }
-    private boolean offer(String key, String fact, int topicGap) {
+    private boolean offer(String key, String fact, int topicGap) { return offer(key, fact, topicGap, false); }
+    private boolean offer(String key, String fact, int topicGap, boolean sure) {
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
         if (!owner.talksOnOwn() || !owner.conversationAvailable() || !owner.sociallySafe() || now < nextSpeech) return false;
         if (seen.containsKey(key) && now - seen.get(key) < topicGap) return false;
         // A missed random chance must not silence this topic for the next twenty minutes.
         // Stop selecting topics after an eligible attempt, even when the chance misses.
-        if (owner.getRandom().nextFloat() > .65F) return true;
+        if (!sure && owner.getRandom().nextFloat() > .65F) return true;
         seen.put(key, now);
         while (seen.size() > 32) seen.remove(seen.keySet().iterator().next());
         emit(fact);
@@ -43,6 +46,29 @@ final class CompanionSocial {
     private void emit(String fact) {
         nextSpeech = next(owner.level().getGameTime());
         owner.socialEvent(fact);
+    }
+    /**
+     * A fuse heard (creeper, TNT): his ready warning at once, over the pacing, a fight and the client being busy, but only with the
+     * owner within earshot and one in five seconds.
+     */
+    void warn(CompanionInstantLines.Event event) {
+        long now = owner.level().getGameTime();
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || !owner.talksOnOwn() || now < nextWarning || player == null || player.level() != owner.level()
+                || owner.distanceToSqr(player) > voice * voice) return;
+        nextWarning = now + 100;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
+    }
+    /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. */
+    void line(CompanionInstantLines.Event event) {
+        int before = socialSequence();
+        offer("line:" + event.name(), CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
+        if (socialSequence() == before) return;
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "event", event.name());
     }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
@@ -83,12 +109,18 @@ final class CompanionSocial {
         if (!threats.isEmpty()) return;
         if (owner.tickCount % 100 == 0) {
             BlockPos feet = owner.blockPosition();
+            net.minecraft.world.level.block.state.BlockState ore = null;
             for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, -2, -4), feet.offset(4, 2, 4))) {
                 if (!owner.level().hasChunkAt(pos)) continue;
                 var state = owner.level().getBlockState(pos);
-                if ((state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE))
-                        && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) { observe("ore", "Видна руда: " + state.getBlock().getName().getString() + ". Я её пока не добывал."); break; }
+                // A diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
+                if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES) && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
+                    line(CompanionInstantLines.Event.DIAMOND); ore = null; break;
+                }
+                if (ore == null && (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE))
+                        && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) ore = state;
             }
+            if (ore != null) observe("ore", "Видна руда: " + ore.getBlock().getName().getString() + ". Я её пока не добывал.");
         }
         var player = owner.getOwnerPlayer();
         if (player != null && owner.distanceToSqr(player) < 12 * 12 && owner.tickCount >= CompanionConversation.MIN_GAP) {
@@ -151,6 +183,7 @@ final class CompanionSocial {
     void socialEvent(String fact) { owner.getEntityData().set(CompanionEntity.DATA_SOCIAL, fact); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SERIAL, socialSequence() + 1); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_TIME, owner.level().getGameTime()); }
 
     void save(CompoundTag tag) {
+        lines.save(tag);
         if (!initialized) return;
         CompoundTag social = new CompoundTag(); social.putLong("Next", nextSpeech);
         ListTag entries = new ListTag();
@@ -158,6 +191,7 @@ final class CompanionSocial {
         social.put("Seen", entries); tag.put("SocialCadence", social);
     }
     void load(CompoundTag tag) {
+        lines.load(tag);
         seen.clear(); initialized = tag.contains("SocialCadence");
         if (!initialized) { nextSpeech = 0; return; }
         CompoundTag social = tag.getCompound("SocialCadence");

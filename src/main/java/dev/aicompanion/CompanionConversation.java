@@ -40,8 +40,17 @@ public final class CompanionConversation {
     /** How long an urgent remark may wait for the player to be able to hear it, and how old one may be when first seen. */
     public static final int URGENT_TTL = 20 * 60, URGENT_FRESH = 400;
 
+    /** Prefix of his own ready words (instant lines): said as they are, never sent to the model. A warning has both marks, urgent first. */
+    public static final String LINE_MARK = "[=]";
+    /** How old a warning may be when the client first sees it: a creeper's fuse is a second and a half. */
+    public static final int WARNING_FRESH = 40;
+
     public static boolean isUrgent(String text) { return text != null && text.startsWith(URGENT_MARK); }
     public static String stripUrgent(String text) { return isUrgent(text) ? text.substring(URGENT_MARK.length()).stripLeading() : text; }
+    public static boolean isLine(String text) { return text != null && stripUrgent(text).startsWith(LINE_MARK); }
+    /** A warning (creeper, TNT) is said at once, over pauses, a fight and an open question; never held like an urgent fact. */
+    public static boolean isWarning(String text) { return isUrgent(text) && isLine(text); }
+    public static String stripLine(String text) { return isLine(text) ? stripUrgent(text).substring(LINE_MARK.length()).stripLeading() : stripUrgent(text); }
     /** A murmur out of earshot is not lost, only unvoiced; the player can still read it. */
     public static Delivery decide(boolean safe, boolean audible, boolean screenOpen, boolean paused) {
         return decide(safe, audible, screenOpen, paused, true);
@@ -142,6 +151,12 @@ public final class CompanionConversation {
         if (age < -20 || age > URGENT_TTL) return false;
         urgentSerial = serial; urgentSince = now - age;
         return takePendingUrgent(now, safe, busy, jitter);
+    }
+    /** A warning is taken while fresh, whatever else is waiting; a pending urgent fact stays pending. */
+    public boolean takeWarning(int serial, long age) {
+        if (!newObservation(serial)) return false;
+        observation = serial;
+        return age >= -20 && age <= WARNING_FRESH;
     }
     public int urgentPending() { return urgentSerial; }
     /** The pending urgent remark, forgotten once it is older than {@link #URGENT_TTL}; takePendingUrgent is not reached while nobody can hear it. */
