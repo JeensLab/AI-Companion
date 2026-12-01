@@ -523,6 +523,8 @@ public final class CompanionMineSite {
         // The floor under a step is no cell to open either: a landing or a tunnel dug through it would drop the stairs below.
         Set<BlockPos> shut = new HashSet<>(forbidden);
         for (BlockPos stand : own) shut.add(stand.below());
+        // The way up a restart under the ground kept is his stairs too (run r3c4/void: new stairs cut back under it took a floor out of it).
+        for (BlockPos cell : above) shut.add(cell.below());
         return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned);
     }
 

@@ -64,6 +64,31 @@ public final class CompanionMineIntegrityTests {
         h.succeed();
     }
 
+    /**
+     * Run r3c4/void: started again under the ground, he cut new stairs back under the old ones and took out the floor of a step of the way up
+     * they left him; climbing with the diamond he met that step over air every time. The kept way up is his own stairs too.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave")
+    public static void aRestartUnderTheGroundNeverOpensTheFloorOfTheWayUpItKept(GameTestHelper h) {
+        mountain(h);
+        var level = h.getLevel();
+        BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        List<BlockPos> stairs = CompanionShaftPlan.stands(entrance, Direction.NORTH, TURN_AT + 2);
+        CompanionMineSite site = new CompanionMineSite();
+        site.start(entrance, Direction.NORTH);
+        for (BlockPos stand : stairs) for (BlockPos cell : CompanionShaftPlan.column(stand)) level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (BlockPos stand : stairs.subList(1, stairs.size())) site.reached(stand);
+        BlockPos here = stairs.get(TURN_AT), floor = stairs.get(TURN_AT - 1).below();
+        site.restart(here, Direction.SOUTH);
+        site.buried(true);
+
+        h.assertTrue(site.above().contains(stairs.get(TURN_AT - 1)), "The old stairs are not the kept way up: " + site.above());
+        h.assertTrue(site.avoid().forbidden().contains(floor), "avoid() does not show the floor of a step of the kept way up at " + rel(h, floor).toShortString());
+        h.assertTrue(CompanionShaftPlan.assessStep(level, here, Direction.SOUTH, site.seals(), site.avoid()).kind() == CompanionShaftPlan.Kind.BLOCKED,
+                "A new step back under the old stairs may open the floor at " + rel(h, floor).toShortString());
+        h.succeed();
+    }
+
     /** Coal is the floor of the step next to the foot and gravel lies under it: he looks at it from the foot with the torches running low, and leaves it. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void coalUnderTheNextStepIsLeftWhereItLies(GameTestHelper h) {
