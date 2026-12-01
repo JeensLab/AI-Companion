@@ -53,7 +53,7 @@ final class CompanionHandOver {
         if (bundled()) return templateOf(stack) != null;
         if (w.owner.goals().ownsWork(w.taskId) && !CompanionGoals.usable(stack)) return false;
         if ("logs".equals(w.requestedItem)) return stack.is(ItemTags.LOGS);
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
+        return "food".equals(w.requestedItem) ? CompanionEating.safeFood(stack) : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
     }
 
     /**

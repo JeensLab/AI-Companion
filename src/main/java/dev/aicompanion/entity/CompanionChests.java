@@ -198,12 +198,14 @@ final class CompanionChests {
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.target == null) { w.target = findChest(level); w.resetApproach(); }
         if (w.target == null) {
+            // «Еда», like «всё»: the model cannot know how much lies there, so all there was is the whole order (issue 258).
+            boolean whatever = w.requestedItem.equals("all") || w.requestedItem.equals("food");
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
-            boolean seekMore = kind == null && (w.transferred == 0 || !w.requestedItem.equals("all"));
+            boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
-            String taken = "Забрал " + w.transferred + (w.requestedItem.equals("all") ? " предметов" : " из " + w.requestedCount);
-            w.finish(w.transferred > 0 && (w.requestedItem.equals("all") || w.transferred >= w.requestedCount),
+            String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
+            w.finish(w.transferred > 0 && (whatever || w.transferred >= w.requestedCount),
                     taken + ". " + nothingLeft + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
@@ -539,6 +541,7 @@ final class CompanionChests {
         if (stack.isEmpty()) return false;
         if (w.requestedItem.equals("all")) return true;
         if (w.requestedItem.equals("logs")) return stack.is(ItemTags.LOGS);
+        if (w.requestedItem.equals("food")) return CompanionEating.safeFood(stack);
         if (w.requestedItem.equals("stone")) return stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(Items.STONE);
         if (!w.requestedItem.isBlank() && !w.requestedItem.equals("resources") && !w.requestedItem.equals(CompanionWork.SURPLUS)) return w.requestedItem.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
         return resource(stack);
