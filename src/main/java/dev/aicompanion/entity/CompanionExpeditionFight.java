@@ -281,7 +281,13 @@ final class CompanionExpeditionFight {
 
     private boolean inContact(LivingEntity foe) { return owner.distanceToSqr(foe) < CONTACT_SQR; }
 
-    private boolean below(LivingEntity foe) { return foe.getY() < owner.getY() - FALL_LIMIT; }
+    /**
+     * Too far down to follow. Not a creeper he opened his block on to fight (CompanionExpeditionDig): it waits down his own stairs, and his
+     * blow knocks it farther down them each time.
+     */
+    private boolean below(LivingEntity foe) {
+        return foe.getY() < owner.getY() - FALL_LIMIT && !(foe instanceof Creeper creeper && owner.creeperGuard.leftOpen(creeper));
+    }
 
     /** His own way up under him, not at the entrance already, the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {

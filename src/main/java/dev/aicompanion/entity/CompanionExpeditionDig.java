@@ -382,17 +382,18 @@ final class CompanionExpeditionDig {
         if (shut == null || owner.getEyePosition().distanceTo(shut.getCenter()) > CompanionSeal.REACH) return false;
         if (!mine.temporary().contains(shut) && !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), shut)) return false;
         long now = level.getGameTime();
-        if (!level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class, new net.minecraft.world.phys.AABB(shut).inflate(CREEPER_CLEAR),
-                creeper -> creeper.isAlive() && !creeper.isNoAi()).isEmpty()) {
+        List<net.minecraft.world.entity.monster.Creeper> waiting = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class,
+                new net.minecraft.world.phys.AABB(shut).inflate(CREEPER_CLEAR), creeper -> creeper.isAlive() && !creeper.isNoAi());
+        if (!waiting.isEmpty()) {
             if (!shut.equals(waitAt)) { waitAt = shut.immutable(); waitSince = now; }
             // A creeper in a pocket of his tunnel has nowhere to go (run b2f-s1031b/restart: waited until the work gave up): after a while the
-            // block comes out and the creeper is fought, the guard not shutting the way on it again at once.
+            // block comes out and the creeper is fought, the guard not shutting the way on it again.
             if (now - waitSince < CREEPER_PATIENCE) {
                 owner.workStatus("Жду, пока крипер за моим блоком отойдёт.");
                 owner.getNavigation().stop();
                 return true;
             }
-            owner.creeperGuard.leaveOpen(now + CREEPER_PATIENCE);
+            owner.creeperGuard.leaveOpen(waiting);
         } else waitAt = null;
         CompanionHandOver.Taking taking = w.handOver.takeUp(level, shut, "Убираю свой блок с лестницы.");
         return switch (taking) {
