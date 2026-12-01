@@ -586,6 +586,19 @@ public final class CompanionChatScreen extends Screen {
         addVoiceReply(text, trace, "instant", voiced);
     }
 
+    /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
+    static void warning(String text, String trace) {
+        OpenRouterClient.recordSpokenLine(text);
+        CompanionDiagnostics.event(trace, "companion_reply", "source", "warning", "text", text);
+        Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
+        appendHistory(reply);
+        Minecraft.getInstance().gui.getChat().addMessage(reply);
+        CompanionSpeech.speakWarning(text, trace).exceptionally(speechError -> {
+            dev.aicompanion.AICompanionMod.LOGGER.warn("Warning could not be played: {}", speechError.getMessage());
+            return null;
+        });
+    }
+
     /** A topic of his own: unlike a remark on an event, it goes to the memory journal with the player's answers to it. */
     static void ownTopic(String text, String trace, boolean voiced) {
         OpenRouterClient.recordOwnTopic(text);

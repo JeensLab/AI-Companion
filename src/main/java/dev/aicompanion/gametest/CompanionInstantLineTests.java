@@ -63,6 +63,42 @@ public final class CompanionInstantLineTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree", batch = "instant_quiet")
+    public static void noWarningWhenHeKeepsQuietOrTheFuseIsTooFarToHear(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        TntBlock.explode(h.getLevel(), h.absolutePos(new BlockPos(16, 1, 34)));
+        h.assertTrue(c.socialSequence() == 0, "Heard a fuse eighteen blocks away: " + c.socialObservation());
+        c.setLifestyle(false, false);
+        TntBlock.explode(h.getLevel(), h.absolutePos(new BlockPos(19, 1, 16)));
+        h.assertTrue(c.socialSequence() == 0, "Warned with talking on his own off: " + c.socialObservation());
+        h.getLevel().getEntitiesOfClass(PrimedTnt.class, new AABB(h.absolutePos(new BlockPos(16, 1, 16))).inflate(24)).forEach(PrimedTnt::discard);
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_hidden", timeoutTicks = 100)
+    public static void noLineOnADiamondBehindAWallNorLightningUnderARoof(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        // A diamond walled in on every side within his look around, and a roof over his head.
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.DIAMOND_ORE);
+        for (var side : new BlockPos[]{new BlockPos(18, 1, 16), new BlockPos(20, 1, 16), new BlockPos(19, 1, 15), new BlockPos(19, 1, 17),
+                new BlockPos(19, 2, 16)}) h.setBlock(side, Blocks.STONE);
+        for (int y = 2; y < 48; y++) h.setBlock(new BlockPos(16, y, 16), Blocks.AIR);
+        h.setBlock(new BlockPos(16, 3, 16), Blocks.STONE);
+        readyToTalk(h, c, null);
+        c.setFollowing(false);
+        var bolt = EntityType.LIGHTNING_BOLT.create(h.getLevel());
+        bolt.setVisualOnly(true);
+        bolt.moveTo(c.getX() + 6, c.getY(), c.getZ() + 6);
+        h.getLevel().addFreshEntity(bolt);
+        bolt.discard();
+        h.assertTrue(c.socialSequence() == 0, "Saw lightning under a roof: " + c.socialObservation());
+        c.tickCount = 398;
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 0, "Saw a diamond through stone: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "instant_diamond", timeoutTicks = 200)
     public static void firstDiamondIsSaidOnceAndRememberedInTheWorld(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
@@ -74,13 +110,14 @@ public final class CompanionInstantLineTests {
             h.assertTrue(c.socialSequence() == 1 && CompanionConversation.isLine(first) && !CompanionConversation.isUrgent(first),
                     "The first diamond got no ready line: " + first);
             h.assertTrue(CompanionConversation.stripLine(first).equals(Event.DIAMOND.first()), "Not the first-time line: " + first);
-            // Saved and loaded again, with the pacing and the twenty minutes per topic run out: the first-time line is spent.
+            // Saved and loaded into a fresh companion, with the pacing and the twenty minutes per topic run out: the line is spent.
             var saved = new CompoundTag(); c.addAdditionalSaveData(saved);
-            readyToTalk(h, c, saved);
-            c.tickCount = 598;
+            var loaded = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 14);
+            readyToTalk(h, loaded, saved);
+            loaded.setFollowing(false); loaded.tickCount = 598;
             h.runAfterDelay(5, () -> {
-                String next = c.socialObservation();
-                h.assertTrue(c.socialSequence() == 2 && CompanionConversation.isLine(next), "The second sight got no line: " + next);
+                String next = loaded.socialObservation();
+                h.assertTrue(loaded.socialSequence() == 1 && CompanionConversation.isLine(next), "The second sight got no line: " + next);
                 h.assertTrue(Event.DIAMOND.lines().contains(CompanionConversation.stripLine(next)), "The first-time line came again: " + next);
                 h.succeed();
             });
@@ -90,6 +127,8 @@ public final class CompanionInstantLineTests {
     @GameTest(template = "tall_tree", batch = "instant_lightning")
     public static void lightningNearbyGetsAReadyMurmur(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
+        // The template's tree hangs over him; open sky is what lets him see the flash.
+        for (int y = 2; y < 48; y++) h.setBlock(new BlockPos(16, y, 16), Blocks.AIR);
         readyToTalk(h, c, null);
         var bolt = EntityType.LIGHTNING_BOLT.create(h.getLevel());
         bolt.setVisualOnly(true);
@@ -109,7 +148,9 @@ public final class CompanionInstantLineTests {
         var random = RandomSource.create(7);
         for (Event event : Event.values()) {
             h.assertTrue(event.lines().size() >= 3, "Too small a deck: " + event);
-            for (String line : event.lines()) h.assertTrue(CompanionConversation.fitsMurmur(line), "Not a murmur: " + line);
+            // A question would leave an open question behind and hold back his remarks until the player answers.
+            for (String line : event.lines())
+                h.assertTrue(CompanionConversation.fitsMurmur(line) && !line.contains("?"), "Not a murmur without a question: " + line);
             if (event.first() != null) h.assertTrue(CompanionConversation.fitsMurmur(event.first()), "Not a murmur: " + event.first());
             String previous = null;
             for (int round = 0; round < 5; round++) {

@@ -206,8 +206,12 @@ final class CompanionAmbientClient {
             CompanionJokeFiles.reset(client.level != null);
         }
         if (client.level != null) CompanionJokeFiles.tick(jokes);
-        if (client.level == null || client.player == null || client.isPaused() || client.screen != null || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
+        if (client.level == null || client.player == null || client.isPaused() || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
         var speaker = CompanionVoiceAudio.speaker();
+        // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
+        if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
+                && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }
+        if (client.screen != null) return;
         boolean shortMurmurs = OpenRouterConfig.SHORT_MURMURS.get();
         conversation.setIntervalPercent(OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get());
         // Out of earshot nothing is said unless short murmurs may go to chat without voice.
@@ -225,7 +229,6 @@ final class CompanionAmbientClient {
         }
         int current = speaker.socialSequence();
         boolean fresh = conversation.newObservation(current);
-        if (fresh && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, current); return; }
         // An urgent remark waits until the player can hear it; only idle murmurs go on in chat out of earshot.
         boolean urgentNow = conversation.urgentPending(now()) != 0 || fresh && CompanionConversation.isUrgent(speaker.socialObservation());
         if (urgentNow && !CompanionVoiceAudio.audible(speaker)) return;
@@ -287,7 +290,7 @@ final class CompanionAmbientClient {
         if (!conversation.takeWarning(serial, now() - speaker.socialTime()) || !CompanionVoiceAudio.audible(speaker)) {
             dev.aicompanion.CompanionDiagnostics.event(trace, "ambient_discarded", "reason", "warning_late", "text", text); return;
         }
-        CompanionChatScreen.instantLine(text, trace, true);
+        CompanionChatScreen.warning(text, trace);
     }
     /** His ready remark, taken like any remark on an event, said as it is: no model request. */
     private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, boolean shortMurmurs) {

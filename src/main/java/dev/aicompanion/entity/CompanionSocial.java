@@ -29,8 +29,9 @@ final class CompanionSocial {
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
     }
-    private boolean offer(String key, String fact, int topicGap) { return offer(key, fact, topicGap, false); }
-    private boolean offer(String key, String fact, int topicGap, boolean sure) {
+    private boolean offer(String key, String fact, int topicGap) { return offer(key, () -> fact, topicGap, false); }
+    /** The fact is made only once the remark is taken, so a ready line refused by the pacing does not use up a card of its deck. */
+    private boolean offer(String key, java.util.function.Supplier<String> fact, int topicGap, boolean sure) {
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
         if (!owner.talksOnOwn() || !owner.conversationAvailable() || !owner.sociallySafe() || now < nextSpeech) return false;
@@ -40,7 +41,7 @@ final class CompanionSocial {
         if (!sure && owner.getRandom().nextFloat() > .65F) return true;
         seen.put(key, now);
         while (seen.size() > 32) seen.remove(seen.keySet().iterator().next());
-        emit(fact);
+        emit(fact.get());
         return true;
     }
     private void emit(String fact) {
@@ -55,21 +56,28 @@ final class CompanionSocial {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        if (!owner.isAlive() || !owner.talksOnOwn() || now < nextWarning || player == null || player.level() != owner.level()
+        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextWarning || player == null || player.level() != owner.level()
                 || owner.distanceToSqr(player) > voice * voice) return;
         nextWarning = now + 100;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
     }
-    /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. */
-    void line(CompanionInstantLines.Event event) {
+    /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
+    boolean line(CompanionInstantLines.Event event) {
+        if (event.warning) return false;
+        // A first-time line is said once, so only with the owner within earshot to hear it.
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (lines.firstAhead(event) && (player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice)) return false;
         int before = socialSequence();
-        offer("line:" + event.name(), CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
-        if (socialSequence() == before) return;
+        offer("line:" + event.name(), () -> CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
+        if (socialSequence() == before) return false;
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "event", event.name());
+        return true;
     }
+    void inheritLines(CompoundTag memory) { lines.load(memory); }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
         urgentKey = key;
@@ -115,7 +123,8 @@ final class CompanionSocial {
                 var state = owner.level().getBlockState(pos);
                 // A diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
                 if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES) && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
-                    line(CompanionInstantLines.Event.DIAMOND); ore = null; break;
+                    if (line(CompanionInstantLines.Event.DIAMOND)) ore = null;
+                    break;
                 }
                 if (ore == null && (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE))
                         && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) ore = state;
