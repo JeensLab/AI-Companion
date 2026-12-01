@@ -84,6 +84,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private static final EntityDataAccessor<Boolean> DATA_AUTONOMY = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> DATA_SAY = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_SAY_SERIAL = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_SAMPLE_CRAFT_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> DATA_PET_LINE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     static final EntityDataAccessor<Optional<BlockPos>> DATA_SHOULDER_RECORD = SynchedEntityData.defineId(
             CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
@@ -285,6 +286,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         gazeTalk();
         if (asStatus) workStatus(text);
     }
+    void sampleCraftQuestion(long workId) { entityData.set(DATA_SAMPLE_CRAFT_QUESTION, workId); }
+    public long sampleCraftQuestion() { return entityData.get(DATA_SAMPLE_CRAFT_QUESTION); }
+
     void petSay(String text) { autonomySay(text, false); entityData.set(DATA_PET_LINE, true); }
     public boolean isPetLine() { return entityData.get(DATA_PET_LINE); }
     void petQuestion(CompanionPet kind, long workId) { petQuestion(kind, workId, CompanionPet.Question.BAIT); }
@@ -564,6 +568,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         builder.define(DATA_ACTION, 0); builder.define(DATA_ACTION_UNTIL, 0L); builder.define(DATA_ACTION_ITEM, ItemStack.EMPTY);
         builder.define(DATA_SOCIAL, ""); builder.define(DATA_SOCIAL_SERIAL, 0); builder.define(DATA_SOCIAL_TIME, 0L);
         builder.define(DATA_AUTONOMY, false); builder.define(DATA_SAY, ""); builder.define(DATA_SAY_SERIAL, 0); builder.define(DATA_SAY_TIME, 0L);
+        builder.define(DATA_SAMPLE_CRAFT_QUESTION, 0L);
         builder.define(DATA_PET_LINE, false);
         builder.define(DATA_SHOULDER_RECORD, Optional.empty());
         builder.define(DATA_CAT_PRESENT, false); builder.define(DATA_CAT_QUESTION, 0L);

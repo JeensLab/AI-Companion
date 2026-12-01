@@ -236,6 +236,7 @@ public final class CompanionDialogue {
             case "build_golem" -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема";
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
+            case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "отдать тебе «" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
@@ -317,6 +318,10 @@ public final class CompanionDialogue {
     }
 
     private static String summarizeReport(List<PlannedAction> actions, String report) {
+        if (report != null && actions.size() == 1 && CompanionSampleOrder.ACTION.equals(actions.getFirst().type())) {
+            String prefix = "План остановлен: ";
+            return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
+        }
         if (report == null || report.isBlank()) return "";
         if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();

@@ -125,6 +125,11 @@ final class CompanionBehaviorScreen extends Screen {
                 "«Подбери курицу» — взять то, что уже лежит рядом, в том числе в воде и на другой высоте, а не начинать охоту или добычу. Выключено: сразу обычная охота или добыча."))).build());
         numberRow(left, "Радиус подбора, блоков", OpenRouterConfig.PICK_UP_RADIUS,
                 "Насколько далеко он осматривает землю вокруг себя, блоков.", CompanionPreferences::sync);
+        addRenderableWidget(Button.builder(sampleOrderLabel(), b -> {
+            OpenRouterConfig.SAMPLE_ORDER.set(!OpenRouterConfig.SAMPLE_ORDER.get()); OpenRouterConfig.SAMPLE_ORDER.save();
+            b.setMessage(sampleOrderLabel());
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "«Принеси таких же»: Олег запоминает предмет и количество в твоей основной руке и приносит столько же."))).build());
         addRenderableWidget(Button.builder(markersLabel(), b -> {
             OpenRouterConfig.MARKERS.set(!OpenRouterConfig.MARKERS.get()); OpenRouterConfig.MARKERS.save();
             b.setMessage(markersLabel()); CompanionPreferences.sync();
@@ -196,6 +201,7 @@ final class CompanionBehaviorScreen extends Screen {
         return Component.literal("Самостоятельность (порядок и запас): " + (on ? "вкл." : "выкл."));
     }
     private Component damageNumbersLabel() { return Component.literal("Цифры урона над Олегом: " + (OpenRouterConfig.DAMAGE_NUMBERS.get() ? "вкл." : "выкл.")); }
+    private static Component sampleOrderLabel() { return Component.literal("Принести по образцу: " + (OpenRouterConfig.SAMPLE_ORDER.get() ? "вкл." : "выкл.")); }
     private Component pickUpLabel() { return Component.literal("Подбирать лежащее рядом: " + (OpenRouterConfig.PICK_UP_NEARBY.get() ? "вкл." : "выкл.")); }
     private Component markersLabel() { return Component.literal("Метки на карте: " + (OpenRouterConfig.MARKERS.get() ? "вкл." : "выкл.")); }
     private Component speechLabel() { return Component.literal("Самостоятельные реплики: " + (OpenRouterConfig.AUTONOMOUS_SPEECH.get() ? "вкл." : "выкл.")); }

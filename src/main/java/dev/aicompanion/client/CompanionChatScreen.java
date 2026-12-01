@@ -60,6 +60,8 @@ public final class CompanionChatScreen extends Screen {
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         input.setValue("");
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
+        if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
+        if (trySampleOrder(text, trace, sampleInHand())) return;
         String action = companionAction(text);
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -327,6 +329,8 @@ public final class CompanionChatScreen extends Screen {
         minecraft.gui.setOverlayMessage(Component.literal("Распознаю речь..."), false);
         long heardGeneration = OpenRouterClient.generation();
         var heardWorld = minecraft.level;
+        var sample = sampleInHand();
+        var craftQuestion = pendingSampleCraft();
         transcript.whenComplete((text, error) -> Minecraft.getInstance().execute(() -> {
             CompanionAmbientClient.transcriptionFinished();
             Minecraft current = Minecraft.getInstance();
@@ -356,14 +360,74 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                sendVoiceMessage(text, trace);
+                sendVoiceMessage(text, trace, sample, craftQuestion);
             }
         }));
     }
 
-    private static void sendVoiceMessage(String text, String trace) {
+    private static net.minecraft.world.item.ItemStack sampleInHand() {
+        var player = Minecraft.getInstance().player;
+        return player == null ? net.minecraft.world.item.ItemStack.EMPTY : player.getMainHandItem().copy();
+    }
+
+    private record SampleCraftQuestion(java.util.UUID companionId, long workId, long generation) { }
+
+    private static SampleCraftQuestion pendingSampleCraft() {
+        var speaker = CompanionVoiceAudio.speaker();
+        if (speaker == null || speaker.sampleCraftQuestion() == 0) return null;
+        return new SampleCraftQuestion(speaker.getUUID(), speaker.sampleCraftQuestion(), CompanionActionExecutor.currentPlanGeneration());
+    }
+
+    private static boolean trySampleCraftReply(String text, String trace, SampleCraftQuestion question) {
+        if (question == null) return false;
+        var answer = CompanionSampleOrder.craftAnswer(text, companionName());
+        if (answer == CompanionSampleOrder.CraftAnswer.OTHER) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.level == null || client.player == null) return true;
+        var world = client.level;
+        var owner = client.player.getUUID();
+        var dimension = world.dimension();
+        CompanionDiagnostics.event(trace, "message_route", "route", "sample_craft_answer", "answer", answer);
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(owner);
+            if (player == null || !dimension.equals(player.level().dimension())
+                    || question.generation() != CompanionActionExecutor.currentPlanGeneration()) return;
+            boolean craft = answer == CompanionSampleOrder.CraftAnswer.YES && OpenRouterConfig.SAMPLE_ORDER.get();
+            boolean accepted = dev.aicompanion.entity.CompanionEvents.answerSampleCraft(player, question.companionId(), question.workId(), craft);
+            if (!accepted) client.execute(() -> {
+                if (client.level == world) addVoiceReply("Этот вопрос о крафте уже закрыт.", trace, "sample_craft_answer", false);
+            });
+        });
+        return true;
+    }
+
+    private static boolean trySampleOrder(String text, String trace, net.minecraft.world.item.ItemStack sample) {
+        if (!CompanionSampleOrder.matches(text)) return false;
+        CompanionDiagnostics.event(trace, "message_route", "route", CompanionSampleOrder.ACTION);
+        String refusal = !OpenRouterConfig.SAMPLE_ORDER.get() ? "Поручения по образцу выключены в настройках."
+                : sample.isEmpty() ? "Возьми в основную руку предмет, который хочешь получить."
+                : sample.getCount() > CompanionSampleOrder.MAX_COUNT ? "Могу принести до " + CompanionSampleOrder.MAX_COUNT + " предметов за раз." : "";
+        if (!refusal.isEmpty()) {
+            addVoiceReply(refusal, trace, "local_sample_order", false);
+            return true;
+        }
+        var actions = List.of(CompanionSampleOrder.action(sample));
+        String answer = "Посмотрю, есть ли у меня «" + sample.getHoverName().getString() + "» ×" + sample.getCount() + ".";
+        OpenRouterClient.recordLocalExchange(text, answer);
+        addVoiceReply(answer, trace, "local_sample_order", false);
+        long generation = CompanionActionExecutor.currentPlanGeneration();
+        CompanionActionExecutor.execute(actions, generation, trace).whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
+            if (generation == CompanionActionExecutor.currentPlanGeneration()) finishActions(actions, report, error, true, trace);
+        }));
+        return true;
+    }
+
+    private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion) {
         Minecraft minecraft = Minecraft.getInstance();
         CompanionAmbientClient.playerMessage(text);
+        if (trySampleCraftReply(text, trace, craftQuestion)) return;
+        if (trySampleOrder(text, trace, sample)) return;
         String action = companionAction(text);
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -455,8 +519,9 @@ public final class CompanionChatScreen extends Screen {
 
     private static boolean clarifyResources(String text, String trace) {
         String value = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        if (!value.matches("(?s).*(добудь|собери|накопай|добывай|добыть|собрать).*ресурс.*")
-                || value.matches("(?s).*(дерев|бревн|камень|камня|камен|булыж|земл).*")) return false;
+        boolean bare = CompanionWorkCommands.asksToCollectWithoutItem(text, companionName());
+        if (!bare && (!value.matches("(?s).*(добудь|собери|накопай|добывай|добыть|собрать).*ресурс.*")
+                || value.matches("(?s).*(дерев|бревн|камень|камня|камен|булыж|земл).*"))) return false;
         String answer = "Что добыть и сколько — дерево, землю или камень?";
         if (value.matches("(?s).*(моб|монстр).*")) answer += " С монстрами рядом тоже могу разобраться.";
         CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "unspecified_resource");
@@ -608,7 +673,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
-        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get());
+        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
