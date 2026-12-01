@@ -761,6 +761,8 @@ public final class OpenRouterClient {
     private static JsonObject openRouterBody(JsonObject chat, boolean dropReasoning) {
         JsonObject body = chat.deepCopy();
         body.remove("chat_template_kwargs");
+        // No OpenRouter endpoint lists parallel_tool_calls, so under provider.require_parameters it left none (404, live 30.11).
+        body.remove("parallel_tool_calls");
         if (!dropReasoning && !thinking(chat)) {
             JsonObject reasoning = new JsonObject();
             reasoning.addProperty("effort", "none");
