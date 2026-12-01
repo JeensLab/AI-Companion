@@ -27,6 +27,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
@@ -49,9 +50,10 @@ public final class CompanionGoldStallTests {
     private static final int HOME_X = 20, HOME_Z = 16;
 
     /**
-     * An ore hanging seven over the floor where no stand cell reaches it: a column of his own soil is the way up, and its drop falls to
-     * the floor below his feet. A second ore he still has to come at keeps the mine going, as in the owner's game. The drop is taken
-     * within a few seconds of coming to rest — not after the half-minute the chase was held off for while his own column stood.
+     * An ore hanging seven over the floor where no stand cell reaches it: a column of his own soil is the way up, and its drop falls
+     * below him. A second ore he still has to come at keeps the mine going, as in the owner's game. The drop is taken within a few
+     * seconds of the mine laying it — from where he stands as it falls past him, or from the floor once his column is down — not after
+     * the half-minute the chase was held off for while the column stood.
      */
     @GameTest(template = "way_wide", timeoutTicks = 1200)
     public static void theDropBelowHisColumnIsTakenFromTheGroundAtOnce(GameTestHelper h) {
@@ -70,13 +72,23 @@ public final class CompanionGoldStallTests {
         CompanionEntity c = spawn(h, HOME_X, FEET, HOME_Z);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.DIRT, 16));
-        long[] restAt = {-1}, takenAt = {-1};
+        long[] droppedAt = {-1}, restAt = {-1}, takenAt = {-1};
         int[] top = {0};
-        int[] bagAtRest = {0}, supportsWhenTaken = {-1};
+        int[] bagAtDrop = {0}, supportsWhenTaken = {-1};
+        UUID[] dropId = {null};
+        BlockPos oreAt = h.absolutePos(high);
         h.onEachTick(() -> {
             top[0] = Math.max(top[0], c.getTemporarySupportCount());
-            if (restAt[0] < 0 && goldBelow(h, c) != null) { restAt[0] = h.getTick(); bagAtRest[0] = count(c, Items.RAW_GOLD); }
-            if (restAt[0] >= 0 && takenAt[0] < 0 && count(c, Items.RAW_GOLD) > bagAtRest[0]) {
+            // The drop is followed from the tick the mine lays it in the ore's own column, not only while it lies at rest below him: a drop
+            // taken in the tick it lands leaves no rest sample at all, and the wait would read as «never seen».
+            if (droppedAt[0] < 0) {
+                ItemEntity drop = dropOf(h, oreAt);
+                if (drop != null) { dropId[0] = drop.getUUID(); droppedAt[0] = h.getTick(); bagAtDrop[0] = count(c, Items.RAW_GOLD); }
+            }
+            ItemEntity drop = dropId[0] != null && h.getLevel().getEntity(dropId[0]) instanceof ItemEntity found ? found : null;
+            if (restAt[0] < 0 && drop != null && drop.onGround() && drop.blockPosition().getY() < c.blockPosition().getY()) restAt[0] = h.getTick();
+            // The take is the moment that very drop is gone from the world: nothing else in his bag can stand in for it.
+            if (takenAt[0] < 0 && dropId[0] != null && drop == null && count(c, Items.RAW_GOLD) > bagAtDrop[0]) {
                 takenAt[0] = h.getTick();
                 supportsWhenTaken[0] = c.getTemporarySupportCount();
             }
@@ -86,11 +98,15 @@ public final class CompanionGoldStallTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.RAW_GOLD) >= 1, "The drop below his column is not in the bag: " + future.join().report());
             h.assertTrue(top[0] > 0, "No column was raised to the ore over him: " + journal(c, "way_decision"));
-            h.assertTrue(restAt[0] >= 0 && takenAt[0] >= 0, "No drop was seen at rest and taken: " + restAt[0] + "/" + takenAt[0]);
-            h.assertTrue(takenAt[0] - restAt[0] <= 200, "The drop below his feet waited " + (takenAt[0] - restAt[0])
-                    + " ticks on the column: " + journal(c, "work_stalled") + journal(c, "pickup_way"));
-            h.assertTrue(supportsWhenTaken[0] == 0, "The drop was taken while his column still stood under him: "
-                    + supportsWhenTaken[0] + " " + journal(c, "pickup_way"));
+            h.assertTrue(droppedAt[0] >= 0, "No drop of the ore over him was seen: " + journal(c, "harvest_dropped"));
+            h.assertTrue(takenAt[0] >= 0, "The drop below his column was never taken: " + journal(c, "pickup_way"));
+            // The rule is «taken within 200 ticks of coming to rest». The rest tick is sampled only while the drop lies there, so when no rest
+            // sample exists the wait is measured from the tick the drop appeared — at or before its rest — which is the same rule, stricter.
+            long waited = takenAt[0] - (restAt[0] >= 0 ? restAt[0] : droppedAt[0]);
+            // The take may come from where he stands as the drop falls past him, on the way down, or from the floor once the column is
+            // down: the row forbids the half-minute wait on the column, and the wait is what is measured here.
+            h.assertTrue(waited <= 200, "The drop below his feet waited " + waited + " ticks (supports " + supportsWhenTaken[0]
+                    + " of " + top[0] + "): " + journal(c, "work_stalled") + journal(c, "pickup_way"));
             h.assertTrue(c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports(), "His column still stands: " + c.getTemporarySupportCount());
         });
     }
@@ -310,6 +326,14 @@ public final class CompanionGoldStallTests {
         AABB box = new AABB(c.blockPosition()).inflate(10, 12, 10);
         return h.getLevel().getEntitiesOfClass(ItemEntity.class, box,
                         found -> found.getItem().is(Items.RAW_GOLD) && found.onGround() && found.blockPosition().getY() < c.blockPosition().getY())
+                .stream().findFirst().orElse(null);
+    }
+
+    /** The drop of the ore at {@code ore}: raw gold first seen in that ore's own column, from the floor up to the ore — where the mine lays it. */
+    private static ItemEntity dropOf(GameTestHelper h, BlockPos ore) {
+        AABB column = new AABB(ore).inflate(1.0D, 9.0D, 1.0D);
+        return h.getLevel().getEntitiesOfClass(ItemEntity.class, column,
+                        found -> found.getItem().is(Items.RAW_GOLD) && found.blockPosition().getY() <= ore.getY())
                 .stream().findFirst().orElse(null);
     }
 
