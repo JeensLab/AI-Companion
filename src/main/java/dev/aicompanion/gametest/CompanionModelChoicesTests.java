@@ -1,6 +1,7 @@
-package dev.aicompanion.client;
+package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionModelChoices;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -32,6 +33,9 @@ public final class CompanionModelChoicesTests {
                 model("batch/one:batch", 600, "0.0000001", "0.0000001", tools),
                 model("~alias/latest", 600, "0.0000001", "0.0000001", tools),
                 model("openrouter/auto", 600, "-1", "-1", tools),
+                model("nan/price", 600, "NaN", "0.0000001", tools),
+                model("new/cheap", 300, "0.0000001", "0.0000002", tools),
+                model("bad§cid/x", 600, "0.0000001", "0.0000001", tools),
                 model(CompanionModelChoices.VERIFIED.get(0).id(), 700, "0.0000001", "0.0000001", tools),
                 "{\"id\":\"broken/entry\",\"created\":800,\"supported_parameters\":[\"tools\"]}",
                 "\"not an object\"") + "]}";

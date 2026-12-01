@@ -95,6 +95,12 @@ public final class CompanionSettingsLayoutTests {
                     for (CompanionSettingsLayout.Box button : footer.boxes())
                         h.assertTrue(!field.overlaps(button), at + "row " + row.index() + " reaches a footer button: " + field + " " + button);
                     h.assertTrue(field.x() >= 0 && field.right() <= width, at + "row " + row.index() + " is off the screen: " + field);
+                    if (row.index() == 2) {
+                        CompanionSettingsLayout.Box pick = CompanionSettingsLayout.pick(width, row);
+                        int secondColumn = CompanionSettingsLayout.fieldLeft(width) + Math.min(380, width - 80) / 2 + 8;
+                        h.assertTrue(pick.x() > field.right() && pick.right() < secondColumn && field.width() >= 40,
+                                at + "«Выбрать» covers the model field or the server field: " + field + " " + pick);
+                    }
                     h.assertTrue(CompanionSettingsLayout.fieldRight(width) <= width,
                             at + "the second column runs off the screen: " + CompanionSettingsLayout.fieldRight(width));
                 }

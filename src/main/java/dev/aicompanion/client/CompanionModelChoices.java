@@ -20,14 +20,14 @@ import java.util.concurrent.CompletableFuture;
  * catalogue — free to read, no key — cut to cheap models that take tools (plans go through tools), newest first, so a
  * model released after this build still shows up. The catalogue reply is untrusted: anything malformed is skipped.
  */
-final class CompanionModelChoices {
-    record Choice(String id, String note) { }
+public final class CompanionModelChoices {
+    public record Choice(String id, String note) { }
 
     /** Measured on the same requests through the client (tree, crafting, chest, stew, «wait», talk); the date is the run. */
-    static final List<Choice> VERIFIED = List.of(
+    public static final List<Choice> VERIFIED = List.of(
             new Choice("deepseek/deepseek-v4.1-flash", "проверено 01.12.2026: дёшево, ~1,3 с"),
             new Choice("anthropic/claude-haiku-5.5", "проверено 01.12.2026: ~1,5 с"));
-    static final int LIVE_LIMIT = 10;
+    public static final int LIVE_LIMIT = 10;
     /** Dollars per million tokens: above these a chatty companion costs the player noticeably. */
     private static final double MAX_PROMPT = 0.5, MAX_COMPLETION = 1.5;
     private static final URI CATALOGUE = URI.create("https://openrouter.ai/api/v1/models?supported_parameters=tools");
@@ -48,7 +48,7 @@ final class CompanionModelChoices {
         return cached;
     }
 
-    static List<Choice> live(String body) {
+    public static List<Choice> live(String body) {
         JsonElement data;
         try {
             JsonElement root = JsonParser.parseString(body);
@@ -59,19 +59,24 @@ final class CompanionModelChoices {
         if (data == null || !data.isJsonArray()) return List.of();
         record Entry(Choice choice, long created) { }
         List<Entry> entries = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (JsonElement element : data.getAsJsonArray()) {
             try {
                 JsonObject model = element.getAsJsonObject();
                 String id = model.get("id").getAsString();
                 // «:free» and «:batch» are variants with their own limits, «~» an alias that moves; the router is not a model.
                 if (id.contains(":") || id.startsWith("~") || id.startsWith("openrouter/") || !id.contains("/")) continue;
+                // An ID is drawn as text: no formatting codes, nothing longer than a real one; listed once.
+                if (id.length() > 100 || id.contains("§") || seen.contains(id)) continue;
                 if (VERIFIED.stream().anyMatch(c -> c.id().equals(id))) continue;
                 boolean tools = false;
                 for (JsonElement parameter : model.getAsJsonArray("supported_parameters"))
                     tools |= "tools".equals(parameter.getAsString());
                 JsonObject pricing = model.getAsJsonObject("pricing");
                 double prompt = pricing.get("prompt").getAsDouble() * 1e6, completion = pricing.get("completion").getAsDouble() * 1e6;
-                if (!tools || prompt <= 0 || completion <= 0 || prompt > MAX_PROMPT || completion > MAX_COMPLETION) continue;
+                // Written as «within (0, max]» so that NaN, which fails every comparison, is left out too.
+                if (!tools || !(prompt > 0 && prompt <= MAX_PROMPT) || !(completion > 0 && completion <= MAX_COMPLETION)) continue;
+                seen.add(id);
                 entries.add(new Entry(new Choice(id, String.format(Locale.ROOT, "$%.2f / $%.2f за 1M", prompt, completion)),
                         model.get("created").getAsLong()));
             } catch (RuntimeException malformed) {

@@ -35,7 +35,7 @@ final class CompanionModelPickerScreen extends Screen {
     @Override protected void init() {
         List<CompanionModelChoices.Choice> all = new ArrayList<>(CompanionModelChoices.VERIFIED);
         if (live != null) all.addAll(live);
-        int pages = (all.size() + perPage() - 1) / perPage();
+        int pages = Math.max(1, (all.size() + perPage() - 1) / perPage());
         page = Math.clamp(page, 0, pages - 1);
         int rowWidth = Math.min(340, width - 40), x = (width - rowWidth) / 2;
         String current = OpenRouterConfig.MODEL.get().trim();
