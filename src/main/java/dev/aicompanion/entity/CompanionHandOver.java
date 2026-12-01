@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -53,7 +54,7 @@ final class CompanionHandOver {
         if (bundled()) return templateOf(stack) != null;
         if (w.owner.goals().ownsWork(w.taskId) && !CompanionGoals.usable(stack)) return false;
         if ("logs".equals(w.requestedItem)) return stack.is(ItemTags.LOGS);
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
+        return "food".equals(w.requestedItem) ? CompanionEating.safeFood(stack) : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
     }
 
     /**
@@ -66,8 +67,8 @@ final class CompanionHandOver {
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
-        for (int index = 0; index <= size && left > 0; index++) {
-            ItemStack held = index == size ? w.owner.getMainHandItem() : w.owner.getItem(index);
+        for (int index = 0; index < giftSlots() && left > 0; index++) {
+            ItemStack held = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             if (!giftMatches(held)) continue;
             int take = Math.min(left, held.getCount());
             if (bundled()) {
@@ -80,6 +81,12 @@ final class CompanionHandOver {
             left -= take;
         }
         return 0;
+    }
+
+    private int giftSlots() { return w.owner.getContainerSize() + (w.sample == null ? 1 : 2); }
+
+    private EquipmentSlot handAt(int index) {
+        return index == w.owner.getContainerSize() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
     }
 
     /** A cell he can stand in by its floor: nothing in the way, or a low block (carpet, slab, path, farmland) with room above it. */
@@ -95,6 +102,7 @@ final class CompanionHandOver {
         int carried = 0;
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) carried += w.owner.getItem(slot).getCount();
         if (giftMatches(w.owner.getMainHandItem())) carried += w.owner.getMainHandItem().getCount();
+        if (w.sample != null && giftMatches(w.owner.getOffhandItem())) carried += w.owner.getOffhandItem().getCount();
         if (carried == 0) { w.finish(false, "У меня нет того, что нужно отдать."); return; }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; }
         w.owner.movementIntent(player.blockPosition());
@@ -167,14 +175,15 @@ final class CompanionHandOver {
         w.owner.getNavigation().stop();
         int left = Math.min(w.requestedCount, carried), given = 0;
         ItemStack shown = ItemStack.EMPTY;
+        boolean spawnRefused = false;
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
         // Give from the bag first; the tool in his own hand goes only if nothing else is left.
-        for (int index = 0; index <= w.owner.getContainerSize() && left > 0; index++) {
-            int slot = index == w.owner.getContainerSize() ? -1 : index;
-            ItemStack stack = slot < 0 ? w.owner.getMainHandItem() : w.owner.getItem(slot);
+        for (int index = 0; index < giftSlots() && left > 0; index++) {
+            EquipmentSlot hand = index < w.owner.getContainerSize() ? null : handAt(index);
+            ItemStack stack = hand == null ? w.owner.getItem(index) : w.owner.getItemBySlot(hand);
             if (!giftMatches(stack)) continue;
             ItemStack gift = stack.split(Math.min(Math.min(left, stack.getCount()), bundled() ? templateOf(stack).getCount() : Integer.MAX_VALUE));
-            if (slot < 0 && stack.isEmpty()) w.owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            if (hand != null && stack.isEmpty()) w.owner.setItemSlot(hand, ItemStack.EMPTY);
             var operation = w.owner.goals().prepareGift(w.taskId, gift);
             shown = gift.copyWithCount(1);
             var eye = w.owner.getEyePosition();
@@ -187,8 +196,12 @@ final class CompanionHandOver {
             if (!level.addFreshEntity(entity)) {
                 // Spawn refusal must not consume the real item or acknowledge delivery.
                 stack.grow(gift.getCount());
-                if (slot < 0) w.owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, stack);
-                w.finish(false, "Не удалось бросить предмет. Он остался у меня."); return;
+                if (hand != null) w.owner.setItemSlot(hand, stack);
+                if (w.sample == null || given == 0) {
+                    w.finish(false, "Не удалось бросить предмет. Он остался у меня."); return;
+                }
+                spawnRefused = true;
+                break;
             }
             left -= gift.getCount(); given += gift.getCount();
             CompanionBreakBlock.add(tossed, gift);
@@ -199,6 +212,14 @@ final class CompanionHandOver {
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
         level.playSound(null, w.owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .4F, .8F);
+        if (w.sample != null) {
+            String message = "Вот, держи «" + CompanionWork.itemName(w.requestedItem) + "» ×" + given + ".";
+            if (given < w.requestedCount) message += spawnRefused ? " Остальное не удалось бросить, оно у меня."
+                    : " Нашёл " + given + " из " + w.requestedCount + ".";
+            w.finish(new CompanionActionResult(given == w.requestedCount, message + w.sample.craftNote())
+                    .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(), null, null)));
+            return;
+        }
         w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));

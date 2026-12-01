@@ -70,6 +70,12 @@ public final class OpenRouterConfig {
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
 
+    /** Whether the microphone may go to OpenRouter when the selected voice service has no key. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue OPENROUTER_MICROPHONE = BUILDER
+            .comment("Without a key for the selected speech provider, the push-to-talk recording is transcribed by an OpenRouter model with the dialogue's OpenRouter key; OpenRouter and the model's provider receive the audio. Off: the microphone needs the voice service's key, as before.")
+            .translation("config.aicompanion.openrouter_microphone")
+            .define("openRouterMicrophone", true);
+
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Your provider's API key: OpenRouter or direct OpenAI; usually not needed for a local server. Stored in the local Minecraft config folder.")
             .translation("config.aicompanion.api_key")
@@ -251,6 +257,12 @@ public final class OpenRouterConfig {
             .comment("Let the companion remember facts, promises and recent talk between sessions, adapt his character and raise topics of his own. Stored in the world save.")
             .translation("config.aicompanion.long_term_memory")
             .define("longTermMemory", true);
+
+    /** Whether «принеси такое же» brings a stack like the one in the player's hand. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SAMPLE_ORDER = BUILDER
+            .comment("«Принеси такое же»: the companion brings as many of the item in the player's main hand from his bag, chests and around. Off: such requests are refused.")
+            .translation("config.aicompanion.sample_order")
+            .define("sampleOrder", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER

@@ -189,6 +189,8 @@ public final class CompanionPlanCodec {
                         : "build_pen".equals(type) ? 4
                         // «Подбери» without a number takes everything of that kind lying around.
                         : "pick_up".equals(type) ? 64
+                        // «Забери/дай еду» without a number is all the food there is (issue 258).
+                        : Set.of("take_items", "give_items").contains(type) && "food".equals(step.has("item") ? step.get("item").getAsString().trim() : "") ? 64
                         // A heading with no distance is walked until «стоп».
                         : "walk_heading".equals(type) ? 0 : 1;
                 int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : 5;
@@ -247,9 +249,13 @@ public final class CompanionPlanCodec {
                 if ("gather_wood".equals(type) && dev.aicompanion.entity.CompanionWoodKind.of(item) == null) item = "";
                 if ("gather_loose".equals(type) && (!LOOSE_ITEMS.contains(item) || FLINT.equals(item) && count > FLINT_STEP)) throw invalid();
                 if ("place_block".equals(type) && !"minecraft:chest".equals(item) && count != 1) throw invalid();
+                // «Еда» for take_items: the model does not see what lies in the chests, so it cannot name the id (issue 258).
+                // A live model wrote «minecraft:food» for it, an id no item has: the same word.
+                if (("take_items".equals(type) || "give_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
                 if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
+                        && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
-                if ("give_items".equals(type) && !"logs".equals(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                if ("give_items".equals(type) && !"logs".equals(item) && !"food".equals(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();

@@ -20,7 +20,7 @@ final class CompanionHomeTrip {
     /** Farther than this a walk goes in legs: the plain approach only knows the loaded neighbourhood. */
     static final int FAR_WALK = 24;
     /** Within this of a home whose last steps failed (a door, a wall) he is home all the same. */
-    private static final int HOME_RADIUS = 16;
+    static final int HOME_RADIUS = 16;
     private static final int NEAR_STATION = 8;
     private static final int NEAR_HOME = 3;
     /** The walk in legs stops short of a door; the last steps go by the route that knows doors. */

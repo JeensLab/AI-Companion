@@ -1105,8 +1105,10 @@ final class CompanionObsidian {
      * the owner's far corner out while the search had already found it («нашёл 1 … column 17 шагов земли», then «не нашёл»).
      */
     static BlockPos nearest(CompanionEntity c, ServerLevel level, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
-        BlockPos center = c.blockPosition();
-        int radius = c.getSearchRadius();
+        return nearest(level, c.blockPosition(), c.getSearchRadius(), depth, kind, ok);
+    }
+
+    static BlockPos nearest(ServerLevel level, BlockPos center, int radius, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
         long far = (long) radius * radius;
         List<int[]> sections = new ArrayList<>();

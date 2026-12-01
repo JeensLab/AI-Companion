@@ -415,7 +415,13 @@ final class CompanionPicking {
         return !pos.equals(c.blockPosition().below()) && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
     }
 
-    static boolean lavaBeside(ServerLevel level, BlockPos pos) {
+    /** A block the sample order may take: it drops something, it shows it, no lava beside it, no light to keep, no flood. */
+    static boolean sampleSource(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
+        return takes(level, pos, site) && shows(level, pos) && !lavaBeside(level, pos)
+                && !CompanionLighting.supportsLight(level, pos) && !CompanionLava.floods(level, pos, List.of());
+    }
+
+    private static boolean lavaBeside(ServerLevel level, BlockPos pos) {
         for (Direction side : Direction.values()) if (CompanionLava.at(level, pos.relative(side))) return true;
         return false;
     }

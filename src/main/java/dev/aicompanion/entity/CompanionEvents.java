@@ -69,6 +69,12 @@ public final class CompanionEvents {
                 && companion.isAlive() && owner.equals(companion.getOwnerId()) ? companion : null;
     }
 
+    public static boolean answerSampleCraft(ServerPlayer player, UUID companionId, long workId, boolean craft) {
+        var companion = loadedCompanion(player.serverLevel(), player.getUUID(), companionId);
+        return companion != null && companion.getUUID().equals(companionId) && companion.work.sample != null
+                && companion.work.sample.answerCraft(workId, craft);
+    }
+
     public static void answerPetQuestion(ServerPlayer player, UUID companionId, CompanionPet kind, long workId, String answer) {
         var companion = loadedCompanion(player.serverLevel(), player.getUUID(), companionId);
         if (companion == null || !companion.getUUID().equals(companionId)) return;
@@ -472,6 +478,7 @@ public final class CompanionEvents {
             // Handed over physically: walked to the player and tossed at their feet, never put into their inventory.
             case "give_wood" -> companion.startWork("give_items", "logs", 64);
             case "give_items" -> companion.startWork("give_items", dev.aicompanion.entity.CompanionItemLookup.held(companion, item), count);
+            case dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
             case "collect_smelt" -> companion.startWork("collect_smelt", item, 1);
             case "mine_ore" -> companion.startWork("mine_ore", item, count);

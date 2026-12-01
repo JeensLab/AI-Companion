@@ -18,10 +18,11 @@ final class CompanionWorkText {
     static String taskDescription(CompanionWork work) {
         if (work.job == null) return "";
         String stage = work.phase == null ? "подготовка" : switch (work.phase) {
-            case CRAFT -> "крафт";
+            case CRAFT, SAMPLE_CRAFT -> "крафт";
+            case SAMPLE_CONFIRM -> "ждёт разрешения на крафт";
             case PICKAXE, ORE_PICK, SHOVEL -> "подготовка инструмента";
             case WOOD, WOOD_DONE -> "заготовка дерева";
-            case MINE, DIGGING, ORE, OBSIDIAN, BLOCK, BREAK -> "добыча";
+            case MINE, DIGGING, ORE, OBSIDIAN, BLOCK, BREAK, SAMPLE_SEARCH -> "добыча";
             case STORE, CLOSE, PACK, SORT -> "работа с вещами";
             case BUILD, PEN, PORTAL, COBBLE, GOLEM -> "строительство";
             case RETURN, EXIT -> "возвращение";
@@ -50,6 +51,7 @@ final class CompanionWorkText {
     }
     /** The work in words for the journal of deeds. */
     static String jobName(CompanionWork work) {
+        if (work.sample != null) return "поручение по образцу «" + CompanionWork.itemName(work.requestedItem) + "» ×" + work.requestedCount;
         String item = work.requestedItem.isEmpty() || work.requestedItem.equals("all") || work.requestedItem.equals("logs") ? "" : " «" + CompanionWork.itemName(work.requestedItem) + "»";
         return switch (work.job) {
             case STONE -> "добычу камня (" + work.gathered + " из " + work.wantedStone + ")";

@@ -119,6 +119,19 @@ final class CompanionLoot {
         }
         return false;
     }
+    void claimSampleDrop(ItemEntity drop) {
+        UUID id = drop.getUUID();
+        pending.add(id);
+        born.put(id, owner.level().getGameTime());
+        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+    }
+
+    void releaseSampleDrop(UUID id) {
+        pending.remove(id); born.remove(id);
+        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+        if (target != null && target.getUUID().equals(id)) pause();
+    }
+
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
         // The soil the column asked for is dug: the dig is over — it is no dirt order and waits for no other drop — and the pickup
@@ -149,7 +162,12 @@ final class CompanionLoot {
             if (owner.work.holdsDropsForItsColumn()
                     && (!item.onGround() || owner.temporaryPillar.carries(item.getBoundingBox()) || !restsOnABlock(level, item))) continue;
             ItemStack offered = item.getItem().copy();
+            // A sample order takes only the part it still lacks of the kind it names; the rest stays lying for anybody.
+            var sample = owner.work.sample;
+            boolean sampleItem = sample != null && sample.matches(offered);
+            if (sampleItem) offered.limitSize(sample.missing());
             int before = offered.getCount();
+            if (before == 0) { releaseSampleDrop(id); continue; }
             // What fell out of the dead player is kept apart for him, as the loose pickup does.
             if (item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)) owner.playersThings.keep(offered);
             else owner.storeLoot(offered);
@@ -159,10 +177,21 @@ final class CompanionLoot {
             if (item.getItem().is(ItemTags.STONE_TOOL_MATERIALS)) collectedStone += moved;
             if (CompanionTools.soilItem(item.getItem())) collectedSoil += moved;
             for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose() && ground == owner.gathering.ground && ground.counts(item.getItem())) collectedLoose[ground.ordinal()] += moved;
-            takeFrom(item, offered, moved, false);
-            if (offered.isEmpty()) pending.remove(id);
+            if (sampleItem) {
+                ItemStack remainder = item.getItem().copy();
+                remainder.shrink(moved);
+                if (!remainder.isEmpty()) {
+                    item.getPersistentData().putBoolean(CompanionPickUp.LEFT, true);
+                    item.getPersistentData().remove(HARVESTER);
+                }
+                takeFrom(item, remainder, moved, false);
+                releaseSampleDrop(id);
+            } else {
+                takeFrom(item, offered, moved, false);
+                if (offered.isEmpty()) pending.remove(id);
+            }
         }
-        collectLoose(level);
+        if (owner.work.sample == null) collectLoose(level);
         owner.syncWorkState();
     }
 

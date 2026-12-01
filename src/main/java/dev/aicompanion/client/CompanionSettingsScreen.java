@@ -99,21 +99,28 @@ public final class CompanionSettingsScreen extends Screen {
 
         companionName = addRowField(0, left, fieldWidth / 2 - 8, "Имя компаньона", OpenRouterConfig.COMPANION_NAME.get(), false);
         companionName.setMaxLength(24);
-        // The one editor of the search distance: a typed number in the setting's own 16..128 (NUMIN, #105). A number like 40 or
-        // 100 is reachable here, which a row turning through 16/32/64/128 could not give; an empty or out-of-range field is not
-        // saved and is shown red until it is right.
-        searchRadius = addRowField(0, left + fieldWidth / 2 + 8, fieldWidth / 2 - 8, "Дальность поиска (16–128)",
+        tip(companionName, "Как зовут компаньона: так он подписан над головой и так он отзывается в чате.");
+        searchRadius = addRowField(0, left + fieldWidth / 2 + 8, fieldWidth / 2 - 8, "Дальность поиска",
                 Integer.toString(OpenRouterConfig.SEARCH_RADIUS.get()), false);
         searchRadius.setMaxLength(3);
-        searchRadius.setTooltip(Tooltip.create(Component.literal("Введи число от 16 до 128: сколько блоков вокруг он видит и ищет.")));
+        tip(searchRadius, "Как далеко он сам уходит искать деревья, руду и прочее и гуляет без тебя, в блоках.");
+        searchRadius.setFilter(value -> value.matches("\\d{0,3}"));
+        // The one editor of the search distance: a typed number in the setting's own 16..128 (NUMIN, #105). An empty or
+        // out-of-range field is not saved and is shown red until it is right.
         searchRadius.setResponder(text -> searchRadius.setTextColor(
                 CompanionSwitchLayout.typedSearchRadius(text) < 0 ? INVALID : 0xE0E0E0));
         openRouterKey = addRowField(1, left, fieldWidth - 70, "Ключ API", OpenRouterConfig.API_KEY.get(), true);
         openRouterKey.setHint(Component.literal("OpenRouter или https-сервер; локальному не нужен").withStyle(ChatFormatting.GRAY));
+        tip(openRouterKey, "Ключ OpenRouter (sk-or-…): через него компаньон думает и говорит, а без ключа голосового сервиса — и слышит твой микрофон. "
+                + "Для своего сервера — его ключ, локальному (Ollama, LM Studio) не нужен.");
         addRowToggle(1, left + fieldWidth - 66, true);
         // The server shares the model's row: one more full row would push the last field under the buttons at small heights.
         model = addRowField(2, left, fieldWidth / 2 - 8, "openrouter/auto", OpenRouterConfig.MODEL.get(), false);
         apiUrl = addRowField(2, left + fieldWidth / 2 + 8, fieldWidth / 2 - 8, "OpenRouter", OpenRouterConfig.API_URL.get(), false);
+        tip(model, "Какая нейросеть отвечает за компаньона: её ID как на OpenRouter, например deepseek/deepseek-v4-flash. "
+                + "openrouter/auto — OpenRouter выберет сам.");
+        tip(apiUrl, "Оставь пустым — будет OpenRouter. Заполняй для своего сервера: модели на твоём компьютере "
+                + "(Ollama, LM Studio), OpenAI напрямую или другого по https.");
         speechKey = addRowField(3, left, fieldWidth - 70, LABELS[3], "", true);
         speechKeyVisibility = addRowToggle(3, left + fieldWidth - 66, false);
         voiceId = addRowField(4, left, fieldWidth / 2 - 8, "ID голоса", "", false);
@@ -124,9 +131,11 @@ public final class CompanionSettingsScreen extends Screen {
             loadSpeechFields();
             button.setMessage(Component.literal(speechProvider.displayName()));
         }).bounds(left + fieldWidth / 2 + 8, 0, fieldWidth / 2 - 8, CompanionSettingsLayout.FIELD_HEIGHT).build());
+        tip(providerButton, "Сервис голоса компаньона и распознавания микрофона: нажми, чтобы переключить. Работает, только если вписан его ключ.");
         rowWidgets.get(4).add(providerButton);
         personality = addRowField(5, left, fieldWidth, "Характер компаньона", OpenRouterConfig.PERSONALITY.get(), false);
         personality.setMaxLength(2000);
+        tip(personality, "Каким компаньону быть, своими словами: весёлый, ворчливый, молчаливый, как говорит и о чём любит болтать.");
 
         int pages = CompanionSettingsLayout.pages(this.width, this.height);
         CompanionSettingsLayout.Footer footer = CompanionSettingsLayout.footer(this.width, this.height, pages);
@@ -187,7 +196,14 @@ public final class CompanionSettingsScreen extends Screen {
         voiceId.setValue(credentials.voiceId());
         voiceId.setHint(Component.literal(speechProvider == SpeechProvider.ELEVENLABS ? "Нужен для озвучки" : "Ashley")
                 .withStyle(ChatFormatting.GRAY));
+        tip(speechKey, "Необязательно. Ключ " + speechProvider.displayName() + " — для красивого голоса компаньона и микрофона. "
+                + "Без него говорит системный голос, а микрофон слушает OpenRouter (если адрес сервера модели пустой).");
+        tip(voiceId, speechProvider == SpeechProvider.ELEVENLABS
+                ? "ID голоса из библиотеки ElevenLabs. Нужен, только если вписан ключ ElevenLabs."
+                : "Имя голоса Inworld, например Ashley. Нужен, только если вписан ключ Inworld.");
     }
+
+    private static void tip(AbstractWidget widget, String text) { widget.setTooltip(Tooltip.create(Component.literal(text))); }
 
     private String speechKeyLabel() {
         return speechProvider == SpeechProvider.INWORLD ? "Ключ Inworld (Basic)" : "Ключ ElevenLabs";
@@ -212,7 +228,6 @@ public final class CompanionSettingsScreen extends Screen {
         if (pager != null) pager.setMessage(Component.literal("Ещё (" + (this.page + 1) + "/" + pages + ")"));
     }
 
-    /** False: the search distance was refused, the screen stays with the red field and everything else is saved. */
     private boolean saveAndClose() {
         // The search distance is the one field that may refuse: no whole number in 16..128 is not saved, the field stays red,
         // and the screen waits for the player to fix it instead of closing on a value nobody typed (NUMIN, #105).
