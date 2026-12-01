@@ -107,8 +107,9 @@ neoForge {
             create("gameTestShard$shard") {
                 type = "gameTestServer"
                 gameDirectory = project.file("run/shard-$shard")
-                // A quarter of the pool fits in this; the fixed ceiling keeps a shard from dying on a small host's default.
-                jvmArgument "-Xmx${providers.gradleProperty('shardHeap').orElse('3G').get()}"
+                // A quarter of the pool — some 690 tests — needs four gigabytes: at three a shard died of «Java heap space» on this
+                // host with the full batch alive. The fixed ceiling keeps a shard from dying on a small host's default.
+                jvmArgument "-Xmx${providers.gradleProperty('shardHeap').orElse('4G').get()}"
                 // Four servers at once run out of native memory before the heap: a default one-megabyte stack per thread and one
                 // worker per core is more than a host with other work on it can carry, and the server dies with «unable to create
                 // native thread» half way through the pool. Small stacks, a fixed worker count — the harness's own settings.

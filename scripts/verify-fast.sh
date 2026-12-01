@@ -75,8 +75,9 @@ fi
 # signals are silence (no shard log grew for the stall window — a server thread waiting on a chunk that never loads) and
 # the last-resort cap. A run that keeps writing is never killed for being slow, however long its tests take.
 stall_seconds=600
-# The heap of one shard: a full pool needs more than the three gigabytes a small host keeps; AICOMPANION_SHARD_HEAP raises it.
-shard_heap="${AICOMPANION_SHARD_HEAP:-3G}"
+# The heap of one shard: a quarter of the pool — some 690 tests — needs four gigabytes; at three a shard died of «Java heap space» on
+# this host. AICOMPANION_SHARD_HEAP overrides it.
+shard_heap="${AICOMPANION_SHARD_HEAP:-4G}"
 cap_seconds=$(( shards * 20 * 60 ))
 retry_stall=600
 retry_cap=900
