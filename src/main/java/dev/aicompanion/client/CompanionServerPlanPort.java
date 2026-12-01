@@ -202,6 +202,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
      * the stage started again, and the new smelt would only duplicate it. He goes to that furnace and stands by it until it is done.
      */
     @Override public CompletableFuture<Attempt> run(PlannedAction planned) {
+        // «Забери своё железо» names no batch: he stands by his own orphan as he does here, it is not parked as a smelt he just loaded.
+        if ("collect_smelt".equals(planned.type()) && !planned.item().matches("\\d+")) return dispatchStep(planned, true);
         if (!goal || !"smelt_items".equals(planned.type())) return dispatchStep(planned, false);
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);

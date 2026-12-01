@@ -51,20 +51,52 @@ public final class CompanionStopResumeTests {
         });
     }
 
+    /**
+     * «Забери своё …» through the queue while the orphan still cooks: he stands by it and takes it, it is not parked again as a smelt he just
+     * loaded (review); another product named finds nothing.
+     */
+    @GameTest(template = "tall_tree", batch = "stop_resume", timeoutTicks = 3600)
+    public static void collectOrderStandsByCookingOrphan(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        BlockPos furnace = new BlockPos(19, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef")), "gametest-stop-collect", () -> false);
+        java.util.concurrent.CompletableFuture<?>[] order = {null};
+        h.succeedWhen(() -> {
+            if (order[0] == null) {
+                h.assertTrue(status(link, "smelt_items") == CompanionTaskQueue.Status.WAITING, "Not parked yet: " + companion.getLastTaskResult());
+                link.cancelAll(false);
+                h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "wait", "", 1).success(), "«Стой» was refused");
+                var other = CompanionEvents.executeAction(owner(h, companion), "collect_smelt", "minecraft:iron_ingot", 1);
+                h.assertTrue(!other.success(), "He went for iron that is not there: " + other.message());
+                order[0] = link.submit(List.of(new PlannedAction("collect_smelt", 0, 1, "minecraft:cooked_beef")), "gametest-stop-collect-order", () -> false);
+            }
+            h.assertTrue(companion.batches().summaries().stream().noneMatch(b -> !b.orphan()), "Parked again as the order's: " + companion.batches().summaries());
+            h.assertTrue(count(companion, Items.COOKED_BEEF) == 4 && container(h, furnace).isEmpty() && companion.batches().summaries().isEmpty() && order[0].isDone(),
+                    "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(!String.valueOf(companion.getLastTaskResult()).contains("Заложил"), "Told a smelt he did not load: " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
     /** The words: his «продолжай, что ты там делал» is the resume, «забери своё железо» his smelt, a bare «забери из печи» stays the take from a furnace. */
     @GameTest(template = "tall_tree", batch = "stop_resume", timeoutTicks = 200)
     public static void resumeAndCollectWords(GameTestHelper h) {
         String resume = "companion goal resume", collect = "companion collect";
         String[][] routes = {{"Всё, продолжай, что ты там делал?", resume}, {"продолжай то, что начал", resume}, {"Олег, продолжи что делал", resume},
-                {"забери своё железо", collect}, {"Олег, забери свои слитки", collect}, {"забери плавку", collect}, {"забери свое из печи", collect}};
+                {"забери своё железо", collect + " minecraft:iron_ingot"}, {"Олег, забери свои слитки", collect}, {"забери плавку", collect}, {"забери свое из печи", collect},
+                {"забери свою плавку, пожалуйста", collect}, {"забери своё золото из печки", collect + " minecraft:gold_ingot"}};
         for (String[] route : routes) {
             String routed = CompanionLocalCommands.route(route[0], "Олег");
             h.assertTrue(route[1].equals(routed), "«" + route[0] + "» went to " + routed + ", not " + route[1]);
         }
-        for (String other : new String[] {"забери из печи", "не продолжай, что ты делал", "забери железо из сундука"})
-            h.assertTrue(!collect.equals(CompanionLocalCommands.route(other, "Олег")) && !resume.equals(CompanionLocalCommands.route(other, "Олег")),
+        for (String other : new String[] {"забери из печи", "не продолжай, что ты делал", "забери железо из сундука", "забери своё железо из сундука",
+                "забери свои слитки с земли", "забери своё"})
+            h.assertTrue(!String.valueOf(CompanionLocalCommands.route(other, "Олег")).startsWith(collect) && !resume.equals(CompanionLocalCommands.route(other, "Олег")),
                     "«" + other + "» went to " + CompanionLocalCommands.route(other, "Олег"));
-        h.assertTrue(CompanionLocalCommands.action(collect).type().equals("collect_smelt"), "Collect is not the smelt collection");
+        var step = CompanionLocalCommands.action(collect + " minecraft:iron_ingot");
+        h.assertTrue(step.type().equals("collect_smelt") && step.item().equals("minecraft:iron_ingot"), "Collect is not the smelt collection: " + step);
         CompanionEntity companion = setup(h);
         var none = CompanionEvents.executeAction(owner(h, companion), "collect_smelt", "", 1);
         h.assertTrue(!none.success() && none.message().contains("нет моей плавки"), "No smelt, yet: " + none.message());
