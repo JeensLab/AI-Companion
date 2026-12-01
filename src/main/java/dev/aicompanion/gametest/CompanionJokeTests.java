@@ -15,8 +15,9 @@ import java.util.HashSet;
 @PrefixGameTestTemplate(false)
 public final class CompanionJokeTests {
     @GameTest(template = "empty")
-    public static void fortyStoriesHaveFiveOfEachThemeAndUseTheirOwnLimits(GameTestHelper h) {
-        h.assertTrue(CompanionJokes.ALL.size() == 40 && new HashSet<>(CompanionJokes.ALL).size() == 40, "Expected 40 unique stories");
+    public static void storiesAreUniqueFortyThemedFiveOfEachAndUseTheirOwnLimits(GameTestHelper h) {
+        h.assertTrue(CompanionJokes.ALL.size() > 40 && new HashSet<>(CompanionJokes.ALL).size() == CompanionJokes.ALL.size(), "Expected unique stories beyond the themed forty");
+        h.assertTrue(CompanionJokes.BUNDLED.stream().filter(j -> !j.themes().isEmpty()).count() == 40, "Expected 40 themed stories");
         for (var theme : dev.aicompanion.CompanionJokeBank.Theme.values())
             h.assertTrue(CompanionJokes.BUNDLED.stream().filter(j -> j.themes().contains(theme)).count() == 5, "Expected five stories per theme");
         for (String joke : CompanionJokes.ALL)
@@ -57,7 +58,9 @@ public final class CompanionJokeTests {
 
     @GameTest(template = "empty")
     public static void jokesDoNotRepeatWithinAnHourEvenWhenTheBankRunsOut(GameTestHelper h) {
-        var jokes = new CompanionJokes(); jokes.reset(0, 0);
+        // A bank smaller than two hours of one-minute polls, so it really runs out.
+        var bank = CompanionJokes.BUNDLED.subList(0, 40);
+        var jokes = new CompanionJokes(); jokes.reset(0, 0); jokes.reloadBank(bank);
         var seen = new HashMap<String, Long>(); String previous = "";
         int refused = 0;
         for (long now = 1200; now <= CompanionJokes.HOUR * 2; now += 1200) {
@@ -67,7 +70,7 @@ public final class CompanionJokeTests {
             h.assertTrue(last == null || now - last >= CompanionJokes.HOUR, "Repeated before an hour");
             h.assertTrue(!line.equals(previous), "Repeated consecutively"); previous = line;
         }
-        h.assertTrue(refused > 0 && seen.size() == CompanionJokes.ALL.size(), "Exhausted bank was not exercised");
+        h.assertTrue(refused > 0 && seen.size() == bank.size(), "Exhausted bank was not exercised");
         h.succeed();
     }
 

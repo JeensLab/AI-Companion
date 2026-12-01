@@ -37,10 +37,11 @@ public final class CompanionJokeBank {
             var jokes = new ArrayList<Joke>();
             for (String line : new String(input.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
                 if (line.isBlank() || line.startsWith("#")) continue;
+                // "THEME<tab>text" is a contextual story; a line without a tab has no theme.
                 String[] parts = line.split("\\t", 2);
-                String text = normalize(parts[1]);
+                String text = normalize(parts[parts.length - 1]);
                 if (!valid(text)) throw new IOException("Invalid bundled joke");
-                jokes.add(new Joke(text, Set.of(Theme.valueOf(parts[0]))));
+                jokes.add(new Joke(text, parts.length == 1 ? Set.of() : Set.of(Theme.valueOf(parts[0]))));
             }
             return List.copyOf(jokes);
         } catch (IOException | RuntimeException error) { throw new IllegalStateException("Cannot load bundled joke bank", error); }
