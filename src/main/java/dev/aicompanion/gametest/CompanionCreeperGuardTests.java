@@ -419,6 +419,46 @@ public final class CompanionCreeperGuardTests {
         });
     }
 
+    /**
+     * Run b2f-s1031b/descent: a cave of seven creepers at y 46. A wall went up against one, he held behind it, and two more lit their fuses
+     * on his own side of it while he stood: dead at full health. The same room, the wall up against the first one (his legs free again), and a
+     * second creeper lit two blocks off on the open side: the wall is no cover from that one, and he does not stand there for its blast.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aFuseLitOnHisOwnSideOfTheWallIsNotHeldThrough(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        for (int x = -ROOM; x <= ROOM; x++) for (int z = -ROOM; z <= ROOM; z++) for (int up = 0; up < ROOM_HEIGHT; up++) h.getLevel().setBlock(cell(h, x, up, z), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int up = 0; up < 2; up++) h.getLevel().setBlock(cell(h, 3, up, 0), Blocks.STONE.defaultBlockState(), 2 | 16);
+        place(c, cell(h, 0, 0));
+        double speed = c.getAttribute(Attributes.MOVEMENT_SPEED).getBaseValue();
+        c.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW);
+        Creeper first = creeper(h, cell(h, 2, 0));
+        first.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        first.ignite();
+        long begun = h.getTick();
+        Creeper[] second = {null};
+        h.onEachTick(() -> {
+            String trace = " | second " + (second[0] == null ? "not yet" : second[0].isAlive() ? "fuse " + String.format("%.2f", second[0].getSwelling(0)) : "gone")
+                    + ", he at " + c.position() + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(h.getTick() - begun < 2 * BLAST_TICKS, "Neither creeper blew" + trace);
+            if (second[0] == null) {
+                if (count(c, Items.COBBLESTONE) == BAG_OF_COBBLESTONE) return;
+                // The first one stays behind the wall and does not blow it down: only the fuse on his own side burns.
+                first.discard();
+                c.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
+                second[0] = creeper(h, cell(h, -2, 0));
+                second[0].getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                second[0].ignite();
+                return;
+            }
+            if (second[0].isAlive()) return;
+            h.assertTrue(c.getHealth() > UNHURT, "The blast on his own side of the wall cost him " + (c.getMaxHealth() - c.getHealth()) + trace);
+            h.succeed();
+        });
+    }
+
     /** The tunnel goes on behind him and the player stands twelve blocks deeper in it: a wall would shut him in. He is stuck, the creeper lit. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void setsNoWallWithThePlayerDeeperInTheTunnelBehindHim(GameTestHelper h) {

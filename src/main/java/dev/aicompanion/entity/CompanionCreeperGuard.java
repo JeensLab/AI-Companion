@@ -122,7 +122,7 @@ final class CompanionCreeperGuard {
     private List<BlockPos> cells = List.of();
     private BlockPos stand;
     private Vec3 flee, house;
-    private Creeper watched, fuseOf, runOf;
+    private Creeper watched, fuseOf, runOf, walledOff;
     private String shown = "";
     private final CompanionShieldGuard shield;
     /** The way out while he runs, and a second one only to judge, before the fuse is lit, whether he would have one. */
@@ -257,9 +257,18 @@ final class CompanionCreeperGuard {
     /**
      * His wall stands: behind it, no step out and no second wall, while a fuse burns near; with none for a while (the creeper's sight of him is
      * cut, so its hiss goes out, or it is dead or gone) the wall is taken down and its blocks picked up. A creeper still there then is the guard's
-     * again as before.
+     * again as before. A fuse lit in his sight by another creeper is on his own side of the wall (run b2f-s1031b/descent: two came up from the
+     * open side of the cave while he held, dead at full health): from that one he runs as from any.
      */
     private void tickWall(ServerLevel level, long now) {
+        Creeper loose = seen(level);
+        if (loose != null && loose != walledOff && burns(loose)) {
+            quietSince = now;
+            wall.rest();
+            lookAtFuse(loose, now);
+            retreat(level, loose);
+            return;
+        }
         boolean burning = !level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), creeper -> creeper.isAlive() && lit(creeper)).isEmpty();
         owner.getNavigation().stop();
         if (burning) {
@@ -477,6 +486,7 @@ final class CompanionCreeperGuard {
     /** The wall between him and the creeper is set (the first block of it at least); from now on he holds behind it ({@link #tickWall}). */
     private boolean wallUp(ServerLevel level, Creeper creeper) {
         if (!owner.creeperWallOn || !wall.raise(level, creeper)) return false;
+        walledOff = creeper;
         quietSince = level.getGameTime();
         mention("wall", creeper, null);
         return true;
