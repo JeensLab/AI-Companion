@@ -248,7 +248,7 @@ final class CompanionOreMining {
             // Skipped, not the end of the list: the order here is the distance from his feet, and a nearer block may be out of
             // the hand's reach while one behind it is inside it (a portal's corner at his own height beside one three above).
             if (!CompanionMiningNavigation.swingReach(w.owner.getEyePosition(), w.owner.position(), candidate)
-                    || !CompanionMiningNavigation.dropTaken(w.owner, candidate, w.owner.blockPosition())) continue;
+                    || !CompanionMiningNavigation.dropFrom(level, candidate, w.owner.blockPosition())) continue;
             // The drop of a block three above him — the gold ore of a portal's top corner falls onto the obsidian under it — is
             // taken from where he swings: a jump for it, or a walk to it, but no column in the way of the swing itself (30.11).
             if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate)) return chosenOre(candidate, null);

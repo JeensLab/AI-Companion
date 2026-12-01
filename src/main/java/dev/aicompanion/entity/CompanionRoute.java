@@ -21,8 +21,8 @@ import java.util.Set;
 public final class CompanionRoute {
     /**
      * What is wanted of the cells a block is worked from (see CompanionMiningNavigation.standCells). {@code handDrop}: the cell
-     * is one the hand works the block from — the swing's own reach and the drop in hand from it (CompanionMiningNavigation#handStands,
-     * the mine's rule, 30.11) — not the plans' 3.5 stand and step-down drop.
+     * is one the hand works the block from — the swing's own reach and the drop taken from it (CompanionMiningNavigation#handStands
+     * and #dropFrom, the mine's rule, 30.11) — not the plans' 3.5 stand and step-down drop.
      */
     record Need(double reach, boolean clearLeaves, boolean avoidStandingOnTarget, boolean forTheDrop, boolean handDrop) {
         Need(double reach, boolean clearLeaves, boolean avoidStandingOnTarget, boolean forTheDrop) { this(reach, clearLeaves, avoidStandingOnTarget, forTheDrop, false); }
@@ -76,7 +76,7 @@ public final class CompanionRoute {
         for (BlockPos block : blocks) for (BlockPos stand : need.handDrop()
                 ? CompanionMiningNavigation.handStands(owner, block, need.reach())
                 : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.clearLeaves(), need.avoidStandingOnTarget())) {
-            boolean dropOk = need.handDrop() ? CompanionMiningNavigation.dropTaken(owner, block, stand)
+            boolean dropOk = need.handDrop() ? CompanionMiningNavigation.dropFrom(owner.level(), block, stand)
                     : CompanionMiningNavigation.dropCollectable(owner.level(), block, stand);
             if (need.forTheDrop() && !dropOk) continue;
             BlockPos other = blockAt.get(stand);
@@ -261,7 +261,7 @@ public final class CompanionRoute {
 
     /**
      * The ore's swing: the hand's reach, and a drop that rests above him is no obstacle — he jumps or walks for it once the
-     * block is broken, and a drop that lies a step away is walked to as a player walks to it (CompanionMiningNavigation#dropTaken).
+     * block is broken, and a drop that lies a step away is walked to as a player walks to it (CompanionMiningNavigation#dropFrom).
      * The cell he walks to is asked by that same rule: the swing's reach and the drop taken from it, never the plans' 3.5 stand
      * and step-down drop. No cell of a portal's corner three above the ground meets those — the cell that sees it is 3.6 from
      * the feet — so the corner was refused as «no stand cell» while the hand reached it from a cell two across (the owner's two
@@ -285,7 +285,7 @@ public final class CompanionRoute {
         // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
         boolean inReach = CompanionMiningNavigation.swingReach(eye, w.owner.position(), block);
         boolean dropHere = !forTheDrop
-                || (handDrop ? CompanionMiningNavigation.dropTaken(w.owner, block, w.owner.blockPosition())
+                || (handDrop ? CompanionMiningNavigation.dropFrom(level, block, w.owner.blockPosition())
                         : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()));
         if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
         // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
@@ -300,11 +300,22 @@ public final class CompanionRoute {
         if (far && level.getGameTime() < farUntil && (w.approachMoved == null || w.owner.position().distanceToSqr(w.approachMoved) > .7 * .7)) { w.approachMoved = w.owner.position(); w.lastProgressTick = level.getGameTime(); }
         if (level.getGameTime() - w.lastProgressTick > PATIENCE) { told("FAILED", "no progress"); return -1; }
         if (w.path == null || legOver()) {
-            Reach reach = to(block, need);
+            // The mine's own cells first: the plans' stand and step-down drop, the walk every ore of the order is walked by.
+            // Only a block no such cell reaches — a portal's corner three above the ground, whose drop rests on the obsidian
+            // under it — is asked by the swing's own rule (the hand's reach and the drop taken from there, 30.11).
+            Reach reach = handDrop ? to(block, new Need(3.5D, need.clearLeaves(), need.avoidStandingOnTarget(), need.forTheDrop())) : to(block, need);
             // This tick's cells went to another choice: keep walking the leg he has, ask again next tick.
             if (reach.busy()) return 0;
             // Nothing was searched at all (he is in the air, the first tick of the order): that is no evidence of no way.
             if (NOT_SEARCHED.equals(reach.reason())) return 0;
+            // No cell the plans' rule reaches at all: the swing's own rule is asked (a portal's corner three above the
+            // ground). A cell that exists but no walk reaches keeps the way's own answer — a bridge or a column, as every
+            // ore of the order is come at.
+            if (!reach.found() && handDrop && "no stand cell".equals(reach.reason())) {
+                reach = to(block, need);
+                if (reach.busy()) return 0;
+                if (NOT_SEARCHED.equals(reach.reason())) return 0;
+            }
             w.path = reach.path();
             if (reach.kind() == Kind.FAR) setFar(w.path);
             // A failed search was told by nearest() already.

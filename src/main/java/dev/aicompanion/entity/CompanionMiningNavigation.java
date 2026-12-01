@@ -103,55 +103,27 @@ final class CompanionMiningNavigation {
     }
 
     /**
+     * Whether the drop of this block is taken from a body standing in this cell: it rests beside him where he steps to it
+     * ({@link #dropCollectable}), or above him within a jump — a drop half a block to three and a fifth over his feet and at
+     * most one and a fifth across, the pickup's own jump (CompanionLoot), as a player jumps for the gold ore of a portal's top
+     * corner on the obsidian under it (the owner's two portals, 30.11). The hand's reach alone is no promise: a drop four across
+     * a trench is inside the eye's reach and still needs the walk over the gap.
+     */
+    static boolean dropFrom(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        if (dropCollectable(level, block, stand)) return true;
+        BlockPos rest = dropRest(level, block);
+        if (rest == null) return false;
+        double up = rest.getY() - stand.getY();
+        return up > .5 && up <= 3.2
+                && Math.abs(rest.getX() - stand.getX()) <= 1.2 && Math.abs(rest.getZ() - stand.getZ()) <= 1.2;
+    }
+
+    /**
      * Like a player who mines for the drop (marathon 23.10: at the bottom of the ravine of game log 05cdd3a7 he mined twenty
      * stones from one spot and picked up none — they fell into crevices and shafts). From this stand the drop is touched where
      * it rests (a column aside, from his feet to two blocks over them), or it rests in a free cell beside him, level with his
      * feet or a step down, where he simply steps to take it.
      */
-    /**
-     * A drop the hand itself reaches from this stand — the gold ore of a portal's top corner falls onto the obsidian under it,
-     * three above the ground — as a player jumps for it (the owner's two portals, 30.11). Only the swing and the pickup ask
-     * this; the plans keep {@link #dropCollectable}, whose step-down rule they lean on.
-     */
-    static boolean dropInHand(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
-        if (dropCollectable(level, block, stand)) return true;
-        BlockPos rest = dropRest(level, block);
-        if (rest == null) return false;
-        int dy = rest.getY() - stand.getY();
-        if (dy < 1 || dy > 3) return false;
-        Vec3 eye = Vec3.atBottomCenterOf(stand).add(0, 1.62, 0);
-        return eye.distanceTo(Vec3.atCenterOf(rest)) <= CompanionReach.WORK_REACH;
-    }
-
-    /**
-     * Whether the drop of this block is taken at all once it is broken, asked from a cell he works the block from: in the hand
-     * from there (a drop resting above him is jumped for, as a player does), or from a cell a body stands in beside where it
-     * comes to rest and touches it — the pickup's own rule (CompanionLoot). A player swings at the block in front of him and
-     * steps to the drop afterwards; only a drop no body can come at refuses the block. The plans' step-down rule alone refused
-     * a portal's bottom corner for its drop lying three across, and he walked past it to the far portal (the owner's two
-     * portals, 30.11).
-     */
-    static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand) {
-        net.minecraft.world.level.Level level = owner.level();
-        if (dropInHand(level, block, stand)) return true;
-        BlockPos rest = dropRest(level, block);
-        if (rest == null || CompanionLava.at(level, rest)) return false;
-        for (int dy = -2; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-            BlockPos cell = rest.offset(dx, dy, dz);
-            if (!pickupStand(owner, cell)) continue;
-            Vec3 at = Vec3.atBottomCenterOf(cell);
-            if (touchesCell(owner, at, rest) || jumpReaches(at, rest)) return true;
-        }
-        return false;
-    }
-
-    /** A drop resting above a body standing here is reached at the top of a jump: the pickup's own rule (CompanionLoot). */
-    private static boolean jumpReaches(Vec3 at, BlockPos rest) {
-        double up = rest.getY() - at.y;
-        return up > .5 && up <= 3.2
-                && Math.abs(rest.getX() + .5 - at.x) <= 1.2 && Math.abs(rest.getZ() + .5 - at.z) <= 1.2;
-    }
-
     static boolean dropCollectable(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
         BlockPos rest = dropRest(level, block);
         if (rest == null) return false;
@@ -202,7 +174,7 @@ final class CompanionMiningNavigation {
      * the floor the cell gives, {@link #swingReach}), the block in sight from there, and not the cell over the block itself.
      * A block resting on a column — the gold ore of a portal's corner on the obsidian under it — is 3.6 from the feet of the
      * cell that sees it, past the walk's 3.5 stand and inside the hand's reach (the owner's two portals, 30.11). The drop is
-     * the caller's own question ({@link #dropTaken}): the mine asks it from the same cell.
+     * the caller's own question ({@link #dropFrom}): the mine asks it from the same cell.
      */
     static Set<BlockPos> handStands(CompanionEntity owner, BlockPos block, double reach) {
         ServerLevel level = (ServerLevel)owner.level();
