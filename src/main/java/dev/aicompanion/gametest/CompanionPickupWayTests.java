@@ -152,8 +152,9 @@ public final class CompanionPickupWayTests {
     /**
      * A real trench: its floor is air from bank to bank, five deep, so no walk crosses it and the cells at the walking level have
      * nothing under them. A wool block five above the far bank's edge is mined up a column of his own (the pillar's, not the
-     * pickup's), and its drop comes to rest on a stone block standing in the trench. The soil the mining's column gives back is
-     * three, short of the five the pickup's column would ask: it lays a floor over the cells that were air and takes the wool. The
+     * pickup's), and its drop comes to rest on a stone block standing in the trench. No column reaches the drop's cell — the only
+     * feet near it are the stone itself or cells with no ground under them — so the floor across the one air cell is the only way
+     * to it: the pickup lays it and takes the wool, and the row fails if the wool is in the bag before that floor stands. The
      * floor is a way, not a scaffold, and stays where he laid it.
      */
     @GameTest(template = "way_wide", timeoutTicks = 2400)
@@ -177,25 +178,32 @@ public final class CompanionPickupWayTests {
         c.setItem(2, new ItemStack(Items.DIRT, 3));
         int[] bridge = {0};
         boolean[] control = {false};
+        // Whether a floor stood at the first tick the wool was in the bag: the floor is the only way to the drop, so a wool in
+        // the bag with no floor raised was taken by another path — the mining column's descent or a stand beside the stone.
+        boolean[] taken = {false};
+        boolean[] bridgedFirst = {false};
         int[] stage = {0};
         h.onEachTick(() -> {
             bridge[0] = Math.max(bridge[0], c.getTemporaryBridgeCount());
+            if (!taken[0] && count(c, Items.WHITE_WOOL) >= 1) { taken[0] = true; bridgedFirst[0] = bridge[0] > 0; }
             // A broken block's drop drifts sideways at random: off the one-block stone it would fall into the trench, five below,
-            // where neither a column nor a floor reaches — a flake of the scene, not a rule of the way. Set it down on the stone,
-            // where the scene says it comes to rest.
+            // where neither a column nor a floor reaches — and one resting at the stone's edge is within the mining column's own
+            // descent, another way to it than the floor this row proves. The scene says the drop comes to rest on the stone: a
+            // wool item near that top is set down on its middle, so no stand but the floor's brings it within touch.
             BlockPos at = h.absolutePos(stone);
             for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(4),
                     entry -> entry.getItem().is(Items.WHITE_WOOL))) {
-                if (item.getY() < at.getY() + 1.0 - .01) {
-                    item.teleportTo(at.getX() + .5, at.getY() + 1.0, at.getZ() + .5);
-                    item.setDeltaMovement(0, 0, 0);
-                }
+                if (item.getY() > at.getY() + 1.5) continue;
+                if (Math.abs(item.getX() - (at.getX() + .5)) < .01 && Math.abs(item.getZ() - (at.getZ() + .5)) < .01) continue;
+                item.teleportTo(at.getX() + .5, at.getY() + 1.0, at.getZ() + .5);
+                item.setDeltaMovement(0, 0, 0);
             }
         });
         var future = sayWithControl(h, c, "добудь белую шерсть", "minecraft:white_wool", Items.WHITE_WOOL, control, stage);
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             h.assertTrue(control[0], "The wool came with the way off (stage " + stage[0] + "): " + journal(c, "pickup_way"));
+            h.assertTrue(bridgedFirst[0], "The wool was in the bag before the floor stood: " + journal(c, "pickup_way"));
             h.assertTrue(count(c, Items.WHITE_WOOL) >= 1, "The wool across the trench is not in the bag: " + future.join().report());
             h.assertTrue(bridge[0] > 0, "No floor was laid: " + bridge[0]);
             h.assertBlockPresent(Blocks.AIR, drop);
