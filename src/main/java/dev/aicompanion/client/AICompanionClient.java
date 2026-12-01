@@ -79,6 +79,7 @@ public final class AICompanionClient {
         modEventBus.addListener(this::registerGuiLayers);
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
+        NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
