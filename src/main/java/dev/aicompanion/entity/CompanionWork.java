@@ -71,8 +71,9 @@ public final class CompanionWork {
      * lines the mine's PRs (#194, #195) change. Its own constants once those are merged; till then its phase reads «строительство».
      */
     final CompanionEndPortal endPortal = new CompanionEndPortal(this);
-    /** gather_block: what a block gives when broken, found, walked to and picked. */
+    /** bring_sample («принеси такое же»): its search, craft question and hand-over; null for every other order. */
     CompanionSampleSearch sample;
+    /** gather_block: what a block gives when broken, found, walked to and picked. */
     final CompanionPicking picking = new CompanionPicking(this);
     /** break_block: the standing block nearest to the player, broken and picked up, and with «отдай» given. */
     final CompanionBreakBlock breakBlock = new CompanionBreakBlock(this);

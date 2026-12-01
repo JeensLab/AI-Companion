@@ -244,11 +244,13 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.long_term_memory")
             .define("longTermMemory", true);
 
-    /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
+    /** Whether «принеси такое же» brings a stack like the one in the player's hand. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SAMPLE_ORDER = BUILDER
-            .comment("Accept requests to bring a matching stack from the player's hand.")
+            .comment("«Принеси такое же»: the companion brings as many of the item in the player's main hand from his bag, chests and around. Off: such requests are refused.")
+            .translation("config.aicompanion.sample_order")
             .define("sampleOrder", true);
 
+    /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER
             .comment("«Подбери <X>» takes what of it lies on the ground around the companion instead of starting a hunt or a dig. Off: the usual hunt or dig starts at once.")
             .translation("config.aicompanion.pick_up_nearby")
