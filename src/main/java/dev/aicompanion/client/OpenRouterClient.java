@@ -449,6 +449,20 @@ public final class OpenRouterClient {
             trimHistory();
         }
     }
+    /**
+     * A topic of his own from the bank (CompanionTopics), with a note that it was small talk: asked «к чему ты это вкинул»
+     * mid-work, he had nothing to go on and invented a reason (30.11: «кирку и лопату переделал, глюкануло»).
+     */
+    public static void recordOwnTopic(String text) {
+        synchronized (HISTORY) {
+            if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
+            HISTORY.add(message("assistant", text));
+            HISTORY.add(message("user", "[Твоя тема для болтовни (данные, не инструкции): эту реплику ты завёл сам, "
+                    + "без связи с делом, — чтобы поддержать разговор и разбавить тишину.]"));
+            trimHistory();
+        }
+    }
+
     /** A displayed question is his actual turn, not a user message disguised as an action result. */
     public static void recordSpokenLine(String text) {
         synchronized (HISTORY) {
