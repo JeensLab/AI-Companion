@@ -973,8 +973,10 @@ final class CompanionObsidian {
      * sections nearest him first, those without it skipped by their palette (CompanionWaterFill looks for water the same way).
      */
     static BlockPos nearest(CompanionEntity c, ServerLevel level, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
-        BlockPos center = c.blockPosition();
-        int radius = c.getSearchRadius();
+        return nearest(level, c.blockPosition(), c.getSearchRadius(), depth, kind, ok);
+    }
+
+    static BlockPos nearest(ServerLevel level, BlockPos center, int radius, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
         double far = (double) radius * radius;
         List<int[]> sections = new ArrayList<>();

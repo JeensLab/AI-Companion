@@ -69,7 +69,9 @@ final class CompanionAmbientClient {
         if (speaker.isPetLine()) {
             // A question about the pet's bait can arrive while the acknowledgement is still playing.
             CompanionChatScreen.petReport(text, !client.isPaused() && CompanionVoiceAudio.audible(speaker));
-        } else CompanionChatScreen.autonomyLine(text);
+        } else if (speaker.sampleCraftQuestion() != 0)
+            CompanionChatScreen.autonomousReply(text, dev.aicompanion.CompanionDiagnostics.newTrace(), !client.isPaused() && CompanionVoiceAudio.audible(speaker));
+        else CompanionChatScreen.autonomyLine(text);
     }
     private static net.minecraft.world.phys.Vec3 lastSpot;
     private static long sampledAt, travelUntil, idleSince;

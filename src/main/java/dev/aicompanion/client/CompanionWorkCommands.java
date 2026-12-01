@@ -170,6 +170,11 @@ public final class CompanionWorkCommands {
                 .replaceFirst("(?: (?:" + interjection + "))+$", "");
     }
 
+    public static boolean asksToCollectWithoutItem(String text, String name) {
+        return plain(text, name).replaceAll("[,!.?]+", " ").strip().replaceAll("\\s+", " ")
+                .matches("(?:собери|добудь)(?: пожалуйста)?");
+    }
+
     public static String petTripAnswer(String text, String name) {
         String value = petReplyWords(text, name);
         String refusal = "неа?|нету?|не надо(?: идти)?|не (?:пойдем|идем|ходи|хочу)(?: туда| идти)?|давай потом|останемся(?: здесь| тут)?|передумал[а]?";

@@ -29,14 +29,20 @@ final class CompanionMiningNavigation {
         double z = Math.clamp(eye.z, block.getZ() + .01, block.getZ() + .99);
         // The middle of the block's own shape: a layer of snow or a carpet is lower than its cell, and the middle of the cell
         // lies over it, so a ray aimed there passes above the block and sees nothing of it.
-        var shape = level.getBlockState(block).getCollisionShape(level, block);
+        var state = level.getBlockState(block);
+        var shape = state.getCollisionShape(level, block);
+        ClipContext.Block ray = ClipContext.Block.COLLIDER;
+        if (shape.isEmpty() && owner.work.sample != null) {
+            shape = state.getShape(level, block);
+            ray = ClipContext.Block.OUTLINE;
+        }
         Vec3 middle = block.getCenter();
         if (!shape.isEmpty()) {
             var box = shape.bounds();
             middle = new Vec3(block.getX() + (box.minX + box.maxX) / 2, block.getY() + (box.minY + box.maxY) / 2, block.getZ() + (box.minZ + box.maxZ) / 2);
         }
         for (Vec3 point : new Vec3[]{block.getCenter(), middle, new Vec3(x, y, z), new Vec3(x, block.getY() + .5, z)}) {
-            var hit = level.clip(new ClipContext(eye, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            var hit = level.clip(new ClipContext(eye, point, ray, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(block)) return true;
         }
         return false;

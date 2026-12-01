@@ -43,9 +43,19 @@ public final class CompanionCrafting {
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
     /** cutter: some step was cut at the stonecutter, so the gesture and the sound are made there. */
-    public record Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable, boolean shortage, boolean cutter) {
-        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable) { this(success, message, inventory, placeTable, false, false); }
-        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable, boolean shortage) { this(success, message, inventory, placeTable, shortage, false); }
+    public record Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable,
+                       boolean shortage, boolean cutter, Item missingItem) {
+        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable) {
+            this(success, message, inventory, placeTable, false, false, null);
+        }
+
+        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable, boolean shortage) {
+            this(success, message, inventory, placeTable, shortage, false, null);
+        }
+
+        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable, boolean shortage, boolean cutter) {
+            this(success, message, inventory, placeTable, shortage, cutter, null);
+        }
     }
 
     public static Plan plan(ServerLevel level, List<ItemStack> inventory, String requestedId, int count, boolean tableNearby) {
@@ -68,22 +78,27 @@ public final class CompanionCrafting {
         boolean benchFirst = count(bag, target) < before + count && !tableNearby && needsBench(level, target)
                 && !(cutterNearby && cuttable(level, target));
         if (benchFirst && !planner.craftBench(bag))
-            return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage());
+            return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         if (!planner.ensure(bag, target, before + count))
-            return new Plan(false, planner.failureMessage(target, false), copy(inventory), false, planner.shortage());
+            return new Plan(false, planner.failureMessage(target, false), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         int made = count(bag, target) - before;
         boolean placeTable = benchFirst || !tableNearby && planner.needsTable;
         if (!benchFirst && placeTable && (!planner.ensure(bag, Items.CRAFTING_TABLE, 1) || !take(bag, Items.CRAFTING_TABLE)))
-            return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage());
+            return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         // The same step in a row (four stairs cut one by one) is said once with the counts added; a cut step says where it was cut.
         String chain = String.join("; ", merged(planner.steps));
         return new Plan(true, (planner.usedCutter ? "Нарезал на камнерезе " : "Скрафтил ") + made + " «" + target.getDescription().getString() + "»."
-                + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter);
+                + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null);
     }
 
     /** A bench made and taken out of the bag before the chain: the cell it was made in is free again for what follows. */
     private boolean craftBench(NonNullList<ItemStack> bag) {
         return ensure(bag, Items.CRAFTING_TABLE, 1) && take(bag, Items.CRAFTING_TABLE);
+    }
+
+    static boolean hasRecipe(ServerLevel level, Item item) {
+        return level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
+                .anyMatch(recipe -> recipe.value().getResultItem(level.registryAccess()).is(item));
     }
 
     /** The requested item's own recipes all need the 3×3 grid, so a bench has to be made before its chain, not after it. */
