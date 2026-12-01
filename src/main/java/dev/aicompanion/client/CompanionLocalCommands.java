@@ -99,6 +99,10 @@ public final class CompanionLocalCommands {
             return "companion stop";
         }
         if (normalized.matches("(?sU).*\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*")) return "companion goal resume";
+        // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
+        // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
+        if (normalized.matches("(?sU).*\\b(забери|забрать|захвати)\\s+(сво[еи]\\s+(железо|золото|медь|слитки|плавку|из\\s+печ\\p{L}*)|плавку)\\b.*")) return "companion collect";
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
         if (normalized.matches("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
         if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как там (?:наши )?кирки|как идет (?:работа|заказ))\\b.*")) return "companion goal status";
@@ -221,6 +225,7 @@ public final class CompanionLocalCommands {
             case "equip" -> new PlannedAction("equip_item", 0, 1, parts[2], parts[3]);
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);
+            case "collect" -> new PlannedAction("collect_smelt", 0, 1);
             case "guard" -> new PlannedAction("protect", 0, 1);
             case "unguard" -> new PlannedAction("stop_protect", 0, 1);
             case "summon" -> new PlannedAction("come", 0, 1);

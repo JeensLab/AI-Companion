@@ -98,7 +98,7 @@ final class CompanionParkedOrder {
 
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
     CompanionActionResult resume() {
-        if (parked == null) return null;
+        if (parked == null) return collectOrphan(true);
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         Parked rest = parked;
         parked = null;
@@ -116,6 +116,21 @@ final class CompanionParkedOrder {
         resumedTask = owner.activeWorkId();
         String line = "Возвращаюсь к " + name(rest, true) + ", осталось " + left + ".";
         owner.autonomySay(line, false);
+        return CompanionActionResult.accepted(line);
+    }
+
+    /**
+     * No dig is put aside, but a smelt that a «стой» left in his furnaces is: «продолжай» or «забери своё железо» sends him for it.
+     * Null when there is none. {@code tell}: he says the end himself, as of a resumed dig; a plan's collect step reports it on its own.
+     */
+    CompanionActionResult collectOrphan(boolean tell) {
+        long batch = owner.level() instanceof net.minecraft.server.level.ServerLevel level ? owner.batches().orphanHere(level) : -1;
+        if (batch < 0) return null;
+        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        CompanionActionResult result = owner.startWork("collect_smelt", String.valueOf(batch), 1);
+        if (!result.success()) return result;
+        String line = "Схожу заберу из печи то, что там плавилось.";
+        if (tell) { resumedTask = owner.activeWorkId(); owner.autonomySay(line, false); }
         return CompanionActionResult.accepted(line);
     }
 

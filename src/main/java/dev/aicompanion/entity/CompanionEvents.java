@@ -475,7 +475,9 @@ public final class CompanionEvents {
             case "give_wood" -> companion.startWork("give_items", "logs", 64);
             case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
-            case "collect_smelt" -> companion.startWork("collect_smelt", item, 1);
+            // No batch named: the player's «забери своё железо», his own orphan here.
+            case "collect_smelt" -> item.isBlank() ? java.util.Objects.requireNonNullElse(companion.parked.collectOrphan(false),
+                    CompanionActionResult.failed("В печах нет моей плавки.")) : companion.startWork("collect_smelt", item, 1);
             case "mine_ore" -> companion.startWork("mine_ore", item, count);
             case "hunt_animals" -> companion.startWork("hunt_animals", item, count);
             // «Подбери»: what lies on the ground, taken by walking to it; nothing near falls back to the usual work.

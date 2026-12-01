@@ -251,6 +251,15 @@ public final class CompanionFurnaceBatches {
         return -1;
     }
 
+    /** An orphan here, cooked or still cooking, that the player may send him for («продолжай», «забери своё железо»). -1 when there is none. */
+    long orphanHere(ServerLevel level) {
+        long ready = readyOrphan(level);
+        if (ready > 0) return ready;
+        for (Batch batch : List.copyOf(batches.values()))
+            if (batch.orphan && batch.dimension == level.dimension() && batch.failures < MAX_COLLECT_FAILURES && batch.status == Status.WAITING) return batch.id;
+        return -1;
+    }
+
     /**
      * His own batch still cooking here whose raw material or product is {@code item}: a new smelt of it would only set down another furnace
      * beside the loaded one. -1 when there is none.
