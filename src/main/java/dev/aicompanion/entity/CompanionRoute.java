@@ -327,6 +327,9 @@ public final class CompanionRoute {
                 if (way < 0) { meter = null; return -1; }
                 return way;
             }
+            // A column planned for this block where the walk came at it after all is no column: nothing of it was placed, so
+            // nothing of it has to be taken down and nothing of it stands in the pickup's way (the owner, 1.12).
+            w.owner.temporaryPillar.forgetPlan();
         }
         if (w.path == null || !w.path.canReach()) { told("FAILED", "no route"); return -1; }
         walk(w.path);

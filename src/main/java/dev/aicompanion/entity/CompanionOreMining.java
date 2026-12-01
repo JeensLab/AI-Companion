@@ -28,6 +28,8 @@ final class CompanionOreMining {
     private final Set<BlockPos> lackedPlugs = new HashSet<>(), lackedSpringPlugs = new HashSet<>(), overLava = new HashSet<>(), lavaFalls = new HashSet<>();
     /** What each item the ore blocks of this order dropped was worth in his bag before the first of them broke: «lost» is when none of it came. */
     private final Map<Item, Integer> oreDrops = new HashMap<>();
+    /** The items the ore block broken last dropped: the drop is taken before the next block goes, as a player picks up what he cut free. */
+    private final Set<Item> brokenDrop = new HashSet<>();
     /** The flooded cells of his tunnel he has passed: his own way, not a pond, whatever is dug beside them. */
     private final Set<BlockPos> wayWater = new HashSet<>();
     /** Where the order began, the way out when no tunnel of it set a better exit; the stand the stair dug out of a pit leads to; the steps of that stair so far. */
@@ -45,6 +47,7 @@ final class CompanionOreMining {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
         homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null;
+        brokenDrop.clear();
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
@@ -163,6 +166,10 @@ final class CompanionOreMining {
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11:
         // the ore mined, its drop picked up, and «с этим пока не справился»).
         if (w.oreDone || w.oreMined >= w.oreWanted || (w.ironPrep ? 0 : w.owner.obtainGathered(w.dropId())) >= w.oreWanted) { finishMine(level); return; }
+        // The drop of the ore just broken is taken first: a player picks up what he cut free before the next swing, and the
+        // pickup has its own priority — the mine waits for it here rather than starting the next block over the drop (the
+        // owner, 1.12: «должен как сломает сразу идти подбирать а не тупить»). A drop the pickup gave up is no wait.
+        if (!brokenDrop.isEmpty() && w.owner.loot.stillLies(brokenDrop)) return;
         // The way's own climb is ticked every tick of its arc, the jump included: a body in the air is no reason to skip it.
         if (!w.owner.onGround() && !w.owner.isInWater()
                 && !w.owner.temporaryPillar.isWayActive() && !w.owner.temporaryBridge.isActive()) return;
@@ -384,6 +391,9 @@ final class CompanionOreMining {
             // The first ore of the order (or of a stage of it): what its drops are worth in the bag now is the base for «lost».
             if (w.oreMined == 0) oreDrops.clear();
             for (ItemStack drop : drops) oreDrops.putIfAbsent(drop.getItem(), w.items.countCarried(drop.getItem()));
+            // What this very break dropped: the pickup takes it before the next block goes.
+            brokenDrop.clear();
+            for (ItemStack drop : drops) if (!drop.isEmpty()) brokenDrop.add(drop.getItem());
         }
         // Lava that runs in when this cell is open: plugged in this very tick, before it moves.
         List<BlockPos> lava = CompanionLava.inflow(level, pos);

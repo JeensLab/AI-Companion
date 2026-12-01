@@ -299,6 +299,77 @@ public final class CompanionPortalOreTests {
         });
     }
 
+    /** The drop of a broken corner is taken before the next one is broken: he picks up what he cut free first. */
+    @GameTest(template = "empty", timeoutTicks = 3600)
+    public static void theDropIsTakenBeforeTheNextBlock(GameTestHelper h) {
+        scene(h, Blocks.DIRT);
+        CompanionEntity c = companion(h, 6, 1, 9, true);
+        long[] firstGone = {-1}, picked = {-1}, secondGone = {-1};
+        int[] bag = {0};
+        h.onEachTick(() -> {
+            int now = count(c, Items.RAW_GOLD);
+            if (now > bag[0]) {
+                bag[0] = now;
+                if (firstGone[0] >= 0 && picked[0] < 0) picked[0] = h.getTick();
+            }
+            int gone = mined(h, corners());
+            if (gone >= 1 && firstGone[0] < 0) firstGone[0] = h.getTick();
+            if (gone >= 2 && secondGone[0] < 0) secondGone[0] = h.getTick();
+        });
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 8);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(secondGone[0] >= 0, "The second corner was never mined: " + c.getLastTaskResult());
+            h.assertTrue(picked[0] >= 0, "The first drop was never taken: " + c.getLastTaskResult());
+            h.assertTrue(picked[0] < secondGone[0], "He broke the next corner before taking the drop he had cut free: drop "
+                    + picked[0] + ", next corner " + secondGone[0]);
+        });
+    }
+
+    /**
+     * The owner's live scene of 1.12: the corners of the frames are gold, and he breaks them from where he stands — a top corner
+     * is in the hand's reach from the ground before the frame, and so is the next one. The drop of the corner he has cut free is
+     * taken before the next corner goes: he does not swing the next one over it (the owner: «сломал золото и не подбирает его —
+     * тупит», «должен как сломает сразу идти подбирать»). The drop rests on the obsidian three above the ground: it is walked to
+     * and jumped for.
+     */
+    @GameTest(template = "empty", timeoutTicks = 3600)
+    public static void theDropOfACornerIsTakenBeforeTheNextCornerGoes(GameTestHelper h) {
+        // Only the top corners are gold: the bottom ones are the frame's own obsidian.
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
+        portal(h, 4, PORTAL_Y, PORTAL_Z);
+        portal(h, 9, PORTAL_Y, PORTAL_Z);
+        for (int x : new int[]{4, 7, 9, 12}) h.setBlock(new BlockPos(x, PORTAL_Y, PORTAL_Z), Blocks.OBSIDIAN);
+        CompanionEntity c = companion(h, 4, 1, 8, true);
+        java.util.List<BlockPos> tops = java.util.List.of(new BlockPos(4, 4, PORTAL_Z), new BlockPos(7, 4, PORTAL_Z),
+                new BlockPos(9, 4, PORTAL_Z), new BlockPos(12, 4, PORTAL_Z));
+        int[] gone = {0}, worst = {0}, supports = {0};
+        long[] firstBreak = {-1}, firstTaken = {-1};
+        h.onEachTick(() -> {
+            supports[0] = Math.max(supports[0], c.getTemporarySupportCount());
+            int mined = mined(h, tops);
+            if (mined > gone[0]) {
+                gone[0] = mined;
+                // The corners broken before this one: their drops must already be in the bag — the next block went over the drop.
+                worst[0] = Math.max(worst[0], (mined - 1) - count(c, Items.RAW_GOLD));
+                if (firstBreak[0] < 0) firstBreak[0] = h.getTick();
+            }
+            if (firstBreak[0] >= 0 && firstTaken[0] < 0 && count(c, Items.RAW_GOLD) > 0) firstTaken[0] = h.getTick();
+        });
+        var started = c.startWork("mine_ore", "minecraft:gold_ore", 4);
+        h.assertTrue(started.success(), "The ore order was not taken: " + started.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(mined(h, tops) == 4, "Only " + mined(h, tops) + " of the top corners were mined: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.RAW_GOLD) >= 4, "The four drops are not in the bag: " + count(c, Items.RAW_GOLD));
+            h.assertTrue(worst[0] <= 0, "A corner was broken while the drop of the one before still lay on the ground: " + worst[0]
+                    + " drop(s) behind at " + c.getLastTaskResult());
+            h.assertTrue(firstTaken[0] >= 0 && firstTaken[0] - firstBreak[0] <= 120, "The first drop took "
+                    + (firstTaken[0] - firstBreak[0]) + " ticks to be taken after its corner broke (broken " + firstBreak[0]
+                    + ", taken " + firstTaken[0] + "): " + c.getLastTaskResult());
+            h.assertTrue(supports[0] <= 1, "A column was raised for corners in reach: " + supports[0]);
+        });
+    }
+
     private static int mined(GameTestHelper h, java.util.List<BlockPos> corners) {
         int taken = 0;
         for (BlockPos pos : corners) if (h.getBlockState(pos).isAir()) taken++;

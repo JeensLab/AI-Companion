@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -317,6 +318,22 @@ final class CompanionLoot {
     }
 
     /**
+     * Whether a drop of his that these items made still lies there for the pickup: pending, alive, not given up and not let lie,
+     * and storable. What a work that broke a block asks before it takes the next one — a player picks up what he cut free first
+     * (the owner, 1.12: «должен как сломает сразу идти подбирать»). A drop the pickup gave up, or one there is no room for, is
+     * no reason to wait.
+     */
+    boolean stillLies(java.util.Collection<Item> items) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id) || shunned.getOrDefault(id, 0L) > level.getGameTime()) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !items.contains(item.getItem().getItem())) continue;
+            if (owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) return true;
+        }
+        return false;
+    }
+
+    /**
      * Whether the drop still to be taken fell below his feet while his own column stands: nothing brings it to him here, so the
      * column is no obstacle — it is the way down to the drop, and comes down at once (the owner, 27.11: half a minute standing on
      * the column over a drop that lay below it).
@@ -369,7 +386,8 @@ final class CompanionLoot {
         // being laid, is another work's way: the chase waits (the drop is waited for, not given up) — but not for ever. A column
         // that stands under a drop it was the way to keeps the chase off (the pickup takes it from the top); a column that stands
         // too long, as after a mine whose drop fell below it, gives the drop to the chase, walked to from where it lies
-        // (the owner, 27.11: five minutes on top of a column over a drop below it).
+        // (the owner, 27.11: five minutes on top of a column over a drop below it). A column that was only planned for a block the
+        // walk came at is no column at all (CompanionPillar.forgetPlan), so it is no wait either.
         boolean otherWay = !ownWay && (owner.temporaryPillar.isActive() && !owner.temporaryPillar.leftStanding()
                 || owner.temporaryBridge.isActive() && !owner.temporaryBridge.isWalk());
         // A drop that fell below his feet while his own column stands is no reason to wait: the column is the way down to it, and
@@ -603,6 +621,14 @@ final class CompanionLoot {
         }
         CompanionPillar.Outcome outcome = owner.temporaryPillar.tickTowardCell(cell, owner.temporaryPillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) {
+            // Every foot of the column failed: a floor across the gap to the drop is the other way the same geometry gives, and
+            // the drop is walked to over it (the ore of a trench's far bank, its drop beside it — the work's own rule too).
+            CompanionReach.BridgePlan plan = CompanionReach.bridgeToCell(owner, level, cell);
+            if (plan != null) {
+                wayBridge = true; wayAt = level.getGameTime();
+                sayWay(cell, "bridge", 0, plan.length(), owner.temporaryPillar.failureReason());
+                return tickWay(level, cell);
+            }
             sayWay(cell, "none", 0, 0, owner.temporaryPillar.failureReason());
             finishWay();
             return false;

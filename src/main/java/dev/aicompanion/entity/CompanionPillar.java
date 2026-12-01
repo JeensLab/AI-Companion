@@ -370,6 +370,19 @@ public final class CompanionPillar {
     /** His stand is left standing and he is off it: no climb is under way, so the pickup of a drop does not wait for it. */
     public boolean leftStanding() { return leftStanding; }
 
+    /**
+     * Whether this column is only a plan: a foot is chosen and no block of it is in the world, no jump on the way. Nothing of it
+     * is anybody's stand yet, so nothing of it has to be taken down.
+     */
+    public boolean plannedOnly() { return base != null && supports.isEmpty() && jumpCell == null && !recovering && !stand; }
+
+    /**
+     * The plan of a column is forgotten: the work found a walk to its block, so the column was not needed — no block of it was
+     * placed, and a plan nobody climbs must not stand in the pickup's way (the owner, 1.12: a column planned for a portal's
+     * corner it was not needed for held the drop on the ground for half a minute).
+     */
+    public void forgetPlan() { if (plannedOnly()) clearColumn(); }
+
     /** The supports stay in the world as blocks anybody may take, and the column is forgotten: he could not come back for them. Nothing is refunded. */
     public void abandon() {
         supports.clear();
