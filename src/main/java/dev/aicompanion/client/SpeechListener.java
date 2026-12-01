@@ -6,13 +6,14 @@ public enum SpeechListener {
 
     /**
      * The selected voice service when its key is set; otherwise the OpenRouter key of the dialogue, so talking to the
-     * companion needs no second service. {@code openRouterKey} is blank when the dialogue goes to another server.
+     * companion needs no second service. {@code openRouterKey} is blank when the dialogue goes to another server;
+     * {@code openRouterAllowed} is the «Микрофон через OpenRouter» switch.
      */
-    public static SpeechListener choose(SpeechProvider provider, String speechKey, String openRouterKey) {
+    public static SpeechListener choose(SpeechProvider provider, String speechKey, String openRouterKey, boolean openRouterAllowed) {
         if (!speechKey.isBlank()) return switch (provider) {
             case INWORLD -> INWORLD;
             case ELEVENLABS -> ELEVENLABS;
         };
-        return openRouterKey.isBlank() ? NONE : OPENROUTER;
+        return !openRouterAllowed || openRouterKey.isBlank() ? NONE : OPENROUTER;
     }
 }

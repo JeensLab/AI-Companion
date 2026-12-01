@@ -184,10 +184,12 @@ public final class AICompanionClient {
             SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
             String speechKey = OpenRouterConfig.speechKey(provider).get().trim();
             String openRouterKey = OpenRouterClient.openRouterKey();
-            SpeechListener listener = SpeechListener.choose(provider, speechKey, openRouterKey);
+            boolean viaOpenRouter = OpenRouterConfig.OPENROUTER_MICROPHONE.get();
+            SpeechListener listener = SpeechListener.choose(provider, speechKey, openRouterKey, viaOpenRouter);
             if (listener == SpeechListener.NONE) {
-                minecraft.gui.setOverlayMessage(Component.literal(
-                        "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()), false);
+                minecraft.gui.setOverlayMessage(Component.literal(viaOpenRouter
+                        ? "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()
+                        : "Добавь ключ " + provider.displayName() + " в настройках мода: микрофон через OpenRouter выключен в «Поведении»"), false);
             } else {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;

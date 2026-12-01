@@ -70,6 +70,12 @@ public final class OpenRouterConfig {
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
 
+    /** Whether the microphone may go to OpenRouter when the selected voice service has no key. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue OPENROUTER_MICROPHONE = BUILDER
+            .comment("Without a key for the selected speech provider, the push-to-talk recording is transcribed by an OpenRouter model with the dialogue's OpenRouter key; OpenRouter and the model's provider receive the audio. Off: the microphone needs the voice service's key, as before.")
+            .translation("config.aicompanion.openrouter_microphone")
+            .define("openRouterMicrophone", true);
+
     public static final ModConfigSpec.ConfigValue<String> API_KEY = BUILDER
             .comment("Your provider's API key: OpenRouter or direct OpenAI; usually not needed for a local server. Stored in the local Minecraft config folder.")
             .translation("config.aicompanion.api_key")

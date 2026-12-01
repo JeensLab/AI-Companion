@@ -105,7 +105,7 @@ public final class CompanionSettingsScreen extends Screen {
         searchRadius.setFilter(value -> value.matches("\\d{0,3}"));
         openRouterKey = addRowField(1, left, fieldWidth - 70, "Ключ API", OpenRouterConfig.API_KEY.get(), true);
         openRouterKey.setHint(Component.literal("OpenRouter или https-сервер; локальному не нужен").withStyle(ChatFormatting.GRAY));
-        tip(openRouterKey, "Ключ OpenRouter (sk-or-…): через него компаньон думает, говорит и слышит твой микрофон. "
+        tip(openRouterKey, "Ключ OpenRouter (sk-or-…): через него компаньон думает и говорит, а без ключа голосового сервиса — и слышит твой микрофон. "
                 + "Для своего сервера — его ключ, локальному (Ollama, LM Studio) не нужен.");
         addRowToggle(1, left + fieldWidth - 66, true);
         // The server shares the model's row: one more full row would push the last field under the buttons at small heights.

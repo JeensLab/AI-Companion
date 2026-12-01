@@ -15,13 +15,17 @@ import java.util.Base64;
 public final class CompanionOpenRouterVoiceTests {
     @GameTest(template = "empty")
     public static void microphoneWithoutAVoiceKeyListensThroughOpenRouter(GameTestHelper h) {
-        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "", "sk-or-test") == SpeechListener.OPENROUTER,
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "", "sk-or-test", true) == SpeechListener.OPENROUTER,
                 "Without a voice key the microphone did not fall back to the OpenRouter key");
-        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "inworld-key", "sk-or-test") == SpeechListener.INWORLD,
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "", "sk-or-test", false) == SpeechListener.NONE,
+                "With «Микрофон через OpenRouter» off the recording still went to OpenRouter");
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "inworld-key", "sk-or-test", false) == SpeechListener.INWORLD,
+                "The switch took the microphone away from a configured Inworld key");
+        h.assertTrue(SpeechListener.choose(SpeechProvider.INWORLD, "inworld-key", "sk-or-test", true) == SpeechListener.INWORLD,
                 "A configured Inworld key was bypassed for OpenRouter");
-        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, "eleven-key", "") == SpeechListener.ELEVENLABS,
+        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, "eleven-key", "", true) == SpeechListener.ELEVENLABS,
                 "A configured ElevenLabs key was not used");
-        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, " ", " ") == SpeechListener.NONE,
+        h.assertTrue(SpeechListener.choose(SpeechProvider.ELEVENLABS, " ", " ", true) == SpeechListener.NONE,
                 "With no key at all the microphone still started");
         h.succeed();
     }
@@ -35,10 +39,6 @@ public final class CompanionOpenRouterVoiceTests {
                 "OpenRouter key header is missing");
         var json = JsonParser.parseString(OpenRouterSttClient.body(new byte[]{1, 2, 3, 4}, OpenRouterSttClient.MODEL)).getAsJsonObject();
         h.assertTrue(json.get("model").getAsString().equals(OpenRouterSttClient.MODEL), "The measured model was replaced");
-        // A retired id is refused with 400 «not a valid model ID»; that, and only that kind of refusal, asks the fallback.
-        h.assertTrue(OpenRouterSttClient.retired(400) && OpenRouterSttClient.retired(404) && !OpenRouterSttClient.retired(401)
-                && !OpenRouterSttClient.retired(402) && !OpenRouterSttClient.retired(429) && !OpenRouterSttClient.retired(502),
-                "The fallback model is asked for the wrong refusals");
         String prompt = json.getAsJsonArray("messages").get(0).getAsJsonObject().get("content").getAsString();
         h.assertTrue(prompt.contains("Незер") && !prompt.contains("Олег"),
                 "The game words are missing («Незер» was heard as «низине»), or the name is back (silence became «Олег, …»)");

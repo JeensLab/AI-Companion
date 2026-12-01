@@ -51,6 +51,11 @@ final class CompanionBehaviorScreen extends Screen {
         windowsVoice.setTooltip(Tooltip.create(Component.literal(
                 MacOsVoice.macos() ? "Если ключ выбранного голосового сервиса пуст, Олег говорит установленным русским голосом macOS."
                         : "Если ключ выбранного голосового сервиса пуст, Олег говорит русским голосом Windows. Русский язык с речью можно добавить в параметрах Windows.")));
+        addRenderableWidget(Button.builder(openRouterMicrophoneLabel(), b -> {
+            OpenRouterConfig.OPENROUTER_MICROPHONE.set(!OpenRouterConfig.OPENROUTER_MICROPHONE.get()); OpenRouterConfig.OPENROUTER_MICROPHONE.save();
+            b.setMessage(openRouterMicrophoneLabel());
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Если ключ голосового сервиса пуст, запись с микрофона (клавиша V) распознаёт модель через твой ключ OpenRouter: запись получают OpenRouter и Google. Выключено: микрофону нужен ключ голосового сервиса."))).build());
         addRenderableWidget(Button.builder(shortLabel(), b -> {
             OpenRouterConfig.SHORT_MURMURS.set(!OpenRouterConfig.SHORT_MURMURS.get()); OpenRouterConfig.SHORT_MURMURS.save();
             b.setMessage(shortLabel());
@@ -210,6 +215,7 @@ final class CompanionBehaviorScreen extends Screen {
     private static net.neoforged.neoforge.common.ModConfigSpec.BooleanValue localVoiceSetting() {
         return MacOsVoice.macos() ? OpenRouterConfig.MACOS_VOICE : OpenRouterConfig.WINDOWS_VOICE;
     }
+    private static Component openRouterMicrophoneLabel() { return Component.literal("Микрофон через OpenRouter: " + (OpenRouterConfig.OPENROUTER_MICROPHONE.get() ? "вкл." : "выкл.")); }
     private Component windowsVoiceLabel() { return Component.literal("Голос " + (MacOsVoice.macos() ? "macOS" : "Windows") + " без ключа: " + (localVoiceSetting().get() ? "вкл." : "выкл.")); }
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
