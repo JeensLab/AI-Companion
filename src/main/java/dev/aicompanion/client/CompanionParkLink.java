@@ -86,6 +86,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                     () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this);
             task.onCancel(port::cancelWork);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
+                // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
+                // The token is read on the server, after the cancel's own stop ran there.
+                if (task.urgent() && !outcome.rest().isEmpty()) onServer(companion -> companion.deferPlan(outcome.rest(), port.deferToken()));
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
                 return new CompanionTaskQueue.Result(outcome.report(), !outcome.report().contains("План остановлен:") && !outcome.report().contains(CompanionDialogue.PARTIAL_PREFIX));
             }).whenComplete((report, error) -> {

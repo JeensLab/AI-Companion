@@ -219,7 +219,13 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionGoals goals = new CompanionGoals(this);
     public CompanionGoals goals() { return goals; }
     final CompanionParkedOrder parked = new CompanionParkedOrder(this);
-    public boolean parkWork() { return parked.park(); }
+    public boolean parkWork() { return parked.park(false); }
+    /** {@code forPlan}: the dig is a step of a plan of several steps, put aside with the plan's rest for «продолжай» (CompanionParkedOrder). */
+    public boolean parkWork(boolean forPlan) { return parked.park(forPlan); }
+    /** Server thread: the mark a rest of a plan put aside later must still find (CompanionParkedOrder#epoch). */
+    public long planDeferToken() { return parked.epoch(); }
+    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferPlan(rest, token); }
+    public java.util.List<dev.aicompanion.client.PlannedAction> takeDeferredPlan() { return parked.takePlan(); }
     /** Whether an urgent order of the player puts the dig aside (the setting); off, it stops the dig as before. */
     public boolean urgentOrder() { return parked.enabled(); }
     public void setUrgentOrder(boolean on) { parked.enable(on); }

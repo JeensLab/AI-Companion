@@ -298,7 +298,8 @@ public final class CompanionTaskQueue {
             }
             if (dropped == null) for (Task task : Stream.concat(awaiting.stream(), yielded.stream()).toList()) if (task.id == id) {
                 awaiting.remove(task); yielded.remove(task); parked = task;
-                task.cancelled = true; task.byPlayer = byPlayer; task.finished = true; task.status = Status.CANCELLED; task.report = "План отменён игроком.";
+                // Urgent too: a plan waiting at its furnace or for its slot puts its rest aside as the running one does.
+                task.cancelled = true; task.byPlayer = byPlayer; task.urgent = urgent; task.finished = true; task.status = Status.CANCELLED; task.report = "План отменён игроком.";
                 if (!task.hidden) remember(task);
             }
         }

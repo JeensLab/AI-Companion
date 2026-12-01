@@ -55,7 +55,8 @@ public final class CompanionStopResumeTests {
      * «Забери своё …» through the queue while the orphan still cooks: he stands by it and takes it, it is not parked again as a smelt he just
      * loaded (review); another product named finds nothing.
      */
-    @GameTest(template = "tall_tree", batch = "stop_resume", timeoutTicks = 3600)
+    // Its own batch: link() closes the queue of any other test that runs beside it.
+    @GameTest(template = "tall_tree", batch = "stop_resume_collect", timeoutTicks = 3600)
     public static void collectOrderStandsByCookingOrphan(GameTestHelper h) {
         CompanionEntity companion = setup(h);
         BlockPos furnace = new BlockPos(19, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
@@ -78,6 +79,228 @@ public final class CompanionStopResumeTests {
             h.assertTrue(!String.valueOf(companion.getLastTaskResult()).contains("Заложил"), "Told a smelt he did not load: " + companion.getLastTaskResult());
             link.close();
         });
+    }
+
+    private static final int STONE_WANTED = 6, STONE_EXTRA = 4;
+
+    /**
+     * «Стой» in the dig of a plan «stone, then slabs»: the rest of the plan is put aside. «За мной» only follows, nothing is dug; «продолжай»
+     * digs what was left and makes the slabs: the vein loses exactly the stone asked for (play of 30.11).
+     */
+    @GameTest(template = "tall_tree", batch = "stop_resume_plan", timeoutTicks = 3600)
+    public static void stayMidPlanThenResumeFinishesThePlanOnce(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        BlockPos bench = new BlockPos(14, 1, 16); h.setBlock(bench, Blocks.CRAFTING_TABLE); companion.rememberPlaced(h.absolutePos(bench));
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("gather_stone", 0, STONE_WANTED), new PlannedAction("craft_item", 0, 6, "minecraft:cobblestone_slab")),
+                "gametest-stop-plan", () -> false);
+        long[] at = {-1, -1, -1};
+        int[] vein = {-1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stop-plan-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60, "Standing after «стой»");
+                link.submit(List.of(new PlannedAction("follow", 0, 1)), "gametest-stop-plan-follow", () -> false);
+                vein[0] = stoneLeft(h);
+                at[1] = now;
+            }
+            if (at[2] < 0) {
+                h.assertTrue(stoneLeft(h) == vein[0] && count(companion, Items.COBBLESTONE_SLAB) == 0,
+                        "«За мной» went on with the plan: vein " + vein[0] + " -> " + stoneLeft(h) + " " + companion.getLastTaskResult());
+                h.assertTrue(now - at[1] >= 100, "Following after «за мной»");
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-stop-plan-resume", () -> false);
+                at[2] = now;
+            }
+            h.assertTrue(count(companion, Items.COBBLESTONE_SLAB) == 6, "Slabs not made: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(stoneLeft(h) == STONE_EXTRA && count(companion, Items.COBBLESTONE) == STONE_WANTED - 3,
+                    "Not dug once: vein " + stoneLeft(h) + ", bag " + companion.getStoredItemsSummary());
+            link.close();
+        });
+    }
+
+    /**
+     * «Стой» while the smelt of a plan «steaks, then stone» cooks: «продолжай» takes the steaks out of the furnace, smelts nothing again and digs
+     * the stone.
+     */
+    @GameTest(template = "tall_tree", batch = "stop_resume_smelt", timeoutTicks = 3600)
+    public static void stayWhileThePlansSmeltCooksThenResumeCollectsIt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        BlockPos furnace = new BlockPos(19, 1, 13); h.setBlock(furnace, Blocks.FURNACE);
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"), new PlannedAction("gather_stone", 0, 2)), "gametest-stop-smelt", () -> false);
+        long[] at = {-1, -1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(batchState(companion) != null && count(companion, Items.BEEF) == 0, "Not loaded yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stop-smelt-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60, "Standing after «стой»");
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-stop-smelt-resume", () -> false);
+                at[1] = now;
+            }
+            h.assertTrue(count(companion, Items.COOKED_BEEF) == 4 && container(h, furnace).isEmpty() && companion.batches().summaries().isEmpty(),
+                    "Steaks not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(STONE_WANTED + STONE_EXTRA - stoneLeft(h) == 2, "Stone not dug as asked: " + stoneLeft(h) + " left, " + companion.getLastTaskResult());
+            h.assertTrue(!String.valueOf(companion.getLastTaskResult()).contains("Не выполнено"), "The rest failed: " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /**
+     * «Стой» while the plan waits at its furnace for the steaks the next step needs (the task parked, not running): the rest is put aside all
+     * the same, and «продолжай» collects the steaks and goes on (review).
+     */
+    @GameTest(template = "tall_tree", batch = "stop_resume_waiting", timeoutTicks = 3600)
+    public static void stayWhileThePlanWaitsAtItsFurnaceKeepsTheRest(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        BlockPos furnace = new BlockPos(19, 1, 13); h.setBlock(furnace, Blocks.FURNACE);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"), new PlannedAction("verify_item", 0, 4, "minecraft:cooked_beef")),
+                "gametest-stop-waiting", () -> false);
+        List<String> lines = spoken(h, companion);
+        long[] at = {-1, -1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(status(link, "smelt_items") == CompanionTaskQueue.Status.WAITING, "Not waiting at the furnace yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stop-waiting-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60, "Standing after «стой»");
+                h.assertTrue(String.valueOf(lines).contains("Отложил:"), "Nothing put aside: " + lines);
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-stop-waiting-resume", () -> false);
+                at[1] = now;
+            }
+            h.assertTrue(String.valueOf(lines).contains("Продолжаю:"), "The rest did not go on: " + lines);
+            h.assertTrue(count(companion, Items.COOKED_BEEF) == 4 && container(h, furnace).isEmpty(), "Steaks not collected: " + companion.getStoredItemsSummary());
+            link.close();
+        });
+    }
+
+    /**
+     * «Стой» in a dig that went on while the plan's smelt cooks: «продолжай» collects the smelt and digs only what was left, not the whole
+     * count again (review).
+     */
+    @GameTest(template = "tall_tree", batch = "stop_resume_ahead", timeoutTicks = 3600)
+    public static void stayInADigAheadOfTheSmeltDigsOnlyTheRest(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        BlockPos furnace = new BlockPos(19, 1, 13); h.setBlock(furnace, Blocks.FURNACE);
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"), new PlannedAction("gather_stone", 0, STONE_WANTED)), "gametest-stop-ahead", () -> false);
+        List<String> lines = spoken(h, companion);
+        java.util.concurrent.CompletableFuture<?>[] resumed = {null};
+        long[] at = {-1, -1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(count(companion, Items.COBBLESTONE) >= 2 && batchState(companion) != null, "Not digging ahead yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stop-ahead-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60, "Standing after «стой»");
+                resumed[0] = link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-stop-ahead-resume", () -> false);
+                at[1] = now;
+            }
+            h.assertTrue(resumed[0].isDone(), "The rest still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.COOKED_BEEF) == 4 && container(h, furnace).isEmpty(), "Steaks not collected: " + companion.getStoredItemsSummary());
+            h.assertTrue(stoneLeft(h) == STONE_EXTRA, "Not dug once: " + stoneLeft(h) + " left, " + companion.getLastTaskResult());
+            h.assertTrue(String.valueOf(lines).contains("Продолжаю:"), "The rest did not go on: " + lines);
+            link.close();
+        });
+    }
+
+    /** «Стой», then another work order: the plan put aside is gone, «продолжай» makes no slabs and digs nothing more. */
+    @GameTest(template = "tall_tree", batch = "stop_resume_drop_work", timeoutTicks = 2400)
+    public static void anotherWorkOrderDropsThePlanPutAside(GameTestHelper h) {
+        dropThenResume(h, new PlannedAction("gather_stone", 0, 1));
+    }
+
+    /** «Стой», then «стоп»: the plan put aside is gone as the dig would be. */
+    @GameTest(template = "tall_tree", batch = "stop_resume_drop_stop", timeoutTicks = 2400)
+    public static void stopDropsThePlanPutAside(GameTestHelper h) {
+        dropThenResume(h, new PlannedAction("stop", 0, 1));
+    }
+
+    private static void dropThenResume(GameTestHelper h, PlannedAction order) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        BlockPos bench = new BlockPos(14, 1, 16); h.setBlock(bench, Blocks.CRAFTING_TABLE); companion.rememberPlaced(h.absolutePos(bench));
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("gather_stone", 0, STONE_WANTED), new PlannedAction("craft_item", 0, 6, "minecraft:cobblestone_slab")),
+                "gametest-stop-drop", () -> false);
+        long[] at = {-1, -1, -1};
+        int[] vein = {-1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stop-drop-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60, "Standing after «стой»");
+                link.submit(List.of(order), "gametest-stop-drop-order", () -> false);
+                at[1] = now;
+            }
+            if (at[2] < 0) {
+                h.assertTrue(now - at[1] >= 200 && !companion.isWorking(), "The order still runs: " + companion.getLastTaskResult());
+                vein[0] = stoneLeft(h);
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-stop-drop-resume", () -> false);
+                at[2] = now;
+            }
+            h.assertTrue(now - at[2] >= 200, "Watching after «продолжай»");
+            h.assertTrue(count(companion, Items.COBBLESTONE_SLAB) == 0 && stoneLeft(h) == vein[0],
+                    "The plan put aside came back: vein " + vein[0] + " -> " + stoneLeft(h) + " " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** Every line he says over his head from now on. */
+    private static List<String> spoken(GameTestHelper h, CompanionEntity companion) {
+        List<String> lines = new java.util.ArrayList<>();
+        int[] serial = {companion.autonomyLineSerial()};
+        h.onEachTick(() -> {
+            if (companion.autonomyLineSerial() == serial[0]) return;
+            serial[0] = companion.autonomyLineSerial();
+            lines.add(companion.autonomyLine());
+        });
+        return lines;
+    }
+
+    private static int stoneLeft(GameTestHelper h) {
+        int left = 0;
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) if (h.getBlockState(new BlockPos(20, 1, z)).is(Blocks.STONE)) left++;
+        return left;
     }
 
     /** The words: his «продолжай, что ты там делал» is the resume, «забери своё железо» his smelt, a bare «забери из печи» stays the take from a furnace. */

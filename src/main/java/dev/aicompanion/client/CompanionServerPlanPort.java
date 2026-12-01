@@ -109,13 +109,32 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             var companion = player == null ? null : CompanionEvents.getOwnedCompanion(player);
-            if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork())) {
+            // The orders he took since this cancel; a rest of the plan put aside later must find none (CompanionParkLink).
+            if (companion != null) deferToken = companion.planDeferToken();
+            // A dig in a plan of several steps is put aside with the plan: it waits for «продолжай», not for «за мной».
+            if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork(plan.size() > 1 || resumedRest))) {
                 // Only the player's own cancel ends the dig that was put aside; another order on the way («иди за мной») leaves it for later.
                 if (byPlayer && !urgent) companion.stopGatheringForPlayer();
                 else companion.stopGathering();
             }
         });
     }
+
+    /** What {@link #cancelWork} found on the server; -1 when it did not run there. */
+    long deferToken() { return deferToken; }
+    private volatile long deferToken = -1;
+
+    @Override public CompletableFuture<java.util.List<PlannedAction>> resume() {
+        if (goal) return CompletableFuture.completedFuture(List.of());
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            List<PlannedAction> rest = companion == null ? List.<PlannedAction>of() : companion.takeDeferredPlan();
+            resumedRest |= !rest.isEmpty();
+            return rest;
+        });
+    }
+    /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
+    private volatile boolean resumedRest;
 
     @Override public boolean parkable() { return task != null || goal; }
     @Override public void own(long batchId) { if (task != null) task.own(batchId); }
