@@ -241,18 +241,17 @@ final class CompanionOreMining {
         }
         List<BlockPos> sorted = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
         for (BlockPos candidate : sorted) {
-            // The hand's reach from the eye, as a player swings — not 3.8 from the feet: the gold ore of a portal's top corner,
-            // three above the ground and two across, is 4.0 from the feet and refused as out of reach while the swing from
-            // where he stood was well inside it (the owner's two portals, 30.11: he jumped at them instead of mining). A block
-            // higher up keeps the column that puts him level with its drop (dropInHand says so).
+            // The hand's reach from the eye, as a player swings — not 3.8 from the feet alone: the gold ore of a portal's top
+            // corner, three above the ground and two across, is 4.0 from the feet and refused as out of reach while the swing
+            // from where he stood was well inside it (the owner's two portals, 30.11: he jumped at them instead of mining).
+            // The gate is the swing's own (CompanionMiningNavigation.swingReach), the one the walk's stand is asked by too.
             // Skipped, not the end of the list: the order here is the distance from his feet, and a nearer block may be out of
             // the hand's reach while one behind it is inside it (a portal's corner at his own height beside one three above).
-            if (w.owner.getEyePosition().distanceToSqr(candidate.getCenter()) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
-                    || !CompanionMiningNavigation.dropInHand(level, candidate, w.owner.blockPosition())) continue;
+            if (!CompanionMiningNavigation.swingReach(w.owner.getEyePosition(), w.owner.position(), candidate)
+                    || !CompanionMiningNavigation.dropTaken(w.owner, candidate, w.owner.blockPosition())) continue;
             // The drop of a block three above him — the gold ore of a portal's top corner falls onto the obsidian under it — is
             // taken from where he swings: a jump for it, or a walk to it, but no column in the way of the swing itself (30.11).
-            boolean dropHere = CompanionMiningNavigation.dropInHand(level, candidate, w.owner.blockPosition());
-            if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate) && dropHere) return chosenOre(candidate, null);
+            if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate)) return chosenOre(candidate, null);
         }
         List<BlockPos> group = sorted.stream().filter(pos -> !w.oreOffFoot.contains(pos)).limit(CompanionWork.STONE_GROUP).toList();
         CompanionRoute.Reach walk = group.isEmpty() ? null : w.route.nearest(group, APPROACH);

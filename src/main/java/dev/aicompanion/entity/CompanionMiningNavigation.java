@@ -123,6 +123,35 @@ final class CompanionMiningNavigation {
         return eye.distanceTo(Vec3.atCenterOf(rest)) <= CompanionReach.WORK_REACH;
     }
 
+    /**
+     * Whether the drop of this block is taken at all once it is broken, asked from a cell he works the block from: in the hand
+     * from there (a drop resting above him is jumped for, as a player does), or from a cell a body stands in beside where it
+     * comes to rest and touches it — the pickup's own rule (CompanionLoot). A player swings at the block in front of him and
+     * steps to the drop afterwards; only a drop no body can come at refuses the block. The plans' step-down rule alone refused
+     * a portal's bottom corner for its drop lying three across, and he walked past it to the far portal (the owner's two
+     * portals, 30.11).
+     */
+    static boolean dropTaken(CompanionEntity owner, BlockPos block, BlockPos stand) {
+        net.minecraft.world.level.Level level = owner.level();
+        if (dropInHand(level, block, stand)) return true;
+        BlockPos rest = dropRest(level, block);
+        if (rest == null || CompanionLava.at(level, rest)) return false;
+        for (int dy = -2; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            BlockPos cell = rest.offset(dx, dy, dz);
+            if (!pickupStand(owner, cell)) continue;
+            Vec3 at = Vec3.atBottomCenterOf(cell);
+            if (touchesCell(owner, at, rest) || jumpReaches(at, rest)) return true;
+        }
+        return false;
+    }
+
+    /** A drop resting above a body standing here is reached at the top of a jump: the pickup's own rule (CompanionLoot). */
+    private static boolean jumpReaches(Vec3 at, BlockPos rest) {
+        double up = rest.getY() - at.y;
+        return up > .5 && up <= 3.2
+                && Math.abs(rest.getX() + .5 - at.x) <= 1.2 && Math.abs(rest.getZ() + .5 - at.z) <= 1.2;
+    }
+
     static boolean dropCollectable(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
         BlockPos rest = dropRest(level, block);
         if (rest == null) return false;
@@ -157,7 +186,46 @@ final class CompanionMiningNavigation {
         return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0;
     }
 
-    /** Cells he can stand on and work the block from: within reach, with the block in sight (or behind leaves, if those may go). */
+    /**
+     * Whether the hand swings this block from a body standing here: the swing's own gate, three and eight tenths from the feet
+     * or the eye's reach ({@link CompanionReach#WORK_REACH}), as a player swings. The plans' 3.5 stand is no such gate: a gold
+     * ore of a portal's corner three above the ground is 3.6 from the feet of the cell that sees it while the hand well reaches
+     * it (the owner's two portals, 30.11: the corner was refused as «no stand cell» and swung at with reset every other tick).
+     */
+    static boolean swingReach(Vec3 eye, Vec3 feet, BlockPos block) {
+        return feet.distanceToSqr(block.getCenter()) <= 3.8D * 3.8D
+                || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
+    }
+
+    /**
+     * Cells a player works this block from with the hand: the swing's own reach from the body standing in the cell (the eye on
+     * the floor the cell gives, {@link #swingReach}), the block in sight from there, and not the cell over the block itself.
+     * A block resting on a column — the gold ore of a portal's corner on the obsidian under it — is 3.6 from the feet of the
+     * cell that sees it, past the walk's 3.5 stand and inside the hand's reach (the owner's two portals, 30.11). The drop is
+     * the caller's own question ({@link #dropTaken}): the mine asks it from the same cell.
+     */
+    static Set<BlockPos> handStands(CompanionEntity owner, BlockPos block, double reach) {
+        ServerLevel level = (ServerLevel)owner.level();
+        Set<BlockPos> cells = new HashSet<>();
+        int span = Math.max(3, (int) Math.ceil(reach));
+        for (int dy = -span; dy <= 1; dy++) for (int dx = -span; dx <= span; dx++) for (int dz = -span; dz <= span; dz++) {
+            BlockPos pos = block.offset(dx, dy, dz);
+            double feet = standHeight(owner, pos);
+            if (feet == NO_STAND) continue;
+            // Not from on top of the block itself: the cell over it is its own stand only once it is gone.
+            if (new AABB(pos.getX() + .2, feet, pos.getZ() + .2, pos.getX() + .8, feet + owner.getBbHeight(), pos.getZ() + .8)
+                    .intersects(new AABB(block.above()).inflate(0, .1, 0))) continue;
+            Vec3 eye = new Vec3(pos.getX() + .5, feet + owner.getEyeHeight(), pos.getZ() + .5);
+            if (!swingReach(eye, new Vec3(pos.getX() + .5, feet, pos.getZ() + .5), block)) continue;
+            if (!visible(owner, eye, block)) continue;
+            cells.add(pos);
+        }
+        return cells;
+    }
+
+    /**
+     * Cells he can stand on and work the block from: within reach, with the block in sight (or behind leaves, if those may go).
+     */
     static Set<BlockPos> standCells(CompanionEntity owner, BlockPos block, double reach, boolean clearLeaves, boolean avoidStandingOnTarget) {
         ServerLevel level = (ServerLevel)owner.level();
         Set<BlockPos> feet = new HashSet<>();
