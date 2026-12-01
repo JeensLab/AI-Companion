@@ -288,6 +288,32 @@ public final class CompanionClimbToPlayerTests {
     }
 
     /**
+     * Run void of seed 7 (01.12): with the diamond he stood in his own tunnel seven under the player, and the tunnel ran on into caves and a
+     * mineshaft of hundreds of cells; no way led to the player, yet a roofed place that big read as open ground, no stairs were cut, and the
+     * hand-over ended «Не могу к тебе пройти» until the goal gave up. A closed hall of thirty by twenty under the turf with a chest at its far west
+     * end (a dungeon's), he at its east end, the player on the turf above and east of him: the stairs come up and the diamond is handed over.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void cutsStairsUpToThePlayerOutOfALargeClosedCave(GameTestHelper h) {
+        mountain(h, false);
+        int floorY = GROUND - 11;
+        for (int x = 4; x <= 33; x++) for (int z = 4; z <= 23; z++) for (int y = floorY; y <= floorY + 1; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        h.setBlock(new BlockPos(4, floorY, 14), Blocks.CHEST);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos in = h.absolutePos(new BlockPos(33, floorY, 14)), owner = h.absolutePos(new BlockPos(39, GROUND + 1, 14));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(owner.getX() + .5, owner.getY(), owner.getZ() + .5);
+        c.setItem(6, new ItemStack(Items.DIAMOND));
+        h.assertTrue(c.startWork("give_items", "minecraft:diamond", 1).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success() && count(c, Items.DIAMOND) == 0, "He said «" + result.message() + "» in the cave | " + report(c));
+        });
+    }
+
+    /**
      * Review of the climb: a pocket sealed in a cliff face is no pit. A cell of three by three by three at the top of a mass of andesite nine
      * high, the player on the ground at its foot, lower than he is: no stairs out through the face and no bridge of cobblestone over the air, the hand-over ends
      * with «не могу пройти».
