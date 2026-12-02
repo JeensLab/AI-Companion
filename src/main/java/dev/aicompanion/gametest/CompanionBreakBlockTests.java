@@ -151,10 +151,15 @@ public final class CompanionBreakBlockTests {
 
     @GameTest(template = "large_search")
     public static void aimedOrderIsLocalAndDisclosedOnlyWhenEnabled(GameTestHelper h) {
-        for (String phrase : List.of("Олег, копай вот этот блок", "Сломай этот блок!", "Олег, копай по моей метке.")) {
+        for (String phrase : List.of("копай этот блок", "Олег, копай вот этот блок", "копай блок вот этот",
+                "тут покопай", "а тут покопай", "тут копай", "копай тут", "копай тут олег", "копай тут, Олег!",
+                "бро капай вот этот блок", "Сломай этот блок!", "Олег, копай по моей метке.")) {
             h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
         }
-        for (String phrase : List.of("Олег, не копай вот этот блок", "А можно сломать этот блок?", "Сломай этот блок?")) {
+        h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route("тут копай, Пётр", "Пётр", RU)),
+                "The player can put a custom companion name last");
+        for (String phrase : List.of("Олег, не копай вот этот блок", "А можно сломать этот блок?", "Сломай этот блок?",
+                "тут не копай", "тут копай?", "копай тут и потом иди домой", "скажи, как тут копай")) {
             h.assertTrue(!CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
         }
         h.assertTrue(rejected("""
