@@ -45,10 +45,14 @@ public final class CompanionVoiceAudio {
         if (hushed == on) return;
         hushed = on;
         if (!on) return;
+        cut("voice_hushed");
+    }
+    /** Stops whatever he is saying now, for push-to-talk or a warning that cannot wait. */
+    static void cut(String event) {
         var client = Minecraft.getInstance();
         int cut = 0;
         for (Voice voice : List.copyOf(ACTIVE)) if (!voice.done.isDone()) { client.getSoundManager().stop(voice); voice.finish(); cut++; }
-        dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", cut);
+        dev.aicompanion.CompanionDiagnostics.event(null, event, "cut", cut);
     }
     public static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world) {
         CompletableFuture<Void> done = new CompletableFuture<>();
