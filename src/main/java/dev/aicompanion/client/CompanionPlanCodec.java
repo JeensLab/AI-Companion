@@ -45,9 +45,9 @@ public final class CompanionPlanCodec {
     public static CompanionReply decode(JsonObject message) {
         try { return decodeMessage(message); }
         catch (RuntimeException exception) {
-            if (exception instanceof IllegalStateException && exception.getMessage() != null
-                    && exception.getMessage().startsWith("Модель")) throw exception;
-            throw invalid();
+            if (exception instanceof IllegalStateException && exception.getMessage() != null && exception.getMessage().startsWith("Модель")
+                    && !exception.getMessage().startsWith(INVALID)) throw exception;
+            throw refusedOrInvalid(exception, "answer");
         }
     }
 
@@ -94,7 +94,7 @@ public final class CompanionPlanCodec {
                     repeat = mergedRepeat(repeat, plan.repeat());
                     reply = envelope.has("reply") ? textContent(envelope.get("reply")) : "";
                 }
-            } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
+            } catch (RuntimeException exception) { throw refusedOrInvalid(exception, "json answer"); }
         }
         if (actions.size() > MAX_STEPS) throw invalid();
         requireStandalone(actions);
@@ -175,6 +175,7 @@ public final class CompanionPlanCodec {
 
     /** The written steps and how many times the walk is walked: only a route of go_to_place steps, with an optional remember_place once, may carry a repeat. */
     public static DecodedPlan parsePlanWithRepeat(JsonElement input) {
+        String at = "steps";
         try {
             JsonArray steps = input.isJsonArray() ? input.getAsJsonArray() : input.getAsJsonObject().getAsJsonArray("steps");
             if (steps == null || steps.size() > MAX_STEPS) throw invalid();
@@ -182,6 +183,7 @@ public final class CompanionPlanCodec {
             List<PlannedAction> result = new ArrayList<>();
             for (int index = 0; index < steps.size(); index++) {
                 JsonElement element = steps.get(index);
+                at = "step " + (index + 1) + " " + clipped(element.toString());
                 JsonObject step = element.getAsJsonObject();
                 step.entrySet().removeIf(field -> field.getValue().isJsonNull()); // "count": null is a missing count, not a broken plan
                 String type = step.get("action").getAsString();
@@ -375,11 +377,12 @@ public final class CompanionPlanCodec {
                 } else result.add(new PlannedAction(type, "wait".equals(type) ? seconds : 0, count, item, slot, location));
                 if (result.size() > MAX_STEPS) throw invalid();
             }
+            at = "steps";
             requireStandalone(result);
             requirePortalLast(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
-        } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
+        } catch (RuntimeException exception) { throw refusedOrInvalid(exception, at); }
     }
 
     /** A validated plan: the steps as the model wrote them and the repeat it asked for, 1 when it named none. */
@@ -420,13 +423,46 @@ public final class CompanionPlanCodec {
         return result.toString().trim();
     }
 
-    /** A building the model named that the catalogue lacks keeps its own message (what is like it); any other fault is an invalid plan. */
-    private static IllegalStateException refusedOrInvalid(RuntimeException exception) {
-        return exception instanceof IllegalStateException refused && refused.getMessage() != null && refused.getMessage().startsWith("Модель назвала постройку") ? refused : invalid();
+    /**
+     * A building the model named that the catalogue lacks keeps its own message (what is like it); any other fault is an
+     * invalid plan that carries, for the journal, where it was refused: the step and the rule's line, or the exception.
+     */
+    private static IllegalStateException refusedOrInvalid(RuntimeException exception, String at) {
+        if (exception instanceof IllegalStateException refused && refused.getMessage() != null && refused.getMessage().startsWith("Модель назвала постройку")) return refused;
+        // An inner plan already said why: the outer answer keeps that reason.
+        if (exception instanceof IllegalStateException inner && reason(inner) != null) return inner;
+        IllegalStateException invalid = invalid();
+        invalid.addSuppressed(new Reason(at + ": " + where(exception)));
+        return invalid;
     }
 
+    /** The rule that refused (the method and line of the throw), or the class of an unexpected exception and its line. */
+    private static String where(RuntimeException exception) {
+        String line = java.util.Arrays.stream(exception.getStackTrace())
+                .filter(frame -> CompanionPlanCodec.class.getName().equals(frame.getClassName()) && !"invalid".equals(frame.getMethodName()))
+                .findFirst().map(frame -> frame.getMethodName() + " " + frame.getFileName() + ":" + frame.getLineNumber()).orElse("?");
+        boolean rule = exception instanceof IllegalStateException && exception.getMessage() != null && exception.getMessage().startsWith(INVALID);
+        return (rule ? "rule " : exception.getClass().getSimpleName() + " in ") + line;
+    }
+
+    private static String clipped(String text) { return text.length() <= 200 ? text : text.substring(0, 200) + "…"; }
+
+    /** Why the plan was refused, for the journal only (plan_rejected); null when the error carries none. */
+    public static String reason(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause() == cause ? null : cause.getCause())
+            for (Throwable attached : cause.getSuppressed()) if (attached instanceof Reason reason) return reason.getMessage();
+        return null;
+    }
+
+    /** Rides on the invalid plan's exception as a suppressed one, so the player's text and {@link #rejected} stay as they were. */
+    private static final class Reason extends RuntimeException {
+        Reason(String message) { super(message, null, false, false); }
+    }
+
+    private static final String INVALID = "Модель передала некорректный план";
+
     private static IllegalStateException invalid() {
-        return new IllegalStateException("Модель передала некорректный план. Никакие его шаги не запущены; повтори просьбу.");
+        return new IllegalStateException(INVALID + ". Никакие его шаги не запущены; повтори просьбу.");
     }
 
     /** True when the answer was rejected as a plan (not a transport or provider failure): the local route may answer instead. */
