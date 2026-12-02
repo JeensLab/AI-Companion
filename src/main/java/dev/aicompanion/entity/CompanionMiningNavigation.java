@@ -417,11 +417,20 @@ final class CompanionMiningNavigation {
 
     /**
      * The body of a player standing at {@code at}, widened as the game's own pickup is (a block sideways, half a block up and
-     * down), against a cell: a drop lying there is taken from it. The same box {@code CompanionLoot.touches} uses, so a way
-     * that promises a cell promises a pickup.
+     * down), against the drop lying in a cell: the drop's own box where it lies, or the box a drop takes on the floor of that
+     * cell. Never the whole cell: a drop rests on its floor, a quarter of a block tall, and a body standing a block above it
+     * reaches only half a block down — the cell's box would promise a pickup the game does not make (a drop in a sealed pocket,
+     * «taken» from the top of its wall: nothing gained). The same box {@code CompanionLoot.touches} uses, so a way that
+     * promises a cell promises a pickup.
      */
     static boolean touchesCell(CompanionEntity owner, Vec3 at, BlockPos cell) {
-        return owner.loot.touches(at, new AABB(cell));
+        // Where a drop lying at rest in this cell is: on its floor, an item's own quarter of a block over it.
+        if (owner.loot.touches(at, new AABB(cell.getX(), cell.getY(), cell.getZ(),
+                cell.getX() + 1, cell.getY() + .25, cell.getZ() + 1))) return true;
+        for (net.minecraft.world.entity.item.ItemEntity drop : owner.level().getEntitiesOfClass(
+                net.minecraft.world.entity.item.ItemEntity.class, new AABB(cell), item -> item.isAlive() && item.blockPosition().equals(cell)))
+            if (owner.loot.touches(at, drop.getBoundingBox())) return true;
+        return false;
     }
 
     static void walk(CompanionEntity owner, Path path) { walk(owner, path, 1D); }
