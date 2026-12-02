@@ -815,6 +815,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
+    public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }
     /** A shut gate in the cell he stands in, opened before the game's movement control reads its 1.5-high shape as a step. */
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */

@@ -38,7 +38,7 @@ final class CompanionExtinguish extends Goal {
     CompanionExtinguish(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
     @Override public boolean canUse() {
-        if (!(c.level() instanceof ServerLevel level) || !CompanionWaterBucket.burning(c) || c.waterBucket.canDouseHere(level)) return false;
+        if (!c.waterBucket.extinguishOn || !(c.level() instanceof ServerLevel level) || !CompanionWaterBucket.burning(c) || c.waterBucket.canDouseHere(level)) return false;
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
@@ -49,7 +49,7 @@ final class CompanionExtinguish extends Goal {
     }
 
     @Override public boolean canContinueToUse() {
-        return c.level() instanceof ServerLevel level && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level)
+        return c.waterBucket.extinguishOn && c.level() instanceof ServerLevel level && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level)
                 && level.getGameTime() < until;
     }
 

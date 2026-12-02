@@ -81,6 +81,8 @@ final class CompanionWaterBucket {
     /** Water he poured and has not scooped back, oldest first: flung again before he scooped it, he may pour a second bucket. */
     private final List<Pool> pools = new ArrayList<>();
     private long saidAt = Long.MIN_VALUE / 2;
+    /** Whether he puts out a fire on him himself (the player's setting «Тушится сам», not saved); off, he burns as before. */
+    boolean extinguishOn = true;
     /** The water he is going back for, and his looks for a way to it. */
     private Pool fetching;
     private int noWay;
@@ -129,7 +131,7 @@ final class CompanionWaterBucket {
      * would make obsidian or stone of it at once (LiquidBlock.shouldSpreadLiquid), so he steps off the bank first (CompanionExtinguish).
      */
     private boolean douse(ServerLevel level) {
-        if (!burning(c) || !c.onGround() || dousing()) return false;
+        if (!extinguishOn || !burning(c) || !c.onGround() || dousing()) return false;
         int slot = waterBucket();
         BlockPos cell = douseCell(level);
         if (slot < 0 || cell == null || !inReach(level, cell)) return false;

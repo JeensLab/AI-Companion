@@ -102,6 +102,26 @@ public final class CompanionExtinguishTests {
         });
     }
 
+    /**
+     * The switch «Тушится сам» off: a bucket in his bag and water a few blocks off, and he burns as before the feature: no bucket
+     * poured, no run into the water. Without the check of the switch he is out within a few ticks.
+     */
+    @GameTest(template = "empty", batch = "extinguish", timeoutTicks = 100, skyAccess = true)
+    public static void switchedOffHeNeitherPoursNorRunsToWater(GameTestHelper h) {
+        floor(h);
+        for (int x = 11; x < 13; x++) for (int z = 5; z < 8; z++) h.setBlock(x, 0, z, Blocks.WATER);
+        CompanionEntity c = spawn(h, 6, 1, 6);
+        c.setItem(0, new ItemStack(Items.WATER_BUCKET));
+        c.setExtinguish(false);
+        boolean[] poured = {false};
+        h.runAfterDelay(2, () -> c.setRemainingFireTicks(LAVA_FIRE));
+        h.onEachTick(() -> poured[0] |= count(c, Items.BUCKET) > 0 || water(h) != null || c.isInWater());
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(!poured[0] && c.isOnFire(), "Put himself out with the switch off: poured or in water " + poured[0] + ", on fire " + c.isOnFire());
+            h.succeed();
+        });
+    }
+
     /** No bucket, water a few blocks off: he goes into it. */
     @GameTest(template = "empty", batch = "extinguish", timeoutTicks = 200, skyAccess = true)
     public static void onFireWithoutABucketHeGoesIntoTheWaterNearby(GameTestHelper h) {
