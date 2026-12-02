@@ -420,11 +420,19 @@ public final class CompanionPillar {
     }
 
     /**
-     * Whether the column is his way right now: he stands on its top, or a jump of it is under way. A column he walked off is no
-     * way to anything — it stands until the work takes it down, and holds no other work (the owner, 2.12: half a minute at the
-     * portal's corner while a column raised for another ore stood seven blocks behind him).
+     * Whether the column is his way right now: a jump of it is under way, he stands on its top, or he is in its column — the
+     * climb's own cell, the foot it was raised from and the supports over it. A column he walked off is no way to anything: it
+     * stands until the work takes it down, and holds no other work (the owner, 2.12: half a minute at the portal's corner while
+     * a column raised for another ore stood seven blocks behind him). The climb's cell is the foot's x and z with his feet at
+     * or over the foot: the work ticks the climb from there, and a chase that took him off it would leave the column half raised.
      */
-    public boolean isUnderHim() { return jumpCell != null || onTop(); }
+    public boolean isUnderHim() {
+        if (jumpCell != null || onTop()) return true;
+        if (base == null) return false;
+        BlockPos at = owner.blockPosition();
+        if (at.getX() != base.getX() || at.getZ() != base.getZ()) return false;
+        return at.getY() >= base.getY() && at.getY() <= base.getY() + Math.max(1, supports.size());
+    }
 
     private Outcome tickJump(ServerLevel level) {
         owner.getNavigation().stop();

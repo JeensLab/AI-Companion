@@ -150,6 +150,75 @@ public final class CompanionPickupWayTests {
     }
 
     /**
+     * The owner's own stall (2.12): the mine raised a column for an ore of the order and he walked off it; at the next ore, a
+     * gold ore broken at the portal's corner, the pickup's chase held the drop for the column's patience — 31 seconds — because
+     * a column standing anywhere was read as another work's way under way. A column he is no longer on is no way to anything:
+     * the drop of the second ore is taken at once, while the column of the first stands behind him until the order's end.
+     *
+     * The scene keeps the mine running past the second break with a third ore of the order: the mine waits for the second
+     * ore's drop before it swings at the third (stillLies), so the wait the drop takes is the pickup's own and no end of the
+     * order hides it. The second ore's drop comes to rest on the stone three above the ground it stands on — above his feet,
+     * three up and one aside from where the swing is made: out of his contact reach, so only the chase can take it.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 2400)
+    public static void theDropOfTheOreAfterTheColumnIsTakenAtOnce(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        // The first ore of the order: eight above the ground and one aside, no stand cell reaching it — the swing from the
+        // ground, a jump's included, falls short — so the work raises a column of five to it and breaks it from the top. The ore
+        // hangs four above the stone that catches its drop at five: from the column's top the drop is two above his feet, one
+        // aside — his own hand's, taken where he stands, and no reason to bring the column down.
+        BlockPos catcher = new BlockPos(HOME_X + 3, FEET + 4, HOME_Z);
+        h.setBlock(catcher, Blocks.STONE);
+        BlockPos first = new BlockPos(HOME_X + 3, FEET + 5, HOME_Z);
+        h.setBlock(first, Blocks.GOLD_ORE);
+        // The second ore: three above the ground on a stone pedestal, fourteen blocks off — farther than the walk to it, so the
+        // mine takes the first ore first — come at on foot. Its drop rests on the pedestal's top, three up and one aside from the
+        // swing: out of his contact reach, so only the chase takes it.
+        BlockPos pedestal = new BlockPos(HOME_X + 14, FEET, HOME_Z);
+        for (int y = FEET; y <= FEET + 2; y++) h.setBlock(new BlockPos(pedestal.getX(), y, pedestal.getZ()), Blocks.STONE);
+        BlockPos second = pedestal.above(3);
+        h.setBlock(second, Blocks.GOLD_ORE);
+        // The third ore of the order, at the ground: the mine goes on to it once the second's drop is in the bag.
+        BlockPos third = new BlockPos(HOME_X + 18, FEET, HOME_Z);
+        h.setBlock(third, Blocks.GOLD_ORE);
+        CompanionEntity c = spawn(h, HOME_X, HOME_Z);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 32));
+        BlockPos firstAt = h.absolutePos(first), secondAt = h.absolutePos(second);
+        int[] most = {0};
+        long[] broke = {-1}, bagged = {-1};
+        int[] supportsAtBreak = {-1}, goldBefore = {0}, lastGold = {0};
+        boolean[] recoveringAtBreak = {false}, underHimAtBreak = {true};
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], c.getTemporarySupportCount());
+            int gold = count(c, Items.RAW_GOLD);
+            if (broke[0] < 0 && h.getLevel().getBlockState(secondAt).isAir()) {
+                // The break: what the column and the bag were at that very tick, before the pickup could take anything of it.
+                broke[0] = h.getLevel().getGameTime();
+                supportsAtBreak[0] = c.getTemporarySupportCount();
+                recoveringAtBreak[0] = c.isRecoveringSupports();
+                underHimAtBreak[0] = c.temporaryPillar().isUnderHim();
+                goldBefore[0] = lastGold[0];
+            }
+            if (broke[0] >= 0 && bagged[0] < 0 && gold > goldBefore[0]) bagged[0] = h.getLevel().getGameTime();
+            lastGold[0] = gold;
+        });
+        var future = say(h, c, "добудь 3 золотой руды");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult() + " " + journal(c, "way_refused"));
+            h.assertTrue(most[0] > 0, "No column was raised to the first ore: " + most[0] + " " + journal(c, "way_refused"));
+            h.assertTrue(broke[0] >= 0, "The second ore was never broken: " + c.getLastTaskResult() + " " + journal(c, "way_refused"));
+            h.assertTrue(supportsAtBreak[0] > 0 && !recoveringAtBreak[0], "The column was down when the second ore broke: " + supportsAtBreak[0]);
+            h.assertTrue(!underHimAtBreak[0], "The column was still his way when the second ore broke: " + underHimAtBreak[0]);
+            h.assertTrue(bagged[0] >= 0, "The second ore's drop never came into the bag: " + journal(c, "pickup_way"));
+            h.assertTrue(bagged[0] - broke[0] <= 150, "The second ore's drop waited " + (bagged[0] - broke[0])
+                    + " ticks after the break: the column behind him held it");
+            h.assertTrue(count(c, Items.RAW_GOLD) == 3, "The order did not finish with three: " + count(c, Items.RAW_GOLD) + " " + future.join().report());
+            h.assertTrue(c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports(), "The column still stands: " + c.getTemporarySupportCount());
+        });
+    }
+
+    /**
      * A real trench: its floor is air from bank to bank, five deep, so no walk crosses it and the cells at the walking level have
      * nothing under them. A wool block five above the far bank's edge is mined up a column of his own (the pillar's, not the
      * pickup's), and its drop comes to rest on a stone block standing in the trench. No column reaches the drop's cell — the only
@@ -242,7 +311,8 @@ public final class CompanionPickupWayTests {
         });
     }
 
-    // ---- helpers ----
+
+    // ---- helpers ----    // ---- helpers ----
 
     /**
      * The phrase through the player's own router, with the pickup's way switched off once the block is mined and the mining's own
