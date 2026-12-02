@@ -344,7 +344,7 @@ public final class CompanionDeathTrip {
             if (cells.isEmpty()) { giveUpEntry(entry, item, standReason(level, item)); return true; }
             if (!(c.getNavigation() instanceof CompanionNavigation nav)) return true;
             // The way is searched in this tick's share, not whole: whole, a way to a stack he cannot reach took 38-49 ms of one tick
-            // (02.12, dark forest). Not done yet: the same search goes on next tick, the old leg is walked meanwhile.
+            // (02.12, dark forest). Not done yet: the same search goes on next tick (a few ticks; a leg he walks goes on meanwhile).
             Path path = nav.search(cells, 0);
             if (path == CompanionNavigation.BUSY) { repathAt = ticks; return true; }
             // No cell to stand in yet (he is in the air, on a ladder): not a verdict, ask again next tick.
