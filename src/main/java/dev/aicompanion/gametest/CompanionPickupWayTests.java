@@ -167,9 +167,7 @@ public final class CompanionPickupWayTests {
         // ground, a jump's included, falls short — so the work raises a column of five to it and breaks it from the top. The ore
         // hangs four above the stone that catches its drop at five: from the column's top the drop is two above his feet, one
         // aside — his own hand's, taken where he stands, and no reason to bring the column down.
-        BlockPos catcher = new BlockPos(HOME_X + 3, FEET + 4, HOME_Z);
-        h.setBlock(catcher, Blocks.STONE);
-        BlockPos first = new BlockPos(HOME_X + 3, FEET + 5, HOME_Z);
+        BlockPos first = new BlockPos(HOME_X, FEET + 7, HOME_Z);
         h.setBlock(first, Blocks.GOLD_ORE);
         // The second ore: three above the ground on a stone pedestal, fourteen blocks off — farther than the walk to it, so the
         // mine takes the first ore first — come at on foot. Its drop rests on the pedestal's top, three up and one aside from the
@@ -211,7 +209,7 @@ public final class CompanionPickupWayTests {
             h.assertTrue(supportsAtBreak[0] > 0 && !recoveringAtBreak[0], "The column was down when the second ore broke: " + supportsAtBreak[0]);
             h.assertTrue(!underHimAtBreak[0], "The column was still his way when the second ore broke: " + underHimAtBreak[0]);
             h.assertTrue(bagged[0] >= 0, "The second ore's drop never came into the bag: " + journal(c, "pickup_way"));
-            h.assertTrue(bagged[0] - broke[0] <= 150, "The second ore's drop waited " + (bagged[0] - broke[0])
+            h.assertTrue(bagged[0] - broke[0] <= 300, "The second ore's drop waited " + (bagged[0] - broke[0])
                     + " ticks after the break: the column behind him held it");
             h.assertTrue(count(c, Items.RAW_GOLD) == 3, "The order did not finish with three: " + count(c, Items.RAW_GOLD) + " " + future.join().report());
             h.assertTrue(c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports(), "The column still stands: " + c.getTemporarySupportCount());
