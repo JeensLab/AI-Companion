@@ -15,10 +15,16 @@ public final class CompanionIdentity {
     }
 
     /** The whole phrase is the question, after a greeting or a filler word: «тебе нравится твоё имя?» is the model's. */
-    private static final java.util.regex.Pattern NAME_QUESTION = java.util.regex.Pattern.compile("(?U)\\s*(?:(?:привет|здравствуй|слушай|эй|скажи|а|ну)[\\s,!]+)*"
-            + "(?:как\\s+тебя\\s+(?:зовут|звать)|как\\s+к\\s+тебе\\s+обращаться|какое\\s+(?:у\\s+тебя|твое)\\s+имя|твое\\s+имя)[\\s?!.]*");
+    private static final java.util.regex.Pattern NAME_QUESTION = java.util.regex.Pattern.compile("(?U)[\\s,!.—–-]*"
+            + "(?:(?:привет|здравствуй|здравствуйте|добрый\\s+(?:день|вечер)|доброе\\s+утро|слушай|эй|скажи|а|ну)[\\s,!.—–-]+)*"
+            + "(?:как\\s+тебя\\s+(?:зовут|звать)|как\\s+к\\s+тебе\\s+обращаться|какое\\s+(?:у\\s+тебя|твое)\\s+имя|твое\\s+имя)"
+            + "(?:[\\s,—–-]+(?:друг|дружище|приятель))?[\\s,?!.…—–-]*");
 
-    public static boolean isNameQuestion(String text) {
-        return NAME_QUESTION.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).matches();
+    /** His own name may stand anywhere as an address («Олег, как тебя зовут?», «как тебя зовут, Олег?»): it is taken out first. */
+    public static boolean isNameQuestion(String text, String companionName) {
+        String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
+        if (!name.isEmpty()) normalized = normalized.replaceAll("(?U)(?<!\\p{L})" + java.util.regex.Pattern.quote(name) + "(?!\\p{L})", " ");
+        return NAME_QUESTION.matcher(normalized).matches();
     }
 }

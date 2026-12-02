@@ -17,17 +17,18 @@ import java.util.List;
 public final class CompanionWholePhraseTests {
     @GameTest(template = "empty")
     public static void aNameQuestionIsTheWholePhrase(GameTestHelper h) {
-        for (String asked : List.of("как тебя зовут?", "Привет, как тебя зовут?", "Какое у тебя имя?", "Слушай, а как к тебе обращаться?", "Твоё имя?"))
-            h.assertTrue(CompanionIdentity.isNameQuestion(asked), "Not a name question: " + asked);
+        for (String asked : List.of("как тебя зовут?", "Привет, как тебя зовут?", "Какое у тебя имя?", "Слушай, а как к тебе обращаться?", "Твоё имя?",
+                "Олег, как тебя зовут?", "как тебя зовут, Олег?", "Здравствуйте, как тебя зовут…", "Эй, Олег — как тебя зовут?"))
+            h.assertTrue(CompanionIdentity.isNameQuestion(asked, "Олег"), "Not a name question: " + asked);
         for (String said : List.of("Слушай, а тебе нравится твоё имя, Олег? Оцени от 1 до 10", "нравится твоё имя?", "как тебя зовут друзья в деревне?"))
-            h.assertFalse(CompanionIdentity.isNameQuestion(said), "Taken for a name question: " + said);
+            h.assertFalse(CompanionIdentity.isNameQuestion(said, "Олег"), "Taken for a name question: " + said);
         h.succeed();
     }
 
     @GameTest(template = "empty")
     public static void intoThePortalIsAnOrderToGoInNotAMarker(GameTestHelper h) {
         List<String> none = List.of(), well = List.of("колодец");
-        for (String said : List.of("иди в портал, зайди в портал", "иди в портал", "Олег, зайди в незер")) {
+        for (String said : List.of("иди в портал, зайди в портал", "иди в портал", "иди в этот портал", "Олег, зайди в незер")) {
             var place = CompanionPlaceSpeech.parse(said, "Олег", none, true);
             h.assertTrue(place.question() == null, "Asked about a marker: " + said + " → " + place.question());
             h.assertValueEqual(CompanionLocalCommands.route(said, "Олег", none, true), "companion enter_portal", said);
