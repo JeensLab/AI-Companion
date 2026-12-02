@@ -158,8 +158,7 @@ final class CompanionAmbientClient {
                 && client.player != null && !client.isPaused() && client.screen == null
                 && conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker)
                 && !speaker.isGatheringTask() && !speaker.isVisiblyBusy() && !speaker.fighting()
-                // #262: a joke is told aloud next to the player, never over his own song.
-                && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING
+                // #262: a timed joke is told aloud next to the player, never to chat from afar.
                 && CompanionVoiceAudio.audible(speaker);
     }
     static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
