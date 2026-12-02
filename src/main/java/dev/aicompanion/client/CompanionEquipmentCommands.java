@@ -10,9 +10,7 @@ public final class CompanionEquipmentCommands {
         // «Сними, пожалуйста, чары с меча» is the grindstone (the model reads that order), not the sword out of his hand.
         if (normalized.matches("(?sU).*\\b(?:чары|зачаровани\\p{L}*)\\b.*")) return null;
         if (normalized.matches("(?sU).*\\bне\\s+(используй|возьми|экипируй|надень|одень|достань).*")) return null;
-        // «Надень сетик», «надевай всё»: the whole set at once, not one piece through the model (stream 29.11, #271).
-        if (normalized.matches("(?sU).*\\b(?:наден\\p{L}*|надева\\p{L}*|одень|одева\\p{L}*|экипируй)\\b.*")
-                && normalized.matches("(?sU).*\\b(?:сет\\p{L}*|брон\\p{L}*|все|всю)\\b.*")) return "companion equip armor auto";
+        if (wholeSet(normalized)) return "companion equip armor auto";
         boolean remove = normalized.matches("(?s).*(убери|сними|спрячь).*");
         boolean equip = normalized.matches("(?s).*(возьми|достань|экипируй|надень|одень|используй).*");
         if (!remove && !equip) return null;
@@ -37,5 +35,18 @@ public final class CompanionEquipmentCommands {
                 : normalized.contains("кожан") ? "leather" : normalized.contains("кольчуж") ? "chainmail" : null;
         String item = material == null || "shield".equals(category) ? category : "minecraft:" + material + "_" + category;
         return "companion equip " + item + " " + slot;
+    }
+
+    /**
+     * «Надень сетик», «надевай всё», «оденься в броню»: the whole set at once, not one piece through the model (stream 29.11,
+     * #271). Not a negation, a question, taking off, a named piece or material (the old path keeps those), or armor for someone else.
+     */
+    private static boolean wholeSet(String normalized) {
+        return normalized.matches("(?sU).*\\b(?:наден\\p{L}*|надева\\p{L}*|надеть|одень\\p{L}*|одева\\p{L}*|одеть|экипируй\\p{L}*)\\b.*")
+                && normalized.matches("(?sU).*\\b(?:сет\\p{L}*|брон\\p{L}*|все|всю|весь|комплект\\p{L}*|доспех\\p{L}*)\\b.*")
+                && !normalized.matches("(?sU).*(?:\\?|\\bне\\b|убери|сними|снять|спрячь).*")
+                && !normalized.matches("(?sU).*(?:шлем|нагрудник|понож|ботин|щит|меч|кирк|топор|лопат|мотыг|деревян|камен|желез|золот"
+                        + "|алмаз|незерит|кожан|кольчуж).*")
+                && !normalized.matches("(?sU).*\\b(?:меня|мне|ему|ей|на\\s+(?!себя\\b)\\p{L}+)\\b.*");
     }
 }

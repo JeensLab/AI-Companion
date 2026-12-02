@@ -49,11 +49,20 @@ final class CompanionEquipment {
         var missing = new java.util.ArrayList<String>();
         var failed = new java.util.ArrayList<String>();
         for (String[] piece : pieces) {
-            ItemStack before = c.getItemBySlot(equipmentSlot(piece[1]));
-            var result = equipItemInternal(piece[0], piece[1]);
-            String name = c.getItemBySlot(equipmentSlot(piece[1])).getHoverName().getString();
-            if (result.success()) (c.getItemBySlot(equipmentSlot(piece[1])) == before ? already : put).add(name);
-            else if (result.message().startsWith("В моей сумке нет")) missing.add(piece[2]);
+            EquipmentSlot slot = equipmentSlot(piece[1]);
+            ItemStack worn = c.getItemBySlot(slot);
+            // Only real armor: elytra, a carved pumpkin or a head are worn there too, but are no part of a set; one already
+            // on stays (he does not swap the elytra away), one in the bag is not put on.
+            ItemStack best = ItemStack.EMPTY;
+            for (ItemStack stack : c.companionInventory)
+                if (stack.getItem() instanceof net.minecraft.world.item.ArmorItem && matchesEquipment(stack, piece[0]) && !c.carriedForPlayer(stack)
+                        && stack.canEquip(slot, c) && (best.isEmpty() || equipmentScore(stack, slot) > equipmentScore(best, slot))) best = stack;
+            boolean keep = !worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem)
+                    || best.isEmpty() || equipmentScore(worn, slot) >= equipmentScore(best, slot));
+            if (keep) { already.add(worn.getHoverName().getString()); continue; }
+            if (best.isEmpty()) { missing.add(piece[2]); continue; }
+            var result = equipItemInternal(BuiltInRegistries.ITEM.getKey(best.getItem()).toString(), piece[1]);
+            if (result.success()) put.add(c.getItemBySlot(slot).getHoverName().getString());
             else failed.add(result.message());
         }
         if (put.isEmpty() && already.isEmpty() && failed.isEmpty()) return CompanionActionResult.failed("В моей сумке нет брони.");

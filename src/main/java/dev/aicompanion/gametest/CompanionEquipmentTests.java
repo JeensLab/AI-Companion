@@ -158,8 +158,26 @@ public final class CompanionEquipmentTests {
         for (String phrase : new String[] {"Надень сетик", "надевай всё", "Надень броню", "одень всю броню"})
             helper.assertTrue("companion equip armor auto".equals(dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег")),
                     "Not the whole set: " + phrase + " -> " + dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег"));
-        helper.assertTrue(!"companion equip armor auto".equals(dev.aicompanion.client.CompanionLocalCommands.route("возьми всё", "Олег")),
-                "«Возьми всё» is no armor order");
+        for (String phrase : new String[] {"оденься в броню", "надень весь комплект"})
+            helper.assertTrue("companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase)), "Not the whole set: " + phrase);
+        // Review: negations, questions, taking off, a named piece or material, armor for someone else stay off this path.
+        for (String phrase : new String[] {"возьми всё", "не надевай броню", "не надо надевать броню", "сними броню, не надевай её",
+                "ты надеваешь всё?", "надень железную броню", "всё, надевай шлем", "надень броню на лошадь", "одень меня во всё"})
+            helper.assertTrue(!"companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase)), "Wrongly the whole set: " + phrase);
+        CompanionEntity upgrade = companion(helper);
+        upgrade.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        upgrade.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
+        upgrade.setItem(0, new ItemStack(Items.DIAMOND_HELMET));
+        upgrade.setItem(1, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        upgrade.setItem(2, new ItemStack(Items.CARVED_PUMPKIN));
+        var upgraded = upgrade.equipItem("armor", "auto");
+        helper.assertTrue(upgrade.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET) && count(upgrade, Items.LEATHER_HELMET) == 1,
+                "Worse helmet not swapped for the better: " + upgraded.message());
+        helper.assertTrue(upgrade.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA) && count(upgrade, Items.CARVED_PUMPKIN) == 1,
+                "Elytra swapped away or pumpkin taken for armor: " + upgraded.message());
+        CompanionEntity pumpkinOnly = companion(helper);
+        pumpkinOnly.setItem(0, new ItemStack(Items.CARVED_PUMPKIN));
+        helper.assertTrue(!pumpkinOnly.equipItem("armor", "auto").success() && pumpkinOnly.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "A pumpkin is no armor");
         CompanionEntity full = companion(helper);
         full.setItem(0, new ItemStack(Items.DIAMOND_HELMET));
         full.setItem(1, new ItemStack(Items.IRON_HELMET));
