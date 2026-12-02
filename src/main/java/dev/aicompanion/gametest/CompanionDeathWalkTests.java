@@ -468,6 +468,34 @@ public final class CompanionDeathWalkTests {
         h.succeed();
     }
 
+    /**
+     * The way to a stack he cannot reach is searched in each tick's share, as wide a yard as it is: searched whole in one
+     * tick, it took 38-49 ms of that tick at the default range (02.12, dark forest).
+     */
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aWayToAnUnreachableStackIsSearchedInTickShares(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setSearchRadius(64);
+        settle(c);
+        BlockPos feet = yard(h, c, 30);
+        for (int dy = 0; dy <= 3; dy++) put(h, feet.offset(3, dy, 0), Blocks.STONE);
+        var item = stack(h, feet.offset(3, 4, 0), new ItemStack(Items.DIAMOND, 2));
+        place(h, c, feet, 20, item);
+        h.assertTrue(setOut(h, c), "He did not set out");
+        var nav = (dev.aicompanion.entity.CompanionNavigation) c.getNavigation();
+        long most = 0;
+        for (int tick = 0; tick < 800 && c.deathTrip.active(); tick++) {
+            long before = nav.meter().nodes();
+            c.tick();
+            most = Math.max(most, nav.meter().nodes() - before);
+        }
+        h.assertTrue(!c.deathTrip.active(), "The walk never ended: " + c.deathTrip.describe());
+        var verdict = c.deathTrip.verdict(item.getUUID());
+        h.assertTrue(verdict != null && verdict.fate() == CompanionDeathTrip.Fate.UNREACHABLE, "The stack was not called unreachable: " + verdict);
+        h.assertTrue(most <= dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS, most + " cells searched in one tick");
+        h.succeed();
+    }
+
     // ---- water: wading, swimming, a current ----
 
     /** Water to the knee is waded, as a player wades it. */
