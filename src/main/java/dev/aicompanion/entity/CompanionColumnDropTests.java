@@ -36,7 +36,7 @@ public final class CompanionColumnDropTests {
             h.getLevel().addFreshEntity(c);
             c.setItem(0, new ItemStack(Items.WATER_BUCKET));
             all.add(c);
-            forecast.add(c.waterBucket.catches(height));
+            forecast.add(c.waterBucket.catches(h.getLevel(), height, net.minecraft.core.BlockPos.containing(at.x, at.y - height - 1, at.z)));
         }
         h.assertTrue(forecast.stream().filter(b -> b).count() >= forecast.size() / 2, "Forecast catches too few: " + forecast);
         h.succeedWhen(() -> {

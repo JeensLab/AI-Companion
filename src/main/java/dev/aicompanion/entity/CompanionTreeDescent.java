@@ -41,6 +41,14 @@ final class CompanionTreeDescent extends Goal {
     /** Where his feet were and when he set off to that side: down, or still up there after a while, the step is over. */
     private double offY;
     private long offAt;
+    private BlockPos offFrom;
+    /**
+     * The support the sides were last looked at for (once a block: they are scanned the column's whole height down), the side found
+     * and whether his bucket has ground to go down to; a support he could not step off is dug instead.
+     */
+    private BlockPos looked, failedAt;
+    private Direction lookedSide;
+    private boolean lookedBucket;
     private static final int STEP_OFF = 40;
     /** When he last said the column goes by hand: once a descent, not at every restart of the goal. */
     private long handSaidAt = -HAND_SAID_AGAIN;
@@ -128,7 +136,8 @@ final class CompanionTreeDescent extends Goal {
         }
         if (!c.onGround()) return;
         if (off != null) {
-            if (c.getY() < offY - .5 || level.getGameTime() - offAt > STEP_OFF) { floor = null; return; }
+            if (c.getY() < offY - .5) { floor = null; return; }
+            if (level.getGameTime() - offAt > STEP_OFF) { failedAt = offFrom; floor = null; return; }
             // Off the edge at a walk: from the middle of the column he clears it with little to carry him past the next cell.
             BlockPos to = c.blockPosition().relative(off);
             c.getMoveControl().setWantedPosition(to.getX() + .5, c.getY(), to.getZ() + .5, .45);
@@ -149,19 +158,16 @@ final class CompanionTreeDescent extends Goal {
         BlockState state = level.getBlockState(support);
         // Quicker than any pickaxe (the owner, 02.12): his bucket at a height it catches, else water at the foot of the column.
         boolean bucket = false;
-        if (!cuttable(level, support)) {
-            boolean bucketAt = c.waterBucket.hasBucketFor(level);
-            for (Direction side : Direction.Plane.HORIZONTAL) {
-                Drop drop = drop(level, c.blockPosition(), side);
-                if (drop == Drop.WATER || drop == Drop.GROUND && bucketAt
-                        && c.waterBucket.catches(c.getY() - (ground(level, c.blockPosition().relative(side)).getY() + 1))) {
-                    off = side;
-                    offY = c.getY();
-                    offAt = level.getGameTime();
-                    return;
-                }
-                bucket |= drop == Drop.GROUND && bucketAt;
+        if (!cuttable(level, support) && !support.equals(failedAt)) {
+            if (!support.equals(looked)) look(level, support);
+            if (lookedSide != null) {
+                off = lookedSide;
+                offY = c.getY();
+                offAt = level.getGameTime();
+                offFrom = support.immutable();
+                return;
             }
+            bucket = lookedBucket;
         }
         c.takeToolForBlock(state);
         // With the bucket he breaks a block or two only, to a height it catches: no long work to tell of.
@@ -186,25 +192,46 @@ final class CompanionTreeDescent extends Goal {
         retryAt = c.level().getGameTime() + 40;
     }
 
-    private enum Drop { NONE, WATER, GROUND }
-
-    /**
-     * What stepping off his column to this side comes down into: water (any depth: the game ends the fall in it), flat dry ground the
-     * bucket may be poured on — the same ground a cell further on too, as a step at a walk may carry him that far — or neither.
-     */
-    private Drop drop(ServerLevel level, BlockPos feet, Direction side) {
-        BlockPos next = feet.relative(side);
-        if (!level.getBlockState(next).isAir() || !level.getBlockState(next.above()).isAir()) return Drop.NONE;
-        BlockPos down = ground(level, next);
-        if (down == null) return Drop.NONE;
-        if (level.getFluidState(down).is(net.minecraft.tags.FluidTags.WATER)) return Drop.WATER;
-        BlockPos further = ground(level, next.relative(side));
-        return pourable(level, down) && further != null && further.getY() == down.getY() && pourable(level, further) ? Drop.GROUND : Drop.NONE;
+    /** The side to step off to from this support, water first, then ground his bucket catches him on from here. */
+    private void look(ServerLevel level, BlockPos support) {
+        looked = support.immutable();
+        lookedSide = null;
+        lookedBucket = false;
+        boolean bucketAt = c.waterBucket.hasBucketFor(level);
+        BlockPos feet = support.above();
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos down = landing(level, feet, side);
+            if (down == null) continue;
+            if (level.getBlockState(down).is(Blocks.WATER)) { lookedSide = side; return; }
+            if (!bucketAt) continue;
+            lookedBucket = true;
+            if (c.waterBucket.catches(level, c.getY() - (down.getY() + 1), down)) { lookedSide = side; return; }
+        }
     }
 
-    /** The first block under this cell that is not air, or null within the depth he looks. */
+    /**
+     * Where stepping off his column to this side comes down: water (a water block itself, any depth: the game ends the fall in it; not
+     * a waterlogged root or slab, whose top stands over the water, nor a bubble column) or flat dry ground the bucket may be poured on.
+     * The same under all six cells a step at a walk may carry him over (the next two out, and a little to either side), else null:
+     * a ledge or a torch on the way down would land him at a height the bucket was not reckoned for.
+     */
+    private static BlockPos landing(ServerLevel level, BlockPos feet, Direction side) {
+        BlockPos next = feet.relative(side);
+        if (!level.getBlockState(next.above()).isAir()) return null;
+        BlockPos down = ground(level, next);
+        if (down == null) return null;
+        boolean water = level.getBlockState(down).is(Blocks.WATER);
+        for (int out = 1; out <= 2; out++) for (int across = -1; across <= 1; across++) {
+            BlockPos cell = ground(level, feet.relative(side, out).relative(side.getClockWise(), across));
+            if (cell == null || cell.getY() != down.getY()
+                    || (water ? !level.getBlockState(cell).is(Blocks.WATER) : !pourable(level, cell))) return null;
+        }
+        return down;
+    }
+
+    /** The first block from this cell down that is not air, or null within the depth he looks. */
     private static BlockPos ground(ServerLevel level, BlockPos from) {
-        for (BlockPos at = from.below(); from.getY() - at.getY() < MAX_DEPTH; at = at.below()) {
+        for (BlockPos at = from; from.getY() - at.getY() < MAX_DEPTH; at = at.below()) {
             if (level.isOutsideBuildHeight(at) || !level.hasChunkAt(at)) return null;
             if (!level.getBlockState(at).isAir()) return at;
         }

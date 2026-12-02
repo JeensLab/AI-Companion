@@ -178,12 +178,12 @@ final class CompanionWaterBucket {
     }
 
     /**
-     * Whether a fall from rest of this height (his feet over the top of flat ground) is one the bucket catches: off the edge of his
+     * Whether a fall from rest of this height (his feet over the top of this ground) is one the bucket catches: off the edge of his
      * column (CompanionTreeDescent) it is the same fall every time, moved as tick() sees it, the move to come in his motion, gravity
-     * and the air's drag after it. Caught if the landing is worth the bucket and his eyes are in reach of the ground the tick he lands
-     * in; at 25 blocks and more he comes down near four a tick, and one fall in four lands from too high up (fromHighUpHePoursOnlyWithinReach).
+     * and the air's drag after it. Caught if the landing is worth the bucket as tick() counts it (his boots, Resistance, absorption:
+     * below that it is not poured for) and his eyes are in reach of the ground the tick he lands in; at 25 blocks and more he comes down near four a tick, and one fall in four lands from too high up (fromHighUpHePoursOnlyWithinReach).
      */
-    boolean catches(double height) {
+    boolean catches(ServerLevel level, double height, BlockPos ground) {
         double feet = height, motion = -c.getGravity() * .98;
         float fall = 0;
         while (feet + motion > 0) {
@@ -192,7 +192,8 @@ final class CompanionWaterBucket {
             motion = (motion - c.getGravity()) * .98;
         }
         // A twentieth short of the reach: the forecast is the game's arithmetic, not its every rounding.
-        return c.fallDamage(fall, 1) >= WORTH && feet + c.getEyeHeight() <= REACH - .05;
+        float loss = loss(level, new Landing(c.getBoundingBox(), fall, ground));
+        return (loss >= WORTH || loss >= c.getHealth()) && feet + c.getEyeHeight() <= REACH - .05;
     }
 
     private int waterBucket() {
