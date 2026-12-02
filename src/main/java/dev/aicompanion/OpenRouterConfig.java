@@ -245,6 +245,10 @@ public final class OpenRouterConfig {
             .comment("Remember the last way down into a cave together with the player and lead him back out by it. Off: the way is not recorded and is forgotten, and a guide under way stops.")
             .translation("config.aicompanion.cave_exit")
             .define("caveExit", true);
+    public static final ModConfigSpec.BooleanValue PLAYER_DEATH_PLACES = BUILDER
+            .comment("Remember the player's death positions and guide them to one on request.")
+            .translation("config.aicompanion.player_death_places")
+            .define("playerDeathPlaces", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")

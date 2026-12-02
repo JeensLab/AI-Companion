@@ -21,6 +21,7 @@
   "key.aicompanion.placement_down": "Место постройки: сдвинуть вниз (Page Down)",
   "key.categories.aicompanion": "ИИ-компаньон",
   "config.aicompanion.api_key": "Ключ API",
+  "config.aicompanion.player_death_places": "Места смерти игрока",
   "config.aicompanion.model": "Модель",
   "config.aicompanion.api_url": "Адрес сервера модели",
   "config.aicompanion.personality": "Характер компаньона",

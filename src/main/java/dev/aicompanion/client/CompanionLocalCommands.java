@@ -1,6 +1,9 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionMarkerNames;
+import net.minecraft.core.GlobalPos;
+
+import java.util.List;
 
 /**
  * The player's short orders that never wait for the model («стоп», «иди за мной», «стой», «иди ко мне», simple work requests).
@@ -21,6 +24,22 @@ public final class CompanionLocalCommands {
         // One snapshot of the client's copy: the marker names and the switch come from the same publication.
         CompanionMarkerView.Snapshot known = CompanionMarkerView.snapshot();
         return route(text, companionName, dev.aicompanion.entity.CompanionItemLookup.GAME_NAMES, known.names(), known.enabled());
+    }
+
+    public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
+        String death = deathCommand(text, companionName, shownDeaths);
+        return death == null ? route(text, companionName) : death;
+    }
+
+    public static String deathGuideAnswer(String text, String companionName, GlobalPos offered) {
+        return CompanionDeathCommands.answer(withoutAddress(text.toLowerCase(java.util.Locale.ROOT), companionName), offered);
+    }
+
+    static String deathCommand(String text, String companionName, List<GlobalPos> shownDeaths) {
+        String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String command = CompanionDeathCommands.route(withoutAddress(normalized, companionName), shownDeaths);
+        if (command != null) CompanionPickUpCommands.forget();
+        return command;
     }
 
     /**
@@ -49,6 +68,8 @@ public final class CompanionLocalCommands {
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                      java.util.List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String death = CompanionDeathCommands.route(withoutAddress(normalized, companionName), List.of());
+        if (death != null) return death;
         String terrain = dev.aicompanion.terrain.TerrainQuestions.command(normalized, companionName);
         if (terrain != null) return terrain;
         String memory = memoryCommand(normalized, companionName);

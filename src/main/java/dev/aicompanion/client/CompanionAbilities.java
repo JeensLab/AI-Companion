@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAutonomy;
+import dev.aicompanion.entity.CompanionPlayerDeaths;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,9 +19,8 @@ import java.util.Set;
  * selection drawn without repeats that says how many of the list it shows, so two asks do not read back the same
  * five and five lines are not taken for all of them (idea 4NTZD, issue #105).
  *
- * Scope: everything the player can ASK him to do — the plan codec's actions and the autonomy deeds
- * ({@link CompanionAutonomy.Deed}). The direct commands only reword those same actions, switch the deeds on and off, or
- * ask a question (abilities, memory, goal status), so they add no capability of their own. Passive behaviour — the health
+ * Scope: what the player can ask him to do, including plan actions and autonomy deeds
+ * ({@link CompanionAutonomy.Deed}). Passive behaviour — the health
  * bar, damage numbers, his gaze, idle murmurs, music by the fire — is not something the player asks for and is
  * deliberately not an ability.
  */
@@ -67,6 +67,7 @@ public final class CompanionAbilities {
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере или руде", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
+            new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
@@ -123,7 +124,8 @@ public final class CompanionAbilities {
     private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
-                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
+                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
+                .filter(ability -> CompanionPlayerDeaths.enabled() || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS)).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
@@ -191,7 +193,7 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action))
-                    throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
+                    throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
             for (String deed : ability.deeds()) {
@@ -208,4 +210,5 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: the autonomy has the deed " + deed + ", but no ability names it");
         return List.copyOf(declared);
     }
+
 }

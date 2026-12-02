@@ -19,7 +19,7 @@ public final class CompanionPlanCodec {
     public static final int MAX_REPEAT = 100;
     public static final int WOOD_STEP = 16;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location");
@@ -97,7 +97,7 @@ public final class CompanionPlanCodec {
             } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
         }
         if (actions.size() > MAX_STEPS) throw invalid();
-        requireGoalAlone(actions);
+        requireStandalone(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
         if (reply.isBlank() || (!actions.isEmpty() && reply.matches("(?s).*(План принят|Понял, выполняю|Результат сообщу после действий).*"))) {
@@ -293,6 +293,11 @@ public final class CompanionPlanCodec {
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
                 String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+                if (CompanionDeathCommands.ACTIONS.contains(type)
+                        && (!item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)
+                        || !Set.of("action", "count", "item", "slot", "location").containsAll(step.keySet())
+                        || count > ("recall_death".equals(type)
+                        ? 1 : dev.aicompanion.entity.CompanionPlayerDeaths.LIMIT))) throw invalid();
                 if ("find_cave_exit".equals(type) && (count != 1 || !item.isEmpty() || !slot.equals("auto")
                         || !location.equals("near_player") || step.has("seconds"))) throw invalid();
                 if (!validLocation(location, type)) throw invalid();
@@ -357,7 +362,7 @@ public final class CompanionPlanCodec {
                 } else result.add(new PlannedAction(type, "wait".equals(type) ? seconds : 0, count, item, slot, location));
                 if (result.size() > MAX_STEPS) throw invalid();
             }
-            requireGoalAlone(result);
+            requireStandalone(result);
             requirePortalLast(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
@@ -381,9 +386,10 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** A long goal runs on the server by itself: it is the only step of its plan, or the whole plan is invalid. */
-    private static void requireGoalAlone(List<PlannedAction> steps) {
-        if (steps.size() > 1 && steps.stream().anyMatch(step -> "pursue_goal".equals(step.type()))) throw invalid();
+    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
+    private static void requireStandalone(List<PlannedAction> steps) {
+        if (steps.size() > 1 && steps.stream().anyMatch(step ->
+                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
     }
 
     /** Any step after it would end the walk to the portal at once, or find him in another world. */

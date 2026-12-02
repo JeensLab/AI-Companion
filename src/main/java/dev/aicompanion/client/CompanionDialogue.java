@@ -85,8 +85,9 @@ public final class CompanionDialogue {
             case "place_block" -> "Поставлю вот тут.";
             case "break_block" -> "Ага, сейчас сломаю.";
             case "survey_terrain" -> "Осмотрюсь.";
+            case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "guide_landmark" -> "Проверю, смогу ли провести.";
+            case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
@@ -251,6 +252,7 @@ public final class CompanionDialogue {
             case "sleep" -> "лечь спать";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
+            case "guide_death" -> "провести к месту смерти";
             case "find_cave_exit" -> "вывести тебя из пещеры";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
@@ -325,7 +327,7 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.

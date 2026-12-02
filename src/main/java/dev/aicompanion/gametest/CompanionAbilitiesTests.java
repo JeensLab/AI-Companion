@@ -258,7 +258,7 @@ public final class CompanionAbilitiesTests {
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action),
-                        "«" + ability.phrase() + "» names an action the codec refuses: " + action);
+                        "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
             for (String deed : ability.deeds()) {

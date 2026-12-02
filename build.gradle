@@ -71,6 +71,10 @@ neoForge {
                 gameDirectory = project.file('build/fishing-together-client')
                 systemProperty 'aicompanion.fishingTogetherProbe', 'true'
             }
+            if (providers.gradleProperty('deathDialogProbe').isPresent()) {
+                gameDirectory = project.file('build/death-dialog-client')
+                systemProperty 'aicompanion.deathDialogProbe', 'true'
+            }
         }
 
         responsesClientProbe {
