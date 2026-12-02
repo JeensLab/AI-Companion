@@ -183,8 +183,12 @@ public final class CompanionJokeClientProbe {
     }
     private interface Change { void run() throws Exception; }
     private static void blocked(Minecraft mc, CompanionEntity speaker, String label, Change change) throws Exception {
-        prepare(mc, speaker); long before = lastJoke(); change.run(); invokeTick();
+        prepare(mc, speaker); long before = lastJoke(); change.run();
+        boolean pending = field(ambient(), "pending").getBoolean(null);
+        invokeTick();
         check(lastJoke() == before, "Joke was not blocked by " + label);
+        // The joke itself arrives a few ticks later; a started request is the synchronous sign that the gate let it through.
+        check(field(ambient(), "pending").getBoolean(null) == pending, "Joke request was started despite " + label);
     }
     private static void checkSettings(Minecraft mc) throws Exception {
         var constructor = Class.forName("dev.aicompanion.client.CompanionBehaviorScreen").getDeclaredConstructor(Screen.class);
