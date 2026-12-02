@@ -480,7 +480,8 @@ public final class CompanionCourse {
             if (swim || !level.getFluidState(top.below()).is(FluidTags.WATER)) { if (at >= ahead) return top; water = 0; continue; }
             if (++water > CROSSING) break;
         }
-        if (closed == null || !closed.startsWith("лава")) closed = "большая вода";
+        // Wide water, or no floor near all the way (a drop under the roof, a wall up to it): the latter is no water.
+        if (water > 0 && (closed == null || !closed.startsWith("лава"))) closed = "большая вода";
         return null;
     }
 

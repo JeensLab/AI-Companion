@@ -339,6 +339,19 @@ public final class CompanionCourseTests {
         });
     }
 
+    /** Game 02.12 (the Nether, «на север»): no floor near on the whole leg is no way, not «большая вода». */
+    @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
+    public static void noFloorUnderARoofIsNotWater(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 14, z), Blocks.NETHERRACK);
+        for (int x = 30; x <= 90; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= 13; y++) h.setBlock(new BlockPos(x, y, z), Blocks.NETHERRACK);
+        long id = lead(h, companion, "east", 0, true);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, companion, id);
+            h.assertTrue(!result.success() && result.message().contains("не пройти") && !result.message().contains("вода"), result.message());
+        });
+    }
+
     /**
      * Game 01.11: on an island he stopped by the sea in the south, and the next order (look for a village) sent him south again.
      * Water all round is said as an island, and he asks whether to swim: the same order again is «плывём», another one into the
