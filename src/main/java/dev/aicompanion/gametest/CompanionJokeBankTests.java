@@ -109,6 +109,21 @@ public final class CompanionJokeBankTests {
             if ("Шахта.".equals(jokes.poll(1200,1,true,0,Set.of(),Set.of(Theme.MINE),random))) matched++;
         }
         h.assertTrue(matched > 780 && matched < 880, "Weight five was not reflected in draws: " + matched);
+        // General jokes share the off-topic stories' slot: a fitting story keeps its chance among the themed ones (5 of 5+7).
+        var bank = new java.util.ArrayList<Joke>(List.of(mine));
+        for (Theme theme : List.of(Theme.FOREST, Theme.VILLAGE, Theme.NETHER, Theme.END, Theme.TRAVEL, Theme.CREEPER, Theme.SURVIVAL))
+            bank.add(new Joke("Про " + theme + ".", Set.of(theme)));
+        for (int i = 0; i < 200; i++) bank.add(new Joke("Общий " + i + ".", Set.of()));
+        int fitting = 0, general = 0;
+        for (int i = 0; i < 1000; i++) {
+            var jokes = new CompanionJokes(); jokes.reloadBank(bank); jokes.reset(0,0);
+            String told = jokes.poll(1200,1,true,0,Set.of(),Set.of(Theme.MINE),random);
+            if ("Шахта.".equals(told)) fitting++;
+            else if (told.startsWith("Общий")) general++;
+        }
+        h.assertTrue(fitting > 360 && fitting < 470, "General jokes crowded out the fitting story: " + fitting);
+        // The off-topic slot (7 of 12) goes mostly to the general jokes: 200 of 207.
+        h.assertTrue(general > 500 && general < 620, "General jokes lost their share of the off-topic slot: " + general);
         var events = new CompanionHappenings(); events.add("joke_mine", "Руда", 100, CompanionHappenings.Importance.LOW);
         h.assertTrue(CompanionJokeContext.recent(events,12100).contains(Theme.MINE)
                 && CompanionJokeContext.recent(events,12101).isEmpty()

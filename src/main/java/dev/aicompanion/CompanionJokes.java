@@ -43,15 +43,21 @@ public final class CompanionJokes {
                        Set<Theme> surroundings, Set<Theme> recent, RandomGenerator random) {
         if (!allowed || !due(now, minutes)) return null;
         var eligible = bank.stream().filter(joke -> eligible(joke, now)).toList();
-        int total = eligible.stream().mapToInt(joke -> weight(joke, surroundings, recent)).sum();
+        var fitting = eligible.stream().filter(joke -> weight(joke, surroundings, recent) > 1).toList();
+        var rest = eligible.stream().filter(joke -> weight(joke, surroundings, recent) == 1).toList();
+        // The rest share the slot the off-topic themed stories had, so many general jokes do not crowd out a fitting story.
+        long offTopic = rest.stream().filter(joke -> !joke.themes().isEmpty()).count();
+        int restWeight = rest.isEmpty() ? 0 : (int) Math.max(offTopic, 1);
+        int total = fitting.stream().mapToInt(joke -> weight(joke, surroundings, recent)).sum() + restWeight;
         if (total == 0) return null;
         int selected = random.nextInt(total);
-        for (Joke joke : eligible) {
+        Joke chosen = null;
+        for (Joke joke : fitting) {
             selected -= weight(joke, surroundings, recent);
-            if (selected >= 0) continue;
-            toldAt.put(joke.text(), now); previous = joke.text(); lastJoke = now; delayJitter = jitter;
-            return joke.text();
+            if (selected < 0) { chosen = joke; break; }
         }
-        throw new IllegalStateException("Weighted joke selection failed");
+        if (chosen == null) chosen = rest.get(random.nextInt(rest.size()));
+        toldAt.put(chosen.text(), now); previous = chosen.text(); lastJoke = now; delayJitter = jitter;
+        return chosen.text();
     }
 }
