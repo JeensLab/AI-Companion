@@ -177,7 +177,9 @@ public final class CompanionEquipmentTests {
         var result = half.equipItem("armor", "auto");
         helper.assertTrue(result.success() && half.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
                 && half.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "Partial set not worn: " + result.message());
-        helper.assertTrue(result.message().contains("нагрудника") && result.message().contains("поножей"), "Missing pieces not named: " + result.message());
+        helper.assertTrue(result.message().contains("нагрудника и поножей") && result.message().indexOf("Надел") == result.message().lastIndexOf("Надел"),
+                "Missing pieces not named, or «Надел» repeated: " + result.message());
+        helper.assertTrue(half.equipItem("armor", "auto").message().startsWith("Уже надето:"), "A second order must say the set is on");
         helper.assertTrue(!companion(helper).equipItem("armor", "auto").success(), "No armor at all must fail");
         helper.succeed();
     }

@@ -44,20 +44,27 @@ final class CompanionEquipment {
     /** «Надень всё»: every armor slot gets the best piece the bag has for it; the reply says what went on and what the bag lacks. */
     private CompanionActionResult equipArmorSet() {
         String[][] pieces = {{"helmet", "head", "шлема"}, {"chestplate", "chest", "нагрудника"}, {"leggings", "legs", "поножей"}, {"boots", "feet", "ботинок"}};
-        var worn = new java.util.ArrayList<String>();
+        var put = new java.util.ArrayList<String>();
+        var already = new java.util.ArrayList<String>();
         var missing = new java.util.ArrayList<String>();
         var failed = new java.util.ArrayList<String>();
         for (String[] piece : pieces) {
+            ItemStack before = c.getItemBySlot(equipmentSlot(piece[1]));
             var result = equipItemInternal(piece[0], piece[1]);
-            if (result.success()) worn.add(result.message());
+            String name = c.getItemBySlot(equipmentSlot(piece[1])).getHoverName().getString();
+            if (result.success()) (c.getItemBySlot(equipmentSlot(piece[1])) == before ? already : put).add(name);
             else if (result.message().startsWith("В моей сумке нет")) missing.add(piece[2]);
             else failed.add(result.message());
         }
-        if (worn.isEmpty() && failed.isEmpty()) return CompanionActionResult.failed("В моей сумке нет брони.");
-        String lacks = missing.isEmpty() ? "" : " В сумке нет " + (missing.size() == 1 ? missing.getFirst()
-                : String.join(", ", missing.subList(0, missing.size() - 1)) + " и " + missing.getLast()) + ".";
-        String text = String.join(" ", worn) + lacks + (failed.isEmpty() ? "" : " " + String.join(" ", failed));
-        return worn.isEmpty() ? CompanionActionResult.failed(text.strip()) : CompanionActionResult.ok(text.strip());
+        if (put.isEmpty() && already.isEmpty() && failed.isEmpty()) return CompanionActionResult.failed("В моей сумке нет брони.");
+        // One sentence per kind: the voice reads it, and «Надел: … Надел: … Надел: …» sounds like a stuck record.
+        String text = (put.isEmpty() ? "" : "Надел: " + list(put) + ".") + (already.isEmpty() ? "" : " Уже надето: " + list(already) + ".")
+                + (missing.isEmpty() ? "" : " В сумке нет " + list(missing) + ".") + (failed.isEmpty() ? "" : " " + String.join(" ", failed));
+        return put.isEmpty() && already.isEmpty() ? CompanionActionResult.failed(text.strip()) : CompanionActionResult.ok(text.strip());
+    }
+
+    private static String list(java.util.List<String> words) {
+        return words.size() == 1 ? words.getFirst() : String.join(", ", words.subList(0, words.size() - 1)) + " и " + words.getLast();
     }
 
     CompanionActionResult equipForSupport(String itemId) {
