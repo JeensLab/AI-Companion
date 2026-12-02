@@ -537,6 +537,13 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static void addVoiceReply(String text, String trace, String source, boolean voiced) {
+        // Everything he says aloud: his own topics are written by the model too (memory compression). A joke cut short is no joke.
+        String decent = CompanionDecency.clean(text);
+        if (!decent.equals(text)) {
+            CompanionDiagnostics.event(trace, "reply_filtered", "source", source, "keptCharacters", decent.length());
+            if (decent.isBlank() || "joke".equals(source)) return;
+            text = decent;
+        }
         CompanionMemoryFlow.companionSaid(source, text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", source, "text", text);
         if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source) || "instant".equals(source))
