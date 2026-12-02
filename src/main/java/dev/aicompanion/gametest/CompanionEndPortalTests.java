@@ -265,6 +265,34 @@ public final class CompanionEndPortalTests {
     }
 
     /**
+     * «Активируй портал» with no «Края» said (stream 29.11: the model refused, «рамок рядом нет»): by a frame of the End within
+     * 32 blocks of the player it is his eyes into the frames, at once and with no model; with none near it stays the model's.
+     */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void aBarePortalPhraseByTheEndsFramesOpensIt(GameTestHelper h) {
+        ring(h, 1, false);
+        var level = h.getLevel();
+        var previous = dev.aicompanion.client.CompanionWorkCommands.endFrameNear;
+        try {
+            // The player by the ring, beside it, a block above it and 30 blocks off: the client's look round him finds a frame.
+            for (BlockPos at : List.of(new BlockPos(X + 2, 1, Z - 1), new BlockPos(X - 3, 1, Z + 2), new BlockPos(X + 2, 2, Z + 2), new BlockPos(X + 30, 1, Z + 2))) {
+                BlockPos player = h.absolutePos(at);
+                dev.aicompanion.client.CompanionWorkCommands.endFrameNear = () -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, player);
+                for (String phrase : List.of("активируй портал", "Олег, открой портал", "зажги портал")) {
+                    String routed = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(routed != null && routed.contains("open_end_portal"), "«" + phrase + "» at " + at.toShortString() + " → " + routed);
+                }
+            }
+            // 20 blocks above the ring (it looks 16 up and down) no frame is near: the bare phrase is the model's, as by a frame of the Nether.
+            BlockPos far = h.absolutePos(new BlockPos(X + 2, 21, Z + 2));
+            dev.aicompanion.client.CompanionWorkCommands.endFrameNear = () -> dev.aicompanion.entity.CompanionEndPortal.frameNear(level, far);
+            String routed = CompanionLocalCommands.route("активируй портал", "Олег");
+            h.assertTrue(routed == null || !routed.contains("open_end_portal"), "Far from the frames → " + routed);
+        } finally { dev.aicompanion.client.CompanionWorkCommands.endFrameNear = previous; }
+        h.succeed();
+    }
+
+    /**
      * A hit silverfish wakes the infested blocks round it (ten blocks across, five up and down) and they crumble: in a stronghold's
      * portal room that lets the pool's lava out on the floor (twice his death in game, 24.11). By the player, with lava six blocks
      * off, he leaves it alone (it goes for no one who did not hit it); the lava gone, he meets it as any monster at the player's side;
