@@ -103,8 +103,8 @@ public final class CompanionWorkCommands {
     }
 
     private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
-    private static final String AIMED_DIG = "(?:копай|покопай|капай|копни)";
-    private static final String AIMED_HERE = "(?:вот )?(?:тут|здесь)";
+    private static final String AIMED_DIG = "(?:копай|покопай|капай|копни|добывай|добудь|пробивай|пробей)";
+    private static final String AIMED_HERE = "(?:вот )?(?:тут|здесь|в этом месте)";
     private static final String AIMED_ADDRESS = "олежа|бро|брат|братан";
     private static final Pattern BREAK_TARGET = Pattern.compile(
             "(?:(?:а|ну|давай|пожалуйста|" + AIMED_ADDRESS + ") )*"

@@ -153,13 +153,17 @@ public final class CompanionBreakBlockTests {
     public static void aimedOrderIsLocalAndDisclosedOnlyWhenEnabled(GameTestHelper h) {
         for (String phrase : List.of("копай этот блок", "Олег, копай вот этот блок", "копай блок вот этот",
                 "тут покопай", "а тут покопай", "тут копай", "копай тут", "копай тут олег", "копай тут, Олег!",
-                "бро капай вот этот блок", "Сломай этот блок!", "Олег, копай по моей метке.")) {
+                "бро капай вот этот блок", "Сломай этот блок!", "Олег, копай по моей метке.",
+                "добывай тут", "тут добывай", "добывай здесь", "здесь копай", "Олег, копай здесь",
+                "пробивай ТУТ", "тут пробивай", "пробивай здесь", "здесь пробивай, Олег",
+                "копай в этом месте", "в этом месте копай", "копай вот в этом месте")) {
             h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
         }
         h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route("тут копай, Пётр", "Пётр", RU)),
                 "The player can put a custom companion name last");
         for (String phrase : List.of("Олег, не копай вот этот блок", "А можно сломать этот блок?", "Сломай этот блок?",
-                "тут не копай", "тут копай?", "копай тут и потом иди домой", "скажи, как тут копай")) {
+                "тут не копай", "тут копай?", "копай тут и потом иди домой", "скажи, как тут копай",
+                "здесь", "не добывай здесь", "пробивай здесь?", "копай в этом месте и потом иди за мной")) {
             h.assertTrue(!CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
         }
         h.assertTrue(rejected("""
