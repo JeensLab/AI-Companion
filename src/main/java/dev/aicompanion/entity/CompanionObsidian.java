@@ -552,7 +552,7 @@ final class CompanionObsidian {
         }
         int slot = slot(Items.WATER_BUCKET);
         // Planned again, obtain_item gets water first (his was left, or a fall took it): no BLOCKED here.
-        if (slot < 0) { end(CompanionActionResult.failed(noWater(level, got))); return; }
+        if (slot < 0) { if (!c.waterBucket.dousing()) end(CompanionActionResult.failed(noWater(level, got))); return; }
         if (!inReach(level, aim)) {
             c.workStatus("Иду к лаве.");
             // No cell to pour it from (the middle of a lake): only this lava is passed over; no way there: all of it.
@@ -647,7 +647,7 @@ final class CompanionObsidian {
                     made = null; madeStep = MADE_DIG; reset(); return;
                 }
                 // No water left for the lava he has already poured: the lava is his, so it goes back into the empty bucket of the pour (end).
-                if (slot(Items.WATER_BUCKET) < 0) { abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
+                if (slot(Items.WATER_BUCKET) < 0) { if (!c.waterBucket.dousing()) abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
                 if (!inReach(level, made.above()) && !walkTo(level, made.above())) return;
                 int slot = slot(Items.WATER_BUCKET);
                 if (slot < 0) { abandonMade(CompanionActionResult.failed(NO_WATER + short_(got))); return; }
