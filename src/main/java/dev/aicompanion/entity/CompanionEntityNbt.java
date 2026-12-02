@@ -49,6 +49,8 @@ final class CompanionEntityNbt {
         c.sleep.save(tag);
         tag.putBoolean("DeathRecovery", c.deathRecovery());
         tag.putBoolean("BoatRide", c.boatRide());
+        tag.putBoolean("BoatCrossing", c.boatCrossing());
+        tag.putBoolean("BoatCrossingWork", c.work.rowing != null);
         tag.putBoolean("GuardByPlayer", c.guardByPlayer());
         tag.putBoolean("OtherContainers", c.otherContainers());
         tag.putBoolean("BoatClutch", c.boatClutch());
@@ -94,6 +96,7 @@ final class CompanionEntityNbt {
         c.recovery.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
+        c.setBoatCrossing(!tag.contains("BoatCrossing") || tag.getBoolean("BoatCrossing"));
         c.landmarks().load(tag);
         if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.load(tag, level);
         c.setGuardByPlayer(!tag.contains("GuardByPlayer") || tag.getBoolean("GuardByPlayer"));
@@ -124,10 +127,12 @@ final class CompanionEntityNbt {
         // The work that walked into a portal is not lost: the new entity finishes it (CompanionErrand); a world loaded is another thing.
         boolean crossed = c.errand.load(tag);
         if (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask")) {
-            c.setFollowing(true);
+            boolean rowing = tag.getBoolean("BoatCrossingWork");
+            c.setFollowing(!rowing);
             c.lastTaskSucceeded = false;
             c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, c.temporaryPillar.isRecovering()
                     ? "Добыча была прервана выходом из мира. Сначала спущусь и уберу свою опору."
+                    : rowing ? "Переправа прервалась выходом из мира. Остановился."
                     : "Работа прервалась выходом из мира. Вещи остались у меня.");
             // Pickup/navigation statuses soon replace the visible line. Keep the interruption in saved factual memory too.
             c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);

@@ -161,6 +161,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public final CompanionDeathTrip deathTrip = new CompanionDeathTrip(this);
     private boolean deathRecovery = true;
     private boolean boatRideOn = true;
+    private boolean boatCrossingOn = true;
     private boolean guardByPlayer = true;
     private boolean otherContainers = true;
     private boolean boatClutchOn = true;
@@ -800,6 +801,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether he gets into the player's boat and out of it with the player (the player can turn it off in the settings). */
     public boolean boatRide() { return boatRideOn; }
     public void setBoatRide(boolean on) { boatRideOn = on; }
+
+    public boolean boatCrossing() { return boatCrossingOn; }
+    public void setBoatCrossing(boolean on) {
+        boatCrossingOn = on;
+        if (!on && work.rowing != null) work.finish(CompanionActionResult.cancelled("Самостоятельная переправа выключена. Остановился."));
+    }
     /** Whether a hurtful fall the bucket does not catch is caught in a boat from his bag (the player can turn it off in the settings). */
     public boolean boatClutch() { return boatClutchOn; }
     public void setBoatClutch(boolean on) { boatClutchOn = on; }
@@ -1018,6 +1025,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionActionResult startWork(String action, String item, int count, String location, String cell) {
         boolean canWaitForDescent = (action.equals("come") || action.equals("hunt_mobs")) && !work.isActive() && !gatheringLogs && !gatheringDirt;
         if (hasActiveWorkOrder() && !canWaitForDescent) return CompanionActionResult.failed(parked.refusal());
+        if (CompanionBoatCrossing.ACTION.equals(action)) {
+            var refusal = CompanionBoatCrossing.refusal(this, item, count, location, cell);
+            if (refusal != null) return refusal;
+        }
         places.discoverTables(); refreshPlaces();
         // Drops of the last order still on the ground are picked up first, not forgotten (review 22.10, М2).
         setFollowing(false, true);
@@ -1202,6 +1213,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (bed != null && level() instanceof ServerLevel level) sleep.afterWake(level, bed);
     }
 
+    @Override public void rideTick() {
+        super.rideTick();
+        if (level() instanceof ServerLevel level && getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat seat
+                && work.rowing != null) work.rowing.rideTick(level, seat);
+    }
+
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
         if (level() instanceof ServerLevel serverLevel && sleep.tick(serverLevel)) return;
@@ -1212,7 +1229,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
-        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt)) {
+        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt)
+                && !(getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat seat && work.rowing != null && work.rowing.riding(seat))) {
             dev.aicompanion.CompanionDiagnostics.event(diagnostics.trace(), "left_vehicle", "entity", getUUID(), "vehicle", getVehicle().getType().toShortString());
             stopRiding();
         }

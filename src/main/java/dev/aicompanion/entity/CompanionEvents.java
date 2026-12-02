@@ -323,6 +323,7 @@ public final class CompanionEvents {
     public static CompanionActionResult executeAction(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
         if ("pet_location".equals(action)) return petLocation(player, item, count);
+        if (CompanionBoatCrossing.TURN.equals(action)) return CompanionBoatCrossing.turn(player, item, count, slot, location);
         CompanionEntity companion = resolveCanonical(player, true);
         // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
         if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);
@@ -448,6 +449,7 @@ public final class CompanionEvents {
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
+            case CompanionBoatCrossing.ACTION -> companion.startWork(action, item, count, location, slot);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);

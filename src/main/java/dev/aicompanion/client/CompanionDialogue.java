@@ -88,6 +88,7 @@ public final class CompanionDialogue {
             case "sleep" -> "Поищу кровать.";
             case "guide_landmark" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
+            case "row_boat" -> "Ищу берег для переправы.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
                 // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
@@ -252,6 +253,7 @@ public final class CompanionDialogue {
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
             case "find_cave_exit" -> "вывести тебя из пещеры";
+            case "row_boat" -> "переплыть на лодке";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
             case "wait" -> "подождать";
@@ -325,7 +327,7 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "row_boat").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.

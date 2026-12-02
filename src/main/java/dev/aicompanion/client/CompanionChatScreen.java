@@ -83,6 +83,8 @@ public final class CompanionChatScreen extends Screen {
         String context = GameContext.snapshot(text);
         announceThinking(OpenRouterClient.isBusy());
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
+        float viewYaw = viewYaw();
+        long pauseGeneration = helmPauseGeneration;
 
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         long sessionGeneration = OpenRouterClient.generation();
@@ -94,6 +96,10 @@ public final class CompanionChatScreen extends Screen {
             } else if (error == null) {
                 if (planGeneration != CompanionActionExecutor.currentPlanGeneration()) {
                     CompanionDiagnostics.event(trace, "reply_discarded", "reason", "generation_changed");
+                    dropThinkingLine();
+                    return;
+                }
+                if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) {
                     dropThinkingLine();
                     return;
                 }
@@ -130,7 +136,18 @@ public final class CompanionChatScreen extends Screen {
 
     private static String companionAction(String text) {
         var speaker = CompanionVoiceAudio.speaker();
+        boolean companionAtHelm = false;
         if (speaker != null) {
+            if (dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(speaker, Minecraft.getInstance().player)) {
+                String answer = CompanionHeadingCommands.boardingAnswer(text, companionName());
+                if (answer != null) return answer;
+            }
+            if (dev.aicompanion.entity.CompanionBoatSeats.sharesBoat(speaker, Minecraft.getInstance().player)) {
+                companionAtHelm = Minecraft.getInstance().player.getVehicle().getFirstPassenger() == speaker;
+                if (companionAtHelm && CompanionHeadingCommands.resumesRowing(text, companionName())) return "companion work row_turn 1 resume";
+                String course = CompanionHeadingCommands.aboardCourse(text, companionName());
+                if (course != null) return course;
+            }
             for (var kind : CompanionPet.values()) {
                 long workId = speaker.petQuestion(kind);
                 if (workId <= 0) continue;
@@ -148,12 +165,15 @@ public final class CompanionChatScreen extends Screen {
                 if (!answer.isEmpty()) return "companion pet_reply " + speaker.getUUID() + " " + kind.name() + " " + workId + " " + answer;
             }
         }
-        return switch (CompanionAmbientClient.fishingAnswer(text)) {
+        String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
             case OTHER -> dev.aicompanion.CompanionFishingInvitation.asksAboutTrip(text)
                     ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName());
         };
+        return companionAtHelm && "companion stop".equals(command)
+                && !CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason(text, command))
+                ? "companion work row_turn 1 pause" : command;
     }
 
     static void runLocalCommand(String command, String trace) {
@@ -173,14 +193,20 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (command.startsWith("companion place point ")) {
+            pointMarker(command.substring("companion place point ".length()), trace);
+            return;
+        }
         List<PlannedAction> actions = CompanionLocalCommands.actions(command);
         if (actions.size() == 1) {
             if ("recall_landmark".equals(actions.getFirst().type())) {
                 readLandmark(actions.getFirst(), trace);
                 return;
             }
-            if (actions.getFirst().type().equals("pet_location")) {
-                readPetLocation(actions.getFirst(), trace);
+            PlannedAction action = actions.getFirst();
+            if (action.type().equals("pet_location") || action.type().equals("row_turn") || action.type().equals("row_boat")) {
+                if (action.type().equals("row_turn") && action.item().equals("pause")) helmPauseGeneration++;
+                runImmediateAction(withBoatView(action, viewYaw()), trace);
                 return;
             }
             for (var kind : CompanionPet.values()) {
@@ -194,7 +220,7 @@ public final class CompanionChatScreen extends Screen {
         runLocalActions(actions, trace);
     }
 
-    private static void readPetLocation(PlannedAction action, String trace) {
+    private static void pointMarker(String name, String trace) {
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return;
@@ -202,13 +228,52 @@ public final class CompanionChatScreen extends Screen {
         var world = client.level;
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
-            if (player == null) return;
-            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, action.type(), action.item(), action.count());
+            if (player == null || !player.level().dimension().equals(world.dimension())) return;
+            String message = CompanionMarkerBoard.addPointed(player, name).message();
             client.execute(() -> {
-                if (client.level == world) {
-                    OpenRouterClient.recordSpokenLine(result.message());
-                    addVoiceReply(result.message(), trace, "pet_location");
-                }
+                if (client.level != world) return;
+                OpenRouterClient.recordSpokenLine(message);
+                addVoiceReply(message, trace, "point_marker");
+            });
+        });
+    }
+
+    private static float viewYaw() {
+        var player = Minecraft.getInstance().player;
+        return player == null ? 0 : net.minecraft.util.Mth.wrapDegrees(player.getViewYRot(1));
+    }
+
+    private static PlannedAction withBoatView(PlannedAction action, float yaw) {
+        if (!"row_boat".equals(action.type()) || !"ride:sight".equals(action.item())) return action;
+        return new PlannedAction(action.type(), action.seconds(), action.count(), action.item() + ":" + yaw, action.slot(), action.location());
+    }
+
+    private static long helmPauseGeneration;
+
+    private static boolean runModelBoatOrder(CompanionReply reply, String trace, float viewYaw, long pauseGeneration) {
+        if (!reply.boatOrder()) return false;
+        if (pauseGeneration == helmPauseGeneration) runImmediateAction(withBoatView(reply.actions().getFirst(), viewYaw), trace);
+        return true;
+    }
+
+    private static void runImmediateAction(PlannedAction action, String trace) {
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return;
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        long generation = CompanionActionExecutor.currentPlanGeneration();
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            if (player == null || generation != CompanionActionExecutor.currentPlanGeneration()) return;
+            var result = action.type().equals("row_boat")
+                    ? dev.aicompanion.entity.CompanionBoatCrossing.retarget(player, action.item())
+                    : dev.aicompanion.entity.CompanionEvents.executeAction(player, action.type(), action.item(), action.count());
+            client.execute(() -> {
+                if (client.level != world || generation != CompanionActionExecutor.currentPlanGeneration()) return;
+                if (result == null) { runLocalActions(List.of(action), trace); return; }
+                OpenRouterClient.recordSpokenLine(result.message());
+                addVoiceReply(result.message(), trace, action.type());
             });
         });
     }
@@ -447,6 +512,8 @@ public final class CompanionChatScreen extends Screen {
         if (hushInFight(text, trace)) return;
 
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
+        float viewYaw = viewYaw();
+        long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
         if (!CompanionAmbientClient.transcribing() && !AICompanionClient.recordingSpeech()) minecraft.gui.setOverlayMessage(Component.empty(), false);
@@ -473,6 +540,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "generation_changed");
                 return;
             }
+            if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty()) {
@@ -693,7 +761,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
-        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get());
+        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(), OpenRouterConfig.BOAT_CROSSING.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;

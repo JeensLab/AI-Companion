@@ -65,9 +65,9 @@ public final class CompanionCourse {
     private static final int REMEMBER_NEAR = 32, REMEMBER_AHEAD = 400;
     /**
      * Said once wide water has closed the way twice, instead of a new heading at random (game 01.11: north — water, back south —
-     * water, and so on): the way on is over water, which he fears, and a boat he cannot steer yet.
+     * water, and so on): the next way needs a crossing the player asks for separately.
      */
-    private static final String AFRAID = "Похоже, дальше отсюда только через большую воду. Её я побаиваюсь, а лодкой править пока не умею.";
+    private static final String CROSSING_HINT = "Похоже, дальше отсюда только через большую воду. Для переправы скажи «переплыви на лодке».";
     /**
      * Without coming on along the line for this long, the way is closed. A route that failed restarts the count, at most as many
      * times as there are points to try (ASIDE) since he last came on, so a way round is still tried after one that failed (the
@@ -161,6 +161,11 @@ public final class CompanionCourse {
                 : atVillage(level, owner);
     }
 
+    static net.minecraft.world.phys.Vec3 compassVector(String item) {
+        Heading heading = item == null ? null : HEADINGS.get(item);
+        return heading == null ? null : new net.minecraft.world.phys.Vec3(heading.x, 0, heading.z).normalize();
+    }
+
     static boolean atVillage(ServerLevel level, CompanionEntity owner) {
         return level.structureManager().getStructureWithPieceAt(owner.blockPosition(), StructureTags.VILLAGE).isValid()
                 || !level.getEntitiesOfClass(Villager.class, owner.getBoundingBox().inflate(8),
@@ -185,7 +190,7 @@ public final class CompanionCourse {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed((far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
                         : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".")
-                        + (waters(level) >= 2 ? " " + AFRAID : ""));
+                        + (waters(level) >= 2 ? " " + CROSSING_HINT : ""));
             }
         }
         double length = Math.hypot(heading.x, heading.z);
@@ -436,7 +441,7 @@ public final class CompanionCourse {
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));
-        String more = island ? " Кругом вода, мы на острове. " + AFRAID : water && waters(level) >= 2 ? " " + AFRAID : water ? " " + detour(level, along) : "";
+        String more = island ? " Кругом вода, мы на острове. " + CROSSING_HINT : water && waters(level) >= 2 ? " " + CROSSING_HINT : water ? " " + detour(level, along) : "";
         w.finish(false, "Дальше на " + heading.name + " " + reason + more);
     }
 

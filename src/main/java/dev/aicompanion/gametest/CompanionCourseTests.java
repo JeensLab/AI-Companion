@@ -172,7 +172,7 @@ public final class CompanionCourseTests {
 
     /**
      * Game 01.11: north — the sea; back south — the sea; and so on. On a strip of land between two waters the second water is
-     * said honestly (over water only, he fears it and cannot steer a boat), and the first one is not walked to again.
+     * said honestly (over water only, a separate boat command is needed), and the first one is not walked to again.
      */
     @GameTest(template = "large_search", timeoutTicks = 3000, skyAccess = true)
     public static void secondWaterIsSaidHonestlyAndNotWalkedBackAndForth(GameTestHelper h) {
@@ -196,8 +196,8 @@ public final class CompanionCourseTests {
         h.succeedWhen(() -> {
             h.assertTrue(results.size() >= 3, "Results so far: " + results.stream().map(CompanionActionResult::message).toList());
             h.assertTrue(results.get(0).message().contains("большая вода") && !results.get(0).message().contains("лодкой"), results.get(0).message());
-            h.assertTrue(results.get(1).message().contains("большая вода") && results.get(1).message().contains("лодкой"), results.get(1).message());
-            h.assertTrue(!results.get(2).success() && results.get(2).message().contains("уже") && results.get(2).message().contains("лодкой"), results.get(2).message());
+            h.assertTrue(results.get(1).message().contains("большая вода") && results.get(1).message().contains("переплыви на лодке"), results.get(1).message());
+            h.assertTrue(!results.get(2).success() && results.get(2).message().contains("уже") && results.get(2).message().contains("переплыви на лодке"), results.get(2).message());
         });
     }
 

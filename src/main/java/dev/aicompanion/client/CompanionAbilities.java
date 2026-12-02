@@ -62,6 +62,7 @@ public final class CompanionAbilities {
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
             new Ability("иду в нужную сторону и захожу в портал", List.of("walk_heading", "enter_portal"), List.of()),
+            new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
@@ -101,11 +102,11 @@ public final class CompanionAbilities {
 
     /** The answer to the local command «companion abilities <count>»: that many abilities, one short phrase each. */
     public static String answer(String command) {
-        return answer(command, true, true);
+        return answer(command, true, true, true);
     }
 
-    static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled);
+    static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean boatCrossingEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, boatCrossingEnabled);
     }
 
     /**
@@ -113,17 +114,18 @@ public final class CompanionAbilities {
      * five: the registry is drawn at random and a phrase never appears twice in one answer.
      */
     public static String answer(String command, Random random) {
-        return answer(command, random, true);
+        return answer(command, random, true, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true);
+        return answer(command, random, caveExitEnabled, true, true);
     }
 
-    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean boatCrossingEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
-                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
+                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
+                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat")).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");

@@ -37,6 +37,7 @@ final class CompanionWorkText {
             case FARM -> "в поле";
             case SURVEY -> "осматривается";
             case GUIDE, CAVE_EXIT, COURSE -> "в пути";
+            case ROW -> "переправляется на лодке";
             case WATER -> "за водой";
             case PICKUP -> "подбор";
             case PLACE -> work.placeHome ? "в пути домой" : "в пути к метке";
@@ -77,6 +78,7 @@ final class CompanionWorkText {
             case SURVEY -> "осмотр местности";
             case GUIDE -> "путь к знакомому месту";
             case CAVE_EXIT -> "поиск выхода из пещеры";
+            case ROW -> "переправу на лодке";
             case COURSE -> work.course.jobName();
             case WATER -> "набор воды в ведро";
             case OBSIDIAN -> work.obsidian.jobName();

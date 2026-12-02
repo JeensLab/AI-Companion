@@ -30,17 +30,52 @@ final class CompanionBoatRide {
      * ponytail: not kept over a reload; switched off, reloaded and then left by the player, he stays in it till an order.
      */
     private Boat joined;
+    private Boat assigned;
+    private boolean catchingUp, boardedWithPlayer;
     /** The player's boat with no seat for him, while the player sits in it and no one gets out: said once a ride, and not gone to. */
     private Boat noSeat;
     private int noSeatRiders;
 
     CompanionBoatRide(CompanionEntity c) { this.c = c; }
 
+    void rememberAssignedSeat(Boat boat) {
+        if (assigned != boat) boardedWithPlayer = false;
+        assigned = boat;
+    }
+
+    void followAfterLeaving() {
+        c.finishFollowing();
+        catchingUp = true;
+    }
+
+    boolean catchingUp() { return catchingUp; }
+
     void tick() {
         ServerPlayer owner = c.getOwnerPlayer();
+        if (catchingUp && (!c.following || owner == null || c.distanceToSqr(owner) <= 16)) catchingUp = false;
         Boat theirs = owner != null && owner.getVehicle() instanceof Boat boat ? boat : null;
         if (noSeat != theirs || noSeat != null && noSeat.getPassengers().size() < noSeatRiders) noSeat = null;
+        if (c.getVehicle() != assigned && assigned != null) {
+            if (assigned.isRemoved() && assigned.getRemovalReason().shouldDestroy() && !c.hasActiveWorkOrder()) followAfterLeaving();
+            assigned = null;
+        }
         if (c.getVehicle() instanceof Boat seat) {
+            if (CompanionBoatSeats.assigned(c, seat)) {
+                rememberAssignedSeat(seat);
+                if (theirs == seat) boardedWithPlayer = true;
+                var crossing = c.work.rowing;
+                if (boardedWithPlayer && owner != null && owner.level() == c.level() && owner.isAlive() && theirs != seat
+                        && seat.distanceToSqr(owner) > 36 && (crossing == null || !crossing.atDock())) {
+                    if (crossing != null) crossing.leaveRide("Ты отошёл от лодки. Иду за тобой.");
+                    stepOut(seat, owner);
+                    followAfterLeaving();
+                }
+                return;
+            }
+            if (CompanionBoatCrossing.owns(c, seat) && seat.getControllingPassenger() == c) {
+                if (c.work.rowing == null && (c.following || c.protecting || c.roaming)) stepOut(seat, owner);
+                return;
+            }
             if (seat != theirs && !c.boatClutch.holds(seat) && (c.boatRide() || seat == joined)) stepOut(seat, owner);
             return;
         }
@@ -62,7 +97,10 @@ final class CompanionBoatRide {
 
     /** Switched on, he gets into a boat only with the player in it, or into the boat of his fall. */
     boolean mayRide(Entity vehicle) {
-        if (!(vehicle instanceof Boat boat) || !c.boatRide() || c.boatClutch.ours(boat)) return true;
+        if (!(vehicle instanceof Boat boat)) return true;
+        if (CompanionBoatCrossing.owns(c, boat) && !boat.isVehicle())
+            return c.work.rowing != null && c.work.rowing.allowsMount(boat);
+        if (!c.boatRide() || c.boatClutch.ours(boat)) return true;
         ServerPlayer owner = c.getOwnerPlayer();
         return owner != null && owner.getVehicle() == boat;
     }
