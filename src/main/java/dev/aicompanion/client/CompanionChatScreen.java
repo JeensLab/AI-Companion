@@ -65,7 +65,7 @@ public final class CompanionChatScreen extends Screen {
         String action = companionAction(text);
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
-        if (CompanionIdentity.isNameQuestion(text, companionName())) { replyWithName(text, trace); return; }
+        if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (clarifyPlace(text, trace)) return;
@@ -431,7 +431,7 @@ public final class CompanionChatScreen extends Screen {
         String action = companionAction(text);
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
-        if (CompanionIdentity.isNameQuestion(text, companionName())) { replyWithName(text, trace); return; }
+        if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (clarifyPlace(text, trace)) return;

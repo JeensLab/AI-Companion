@@ -14,17 +14,17 @@ public final class CompanionIdentity {
         return cleaned.isEmpty() ? DEFAULT_NAME : cleaned;
     }
 
-    /** The whole phrase is the question, after a greeting or a filler word: «тебе нравится твоё имя?» is the model's. */
+    /**
+     * The whole phrase is the question: «тебе нравится твоё имя?» is the model's. Before it a greeting or a filler word, or an
+     * address set off by a comma or a dash («Олег, как тебя зовут?»); after it one such address («как тебя зовут, Олег?»).
+     */
     private static final java.util.regex.Pattern NAME_QUESTION = java.util.regex.Pattern.compile("(?U)[\\s,!.—–-]*"
-            + "(?:(?:привет|здравствуй|здравствуйте|добрый\\s+(?:день|вечер)|доброе\\s+утро|слушай|эй|скажи|а|ну)[\\s,!.—–-]+)*"
+            + "(?:(?:привет|здравствуй|здравствуйте|добрый\\s+(?:день|вечер)|доброе\\s+утро|слушай|эй|скажи|а|ну)[\\s,!.—–-]+"
+            + "|\\p{L}+\\s*[,!—–-]+\\s*)*"
             + "(?:как\\s+тебя\\s+(?:зовут|звать)|как\\s+к\\s+тебе\\s+обращаться|какое\\s+(?:у\\s+тебя|твое)\\s+имя|твое\\s+имя)"
-            + "(?:[\\s,—–-]+(?:друг|дружище|приятель))?[\\s,?!.…—–-]*");
+            + "(?:\\s*[,—–-]+\\s*\\p{L}+)?[\\s,?!.…—–-]*");
 
-    /** His own name may stand anywhere as an address («Олег, как тебя зовут?», «как тебя зовут, Олег?»): it is taken out first. */
-    public static boolean isNameQuestion(String text, String companionName) {
-        String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
-        if (!name.isEmpty()) normalized = normalized.replaceAll("(?U)(?<!\\p{L})" + java.util.regex.Pattern.quote(name) + "(?!\\p{L})", " ");
-        return NAME_QUESTION.matcher(normalized).matches();
+    public static boolean isNameQuestion(String text) {
+        return NAME_QUESTION.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).matches();
     }
 }

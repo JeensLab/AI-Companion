@@ -19,9 +19,9 @@ public final class CompanionWholePhraseTests {
     public static void aNameQuestionIsTheWholePhrase(GameTestHelper h) {
         for (String asked : List.of("как тебя зовут?", "Привет, как тебя зовут?", "Какое у тебя имя?", "Слушай, а как к тебе обращаться?", "Твоё имя?",
                 "Олег, как тебя зовут?", "как тебя зовут, Олег?", "Здравствуйте, как тебя зовут…", "Эй, Олег — как тебя зовут?"))
-            h.assertTrue(CompanionIdentity.isNameQuestion(asked, "Олег"), "Not a name question: " + asked);
+            h.assertTrue(CompanionIdentity.isNameQuestion(asked), "Not a name question: " + asked);
         for (String said : List.of("Слушай, а тебе нравится твоё имя, Олег? Оцени от 1 до 10", "нравится твоё имя?", "как тебя зовут друзья в деревне?"))
-            h.assertFalse(CompanionIdentity.isNameQuestion(said, "Олег"), "Taken for a name question: " + said);
+            h.assertFalse(CompanionIdentity.isNameQuestion(said), "Taken for a name question: " + said);
         h.succeed();
     }
 

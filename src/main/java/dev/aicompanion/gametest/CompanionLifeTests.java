@@ -39,7 +39,7 @@ public final class CompanionLifeTests {
         helper.assertTrue(!restored.isRoaming() && restored.isGatheringTask(), "New task must replace independent roaming");
         restored.stopGathering();
         helper.assertTrue(!restored.isRoaming() && !restored.isGatheringTask(), "Stop must end all work");
-        helper.assertTrue(CompanionIdentity.isNameQuestion("Привет, как тебя зовут?", "Олег") && "Олег".equals(CompanionIdentity.cleanName("\n§")), "Identity sanitization failed");
+        helper.assertTrue(CompanionIdentity.isNameQuestion("Привет, как тебя зовут?") && "Олег".equals(CompanionIdentity.cleanName("\n§")), "Identity sanitization failed");
         helper.succeed();
     }
 
