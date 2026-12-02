@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -22,18 +23,21 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What he plays by the fire (the owner's ruling, 13.11): the player's own folder of recordings, not a fixed set baked into the JAR —
- * no music ships in the mod at all. Every Ogg Vorbis recording in config/aicompanion/music and its subfolders can be played, because
- * the game's sound engine reads Ogg Vorbis only; while that folder has none, he plays standard Minecraft music instead
- * ({@link CompanionTunes}), and nothing is said about it. A recording's mood is the integer its file name starts with, 0 (the
+ * What he plays by the fire: the seven guitar recordings that ship in the JAR ({@link #BUILTIN}, so the evening has music with an
+ * empty folder) and, added to them, every Ogg Vorbis recording in the player's config/aicompanion/music and its subfolders — the
+ * game's sound engine reads Ogg Vorbis only. One list of both is what the requests choose from. A file of the folder named like a
+ * built-in recording is the same melody and is left out: the built-in one stays, so the sound id is the same on a server and on a
+ * client whether either of them has the folder. A recording's mood is the integer its file name starts with, 0 (the
  * saddest) to 999 (the happiest): the number is how sad or cheerful the recording is, and the requests move along that scale —
  * «самую грустную» takes the lowest number, «самую весёлую» the highest, «погрустнее» the nearest lower, «повеселее» the nearest
  * higher. A name that starts with no number, or with a number outside 0–999 (a year, say), carries no mood; with no recording of the
- * asked kind he honestly plays any other.
+ * asked kind he honestly plays any other. Standard Minecraft music ({@link CompanionTunes}) is no part of the list: it plays only
+ * when the player asks for it by name («из майнкрафта», {@code vanilla}).
  *
- * <p>No client classes here: the server scans the same folder to choose the tune, and the client's own resource pack
- * (client/CompanionMusicPack) serves these files to the game's sound engine by the sound ids made here. The length of a recording is
- * read from its Ogg Vorbis pages, because the evening goes on to the next tune by that length.
+ * <p>No client classes here: the server reads the same JAR and folder to choose the tune. The client knows a built-in id from the
+ * sounds.json in the JAR, and a folder id from its own resource pack (client/CompanionMusicPack), which serves the folder's files
+ * to the game's sound engine by the sound ids made here. The length of a recording is read from its Ogg Vorbis pages, because the
+ * evening goes on to the next tune by that length.
  */
 public final class CompanionMusicLibrary {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -46,13 +50,16 @@ public final class CompanionMusicLibrary {
     public static final String FOLDER_README = """
             Музыка Олега у костра.
             Положите сюда записи в Ogg Vorbis (.ogg, моно): каждую из них Олег сможет сыграть.
+            Они добавляются к семи записям, которые уже встроены в мод: без этой папки Олег тоже играет.
+            Файл с тем же именем, что у встроенной записи (150_recuerdos.ogg, 850_gavotte.ogg и так далее), пропускается: она уже есть.
             Можно раскладывать записи по подпапкам — Олег читает всю папку целиком.
             Настроение записи — целое число в начале имени файла, от 0 (самая грустная) до 999 (самая весёлая).
             Число остаётся в имени файла, но в название, которое Олег говорит, не попадает. Например, 150_blue-blood.ogg.
             Папка читается при запуске игры, при входе в мир и заново на каждую просьбу сыграть другую, повеселее или погрустнее:
             добавили записи на ходу — просто попросите другую, перезапуск не нужен.
-            На сервере записи нужны и серверу, и клиенту: сервер по своей папке выбирает мелодию, клиент по своей её играет,
-            поэтому одинаковый набор должен лежать в config/aicompanion/music и на сервере, и у каждого игрока.
+            На сервере встроенные записи есть и у сервера, и у клиента, а записи из этой папки нужны обеим сторонам: сервер по своей
+            папке выбирает мелодию, клиент по своей её играет, поэтому одинаковый набор должен лежать в config/aicompanion/music
+            и на сервере, и у каждого игрока.
             """;
     /** A recording whose name starts with no mood number, or with a number outside the scale. */
     public static final int UNTAGGED = -1;
@@ -60,7 +67,8 @@ public final class CompanionMusicLibrary {
     public static final int SADDEST = 0, HAPPIEST = 999;
 
     /** One playable recording: its file, the sound event the client resolves for it, the title he gives it, its length and its mood.
-     *  The file is the path inside the folder (a recording in a subfolder keeps that subfolder); empty for the vanilla fallback. */
+     *  The file is the path inside the folder (a recording in a subfolder keeps that subfolder), or the name of the file in the JAR
+     *  for a built-in recording; empty for standard Minecraft music. */
     public record Track(String file, String soundId, String title, int ticks, int mood) { }
 
     /** A tune chosen for the next play, and whether it actually fits the kind the player asked for. */
@@ -70,21 +78,40 @@ public final class CompanionMusicLibrary {
 
     /** Another folder to read instead of the player's (the GameTests point it at an empty one); null means the player's folder. */
     private static Path override;
+    /** Whether the built-in recordings are in the list while a test reads another folder; always so with the player's folder. */
+    private static boolean builtinWithOverride;
 
     /** The folder the player fills, or the one the tests read. */
     public static Path folder() { return override != null ? override : FMLPaths.CONFIGDIR.get().resolve(FOLDER); }
 
     /**
-     * Reads recordings from another folder from now on, or from the player's folder again with null. Only a test that means it calls
-     * this, and only for the time of its batch: the player's folder is the default everywhere, so loading a test class never changes
-     * what the game plays.
+     * Reads recordings from another folder from now on, and from that one alone: the built-in set is left out, so a test that
+     * counts the folder's own recordings on the mood scale sees exactly them. With null the player's folder is read again, with the
+     * built-in set. Only a test that means it calls this, and only for the time of its batch: the player's folder is the default
+     * everywhere, so loading a test class never changes what the game plays.
      */
-    public static void readFrom(Path dir) { override = dir; }
+    public static void readFrom(Path dir) { readFrom(dir, false); }
 
-    /** What can be played now: the player's folder when it has recordings, standard Minecraft music while it is empty. */
+    /** The same, with the built-in set kept in the list or left out: what the game plays is another folder plus the built-in set. */
+    public static void readFrom(Path dir, boolean withBuiltin) {
+        override = dir;
+        builtinWithOverride = withBuiltin;
+    }
+
+    /**
+     * What can be played now: the built-in recordings, then the files of the player's folder. A file of the folder named like a
+     * built-in recording (the name without .ogg, in any case, in any subfolder) is the same melody and is left out, so the list has
+     * one of it and its sound id does not depend on the folder.
+     */
     public static List<Track> available() {
-        List<Track> folder = scan(folder());
-        return folder.isEmpty() ? fallback() : folder;
+        List<Track> tracks = new ArrayList<>(override == null || builtinWithOverride ? builtin() : List.of());
+        Set<String> names = new HashSet<>();
+        for (Track track : tracks) names.add(clean(track.file().substring(0, track.file().length() - 4)));
+        for (Track track : scan(folder())) {
+            String name = track.file().substring(track.file().lastIndexOf('/') + 1);
+            if (!names.contains(clean(name.substring(0, name.length() - 4)))) tracks.add(track);
+        }
+        return List.copyOf(tracks);
     }
 
     /**
@@ -96,12 +123,40 @@ public final class CompanionMusicLibrary {
         return available();
     }
 
+    /** The file names of the recordings in the JAR, in assets/aicompanion/sounds/guitar_builtin: the mood is the number they start with. */
+    private static final List<String> BUILTIN = List.of("150_recuerdos", "300_romance", "400_canon", "450_fugue_143", "500_fugue_144",
+            "700_noi", "850_gavotte");
+    private static final String BUILTIN_DIR = "guitar_builtin/";
+
+    /** The built-in recordings, read from the JAR once: the same on the server and on every client, and declared in the JAR's sounds.json. */
+    private static List<Track> builtin() { return Builtin.TRACKS; }
+
+    /** Holds the built-in list, made on first use: the lengths come from the files themselves, like those of the folder's. */
+    private static final class Builtin {
+        static final List<Track> TRACKS = load();
+
+        private static List<Track> load() {
+            List<Track> tracks = new ArrayList<>();
+            for (String base : BUILTIN) {
+                String resource = "/assets/aicompanion/sounds/" + BUILTIN_DIR + base + ".ogg";
+                try (var in = CompanionMusicLibrary.class.getResourceAsStream(resource)) {
+                    int ticks = in == null ? -1 : ticks(in.readAllBytes());
+                    if (ticks < 20) throw new IOException("not a readable Ogg Vorbis recording");
+                    tracks.add(new Track(base + ".ogg", "aicompanion:" + BUILTIN_DIR + base, title(base), ticks, moodOf(base)));
+                } catch (IOException error) {
+                    warn(resource, "the built-in recording " + resource + " cannot be read, skipped: " + error);
+                }
+            }
+            return List.copyOf(tracks);
+        }
+    }
+
     /**
-     * The standard Minecraft music for the fallback while the folder is empty (CompanionTunes): the same kind of track, with the
-     * vanilla sound id the client resolves and no file of the player's. Its place on the mood scale is a calm or a cheerful one, so
-     * «самую грустную» and «самую весёлую» still mean something while the folder is empty.
+     * The standard Minecraft music (CompanionTunes), for the request «из майнкрафта» only: the same kind of track, with the vanilla
+     * sound id the client resolves and no file of the player's. It is no part of {@link #available()}. Its place on the mood scale
+     * is a calm or a cheerful one.
      */
-    public static List<Track> fallback() {
+    public static List<Track> vanilla() {
         List<Track> tracks = new ArrayList<>();
         for (CompanionTunes.Tune tune : CompanionTunes.ALL)
             tracks.add(new Track("", tune.soundId(), tune.title(), tune.ticks(), tune.cheerful() ? 900 : 100));
@@ -116,7 +171,7 @@ public final class CompanionMusicLibrary {
      */
     public static List<Track> scan(Path dir) {
         if (!Files.isDirectory(dir)) {
-            say(dir, "the guitar folder " + dir + " is not there — the standard music sounds instead");
+            say(dir, "the guitar folder " + dir + " is not there — only the built-in recordings sound");
             return List.of();
         }
         List<Path> files;
@@ -143,7 +198,7 @@ public final class CompanionMusicLibrary {
             tracks.add(new Track(relative(dir, file), "aicompanion:guitar_folder/" + unique(clean(base), keys),
                     title(base), ticks, moodOf(base)));
         }
-        // What was found, in one line: the folder is the player's own, and a scan that comes back empty is why the vanilla music plays.
+        // What was found, in one line: the folder is the player's own, added to the built-in recordings.
         say(dir, "the guitar folder " + dir + " holds " + tracks.size() + " playable recording(s)");
         return List.copyOf(tracks);
     }
@@ -177,7 +232,7 @@ public final class CompanionMusicLibrary {
      */
     public static Pick pick(List<Track> tracks, String wanted, String avoidSoundId, RandomSource random) {
         String kind = normalize(wanted);
-        if ("vanilla".equals(kind)) return new Pick(randomOf(without(fallback(), avoidSoundId), random), true);
+        if ("vanilla".equals(kind)) return new Pick(randomOf(without(vanilla(), avoidSoundId), random), true);
         if (tracks.isEmpty()) return null;
         List<Track> fresh = without(tracks, avoidSoundId);
         switch (kind) {
@@ -232,7 +287,7 @@ public final class CompanionMusicLibrary {
      */
     public static Pick change(List<Track> tracks, String wanted, String playingSoundId, RandomSource random) {
         String kind = normalize(wanted);
-        if ("vanilla".equals(kind)) return new Pick(randomOf(without(fallback(), playingSoundId), random), true);
+        if ("vanilla".equals(kind)) return new Pick(randomOf(without(vanilla(), playingSoundId), random), true);
         List<Track> others = exclude(tracks, playingSoundId);
         if (others.isEmpty()) return null;
         Track playing = bySoundId(tracks, playingSoundId);
@@ -462,27 +517,37 @@ public final class CompanionMusicLibrary {
             if (size < 64) return -1;
             ByteBuffer head = ByteBuffer.allocate((int) Math.min(64 * 1024, size));
             readFully(channel, head, 0);
-            byte[] start = head.array();
-            int header = indexOf(start, new byte[]{1, 'v', 'o', 'r', 'b', 'i', 's'}, 0);
-            // A file that ends right after the marker is no readable header: the sample rate would lie outside it.
-            if (header < 0 || header + 16 > start.length) return -1;
-            long rate = ByteBuffer.wrap(start, header + 12, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL;
-            if (rate <= 0) return -1;
             int tailLength = (int) Math.min(64 * 1024, size);
             ByteBuffer tail = ByteBuffer.allocate(tailLength);
             readFully(channel, tail, size - tailLength);
-            byte[] end = tail.array();
-            long granule = -1;
-            for (int at = indexOf(end, new byte[]{'O', 'g', 'g', 'S'}, 0); at >= 0 && at + 14 <= end.length;
-                 at = indexOf(end, new byte[]{'O', 'g', 'g', 'S'}, at + 4)) {
-                long samples = ByteBuffer.wrap(end, at + 6, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
-                if (samples >= 0) granule = samples;
-            }
-            if (granule <= 0) return -1;
-            return (int) Math.round(granule * 20.0 / rate);
+            return ticks(head.array(), tail.array());
         } catch (IOException error) {
             return -1;
         }
+    }
+
+    /** The length of a recording held in memory (a file of the JAR), read as {@link #ticks(Path)} reads a file. */
+    static int ticks(byte[] file) {
+        if (file.length < 64) return -1;
+        int part = Math.min(64 * 1024, file.length);
+        return ticks(Arrays.copyOf(file, part), Arrays.copyOfRange(file, file.length - part, file.length));
+    }
+
+    /** The length from the first and the last 64 KiB of a recording: its header and its last page. */
+    private static int ticks(byte[] start, byte[] end) {
+        int header = indexOf(start, new byte[]{1, 'v', 'o', 'r', 'b', 'i', 's'}, 0);
+        // A file that ends right after the marker is no readable header: the sample rate would lie outside it.
+        if (header < 0 || header + 16 > start.length) return -1;
+        long rate = ByteBuffer.wrap(start, header + 12, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL;
+        if (rate <= 0) return -1;
+        long granule = -1;
+        for (int at = indexOf(end, new byte[]{'O', 'g', 'g', 'S'}, 0); at >= 0 && at + 14 <= end.length;
+             at = indexOf(end, new byte[]{'O', 'g', 'g', 'S'}, at + 4)) {
+            long samples = ByteBuffer.wrap(end, at + 6, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
+            if (samples >= 0) granule = samples;
+        }
+        if (granule <= 0) return -1;
+        return (int) Math.round(granule * 20.0 / rate);
     }
 
     private static void readFully(FileChannel channel, ByteBuffer buffer, long from) throws IOException {

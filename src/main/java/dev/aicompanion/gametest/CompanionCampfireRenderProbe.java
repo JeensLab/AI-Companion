@@ -57,7 +57,7 @@ public final class CompanionCampfireRenderProbe {
     public static void streamed(net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent event) {
         var id = event.getSound().getLocation();
         if (!Boolean.getBoolean("aicompanion.campfireProbe") || !id.getNamespace().equals(AICompanionMod.MOD_ID)
-                || !id.getPath().startsWith("guitar_folder/")) return;
+                || !id.getPath().startsWith("guitar_")) return;
         streamed = id.toString();
         if (first == null) first = streamed;
     }

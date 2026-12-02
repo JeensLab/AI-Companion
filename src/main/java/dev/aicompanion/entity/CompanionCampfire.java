@@ -19,14 +19,14 @@ import java.util.List;
 
 /**
  * Music with his guitar (the owner asked, 09.11): he sits down on the ground, takes out his guitar and plays the recordings
- * ({@link CompanionMusicLibrary}: the player's own folder config/aicompanion/music; while that folder has none, standard Minecraft
- * music sounds instead) until something else needs him. A fire is not needed, it only makes the evening: on «сыграй»
+ * ({@link CompanionMusicLibrary}: the seven built into the JAR and the player's own folder config/aicompanion/music added to them;
+ * standard Minecraft music only when asked for by name) until something else needs him. A fire is not needed, it only makes the evening: on «сыграй»
  * ({@code campfire_song}) he sits across a lit campfire near the player from him, else by a real campfire he sets down from his bag,
  * else simply beside the player. By himself he begins only by a lit fire the player has stayed at for half a minute while nothing
  * else is going on, and only while «Олег играет у костра» is on in «Поведение». The guitar is his own thing, drawn by the client:
  * no item is made, carried or dropped. Nothing is saved: after a reload he simply stands up. The tune is played by the client from
- * the sound id synced with his pose (client/CompanionCampfireAudio), so a recording from the folder sounds without the server
- * knowing it as a registered sound event.
+ * the sound id synced with his pose (client/CompanionCampfireAudio): a built-in recording is a sound of the JAR's sounds.json, a
+ * recording from the folder one of the client's resource pack, and neither is a registered sound event on the server.
  */
 public final class CompanionCampfire {
     /** The player by one lit fire this long, nothing else going on: he sits down and plays on his own. */
@@ -180,8 +180,6 @@ public final class CompanionCampfire {
         String kind = CompanionMusicLibrary.normalize(mood);
         if ("vanilla".equals(kind)) return "Сыграю из майнкрафта.";
         CompanionMusicLibrary.Track track = pick.track();
-        // A standard Minecraft disc while the folder is empty: the kind is named, the disc's own title is not a folder recording.
-        if (track.file().isEmpty()) return whatStarts(mood);
         String label = CompanionMusicLibrary.label(track);
         if ("saddest".equals(kind))
             return (CompanionMusicLibrary.isSaddest(tracks, track) ? "Самая грустная — " : "Играю ") + label + ".";

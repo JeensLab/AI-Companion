@@ -236,7 +236,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
     public int campfirePose() { return entityData.get(DATA_CAMPFIRE); }
-    /** Client and server: the sound id of the tune playing now (aicompanion:guitar_folder/… or a vanilla minecraft:music…), or empty. */
+    /** Client and server: the sound id of the tune playing now (aicompanion:guitar_builtin/…, aicompanion:guitar_folder/… or a vanilla minecraft:music…), or empty. */
     public String campfireTune() { return entityData.get(DATA_CAMPFIRE_TUNE); }
     /** Client and server: counts the tunes started, so a recording asked for again is started over, not left sounding. */
     public int campfireTuneStart() { return entityData.get(DATA_CAMPFIRE_TUNE_START); }
