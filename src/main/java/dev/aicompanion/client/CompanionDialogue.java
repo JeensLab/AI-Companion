@@ -167,6 +167,8 @@ public final class CompanionDialogue {
 
     public static String describe(PlannedAction action) {
         return switch (action.type()) {
+            // The smelt a «стой» left in the furnace, as the rest of a plan put aside names it.
+            case "collect_smelt" -> action.item().contains(":") ? "забрать из печи «" + itemName(action.item()) + "»" : "забрать плавку из печи";
             case "gather_wood" -> {
                 var wood = dev.aicompanion.entity.CompanionWoodKind.of(action.item());
                 yield "нарубить брёвна " + (wood == null ? "" : wood.genitive() + " ") + "(" + action.count() + " шт.)";
