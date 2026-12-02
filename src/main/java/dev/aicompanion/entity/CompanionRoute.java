@@ -314,7 +314,11 @@ public final class CompanionRoute {
             // No cell the plans' rule reaches at all: the swing's own rule is asked (a portal's corner three above the
             // ground). A cell that exists but no walk reaches keeps the way's own answer — a bridge or a column, as every
             // ore of the order is come at.
-            if (!reach.found() && handDrop && "no stand cell".equals(reach.reason())) {
+            // No cell the plans' rule reaches at all, or none of the cells it offers is a cell the walk comes to: the swing's
+            // own rule is asked (a portal's corner three above the ground offers the frame's top edge, four above the ground,
+            // which no walk climbs to — while the cell beside the frame the hand works it from is a walk of a few blocks). A
+            // stand cell that exists but no walk reaches is no stand cell for the walk, and the refusal over it no «no route».
+            if (!reach.found() && handDrop && ("no stand cell".equals(reach.reason()) || "no route".equals(reach.reason()))) {
                 reach = to(block, need);
                 if (reach.busy()) return 0;
                 if (NOT_SEARCHED.equals(reach.reason())) return 0;
