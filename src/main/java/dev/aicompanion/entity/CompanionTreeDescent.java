@@ -5,8 +5,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,11 +18,15 @@ import net.minecraft.world.phys.AABB;
 import java.util.EnumSet;
 import java.util.HashMap;
 
-/** A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. */
+/**
+ * A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. A column of any
+ * block standing free (his own cobblestone, 120 high: tester, 02.12) is come down the same way, block by block into the bag.
+ */
 final class CompanionTreeDescent extends Goal {
     private static final int CANOPY_RADIUS = 4;
     private static final int MAX_DROP = 3;
-    private static final int MAX_DEPTH = 32;
+    /** How deep the column under him is looked down: a column he raised may reach from the ground to the clouds. */
+    private static final int MAX_DEPTH = 320;
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
     private Path approach;
@@ -33,15 +39,16 @@ final class CompanionTreeDescent extends Goal {
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
     }
 
-    boolean abovePlayerOnTree(ServerPlayer player) {
+    boolean abovePlayerOnColumn(ServerPlayer player) {
         if (c.getY() - player.getY() <= MAX_DROP) return false;
-        BlockState support = c.level().getBlockState(c.blockPosition().below());
-        return support.is(BlockTags.LOGS) || naturalLeaves(support);
+        BlockPos below = c.blockPosition().below();
+        BlockState support = c.level().getBlockState(below);
+        return support.is(BlockTags.LOGS) || naturalLeaves(support) || c.level() instanceof ServerLevel level && post(level, below);
     }
 
     /** Called after the ordinary walking route fails; true also covers a search waiting for its next tick's budget. */
     boolean request(ServerPlayer player) {
-        if (!(c.level() instanceof ServerLevel level) || !abovePlayerOnTree(player) || !c.onGround()) return false;
+        if (!(c.level() instanceof ServerLevel level) || !abovePlayerOnColumn(player) || !c.onGround()) return false;
         long now = level.getGameTime();
         if (now < retryAt) return false;
         if (floor != null && canUse()) return true;
@@ -107,7 +114,7 @@ final class CompanionTreeDescent extends Goal {
         }
         if (!c.onGround()) return;
         BlockPos support = c.blockPosition().below();
-        if (support.getX() != floor.getX() || support.getZ() != floor.getZ() || !cuttable(level, support)
+        if (support.getX() != floor.getX() || support.getZ() != floor.getZ() || !cuttable(level, support) && !post(level, support)
                 || landingBelow(level, support) == null) { floor = null; return; }
         double x = support.getX() + .5, z = support.getZ() + .5;
         if (Math.hypot(c.getX() - x, c.getZ() - z) > .12) {
@@ -120,7 +127,7 @@ final class CompanionTreeDescent extends Goal {
                 e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) { floor = null; return; }
         c.takeToolForBlock(level.getBlockState(support));
         if (breaking.tick(level, support)) {
-            if (!c.gathering.mineLog(support, false)) floor = null;
+            if (!mine(level, support)) floor = null;
             breaking.reset();
         }
     }
@@ -135,7 +142,9 @@ final class CompanionTreeDescent extends Goal {
     }
 
     private BlockPos columnFloor(ServerLevel level, BlockPos top) {
-        if (!cuttable(level, top)) return null;
+        // A tree is come down as a tree: a leaf over the trunk stands free too, and is no column of its own.
+        boolean posts = !cuttable(level, top) && post(level, top);
+        if (!posts && !cuttable(level, top)) return null;
         boolean crown = false, trunk = false;
         BlockPos support = top;
         while (top.getY() - support.getY() < MAX_DEPTH) {
@@ -144,14 +153,41 @@ final class CompanionTreeDescent extends Goal {
             crown |= naturalLeaves(state) || CompanionBuildings.crownBeside(level, support);
             BlockPos landing = landingBelow(level, support);
             if (landing == null) return null;
-            if (!cuttable(level, landing)) {
+            // A column is posts all the way down: the first block with a neighbour is the ground it stands on.
+            if (posts ? !post(level, landing) : !cuttable(level, landing)) {
                 BlockState ground = level.getBlockState(landing);
-                return crown && trunk && top.getY() - landing.getY() > MAX_DROP && !ground.is(BlockTags.LOGS)
+                return (posts || crown && trunk) && top.getY() - landing.getY() > MAX_DROP && !ground.is(BlockTags.LOGS)
                         && !ground.is(BlockTags.LEAVES) ? landing : null;
             }
             support = landing;
         }
         return null;
+    }
+
+    /** A block of a column standing free: whole, breakable, no block entity, nothing beside it on any of its four sides, nothing built by it. */
+    private static boolean post(ServerLevel level, BlockPos pos) {
+        if (!dryCell(level, pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || state.getDestroySpeed(level, pos) < 0 || !state.isCollisionShapeFullBlock(level, pos)
+                || level.getBlockEntity(pos) != null || CompanionBuildings.crafted(state) || CompanionBuildings.nearCrafted(level, pos)) return false;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos near = pos.relative(side);
+            if (!level.hasChunkAt(near) || !level.getBlockState(near).getCollisionShape(level, near).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** Breaks the support under him: a log or a leaf as a gather does, a post with the tool in his hand, its drop for the bag. */
+    private boolean mine(ServerLevel level, BlockPos pos) {
+        if (cuttable(level, pos)) return c.gathering.mineLog(pos, false);
+        BlockState state = level.getBlockState(pos);
+        ItemStack tool = c.getMainHandItem();
+        var drops = CompanionTools.drops(state, level, pos, null, c, tool);
+        if (!level.destroyBlock(pos, false, c, 512)) return false;
+        CompanionTools.wearOnBreak(tool, level, state, pos, c);
+        c.swing(InteractionHand.MAIN_HAND);
+        c.dropHarvest(pos, drops);
+        return true;
     }
 
     private static boolean cuttable(ServerLevel level, BlockPos pos) {
