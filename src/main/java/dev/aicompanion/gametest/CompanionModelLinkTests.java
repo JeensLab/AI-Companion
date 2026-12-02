@@ -127,7 +127,7 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
-    /** The model field still says openrouter/auto by default: with an own server its «model not found» must say what to change. */
+    /** The model field defaults to an OpenRouter model: with an own server its «model not found» must say what to change. */
     @GameTest(template = "empty")
     public static void ownServerWithTheOpenRouterModelSaysWhatToChange(GameTestHelper h) {
         var ollama = OpenRouterClient.endpoint("http://localhost:11434/v1");
@@ -165,15 +165,18 @@ public final class CompanionModelLinkTests {
     @GameTest(template = "empty")
     public static void aPromiseWithoutAPlanAsksTheModelAgain(GameTestHelper h) {
         String[][] promises = {{"Забери своё железо", "Щас схожу, заберу."}, {"Отойди на пять блоков и жди", "Отхожу, жду."},
-                {"Олег, сделай мне палку", "Сейчас сделаю."}, {"верстак нужен", "К верстаку иду!"}, {"отойди", "Отошёл."},
-                {"принеси угля", "Ща принесу, погоди."}};
+                {"мне палка нужна", "Сейчас сделаю."}, {"верстак нужен", "К верстаку иду!"}, {"отойди", "Отошёл."},
+                {"принеси угля", "Ща принесу, погоди."}, {"иди сюда", "Будет сделано."}};
         for (String[] pair : promises)
             h.assertTrue(OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
                     "A promise with no plan reached the player: " + pair[1]);
         String[][] words = {{"Расскажи про Незер", "Незер — огненный мир, там лава и гасты."}, {"забери железо", "Не пойду, там лава."},
                 {"построй дом", "Сделаю, если дашь брёвен."}, {"что делаешь", "Рублю деревья, как ты просил."},
                 {"Пойдёшь в шахту?", "Пойду, если возьмём факелы."}, {"куда ты идёшь", "Иду к тебе."},
-                {"расскажи анекдот", "Сейчас расскажу: заходит крипер в бар..."}, {"сделай что-нибудь", "Что сделать?"}};
+                {"расскажи анекдот", "Крипер говорит: щас возьму и взорвусь."}, {"сделай что-нибудь", "Что сделать?"},
+                {"скучно", "Хочешь, построю башню?"}, {"олег что делаешь", "Рублю дуб, потом принесу брёвна."},
+                {"ты что делаешь", "Скоро дострою."}, {"а куда идёшь", "Иду к тебе."}, {"принеси железо", "Не сейчас, потом схожу."},
+                {"принеси железо", "Как рассветёт — схожу."}, {"принеси железо", "Не\nпойду."}};
         for (String[] pair : words)
             h.assertTrue(!OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
                     "Words were taken for an empty promise: " + pair[1]);

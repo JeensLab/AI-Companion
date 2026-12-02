@@ -347,11 +347,14 @@ public final class OpenRouterClient {
         boolean thinking = OpenRouterConfig.THINKING.get();
         int budget = answerBudget(thinking);
         CompanionDiagnostics.event(trace, "model_protocol", "tools", true, "forcePlan", forcePlan, "thinking", thinking, "maxTokens", budget);
+        var withoutTools = new java.util.concurrent.atomic.AtomicBoolean();
+        long started = System.nanoTime();
         java.util.function.Function<Boolean, CompletableFuture<JsonObject>> ask = forced ->
                 answer(endpoint, true, forced, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
                     Throwable cause = error.getCause() == null ? error : error.getCause();
                     // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
                     if (cause instanceof UnsupportedToolsException) {
+                        withoutTools.set(true);
                         CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
                         return answer(endpoint, false, forced, thinking, budget, trace, userMessage, context);
                     }
@@ -363,11 +366,23 @@ public final class OpenRouterClient {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
             if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
-            // One quiet retry with the plan required; still none, and he says so instead of promising.
-            CompanionDiagnostics.event(trace, "model_promise_retry", "text", reply.text());
+            CompanionReply honest = new CompanionReply(NOT_UNDERSTOOD, List.of());
+            // A server without tools cannot be made to plan, and a slow first answer leaves no time for a second one: he says so at once.
+            boolean late = System.nanoTime() - started > PROMISE_RETRY_WITHIN.toNanos();
+            boolean ended;
+            synchronized (HISTORY) { ended = requestGeneration != generation || HISTORY.stream().noneMatch(entry -> entry == userMessage); }
+            CompanionDiagnostics.event(trace, "model_promise_retry", "text", reply.text(), "withoutTools", withoutTools.get(), "late", late, "ended", ended);
+            if (ended) throw new java.util.concurrent.CancellationException("Сессия закончилась до повтора запроса.");
+            if (withoutTools.get() || late) return CompletableFuture.completedFuture(honest);
+            // One quiet retry with the plan required; still none, or it failed, and he says so instead of promising.
             return ask.apply(true).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
-                return retried.actions().isEmpty() ? new CompanionReply(NOT_UNDERSTOOD, List.of()) : retried;
+                return retried.actions().isEmpty() ? honest : retried;
+            }).exceptionally(error -> {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                if (cause instanceof CancellationException cancelled) throw cancelled;
+                CompanionDiagnostics.failure(trace, "model_promise_retry", cause);
+                return honest;
             });
         }).thenApply(reply -> {
             if (!recordReply(requestGeneration, reply.text())) {
@@ -405,21 +420,30 @@ public final class OpenRouterClient {
     }
 
     static final String NOT_UNDERSTOOD = "Не понял, что сделать — скажи ещё раз.";
-    /** He says he goes or does it now: first person, not after «не», no «если» in the line. Present tense of work («рублю») is a report, not a promise. */
-    private static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не )(?:иду|пойду|пошел|бегу|побегу|схожу|сбегаю|"
-            + "отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|скрафчу|создам|построю|дострою|поставлю|добуду|накопаю|"
-            + "нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|пожарю|убью|надену|отведу)(?![а-я])");
-    private static final String QUESTION_START = "(?s)\\s*(?:\\S+,\\s*)?(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ты\\s+\\S+\\s+ли|разве)(?![а-я]).*";
+    /** The quiet retry goes only after a quick first answer: two full answers would wait past the 90 s the player is promised. */
+    private static final java.time.Duration PROMISE_RETRY_WITHIN = java.time.Duration.ofSeconds(30);
+    /** He says he goes or does it now: first person, not after «не». Present tense of work («рублю») is a report, not a promise. */
+    private static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пошел|пошли|бегу|побегу|"
+            + "схожу|сбегаю|отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|сделаем|доделаю|скрафчу|создам|построю|дострою|"
+            + "поставлю|добуду|накопаю|нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|"
+            + "пожарю|убью|надену|отведу|будет сделано)(?![а-я])");
+    /** A question word among the first three words: voice input drops «?» and the comma after a name («олег что делаешь»). */
+    private static final String QUESTION_START = "(?s)\\s*(?:[^\\s?]+\\s+){0,2}(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ли|разве)(?![а-я]).*";
+    /** A promise put off or on a condition is talk: «потом схожу», «как рассветёт — схожу», «сделаю, если дашь брёвен». */
+    private static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
+    /** A story or a joke may have anyone in it say «возьму». */
+    private static final String TALK_ASKED = "(?s).*(?:расска|анекдот|шутк|шути|истори|байк|сказк).*";
 
     /**
      * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
-     * for nothing (no «?», no question word first). A request that already required the plan is {@link #wordsRefused} instead.
+     * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
+     * already required the plan is {@link #wordsRefused} instead.
      */
     public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
-        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?")) return false;
-        String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?") || reply.text().contains("?")) return false;
+        String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !asked.matches(QUESTION_START) && !said.matches("(?s).*(?<![а-я])если(?![а-я]).*") && PROMISE.matcher(said).find();
+        return !asked.matches(QUESTION_START) && !asked.matches(TALK_ASKED) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
