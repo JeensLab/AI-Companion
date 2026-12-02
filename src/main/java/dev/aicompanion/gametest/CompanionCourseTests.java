@@ -172,7 +172,7 @@ public final class CompanionCourseTests {
 
     /**
      * Game 01.11: north — the sea; back south — the sea; and so on. On a strip of land between two waters the second water is
-     * said honestly (over water only: swim?), and the first one walked to again is the player's «плывём».
+     * said honestly (over water only: swim?), and the first heading again from that shore is the player's «плывём».
      */
     @GameTest(template = "large_search", timeoutTicks = 3000, skyAccess = true)
     public static void secondWaterIsSaidHonestlyAndSwumWhenTold(GameTestHelper h) {
@@ -324,6 +324,11 @@ public final class CompanionCourseTests {
         for (int x = 33; x <= 41; x++) for (int z = LINE - 1; z <= LINE + 7; z++) h.setBlock(new BlockPos(x, 10, z), Blocks.WARPED_WART_BLOCK);
         for (int y = 2; y <= 10; y++)
             h.setBlock(new BlockPos(36, y, LINE + 3), Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.WEST));
+        // Another with its stem on the line, its vines on the far side.
+        for (int y = 2; y <= 9; y++) h.setBlock(new BlockPos(48, y, LINE), Blocks.WARPED_STEM);
+        for (int x = 44; x <= 52; x++) for (int z = LINE - 4; z <= LINE + 4; z++) h.setBlock(new BlockPos(x, 10, z), Blocks.WARPED_WART_BLOCK);
+        for (int y = 2; y <= 10; y++)
+            h.setBlock(new BlockPos(49, y, LINE), Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.EAST));
         long id = lead(h, companion, "east", 40, true);
         int[] highest = {0};
         h.onEachTick(() -> highest[0] = Math.max(highest[0], at(h, companion).getY()));
@@ -336,7 +341,8 @@ public final class CompanionCourseTests {
 
     /**
      * Game 01.11: on an island he stopped by the sea in the south, and the next order (look for a village) sent him south again.
-     * Water all round is said as an island, and he asks whether to swim: the same heading again is «плывём».
+     * Water all round is said as an island, and he asks whether to swim: the same order again is «плывём», another one into the
+     * same water (a village looked for) is not.
      */
     @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
     public static void anIslandIsSaidAndSwumWhenTold(GameTestHelper h) {
@@ -352,7 +358,9 @@ public final class CompanionCourseTests {
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, companion, id);
             h.assertTrue(!result.success() && result.message().contains("острове") && result.message().contains("Плывём"), result.message());
-            CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east:village", 0);
+            CompanionActionResult village = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east:village", 0);
+            h.assertTrue(!village.success() && village.message().contains("уже упёрлись") && !companion.isWorking(), village.message());
+            CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east", 0);
             h.assertTrue(again.success() && companion.isWorking(), "«Плывём» refused: " + again.message());
         });
     }
