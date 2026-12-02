@@ -301,7 +301,8 @@ public final class CompanionAutonomy {
         // His fighting kit (owner 02.12, 03.12): a stone sword when he has no blade; iron goes to the pickaxe first, then the shield,
         // then an iron sword, and the last ingot stays.
         if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
-        if (available(Deed.SHIELD, now) && logs() >= 2 && hasIronPickaxe() && !carriesShield() && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
+        if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && logs() >= 2 && hasIronPickaxe() && !carriesShield()
+                && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
         if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
@@ -380,7 +381,7 @@ public final class CompanionAutonomy {
     private boolean inArea(BlockPos pos) { return Math.hypot(pos.getX() - center().getX(), pos.getZ() - center().getZ()) <= LEASH; }
     private boolean hasIronPickaxe() { return carried().stream().anyMatch(stack -> stack.is(ItemTags.PICKAXES) && stack.isCorrectToolForDrops(Blocks.GOLD_ORE.defaultBlockState())); }
     private boolean hasBlade() { return carried().stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES)); }
-    private boolean carriesShield() { return carried().stream().anyMatch(stack -> stack.is(Items.SHIELD)); }
+    private boolean carriesShield() { return carried().stream().anyMatch(stack -> stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK)); }
     /** The pickaxe and the shield are there, no iron or better sword yet, and two ingots spare beside the last one. */
     private boolean ironSwordDue() {
         return hasIronPickaxe() && carriesShield() && count(Items.IRON_INGOT) >= 3

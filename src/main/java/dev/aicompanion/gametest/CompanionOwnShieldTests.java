@@ -50,6 +50,20 @@ public final class CompanionOwnShieldTests {
         });
     }
 
+    /** «Дай мне щит» with his shield in his left hand: the shield is tossed to the player, not «у меня нет». */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void askedForTheShieldHeGivesTheOneInHisLeftHand(GameTestHelper h) {
+        CompanionEntity c = CompanionShieldGuardTests.setup(h, true, false);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.assertTrue(c.startWork("give_items", "minecraft:shield", 1).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask() && c.didLastTaskSucceed(), c.getLastTaskResult());
+            int thrown = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, owner.getBoundingBox().inflate(6)).stream()
+                    .filter(e -> e.getItem().is(Items.SHIELD)).mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(count(c, Items.SHIELD) == 0 && thrown + owner.getInventory().countItem(Items.SHIELD) == 1, "Shield not given: " + c.getLastTaskResult());
+        });
+    }
+
     /** The next deed of his own, by what he carries: a stone sword, then a shield after the iron pickaxe, then an iron sword. */
     @GameTest(template = "tall_tree")
     public static void ironGoesToThePickaxeThenTheShieldThenTheSword(GameTestHelper h) {
@@ -65,6 +79,12 @@ public final class CompanionOwnShieldTests {
         expect(h, c, null, "the last ingot is kept");
         c.setItem(4, new ItemStack(Items.IRON_INGOT, 2));
         expect(h, c, "сделать щит", "a spare ingot: the shield");
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        CompanionEvents.executeAction(owner, "unequip_item", "", 1, "offhand");
+        // The shield he took off is gone (given away, broken): he does not make another one he would not wear.
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.SHIELD)) c.setItem(slot, ItemStack.EMPTY);
+        expect(h, c, null, "told to take his shield off: no new shield");
         c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
         expect(h, c, null, "no iron pickaxe yet: the ingots wait for it");
         c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
