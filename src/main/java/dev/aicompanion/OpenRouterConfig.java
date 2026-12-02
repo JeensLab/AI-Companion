@@ -260,6 +260,9 @@ public final class OpenRouterConfig {
             .comment("«Принеси такое же»: the companion brings as many of the item in the player's main hand from his bag, chests and around. Off: such requests are refused.")
             .translation("config.aicompanion.sample_order")
             .define("sampleOrder", true);
+    public static final ModConfigSpec.BooleanValue BREAK_TARGET = BUILDER
+            .comment("Allow Oleg to break the single block the player is aiming at.")
+            .define("breakTargetBlock", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER

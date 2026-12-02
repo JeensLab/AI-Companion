@@ -472,7 +472,7 @@ public final class CompanionWork {
 
     public CompanionActionResult start(String action, String item, int count, String location) { return start(action, item, count, location, "auto"); }
 
-    /** {@code cell}: the cell of a furnace or a brewing stand a store or take order named (SLOTX), «auto» for any other order. */
+    /** {@code cell}: a container slot, the packed position of an aimed block, or «auto». */
     public CompanionActionResult start(String action, String item, int count, String location, String cell) {
         cancel();
         if (!(owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для работы нужен загруженный мир.");
@@ -482,8 +482,10 @@ public final class CompanionWork {
         if (!"walk_heading".equals(action) && !dev.aicompanion.client.CompanionSampleOrder.ACTION.equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
         if (!insideHouse && chests.kind == null && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
-        if (!CompanionContainers.cellOk(chests.kind, cell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
-        chests.cell = cell == null ? "auto" : cell;
+        boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
+        String containerCell = aimedBlock ? "auto" : cell;
+        if (!CompanionContainers.cellOk(chests.kind, containerCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
+        chests.cell = containerCell == null ? "auto" : containerCell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");
         switch (action) {
             case CompanionSleep.ACTION -> {
@@ -540,7 +542,11 @@ public final class CompanionWork {
             case "walk_heading" -> { var refusal = beginCourse(item, count); if (refusal != null) return refusal; }
             case "fill_bucket" -> { CompanionActionResult refusal = owner.waterFill.begin(count, CompanionEvents.goalDispatching()); if (refusal != null) return refusal; job = Job.WATER; phase = Phase.WATER; }
             case "gather_block" -> { CompanionActionResult refusal = picking.begin(item, count); if (refusal != null) return refusal; job = Job.BLOCK; phase = Phase.BLOCK; }
-            case "break_block", "break_give" -> { CompanionActionResult refusal = breakBlock.begin(item, "break_give".equals(action)); if (refusal != null) return refusal; job = Job.BREAK; phase = Phase.BREAK; }
+            case "break_block", "break_give", dev.aicompanion.client.CompanionBlockOrder.ACTION -> {
+                CompanionActionResult refusal = aimedBlock ? breakBlock.beginTarget(level, item, cell) : breakBlock.begin(item, "break_give".equals(action));
+                if (refusal != null) return refusal;
+                job = Job.BREAK; phase = Phase.BREAK;
+            }
             case "mine_obsidian" -> { CompanionActionResult refusal = obsidian.begin(count); if (refusal != null) return refusal; job = Job.OBSIDIAN; phase = Phase.OBSIDIAN; }
             case "build_cobble_gen" -> { CompanionActionResult refusal = cobbleGen.begin(item); if (refusal != null) return refusal; job = Job.COBBLE_GEN; phase = Phase.COBBLE; }
             case "build_golem" -> { CompanionActionResult refusal = golem.begin(item); if (refusal != null) return refusal; job = Job.GOLEM; phase = Phase.GOLEM; }

@@ -2,13 +2,17 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionAbilities;
+import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -19,6 +23,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -41,6 +47,138 @@ public final class CompanionBreakBlockTests {
         String name = NAMES.get(BuiltInRegistries.ITEM.getKey(item).getPath());
         return name != null ? name : new ItemStack(item).getHoverName().getString();
     };
+
+    @GameTest(template = "large_search", timeoutTicks = 300)
+    public static void aimedBlockStaysSelectedAfterPlayerLooksAway(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos start = h.absolutePos(new BlockPos(15, 1, 8));
+        companion.teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        BlockPos target = h.absolutePos(new BlockPos(9, 1, 8)), closer = h.absolutePos(new BlockPos(7, 1, 9));
+        BlockPos behind = target.east();
+        for (BlockPos pos : List.of(target, closer, behind)) h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        PlannedAction order = aim(player, target);
+        h.assertTrue(order != null && BlockPos.of(Long.parseLong(order.slot())).equals(target), "The first aim missed the marked stone");
+        PlannedAction other = aim(player, closer);
+        h.assertTrue(other != null && BlockPos.of(Long.parseLong(other.slot())).equals(closer), "The player did not look at the other stone");
+        var plan = runAimed(h, companion, order);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), companion.getLastTaskResult());
+            h.assertTrue(h.getLevel().getBlockState(target).isAir(), "The marked stone still stands");
+            h.assertTrue(h.getLevel().getBlockState(closer).is(Blocks.STONE), "The closer stone was mined");
+            h.assertTrue(h.getLevel().getBlockState(behind).is(Blocks.STONE), "The adjacent stone was mined");
+            h.assertTrue(stored(companion, Items.COBBLESTONE) == 1 && onTheGround(h) == 0, "Oleg did not collect exactly one drop");
+            h.assertTrue(companion.didLastTaskSucceed(), plan.join().report());
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void changedAimedBlockIsLeftAlone(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos target = h.absolutePos(new BlockPos(9, 1, 8)), neighbor = target.east();
+        h.getLevel().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        h.getLevel().setBlockAndUpdate(neighbor, Blocks.STONE.defaultBlockState());
+        PlannedAction order = aim(player, target);
+        h.assertTrue(order != null, "No target was captured");
+        h.getLevel().setBlockAndUpdate(target, Blocks.DIRT.defaultBlockState());
+        var plan = runAimed(h, companion, order);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The refusal was not reported");
+            h.assertTrue(plan.join().report().contains("изменился"), plan.join().report());
+            h.assertTrue(h.getLevel().getBlockState(target).is(Blocks.DIRT) && h.getLevel().getBlockState(neighbor).is(Blocks.STONE),
+                    "A replacement or neighbor was mined");
+            h.assertTrue(onTheGround(h) == 0, "Unexpected drops");
+        });
+    }
+
+    @GameTest(template = "large_search")
+    public static void aimedOrdersRefuseBedrockAndStoneWithoutATool(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos target = h.absolutePos(new BlockPos(9, 1, 8));
+        h.getLevel().setBlockAndUpdate(target, Blocks.BEDROCK.defaultBlockState());
+        var bedrock = aim(player, target);
+        h.assertTrue(bedrock != null && dispatchAimed(player, bedrock).message().contains("неразрушим"), "Bedrock was not refused");
+        h.assertTrue(h.getLevel().getBlockState(target).is(Blocks.BEDROCK), "Bedrock was touched");
+        h.getLevel().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        var stone = aim(player, target);
+        h.assertTrue(stone != null && dispatchAimed(player, stone).message().contains("инструмент"), "Missing pickaxe was not reported");
+        h.assertTrue(h.getLevel().getBlockState(target).is(Blocks.STONE) && onTheGround(h) == 0, "The stone was touched");
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search")
+    public static void aimedOrdersRefuseMissesAndDistantBlocks(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos distant = h.absolutePos(new BlockPos(12, 2, 8));
+        h.getLevel().setBlockAndUpdate(distant, Blocks.DIRT.defaultBlockState());
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, distant.getCenter());
+        HitResult longHit = player.pick(12, 1, false);
+        h.assertTrue(longHit instanceof BlockHitResult block && longHit.getType() == HitResult.Type.BLOCK
+                && block.getBlockPos().equals(distant), "The long ray did not hit the distant block");
+        h.assertTrue(CompanionBlockOrder.capture(player, longHit) == null, "Accepted a hit beyond five blocks");
+        HitResult shortHit = player.pick(5, 1, false);
+        h.assertTrue(shortHit.getType() == HitResult.Type.MISS, "The short ray hit another block");
+        h.assertTrue(CompanionBlockOrder.capture(player, shortHit) == null, "Accepted a miss");
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void cancelledAimedOrderLeavesTheBlockStanding(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        BlockPos target = h.absolutePos(new BlockPos(9, 1, 8));
+        h.getLevel().setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        PlannedAction order = aim(player, target);
+        h.assertTrue(order != null && dispatchAimed(player, order).status() == CompanionActionResult.Status.ACCEPTED,
+                "The aimed order did not start");
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(h.getLevel().getBlockState(target).is(Blocks.STONE), "The cancelled order broke the block");
+            h.assertTrue(stored(companion, Items.COBBLESTONE) == 0 && onTheGround(h) == 0, "A cancelled order produced a drop");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "large_search")
+    public static void aimedOrderIsLocalAndDisclosedOnlyWhenEnabled(GameTestHelper h) {
+        for (String phrase : List.of("Олег, копай вот этот блок", "Сломай этот блок!", "Олег, копай по моей метке.")) {
+            h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
+        }
+        for (String phrase : List.of("Олег, не копай вот этот блок", "А можно сломать этот блок?", "Сломай этот блок?")) {
+            h.assertTrue(!CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
+        }
+        h.assertTrue(rejected("""
+                [{"action":"break_target","item":"minecraft:stone"}]
+                """), "A model plan can issue an aimed order");
+        String abilities = "companion abilities 999";
+        h.assertTrue(CompanionAbilities.answer(abilities, true, true, true).contains("блок под твоим прицелом"), "The ability is missing");
+        h.assertTrue(!CompanionAbilities.answer(abilities, true, true, false).contains("блок под твоим прицелом"), "A disabled ability is advertised");
+        h.succeed();
+    }
+
+    private static PlannedAction aim(ServerPlayer player, BlockPos target) {
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, target.getCenter());
+        return CompanionBlockOrder.capture(player, player.pick(CompanionBlockOrder.RANGE, 1, false));
+    }
+
+    private static CompletableFuture<CompanionPlanRunner.Outcome> runAimed(GameTestHelper h, CompanionEntity companion, PlannedAction order) {
+        return CompanionPlanRunner.run(List.of(order),
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-break-target", () -> false));
+    }
+
+    private static CompanionActionResult dispatchAimed(ServerPlayer player, PlannedAction order) {
+        return CompanionEvents.executeAction(player, order.type(), order.item(), order.count(), order.slot(), "gametest-break-target", order.location());
+    }
 
     @GameTest(template = "large_search", timeoutTicks = 900)
     public static void aStandingFurnaceIsBrokenAndGivenNotTheBench(GameTestHelper h) {

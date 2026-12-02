@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionAbilities;
+import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
@@ -257,8 +258,8 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action),
-                        "«" + ability.phrase() + "» names an action the codec refuses: " + action);
+                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action),
+                        "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
             for (String deed : ability.deeds()) {

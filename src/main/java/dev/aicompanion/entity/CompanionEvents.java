@@ -333,6 +333,9 @@ public final class CompanionEvents {
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
+        if (dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action)
+                && (count != 1 || !player.level().dimension().location().toString().equals(location)))
+            return CompanionActionResult.failed("Указанный блок в этом мире уже недоступен.");
         if (!companion.places.landscapeUnderstanding()
                 && ("survey_terrain".equals(action) || "recall_landmark".equals(action) || "guide_landmark".equals(action)))
             return CompanionActionResult.blocked(CompanionPlaces.LANDSCAPE_DISABLED);
@@ -486,6 +489,7 @@ public final class CompanionEvents {
             case "verify_item" -> companion.carriedCheck(item, count);
             // «Сломай печку [и отдай мне]»: the block standing nearest to the player; the slot says whether it is then given (CompanionBreakBlock).
             case "break_block" -> companion.startWork("give".equals(slot) ? "break_give" : "break_block", item, 1);
+            case dev.aicompanion.client.CompanionBlockOrder.ACTION -> companion.startWork(action, item, count, "near_player", slot);
             // «Почини кирку»: two alike folded where he stands, as in the crafting grid; no walk, so no work.
             case "repair_item" -> CompanionGrinding.repair(companion, item);
             // «Будь самостоятельным» / «хватит, просто будь рядом»: a local command of the player, never a step of the model's plan.

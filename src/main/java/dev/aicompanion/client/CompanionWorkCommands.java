@@ -103,6 +103,11 @@ public final class CompanionWorkCommands {
     }
 
     private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
+    private static final Pattern BREAK_TARGET = Pattern.compile("(?:копай|выкопай|сломай|разбей)(?: вот)? этот блок|копай по моей метке");
+
+    static boolean breakTarget(String text, String name) {
+        return BREAK_TARGET.matcher(plain(text, name).replaceAll("\\s+", " ")).matches();
+    }
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
     private static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");

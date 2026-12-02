@@ -157,6 +157,19 @@ public final class CompanionChatScreen extends Screen {
     }
 
     static void runLocalCommand(String command, String trace) {
+        runLocalCommand(command, trace, CompanionBlockOrder.COMMAND.equals(command) ? aimedBlock() : null);
+    }
+
+    private static void runLocalCommand(String command, String trace, PlannedAction aimedBlock) {
+        if (CompanionBlockOrder.COMMAND.equals(command)) {
+            CompanionDiagnostics.event(trace, "message_route", "route", CompanionBlockOrder.ACTION);
+            if (!OpenRouterConfig.BREAK_TARGET.get()) {
+                addVoiceReply("Копание блока под прицелом выключено в настройках.", trace, CompanionBlockOrder.ACTION, false);
+            } else if (aimedBlock == null) {
+                addVoiceReply(CompanionBlockOrder.NO_TARGET, trace, CompanionBlockOrder.ACTION, false);
+            } else runLocalActions(List.of(aimedBlock), trace);
+            return;
+        }
         if (command.startsWith("companion pet_reply ")) {
             var parts = command.split(" ");
             answerPet(java.util.UUID.fromString(parts[2]), CompanionPet.valueOf(parts[3]), Long.parseLong(parts[4]), parts[5]);
@@ -328,8 +341,10 @@ public final class CompanionChatScreen extends Screen {
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gui.setOverlayMessage(Component.literal("Распознаю речь..."), false);
         long heardGeneration = OpenRouterClient.generation();
+        long heardPlanGeneration = CompanionActionExecutor.currentPlanGeneration();
         var heardWorld = minecraft.level;
         var sample = sampleInHand();
+        var aimed = aimedBlock();
         var craftQuestion = pendingSampleCraft();
         transcript.whenComplete((text, error) -> Minecraft.getInstance().execute(() -> {
             CompanionAmbientClient.transcriptionFinished();
@@ -360,7 +375,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                sendVoiceMessage(text, trace, sample, craftQuestion);
+                sendVoiceMessage(text, trace, sample, craftQuestion, aimed, heardPlanGeneration);
             }
         }));
     }
@@ -368,6 +383,17 @@ public final class CompanionChatScreen extends Screen {
     private static net.minecraft.world.item.ItemStack sampleInHand() {
         var player = Minecraft.getInstance().player;
         return player == null ? net.minecraft.world.item.ItemStack.EMPTY : player.getMainHandItem().copy();
+    }
+
+    private static PlannedAction aimedBlock() {
+        var client = Minecraft.getInstance();
+        var player = client.player;
+        if (player == null || client.level == null) return null;
+        var hit = client.hitResult;
+        // Vanilla may stop at the player's shorter interaction range. Extend a miss, while respecting a hit on an entity.
+        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS)
+            hit = player.pick(CompanionBlockOrder.RANGE, 1, false);
+        return CompanionBlockOrder.capture(player, hit);
     }
 
     private record SampleCraftQuestion(java.util.UUID companionId, long workId, long generation) { }
@@ -423,7 +449,8 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
-    private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion) {
+    private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
+                                         PlannedAction aimed, long heardPlanGeneration) {
         Minecraft minecraft = Minecraft.getInstance();
         CompanionAmbientClient.playerMessage(text);
         if (trySampleCraftReply(text, trace, craftQuestion)) return;
@@ -439,7 +466,8 @@ public final class CompanionChatScreen extends Screen {
         if (action != null && minecraft.getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
             if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
-            runLocalCommand(action, trace);
+            if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration())
+                runLocalCommand(action, trace, aimed);
             return;
         }
         // A «подбери» word the registry cannot answer: the model picks from the drops lying here, not a whole plan.
@@ -693,7 +721,8 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
-        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get());
+        String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
+                OpenRouterConfig.BREAK_TARGET.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
