@@ -194,6 +194,11 @@ public final class OpenRouterConfig {
             .comment("Catch a hurtful fall the water bucket cannot (the Nether, no bucket) in a boat from his bag, then break it and take it back. Off: he takes the fall.")
             .translation("config.aicompanion.boat_clutch")
             .define("boatClutch", true);
+    /** Whether a fire on him is put out by himself: his water bucket, else water or rain nearby. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SELF_EXTINGUISH = BUILDER
+            .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
+            .translation("config.aicompanion.self_extinguish")
+            .define("selfExtinguish", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */
     public static final ModConfigSpec.BooleanValue PLAYS_BY_THE_FIRE = BUILDER
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")

@@ -115,7 +115,13 @@ public final class CompanionWorkCommands {
         if (group != null) return group;
         // «Дубовую калитку»: a kind word the game's names do not answer, and the member of it the species word names.
         String member = dev.aicompanion.entity.CompanionItemLookup.memberFor(thing, names);
-        return member != null ? member : dev.aicompanion.entity.CompanionItemLookup.itemFor(thing, names);
+        if (member != null) return member;
+        // A bare material word is the block of it: no item is named «аметист», and what a player means by the word is the
+        // amethyst block that stands in the world — never the budding amethyst, which gives nothing when broken, nor a shard
+        // (the owner, 02.12: «добудь аметист» answered «С этим пока не справился» over the block that stood there).
+        String block = dev.aicompanion.entity.CompanionItemLookup.blockOfWord(thing, names);
+        if (block != null) return block;
+        return dev.aicompanion.entity.CompanionItemLookup.itemFor(thing, names);
     }
 
     /** The verbs of an order for every block of a kind, and the words that only fill the phrase. */

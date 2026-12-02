@@ -334,6 +334,74 @@ public final class CompanionOrderWorldFirstTests {
         });
     }
 
+    /**
+     * The owner's live order, 02.12 (world test3): «добудь 4 верстака» went to the model, which planned craft_item 4
+     * crafting_table and failed on «не хватает Oak Log» though four tables stood about him. The number is read with the
+     * thing (no stack word hides in «верстак»), the order is the obtain, and the four tables that stand are dug.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 20000)
+    public static void fourStandingTablesAreDugNotCrafted(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("добудь 4 верстака", "Олег", RU);
+        h.assertTrue(command != null, "«добудь 4 верстака» went to the model");
+        h.assertTrue("companion work obtain_item 4 minecraft:crafting_table".equals(command),
+                "«добудь 4 верстака» is not the obtain of four tables: " + command);
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        List<BlockPos> tables = new ArrayList<>();
+        for (int at = 0; at < 4; at++) {
+            BlockPos pos = new BlockPos(HOME_X + 2 + at, FEET, HOME_Z + 2);
+            placedByPlayer(h, c, pos, Blocks.CRAFTING_TABLE);
+            tables.add(pos);
+        }
+        var plan = port(h, c).expand(new PlannedAction("obtain_item", 0, 4, "minecraft:crafting_table")).join();
+        h.assertTrue(plan.refusal() == null, "Four standing tables were refused: " + plan.refusal());
+        h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
+                "The four tables that stand are not taken from the world: " + plan.steps());
+        h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("craft_item")),
+                "A table is crafted though four stand: " + plan.steps());
+        var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port(h, c));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            for (BlockPos pos : tables) h.assertTrue(h.getBlockState(pos).isAir(), "A table that stood was left: " + report);
+            h.assertTrue(count(c, Items.CRAFTING_TABLE) >= 4, "Not four tables in the bag: " + count(c, Items.CRAFTING_TABLE) + ", " + report);
+            h.assertTrue(!report.contains("дерева"), "A wood line was said over tables that stand: " + report);
+        });
+    }
+
+    /**
+     * The owner's live order, 02.12 (world test3): «добудь аметист» answered «С этим пока не справился» — the word named
+     * the budding amethyst, which drops nothing, while an amethyst block stood there. A bare material word is the block of
+     * it: the amethyst block that stands is dug for its shards, and the shards are the amethyst he asked for.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 20000)
+    public static void aBareAmethystIsTheAmethystBlockThatStands(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("добудь аметист", "Олег", RU);
+        h.assertTrue(command != null, "«добудь аметист» went to the model");
+        h.assertTrue(command.endsWith("minecraft:amethyst_block"), "«добудь аметист» is not the amethyst block: " + command);
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.CRAFTING_TABLE));
+        BlockPos block = new BlockPos(HOME_X + 3, FEET, HOME_Z + 2);
+        placedByPlayer(h, c, block, Blocks.AMETHYST_BLOCK);
+        var plan = port(h, c).expand(CompanionLocalCommands.actions(command).getFirst()).join();
+        h.assertTrue(plan.refusal() == null, "A standing amethyst block was refused: " + plan.refusal());
+        h.assertTrue(plan.steps().stream().anyMatch(step -> step.type().equals("gather_block")),
+                "The amethyst block that stands is not dug: " + plan.steps());
+        var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port(h, c));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("Не знаю, где взять"), "The order said it cannot get amethyst: " + report);
+            h.assertTrue(h.getBlockState(block).isAir(), "The amethyst block that stood was left: " + report);
+            h.assertTrue(count(c, Items.AMETHYST_SHARD) + count(c, Items.AMETHYST_BLOCK) > 0,
+                    "No amethyst came into the bag: " + report);
+            h.assertTrue(!report.contains("Добыл не всё"), "The order failed on its own count: " + report);
+        });
+    }
+
     /** No fence anywhere and planks and sticks in the bag: the fallback survives — he really crafts one. */
     @GameTest(template = "way_wide", timeoutTicks = 12000)
     public static void aFenceNowhereAboutIsCraftedForReal(GameTestHelper h) {
@@ -429,7 +497,14 @@ public final class CompanionOrderWorldFirstTests {
             Map.entry("spruce_fence", "Еловый забор"),
             Map.entry("white_wool", "Белая шерсть"),
             Map.entry("glass", "Стекло"),
-            Map.entry("stick", "Палка"));
+            Map.entry("stick", "Палка"),
+            // The owner's live orders of 02.12: the table, and the three amethyst things the word «аметист» could name.
+            Map.entry("crafting_table", "Верстак"),
+            Map.entry("oak_log", "Дубовое бревно"),
+            Map.entry("oak_planks", "Дубовые доски"),
+            Map.entry("amethyst_block", "Аметистовый блок"),
+            Map.entry("budding_amethyst", "Цветущий аметист"),
+            Map.entry("amethyst_shard", "Осколок аметиста"));
 
     private static final Function<Item, String> RU = CompanionOrderWorldFirstTests::russianName;
 

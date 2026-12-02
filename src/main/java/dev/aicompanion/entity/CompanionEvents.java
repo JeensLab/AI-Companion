@@ -480,7 +480,9 @@ public final class CompanionEvents {
             case "give_items" -> companion.startWork("give_items", dev.aicompanion.entity.CompanionItemLookup.held(companion, item), count);
             case dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
-            case "collect_smelt" -> companion.startWork("collect_smelt", item, 1);
+            // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).
+            case "collect_smelt" -> item.matches("\\d+") ? companion.startWork("collect_smelt", item, 1)
+                    : java.util.Objects.requireNonNullElse(companion.parked.collectOrphan(false, item.trim()), CompanionActionResult.failed("В печах нет моей плавки."));
             case "mine_ore" -> companion.startWork("mine_ore", item, count);
             case "hunt_animals" -> companion.startWork("hunt_animals", item, count);
             // «Подбери»: what lies on the ground, taken by walking to it; nothing near falls back to the usual work.

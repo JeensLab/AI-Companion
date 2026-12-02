@@ -148,6 +148,36 @@ public final class CompanionItemLookup {
     }
 
     /**
+     * The block a bare word names when no item is named by that word itself: «аметист» is «Аметистовый блок», the block that
+     * stands in the world and gives its shards when broken — never the budding amethyst, whose name the word leaves half said
+     * and which gives nothing when broken, nor a shard («осколок аметиста» says its own whole name and stays the shard). A
+     * player who says a material's name means the material as it lies there, and the block of it is that material.
+     *
+     * Null for a word the game's names answer whole («тыква», «лазурит»), for a phrase of several words («осколок аметиста»),
+     * and for a word no block answers («кура»).
+     */
+    public static String blockOfWord(String phrase, Function<Item, String> names) {
+        if (words(phrase).size() != 1) return null;
+        if (namedWhole(phrase, names)) return null;
+        return blockFor(phrase, names);
+    }
+
+    /** Whether one of the game's names is exactly the phrase: «тыква» names the gourd itself, «аметист» no item at all. */
+    public static boolean namedWhole(String phrase, Function<Item, String> names) {
+        List<String> said = words(phrase);
+        if (said.isEmpty()) return false;
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) continue;
+            String name = names.apply(item);
+            if (name == null || name.isBlank()) continue;
+            List<String> parts = words(name);
+            // The same words, every one of them answered: «Тыква» is «тыква», «Семена тыквы» is not.
+            if (parts.size() == said.size() && whole(said, parts) >= 1 - 1e-9) return true;
+        }
+        return false;
+    }
+
+    /**
      * The item tag the phrase names as a kind, or null when it names one thing: «забор» is every fence, «ступеньки» every
      * stair, «шерсть» every wool, so an order for the kind takes any of them that stands. The tag is the game's own — the one
      * whose members the phrase names together — never a list here.

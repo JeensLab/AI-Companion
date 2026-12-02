@@ -1,0 +1,123 @@
+package dev.aicompanion.entity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Instant lines: his own ready words on an event of the world, said at once with no model request. Each event has a deck: a line
+ * comes back only after the rest of its deck and never twice in a row. A first-time line is said once per companion, kept in the
+ * world. A warning goes over every pause; any other line is an ordinary remark (CompanionSocial). Only what he hears or sees.
+ */
+public final class CompanionInstantLines {
+    /** A creeper's hiss carries as far as any sound at full volume. */
+    static final double HEARING = 16, SIGHT = 32;
+    /** The first-time lines said, kept in the world and through his return after a death. */
+    static final String KEY = "InstantFirsts";
+
+    public enum Event {
+        CREEPER(true, 0, null, List.of("Крипер шипит! Назад!", "Крипер! Отходи, сейчас рванёт!", "Шипение! Беги от крипера!",
+                "Шипит рядом, крипер! Отходим!")),
+        TNT(true, 0, null, List.of("Динамит горит! Уходим!", "Фитиль шипит, прочь от динамита!", "Динамит! Беги отсюда!",
+                "Подожгли динамит, отходим живо!")),
+        DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
+                "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
+        LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
+                "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже."));
+
+        final boolean warning;
+        /** The pause before the same remark again; a warning has its own short one (CompanionSocial). */
+        final int gap;
+        private final String first;
+        private final List<String> lines;
+
+        Event(boolean warning, int gap, String first, List<String> lines) {
+            this.warning = warning; this.gap = gap; this.first = first; this.lines = lines;
+        }
+
+        public String first() { return first; }
+        public List<String> lines() { return lines; }
+    }
+
+    private final Map<Event, ArrayDeque<String>> decks = new EnumMap<>(Event.class);
+    private final Map<Event, String> last = new EnumMap<>(Event.class);
+    private final Set<Event> firsts = EnumSet.noneOf(Event.class);
+
+    /** The line for this event now: its first-time line until that is said, then the next of its deck. */
+    public String next(Event event, RandomSource random) {
+        if (firstAhead(event)) return event.first;
+        var deck = decks.computeIfAbsent(event, unused -> new ArrayDeque<>());
+        if (deck.isEmpty()) {
+            var shuffled = new ArrayList<>(event.lines);
+            Collections.shuffle(shuffled, new java.util.Random(random.nextLong()));
+            // A new round never opens with the line that closed the last one.
+            if (shuffled.getFirst().equals(last.get(event))) Collections.swap(shuffled, 0, shuffled.size() - 1);
+            deck.addAll(shuffled);
+        }
+        String line = deck.poll();
+        last.put(event, line);
+        return line;
+    }
+
+    public boolean firstAhead(Event event) { return event.first != null && !firsts.contains(event); }
+
+    /** The line was said: a first-time line is spent. A line drawn but not said is simply lost. */
+    public void said(Event event) { if (event.first != null) firsts.add(event); }
+
+    public void save(CompoundTag tag) {
+        ListTag said = new ListTag();
+        for (Event event : firsts) said.add(StringTag.valueOf(event.name()));
+        tag.put(KEY, said);
+    }
+
+    /** An old save has no record: every first-time line is still ahead. */
+    public void load(CompoundTag tag) {
+        firsts.clear();
+        for (Tag entry : tag.getList(KEY, Tag.TAG_STRING))
+            for (Event event : Event.values()) if (event.name().equals(entry.getAsString())) firsts.add(event);
+    }
+
+    /** A creeper's or TNT's fuse heard on the server: every companion within hearing warns. Any other sound costs one comparison. */
+    public static void heard(PlayLevelSoundEvent.AtPosition event) {
+        if (event.getSound() == null || !(event.getLevel() instanceof ServerLevel level)) return;
+        var sound = event.getSound().value();
+        Event warning = sound == SoundEvents.CREEPER_PRIMED ? Event.CREEPER : sound == SoundEvents.TNT_PRIMED ? Event.TNT : null;
+        if (warning == null) return;
+        var at = event.getPosition();
+        for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(HEARING),
+                companion -> companion.position().distanceToSqr(at) <= HEARING * HEARING)) companion.social.warn(warning);
+    }
+
+    /** Nothing solid over his head but leaves, by the height map: no light lookup, and right in the tick the roof was built. */
+    private static boolean underSky(ServerLevel level, CompanionEntity companion) {
+        BlockPos at = BlockPos.containing(companion.getEyePosition());
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) <= at.getY();
+    }
+
+    /** A bolt of lightning nearby: every companion under the open sky sees its flash and has a word to say. */
+    public static void struck(EntityJoinLevelEvent event) {
+        if (!(event.getEntity() instanceof LightningBolt bolt) || event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel level)) return;
+        for (var companion : level.getEntitiesOfClass(CompanionEntity.class, bolt.getBoundingBox().inflate(SIGHT),
+                companion -> companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
+            companion.social.line(Event.LIGHTNING);
+    }
+}

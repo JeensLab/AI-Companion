@@ -252,6 +252,21 @@ public final class CompanionFurnaceBatches {
     }
 
     /**
+     * An orphan here, cooked first, then still cooking, that the player may send him for («продолжай», «забери своё железо»); {@code output}
+     * the product he named («minecraft:iron_ingot»), empty for any. -1 when there is none.
+     */
+    long orphanHere(ServerLevel level, String output) {
+        for (Status wanted : List.of(Status.READY, Status.WAITING))
+            for (Batch batch : List.copyOf(batches.values())) {
+                if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
+                if (!output.isEmpty() && !BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString().equals(output)) continue;
+                refresh(batch, level);
+                if (batch.status == wanted) return batch.id;
+            }
+        return -1;
+    }
+
+    /**
      * His own batch still cooking here whose raw material or product is {@code item}: a new smelt of it would only set down another furnace
      * beside the loaded one. -1 when there is none.
      */
