@@ -26,8 +26,9 @@ import java.util.Map;
 /**
  * walk_heading (issue #71): he leads the player along a compass heading, «веди на северо-восток». The way is a line from where
  * he started; he walks to points a dozen blocks ahead on it (CompanionTravel goes round walls and hills), and every next point is
- * on the line again, so a way round does not lead him off course. A point in lava or in water with no shore near is moved aside;
- * when no point is fit, he stops and says why; before wide water he names the nearer way round it. He waits for a player left
+ * on the line again, so a way round does not lead him off course. A point in lava is moved aside; water up to CROSSING wide is
+ * swum, wider is gone round when that is not much longer; when no point is fit, he stops and says why, before wide water asking
+ * whether to swim, and swims when told the same way again. He waits for a player left
  * behind and hurries him on, and stops after the blocks asked, at the thing looked for, or at «стоп». The moments of the walk
  * are said by the model in his own words (the urgent remark of CompanionSocial); the work status keeps the plain line.
  *
@@ -48,8 +49,15 @@ public final class CompanionCourse {
     private static final int PAST = 3;
     /** Points tried when the one on the line is unfit or out of reach: on it, then aside of it. */
     private static final int[] ASIDE = {0, 8, -8, 16, -16};
-    /** Water this wide along the way is a crossing (a brook, a river); wider is a lake or the sea. */
-    private static final int CROSSING = 12;
+    /**
+     * Water this wide along the way is swum across, nothing asked (stream 29.11, #264: he stood on every shore the eye led over);
+     * wider is a lake or the sea: gone round when the way round is not much longer, else he asks.
+     */
+    private static final int CROSSING = 32;
+    /** The far shore of wide water is looked for this far, to name its width. */
+    private static final int SHORE = 192;
+    /** A column's floor is looked for this far above and below the floor before it (a roof overhead: the Nether, a cave). */
+    private static final int RISE = 4, FALL = 24;
     /** A player farther behind than this is waited for, at most WAIT_TICKS. */
     private static final int LAG = 24;
     private static final int WAIT_TICKS = 20 * 60;
@@ -65,9 +73,9 @@ public final class CompanionCourse {
     private static final int REMEMBER_NEAR = 32, REMEMBER_AHEAD = 400;
     /**
      * Said once wide water has closed the way twice, instead of a new heading at random (game 01.11: north — water, back south —
-     * water, and so on): the way on is over water, which he fears, and a boat he cannot steer yet.
+     * water, and so on): the way on is over water, and the player says whether to swim.
      */
-    private static final String AFRAID = "Похоже, дальше отсюда только через большую воду. Её я побаиваюсь, а лодкой править пока не умею.";
+    private static final String ONLY_WATER = "Похоже, дальше отсюда только через большую воду. Плывём?";
     /**
      * Without coming on along the line for this long, the way is closed. A route that failed restarts the count, at most as many
      * times as there are points to try (ASIDE) since he last came on, so a way round is still tried after one that failed (the
@@ -128,6 +136,12 @@ public final class CompanionCourse {
     private long fell;
     private int urged;
     private String closed;
+    /**
+     * The player said to swim (the same way again from the shore where wide water stopped him): no water stops this walk. {@code shift}:
+     * the line moved this far aside, round wide water, till the line itself goes on.
+     */
+    private boolean swim;
+    private int shift;
 
     CompanionCourse(CompanionWork w) { this.w = w; }
 
@@ -172,20 +186,22 @@ public final class CompanionCourse {
         if (!valid(item)) return CompanionActionResult.failed("Не понял направление: север, юг, запад, восток или между ними.");
         if (count < 0 || count > MAX_BLOCKS) return CompanionActionResult.failed("За раз веду не дальше " + MAX_BLOCKS + " блоков.");
         String[] parts = item.trim().toLowerCase(Locale.ROOT).split(":");
-        goal = null;
+        goal = null; shift = 0;
+        // Told the same way again from the shore where wide water stopped him: the player's «плывём».
+        swim = w.owner.level() instanceof ServerLevel here && swimTold(here, STRONGHOLD.equals(parts[0]) ? null : HEADINGS.get(parts[0]));
         if (STRONGHOLD.equals(parts[0])) return beginEye();
         heading = HEADINGS.get(parts[0]);
         target = parts.length > 1 ? parts[1] : null;
         animal = target == null ? null : CompanionGame.Kind.of(target);
-        // Into the water again that stopped him a while ago: no walk, he says so (game 01.11: stopped by the sea in the south, then
-        // told to look for a village, the model sent him south again).
-        if (w.owner.level() instanceof ServerLevel level) {
+        // Into the water or lava again that stopped him a while ago: no walk, he says so (game 01.11: stopped by the sea in the south,
+        // then told to look for a village, the model sent him south again).
+        if (!swim && w.owner.level() instanceof ServerLevel level) {
             Closed ahead = closedAhead(level, heading);
             if (ahead != null) {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed((far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
                         : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".")
-                        + (waters(level) >= 2 ? " " + AFRAID : ""));
+                        + (waters(level) >= 2 ? " " + ONLY_WATER : ""));
             }
         }
         double length = Math.hypot(heading.x, heading.z);
@@ -221,7 +237,7 @@ public final class CompanionCourse {
         dirX = far < 1 ? 1 : dx / far; dirZ = far < 1 ? 0 : dz / far;
         heading = byVector((int) Math.round(dirX), (int) Math.round(dirZ));
         blocks = (int) Math.max(1, Math.round(thrown < 2 ? Math.min(far, secondThrow) : far));
-        best = 0; aside = 0; point = null; closed = null; lastAdvance = now;
+        best = 0; aside = 0; shift = 0; point = null; closed = null; lastAdvance = now;
     }
 
     /** An eye of his thrown as a player throws one (EnderEyeItem.use): it flies a dozen blocks toward the stronghold, or down into it. */
@@ -393,16 +409,30 @@ public final class CompanionCourse {
         return Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) > LAG && along(x, z) < along;
     }
 
-    /** The next fit point from the current {@code aside} on, or null: not loaded yet (aside kept), or none fit (aside past the end). */
+    /**
+     * The next fit point from the current {@code aside} on, or null: not loaded yet (aside kept), or none fit (aside past the end).
+     * Wide water ahead is gone round, the line moved aside, when the way round is not much longer: aside no farther than the water
+     * is wide. Round it the line itself is taken again as soon as it goes on.
+     */
     private BlockPos nextPoint(ServerLevel level, double along) {
         double ahead = blocks > 0 ? Math.min(along + LEG, blocks + PAST) : along + LEG;
+        if (shift != 0 && aside == 0 && level.hasChunkAt(column(along + LEG + CROSSING, 0))) {
+            BlockPos back = fit(level, along, ahead, 0);
+            if (back != null) { shift = 0; closed = null; return back; }
+        }
         for (; aside < ASIDE.length; aside++) {
-            if (!level.hasChunkAt(column(along + LEG + CROSSING, ASIDE[aside]))) return null;
-            BlockPos fit = fit(level, along, ahead, ASIDE[aside]);
+            if (!level.hasChunkAt(column(along + LEG + CROSSING, shift + ASIDE[aside]))) return null;
+            BlockPos fit = fit(level, along, ahead, shift + ASIDE[aside]);
             if (fit != null) return fit;
+        }
+        if (shift == 0 && wideWater()) {
+            int round = round(level, along, true), width = width(level, along);
+            if (round != 0 && (width == 0 || Math.abs(round) <= width)) { shift = round; aside = 0; closed = null; return nextPoint(level, along); }
         }
         return null;
     }
+
+    private boolean wideWater() { return closed != null && closed.startsWith("большая вода"); }
 
     private BlockPos column(double along, int aside) {
         return BlockPos.containing(startX + dirX * along - dirZ * aside, 0, startZ + dirZ * along + dirX * aside);
@@ -414,15 +444,53 @@ public final class CompanionCourse {
      * the point alone: lava between him and a fit point is walked into by no search, and he is not to stand at its edge either.
      */
     private BlockPos fit(ServerLevel level, double along, double ahead, int aside) {
-        int water = 0;
+        int water = 0, y = w.owner.getBlockY();
         for (double at = along + 1; at <= ahead + CROSSING; at++) {
-            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column(at, aside));
+            BlockPos top = top(level, column(at, aside), y);
+            y = top.getY();
             if (lavaNear(level, top)) { closed = "лава, обойти не вышло."; return null; }
-            if (!level.getFluidState(top.below()).is(FluidTags.WATER)) { if (at >= ahead) return top; water = 0; continue; }
+            if (swim || !level.getFluidState(top.below()).is(FluidTags.WATER)) { if (at >= ahead) return top; water = 0; continue; }
             if (++water > CROSSING) break;
         }
-        if (closed == null || !closed.startsWith("лава")) closed = "большая вода, вплавь не пойду.";
+        if (closed == null || !closed.startsWith("лава")) closed = "большая вода";
         return null;
+    }
+
+    /**
+     * Where one stands in a column, {@code y} the floor of the column before it. The top of it, unless that is high above: under a
+     * roof (the Nether's bedrock, a cave) the top is out of reach, and a walk led there climbs what is highest near (stream 29.11, #264:
+     * up a huge fungus, where he stood). Then the floor near {@code y}, or the next one up from it (a cliff).
+     */
+    private static BlockPos top(ServerLevel level, BlockPos column, int y) {
+        BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+        if (top.getY() <= y + RISE) return top;
+        for (int at = y + RISE; at >= Math.max(y - FALL, level.getMinBuildHeight() + 1); at--) if (stands(level, column.atY(at))) return column.atY(at);
+        for (int at = y + RISE + 1; at < top.getY(); at++) if (stands(level, column.atY(at))) return column.atY(at);
+        // No floor near under the Nether's roof (a drop, a lava sea far below): his own level, never the roof.
+        return level.dimensionType().hasCeiling() ? column.atY(y) : top;
+    }
+
+    /** Room for him here, on something solid or on water or lava (which the walk then looks at). */
+    private static boolean stands(ServerLevel level, BlockPos at) {
+        BlockPos below = at.below();
+        return open(level, at) && open(level, at.above())
+                && (!level.getBlockState(below).getCollisionShape(level, below).isEmpty() || !level.getFluidState(below).isEmpty());
+    }
+
+    private static boolean open(ServerLevel level, BlockPos at) {
+        return level.getBlockState(at).getCollisionShape(level, at).isEmpty() && level.getFluidState(at).isEmpty();
+    }
+
+    /** How wide the water on the line ahead is, to its far shore; 0 when no shore is seen (the sea). */
+    private int width(ServerLevel level, double along) {
+        int water = 0, y = w.owner.getBlockY();
+        for (double at = along + 1; at <= along + SHORE && level.hasChunkAt(column(at, shift)); at++) {
+            BlockPos top = top(level, column(at, shift), y);
+            y = top.getY();
+            if (level.getFluidState(top.below()).is(FluidTags.WATER)) water++;
+            else if (water > 0) return water;
+        }
+        return 0;
     }
 
     /**
@@ -430,14 +498,29 @@ public final class CompanionCourse {
      * again, or all round him (an island), he says honestly that the way on is over water, and names no new heading at random.
      */
     private void closedWay(ServerLevel level, double along) {
+        boolean water = wideWater();
         String reason = closed == null ? "не пройти: обойти не вышло." : closed;
-        boolean water = closed != null && closed.startsWith("большая вода");
+        if (water) {
+            int width = width(level, along);
+            reason = "большая вода, " + (width > 0 ? "около " + width + " " + blocksWord(width) : "другого берега не видно") + ".";
+        }
         closedWays.add(new Closed(heading, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));
-        String more = island ? " Кругом вода, мы на острове. " + AFRAID : water && waters(level) >= 2 ? " " + AFRAID : water ? " " + detour(level, along) : "";
+        String more = island ? " Кругом вода, мы на острове. Плывём?" : water && waters(level) >= 2 ? " " + ONLY_WATER : water ? " " + detour(level, along) : "";
         w.finish(false, "Дальше на " + heading.name + " " + reason + more);
+    }
+
+    /**
+     * Told to walk on after wide water stopped him on this shore: the same heading (any, for the eye's walk, {@code heading} null) from
+     * within REMEMBER_NEAR of where it stopped him. That closing is then forgotten: swum, it is not said again.
+     */
+    private boolean swimTold(ServerLevel level, Heading heading) {
+        long now = level.getGameTime();
+        return closedWays.removeIf(earlier -> now - earlier.time <= REMEMBER_TICKS && earlier.what.equals("большая вода")
+                && (heading == null || earlier.heading == heading)
+                && Math.hypot(earlier.x - w.owner.getX(), earlier.z - w.owner.getZ()) <= REMEMBER_NEAR);
     }
 
     /** A remembered closing this walk would lead into again, or null. */
@@ -463,11 +546,12 @@ public final class CompanionCourse {
     /** Dry ground this heading from where he stands: land a leg away, with no lava and no water wider than a crossing before it. */
     private boolean dry(ServerLevel level, Heading heading) {
         double length = Math.hypot(heading.x, heading.z);
-        int water = 0;
+        int water = 0, y = w.owner.getBlockY();
         for (int d = 1; d <= LEG + 2 * CROSSING; d++) {
             BlockPos column = BlockPos.containing(w.owner.getX() + heading.x / length * d, 0, w.owner.getZ() + heading.z / length * d);
             if (!level.hasChunkAt(column)) return false;
-            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            BlockPos top = top(level, column, y);
+            y = top.getY();
             if (lavaNear(level, top)) return false;
             if (level.getFluidState(top.below()).is(FluidTags.WATER)) { if (++water > CROSSING) return false; continue; }
             water = 0;
@@ -477,22 +561,44 @@ public final class CompanionCourse {
     }
 
     /**
-     * The nearer way round wide water, as he offers it to the player: so far to the side where the line ahead has dry ground
-     * again, then on along the heading; the player decides. Looked for up to DETOUR blocks to either side.
+     * The nearer way round wide water when it is longer than he takes by himself, as he offers it to the player: so far to the side
+     * where the line ahead has dry ground again, then on along the heading; the player decides, swim or go round.
      */
     private String detour(ServerLevel level, double along) {
+        int round = round(level, along, false);
+        if (round == 0) return "Обхода поблизости не видно. Плывём?";
+        // Positive aside is to the right of the heading: (-z, x); the left is (z, -x).
+        Heading turn = byVector(round > 0 ? -heading.z : heading.z, round > 0 ? heading.x : -heading.x);
+        int walk = Math.abs(round) + 4;
+        return "Можно обойти: примерно " + walk + " " + blocksWord(walk) + " на " + turn.name + ", потом снова на " + heading.name + ". Плывём или обходим?";
+    }
+
+    /**
+     * How far aside the line ahead has dry ground again, nearer side first, up to DETOUR blocks: signed as ASIDE; 0 when none.
+     * {@code walked}: one he goes by himself, so the way aside to it from where he is must be plain too.
+     */
+    private int round(ServerLevel level, double along, boolean walked) {
         String reason = closed;
         try {
             for (int off = 24; off <= DETOUR; off += 8) for (int side : new int[]{-1, 1}) {
                 if (!level.hasChunkAt(column(along + LEG + CROSSING, side * off))) continue;
-                if (fit(level, along, along + LEG, side * off) == null) continue;
-                // Positive aside is to the right of the heading: (-z, x); the left is (z, -x).
-                Heading turn = byVector(side > 0 ? -heading.z : heading.z, side > 0 ? heading.x : -heading.x);
-                int walk = off + 4;
-                return "Можно обойти: примерно " + walk + " " + blocksWord(walk) + " на " + turn.name + ", потом снова на " + heading.name + ". Идём?";
+                if (fit(level, along, along + LEG, side * off) != null && (!walked || plain(level, along, side * off))) return side * off;
             }
-            return "Обхода поблизости не видно.";
+            return 0;
         } finally { closed = reason; }
+    }
+
+    /** Dry ground from the line aside to {@code off}, here: no water, no lava, no step up higher than a block nor down more than three. */
+    private boolean plain(ServerLevel level, double along, int off) {
+        int y = w.owner.getBlockY(), side = Integer.signum(off);
+        for (int s = side; s != off + side; s += side) {
+            BlockPos column = column(along, s);
+            if (!level.hasChunkAt(column)) return false;
+            BlockPos top = top(level, column, y);
+            if (top.getY() > y + 1 || top.getY() < y - 3 || !level.getFluidState(top.below()).isEmpty() || lavaNear(level, top)) return false;
+            y = top.getY();
+        }
+        return true;
     }
 
     private static Heading byVector(int x, int z) {
