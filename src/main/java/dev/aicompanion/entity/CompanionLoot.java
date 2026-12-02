@@ -420,6 +420,7 @@ final class CompanionLoot {
         // (the owner, 27.11: five minutes on top of a column over a drop below it). A column that was only planned for a block the
         // walk came at is no column at all (CompanionPillar.forgetPlan), so it is no wait either.
         boolean otherWay = !ownWay && (owner.temporaryPillar.isActive() && !owner.temporaryPillar.leftStanding()
+                && owner.temporaryPillar.isUnderHim()
                 || owner.temporaryBridge.isActive() && !owner.temporaryBridge.isWalk());
         // A drop that fell below his feet while his own column stands is no reason to wait: the column is the way down to it, and
         // comes down now — the drop is taken from the ground (the owner, 27.11: half a minute standing over a drop below him).

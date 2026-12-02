@@ -419,6 +419,13 @@ public final class CompanionPillar {
         return !supports.isEmpty() && owner.onGround() && Math.abs(owner.getY() - (supports.getLast().pos().getY() + 1.0D)) < 0.2D && overlapsColumn(owner.getBoundingBox(), supports.getLast().pos());
     }
 
+    /**
+     * Whether the column is his way right now: he stands on its top, or a jump of it is under way. A column he walked off is no
+     * way to anything — it stands until the work takes it down, and holds no other work (the owner, 2.12: half a minute at the
+     * portal's corner while a column raised for another ore stood seven blocks behind him).
+     */
+    public boolean isUnderHim() { return jumpCell != null || onTop(); }
+
     private Outcome tickJump(ServerLevel level) {
         owner.getNavigation().stop();
         owner.getMoveControl().setWantedPosition(base.getX() + 0.5D, owner.getY(), base.getZ() + 0.5D, 0.35D);
