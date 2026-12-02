@@ -2,7 +2,10 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
 final class CompanionSwimming {
@@ -191,6 +194,8 @@ final class CompanionSwimming {
      */
     static final class SwimmingMoveControl extends net.minecraft.world.entity.ai.control.MoveControl {
         final CompanionEntity c;
+        private boolean centeringOnVine;
+
         SwimmingMoveControl(CompanionEntity c) { super(c); this.c = c; }
         /**
          * On a ladder the game's control hops whenever his feet are below the top of the ladder's block (it has a collision shape: a
@@ -200,13 +205,28 @@ final class CompanionSwimming {
         private void climb() {
             operation = Operation.WAIT;
             double dx = wantedX - c.getX(), dz = wantedZ - c.getZ();
-            if (dx * dx + dz * dz < 2.5e-7) { c.setZza(0); return; }
-            c.setYRot(rotlerp(c.getYRot(), (float)(net.minecraft.util.Mth.atan2(dz, dx) * 57.2957763671875) - 90, 90));
-            c.setSpeed((float)(speedModifier * c.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)));
+            if (dx * dx + dz * dz < MIN_SPEED_SQR) { c.setZza(0); return; }
+            c.setSpeed((float)(speedModifier * c.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+            boolean onVine = c.getInBlockState().is(Blocks.VINE);
+            if (onVine && Mth.floor(wantedX) == c.getBlockX() && Mth.floor(wantedZ) == c.getBlockZ()) {
+                // The next point is in the same column. Ease back toward the column's centre without turning
+                // to chase it each time momentum carries him past it.
+                float yaw = c.getYRot() * Mth.DEG_TO_RAD;
+                float sin = Mth.sin(yaw), cos = Mth.cos(yaw);
+                c.setXxa((float)(dx * cos + dz * sin));
+                c.setZza((float)(dz * cos - dx * sin));
+                centeringOnVine = true;
+                return;
+            }
+            c.setYRot(rotlerp(c.getYRot(), (float)(Mth.atan2(dz, dx) * 57.2957763671875) - 90, onVine ? 45F : 90F));
             c.setZza(1);
         }
 
         @Override public void tick() {
+            if (centeringOnVine) {
+                c.setXxa(0);
+                centeringOnVine = false;
+            }
             if (operation == Operation.JUMPING && (c.isInWater() || c.isInLava()) && !c.onGround()) operation = c.getNavigation().isDone() ? Operation.WAIT : Operation.MOVE_TO;
             if (c.onClimbable() && operation != Operation.WAIT) { climb(); return; }
             // A shut gate in his cell is a step to the game's control (its 1.5-high shape is no door and no fence): open it first.
