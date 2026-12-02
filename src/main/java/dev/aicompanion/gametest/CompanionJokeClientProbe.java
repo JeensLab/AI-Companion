@@ -144,7 +144,7 @@ public final class CompanionJokeClientProbe {
                 reset.invoke(null,true); phase = 7;
             } else if (phase == 7 && !filesLoading()) {
                 var bank = (java.util.List<?>) field(CompanionJokes.class, "bank").get(field(ambient(), "jokes").get(null));
-                check(bank.size() == 40, "Invalid file on world entry lost Russian bundled fallback");
+                check(bank.size() == CompanionJokes.BUNDLED.size(), "Invalid file on world entry lost Russian bundled fallback");
                 finished = true;
                 AICompanionMod.LOGGER.info("JOKE_CLIENT_PROBE_PASSED: {} checks; async file/UI reload, long local speech, error preservation, world reset; no provider requests", checks);
                 mc.stop();
