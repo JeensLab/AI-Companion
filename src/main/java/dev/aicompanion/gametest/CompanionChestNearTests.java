@@ -16,7 +16,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A chest beside the player is come up to on whatever floor it stands (task 06): «забери всё» was «Забрал 0 … нужных вещей нет»
- * when he stood a few blocks off and the cells around it had a carpet in them or a dirt path or leaves under them.
+ * when he stood a few blocks off and the cells around it had a carpet in them or a dirt path, leaves or slabs under them.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -28,6 +28,13 @@ public final class CompanionChestNearTests {
     @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_carpet")
     public static void aChestInACarpetedRoomIsComeUpTo(GameTestHelper h) {
         Container chest = order(h, CHEST, () -> floor(h, Blocks.RED_CARPET, 1));
+        h.succeedWhen(() -> taken(h, chest));
+    }
+
+    /** Bottom slabs: he stands in the cell above them, half a block down. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_slab")
+    public static void aChestAmongBottomSlabsIsComeUpTo(GameTestHelper h) {
+        Container chest = order(h, CHEST, () -> floor(h, Blocks.OAK_SLAB, 1));
         h.succeedWhen(() -> taken(h, chest));
     }
 

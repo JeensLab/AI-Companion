@@ -1011,9 +1011,10 @@ public final class CompanionWork {
     }
 
     /**
-     * How high above the cell's bottom he stands in it: on a low block in the cell itself (a carpet, a bottom slab, snow), else on
-     * the floor below, which a dirt path, farmland or leaves are too though none has a sturdy face. NaN: nothing to stand on. Only
-     * a sturdy floor counted before, and a chest in a carpeted room was «Забрал 0» unless he already stood beside it (task 06).
+     * How high above the cell's bottom he stands in it: on a low block in the cell itself (a carpet, snow), else on the floor below,
+     * which a dirt path, farmland, leaves or a bottom slab (he is in the cell above it then) is too, though none has a sturdy face; not
+     * the lid of a chest, it does not fill the cell. NaN: nothing to stand on. Only a sturdy floor counted before, and a chest in a
+     * carpeted room was «Забрал 0» unless he already stood beside it (task 06).
      */
     private static double floorIn(ServerLevel level, BlockPos pos) {
         var own = level.getBlockState(pos);
@@ -1022,7 +1023,9 @@ public final class CompanionWork {
         var below = level.getBlockState(pos.below());
         if (below.isFaceSturdy(level, pos.below(), Direction.UP)) return 0;
         var under = below.getCollisionShape(level, pos.below());
-        return !under.isEmpty() && under.max(Direction.Axis.Y) >= .9 && under.max(Direction.Axis.Y) <= 1 ? 0 : Double.NaN;
+        boolean fills = !under.isEmpty() && under.min(Direction.Axis.X) <= 0 && under.max(Direction.Axis.X) >= 1
+                && under.min(Direction.Axis.Z) <= 0 && under.max(Direction.Axis.Z) >= 1;
+        return fills && under.max(Direction.Axis.Y) >= .5 && under.max(Direction.Axis.Y) <= 1 ? under.max(Direction.Axis.Y) - 1 : Double.NaN;
     }
 
     static String itemName(net.minecraft.world.item.Item item) { return new ItemStack(item).getHoverName().getString(); }
