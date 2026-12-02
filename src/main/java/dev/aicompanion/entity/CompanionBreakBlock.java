@@ -169,10 +169,6 @@ final class CompanionBreakBlock {
         Player player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !level.hasChunkAt(pos) || !level.mayInteract(player, pos) || !c.leashAllows(pos))
             return CompanionActionResult.blocked("Указанный блок сейчас недоступен.");
-        AABB space = new AABB(pos);
-        if (pos.equals(player.getOnPos()) || pos.equals(c.getOnPos())
-                || space.intersects(player.getBoundingBox().move(0, -0.1, 0)) || space.intersects(c.getBoundingBox().move(0, -0.1, 0)))
-            return CompanionActionResult.blocked("Этот блок у нас под ногами. Отойди и повтори команду.");
         if (c.batches().reserved(level, pos))
             return CompanionActionResult.blocked("В этом блоке у меня плавка в ожидании. Ломать его не буду.");
         return null;

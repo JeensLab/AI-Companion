@@ -95,6 +95,36 @@ public final class CompanionBreakBlockTests {
         });
     }
 
+    @GameTest(template = "large_search", timeoutTicks = 220)
+    public static void aimedOrderMinesTheBlockUnderThePlayer(GameTestHelper h) {
+        aimedOrderMinesUnderfoot(h, true);
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 220)
+    public static void aimedOrderMinesTheBlockUnderOleg(GameTestHelper h) {
+        aimedOrderMinesUnderfoot(h, false);
+    }
+
+    private static void aimedOrderMinesUnderfoot(GameTestHelper h, boolean underPlayer) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos target = (underPlayer ? player.blockPosition() : companion.blockPosition()).below();
+        h.getLevel().setBlockAndUpdate(target.below(), Blocks.BEDROCK.defaultBlockState());
+        h.getLevel().setBlockAndUpdate(target, Blocks.DIRT.defaultBlockState());
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, target.getCenter().add(0, .49, 0));
+        PlannedAction order = CompanionBlockOrder.capture(player, player.pick(CompanionBlockOrder.RANGE, 1, false));
+        h.assertTrue(order != null && BlockPos.of(Long.parseLong(order.slot())).equals(target), "The aim missed the block underfoot");
+        var plan = runAimed(h, companion, order);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), companion.getLastTaskResult());
+            h.assertTrue(h.getLevel().getBlockState(target).isAir(), plan.join().report());
+            h.assertTrue(h.getLevel().getBlockState(target.below()).is(Blocks.BEDROCK), "The support below was touched");
+            h.assertTrue(stored(companion, Items.DIRT) == 1 && onTheGround(h) == 0, "Oleg did not collect the dirt");
+            h.assertTrue(companion.didLastTaskSucceed(), plan.join().report());
+        });
+    }
+
     @GameTest(template = "large_search")
     public static void aimedOrdersRefuseBedrockAndStoneWithoutATool(GameTestHelper h) {
         arena(h);
@@ -157,7 +187,7 @@ public final class CompanionBreakBlockTests {
                 "добывай тут", "тут добывай", "добывай здесь", "здесь копай", "Олег, копай здесь",
                 "пробивай ТУТ", "тут пробивай", "пробивай здесь", "здесь пробивай, Олег",
                 "копай в этом месте", "в этом месте копай", "копай вот в этом месте",
-                "копай куда я показываю", "копай туда, куда я показываю", "Олег, пробивай там, где показываю",
+                "копай куда я показываю", "копай туда, куда я показываю", "копай там, куда я показываю", "Олег, пробивай там, где показываю",
                 "куда я показываю, добывай", "копай куда я смотрю", "сломай блок, на который я показываю")) {
             h.assertTrue(CompanionBlockOrder.COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", RU)), phrase);
         }

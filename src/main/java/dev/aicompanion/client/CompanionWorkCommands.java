@@ -106,7 +106,7 @@ public final class CompanionWorkCommands {
     private static final String AIMED_DIG = "(?:копай|покопай|капай|копни|добывай|добудь|пробивай|пробей)";
     private static final String AIMED_GAZE = "(?:я )?(?:показываю|смотрю)";
     private static final String AIMED_HERE = "(?:(?:вот )?(?:тут|здесь|в этом месте)"
-            + "|(?:(?:туда )?куда|(?:там )?где) " + AIMED_GAZE + ")";
+            + "|(?:(?:(?:там|туда) )?куда|(?:там )?где) " + AIMED_GAZE + ")";
     private static final String AIMED_ADDRESS = "олежа|бро|брат|братан";
     private static final Pattern BREAK_TARGET = Pattern.compile(
             "(?:(?:а|ну|давай|пожалуйста|" + AIMED_ADDRESS + ") )*"
