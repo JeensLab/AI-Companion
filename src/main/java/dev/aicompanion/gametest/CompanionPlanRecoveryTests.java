@@ -413,7 +413,7 @@ public final class CompanionPlanRecoveryTests {
         report.append("\nНадел: Железный шлем.\nОтдал тебе 1 «Железный шлем».");
         String said = CompanionDialogue.summarize(plan, report.toString());
         h.assertTrue(said.equals("Остальное сделал. Не вышло: «" + CompanionDialogue.itemName(parts.get(0)) + "», «" + CompanionDialogue.itemName(parts.get(1))
-                + "», «" + CompanionDialogue.itemName(parts.get(2)) + "» — до оставшейся руды («железная руда») безопасно не добраться: глубоко или рядом гравий, песок, лава, вода."), said);
+                + "», «" + CompanionDialogue.itemName(parts.get(2)) + "» — до оставшейся руды («железная руда») безопасно не добраться."), said);
         h.succeed();
     }
 

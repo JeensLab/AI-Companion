@@ -78,14 +78,14 @@ public final class CompanionFailureMessages {
     private static boolean benchWithoutWoodNormalized(String text) {
         return text.contains("верстак") && text.contains("дерева на новый");
     }
-    private static final java.util.regex.Pattern ORE_NAME = java.util.regex.Pattern.compile("руды «([^»]+)»");
+    private static final java.util.regex.Pattern ORE_NAME = java.util.regex.Pattern.compile("(?iu)руды «([^»]+)»");
 
-    /** Which ore and why (stream 29.11, #268: «до оставшейся руды безопасно не добраться» said neither). */
+    /** Which ore (stream 29.11, #268: «до оставшейся руды безопасно не добраться» did not say). The rule's reasons are not named: the count behind it has other causes too. */
     private static String oreOutOfReach(String report) {
         if (!report.contains("безопасного хода")) return "До оставшейся руды безопасно не добраться.";
         var ore = ORE_NAME.matcher(report);
         return "До оставшейся руды" + (ore.find() ? " («" + ore.group(1) + "»)" : "")
-                + " безопасно не добраться: глубоко или рядом гравий, песок, лава, вода.";
+                + " безопасно не добраться.";
     }
 
     public static String explain(String action, String report) {
