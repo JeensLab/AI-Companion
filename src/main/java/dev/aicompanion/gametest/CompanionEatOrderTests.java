@@ -10,6 +10,7 @@ import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionGoals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -20,8 +21,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import static dev.aicompanion.gametest.CompanionSingleRouteTests.box;
+
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * «Поешь» (issue 05): the order makes him eat from his own bag for real, at once when he is wounded at all; whole, he says so and
@@ -122,12 +126,130 @@ public final class CompanionEatOrderTests {
         h.assertTrue(!OpenRouterClient.requiresAction("ты поел?") && !OpenRouterClient.requiresAction("не ешь") && !OpenRouterClient.requiresAction("съешь его?"), "A question or a negation forced a plan");
         // The fight hush leaves «поешь» alone, as before.
         h.assertTrue(!CompanionLocalCommands.hushed(true, "поешь?") && CompanionLocalCommands.hushed(true, "как дела?"), "The hush changed");
-        // The order cannot wait for a long dig: it is urgent like «иди сюда».
+        // A meal is a side act: no urgent order, and no command that replaces the plans in the queue.
         List<PlannedAction> step = CompanionLocalCommands.actions(ORDER);
         h.assertTrue(step.size() == 1 && "eat_food".equals(step.getFirst().type()), "The step of the command: " + step);
-        h.assertTrue(CompanionLocalCommands.priorityOrder(step) && CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.priorityReason(step))
-                && CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.cancelReason("поешь", ORDER)), "Not an urgent order");
+        h.assertTrue(!CompanionLocalCommands.priorityOrder(step) && !CompanionLocalCommands.cancelsPlans(ORDER)
+                && !CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.cancelReason("поешь", ORDER)), "A meal cancels or hurries the plans");
         h.succeed();
+    }
+
+    /** «Поешь» in the middle of a long task: the meal is eaten and answered at once, and the task goes on, uncancelled and unparked. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aMealDuringALongTaskCancelsNothing(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 6, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 2, 31, Blocks.DIRT);
+        CompanionEntity c = CompanionSingleRouteTests.spawn(h, 16, 3, 16);
+        c.setItem(0, new ItemStack(Items.BREAD, 3));
+        c.setHealth(17);
+        var link = CompanionMultitaskSupport.link(h, c);
+        var dig = link.submit(List.of(new PlannedAction("gather_dirt", 0, 64)), "eat-long-dig", () -> false);
+        String command = CompanionLocalCommands.route("поешь", "Олег");
+        h.assertTrue(command != null && !CompanionLocalCommands.cancelsPlans(command), "«поешь» replaces the plans: " + command);
+        long[] state = {0, 0};
+        AtomicReference<CompletableFuture<String>> meal = new AtomicReference<>();
+        h.onEachTick(() -> {
+            if (meal.get() == null) {
+                if (!c.isGatheringTask()) return;
+                state[0] = c.activeWorkId();
+                state[1] = h.getTick();
+                meal.set(link.submit(CompanionLocalCommands.actions(command), "eat-in-dig", () -> false));
+                return;
+            }
+            h.assertTrue(!dig.isDone() && c.isGatheringTask() && c.activeWorkId() == state[0], "The dig was cancelled or parked");
+            if (!meal.get().isDone()) {
+                h.assertTrue(h.getTick() - state[1] < 150, "The meal waits behind the dig");
+                return;
+            }
+            h.assertTrue(meal.get().join().contains("Съел"), "The answer: " + meal.get().join());
+            h.assertTrue(count(c, Items.BREAD) == 2 && c.getHealth() > 17, "Bread " + count(c, Items.BREAD) + ", health " + c.getHealth());
+            link.close();
+            h.succeed();
+        });
+    }
+
+    /** A meal does not pause the pickaxe goal («скажи продолжай работу»), does not park a dig, and keeps a «стой» in force. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aMealTouchesNoGoalNoDigAndNoStay(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 6, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 2, 31, Blocks.DIRT);
+        CompanionEntity c = CompanionSingleRouteTests.spawn(h, 16, 3, 16);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.setItem(0, new ItemStack(Items.BREAD, 3));
+        c.setHealth(17);
+        h.assertTrue(CompanionEvents.executeAction(player, "wait", "", 1).success() && c.autonomy().playerStopped(), "No stay");
+        h.assertTrue(c.goals().accept(player).success() && c.goals().state() == CompanionGoals.State.ACTIVE, "No goal");
+        h.assertTrue(CompanionEvents.executeAction(player, "eat_food", "", 1).success(), "The meal was not accepted");
+        h.assertTrue(c.goals().state() == CompanionGoals.State.ACTIVE, "The goal was paused: " + c.goals().state());
+        h.assertTrue(c.autonomy().playerStopped(), "The stay was dropped");
+        c.goals().cancel();
+        h.assertTrue(c.startWork("gather_dirt", "", 8).success(), "Dig not accepted");
+        long work = c.activeWorkId();
+        h.assertTrue(CompanionEvents.executeAction(player, "eat_food", "", 1).success(), "The second meal was not accepted");
+        h.assertTrue(c.isGatheringTask() && c.activeWorkId() == work, "The dig was parked or stopped by a meal");
+        h.succeed();
+    }
+
+    /** Golden food is for emergencies: bread for four missing, never the enchanted apple or the golden carrot beside it. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void goldenFoodIsNotAMealForASmallWound(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.BREAD, 2));
+        c.setItem(1, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1));
+        c.setItem(2, new ItemStack(Items.GOLDEN_CARROT, 1));
+        c.setHealth(16);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(c, Items.BREAD) < 2, "He has not eaten yet");
+            h.assertTrue(count(c, Items.BREAD) == 1 && count(c, Items.ENCHANTED_GOLDEN_APPLE) == 1 && count(c, Items.GOLDEN_CARROT) == 1,
+                    "Bread " + count(c, Items.BREAD) + ", enchanted apples " + count(c, Items.ENCHANTED_GOLDEN_APPLE) + ", golden carrots " + count(c, Items.GOLDEN_CARROT));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void theOrderTakesTheAppleBeforeTheGoldenCarrot(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.APPLE, 2));
+        c.setItem(1, new ItemStack(Items.GOLDEN_CARROT, 2));
+        c.setHealth(17);
+        var plan = say(h, c, "поешь", "eat-apple");
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running");
+            h.assertTrue(count(c, Items.APPLE) == 1 && count(c, Items.GOLDEN_CARROT) == 2, "Apples " + count(c, Items.APPLE) + ", golden carrots " + count(c, Items.GOLDEN_CARROT));
+        });
+    }
+
+    /** Nothing else to eat: the golden food is eaten rather than nothing. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void goldenFoodIsEatenWhenThereIsNothingElse(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.GOLDEN_CARROT, 2));
+        c.setHealth(14);
+        var plan = say(h, c, "поешь", "eat-golden-last");
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running");
+            h.assertTrue(count(c, Items.GOLDEN_CARROT) == 1, "Golden carrots " + count(c, Items.GOLDEN_CARROT) + " | " + plan.join().report());
+        });
+    }
+
+    /** At four health on a long order he chains bites by himself: the answer is still the order's own meal, not the last bite's or a timeout. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aChainOfBitesStillAnswersTheOrdersMeal(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 6, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 2, 31, Blocks.DIRT);
+        CompanionEntity c = CompanionSingleRouteTests.spawn(h, 16, 3, 16);
+        c.setItem(0, new ItemStack(Items.BREAD, 4));
+        c.setItem(1, new ItemStack(Items.CARROT, 3));
+        c.setHealth(4);
+        h.assertTrue(c.startWork("gather_dirt", "", 64).success(), "Dig not accepted");
+        var plan = say(h, c, "поешь", "eat-chain");
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running");
+            String report = plan.join().report();
+            h.assertTrue(report.startsWith("Съел") && report.contains(" 4 →") && !report.contains("Не успел"), "The answer: " + report);
+        });
     }
 
     /** The model's step is bare: an item, a count or a place on it is no plan. */

@@ -296,7 +296,7 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("wait") || action.equals("protect") || action.equals("eat_food")) companion.parkWork();
+        if (action.equals("come") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
@@ -361,16 +361,18 @@ public final class CompanionEvents {
         }
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
+        // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
+        boolean meal = "eat_food".equals(action);
         // An order of the player comes before the walk back for his own things too: the walk gives way and waits (CompanionDeathTrip).
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
-        if (!autonomousDispatch && !goalDispatch && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
+        if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
                 && !action.equals("goal_cancel") && !action.equals("goal_defer") && companion.deathTrip.active()) {
             companion.deathTrip.giveWay();
             dev.aicompanion.CompanionDiagnostics.event(trace, "death_recovery_gave_way", "action", action);
         }
         // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy).
         // Naming the home is a word, not an order: whatever he is busy with goes on.
-        if (!autonomousDispatch && !goalDispatch && !action.equals("set_home") && !action.equals("remember_place")) {
+        if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, action);
             // The dig is put aside before the goal hears the order and ends it; neither the agenda's, the goal's nor a deed's dig is parked.
@@ -385,7 +387,7 @@ public final class CompanionEvents {
             }
         }
         // The guitar goes away for an order of the player; naming the home, asking about a goal or the bag, or asking for the music again leave it.
-        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "goal_status", "verify_item", "campfire_song").contains(action)
+        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
                 && companion.campfire().playerOrder(action);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
@@ -493,14 +495,14 @@ public final class CompanionEvents {
             default -> CompanionActionResult.failed("Неподдерживаемое действие: " + action);
         };
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
-        String carriedNote = autonomousDispatch || goalDispatch ? "" : companion.takeSortNote();
+        String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_acknowledgement", "action", action,
                 "success", dispatchResult.success(), "status", dispatchResult.status(), "message", dispatchResult.message(), "workStillActive", companion.isGatheringTask(),
                 "workId", companion.activeWorkId());
         companion.diagnosticSnapshot("action_after");
         // Equipment queries and rejected requests do not take ownership of an older running job.
-        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
+        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item") || meal))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
     }

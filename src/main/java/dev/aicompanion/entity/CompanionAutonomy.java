@@ -182,8 +182,6 @@ public final class CompanionAutonomy {
         owner.portals.stop();
         owner.endCrystals.playerOrder(action);
         if (deed != null) drop("player_order:" + action);
-        // A meal says nothing about what he does next: «стой» still holds after «поешь».
-        if ("eat_food".equals(action)) return;
         boolean wasHeld = held;
         held = switch (action) {
             case "stop", "wait", "follow", "come", "walk_heading", "protect", "wander", "enter_portal" -> true;

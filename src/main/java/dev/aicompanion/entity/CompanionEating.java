@@ -36,12 +36,16 @@ final class CompanionEating {
 
     private void startMeal(ItemStack food) {
         c.eating = food.copyWithCount(1); c.eatTicks = CompanionEntity.EAT_TICKS;
-        mealBefore = c.getHealth(); mealOutcome = null;
+        mealBefore = c.getHealth();
         c.animateAction(4, c.blockPosition(), c.eating);
     }
 
-    /** How the last meal went, for the answer to an order; null while one is being eaten (set when it ends or fails). */
+    /**
+     * How the meal an order began went, for its answer: null until that meal ends or fails. Only an order sets orderPending, so the
+     * bites he takes by himself after it (at low health they follow one another) neither reset the answer nor become it.
+     */
     private CompanionActionResult mealOutcome;
+    private boolean orderPending;
     private float mealBefore;
 
     CompanionActionResult mealOutcome() { return mealOutcome; }
@@ -51,11 +55,15 @@ final class CompanionEating {
      * he says that. The player's food carried from the chests is not touched; a meal already begun is the answer.
      */
     CompanionActionResult order() {
-        if (c.eatTicks > 0) return CompanionActionResult.accepted("Уже ем: " + c.eating.getHoverName().getString() + ".");
+        if (c.eatTicks > 0) {
+            mealOutcome = null; orderPending = true;
+            return CompanionActionResult.accepted("Уже ем: " + c.eating.getHoverName().getString() + ".");
+        }
         if (c.getHealth() >= c.getMaxHealth()) return CompanionActionResult.ok("Я не голоден, целый.");
         if (c.inventoryViewers > 0) return CompanionActionResult.blocked("Закрой мою сумку, тогда поем.");
         ItemStack food = bestFood(c.getMaxHealth() - c.getHealth(), false);
         if (food.isEmpty()) return CompanionActionResult.blocked("Есть нечего.");
+        mealOutcome = null; orderPending = true;
         startMeal(food);
         return CompanionActionResult.accepted("Ем: " + c.eating.getHoverName().getString() + ".");
     }
@@ -88,12 +96,13 @@ final class CompanionEating {
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "companion_ate", "entity", c.getUUID(),
                     "item", BuiltInRegistries.ITEM.getKey(c.eating.getItem()), "health", c.getHealth());
             c.observeEvent("eat", "Перекусил: " + c.eating.getHoverName().getString() + ", стало лучше.");
-            mealOutcome = CompanionActionResult.ok("Съел " + c.eating.getHoverName().getString() + ": здоровье " + health(mealBefore) + " → "
+            if (orderPending) mealOutcome = CompanionActionResult.ok("Съел " + c.eating.getHoverName().getString() + ": здоровье " + health(mealBefore) + " → "
                     + health(c.getHealth()) + " из " + health(c.getMaxHealth()) + ".")
                     .withEvidence(new CompanionActionResult.Evidence(0, "eat_food", BuiltInRegistries.ITEM.getKey(c.eating.getItem()).toString(), 1, null, null, null));
             break;
         }
-        if (mealOutcome == null) mealOutcome = CompanionActionResult.failed("Не вышло поесть: еда пропала из сумки.");
+        if (orderPending && mealOutcome == null) mealOutcome = CompanionActionResult.failed("Не вышло поесть: еда пропала из сумки.");
+        orderPending = false;
         c.eating = ItemStack.EMPTY;
     }
 
@@ -115,17 +124,28 @@ final class CompanionEating {
         return food.effects().stream().allMatch(effect -> effect.effect().getEffect().value().isBeneficial());
     }
 
-    /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that closes the missing health with the least left over. */
+    /** The food of the table first; the golden kind (apples, carrots) only when nothing else safe is in the bag. */
     private ItemStack bestFood(float missing, boolean playersToo) {
+        ItemStack plain = bestFood(missing, playersToo, false);
+        return plain.isEmpty() ? bestFood(missing, playersToo, true) : plain;
+    }
+
+    private static boolean golden(ItemStack stack) {
+        return stack.is(net.minecraft.world.item.Items.GOLDEN_APPLE) || stack.is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE) || stack.is(net.minecraft.world.item.Items.GOLDEN_CARROT);
+    }
+
+    /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that closes the missing health with the least left over. */
+    private ItemStack bestFood(float missing, boolean playersToo, boolean goldenToo) {
         ItemStack best = ItemStack.EMPTY;
         float bestScore = -Float.MAX_VALUE;
         for (ItemStack stack : c.companionInventory) {
-            if (!safeFood(stack) || !playersToo && c.carriedForPlayer(stack)) continue;
+            if (!safeFood(stack) || !playersToo && c.carriedForPlayer(stack) || golden(stack) != goldenToo) continue;
             if (c.work.activePet != null && c.getHealth() > c.getMaxHealth() / 2 && c.work.activePet.kind.accepts(stack)) continue;
             var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
             // The one that closes the missing health with the least left over; short of that, the one that closes most of it.
             float score = food.nutrition() >= missing ? 1000 - (food.nutrition() - missing) * 10 : food.nutrition() * 10;
-            score += food.saturation() / 100;
+            // On equal left over the cheaper food: less saturation.
+            score -= food.saturation() / 100;
             if (score > bestScore) { bestScore = score; best = stack; }
         }
         return best;
