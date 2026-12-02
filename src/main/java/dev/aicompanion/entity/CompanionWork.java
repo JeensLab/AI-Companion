@@ -648,7 +648,7 @@ public final class CompanionWork {
         // Gathering wood, finishing its crown, collecting drops, returning and crafting are
         // real prerequisite stages. A single three-minute budget used to expire before mining began.
         if (job != Job.COURSE) deadline = level.getGameTime() + 20L * (job == Job.CHORE && chores.fishes() ? CompanionFishing.LIMIT_SECONDS + 60 : job == Job.SCOUT ? CompanionScouting.WORK_SECONDS : job == Job.TRADE ? CompanionTrading.WORK_SECONDS : 600);
-        rejected.clear(); triedChests.clear(); stoneCandidates = null; stoneLootRetried = false;
+        rejected.clear(); triedChests.clear(); chests.unreachable = null; stoneCandidates = null; stoneLootRetried = false;
         lots.clear(); triedFurnaces.clear(); heading = furnaceRoom = null; ownFurnaceFailed = furnacesShort = smokerTried = false; furnacesPlaced = 0; benchClimbs = benchCutWait = 0; benchCutRescues = -1;
         stoneSearch = null; quarrySoil.clear(); quarryTried = selectingStone = false; exitCell = null; stairs = 0;
         resetTarget();
@@ -987,9 +987,10 @@ public final class CompanionWork {
                 BlockPos pos = block.offset(dx, dy, dz);
                 if (!level.hasChunkAt(pos) || pos.getCenter().distanceToSqr(block.getCenter()) > reach * reach || !stands.test(pos)) continue;
                 if (CompanionLava.at(level, pos) || !level.getFluidState(pos.above()).isEmpty()) continue;
-                if (!level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
-                if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty() || !level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) continue;
-                if (!visibleFrom.test(Vec3.atBottomCenterOf(pos).add(0, owner.getEyeHeight(), 0))) continue;
+                double floor = floorIn(level, pos);
+                if (Double.isNaN(floor) || !level.noCollision(owner, new AABB(pos.getX() + .2, pos.getY() + floor, pos.getZ() + .2,
+                        pos.getX() + .8, pos.getY() + floor + owner.getBbHeight(), pos.getZ() + .8))) continue;
+                if (!visibleFrom.test(Vec3.atBottomCenterOf(pos).add(0, floor + owner.getEyeHeight(), 0))) continue;
                 feet.add(pos);
             }
             var found = route.cells(feet, 0);
@@ -1007,6 +1008,21 @@ public final class CompanionWork {
         if (!owner.onGround() || !standCells.contains(here)) return false;
         owner.getMoveControl().setWantedPosition(here.getX() + .5D, here.getY(), here.getZ() + .5D, .5D);
         return true;
+    }
+
+    /**
+     * How high above the cell's bottom he stands in it: on a low block in the cell itself (a carpet, a bottom slab, snow), else on
+     * the floor below, which a dirt path, farmland or leaves are too though none has a sturdy face. NaN: nothing to stand on. Only
+     * a sturdy floor counted before, and a chest in a carpeted room was «Забрал 0» unless he already stood beside it (task 06).
+     */
+    private static double floorIn(ServerLevel level, BlockPos pos) {
+        var own = level.getBlockState(pos);
+        var shape = own.getCollisionShape(level, pos);
+        if (!shape.isEmpty()) return shape.max(Direction.Axis.Y) <= .5 && !own.is(net.minecraft.tags.BlockTags.CAMPFIRES) ? shape.max(Direction.Axis.Y) : Double.NaN;
+        var below = level.getBlockState(pos.below());
+        if (below.isFaceSturdy(level, pos.below(), Direction.UP)) return 0;
+        var under = below.getCollisionShape(level, pos.below());
+        return !under.isEmpty() && under.max(Direction.Axis.Y) >= .9 && under.max(Direction.Axis.Y) <= 1 ? 0 : Double.NaN;
     }
 
     static String itemName(net.minecraft.world.item.Item item) { return new ItemStack(item).getHoverName().getString(); }
