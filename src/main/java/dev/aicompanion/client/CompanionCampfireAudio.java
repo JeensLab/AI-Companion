@@ -22,10 +22,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The tune by the fire on this client (the owner's ruling, 13.11): the recordings come from the player's folder, which the game's
- * sound engine knows only through the dynamic resource pack ({@link CompanionMusicPack}), not as registered sound events; while the
- * folder is empty the evening plays standard Minecraft music ({@link dev.aicompanion.entity.CompanionTunes}). So the server sends no
- * sound packet: it syncs the sound id and a start counter with his pose (CompanionEntity.campfireTune, campfireTuneStart) and this
+ * The tune by the fire on this client: a built-in recording is a sound of the JAR's own sounds.json, a recording of the player's
+ * folder one the game's sound engine knows only through the dynamic resource pack ({@link CompanionMusicPack}), and standard
+ * Minecraft music ({@link dev.aicompanion.entity.CompanionTunes}) plays only when asked for by name; none is a registered sound
+ * event. So the server sends no sound packet: it syncs the sound id and a start counter with his pose (CompanionEntity.campfireTune, campfireTuneStart) and this
  * plays that id from him while he sits and plays, starting it over when the counter moves — a recording asked for again is restarted,
  * not left sounding — and stopping when the tune changes, he stands up or the world goes. The «Jukebox/Note Blocks» volume and the
  * distance work as for any entity-bound sound, and the game's own background music is silenced for as long as the guitar sounds
@@ -60,8 +60,8 @@ final class CompanionCampfireAudio {
     /** What the client last saw synced (pose, tune, start counter), so a change is said once. */
     private static int seenPose = -1, seenStart = -2;
     private static String seenTune = "";
-    /** The last folder recording the sound engine began streaming, so a start that never streamed is told apart from one that did.
-     *  Only the folder's recordings are kept: the game streams its own music too, and that would hide a recording never opened. */
+    /** The last guitar recording the sound engine began streaming, so a start that never streamed is told apart from one that did.
+     *  Only the guitar recordings are kept: the game streams its own music too, and that would hide a recording never opened. */
     private static volatile String streaming = "";
 
     private CompanionCampfireAudio() { }
@@ -104,7 +104,7 @@ final class CompanionCampfireAudio {
             case KEEP_SOUNDING -> {
                 // The engine said the sound is active; that alone does not prove it opened the recording, so the stream is checked
                 // once: a recording the engine could not open sounds nothing at all.
-                if (sounded == 20 && isFolderTune(tune) && !tune.equals(streaming))
+                if (sounded == 20 && isGuitarTune(tune) && !tune.equals(streaming))
                     note("nostream:" + tune, "the sound engine reports «" + tune + "» active but never began streaming it — "
                             + "the recording could not be opened");
                 sounded++;
@@ -149,7 +149,7 @@ final class CompanionCampfireAudio {
 
     /**
      * The tune the server names is not one this client's sound engine knows — on a server, a recording that is in the server's
-     * folder and not in this player's. The tune that is sounding goes on rather than stop into silence, and the line says so: the
+     * folder and not in this player's, or a built-in one of a newer mod than this client's. The tune that is sounding goes on rather than stop into silence, and the line says so: the
      * answer already named the tune it picked, and this is the part of it this client can keep.
      */
     private static void keepOld(String wanted) {
@@ -159,7 +159,9 @@ final class CompanionCampfireAudio {
         if (!wanted.equals(reported) && !loading) {
             reported = wanted;
             boolean here = inClientFolder(wanted);
-            String said = here ? "Запись ещё не загружена: перечитайте ресурсы (F3+T)."
+            // A built-in recording is in the JAR of every build that has it: this client's mod is older than the server's, and no folder helps.
+            String said = wanted.startsWith("aicompanion:guitar_builtin/") ? "Встроенной записи нет на клиенте: обновите мод до версии сервера."
+                    : here ? "Запись ещё не загружена: перечитайте ресурсы (F3+T)."
                     : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/aicompanion/music — нет.";
             client.gui.getChat().addMessage(Component.literal(said + (tune.isEmpty() ? "" : " Пока звучит прежняя песня.")));
         }
@@ -180,13 +182,13 @@ final class CompanionCampfireAudio {
     }
 
     /**
-     * The sound engine began streaming a sound: for a folder recording this is the ground truth that this client plays the file
-     * itself, not a disc and not silence. Only the folder's recordings are remembered — the game streams its own music too, and a
+     * The sound engine began streaming a sound: for a guitar recording this is the ground truth that this client plays the file
+     * itself, not a disc and not silence. Only the guitar recordings are remembered — the game streams its own music too, and a
      * track of the game streaming would hide a recording that never opened — and a line is said for them alone.
      */
     static void streamed(net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent event) {
         ResourceLocation id = event.getSound().getLocation();
-        if (!isFolderId(id)) return;
+        if (!isGuitarId(id)) return;
         streaming = id.toString();
         LOGGER.info("AI Companion: the sound engine is streaming {} for the evening by the fire", id);
     }
@@ -212,15 +214,17 @@ final class CompanionCampfireAudio {
         LOGGER.info("AI Companion: {}", line);
     }
 
-    /** Whether a sound id is one of the player's folder recordings (aicompanion:guitar_folder/…), not the game's own music. */
-    private static boolean isFolderId(ResourceLocation id) {
-        return dev.aicompanion.AICompanionMod.MOD_ID.equals(id.getNamespace()) && id.getPath().startsWith("guitar_folder/");
+    /** Whether a sound id is one of the guitar recordings, built into the JAR (aicompanion:guitar_builtin/…) or in the player's folder
+     *  (aicompanion:guitar_folder/…), not the game's own music. */
+    private static boolean isGuitarId(ResourceLocation id) {
+        return dev.aicompanion.AICompanionMod.MOD_ID.equals(id.getNamespace())
+                && (id.getPath().startsWith("guitar_builtin/") || id.getPath().startsWith("guitar_folder/"));
     }
 
-    /** Whether a tune's sound id is one of the player's folder recordings, whose stream proves the file was opened. */
-    private static boolean isFolderTune(String soundId) {
+    /** Whether a tune's sound id is a guitar recording, whose stream proves the file was opened. */
+    private static boolean isGuitarTune(String soundId) {
         ResourceLocation id = ResourceLocation.tryParse(soundId);
-        return id != null && isFolderId(id);
+        return id != null && isGuitarId(id);
     }
 
     /** Whether this client's own folder holds the recording: then only a resource reload is missing, not the file itself. */
@@ -230,11 +234,11 @@ final class CompanionCampfireAudio {
         return false;
     }
 
-    /** The length of a recording in ticks, as the evening reads it — a folder's recording or the standard music; -1 when it cannot be told. */
+    /** The length of a recording in ticks, as the evening reads it — a guitar recording or the standard music; -1 when it cannot be told. */
     private static int lengthOf(String soundId) {
         for (CompanionMusicLibrary.Track track : CompanionMusicLibrary.available())
             if (track.soundId().equals(soundId)) return track.ticks();
-        for (CompanionMusicLibrary.Track track : CompanionMusicLibrary.fallback())
+        for (CompanionMusicLibrary.Track track : CompanionMusicLibrary.vanilla())
             if (track.soundId().equals(soundId)) return track.ticks();
         return -1;
     }

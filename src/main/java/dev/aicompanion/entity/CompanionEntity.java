@@ -223,7 +223,13 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionGoals goals = new CompanionGoals(this);
     public CompanionGoals goals() { return goals; }
     final CompanionParkedOrder parked = new CompanionParkedOrder(this);
-    public boolean parkWork() { return parked.park(); }
+    public boolean parkWork() { return parked.park(false); }
+    /** {@code forPlan}: the dig is a step of a plan of several steps, put aside with the plan's rest for «продолжай» (CompanionParkedOrder). */
+    public boolean parkWork(boolean forPlan) { return parked.park(forPlan); }
+    /** Server thread: the mark a rest of a plan put aside later must still find (CompanionParkedOrder#epoch). */
+    public long planDeferToken() { return parked.epoch(); }
+    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferPlan(rest, token); }
+    public java.util.List<dev.aicompanion.client.PlannedAction> takeDeferredPlan() { return parked.takePlan(); }
     /** Whether an urgent order of the player puts the dig aside (the setting); off, it stops the dig as before. */
     public boolean urgentOrder() { return parked.enabled(); }
     public void setUrgentOrder(boolean on) { parked.enable(on); }
@@ -234,7 +240,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
     public int campfirePose() { return entityData.get(DATA_CAMPFIRE); }
-    /** Client and server: the sound id of the tune playing now (aicompanion:guitar_folder/… or a vanilla minecraft:music…), or empty. */
+    /** Client and server: the sound id of the tune playing now (aicompanion:guitar_builtin/…, aicompanion:guitar_folder/… or a vanilla minecraft:music…), or empty. */
     public String campfireTune() { return entityData.get(DATA_CAMPFIRE_TUNE); }
     /** Client and server: counts the tunes started, so a recording asked for again is started over, not left sounding. */
     public int campfireTuneStart() { return entityData.get(DATA_CAMPFIRE_TUNE_START); }
@@ -466,7 +472,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
         this.goalSelector.addGoal(1, treeDescent);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverRouteGoal(this));
-        this.goalSelector.addGoal(1, new CompanionWaterBucket.FetchGoal(this));
+        CompanionWaterBucket.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, new CompanionBoatClutch.BreakGoal(this));
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverBelongingsGoal(this));
         this.goalSelector.addGoal(1, new CompanionHighGround(this));
@@ -822,6 +828,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
+    public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }
     /** A shut gate in the cell he stands in, opened before the game's movement control reads its 1.5-high shape as a step. */
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether he builds a way up to a block no walk reaches (the player can turn it off in the settings). */

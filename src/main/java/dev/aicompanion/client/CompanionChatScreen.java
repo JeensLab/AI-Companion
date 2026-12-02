@@ -539,7 +539,8 @@ public final class CompanionChatScreen extends Screen {
     private static void addVoiceReply(String text, String trace, String source, boolean voiced) {
         CompanionMemoryFlow.companionSaid(source, text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", source, "text", text);
-        if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source)) CompanionAmbientClient.initiativeDelivered(text);
+        if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source) || "instant".equals(source))
+            CompanionAmbientClient.initiativeDelivered(text);
         else CompanionAmbientClient.replyDelivered(text);
         Minecraft minecraft = Minecraft.getInstance();
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
@@ -577,6 +578,25 @@ public final class CompanionChatScreen extends Screen {
     static void petReport(String text, boolean voiced) {
         OpenRouterClient.recordSpokenLine(text);
         addVoiceReply(text, CompanionDiagnostics.newTrace(), "pet_reply", voiced);
+    }
+
+    /** His ready words on an event (instant lines): no model request, but the model sees them in the dialogue. */
+    static void instantLine(String text, String trace, boolean voiced) {
+        OpenRouterClient.recordSpokenLine(text);
+        addVoiceReply(text, trace, "instant", voiced);
+    }
+
+    /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
+    static void warning(String text, String trace) {
+        OpenRouterClient.recordSpokenLine(text);
+        CompanionDiagnostics.event(trace, "companion_reply", "source", "warning", "text", text);
+        Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
+        appendHistory(reply);
+        Minecraft.getInstance().gui.getChat().addMessage(reply);
+        CompanionSpeech.speakWarning(text, trace).exceptionally(speechError -> {
+            dev.aicompanion.AICompanionMod.LOGGER.warn("Warning could not be played: {}", speechError.getMessage());
+            return null;
+        });
     }
 
     /** A topic of his own: unlike a remark on an event, it goes to the memory journal with the player's answers to it. */

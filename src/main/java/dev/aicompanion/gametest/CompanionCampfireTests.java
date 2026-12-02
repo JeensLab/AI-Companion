@@ -68,8 +68,8 @@ public final class CompanionCampfireTests {
 
     private static java.nio.file.Path oneSong;
 
-    /** Before a batch: the library reads the empty folder. */
-    private static void readTheEmptyFolder() { CompanionMusicLibrary.readFrom(emptyFolder()); }
+    /** Before a batch: the library reads the empty folder, with the built-in recordings, as the game does with a folder of no files. */
+    private static void readTheEmptyFolder() { CompanionMusicLibrary.readFrom(emptyFolder(), true); }
 
     /** After a batch: the player's own folder again, so a live client that ran these tests plays it. */
     private static void readThePlayersFolder() { CompanionMusicLibrary.readFrom(null); }
@@ -143,6 +143,9 @@ public final class CompanionCampfireTests {
             h.assertTrue(Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYHeadRot() - toFire)) < 25 && Math.abs(net.minecraft.util.Mth.wrapDegrees(c.yBodyRot - toFire)) < 10,
                     "Not facing the fire: head " + c.getYHeadRot() + ", body " + c.yBodyRot + ", fire at " + toFire);
             var tune = tune(c);
+            // The folder is empty, and the client is told a recording of the JAR, not a Minecraft disc.
+            h.assertTrue(tune.soundId().startsWith("aicompanion:guitar_builtin/") && c.campfireTune().equals(tune.soundId()),
+                    "An empty folder did not play a built-in recording: " + tune + ", synced " + c.campfireTune());
             h.assertTrue(c.expression() == (tune.mood() >= 500 ? dev.aicompanion.CompanionExpression.PLEASED : dev.aicompanion.CompanionExpression.CALM),
                     "Face " + c.expression() + " for «" + tune.title() + "»");
             h.assertTrue(c.distanceToSqr(fire) <= 3.2 * 3.2, "He plays away from the fire: " + c.position());
@@ -198,7 +201,7 @@ public final class CompanionCampfireTests {
 
     /**
      * Asked again while he plays («сыграй грустное», «повеселее»): the tune changes to that kind at once, starts over, and he stays on
-     * his seat. The vanilla fallback changes its disc for both kinds, and each answer names the kind that starts.
+     * his seat. The built-in set has both kinds, and each answer names the recording that starts.
      */
     @GameTest(template = "empty", batch = "campfire_again", timeoutTicks = 900)
     public static void askingAgainChangesTheTuneNotTheSeat(GameTestHelper h) {
@@ -219,7 +222,7 @@ public final class CompanionCampfireTests {
                 int starts = c.campfireTuneStart();
                 var again = CompanionEvents.executeAction(player, "campfire_song", "saddest", 1);
                 h.assertTrue(again.success() && c.campfire().active(), "Asking again: " + again.message());
-                h.assertTrue("Сыграю грустную.".equals(again.message()), "Not the kind asked for: " + again.message());
+                h.assertTrue("Самая грустная — 150 Recuerdos.".equals(again.message()), "Not the kind asked for: " + again.message());
                 h.assertTrue(!c.campfire().tuneTitle().equals(before) && tune(c).mood() < 500,
                         "Not a sad tune at once: «" + c.campfire().tuneTitle() + "»");
                 h.assertTrue(c.campfireTuneStart() == starts + 1 && c.campfire().playedTicks() <= 2,
@@ -230,7 +233,7 @@ public final class CompanionCampfireTests {
             } else if (stage[0] == 1 && c.campfire().playedTicks() > 20) {
                 int starts = c.campfireTuneStart();
                 var again = CompanionEvents.executeAction(player, "campfire_song", "happiest", 1);
-                h.assertTrue(again.success() && "Сыграю повеселее.".equals(again.message()), "Not the kind asked for: " + again.message());
+                h.assertTrue(again.success() && "Самая весёлая — 850 Gavotte.".equals(again.message()), "Not the kind asked for: " + again.message());
                 h.assertTrue(tune(c).mood() >= 500 && !c.campfire().tuneTitle().equals(sadTitle[0]),
                         "Not a cheerful tune at once: «" + c.campfire().tuneTitle() + "»");
                 h.assertTrue(c.campfireTuneStart() == starts + 1 && c.campfire().playedTicks() <= 2,
@@ -406,12 +409,12 @@ public final class CompanionCampfireTests {
     }
 
     /**
-     * The fallback while the folder is empty: standard Minecraft music, not a recording of the mod's — no music ships in the JAR at
-     * all any more. Every disc is a registered vanilla sound (so the client resolves it from the game's own sounds.json) and is timed
-     * like a tune, so the evening goes on to the next one.
+     * Standard Minecraft music is for the request «из майнкрафта» only, no fallback for an empty folder: every disc is a registered
+     * vanilla sound (so the client resolves it from the game's own sounds.json) and is timed like a tune, so the evening goes on to
+     * the next one, and none of them is in the list the evening plays from.
      */
     @GameTest(template = "empty", batch = "campfire_library")
-    public static void theFallbackIsVanillaMusicAndNoMusicShipsInTheJar(GameTestHelper h) {
+    public static void theVanillaDiscsAreForTheExplicitRequestOnly(GameTestHelper h) {
         var titles = new HashSet<String>();
         var ids = new HashSet<String>();
         h.assertTrue(CompanionTunes.ALL.size() >= 3, "Too few standard tunes: " + CompanionTunes.ALL.size());
@@ -425,18 +428,16 @@ public final class CompanionCampfireTests {
             h.assertTrue(net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.containsKey(id), "Not a registered sound: " + id);
             h.assertTrue(tune.ticks() >= 20 * 60 && tune.ticks() <= 20 * 330, "Not a tune's length: " + tune.ticks() + " ticks");
         }
-        var fallback = CompanionMusicLibrary.available();
-        h.assertTrue(fallback.size() == CompanionTunes.ALL.size(), "The fallback set is not the catalog: " + fallback.size());
-        for (var track : fallback) {
-            h.assertTrue(track.file().isEmpty() && track.soundId().startsWith("minecraft:"), "Not the vanilla fallback: " + track);
+        var vanilla = CompanionMusicLibrary.vanilla();
+        h.assertTrue(vanilla.size() == CompanionTunes.ALL.size(), "The vanilla set is not the catalog: " + vanilla.size());
+        for (var track : vanilla) {
+            h.assertTrue(track.file().isEmpty() && track.soundId().startsWith("minecraft:"), "Not vanilla music: " + track);
             h.assertTrue(CompanionTunes.ALL.stream().anyMatch(t -> t.soundId().equals(track.soundId()) && t.ticks() == track.ticks()
                             && track.mood() == (t.cheerful() ? 900 : 100)),
-                    "The fallback disagrees with the catalog: " + track);
+                    "The vanilla set disagrees with the catalog: " + track);
         }
-        h.assertTrue(CompanionCampfireTests.class.getResource("/assets/aicompanion/sounds/guitar/romance.ogg") == null,
-                "A recording still ships in the JAR");
-        h.assertTrue(CompanionCampfireTests.class.getResource("/assets/aicompanion/sounds.json") == null,
-                "The JAR still declares guitar sounds");
+        for (var track : CompanionMusicLibrary.available())
+            h.assertTrue(!track.soundId().startsWith("minecraft:"), "A disc is in the list the evening plays from: " + track);
         h.succeed();
     }
 
@@ -658,14 +659,17 @@ public final class CompanionCampfireTests {
         h.assertTrue(CompanionMusicLibrary.hasMood(all, "saddest") && CompanionMusicLibrary.hasMood(all, "happiest")
                         && CompanionMusicLibrary.hasMood(all, "sadder") && CompanionMusicLibrary.hasMood(all, "happier"),
                 "Tagged moods not seen");
-        // The fallback while the folder is empty: standard Minecraft music at the ends of the same scale.
-        var bundled = CompanionMusicLibrary.fallback();
-        var saddestFallback = CompanionMusicLibrary.pick(bundled, "saddest", "", random);
-        var happiestFallback = CompanionMusicLibrary.pick(bundled, "happiest", "", random);
-        h.assertTrue(saddestFallback.track().mood() == 100 && saddestFallback.moodMatched()
-                        && happiestFallback.track().mood() == 900 && happiestFallback.moodMatched(),
-                "The standard fallback has no tune of a kind: " + saddestFallback + ", " + happiestFallback);
-        h.assertTrue(CompanionMusicLibrary.available().size() >= 2, "Nothing to play at all");
+        // The standard Minecraft music of the «из майнкрафта» request sits at the ends of the same scale.
+        var bundled = CompanionMusicLibrary.vanilla();
+        var saddestVanilla = CompanionMusicLibrary.pick(bundled, "saddest", "", random);
+        var happiestVanilla = CompanionMusicLibrary.pick(bundled, "happiest", "", random);
+        h.assertTrue(saddestVanilla.track().mood() == 100 && saddestVanilla.moodMatched()
+                        && happiestVanilla.track().mood() == 900 && happiestVanilla.moodMatched(),
+                "The standard music has no tune of a kind: " + saddestVanilla + ", " + happiestVanilla);
+        // This batch reads an empty folder: the evening plays from the seven built-in recordings alone, no disc among them.
+        h.assertTrue(CompanionMusicLibrary.available().size() == 7 && CompanionMusicLibrary.available().stream()
+                        .allMatch(t -> t.soundId().startsWith("aicompanion:guitar_builtin/")),
+                "An empty folder is not the seven built-in recordings: " + CompanionMusicLibrary.available());
         h.succeed();
     }
 
@@ -742,14 +746,14 @@ public final class CompanionCampfireTests {
     }
 
     /**
-     * The vanilla fallback while the folder is empty answers the mood scale too: a disc at the cheerful end for «повеселее», one at
+     * The standard music of the «из майнкрафта» request answers the mood scale too: a disc at the cheerful end for «повеселее», one at
      * the sad end for «погрустнее», always a different one than the disc playing — and the one disc of that end that is playing now is
      * started over rather than replaced by a disc of the wrong end. With nothing else to play the change says so instead.
      */
     @GameTest(template = "empty", batch = "campfire_library")
-    public static void theVanillaFallbackChangesItsDiscWithTheMood(GameTestHelper h) {
+    public static void theVanillaDiscsChangeWithTheMood(GameTestHelper h) {
         var random = net.minecraft.util.RandomSource.create(11);
-        var discs = CompanionMusicLibrary.available();
+        var discs = CompanionMusicLibrary.vanilla();
         var playing = "minecraft:music_disc.cat";
         for (int i = 0; i < 20; i++) {
             var cheerful = CompanionMusicLibrary.pick(discs, "happier", playing, random);
@@ -1441,10 +1445,10 @@ public final class CompanionCampfireTests {
         return companion;
     }
 
-    /** The recording he plays: one of the vanilla fallback's, or a file from the player's folder while that has recordings. */
+    /** The recording he plays: one of the list he plays from (the built-in and the folder's), or a standard disc asked for by name. */
     private static CompanionMusicLibrary.Track tune(CompanionEntity c) {
-        for (var track : CompanionMusicLibrary.fallback()) if (track.title().equals(c.campfire().tuneTitle())) return track;
-        return CompanionMusicLibrary.scan(CompanionMusicLibrary.folder()).stream()
+        for (var track : CompanionMusicLibrary.vanilla()) if (track.title().equals(c.campfire().tuneTitle())) return track;
+        return CompanionMusicLibrary.available().stream()
                 .filter(t -> t.title().equals(c.campfire().tuneTitle())).findFirst().orElseThrow();
     }
 
@@ -1475,7 +1479,7 @@ public final class CompanionCampfireTests {
     }
 
     /** A mono 32 kHz recording of the given length, as the folder would hold it. */
-    private static void writeOgg(java.nio.file.Path dir, String name, int seconds) throws java.io.IOException {
+    static void writeOgg(java.nio.file.Path dir, String name, int seconds) throws java.io.IOException {
         writeBytes(dir, name, ogg(1, 32000, seconds));
     }
 
@@ -1487,7 +1491,7 @@ public final class CompanionCampfireTests {
         java.nio.file.Files.writeString(dir.resolve(name), text);
     }
 
-    private static void deleteTree(java.nio.file.Path dir) {
+    static void deleteTree(java.nio.file.Path dir) {
         try (var paths = java.nio.file.Files.walk(dir)) {
             paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
                 try { java.nio.file.Files.deleteIfExists(path); } catch (java.io.IOException ignored) { }

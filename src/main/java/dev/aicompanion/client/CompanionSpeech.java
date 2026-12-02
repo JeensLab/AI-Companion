@@ -60,7 +60,16 @@ public final class CompanionSpeech {
         return speak(text, trace, true);
     }
 
+    /** A warning does not wait its turn: it cuts what he is saying, and audio that comes too late for the fuse is dropped. */
+    static synchronized CompletableFuture<Void> speakWarning(String text, String trace) {
+        return speak(text, trace, false, true);
+    }
+
     private static CompletableFuture<Void> speak(String text, String trace, boolean joke) {
+        return speak(text, trace, joke, false);
+    }
+
+    private static CompletableFuture<Void> speak(String text, String trace, boolean joke, boolean warning) {
         if (text == null || text.isBlank()) return CompletableFuture.completedFuture(null);
         SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
         String key = OpenRouterConfig.speechKey(provider).get().trim();
@@ -91,6 +100,17 @@ public final class CompanionSpeech {
                 catch (Exception error) { throw new CompletionException(error); }
             });
         } else synthesis = synthesize(engine, line, key, voiceId, trace);
+        if (warning) {
+            long asked = System.currentTimeMillis();
+            return synthesis.thenCompose(wav -> {
+                if (System.currentTimeMillis() - asked > 3000) {
+                    CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
+                    return CompletableFuture.<Void>completedFuture(null);
+                }
+                CompanionVoiceAudio.cut("voice_cut_for_warning");
+                return CompanionVoiceAudio.play(wav, speakerId, world);
+            });
+        }
         // Reserve the playback position now, so a faster later synthesis cannot overtake this reply.
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {

@@ -30,9 +30,11 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * The client's dynamic resource pack for the player's guitar folder (the owner's ruling, 13.11: the recordings are the player's own
- * .ogg files; no music ships in the JAR). The game's sound engine knows a sound only from a resource pack, so this pack serves a
- * sounds.json generated from the folder — every file there becomes a sound event — and the files themselves. It is always active (a
+ * The client's dynamic resource pack for the player's guitar folder: the player's own .ogg files, added to the recordings built into
+ * the JAR (those need no pack: their sounds.json is in the JAR). The game's sound engine knows a sound only from a resource pack,
+ * so this pack serves a sounds.json generated from the folder — every file there becomes a sound event, a file named like a
+ * built-in recording too, though the evening never names it ({@link CompanionMusicLibrary#available()}) — and the files themselves.
+ * It is always active (a
  * required pack at the top) and is rebuilt on every resource reload; joining a world reloads the resources when the folder has
  * changed since the last build ({@link #folderChanged()}), so a recording put there is read without any command.
  *
