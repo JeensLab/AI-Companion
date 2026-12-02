@@ -354,6 +354,8 @@ public final class CompanionWork {
         return !isActive() || job != Job.HOUSE && job != Job.PEN && phase != Phase.WOOD
                 || workOrigin != null && owner.getY() < workOrigin.getY() - 1.25;
     }
+    /** The sight he leads the player to, in the accusative; null when no such walk. */
+    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.landmark.label() : null; }
     String currentDescription() { return CompanionWorkText.currentDescription(this, guide); }
     String taskDescription() { return CompanionWorkText.taskDescription(this); }
     String jobName() { return CompanionWorkText.jobName(this); }

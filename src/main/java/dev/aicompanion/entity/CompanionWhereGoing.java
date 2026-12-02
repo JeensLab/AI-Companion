@@ -6,67 +6,95 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * «Куда идёшь?»: the answer built on the server from what he really does now, with no model. The destination is the one he set himself
- * ({@code movementIntent} while he works, the far walk's goal); the distance is what is left from where he stands.
- * What the facts do not name is not named: a walk of unknown destination says what he is doing, without a place or a distance.
+ * «Куда идёшь?»: the answer built on the server from what he really does now, with no model. Whether he walks is the navigation's
+ * word (a far walk's goal counts only while its owner is alive: the work, the way back for his things, the follow), a place is named
+ * only where the work itself holds it, and a distance only for such a place; what the facts do not name is not named.
  */
 public final class CompanionWhereGoing {
     /** The plan-step name of the local command «companion where_going»; the model never asks it. */
     public static final String ACTION = "where_going";
     /** A far walk whose goal is closer than this is no walk: it is only not reset yet. */
     private static final double ARRIVED = 4;
+    /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
+    private static final double NEAR = 8;
+    private static final String NOT_LOADED = "Компаньон не загружен рядом с тобой.";
 
     private CompanionWhereGoing() { }
 
-    static String answer(CompanionEntity c, ServerPlayer player) {
-        LivingEntity enemy = c.getTarget();
-        boolean fighting = enemy != null && enemy.isAlive();
-        BlockPos goal = c.travel().goal();
+    /** The answer of the server to the question; he is not created or revived for it, and nothing of his work is touched. */
+    static CompanionActionResult reply(CompanionEntity c, ServerPlayer player) {
+        if (c == null) return CompanionActionResult.failed(NOT_LOADED);
+        if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(NOT_LOADED);
+        return CompanionActionResult.ok(answer(c, player));
+    }
+
+    private static String answer(CompanionEntity c, ServerPlayer player) {
+        LivingEntity enemy = c.getTarget() != null && c.getTarget().isAlive() ? c.getTarget() : null;
         var work = c.work;
         boolean working = work.isActive() && work.job != null;
-        // Only a goal he set himself: the end of the leg the navigation walks now is not where he is going, a far goal is walked in legs.
-        BlockPos intent = c.movementIntent != null && (working || c.gatheringLogs || c.gatheringDirt || c.loot.hasPending()) ? c.movementIntent : null;
-        BlockPos dest = fighting ? enemy.blockPosition() : intent != null ? intent : goal;
-        boolean walking = !c.getNavigation().isDone() || goal != null && c.distanceToSqr(Vec3.atCenterOf(goal)) > ARRIVED * ARRIVED;
+        BlockPos goal = c.travel().goal();
+        // A far walk's goal is not reset by «стой» or a cancel: it says he walks only while something that walks is alive.
+        boolean goalLive = goal != null && (working || c.following || c.deathTrip.active()) && c.distanceToSqr(Vec3.atCenterOf(goal)) > ARRIVED * ARRIVED;
+        boolean walking = !c.getNavigation().isDone() || goalLive;
         if (c.isSleeping()) return "Никуда, сплю.";
-        if (!walking) return standing(c, fighting ? enemy : null, working);
-        if (fighting) return with("За врагом «" + enemy.getName().getString() + "»", c, dest);
-        if (working && work.job == CompanionWork.Job.PLACE && work.placeGoal != null)
-            return with(work.placeHome ? "Домой" : "К метке «" + work.placeName + "»", c, work.placeGoal);
-        if (c.roaming && !working) return "Гуляю, особой цели нет.";
-        if (working) {
-            // The player is the goal of a walk with a hand-over and of the call; the stage names the rest, the order is the fallback.
-            if (work.job == CompanionWork.Job.COME || work.job == CompanionWork.Job.GIVE || work.phase == CompanionWork.Phase.HAND) return "К тебе.";
-            if (dest == null) return "Иду выполнять " + CompanionWorkText.jobName(work) + ".";
-            if (work.phase == CompanionWork.Phase.WOOD) return with("За деревом", c, dest);
-            if (work.phase == CompanionWork.Phase.MINE && work.job == CompanionWork.Job.STONE) return with("За камнем", c, dest);
-            if (work.phase == CompanionWork.Phase.ORE && work.job == CompanionWork.Job.ORE) return with("К руде «" + work.ore.oreName + "»", c, dest);
-            if (work.phase == CompanionWork.Phase.STORE || work.phase == CompanionWork.Phase.SORT) return with("К сундуку", c, dest);
-            return with("Иду выполнять " + CompanionWorkText.jobName(work), c, dest);
+        if (!walking) return standing(c, player, enemy, working);
+        if (enemy != null) return with(working && work.job == CompanionWork.Job.GAME ? "За добычей" : "За врагом", enemy, c, enemy.blockPosition());
+        if (working) return working(c, work);
+        if (c.roaming) return "Гуляю, особой цели нет.";
+        if (c.gatheringLogs) return "За деревом.";
+        if (c.gatheringDirt) return "Иду собирать " + c.gathering.ground.accusative() + ".";
+        if (c.deathTrip.active()) return "За своими вещами.";
+        if (c.loot.hasPending()) return "За выпавшими вещами.";
+        // To the player only when he is not near him: a walk that ends within a few blocks of him is some other errand.
+        if ((c.following || c.protecting) && c.distanceTo(player) > ARRIVED) return "К тебе.";
+        return "Иду, точного места не знаю.";
+    }
+
+    /** Walking at a task: the place only where the work holds that very place, the task by its name otherwise. */
+    private static String working(CompanionEntity c, CompanionWork work) {
+        var job = work.job;
+        if (job == CompanionWork.Job.PLACE && work.placeGoal != null) return with(work.placeHome ? "Домой" : "К метке «" + work.placeName + "»", c, work.placeGoal);
+        // The player is the goal of a call and of a hand-over.
+        if (job == CompanionWork.Job.COME || job == CompanionWork.Job.GIVE || work.phase == CompanionWork.Phase.HAND) return "К тебе.";
+        // The walk of a stage names its target only while the movement intent really is the block the work chose (it is left behind
+        // by the next stage: climbing out of an ore pit keeps the ore phase, with the exit as the intent).
+        BlockPos target = work.target != null && work.target.equals(c.movementIntent) ? work.target : null;
+        if (target != null) {
+            if (job == CompanionWork.Job.STONE && work.phase == CompanionWork.Phase.MINE) return with("За камнем", c, target);
+            if (job == CompanionWork.Job.ORE && work.phase == CompanionWork.Phase.ORE && work.ore != null) return with("К руде «" + work.ore.oreName + "»", c, target);
+            if ((job == CompanionWork.Job.STORE || job == CompanionWork.Job.TAKE || job == CompanionWork.Job.SORT)
+                    && (work.phase == CompanionWork.Phase.STORE || work.phase == CompanionWork.Phase.SORT)) return "К сундуку, " + blocks(c, target) + ".";
         }
-        if (c.following && (dest == null || dest.distSqr(player.blockPosition()) <= 36)) return "К тебе.";
-        if (c.gatheringLogs) return with("За деревом", c, dest);
-        if (c.gatheringDirt) return with("Иду собирать " + c.gathering.ground.accusative(), c, dest);
-        if (c.deathTrip.active()) return with("За своими вещами", c, dest);
-        if (c.loot.hasPending()) return with("За выпавшими вещами", c, dest);
-        return dest == null ? "Иду, но куда именно, не скажу." : with("Иду по делу", c, dest);
+        return "Иду, точного места не знаю: сейчас " + doing(work) + ".";
     }
 
     /** Not walking: «Никуда», and the honest reason he is where he is. */
-    private static String standing(CompanionEntity c, LivingEntity enemy, boolean working) {
+    private static String standing(CompanionEntity c, ServerPlayer player, LivingEntity enemy, boolean working) {
         if (enemy != null) return "Никуда, дерусь с «" + enemy.getName().getString() + "».";
-        if (working) return "Никуда, я на месте: выполняю " + CompanionWorkText.jobName(c.work) + ".";
-        if (c.gatheringLogs) return "Никуда, я на месте: рублю дерево.";
-        if (c.gatheringDirt) return "Никуда, я на месте: собираю " + c.gathering.ground.accusative() + ".";
+        if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
+        if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
+        if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";
+        if (c.distanceTo(player) > NEAR) return "Никуда, стою здесь, " + (int) Math.round(c.distanceTo(player)) + " " + CompanionCourse.blocksWord((int) Math.round(c.distanceTo(player))) + " от тебя.";
         if (c.protecting) return "Никуда, охраняю тебя.";
         if (c.roaming) return "Никуда, осматриваюсь.";
         return c.following ? "Никуда, я рядом с тобой." : "Никуда, стою рядом.";
     }
 
-    /** «К сундуку, 40 блоков.»: the blocks left from where he stands, or only the place where the destination is not known. */
-    private static String with(String where, CompanionEntity c, BlockPos dest) {
-        if (dest == null) return where + ".";
+    /** What he does, after «сейчас»: the task's name is a noun in the accusative, so it follows a verb that takes it. */
+    private static String doing(CompanionWork work) {
+        String shown = work.guideLabel();
+        return shown != null ? "показываю тебе " + shown : "делаю " + CompanionWorkText.jobName(work);
+    }
+
+    /** «К сундуку, 40 блоков.» is the part after the comma, from where he stands. */
+    private static String blocks(CompanionEntity c, BlockPos dest) {
         int blocks = (int) Math.round(Math.sqrt(c.distanceToSqr(Vec3.atCenterOf(dest))));
-        return where + ", " + blocks + " " + CompanionCourse.blocksWord(blocks) + ".";
+        return blocks + " " + CompanionCourse.blocksWord(blocks);
+    }
+
+    private static String with(String where, CompanionEntity c, BlockPos dest) { return where + ", " + blocks(c, dest) + "."; }
+
+    private static String with(String where, LivingEntity enemy, CompanionEntity c, BlockPos dest) {
+        return with(where + " «" + enemy.getName().getString() + "»", c, dest);
     }
 }

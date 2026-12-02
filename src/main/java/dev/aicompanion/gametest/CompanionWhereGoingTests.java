@@ -36,11 +36,12 @@ public final class CompanionWhereGoingTests {
     @GameTest(template = "empty")
     public static void theQuestionIsLocalAndALongerPhraseIsNot(GameTestHelper h) {
         for (String phrase : List.of("куда идёшь?", "Куда идешь", "куда пошёл?", "куда пошел", "ты куда?", "Ты куда", "куда направляешься?",
-                "Олег, куда идёшь?", "олег куда идешь", "Олег, ты куда?", "КУДА ТЫ ИДЁШЬ?!", "а куда ты идёшь?", "куда это ты идёшь", "куда ты пошёл"))
+                "Олег, куда идёшь?", "олег куда идешь", "Олег, ты куда?", "КУДА ТЫ ИДЁШЬ?!", "а куда ты идёшь?", "куда это ты идёшь", "куда ты пошёл",
+                "куда ты?", "Куда собрался?", "куда бежишь", "куда идёшь, Олег?", "Куда ты идёшь, олег"))
             h.assertTrue(COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", List.of(), false)),
                     "«" + phrase + "» went to " + CompanionLocalCommands.route(phrase, "Олег", List.of(), false));
         for (String phrase : List.of("куда идёшь, давай быстрее", "скажи куда идёшь и потом копай", "куда идти?", "иди куда хочешь",
-                "куда ты дел мои вещи", "Олег, иди домой", "не знаю, куда идёшь", "куда идёшь, спрашиваю"))
+                "куда ты дел мои вещи", "Олег, иди домой", "не знаю, куда идёшь", "куда идёшь, спрашиваю", "куда собрался, не скажу", "куда ты дел кирку, Олег"))
             h.assertTrue(!COMMAND.equals(CompanionLocalCommands.route(phrase, "Олег", List.of(), false)),
                     "«" + phrase + "» was swallowed as the question");
         h.assertTrue(!CompanionLocalCommands.cancelsPlans(COMMAND), "A question drops the plans in the queue");
@@ -58,6 +59,11 @@ public final class CompanionWhereGoingTests {
         c.setFollowing(true);
         String follows = ask(h, c);
         h.assertTrue(follows.startsWith("Никуда") && follows.contains("рядом"), "Following: " + follows);
+        // «Рядом» is said only near: a hundred blocks off he stands «здесь», and says how far the player is.
+        ServerPlayer owner = player(h, c);
+        owner.teleportTo(owner.getX() + 30, owner.getY(), owner.getZ());
+        String far = ask(h, c);
+        h.assertTrue(far.startsWith("Никуда, стою здесь, ") && !far.contains("рядом") && far.matches(".* \\d+ блок(?:а|ов)? от тебя\\."), "Far from the player: " + far);
         h.succeed();
     }
 
@@ -127,6 +133,83 @@ public final class CompanionWhereGoingTests {
             Matcher number = DISTANCE.matcher(said);
             h.assertTrue(number.find() && Integer.parseInt(number.group(1)) >= 20 && Integer.parseInt(number.group(1)) <= 60, "The distance is off: " + said);
         });
+    }
+
+    /** «Стой» in the middle of the walk: the far walk's goal is left behind, and he does not claim a walk he is not on. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void afterStopHeIsGoingNowhere(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h, 8, 8);
+        BlockPos marker = h.absolutePos(new BlockPos(80, 1, 8));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дача", h.getLevel().dimension(), marker, 1);
+        h.assertTrue(CompanionEvents.executeAction(player(h, c), "go_to_place", "даче", 1).success(), "The walk was refused");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(ask(h, c).startsWith("К метке «дача», "), "Not walking yet: " + ask(h, c)))
+                .thenExecute(() -> h.assertTrue(CompanionEvents.executeAction(player(h, c), "wait", "", 1).success(), "The stop was refused"))
+                .thenExecuteAfter(20, () -> {
+                    String said = ask(h, c);
+                    h.assertTrue(said.startsWith("Никуда"), "He still claims a walk after the stop: " + said);
+                })
+                .thenSucceed();
+    }
+
+    /** The question changes nothing: the order, its stage and the walk go on as they were, and the distance keeps falling. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void theQuestionLeavesTheWalkAlone(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h, 8, 8);
+        BlockPos marker = h.absolutePos(new BlockPos(80, 1, 8));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дача", h.getLevel().dimension(), marker, 1);
+        h.assertTrue(CompanionEvents.executeAction(player(h, c), "go_to_place", "даче", 1).success(), "The walk was refused");
+        long[] work = new long[1];
+        String[] stage = new String[1];
+        double[] before = new double[1];
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(ask(h, c).startsWith("К метке «дача», "), "Not walking yet: " + ask(h, c)))
+                .thenExecute(() -> {
+                    work[0] = c.activeWorkId(); stage[0] = c.workPhase(); before[0] = c.distanceToSqr(Vec3.atCenterOf(marker));
+                    for (int i = 0; i < 3; i++) ask(h, c);
+                })
+                .thenExecuteAfter(30, () -> {
+                    h.assertTrue(c.activeWorkId() == work[0] && c.isWorking() && c.workPhase().equals(stage[0]), "The question touched the order: " + c.workPhase() + " " + c.getLastTaskResult());
+                    h.assertTrue(!c.getNavigation().isDone() && c.distanceToSqr(Vec3.atCenterOf(marker)) < before[0], "The walk stopped or turned back");
+                    h.assertTrue(ask(h, c).startsWith("К метке «дача», "), "The answer changed: " + ask(h, c));
+                })
+                .thenSucceed();
+    }
+
+    /** Hunting an animal: the animal is prey, not an enemy. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void huntingAnAnimalSaysPrey(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h, 8, 8);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        c.setSearchRadius(60);
+        h.spawn(EntityType.COW, 50, 1, 8).setNoAi(true);
+        h.assertTrue(CompanionEvents.executeAction(player(h, c), "hunt_animals", "minecraft:cow", 1).success(), "The hunt was refused");
+        h.succeedWhen(() -> {
+            String said = ask(h, c);
+            h.assertTrue(said.contains("добыч") && !said.contains("врагом"), "Prey is not told: " + said);
+        });
+    }
+
+    /** His companion is not there: the question does not make a new one. */
+    @GameTest(template = "empty")
+    public static void theQuestionCreatesNobody(GameTestHelper h) {
+        // A player of his own: the mock players of the other tests share one profile.
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-stranger"), false);
+        var stranger = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, stranger, cookie);
+        // The login gave the player a companion; with him gone (an unloaded chunk looks the same) the question must not make another.
+        var first = CompanionEvents.getOwnedCompanion(stranger);
+        h.assertTrue(first != null, "The login gave no companion");
+        first.discard();
+        var result = CompanionEvents.executeAction(stranger, "where_going", "", 1);
+        h.assertTrue(!result.success(), "Answered without a companion: " + result.message());
+        h.assertTrue(h.getLevel().getEntities(AICompanionMod.COMPANION.get(), h.getBounds().inflate(1), e -> true).isEmpty(), "The question made a companion");
+        h.succeed();
     }
 
     /** A fight: the enemy is named. */

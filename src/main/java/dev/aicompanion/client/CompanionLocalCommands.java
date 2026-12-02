@@ -192,12 +192,12 @@ public final class CompanionLocalCommands {
     }
 
     /**
-     * «Куда идёшь?», «куда пошёл», «ты куда», «куда направляешься», after his name or not: only the whole message counts,
+     * «Куда идёшь?», «куда пошёл», «ты куда», «куда собрался», «куда бежишь», «куда идёшь, Олег?», after his name or not: only the whole message counts,
      * so «куда идёшь, давай быстрее» and «скажи куда идёшь и потом копай» stay with the model.
      */
     private static boolean whereGoing(String normalized, String companionName) {
-        return withoutAddress(normalized, companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься)"
-                + "|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
+        return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься|собрался|бежишь)"
+                + "|куда\\s+ты|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
     }
 
     private static boolean sleepCommand(String text, String companionName) {
