@@ -34,8 +34,13 @@ public final class CompanionEvents {
      */
     public static void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
         ServerLevel level = event.getServer().overworld();
-        CompanionPickable.sources(level, net.minecraft.world.item.Items.AIR);
-        CompanionMobDrops.sources(level, net.minecraft.world.item.Items.AIR);
+        // A modded monster that cannot be made without a spawn must not keep the world shut: then the first order builds them, as before.
+        try {
+            CompanionPickable.sources(level, net.minecraft.world.item.Items.AIR);
+            CompanionMobDrops.sources(level, net.minecraft.world.item.Items.AIR);
+        } catch (RuntimeException e) {
+            AICompanionMod.LOGGER.warn("Tables of what blocks and monsters give were not built at start", e);
+        }
     }
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
