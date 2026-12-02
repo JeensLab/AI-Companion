@@ -152,6 +152,36 @@ public final class CompanionEquipmentTests {
         helper.succeed();
     }
 
+    /** Stream 29.11 (#271): «надень сетик», «надевай всё» put on one piece or none; the whole set goes on, and what is missing is named. */
+    @GameTest(template = "empty")
+    public static void wearAllPutsOnEveryArmorPieceInTheBag(GameTestHelper helper) {
+        for (String phrase : new String[] {"Надень сетик", "надевай всё", "Надень броню", "одень всю броню"})
+            helper.assertTrue("companion equip armor auto".equals(dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег")),
+                    "Not the whole set: " + phrase + " -> " + dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег"));
+        helper.assertTrue(!"companion equip armor auto".equals(dev.aicompanion.client.CompanionLocalCommands.route("возьми всё", "Олег")),
+                "«Возьми всё» is no armor order");
+        CompanionEntity full = companion(helper);
+        full.setItem(0, new ItemStack(Items.DIAMOND_HELMET));
+        full.setItem(1, new ItemStack(Items.IRON_HELMET));
+        full.setItem(2, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        full.setItem(3, new ItemStack(Items.DIAMOND_LEGGINGS));
+        full.setItem(4, new ItemStack(Items.DIAMOND_BOOTS));
+        helper.assertTrue(full.equipItem("armor", "auto").success(), "Set equip failed");
+        helper.assertTrue(full.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET) && full.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE)
+                && full.getItemBySlot(EquipmentSlot.LEGS).is(Items.DIAMOND_LEGGINGS) && full.getItemBySlot(EquipmentSlot.FEET).is(Items.DIAMOND_BOOTS),
+                "Not every slot got its best piece");
+        helper.assertTrue(count(full, Items.DIAMOND_CHESTPLATE) == 0 && count(full, Items.IRON_HELMET) == 1, "Armor duplicated or lost");
+        CompanionEntity half = companion(helper);
+        half.setItem(0, new ItemStack(Items.IRON_HELMET));
+        half.setItem(1, new ItemStack(Items.IRON_BOOTS));
+        var result = half.equipItem("armor", "auto");
+        helper.assertTrue(result.success() && half.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET)
+                && half.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "Partial set not worn: " + result.message());
+        helper.assertTrue(result.message().contains("нагрудника") && result.message().contains("поножей"), "Missing pieces not named: " + result.message());
+        helper.assertTrue(!companion(helper).equipItem("armor", "auto").success(), "No armor at all must fail");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void localEquipmentPhrasesAndModelSlots(GameTestHelper helper) {
         helper.assertTrue("companion equip sword mainhand".equals(CompanionEquipmentCommands.parse("Хорошо, возьми меч в руки")), "Screenshot phrase not handled locally");

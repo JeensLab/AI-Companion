@@ -34,11 +34,30 @@ final class CompanionEquipment {
     }
 
     public CompanionActionResult equipItem(String requested, String slotName) {
-        var result = equipItemInternal(requested, slotName);
+        var result = "armor".equals(requested) ? equipArmorSet() : equipItemInternal(requested, slotName);
         if (result.success() && ("mainhand".equals(slotName) || "auto".equals(slotName) && matchesEquipment(c.getMainHandItem(), requested)))
             preferCurrentWeapon();
         if (result.success()) c.animateAction(4, c.blockPosition(), c.getMainHandItem());
         return c.recordActionResult(result);
+    }
+
+    /** «Надень всё»: every armor slot gets the best piece the bag has for it; the reply says what went on and what the bag lacks. */
+    private CompanionActionResult equipArmorSet() {
+        String[][] pieces = {{"helmet", "head", "шлема"}, {"chestplate", "chest", "нагрудника"}, {"leggings", "legs", "поножей"}, {"boots", "feet", "ботинок"}};
+        var worn = new java.util.ArrayList<String>();
+        var missing = new java.util.ArrayList<String>();
+        var failed = new java.util.ArrayList<String>();
+        for (String[] piece : pieces) {
+            var result = equipItemInternal(piece[0], piece[1]);
+            if (result.success()) worn.add(result.message());
+            else if (result.message().startsWith("В моей сумке нет")) missing.add(piece[2]);
+            else failed.add(result.message());
+        }
+        if (worn.isEmpty() && failed.isEmpty()) return CompanionActionResult.failed("В моей сумке нет брони.");
+        String lacks = missing.isEmpty() ? "" : " В сумке нет " + (missing.size() == 1 ? missing.getFirst()
+                : String.join(", ", missing.subList(0, missing.size() - 1)) + " и " + missing.getLast()) + ".";
+        String text = String.join(" ", worn) + lacks + (failed.isEmpty() ? "" : " " + String.join(" ", failed));
+        return worn.isEmpty() ? CompanionActionResult.failed(text.strip()) : CompanionActionResult.ok(text.strip());
     }
 
     CompanionActionResult equipForSupport(String itemId) {

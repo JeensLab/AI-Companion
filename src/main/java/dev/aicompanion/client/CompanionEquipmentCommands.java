@@ -10,6 +10,9 @@ public final class CompanionEquipmentCommands {
         // «Сними, пожалуйста, чары с меча» is the grindstone (the model reads that order), not the sword out of his hand.
         if (normalized.matches("(?sU).*\\b(?:чары|зачаровани\\p{L}*)\\b.*")) return null;
         if (normalized.matches("(?sU).*\\bне\\s+(используй|возьми|экипируй|надень|одень|достань).*")) return null;
+        // «Надень сетик», «надевай всё»: the whole set at once, not one piece through the model (stream 29.11, #271).
+        if (normalized.matches("(?sU).*\\b(?:наден\\p{L}*|надева\\p{L}*|одень|одева\\p{L}*|экипируй)\\b.*")
+                && normalized.matches("(?sU).*\\b(?:сет\\p{L}*|брон\\p{L}*|все|всю)\\b.*")) return "companion equip armor auto";
         boolean remove = normalized.matches("(?s).*(убери|сними|спрячь).*");
         boolean equip = normalized.matches("(?s).*(возьми|достань|экипируй|надень|одень|используй).*");
         if (!remove && !equip) return null;
