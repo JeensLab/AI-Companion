@@ -143,9 +143,21 @@ public final class CompanionClimbTests {
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void heClimbsVinesInBothDirectionsWithoutSpinning(GameTestHelper h) {
+    public static void heKeepsFacingTheSameWayOnWallVines(GameTestHelper h) {
         arena(h, 10);
         vines(h, 10);
+        checkVineHeading(h);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void heKeepsFacingTheSameWayOnHangingVines(GameTestHelper h) {
+        arena(h, 5);
+        box(h, 15, 10, 12, 17, 10, 18, Blocks.STONE);
+        for (int y = 10; y >= 6; y--) h.setBlock(new BlockPos(14, y, 15), Blocks.VINE.defaultBlockState().setValue(VineBlock.EAST, true));
+        checkVineHeading(h);
+    }
+
+    private static void checkVineHeading(GameTestHelper h) {
         CompanionEntity c = spawn(h, 8, 6, 15);
         var owner = player(c, h);
         teleport(h, owner, new int[]{16, 11, 15});
@@ -175,43 +187,31 @@ public final class CompanionClimbTests {
     }
 
     private static final class ClimbTurns {
-        private final Turns heading = new Turns(), body = new Turns();
+        private static final float MAX_DRIFT = .05F;
+        private boolean holdingVine;
+        private float heading, body, headingDrift, bodyDrift;
         private int vineTicks;
 
         void sample(CompanionEntity c) {
-            if (c.level().getBlockState(c.blockPosition()).is(Blocks.VINE)) {
-                vineTicks++;
-                heading.sample(c.getYRot());
-                body.sample(c.yBodyRot);
-            } else {
-                heading.last = body.last = Float.NaN;
+            if (!c.getInBlockState().is(Blocks.VINE)) {
+                holdingVine = false;
+                return;
             }
+            vineTicks++;
+            if (!holdingVine) {
+                heading = c.getYRot();
+                body = c.yBodyRot;
+                holdingVine = true;
+                return;
+            }
+            headingDrift = Math.max(headingDrift, Math.abs(Mth.wrapDegrees(c.getYRot() - heading)));
+            bodyDrift = Math.max(bodyDrift, Math.abs(Mth.wrapDegrees(c.yBodyRot - body)));
         }
 
         void check(GameTestHelper h, String direction) {
             h.assertTrue(vineTicks >= 10, direction + " did not use the vines: " + vineTicks + " ticks");
-            heading.check(h, direction + " heading");
-            body.check(h, direction + " body");
-        }
-    }
-
-    private static final class Turns {
-        private float last = Float.NaN, yaw, minYaw, maxYaw, largestTurn;
-
-        void sample(float angle) {
-            if (!Float.isNaN(last)) {
-                float turn = Mth.wrapDegrees(angle - last);
-                yaw += turn;
-                minYaw = Math.min(minYaw, yaw);
-                maxYaw = Math.max(maxYaw, yaw);
-                largestTurn = Math.max(largestTurn, Math.abs(turn));
-            }
-            last = angle;
-        }
-
-        void check(GameTestHelper h, String name) {
-            h.assertTrue(maxYaw - minYaw < 360, name + ": full spin on the vines (" + (maxYaw - minYaw) + "°)");
-            h.assertTrue(largestTurn <= 45, name + ": turned " + largestTurn + "° in a tick");
+            h.assertTrue(headingDrift <= MAX_DRIFT && bodyDrift <= MAX_DRIFT,
+                    direction + " turned while on the vines: heading " + headingDrift + "°, body " + bodyDrift + "°");
         }
     }
 

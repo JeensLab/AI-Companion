@@ -194,7 +194,7 @@ final class CompanionSwimming {
      */
     static final class SwimmingMoveControl extends net.minecraft.world.entity.ai.control.MoveControl {
         final CompanionEntity c;
-        private boolean centeringOnVine;
+        private boolean steeringOnVine;
 
         SwimmingMoveControl(CompanionEntity c) { super(c); this.c = c; }
         /**
@@ -205,27 +205,35 @@ final class CompanionSwimming {
         private void climb() {
             operation = Operation.WAIT;
             double dx = wantedX - c.getX(), dz = wantedZ - c.getZ();
-            if (dx * dx + dz * dz < MIN_SPEED_SQR) { c.setZza(0); return; }
+            double distanceSqr = dx * dx + dz * dz;
+            if (distanceSqr < MIN_SPEED_SQR) { c.setZza(0); return; }
             c.setSpeed((float)(speedModifier * c.getAttributeValue(Attributes.MOVEMENT_SPEED)));
-            boolean onVine = c.getInBlockState().is(Blocks.VINE);
-            if (onVine && Mth.floor(wantedX) == c.getBlockX() && Mth.floor(wantedZ) == c.getBlockZ()) {
-                // The next point is in the same column. Ease back toward the column's centre without turning
-                // to chase it each time momentum carries him past it.
-                float yaw = c.getYRot() * Mth.DEG_TO_RAD;
-                float sin = Mth.sin(yaw), cos = Mth.cos(yaw);
-                c.setXxa((float)(dx * cos + dz * sin));
-                c.setZza((float)(dz * cos - dx * sin));
-                centeringOnVine = true;
+            if (c.getInBlockState().is(Blocks.VINE)) {
+                steerOnVine(dx, dz, distanceSqr);
                 return;
             }
-            c.setYRot(rotlerp(c.getYRot(), (float)(Mth.atan2(dz, dx) * 57.2957763671875) - 90, onVine ? 45F : 90F));
+            c.setYRot(rotlerp(c.getYRot(), (float)(Mth.atan2(dz, dx) * 57.2957763671875) - 90, 90F));
             c.setZza(1);
         }
 
+        private void steerOnVine(double dx, double dz, double distanceSqr) {
+            // Ease toward the centre on a vertical climb. Step off at walking speed without turning until clear.
+            if (Mth.floor(wantedX) != c.getBlockX() || Mth.floor(wantedZ) != c.getBlockZ()) {
+                double distance = Math.sqrt(distanceSqr);
+                dx /= distance;
+                dz /= distance;
+            }
+            float yaw = c.getYRot() * Mth.DEG_TO_RAD;
+            float sin = Mth.sin(yaw), cos = Mth.cos(yaw);
+            c.setXxa((float)(dx * cos + dz * sin));
+            c.setZza((float)(dz * cos - dx * sin));
+            steeringOnVine = true;
+        }
+
         @Override public void tick() {
-            if (centeringOnVine) {
+            if (steeringOnVine) {
                 c.setXxa(0);
-                centeringOnVine = false;
+                steeringOnVine = false;
             }
             if (operation == Operation.JUMPING && (c.isInWater() || c.isInLava()) && !c.onGround()) operation = c.getNavigation().isDone() ? Operation.WAIT : Operation.MOVE_TO;
             if (c.onClimbable() && operation != Operation.WAIT) { climb(); return; }
