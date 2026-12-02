@@ -23,6 +23,8 @@ import java.util.HashMap;
  * blocks he raises his own of (dirt, cobblestone, netherrack: CompanionPillar) standing free — 120 high under him, tester 02.12 — is
  * come down the same way, block by block into the bag. With no tool that gives it back (cobblestone and no pickaxe) he breaks it
  * by hand all the same, slow and for nothing, and says so once: helpless on top for good is worse (the owner, 02.12).
+ * Quicker than any of that, a column is stepped off: with a water bucket onto flat ground, from a height the bucket catches (one
+ * block or two broken first if it does not), or into water at its foot. The column stays.
  */
 final class CompanionTreeDescent extends Goal {
     private static final int CANOPY_RADIUS = 4;
@@ -34,6 +36,12 @@ final class CompanionTreeDescent extends Goal {
     private Path approach;
     private BlockPos floor;
     private long approachUntil, retryAt;
+    /** The side he steps off his column to, down into water at its foot or onto the ground with his bucket; null while he digs. */
+    private Direction off;
+    /** Where his feet were and when he set off to that side: down, or still up there after a while, the step is over. */
+    private double offY;
+    private long offAt;
+    private static final int STEP_OFF = 40;
     /** When he last said the column goes by hand: once a descent, not at every restart of the goal. */
     private long handSaidAt = -HAND_SAID_AGAIN;
     private static final int HAND_SAID_AGAIN = 6000;
@@ -119,6 +127,13 @@ final class CompanionTreeDescent extends Goal {
             c.getNavigation().stop();
         }
         if (!c.onGround()) return;
+        if (off != null) {
+            if (c.getY() < offY - .5 || level.getGameTime() - offAt > STEP_OFF) { floor = null; return; }
+            // Off the edge at a walk: from the middle of the column he clears it with little to carry him past the next cell.
+            BlockPos to = c.blockPosition().relative(off);
+            c.getMoveControl().setWantedPosition(to.getX() + .5, c.getY(), to.getZ() + .5, .45);
+            return;
+        }
         BlockPos support = c.blockPosition().below();
         if (support.getX() != floor.getX() || support.getZ() != floor.getZ() || !cuttable(level, support) && !post(level, support)
                 || landingBelow(level, support) == null) { floor = null; return; }
@@ -132,8 +147,25 @@ final class CompanionTreeDescent extends Goal {
         if (!level.getEntities(c, new AABB(support.above()).inflate(.05, .1, .05),
                 e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) { floor = null; return; }
         BlockState state = level.getBlockState(support);
+        // Quicker than any pickaxe (the owner, 02.12): his bucket at a height it catches, else water at the foot of the column.
+        boolean bucket = false;
+        if (!cuttable(level, support)) {
+            boolean bucketAt = c.waterBucket.hasBucketFor(level);
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                Drop drop = drop(level, c.blockPosition(), side);
+                if (drop == Drop.WATER || drop == Drop.GROUND && bucketAt
+                        && c.waterBucket.catches(c.getY() - (ground(level, c.blockPosition().relative(side)).getY() + 1))) {
+                    off = side;
+                    offY = c.getY();
+                    offAt = level.getGameTime();
+                    return;
+                }
+                bucket |= drop == Drop.GROUND && bucketAt;
+            }
+        }
         c.takeToolForBlock(state);
-        if (state.requiresCorrectToolForDrops() && !c.getMainHandItem().isCorrectToolForDrops(state)
+        // With the bucket he breaks a block or two only, to a height it catches: no long work to tell of.
+        if (!bucket && state.requiresCorrectToolForDrops() && !c.getMainHandItem().isCorrectToolForDrops(state)
                 && level.getGameTime() - handSaidAt >= HAND_SAID_AGAIN) {
             handSaidAt = level.getGameTime();
             c.autonomySay(BY_HAND, false);
@@ -150,7 +182,41 @@ final class CompanionTreeDescent extends Goal {
         c.getNavigation().stop();
         approach = null;
         floor = null;
+        off = null;
         retryAt = c.level().getGameTime() + 40;
+    }
+
+    private enum Drop { NONE, WATER, GROUND }
+
+    /**
+     * What stepping off his column to this side comes down into: water (any depth: the game ends the fall in it), flat dry ground the
+     * bucket may be poured on — the same ground a cell further on too, as a step at a walk may carry him that far — or neither.
+     */
+    private Drop drop(ServerLevel level, BlockPos feet, Direction side) {
+        BlockPos next = feet.relative(side);
+        if (!level.getBlockState(next).isAir() || !level.getBlockState(next.above()).isAir()) return Drop.NONE;
+        BlockPos down = ground(level, next);
+        if (down == null) return Drop.NONE;
+        if (level.getFluidState(down).is(net.minecraft.tags.FluidTags.WATER)) return Drop.WATER;
+        BlockPos further = ground(level, next.relative(side));
+        return pourable(level, down) && further != null && further.getY() == down.getY() && pourable(level, further) ? Drop.GROUND : Drop.NONE;
+    }
+
+    /** The first block under this cell that is not air, or null within the depth he looks. */
+    private static BlockPos ground(ServerLevel level, BlockPos from) {
+        for (BlockPos at = from.below(); from.getY() - at.getY() < MAX_DEPTH; at = at.below()) {
+            if (level.isOutsideBuildHeight(at) || !level.hasChunkAt(at)) return null;
+            if (!level.getBlockState(at).isAir()) return at;
+        }
+        return null;
+    }
+
+    /** Ground to land on with the bucket: a full top, nothing that burns or is lava, room for the water over it and no lava beside. */
+    private static boolean pourable(ServerLevel level, BlockPos ground) {
+        BlockState state = level.getBlockState(ground);
+        return state.isFaceSturdy(level, ground, Direction.UP) && state.getFluidState().isEmpty() && !state.is(Blocks.MAGMA_BLOCK)
+                && !state.is(BlockTags.CAMPFIRES) && level.getBlockState(ground.above()).isAir()
+                && !CompanionWaterBucket.touchesLava(level, ground.above());
     }
 
     private BlockPos columnFloor(ServerLevel level, BlockPos top) {
