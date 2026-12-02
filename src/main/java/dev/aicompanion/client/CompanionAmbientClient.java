@@ -193,7 +193,7 @@ final class CompanionAmbientClient {
                 || speaker.distanceToSqr(Minecraft.getInstance().player) > 12 * 12 || !safe(speaker)
                 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()) return false;
         fishing.checked(now());
-        return CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
+        return CompanionFishing.hasRod(speaker) && CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
                 && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?");
     }
 
