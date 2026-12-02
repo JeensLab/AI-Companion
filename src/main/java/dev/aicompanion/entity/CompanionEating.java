@@ -56,7 +56,8 @@ final class CompanionEating {
      */
     CompanionActionResult order() {
         if (c.eatTicks > 0) {
-            mealOutcome = null; orderPending = true;
+            // The order's own meal is already awaited: asking again must not wipe its answer.
+            if (!orderPending) { mealOutcome = null; orderPending = true; }
             return CompanionActionResult.accepted("Уже ем: " + c.eating.getHoverName().getString() + ".");
         }
         if (c.getHealth() >= c.getMaxHealth()) return CompanionActionResult.ok("Я не голоден, целый.");

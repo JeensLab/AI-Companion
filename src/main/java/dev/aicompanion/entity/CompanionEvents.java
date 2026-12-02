@@ -386,12 +386,15 @@ public final class CompanionEvents {
                 if (!action.equals("goal_status") && !action.equals("goal_cancel") && !action.equals("goal_defer")) companion.autonomy().playerOrder(action);
             }
         }
+        // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
+        if (meal) companion.sleep.giveWayToOrder();
         // The guitar goes away for an order of the player; naming the home, asking about a goal or the bag, or asking for the music again leave it.
         boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
                 && companion.campfire().playerOrder(action);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
-        companion.diagnosticBind(trace);
+        // A meal is no task of its own: the work he is on keeps its journal trace.
+        if (!meal) companion.diagnosticBind(trace);
         companion.diagnosticSnapshot("action_before");
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
@@ -502,7 +505,7 @@ public final class CompanionEvents {
                 "workId", companion.activeWorkId());
         companion.diagnosticSnapshot("action_after");
         // Equipment queries and rejected requests do not take ownership of an older running job.
-        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item") || meal))
+        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
     }

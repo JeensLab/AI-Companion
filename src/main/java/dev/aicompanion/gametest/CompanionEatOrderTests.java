@@ -135,7 +135,7 @@ public final class CompanionEatOrderTests {
     }
 
     /** «Поешь» in the middle of a long task: the meal is eaten and answered at once, and the task goes on, uncancelled and unparked. */
-    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "eat_order_dig")
     public static void aMealDuringALongTaskCancelsNothing(GameTestHelper h) {
         box(h, 0, 0, 0, 31, 6, 31, Blocks.AIR);
         box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
@@ -260,6 +260,57 @@ public final class CompanionEatOrderTests {
         for (String bad : List.of("[{\"action\":\"eat_food\",\"item\":\"minecraft:bread\"}]", "[{\"action\":\"eat_food\",\"count\":3}]", "[{\"action\":\"eat_food\",\"slot\":\"head\"}]",
                 "[{\"action\":\"eat_food\",\"location\":\"home\"}]"))
             h.assertTrue(rejected(bad), "Taken: " + bad);
+        h.succeed();
+    }
+
+    /** A second «поешь» while the meal of the first is on gets no second answer (each is a voiced line) and no second meal. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "eat_order_spam")
+    public static void aSecondOrderDuringTheMealIsNotAnsweredAgain(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.BREAD, 3));
+        c.setHealth(17);
+        var link = CompanionMultitaskSupport.link(h, c);
+        List<PlannedAction> eat = CompanionLocalCommands.actions(ORDER);
+        var first = link.submit(eat, "eat-1", () -> false);
+        var second = link.submit(eat, "eat-2", () -> false);
+        h.assertTrue(second.isDone() && second.join().isEmpty(), "A second answer is on its way");
+        h.succeedWhen(() -> {
+            h.assertTrue(first.isDone() && first.join().contains("Съел"), "The first meal is not answered");
+            h.assertTrue(count(c, Items.BREAD) == 2, "More than one meal: bread " + count(c, Items.BREAD));
+            link.close();
+        });
+    }
+
+    /** An order that went stale (cancelled meanwhile) does not start eating on the server. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "eat_order_stale")
+    public static void aStaleOrderDoesNotEat(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.BREAD, 3));
+        c.setHealth(17);
+        var link = CompanionMultitaskSupport.link(h, c);
+        var plan = link.submit(CompanionLocalCommands.actions(ORDER), "eat-stale", () -> true);
+        long begun = h.getTick();
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && h.getTick() - begun >= 60, "Too early to tell that nothing is eaten");
+            h.assertTrue(count(c, Items.BREAD) == 3 && c.getHealth() == 17 && !plan.join().contains("Съел"), "Bread " + count(c, Items.BREAD) + " | " + plan.join());
+            link.close();
+        });
+    }
+
+    /** A meal never takes over the journal trace of the task he is on: its later events stay under that task. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void aMealKeepsTheTraceOfTheTask(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 6, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 2, 31, Blocks.DIRT);
+        CompanionEntity c = CompanionSingleRouteTests.spawn(h, 16, 3, 16);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.setItem(0, new ItemStack(Items.BREAD, 3));
+        c.setHealth(17);
+        h.assertTrue(CompanionEvents.executeAction(player, "gather_dirt", "", 8, "auto", "dig-trace", "near_player").success(), "Dig not accepted");
+        String before = c.diagnosticTrace();
+        h.assertTrue(CompanionEvents.executeAction(player, "eat_food", "", 1, "auto", "meal-trace", "near_player").success(), "The meal was not accepted");
+        h.assertTrue(before != null && before.equals(c.diagnosticTrace()), "The trace of the dig was replaced: " + before + " -> " + c.diagnosticTrace());
         h.succeed();
     }
 
