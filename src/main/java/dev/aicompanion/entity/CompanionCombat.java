@@ -164,6 +164,14 @@ final class CompanionCombat {
         return false;
     }
 
+    /**
+     * The neutral ones an order «убей монстров» takes as if they had attacked (Oleg 02.12, task 20): endermen and spiders, by day too.
+     * Not piglins: one hit raises the whole group.
+     */
+    static boolean ordered(LivingEntity entity) {
+        return entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.Spider;
+    }
+
     /** The neutral mob is going for the player or for Oleg himself. */
     boolean provokes(LivingEntity entity) {
         if (!(entity instanceof net.minecraft.world.entity.Mob mob) || mob.getTarget() == null) return false;

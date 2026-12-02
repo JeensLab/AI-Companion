@@ -67,6 +67,35 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** Task 20 (stream 29.11): «убей монстров» in the End reported «закончил» with endermen untouched. The order takes endermen and spiders; zombified piglins still not. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void huntOrderTakesEndermenAndSpidersNotThePiglin(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var enderman = h.spawn(EntityType.ENDERMAN, 22, 1, 16); enderman.setNoAi(true);
+        var spider = h.spawn(EntityType.SPIDER, 16, 1, 22); spider.setNoAi(true);
+        var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 10, 1, 16); piglin.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!enderman.isAlive() && !spider.isAlive(), "The order left a neutral monster alive: " + companion.getLastTaskResult());
+            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth(), "He went for the zombified piglin too");
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntWithNoTargetSaysSoNotDone(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 19, 1, 16); piglin.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            String said = companion.getLastTaskResult();
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + said);
+            h.assertTrue(said.contains("не нашёл") && !said.contains("закончил"), "No target, yet: " + said);
+            h.assertTrue(said.toLowerCase(java.util.Locale.ROOT).contains("пиглин"),"The spared piglins are not named: " + said);
+        });
+    }
+
     /** The game's classes make a hoglin an animal, not a monster; for the player beside it, it is one. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void hoglinBesideThePlayerIsMet(GameTestHelper h) {

@@ -637,7 +637,7 @@ public final class CompanionWork {
         if (job == Job.HUNT && phase != Phase.DROPS) {
             for (var monster : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
                     new AABB(placementAnchor).inflate(18), monster -> CompanionCombat.hostile(monster) && monster.isAlive() && monster.distanceToSqr(placementAnchor.getCenter()) <= 18 * 18
-                            && owner.fairTarget(monster, owner.provokes(monster)))) huntTargets.add(monster.getUUID());
+                            && owner.fairTarget(monster, owner.provokes(monster) || CompanionCombat.ordered(monster)))) huntTargets.add(monster.getUUID());
             owner.enableProtectionForWork();
         }
         requestedItem = action.equals("place_chest") ? "minecraft:chest" : item == null ? "" : action.equals("build_house") ? CompanionBuildPlacement.Site.nameOf(item) : item;
