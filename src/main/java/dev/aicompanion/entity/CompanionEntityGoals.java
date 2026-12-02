@@ -171,7 +171,7 @@ final class CompanionEntityGoals {
 
         @Override
         public boolean canUse() {
-            if (companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)) {
+            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)) {
                 return false;
             }
             owner = serverLevel.getServer().getPlayerList().getPlayer(companion.ownerId);

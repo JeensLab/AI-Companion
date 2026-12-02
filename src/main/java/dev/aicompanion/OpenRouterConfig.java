@@ -30,6 +30,7 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
+    public static final ModConfigSpec.BooleanValue PET_HORSE = BUILDER.define("petHorse", true);
     public static final ModConfigSpec.IntValue PET_SEARCH_RADIUS = BUILDER
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,

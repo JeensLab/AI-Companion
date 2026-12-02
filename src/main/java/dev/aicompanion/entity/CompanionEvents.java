@@ -34,6 +34,8 @@ public final class CompanionEvents {
 
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+            CompanionHorseBonds.observe(level, horse);
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof net.minecraft.world.entity.monster.Creeper creeper)
             CompanionHostiles.join(creeper);
         if (!(event.getEntity() instanceof CompanionEntity companion) || companion.getOwnerId() == null) return;
@@ -58,7 +60,15 @@ public final class CompanionEvents {
     }
 
     public static void onPetDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
-        if (!event.isCanceled()) CompanionPetBonds.died(event);
+        if (event.isCanceled()) return;
+        CompanionPetBonds.died(event);
+        if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse && horse.level() instanceof ServerLevel level)
+            CompanionHorseBonds.died(level, horse);
+    }
+
+    public static void onEntityLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+            CompanionHorseBonds.observe(level, horse);
     }
 
     static CompanionEntity loadedCompanion(ServerLevel level, UUID owner, UUID previous) {
@@ -421,6 +431,14 @@ public final class CompanionEvents {
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
             case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "disenchant_item", "compost_items",
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
+            case CompanionHorse.TAME, CompanionHorse.RIDE -> companion.startWork(action, item, count, location);
+            case CompanionHorse.DISMOUNT -> {
+                if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
+                    yield CompanionActionResult.failed("Не понял поручение о лошади.");
+                if (!companion.horse.dismount()) yield CompanionActionResult.failed("Я сейчас пешком.");
+                if (companion.work.job == CompanionWork.Job.HORSE) companion.stopGatheringForPlayer();
+                yield CompanionActionResult.ok("Слез с лошади.");
+            }
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->
                     companion.startWork(action, item, count, location);
@@ -506,7 +524,7 @@ public final class CompanionEvents {
     }
 
     private static CompanionActionResult petLocation(ServerPlayer player, String item, int count) {
-        if (count != 1 || !"all".equals(item) && CompanionPet.byId(item) == null)
+        if (count != 1 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)
             return CompanionActionResult.failed("Не понял, о каком питомце ты спрашиваешь.");
         var server = player.getServer();
         var locations = new ArrayList<String>();
@@ -518,11 +536,16 @@ public final class CompanionEvents {
                         + ", измерение " + lastSeen.dimension().location() + ".");
             }
         }
+        if ("horse".equals(item) || "all".equals(item)) {
+            String horse = CompanionHorseBonds.get(server).location(server, player.getUUID());
+            if (!horse.isEmpty()) locations.add(horse);
+        }
         if (!locations.isEmpty()) return CompanionActionResult.ok(String.join(" ", locations));
         return CompanionActionResult.ok(switch (item) {
             case "cat" -> "Своего кота у меня пока нет.";
             case "dog" -> "Своей собаки у меня пока нет.";
             case "parrot" -> "Своего попугая у меня пока нет.";
+            case "horse" -> "Своей лошади у меня пока нет.";
             default -> "Своих питомцев у меня пока нет.";
         });
     }

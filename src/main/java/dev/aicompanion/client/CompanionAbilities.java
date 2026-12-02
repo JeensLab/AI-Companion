@@ -69,6 +69,7 @@ public final class CompanionAbilities {
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
+            new Ability("нахожу и приручаю дикую лошадь, седлаю её и еду за тобой", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
@@ -105,7 +106,11 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled);
+        return answer(command, caveExitEnabled, sampleOrderEnabled, true);
+    }
+
+    static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean horseEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, horseEnabled);
     }
 
     /**
@@ -117,13 +122,14 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true);
+        return answer(command, random, caveExitEnabled, true, true);
     }
 
-    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean horseEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
-                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
+                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
+                .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse")).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");

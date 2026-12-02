@@ -20,8 +20,12 @@ public final class CompanionLocalAnswers {
     }
 
     static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, true);
+    }
+
+    static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean horseEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action, caveExitEnabled, sampleOrderEnabled));
+        return record(text, trace, CompanionAbilities.answer(action, caveExitEnabled, sampleOrderEnabled, horseEnabled));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */

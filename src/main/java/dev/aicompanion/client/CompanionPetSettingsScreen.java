@@ -20,7 +20,8 @@ final class CompanionPetSettingsScreen extends Screen {
     @Override protected void init() {
         int rowWidth = Math.min(300, width - 16);
         int left = (width - rowWidth) / 2;
-        int top = Math.max(32, (height - 124) / 2);
+        int top = Math.max(32, (height - 145) / 2);
+        int spacing = Math.clamp((height - 91) / 4, 20, 24);
         addRenderableWidget(Button.builder(catLabel(), button -> {
             OpenRouterConfig.PET_CAT.set(!OpenRouterConfig.PET_CAT.get());
             OpenRouterConfig.PET_CAT.save();
@@ -32,14 +33,20 @@ final class CompanionPetSettingsScreen extends Screen {
             OpenRouterConfig.PET_DOG.save();
             button.setMessage(dogLabel());
             CompanionPreferences.sync();
-        }).bounds(left, top + 24, rowWidth, 20).build());
+        }).bounds(left, top + spacing, rowWidth, 20).build());
         addRenderableWidget(Button.builder(parrotLabel(), button -> {
             OpenRouterConfig.PET_PARROT.set(!OpenRouterConfig.PET_PARROT.get());
             OpenRouterConfig.PET_PARROT.save();
             button.setMessage(parrotLabel());
             CompanionPreferences.sync();
-        }).bounds(left, top + 48, rowWidth, 20).build());
-        addRenderableWidget(new SearchRadiusSlider(left, top + 72, rowWidth));
+        }).bounds(left, top + 2 * spacing, rowWidth, 20).build());
+        addRenderableWidget(Button.builder(horseLabel(), button -> {
+            OpenRouterConfig.PET_HORSE.set(!OpenRouterConfig.PET_HORSE.get());
+            OpenRouterConfig.PET_HORSE.save();
+            button.setMessage(horseLabel());
+            CompanionPreferences.sync();
+        }).bounds(left, top + 3 * spacing, rowWidth, 20).build());
+        addRenderableWidget(new SearchRadiusSlider(left, top + 4 * spacing, rowWidth));
         addRenderableWidget(Button.builder(Component.literal("Назад"), button -> onClose())
                 .bounds(width / 2 - 50, height - 35, 100, 20).build());
     }
@@ -47,6 +54,8 @@ final class CompanionPetSettingsScreen extends Screen {
     private static Component catLabel() { return Component.literal("Свой кот: " + (OpenRouterConfig.PET_CAT.get() ? "вкл." : "выкл.")); }
     private static Component dogLabel() { return Component.literal("Своя собака: " + (OpenRouterConfig.PET_DOG.get() ? "вкл." : "выкл.")); }
     private static Component parrotLabel() { return Component.literal("Свой попугай: " + (OpenRouterConfig.PET_PARROT.get() ? "вкл." : "выкл.")); }
+
+    private static Component horseLabel() { return Component.literal("Своя лошадь: " + (OpenRouterConfig.PET_HORSE.get() ? "вкл." : "выкл.")); }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -62,7 +71,7 @@ final class CompanionPetSettingsScreen extends Screen {
         SearchRadiusSlider(int x, int y, int width) {
             super(x, y, width, 20, Component.empty(), (OpenRouterConfig.PET_SEARCH_RADIUS.get() - MIN) / (double) SPAN);
             updateMessage();
-            setTooltip(Tooltip.create(Component.literal("Расстояние от Олега до бездомной кошки, дикого волка или попугая в загруженных чанках. От 32 до 128 блоков.")));
+            setTooltip(Tooltip.create(Component.literal("Расстояние от Олега до бездомной кошки, дикого волка, попугая или лошади в загруженных чанках. От 32 до 128 блоков.")));
         }
 
         private int radius() { return MIN + (int) Math.round(value * SPAN); }
