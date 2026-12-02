@@ -909,7 +909,80 @@ public final class CompanionObsidianTests {
     }
 
     /**
-     * Free-standing obsidian beside the site is taken first: the player's building is protected while other obsidian exists, and the
+     * The owner's own scene, 02.12 (world test3): two portals in his base, neither lit — one put out by a lava bucket on its
+     * centre, one with a frame block missing — and «добудь 12 обсидиана» was refused «Рядом нечего копать: ни обсидиана, ни
+     * лавы» over the 26 blocks of those frames. A frame that holds no portal is no portal: its obsidian is what the order
+     * names, and he takes it.
+     */
+     @GameTest(template = "tall_tree", timeoutTicks = 8000, batch = CompanionPortalBuildTests.PORTALS)
+     public static void theFramesOfPortalsThatAreNotLitAreTheObsidianHeTakes(GameTestHelper h) {
+         ground(h);
+         CompanionEntity c = spawn(h);
+         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
+         List<BlockPos> frame = new ArrayList<>();
+         // A whole frame, never lit: a portal put out, its obsidian still standing.
+         for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(x, y, 21));
+             }
+         // And one with a block of its frame missing: no whole frame at all, so no portal either.
+         for (int z = 8; z <= 11; z++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((z == 8 || z == 11) != (y == GROUND + 1 || y == GROUND + 5) && !(z == 10 && y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(13, y, z), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(13, y, z));
+             }
+         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+         h.assertTrue(frame.size() == 19, "Not nineteen blocks of the two frames: " + frame.size());
+         var plan = c.obtainPlan(OBSIDIAN, 12);
+         h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 12))),
+                 "The obsidian of his own unlit frames is not the order: " + plan);
+         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":12}]");
+         h.succeedWhen(() -> {
+             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+             String report = future.join().report();
+             h.assertTrue(!report.contains("Рядом нечего копать"), "He said there was nothing to dig over his own frames: " + report);
+             h.assertTrue(count(c, Items.OBSIDIAN) == 12, "Not twelve obsidian from the frames: " + count(c, Items.OBSIDIAN) + ", " + report);
+             long left = frame.stream().filter(pos -> h.getBlockState(pos).is(Blocks.OBSIDIAN)).count();
+             h.assertTrue(left == frame.size() - 12, "Not twelve frame blocks taken: " + left + " of " + frame.size() + " left, " + report);
+         });
+     }
+
+     /**
+      * A lit portal is a portal: its frame is not obsidian lying about while any other block of it is. With nothing else about
+      * at all the nearest block of the lit frame is taken and the order says so — a player breaks his own lit frame only when
+      * there is no other obsidian to be had.
+      */
+     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = CompanionPortalBuildTests.PORTALS)
+     public static void aLitPortalsFrameIsTakenOnlyWhenNothingElseIsAboutAndSaysSo(GameTestHelper h) {
+         ground(h);
+         CompanionEntity c = spawn(h);
+         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
+         List<BlockPos> frame = new ArrayList<>();
+         for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(x, y, 21));
+             }
+         h.setBlock(new BlockPos(9, GROUND + 2, 21), Blocks.FIRE);
+         h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(10, GROUND + 4, 21));
+         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+         var plan = c.obtainPlan(OBSIDIAN, 2);
+         h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))),
+                 "The lit portal's own frame is not the order when nothing else is: " + plan);
+         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+         h.succeedWhen(() -> {
+             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+             String report = future.join().report();
+             h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian from the lit frame: " + count(c, Items.OBSIDIAN) + ", " + report);
+             long left = frame.stream().filter(pos -> h.getBlockState(pos).is(Blocks.OBSIDIAN)).count();
+             h.assertTrue(left == frame.size() - 2, "Not two frame blocks taken: " + left + " of " + frame.size() + " left, " + report);
+             h.assertTrue(report.contains("рамк"), "He did not say the frame was broken: " + report);
+             CompanionPortalBuildTests.putOut(h);
+         });
+     }
+
+     /** Free-standing obsidian beside the site is taken first: the player's building is protected while other obsidian exists, and the
      * two blocks he set down inside it are left standing. The site here reaches sixteen blocks around its chest, so the free blocks
      * lie outside it and still within his search radius.
      */
