@@ -441,8 +441,11 @@ final class CompanionFurnaces {
             w.finish(true, "Переплавил " + w.smeltCount + " «" + inName + "»" + (used.size() > 1 ? " в " + used.size() + " печах" : "") + " и забрал " + taken
                     + " «" + outName + "»." + where + rest + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
+        // What was loaded and neither came out as product nor came back raw was taken by someone (stream 29.11, #268: the player).
+        int takenAway = used.stream().filter(lot -> lot.emptied && !lot.stuck).mapToInt(lot -> lot.count - lot.taken / per - lot.rawBack).sum();
         String why = used.stream().anyMatch(lot -> lot.stalled) ? " Печь перестала плавить."
                 : used.stream().anyMatch(lot -> lot.gaveUp) ? " Печь пропала или недоступна: что в ней было, не забрать."
+                : takenAway > 0 ? " Остальное забрали из печи до меня."
                 : w.furnacesShort ? " Свободных печей на всё не хватило, остальное сырьё у меня."
                 : w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
         w.finish(false, "Переплавил " + taken / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "»." + why
