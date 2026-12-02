@@ -345,6 +345,8 @@ public final class CompanionCourseTests {
         CompanionEntity companion = arena(h, null);
         for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 14, z), Blocks.NETHERRACK);
         for (int x = 30; x <= 90; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= 13; y++) h.setBlock(new BlockPos(x, y, z), Blocks.NETHERRACK);
+        // A puddle before it is no wide water either.
+        for (int x = 27; x <= 29; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
         long id = lead(h, companion, "east", 0, true);
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, companion, id);

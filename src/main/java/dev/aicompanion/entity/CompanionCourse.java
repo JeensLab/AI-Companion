@@ -151,7 +151,7 @@ public final class CompanionCourse {
     private String item;
     /** Wide water met at {@code seenAt} along the line: how far aside it is gone round (0: not) and how wide it is (-1: not known). */
     private double seenAt = Double.NaN;
-    private int seenRound, seenWidth;
+    private int seenRound, seenWalk, seenWidth;
 
     CompanionCourse(CompanionWork w) { this.w = w; }
 
@@ -443,8 +443,8 @@ public final class CompanionCourse {
         }
         if (shift == 0 && wideWater()) {
             see(level, along);
-            if (seenRound != 0 && seenWidth >= 0 && (seenWidth == 0 || Math.abs(seenRound) <= seenWidth) && plain(level, along, seenRound)) {
-                shift = seenRound; seenAt = Double.NaN; aside = 0; closed = null;
+            if (seenWalk != 0 && seenWidth >= 0 && (seenWidth == 0 || Math.abs(seenWalk) <= seenWidth)) {
+                shift = seenWalk; seenAt = Double.NaN; aside = 0; closed = null;
                 return nextPoint(level, along);
             }
         }
@@ -454,7 +454,7 @@ public final class CompanionCourse {
     /** The way round and the width of the wide water met here, looked for once (each is some ten thousand blocks looked at). */
     private void see(ServerLevel level, double along) {
         if (along == seenAt) return;
-        seenRound = round(level, along); seenWidth = width(level, along); seenAt = along;
+        seenRound = round(level, along, false); seenWalk = round(level, along, true); seenWidth = width(level, along); seenAt = along;
     }
 
     private boolean wideWater() { return closed != null && closed.startsWith("большая вода"); }
@@ -470,18 +470,20 @@ public final class CompanionCourse {
      */
     private BlockPos fit(ServerLevel level, double along, double ahead, int aside) {
         int water = 0;
+        boolean wet = false;
         BlockPos from = w.owner.blockPosition();
         for (double at = along + 1; at <= ahead + CROSSING; at++) {
             BlockPos top = top(level, column(at, aside), from);
             // No floor near (a stem, a wall under a roof): neither a point nor water.
+            wet = top != null && level.getFluidState(top.below()).is(FluidTags.WATER);
             if (top == null) continue;
             from = top;
             if (lavaNear(level, top)) { closed = "лава, обойти не вышло."; return null; }
-            if (swim || !level.getFluidState(top.below()).is(FluidTags.WATER)) { if (at >= ahead) return top; water = 0; continue; }
+            if (swim || !wet) { if (at >= ahead) return top; water = 0; continue; }
             if (++water > CROSSING) break;
         }
-        // Wide water, or no floor near all the way (a drop under the roof, a wall up to it): the latter is no water.
-        if (water > 0 && (closed == null || !closed.startsWith("лава"))) closed = "большая вода";
+        // Wide water: the leg ends in it. Not a puddle before a drop or a wall with no floor near: that is no way, «не пройти».
+        if (wet && (closed == null || !closed.startsWith("лава"))) closed = "большая вода";
         return null;
     }
 
@@ -489,7 +491,8 @@ public final class CompanionCourse {
      * Where one stands in a column, {@code from} the standing place of the column before it. Under the open sky, the top of it, as
      * before. Under a roof (the Nether's bedrock, a cave, the trees) a top high above is out of reach, and a walk led there climbs
      * what is highest near (stream 29.11, #264: up a huge fungus, where he stood): then the floor near {@code from}, not below the
-     * ground under it (a cave) and at most a few blocks up (a step, not the stem of a fungus); null when there is none.
+     * ground under it (a cave) and at most a few blocks up (a step, not the stem of a fungus). None there: in the Nether and on a
+     * trunk null, else the top.
      */
     private static BlockPos top(ServerLevel level, BlockPos column, BlockPos from) {
         BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
@@ -501,7 +504,8 @@ public final class CompanionCourse {
             if (at <= y && !open(level, pos)) break;
         }
         for (int at = y + RISE + 1; at <= y + RISE + CLIMB; at++) if (stands(level, column.atY(at))) return column.atY(at);
-        return null;
+        // Under the trees by a cliff: its top, as before (the walk goes up the hill); the top of a trunk is no place to stand.
+        return level.dimensionType().hasCeiling() || level.getBlockState(top.below()).is(BlockTags.LOGS) ? null : top;
     }
 
     /** Room for him here, on something solid or on water or lava (which the walk then looks at). */
@@ -517,13 +521,13 @@ public final class CompanionCourse {
 
     /**
      * How wide the wide water on the line ahead is, to its far shore (narrow water before it is not counted); 0 when no shore is
-     * seen within SHORE blocks (the sea), -1 when the land past it is not loaded yet.
+     * seen within SHORE blocks or before the land not loaded yet (the sea), -1 when not loaded before the wide water.
      */
     private int width(ServerLevel level, double along) {
         int water = 0;
         BlockPos from = w.owner.blockPosition();
         for (double at = along + 1; at <= along + SHORE; at++) {
-            if (!level.hasChunkAt(column(at, shift))) return -1;
+            if (!level.hasChunkAt(column(at, shift))) return water > CROSSING ? 0 : -1;
             BlockPos top = top(level, column(at, shift), from);
             if (top == null) continue;
             from = top;
@@ -554,15 +558,21 @@ public final class CompanionCourse {
     }
 
     /**
-     * The wide water that stopped him on this shore lately when the same order is given again from there (SWIM_NEAR): the player's
+     * The wide water that stopped him on this shore lately when the same order is given again from there (SWIM_NEAR, he or his
+     * player): the player's
      * «плывём». Null for any other order (another heading, another thing looked for) or farther off.
      */
     private Closed swimTold(ServerLevel level) {
         long now = level.getGameTime();
         for (Closed earlier : closedWays)
             if (now - earlier.time <= REMEMBER_TICKS && earlier.what.equals("большая вода") && item.equals(earlier.item)
-                    && Math.hypot(earlier.x - w.owner.getX(), earlier.z - w.owner.getZ()) <= SWIM_NEAR) return earlier;
+                    && (near(earlier, w.owner) || near(earlier, w.owner.getOwnerPlayer()))) return earlier;
         return null;
+    }
+
+    /** Within SWIM_NEAR of where it closed: he, or his player (he follows the player off the shore while they talk). */
+    private static boolean near(Closed closing, net.minecraft.world.entity.Entity who) {
+        return who != null && Math.hypot(closing.x - who.getX(), closing.z - who.getZ()) <= SWIM_NEAR;
     }
 
     /** A remembered closing this walk would lead into again, or null; {@code swum}, the water the player said to swim, is not one. */
@@ -611,19 +621,24 @@ public final class CompanionCourse {
     private String detour(ServerLevel level, double along) {
         see(level, along);
         if (seenRound == 0) return "Обойти тут негде. Плывём?";
-        // Positive aside is to the right of the heading: (-z, x); the left is (z, -x).
-        Heading turn = byVector(seenRound > 0 ? -heading.z : heading.z, seenRound > 0 ? heading.x : -heading.x);
-        int walk = Math.abs(seenRound) + 4;
+        // From where he stands, aside of the line (the line may be moved round water already). Positive aside is to the right of
+        // the heading: (-z, x); the left is (z, -x).
+        int off = shift + seenRound - (int) Math.round((w.owner.getX() - startX) * -dirZ + (w.owner.getZ() - startZ) * dirX);
+        Heading turn = byVector(off > 0 ? -heading.z : heading.z, off > 0 ? heading.x : -heading.x);
+        int walk = Math.abs(off) + 4;
         return "Можно обойти: примерно " + walk + " " + blocksWord(walk) + " на " + turn.name + ", потом снова на " + heading.name + ". Плывём или обходим?";
     }
 
-    /** How far aside of the line he walks the line ahead has dry ground again, nearer side first, up to DETOUR blocks: signed as ASIDE; 0 when none. */
-    private int round(ServerLevel level, double along) {
+    /**
+     * How far aside of the line he walks the line ahead has dry ground again, nearer side first, up to DETOUR blocks: signed as
+     * ASIDE; 0 when none. {@code walked}: one he goes by himself, the way aside to it plain too.
+     */
+    private int round(ServerLevel level, double along, boolean walked) {
         String reason = closed;
         try {
             for (int off = 24; off <= DETOUR; off += 8) for (int side : new int[]{-1, 1}) {
                 if (!level.hasChunkAt(column(along + LEG + CROSSING, shift + side * off))) continue;
-                if (fit(level, along, along + LEG, shift + side * off) != null) return side * off;
+                if (fit(level, along, along + LEG, shift + side * off) != null && (!walked || plain(level, along, shift + side * off))) return side * off;
             }
             return 0;
         } finally { closed = reason; }
@@ -631,7 +646,7 @@ public final class CompanionCourse {
 
     /**
      * The way round is one he goes by himself: from where he stands aside to it, dry ground with no water, no lava, no step up
-     * higher than a block nor down more than three (a wall, a cliff: then he asks).
+     * higher than a block nor down more than three (a wall, a cliff: then he asks); trees on it are stepped round.
      */
     private boolean plain(ServerLevel level, double along, int off) {
         BlockPos from = w.owner.blockPosition();
@@ -640,8 +655,9 @@ public final class CompanionCourse {
             BlockPos column = column(along, s);
             if (!level.hasChunkAt(column)) return false;
             BlockPos top = top(level, column, from);
-            if (top == null || top.getY() > from.getY() + 1 || top.getY() < from.getY() - 3 || !level.getFluidState(top.below()).isEmpty()
-                    || lavaNear(level, top)) return false;
+            // A trunk, or no floor near (a stem): stepped round, as a tree on a shore.
+            if (top == null || level.getBlockState(top.below()).is(BlockTags.LOGS)) continue;
+            if (top.getY() > from.getY() + 1 || top.getY() < from.getY() - 3 || !level.getFluidState(top.below()).isEmpty() || lavaNear(level, top)) return false;
             from = top;
         }
         return true;
