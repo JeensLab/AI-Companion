@@ -18,6 +18,8 @@ public final class CompanionSettingsLayout {
     public static final int ENTRY_HEIGHT = 20;
     public static final int ROW_COUNT = 6;
     public static final int FIELD_HEIGHT = 20;
+    /** The width of «Выбрать» next to the model field. */
+    public static final int PICK_WIDTH = 54;
     /** The field starts this far under its own label. */
     public static final int FIELD_OFFSET = 17;
     /** The height of a label's glyphs. */
@@ -172,8 +174,14 @@ public final class CompanionSettingsLayout {
 
     private static Box field(int left, int fieldWidth, int index, int y) {
         int width = index == 1 || index == 3 ? fieldWidth - 70
-                : index == 0 || index == 2 ? fieldWidth / 2 - 8 : fieldWidth;
+                : index == 0 ? fieldWidth / 2 - 8 : index == 2 ? fieldWidth / 2 - 8 - PICK_WIDTH - 4 : fieldWidth;
         return new Box(left, y, width, FIELD_HEIGHT);
+    }
+
+    /** «Выбрать» on the model's row: after the shortened model field, ending where the first column does. */
+    public static Box pick(int width, Row row) {
+        int fieldWidth = Math.min(380, width - 80);
+        return new Box(fieldLeft(width) + fieldWidth / 2 - 8 - PICK_WIDTH, row.field().y(), PICK_WIDTH, FIELD_HEIGHT);
     }
 
     /**

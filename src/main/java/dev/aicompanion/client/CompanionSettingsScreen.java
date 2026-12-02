@@ -109,10 +109,17 @@ public final class CompanionSettingsScreen extends Screen {
                 + "Для своего сервера — его ключ, локальному (Ollama, LM Studio) не нужен.");
         addRowToggle(1, left + fieldWidth - 66, true);
         // The server shares the model's row: one more full row would push the last field under the buttons at small heights.
-        model = addRowField(2, left, fieldWidth / 2 - 8, "openrouter/auto", OpenRouterConfig.MODEL.get(), false);
+        model = addRowField(2, left, fieldWidth / 2 - 12 - CompanionSettingsLayout.PICK_WIDTH, "openrouter/auto", OpenRouterConfig.MODEL.get(), false);
         apiUrl = addRowField(2, left + fieldWidth / 2 + 8, fieldWidth / 2 - 8, "OpenRouter", OpenRouterConfig.API_URL.get(), false);
-        tip(model, "Какая нейросеть отвечает за компаньона: её ID как на OpenRouter, например deepseek/deepseek-v4-flash. "
-                + "openrouter/auto — OpenRouter выберет сам.");
+        tip(model, "Какая нейросеть отвечает за компаньона: её ID как на OpenRouter, например deepseek/deepseek-v4.1-flash. "
+                + "openrouter/auto — OpenRouter выберет сам. Не знаешь, что вписать, — нажми «Выбрать».");
+        // The other fields are saved first: returning from the list rebuilds this page from the settings.
+        Button pick = addRenderableWidget(Button.builder(Component.literal("Выбрать"), b -> {
+            saveAndClose(); minecraft.setScreen(new CompanionModelPickerScreen(this));
+        }).bounds(left + fieldWidth / 2 - 8 - CompanionSettingsLayout.PICK_WIDTH, 0, CompanionSettingsLayout.PICK_WIDTH,
+                CompanionSettingsLayout.FIELD_HEIGHT).build());
+        tip(pick, "Проверенные нами модели и свежие дешёвые модели OpenRouter с ценой: нажми строку — её ID встанет в поле.");
+        rowWidgets.get(2).add(pick);
         tip(apiUrl, "Оставь пустым — будет OpenRouter. Заполняй для своего сервера: модели на твоём компьютере "
                 + "(Ollama, LM Studio), OpenAI напрямую или другого по https.");
         speechKey = addRowField(3, left, fieldWidth - 70, LABELS[3], "", true);
