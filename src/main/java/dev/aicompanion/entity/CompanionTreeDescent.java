@@ -21,7 +21,8 @@ import java.util.HashMap;
 /**
  * A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. A column of the
  * blocks he raises his own of (dirt, cobblestone, netherrack: CompanionPillar) standing free — 120 high under him, tester 02.12 — is
- * come down the same way, block by block into the bag, and only with a tool that gives the block back.
+ * come down the same way, block by block into the bag. With no tool that gives it back (cobblestone and no pickaxe) he breaks it
+ * by hand all the same, slow and for nothing, and says so once: helpless on top for good is worse (the owner, 02.12).
  */
 final class CompanionTreeDescent extends Goal {
     private static final int CANOPY_RADIUS = 4;
@@ -33,6 +34,10 @@ final class CompanionTreeDescent extends Goal {
     private Path approach;
     private BlockPos floor;
     private long approachUntil, retryAt;
+    /** When he last said the column goes by hand: once a descent, not at every restart of the goal. */
+    private long handSaidAt = -HAND_SAID_AGAIN;
+    private static final int HAND_SAID_AGAIN = 6000;
+    static final String BY_HAND = "Кирки нет — ломаю столб рукой, булыжник пропадёт, и это надолго. Дашь кирку или ведро воды — слезу быстрее.";
 
     CompanionTreeDescent(CompanionEntity c) {
         this.c = c;
@@ -126,7 +131,13 @@ final class CompanionTreeDescent extends Goal {
         // His own feet are expected here; never break the support of another living entity.
         if (!level.getEntities(c, new AABB(support.above()).inflate(.05, .1, .05),
                 e -> e instanceof LivingEntity && e.isAlive()).isEmpty()) { floor = null; return; }
-        c.takeToolForBlock(level.getBlockState(support));
+        BlockState state = level.getBlockState(support);
+        c.takeToolForBlock(state);
+        if (state.requiresCorrectToolForDrops() && !c.getMainHandItem().isCorrectToolForDrops(state)
+                && level.getGameTime() - handSaidAt >= HAND_SAID_AGAIN) {
+            handSaidAt = level.getGameTime();
+            c.autonomySay(BY_HAND, false);
+        }
         if (breaking.tick(level, support)) {
             if (!mine(level, support)) floor = null;
             breaking.reset();
@@ -167,10 +178,9 @@ final class CompanionTreeDescent extends Goal {
 
     /**
      * A block of a column standing free: of the kind he raises his own columns of, open air on its four sides (no lava or water
-     * running by, no torch or button on it), nothing built by it, and a tool in his bag that gives it back. A player's column of
-     * anything else, or one he would only break to nothing, stays.
+     * running by, no torch or button on it), nothing built by it. A player's column of anything else stays.
      */
-    private boolean post(ServerLevel level, BlockPos pos) {
+    private static boolean post(ServerLevel level, BlockPos pos) {
         if (!dryCell(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
@@ -178,7 +188,7 @@ final class CompanionTreeDescent extends Goal {
             BlockPos near = pos.relative(side);
             if (!level.hasChunkAt(near) || !level.getBlockState(near).isAir()) return false;
         }
-        return !state.requiresCorrectToolForDrops() || !CompanionTools.bestToolForBlock(c, state).isEmpty();
+        return true;
     }
 
     /** Breaks the support under him: a log or a leaf as a gather does, a post with the tool in his hand, its drop for the bag. */
