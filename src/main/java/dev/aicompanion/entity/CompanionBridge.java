@@ -76,7 +76,9 @@ final class CompanionBridge {
     private Outcome tickToward(BlockPos block, boolean forTheDrop) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
-        if (inReach(level, block, forTheDrop)) { stalledTicks = 0; return Outcome.READY; }
+        // The floor is laid to the cell he works the block from before he works it: a floor stopped short leaves the drop on the
+        // far bank with no way walked to it (the owner, 2.12: the lapis of his pumpkin left lying across the gap).
+        if (inReach(level, block, forTheDrop) && (plan == null || placed.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
         if (plan == null || !block.equals(target)) {
             if (!block.equals(target)) refusedBanks.clear();
             CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block, bank -> !refusedBanks.contains(bank))

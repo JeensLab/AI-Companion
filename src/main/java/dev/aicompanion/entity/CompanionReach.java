@@ -246,7 +246,7 @@ public final class CompanionReach {
                         if (!level.getFluidState(floor).isEmpty()) { free = false; break; }
                         cells.add(floor.immutable());
                     }
-                    if (!free || cells.isEmpty()) continue;
+                    if (!free) continue;
                     // A floor already there (a ledge, his own bridge from before) asks no material: only what he still lacks does.
                     if (cells.size() > material && !dig) continue;
                     if (best == null || start.distSqr(feet) < bestWalk) {
