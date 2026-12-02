@@ -19,14 +19,15 @@ import java.util.EnumSet;
 import java.util.HashMap;
 
 /**
- * A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. A column of any
- * block standing free (his own cobblestone, 120 high: tester, 02.12) is come down the same way, block by block into the bag.
+ * A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. A column of the
+ * blocks he raises his own of (dirt, cobblestone, netherrack: CompanionPillar) standing free — 120 high under him, tester 02.12 — is
+ * come down the same way, block by block into the bag, and only with a tool that gives the block back.
  */
 final class CompanionTreeDescent extends Goal {
     private static final int CANOPY_RADIUS = 4;
     private static final int MAX_DROP = 3;
-    /** How deep the column under him is looked down: a column he raised may reach from the ground to the clouds. */
-    private static final int MAX_DEPTH = 320;
+    /** How deep the column under him is looked down: a column he raised may reach from the bottom of the world to its top. */
+    private static final int MAX_DEPTH = 384;
     private final CompanionEntity c;
     private final CompanionBlockBreaking breaking;
     private Path approach;
@@ -150,7 +151,7 @@ final class CompanionTreeDescent extends Goal {
         while (top.getY() - support.getY() < MAX_DEPTH) {
             BlockState state = level.getBlockState(support);
             trunk |= state.is(BlockTags.LOGS);
-            crown |= naturalLeaves(state) || CompanionBuildings.crownBeside(level, support);
+            crown |= !posts && (naturalLeaves(state) || CompanionBuildings.crownBeside(level, support));
             BlockPos landing = landingBelow(level, support);
             if (landing == null) return null;
             // A column is posts all the way down: the first block with a neighbour is the ground it stands on.
@@ -164,17 +165,20 @@ final class CompanionTreeDescent extends Goal {
         return null;
     }
 
-    /** A block of a column standing free: whole, breakable, no block entity, nothing beside it on any of its four sides, nothing built by it. */
-    private static boolean post(ServerLevel level, BlockPos pos) {
+    /**
+     * A block of a column standing free: of the kind he raises his own columns of, open air on its four sides (no lava or water
+     * running by, no torch or button on it), nothing built by it, and a tool in his bag that gives it back. A player's column of
+     * anything else, or one he would only break to nothing, stays.
+     */
+    private boolean post(ServerLevel level, BlockPos pos) {
         if (!dryCell(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
-        if (state.isAir() || state.getDestroySpeed(level, pos) < 0 || !state.isCollisionShapeFullBlock(level, pos)
-                || level.getBlockEntity(pos) != null || CompanionBuildings.crafted(state) || CompanionBuildings.nearCrafted(level, pos)) return false;
+        if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos near = pos.relative(side);
-            if (!level.hasChunkAt(near) || !level.getBlockState(near).getCollisionShape(level, near).isEmpty()) return false;
+            if (!level.hasChunkAt(near) || !level.getBlockState(near).isAir()) return false;
         }
-        return true;
+        return !state.requiresCorrectToolForDrops() || !CompanionTools.bestToolForBlock(c, state).isEmpty();
     }
 
     /** Breaks the support under him: a log or a leaf as a gather does, a post with the tool in his hand, its drop for the bag. */
@@ -187,6 +191,7 @@ final class CompanionTreeDescent extends Goal {
         CompanionTools.wearOnBreak(tool, level, state, pos, c);
         c.swing(InteractionHand.MAIN_HAND);
         c.dropHarvest(pos, drops);
+        c.putToolAway();
         return true;
     }
 

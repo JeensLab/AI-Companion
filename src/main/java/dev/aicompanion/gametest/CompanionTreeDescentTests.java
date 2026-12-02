@@ -107,6 +107,19 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** No pickaxe: broken by hand the cobblestone would give nothing, and the column stays (review of task 97). */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void leavesACobblestoneColumnWithoutAPickaxe(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, TRUNK.above());
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(h.getBlockState(TRUNK).is(Blocks.COBBLESTONE), "Broke cobblestone with no tool that gives it back");
+            h.succeed();
+        });
+    }
+
     private static void tree(GameTestHelper h) {
         CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
         CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
