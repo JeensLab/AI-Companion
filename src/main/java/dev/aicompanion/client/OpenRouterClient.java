@@ -101,10 +101,10 @@ public final class OpenRouterClient {
                 ? "Ключ OpenRouter мод отправляет только в OpenRouter: для этого сервера впиши его собственный ключ."
                 : "Ключ не отправлен: по обычному http через сеть мод его не передаёт — нужен адрес https или сервер на этом компьютере.";
     }
-    /** The model field defaults to openrouter/auto: an own server answers «model not found», which alone does not say what to change. */
+    /** The model field defaults to an OpenRouter model: an own server answers «model not found», which alone does not say what to change. */
     public static String modelNote(URI endpoint, String model) {
         String id = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
-        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/"))
+        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault()))
                 ? "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели." : "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
@@ -347,26 +347,29 @@ public final class OpenRouterClient {
         boolean thinking = OpenRouterConfig.THINKING.get();
         int budget = answerBudget(thinking);
         CompanionDiagnostics.event(trace, "model_protocol", "tools", true, "forcePlan", forcePlan, "thinking", thinking, "maxTokens", budget);
-        return answer(endpoint, true, forcePlan, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
-            Throwable cause = error.getCause() == null ? error : error.getCause();
-            // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
-            if (cause instanceof UnsupportedToolsException) {
-                CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
-                return answer(endpoint, false, forcePlan, thinking, budget, trace, userMessage, context);
-            }
-            return CompletableFuture.failedFuture(cause);
-        }).thenApply(response -> {
-            JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
-            CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
-                    "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
-            if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
-                throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
-            }
-            CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
-            CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        java.util.function.Function<Boolean, CompletableFuture<JsonObject>> ask = forced ->
+                answer(endpoint, true, forced, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
+                    if (cause instanceof UnsupportedToolsException) {
+                        CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
+                        return answer(endpoint, false, forced, thinking, budget, trace, userMessage, context);
+                    }
+                    return CompletableFuture.failedFuture(cause);
+                });
+        return ask.apply(forcePlan).thenCompose(response -> {
+            CompanionReply reply = decoded(response, userText, forcePlan, trace);
             if (wordsRefused(userText, forcePlan, reply)) {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
+            if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
+            // One quiet retry with the plan required; still none, and he says so instead of promising.
+            CompanionDiagnostics.event(trace, "model_promise_retry", "text", reply.text());
+            return ask.apply(true).thenApply(again -> {
+                CompanionReply retried = decoded(again, userText, true, trace);
+                return retried.actions().isEmpty() ? new CompanionReply(NOT_UNDERSTOOD, List.of()) : retried;
+            });
+        }).thenApply(reply -> {
             if (!recordReply(requestGeneration, reply.text())) {
                 throw new java.util.concurrent.CancellationException("Сессия закончилась до ответа модели.");
             }
@@ -387,6 +390,36 @@ public final class OpenRouterClient {
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         return forcePlan && reply.actions().isEmpty()
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
+    }
+
+    private static CompanionReply decoded(JsonObject response, String userText, boolean forcePlan, String trace) {
+        JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
+        CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
+                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
+        if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
+            throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
+        }
+        CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
+        CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        return reply;
+    }
+
+    static final String NOT_UNDERSTOOD = "Не понял, что сделать — скажи ещё раз.";
+    /** He says he goes or does it now: first person, not after «не», no «если» in the line. Present tense of work («рублю») is a report, not a promise. */
+    private static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не )(?:иду|пойду|пошел|бегу|побегу|схожу|сбегаю|"
+            + "отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|скрафчу|создам|построю|дострою|поставлю|добуду|накопаю|"
+            + "нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|пожарю|убью|надену|отведу)(?![а-я])");
+    private static final String QUESTION_START = "(?s)\\s*(?:\\S+,\\s*)?(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ты\\s+\\S+\\s+ли|разве)(?![а-я]).*";
+
+    /**
+     * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
+     * for nothing (no «?», no question word first). A request that already required the plan is {@link #wordsRefused} instead.
+     */
+    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
+        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?")) return false;
+        String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        return !asked.matches(QUESTION_START) && !said.matches("(?s).*(?<![а-я])если(?![а-я]).*") && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {

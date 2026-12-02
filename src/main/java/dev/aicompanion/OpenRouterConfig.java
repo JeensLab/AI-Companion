@@ -82,9 +82,9 @@ public final class OpenRouterConfig {
             .define("apiKey", "");
 
     public static final ModConfigSpec.ConfigValue<String> MODEL = BUILDER
-            .comment("Model ID: openrouter/auto for OpenRouter; gpt-6-luna or gpt-6.1-terra for direct OpenAI; a loaded model name for a local server.")
+            .comment("Model ID: an OpenRouter model such as deepseek/deepseek-v4.1-flash, or openrouter/auto to let OpenRouter choose; gpt-6-luna or gpt-6.1-terra for direct OpenAI; a loaded model name for a local server.")
             .translation("config.aicompanion.model")
-            .define("model", "openrouter/auto");
+            .define("model", "deepseek/deepseek-v4.1-flash");
 
     public static final ModConfigSpec.ConfigValue<String> API_URL = BUILDER
             .comment("Empty means OpenRouter. https://api.openai.com/v1 uses Responses API directly; compatible/local servers keep Chat Completions, e.g. http://localhost:11434/v1 for Ollama or http://localhost:1234/v1 for LM Studio.")
