@@ -21,18 +21,20 @@ final class CompanionHunting {
             if (w.huntDead.contains(id)) continue;
             var entity = level.getEntity(id);
             if (entity == null) { unavailable = true; continue; }
-            if (entity instanceof net.minecraft.world.entity.Mob monster && monster.isAlive()) remaining.add(monster);
-            else w.huntDead.add(id);
+            if (!(entity instanceof net.minecraft.world.entity.Mob monster) || !monster.isAlive()) w.huntDead.add(id);
+            // An enderman teleports away in rain or sun: not chased past the order's place (no leash otherwise, review 03.12).
+            else if (monster.distanceToSqr(w.placementAnchor.getCenter()) > 32 * 32) unavailable = true;
+            else remaining.add(monster);
         }
         if (w.huntTargets.isEmpty()) {
             // Not «закончил»: nothing was fought (stream 29.11, endermen stood by untouched).
             boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(w.placementAnchor).inflate(18),
-                    mob -> mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin).isEmpty();
+                    mob -> mob.isAlive() && (mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)).isEmpty();
             w.finish(true, "Монстров рядом не нашёл." + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.
-            w.finish(!unavailable, unavailable ? "Часть целей исчезла или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
+            w.finish(!unavailable, unavailable ? "Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }

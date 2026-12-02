@@ -46,8 +46,10 @@ public final class CompanionFairFightTests {
         companion.setProtecting(true);
         var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 18, 1, 16); piglin.setNoAi(true);
         var enderman = h.spawn(EntityType.ENDERMAN, 16, 1, 18); enderman.setNoAi(true);
+        var spider = h.spawn(EntityType.SPIDER, 14, 1, 16); spider.setNoAi(true);
         h.runAtTickTime(120, () -> {
-            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth() && enderman.getHealth() >= enderman.getMaxHealth(), "He attacked peaceful neutral mobs");
+            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth() && enderman.getHealth() >= enderman.getMaxHealth()
+                    && spider.getHealth() >= spider.getMaxHealth(), "He attacked peaceful neutral mobs");
             h.succeed();
         });
     }
@@ -80,6 +82,20 @@ public final class CompanionFairFightTests {
             h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
             h.assertTrue(!enderman.isAlive() && !spider.isAlive(), "The order left a neutral monster alive: " + companion.getLastTaskResult());
             h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth(), "He went for the zombified piglin too");
+        });
+    }
+
+    /** An enderman teleports far in rain or sun: the hunt does not chase it away from the player (review 03.12). */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntLetsATeleportedEndermanGo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var enderman = h.spawn(EntityType.ENDERMAN, 22, 1, 16); enderman.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.runAtTickTime(2, () -> enderman.teleportTo(enderman.getX() + 40, enderman.getY(), enderman.getZ()));
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still chasing the enderman: " + companion.getLastTaskResult());
+            h.assertTrue(companion.getLastTaskResult().contains("ушла далеко"), "Wrong report: " + companion.getLastTaskResult());
         });
     }
 
