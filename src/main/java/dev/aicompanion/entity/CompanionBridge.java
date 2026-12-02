@@ -13,6 +13,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -41,6 +42,8 @@ final class CompanionBridge {
     private CompanionReach.BridgePlan plan;
     private BlockPos target;
     private final List<BlockPos> placed = new ArrayList<>();
+    /** The banks this floor's walk could not come to: asked again without them, so another cell beside the block or the other side of the gap is taken. */
+    private final Set<BlockPos> refusedBanks = new HashSet<>();
     private Path path;
     private int legs, waited, cooldown, ticks, cleanupTicks, stalledTicks;
     private double best;
@@ -73,14 +76,17 @@ final class CompanionBridge {
         if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
         if (inReach(level, block, forTheDrop)) { stalledTicks = 0; return Outcome.READY; }
         if (plan == null || !block.equals(target)) {
+            if (!block.equals(target)) refusedBanks.clear();
             CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block)
-                    : CompanionReach.bridge(owner, level, block, CompanionReach.WORK_REACH, true, owner.temporaryPillar.waySpan(), false);
-            if (found == null) return fail("негде класть мост");
+                    : CompanionReach.bridge(owner, level, block, CompanionReach.WORK_REACH, true, owner.temporaryPillar.waySpan(), false,
+                            bank -> !refusedBanks.contains(bank));
+            if (found == null) return fail(refusedBanks.isEmpty() ? "негде класть мост" : "не дошёл до берега");
             plan = found;
             target = block.immutable();
             placed.clear();
             path = null;
             legs = waited = ticks = stalledTicks = 0;
+            bankNoWay = false;
             best = owner.distanceToSqr(block.getCenter());
             CompanionReach.decision(owner, block, new CompanionReach.How(CompanionReach.Way.BRIDGE, 0, found.length(), ""));
             dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "bridge_planned", "entity", owner.getUUID(),
@@ -92,8 +98,19 @@ final class CompanionBridge {
         // The bank first: the floor is laid from the side he can walk to, never from across the gap.
         if (!at(plan.start())) {
             owner.workStatus("Иду к берегу провала.");
-            if (!walkTo(plan.start())) return fail("не дошёл до берега");
-            return Outcome.WORKING;
+            if (walkTo(plan.start())) return Outcome.WORKING;
+            // A bank no walk comes to is no bank: the floor is asked again without it — another cell beside the block, the other
+            // side of the gap — and only when no bank is left is the floor given up (the owner, 2.12: «не дошёл до берега» over a
+            // gap of two, its bank on a frame's top edge four above the ground no walk climbs to).
+            if (bankNoWay) {
+                refusedBanks.add(plan.start().immutable());
+                plan = null;
+                placed.clear();
+                path = null;
+                legs = waited = ticks = stalledTicks = 0;
+                return Outcome.WORKING;
+            }
+            return fail("не дошёл до берега");
         }
         if (placed.size() < plan.cells().size()) {
             BlockPos cell = plan.cells().get(placed.size());
@@ -214,12 +231,16 @@ final class CompanionBridge {
         if (++legs > LEGS) return false;
         CompanionRoute.Reach reach = route.cells(Set.of(cell), 0);
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
+        bankNoWay = !reach.found();
         if (!reach.found()) return false;
         waited = 0;
         path = reach.path();
         route.walk(path);
         return true;
     }
+
+    /** The last walk to a bank found no way at all: the cell is no bank, not a walk he has not finished. */
+    private boolean bankNoWay;
 
     /** One cell of floor of what he carries: a block item of the bag set down, with its sound and his hand. */
     private boolean lay(ServerLevel level, BlockPos cell) {
@@ -275,6 +296,7 @@ final class CompanionBridge {
         plan = null;
         target = null;
         placed.clear();
+        refusedBanks.clear();
         path = null;
         legs = waited = cooldown = ticks = cleanupTicks = stalledTicks = 0;
         best = 0;

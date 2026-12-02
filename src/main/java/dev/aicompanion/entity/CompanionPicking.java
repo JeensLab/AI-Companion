@@ -92,6 +92,8 @@ final class CompanionPicking {
     private final Set<BlockPos> unreached = new HashSet<>();
     /** The last walk ended because the search found no way (not a wait, not walks without progress). */
     private boolean noWay;
+    /** The last walk to the cells beside the block found no way at all: they are no stand for it, not a walk he has not finished. */
+    private boolean feetNoWay;
     /** Ordered, in his bag at the order, dropped by the blocks he broke (picked up or not). */
     private int wanted, before, due;
     /**
@@ -684,6 +686,15 @@ final class CompanionPicking {
         // to a tree. While it already stands he lets it plan from where he is.
         if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) {
             boolean walked = approach(feet);
+            // Every foot is a cell no walk comes to (the far side of a gap, a frame's top edge): a floor across the gap is the
+            // way, as for a block no stand cell reaches at all. A foot that exists but no walk reaches is no foot for the walk
+            // (the owner, 2.12: «no way to the feet» over a gap of two, the block two across it in plain sight).
+            if (!walked && feetNoWay) {
+                CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, limit);
+                CompanionReach.BridgePlan plan = how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS
+                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
+            }
             if (!walked) dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(),
                     "target", target, "reason", "no way to the feet", "feet", feet.size(), "legs", legs, "waited", waited);
             return walked;
@@ -726,6 +737,7 @@ final class CompanionPicking {
         if (++legs > LEGS) return false;
         CompanionRoute.Reach reach = w.route.cells(feet, 0);
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
+        feetNoWay = !reach.found();
         if (!reach.found()) return false;
         waited = 0;
         // The way there is kept, as walk() keeps it: the last step into the cell is walked from it when the leg is over.

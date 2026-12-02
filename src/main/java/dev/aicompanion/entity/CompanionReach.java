@@ -167,12 +167,22 @@ public final class CompanionReach {
      * is his. Null when no line is there.
      */
     public static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, boolean forTheDrop, int maxGap, boolean allowDugSoil) {
+        return bridge(c, level, block, reach, forTheDrop, maxGap, allowDugSoil, bank -> true);
+    }
+
+    /**
+     * The same, with a say over which bank is taken: a bank no walk reaches is no bank for the floor (the owner, 2.12: «не
+     * дошёл до берега» over a gap of two, its bank on a frame's top edge no walk climbs to), so the caller may ask the floor
+     * again without it and take another cell beside the block or the other side of the gap.
+     */
+    public static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, boolean forTheDrop, int maxGap,
+                                    boolean allowDugSoil, java.util.function.Predicate<BlockPos> bankOk) {
         return bridge(c, level, block, reach, end -> {
             if (!airForBody(c, level, end)) return false;
             Vec3 eye = Vec3.atBottomCenterOf(end).add(0, c.getEyeHeight(), 0);
             if (!CompanionMiningNavigation.visible(c, eye, block)) return false;
             return !forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, end);
-        }, maxGap, allowDugSoil);
+        }, maxGap, allowDugSoil, bankOk);
     }
 
     /**
@@ -182,11 +192,11 @@ public final class CompanionReach {
     public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell) {
         return bridge(c, level, cell, WORK_REACH, end -> airForBody(c, level, end)
                 && CompanionMiningNavigation.pickupStand(c, end)
-                && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false);
+                && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false, bank -> true);
     }
 
     private static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, java.util.function.Predicate<BlockPos> endOk,
-                                     int maxGap, boolean allowDugSoil) {
+                                     int maxGap, boolean allowDugSoil, java.util.function.Predicate<BlockPos> bankOk) {
         if (!c.buildWay()) return null;
         int limit = Math.clamp(maxGap, 1, c.temporaryPillar.waySpan());
         int material = bridgeBlocks(c);
@@ -206,8 +216,9 @@ public final class CompanionReach {
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 for (int back = 1; back <= limit + 1; back++) {
                     BlockPos start = end.relative(dir, back);
-                    // The bank: a cell he stands in with the ground under it already.
-                    if (!CompanionMiningNavigation.standable(c, start)) continue;
+                    // The bank: a cell he stands in with the ground under it already, and one he can walk to — a body fits on a
+                    // frame's top edge too, and no walk climbs there.
+                    if (!CompanionMiningNavigation.standable(c, start) || !bankOk.test(start)) continue;
                     int gap = back - 1;
                     if (gap <= 0) break;
                     if (gap > limit) break;
