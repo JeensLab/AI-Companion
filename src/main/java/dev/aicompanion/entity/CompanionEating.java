@@ -31,8 +31,38 @@ final class CompanionEating {
         if (!urgent && c.getTarget() != null && c.getTarget().isAlive() && c.distanceToSqr(c.getTarget()) < 16 && c.getHealth() > 6) return;
         ItemStack food = bestFood(missing);
         if (food.isEmpty()) return;
+        startMeal(food);
+    }
+
+    private void startMeal(ItemStack food) {
         c.eating = food.copyWithCount(1); c.eatTicks = CompanionEntity.EAT_TICKS;
+        mealBefore = c.getHealth(); mealOutcome = null;
         c.animateAction(4, c.blockPosition(), c.eating);
+    }
+
+    /** How the last meal went, for the answer to an order; null while one is being eaten (set when it ends or fails). */
+    private CompanionActionResult mealOutcome;
+    private float mealBefore;
+
+    CompanionActionResult mealOutcome() { return mealOutcome; }
+
+    /**
+     * «Поешь»: wounded at all, he eats at once from his own bag, whoever is near; whole, he says so and spends nothing; with no safe food
+     * he says that. The player's food carried from the chests is not touched; a meal already begun is the answer.
+     */
+    CompanionActionResult order() {
+        if (c.eatTicks > 0) return CompanionActionResult.accepted("Уже ем: " + c.eating.getHoverName().getString() + ".");
+        if (c.getHealth() >= c.getMaxHealth()) return CompanionActionResult.ok("Я не голоден, целый.");
+        if (c.inventoryViewers > 0) return CompanionActionResult.blocked("Закрой мою сумку, тогда поем.");
+        ItemStack food = bestFood(c.getMaxHealth() - c.getHealth(), false);
+        if (food.isEmpty()) return CompanionActionResult.blocked("Есть нечего.");
+        startMeal(food);
+        return CompanionActionResult.accepted("Ем: " + c.eating.getHoverName().getString() + ".");
+    }
+
+    private static String health(float value) {
+        float half = Math.round(value * 2) / 2F;
+        return half == (int) half ? String.valueOf((int) half) : String.valueOf(half).replace('.', ',');
     }
 
     /** On an order or a goal he eats at this health whoever is near. */
@@ -58,8 +88,12 @@ final class CompanionEating {
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "companion_ate", "entity", c.getUUID(),
                     "item", BuiltInRegistries.ITEM.getKey(c.eating.getItem()), "health", c.getHealth());
             c.observeEvent("eat", "Перекусил: " + c.eating.getHoverName().getString() + ", стало лучше.");
+            mealOutcome = CompanionActionResult.ok("Съел " + c.eating.getHoverName().getString() + ": здоровье " + health(mealBefore) + " → "
+                    + health(c.getHealth()) + " из " + health(c.getMaxHealth()) + ".")
+                    .withEvidence(new CompanionActionResult.Evidence(0, "eat_food", BuiltInRegistries.ITEM.getKey(c.eating.getItem()).toString(), 1, null, null, null));
             break;
         }
+        if (mealOutcome == null) mealOutcome = CompanionActionResult.failed("Не вышло поесть: еда пропала из сумки.");
         c.eating = ItemStack.EMPTY;
     }
 
@@ -81,15 +115,17 @@ final class CompanionEating {
         return food.effects().stream().allMatch(effect -> effect.effect().getEffect().value().isBeneficial());
     }
 
-    /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that best fits the missing health. */
+    /** Safe food only (no rotten flesh, spider eyes, poison, chorus fruit); the one that closes the missing health with the least left over. */
     private ItemStack bestFood(float missing, boolean playersToo) {
         ItemStack best = ItemStack.EMPTY;
-        int bestScore = Integer.MIN_VALUE;
+        float bestScore = -Float.MAX_VALUE;
         for (ItemStack stack : c.companionInventory) {
             if (!safeFood(stack) || !playersToo && c.carriedForPlayer(stack)) continue;
             if (c.work.activePet != null && c.getHealth() > c.getMaxHealth() / 2 && c.work.activePet.kind.accepts(stack)) continue;
             var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
-            int score = Math.round(Math.min(missing, food.nutrition()) * 10 + food.saturation());
+            // The one that closes the missing health with the least left over; short of that, the one that closes most of it.
+            float score = food.nutrition() >= missing ? 1000 - (food.nutrition() - missing) * 10 : food.nutrition() * 10;
+            score += food.saturation() / 100;
             if (score > bestScore) { bestScore = score; best = stack; }
         }
         return best;

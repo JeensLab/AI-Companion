@@ -57,6 +57,8 @@ public final class CompanionLocalCommands {
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
+        if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -225,6 +227,7 @@ public final class CompanionLocalCommands {
             case "unguard" -> new PlannedAction("stop_protect", 0, 1);
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
+            case "eat" -> new PlannedAction("eat_food", 0, 1);
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
             case "work" -> {
@@ -400,7 +403,7 @@ public final class CompanionLocalCommands {
 
     /**
      * «Отмена» and «отмени…» cancel for good; «стоп» and the other stop words only stop, and a smelt parked meanwhile is orphaned for him to collect.
-     * «Иди сюда», «стой» and «защищай» give URGENT_ORDER: the dig that is running is put aside for later instead.
+     * «Иди сюда», «стой», «защищай» and «поешь» give URGENT_ORDER: the dig that is running is put aside for later instead.
      */
     public static String cancelReason(String text, String action) {
         boolean cancel = "companion stop".equals(action) && text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').matches("(?sU).*\\b(отмена|отмени)\\b.*");
@@ -409,8 +412,8 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard");
-    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion eat");
+    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "eat_food");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */
     public static String priorityReason(java.util.List<PlannedAction> actions) {
@@ -433,7 +436,7 @@ public final class CompanionLocalCommands {
     }
 
     public static boolean priorityOrder(java.util.List<PlannedAction> actions) {
-        return !actions.isEmpty() && (java.util.List.of("stop", "come", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
+        return !actions.isEmpty() && (java.util.List.of("stop", "come", "equip_item", "unequip_item", "eat_food", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
                 || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
     }

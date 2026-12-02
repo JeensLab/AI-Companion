@@ -296,7 +296,7 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("wait") || action.equals("protect")) companion.parkWork();
+        if (action.equals("come") || action.equals("wait") || action.equals("protect") || action.equals("eat_food")) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
@@ -432,6 +432,8 @@ public final class CompanionEvents {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.equipItem(item, slot);
             }
+            // «Поешь»: from his own bag, for real (CompanionEating.order); the queue waits for the meal to end (CompanionServerPlanPort).
+            case "eat_food" -> companion.eatOnOrder();
             case "unequip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.unequipItem(slot);

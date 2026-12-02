@@ -86,6 +86,7 @@ public final class CompanionDialogue {
             case "break_block" -> "Ага, сейчас сломаю.";
             case "survey_terrain" -> "Осмотрюсь.";
             case "sleep" -> "Поищу кровать.";
+            case "eat_food" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
@@ -247,6 +248,7 @@ public final class CompanionDialogue {
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
             case "sleep" -> "лечь спать";
+            case "eat_food" -> "поесть";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
             case "find_cave_exit" -> "вывести тебя из пещеры";
@@ -323,7 +325,7 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "eat_food").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
