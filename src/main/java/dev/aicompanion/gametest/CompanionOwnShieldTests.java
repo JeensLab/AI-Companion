@@ -64,6 +64,21 @@ public final class CompanionOwnShieldTests {
         });
     }
 
+    /** «Убери щит в сундук» with his shield in his left hand: it goes into the chest and he does not take another one into the hand. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void toldToPutTheShieldInAChestHeTakesItFromHisHand(GameTestHelper h) {
+        CompanionEntity c = CompanionShieldGuardTests.setup(h, true, false);
+        net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(19, 1, 16);
+        h.setBlock(at, net.minecraft.world.level.block.Blocks.CHEST);
+        var chest = (net.minecraft.world.Container) h.getBlockEntity(at);
+        h.assertTrue(c.startWork("store_items", "minecraft:shield", 1).success(), "Store not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask() && c.didLastTaskSucceed(), c.getLastTaskResult());
+            h.assertTrue(chest.countItem(Items.SHIELD) == 1 && count(c, Items.SHIELD) == 0 && c.ownShieldOff(),
+                    "Chest " + chest.countItem(Items.SHIELD) + ", his " + count(c, Items.SHIELD) + ": " + c.getLastTaskResult());
+        });
+    }
+
     /** The next deed of his own, by what he carries: a stone sword, then a shield after the iron pickaxe, then an iron sword. */
     @GameTest(template = "tall_tree")
     public static void ironGoesToThePickaxeThenTheShieldThenTheSword(GameTestHelper h) {
