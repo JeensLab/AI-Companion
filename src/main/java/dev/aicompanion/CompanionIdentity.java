@@ -14,9 +14,11 @@ public final class CompanionIdentity {
         return cleaned.isEmpty() ? DEFAULT_NAME : cleaned;
     }
 
+    /** The whole phrase is the question, after a greeting or a filler word: «тебе нравится твоё имя?» is the model's. */
+    private static final java.util.regex.Pattern NAME_QUESTION = java.util.regex.Pattern.compile("(?U)\\s*(?:(?:привет|здравствуй|слушай|эй|скажи|а|ну)[\\s,!]+)*"
+            + "(?:как\\s+тебя\\s+(?:зовут|звать)|как\\s+к\\s+тебе\\s+обращаться|какое\\s+(?:у\\s+тебя|твое)\\s+имя|твое\\s+имя)[\\s?!.]*");
+
     public static boolean isNameQuestion(String text) {
-        String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return normalized.contains("как тебя зовут") || normalized.contains("твое имя")
-                || normalized.contains("как тебя звать") || normalized.contains("как к тебе обращаться");
+        return NAME_QUESTION.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).matches();
     }
 }

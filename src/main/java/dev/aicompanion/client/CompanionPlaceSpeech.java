@@ -176,6 +176,8 @@ public final class CompanionPlaceSpeech {
         }
         // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
         if (HOME_WORDS.contains(stemOfFirstHomeWord(words))) return Result.none();
+        // «Иди в портал»: the game's portal, not an unknown marker — going in is the router's enter_portal (#259).
+        if (kind == Kind.GO && (words.getFirst().startsWith("портал") || words.getFirst().startsWith("незер"))) return Result.none();
         // A trade errand («сходи купи шлем у кузнеца», «сходи в деревню, проверь торговцев») or the village itself, with no marker of
         // that name, is the model's: it knows the traders and the way (game 18.11; review round 3 — the verb stands before the «у/в»).
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
