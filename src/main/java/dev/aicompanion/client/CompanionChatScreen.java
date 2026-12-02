@@ -553,10 +553,10 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
-    static void jokeReply(String story, String trace, boolean voiced) {
+    static void jokeReply(String story, String trace) {
         String text = "Внимание, анекдот. " + story;
         OpenRouterClient.recordSpokenLine(text);
-        addVoiceReply(text, trace, "joke", voiced);
+        addVoiceReply(text, trace, "joke", true);
     }
 
     public static void autonomousReply(String text) {

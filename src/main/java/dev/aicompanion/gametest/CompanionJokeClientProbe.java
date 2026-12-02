@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionVoiceAudio;
 import dev.aicompanion.client.CompanionSpeech;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionCampfire;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -86,6 +87,12 @@ public final class CompanionJokeClientProbe {
                 blocked(mc, speaker, "pending response", () -> field(ambient(), "pending").setBoolean(null, true));
                 blocked(mc, speaker, "player conversation", () -> conversation().playerMessage(mc.level.getGameTime(), 0));
                 blocked(mc, speaker, "open menu", () -> mc.setScreen(new TitleScreen()));
+                // #262: a timed joke is for the voice; short murmurs must not carry it to chat from afar.
+                var home = mc.player.position();
+                blocked(mc, speaker, "player out of earshot", () -> mc.player.setPos(home.add(60, 0, 0)));
+                check(!CompanionVoiceAudio.audible(speaker), "Probe player was not out of earshot");
+                mc.player.setPos(home);
+                blocked(mc, speaker, "guitar", () -> speaker.getEntityData().set(intData("DATA_CAMPFIRE"), CompanionCampfire.PLAYING));
                 prepare(mc, speaker);
                 invokeTick();
                 deliveryStarted = mc.level.getGameTime(); phase = 2;
@@ -158,6 +165,7 @@ public final class CompanionJokeClientProbe {
         field(ambient(), "pending").setBoolean(null, false); field(ambient(), "transcriptions").setInt(null, 0);
         flag(speaker, "DATA_SOCIAL_SAFE", true); flag(speaker, "DATA_GATHERING_LOGS", false);
         flag(speaker, "DATA_FIGHTING", false);
+        OpenRouterConfig.VOICE_DISTANCE.set(32); speaker.getEntityData().set(intData("DATA_CAMPFIRE"), CompanionCampfire.STANDING);
         long now = mc.level.getGameTime();
         conversation().reset(now - 100_000, 0); conversation().trackObservation(speaker.socialSequence());
         field(ambient(), "world").set(null, mc.level); field(ambient(), "companion").set(null, speaker.getUUID());
@@ -207,6 +215,9 @@ public final class CompanionJokeClientProbe {
     }
     @SuppressWarnings("unchecked") private static void flag(CompanionEntity speaker, String name, boolean value) throws Exception {
         speaker.getEntityData().set((EntityDataAccessor<Boolean>) field(CompanionEntity.class, name).get(null), value);
+    }
+    @SuppressWarnings("unchecked") private static EntityDataAccessor<Integer> intData(String name) throws Exception {
+        return (EntityDataAccessor<Integer>) field(CompanionEntity.class, name).get(null);
     }
     private static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); checks++; }
     private static void fail(Minecraft mc, String message) {
