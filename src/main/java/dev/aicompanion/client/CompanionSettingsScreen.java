@@ -118,7 +118,7 @@ public final class CompanionSettingsScreen extends Screen {
             saveAndClose(); minecraft.setScreen(new CompanionModelPickerScreen(this));
         }).bounds(left + fieldWidth / 2 - 8 - CompanionSettingsLayout.PICK_WIDTH, 0, CompanionSettingsLayout.PICK_WIDTH,
                 CompanionSettingsLayout.FIELD_HEIGHT).build());
-        tip(pick, "Проверенные нами модели и свежие дешёвые модели OpenRouter с ценой: нажми строку — её ID встанет в поле.");
+        tip(pick, "Проверенные нами модели и свежие дешёвые модели OpenRouter с ценой (их мы не проверяли): нажми строку — её ID встанет в поле.");
         rowWidgets.get(2).add(pick);
         tip(apiUrl, "Оставь пустым — будет OpenRouter. Заполняй для своего сервера: модели на твоём компьютере "
                 + "(Ollama, LM Studio), OpenAI напрямую или другого по https.");

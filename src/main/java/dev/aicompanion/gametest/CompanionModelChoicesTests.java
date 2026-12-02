@@ -43,7 +43,7 @@ public final class CompanionModelChoicesTests {
         List<String> ids = live.stream().map(CompanionModelChoices.Choice::id).toList();
         h.assertTrue(ids.equals(List.of("new/cheap", "mid/cheap", "old/cheap")),
                 "Wanted the cheap tool models newest first, without free, batch, aliases, the router, dear ones or the verified one: " + ids);
-        h.assertTrue(live.get(1).note().equals("$0.20 / $0.50 за 1M"), "The price is not shown per million tokens: " + live.get(1).note());
+        h.assertTrue(live.get(1).note().equals("не проверено, $0.20 / $0.50 за 1M"), "A live model is not marked unverified with its price per million tokens: " + live.get(1).note());
         h.succeed();
     }
 

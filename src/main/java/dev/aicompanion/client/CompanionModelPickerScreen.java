@@ -64,7 +64,7 @@ final class CompanionModelPickerScreen extends Screen {
                 ? "Список — модели OpenRouter. Для своего сервера впиши ID вручную."
                 : live == null ? "Загружаю свежие модели OpenRouter…"
                 : live.isEmpty() ? "Свежий список не загрузился — показаны проверенные."
-                : "Ниже проверенных — свежие дешёвые модели OpenRouter с инструментами.";
+                : "Ниже проверенных — свежие модели OpenRouter: мы их не проверяли, планы могут не работать.";
         graphics.drawCenteredString(font, font.plainSubstrByWidth(status, width - 8), width / 2, height - BOTTOM - 10, 0xB8C3D1);
     }
 

@@ -77,7 +77,7 @@ public final class CompanionModelChoices {
                 // Written as «within (0, max]» so that NaN, which fails every comparison, is left out too.
                 if (!tools || !(prompt > 0 && prompt <= MAX_PROMPT) || !(completion > 0 && completion <= MAX_COMPLETION)) continue;
                 seen.add(id);
-                entries.add(new Entry(new Choice(id, String.format(Locale.ROOT, "$%.2f / $%.2f за 1M", prompt, completion)),
+                entries.add(new Entry(new Choice(id, String.format(Locale.ROOT, "не проверено, $%.2f / $%.2f за 1M", prompt, completion)),
                         model.get("created").getAsLong()));
             } catch (RuntimeException malformed) {
                 // One odd entry does not cost the player the rest of the list.
