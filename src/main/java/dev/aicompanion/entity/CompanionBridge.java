@@ -26,7 +26,7 @@ import java.util.Set;
 final class CompanionBridge {
     enum Outcome { WORKING, READY, FAILED }
 
-    /** How many walks to the bank or the far cell one bridge may spend, and how long it waits for a search. */
+    /** How many walks to one cell of the floor one bridge may spend — the bank, each cell laid, the far cell — and how long it waits for a search. */
     private static final int LEGS = 12, WAIT = 60;
     /** Ticks between two cells laid, and between two of his own taken back. */
     private static final int LAY_INTERVAL = 4, BREAK_INTERVAL = 5;
@@ -45,6 +45,8 @@ final class CompanionBridge {
     /** The banks this floor's walk could not come to: asked again without them, so another cell beside the block or the other side of the gap is taken. */
     private final Set<BlockPos> refusedBanks = new HashSet<>();
     private Path path;
+    /** The cell the current walk is to: a new cell of the floor is a new walk, with its own budget. */
+    private BlockPos walking;
     private int legs, waited, cooldown, ticks, cleanupTicks, stalledTicks;
     private double best;
     private boolean recovering;
@@ -77,7 +79,7 @@ final class CompanionBridge {
         if (inReach(level, block, forTheDrop)) { stalledTicks = 0; return Outcome.READY; }
         if (plan == null || !block.equals(target)) {
             if (!block.equals(target)) refusedBanks.clear();
-            CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block)
+            CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block, bank -> !refusedBanks.contains(bank))
                     : CompanionReach.bridge(owner, level, block, CompanionReach.WORK_REACH, true, owner.temporaryPillar.waySpan(), false,
                             bank -> !refusedBanks.contains(bank));
             if (found == null) return fail(refusedBanks.isEmpty() ? "негде класть мост" : "не дошёл до берега");
@@ -85,6 +87,7 @@ final class CompanionBridge {
             target = block.immutable();
             placed.clear();
             path = null;
+            walking = null;
             legs = waited = ticks = stalledTicks = 0;
             bankNoWay = false;
             best = owner.distanceToSqr(block.getCenter());
@@ -96,7 +99,7 @@ final class CompanionBridge {
         if (++ticks > PATIENCE && placed.size() == plan.cells().size()) return fail("мост есть, а не достаю");
         if (cooldown > 0) cooldown--;
         // The bank first: the floor is laid from the side he can walk to, never from across the gap.
-        if (!at(plan.start())) {
+        if (placed.isEmpty() && !at(plan.start())) {
             owner.workStatus("Иду к берегу провала.");
             if (walkTo(plan.start())) return Outcome.WORKING;
             // A bank no walk comes to is no bank: the floor is asked again without it — another cell beside the block, the other
@@ -107,6 +110,7 @@ final class CompanionBridge {
                 plan = null;
                 placed.clear();
                 path = null;
+                walking = null;
                 legs = waited = ticks = stalledTicks = 0;
                 return Outcome.WORKING;
             }
@@ -116,6 +120,15 @@ final class CompanionBridge {
             BlockPos cell = plan.cells().get(placed.size());
             BlockState floor = level.getBlockState(cell);
             if (!floor.getCollisionShape(level, cell).isEmpty()) { placed.add(cell); return Outcome.WORKING; }
+            // A player lays the cell of floor in front of himself and steps onto it: the cell he stands on is the bank, or the
+            // cell he laid before this one — never a cell across the gap (the owner, 2.12: the floor went down on the far island,
+            // as if he built from a distance).
+            BlockPos stand = placed.isEmpty() ? plan.start() : placed.getLast().above();
+            if (!at(stand)) {
+                owner.workStatus("Иду по мосту.");
+                if (!walkTo(stand)) return fail("по мосту не прошёл");
+                return Outcome.WORKING;
+            }
             if (cooldown > 0) return Outcome.WORKING;
             if (!lay(level, cell)) return fail("нечем мостить: в сумке нет блоков");
             cooldown = LAY_INTERVAL;
@@ -220,9 +233,11 @@ final class CompanionBridge {
         return owner.blockPosition().equals(cell) && Math.abs(owner.getY() - cell.getY()) < .5D;
     }
 
-    /** A walk to the bank or to the far cell: false when there is no way (or no progress). */
+    /** A walk to the bank, to a cell just laid, or to the far cell: false when there is no way (or no progress). */
     private boolean walkTo(BlockPos cell) {
         CompanionRoute route = owner.work.route;
+        // Every cell of the floor is a walk of its own: the budget of one is not spent on the next.
+        if (!cell.equals(walking)) { walking = cell; legs = 0; }
         if (path != null && !route.legOver()) return true;
         if (path != null && route.done() && path.getEndNode() != null && path.getEndNode().asBlockPos().equals(cell)) {
             owner.getMoveControl().setWantedPosition(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D, .7);
@@ -298,6 +313,7 @@ final class CompanionBridge {
         placed.clear();
         refusedBanks.clear();
         path = null;
+        walking = null;
         legs = waited = cooldown = ticks = cleanupTicks = stalledTicks = 0;
         best = 0;
         recovering = false;

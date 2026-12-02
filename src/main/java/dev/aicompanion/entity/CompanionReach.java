@@ -190,9 +190,14 @@ public final class CompanionReach {
      * whose body touches the drop, the bank he walks to, and the cells of floor to lay between them. Null when no line is there.
      */
     public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell) {
+        return bridgeToCell(c, level, cell, bank -> true);
+    }
+
+    /** The same, with a say over which bank is taken: a bank no walk comes to is no bank for a drop's floor either. */
+    public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell, java.util.function.Predicate<BlockPos> bankOk) {
         return bridge(c, level, cell, WORK_REACH, end -> airForBody(c, level, end)
                 && CompanionMiningNavigation.pickupStand(c, end)
-                && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false, bank -> true);
+                && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false, bankOk);
     }
 
     private static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, java.util.function.Predicate<BlockPos> endOk,
@@ -201,6 +206,7 @@ public final class CompanionReach {
         int limit = Math.clamp(maxGap, 1, c.temporaryPillar.waySpan());
         int material = bridgeBlocks(c);
         boolean dig = allowDugSoil && soilAbout(c, level);
+        BlockPos feet = c.blockPosition();
         // The cells he can take it from, nearest him first: air for a body, in reach, and the drop collectable there.
         List<BlockPos> ends = new ArrayList<>();
         for (int dy = -1; dy <= 1; dy++) for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
@@ -213,20 +219,25 @@ public final class CompanionReach {
         ends.sort(java.util.Comparator.comparingDouble(end -> end.distSqr(c.blockPosition())));
         for (BlockPos end : ends) {
             BridgePlan best = null;
+            double bestWalk = Double.MAX_VALUE;
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 for (int back = 1; back <= limit + 1; back++) {
-                    BlockPos start = end.relative(dir, back);
-                    // The bank: a cell he stands in with the ground under it already, and one he can walk to — a body fits on a
-                    // frame's top edge too, and no walk climbs there.
-                    if (!CompanionMiningNavigation.standable(c, start) || !bankOk.test(start)) continue;
                     int gap = back - 1;
-                    if (gap <= 0) break;
                     if (gap > limit) break;
+                    BlockPos start = end.relative(dir, back);
+                    // The bank is on his own side of the far cell: a bank farther from him than the cell he works the block from
+                    // lies across the gap, and a floor laid from it would run backwards from the far end (the owner, 2.12: the
+                    // cells came down on the far island, as if he built from a distance).
+                    if (start.distSqr(feet) >= end.distSqr(feet)) continue;
+                    // The bank: the first cell he can stand in on the way from the far cell to him — the edge of the gap on his
+                    // side — and one he can walk to (a body fits on a frame's top edge too, and no walk climbs there).
+                    if (!CompanionMiningNavigation.standable(c, start) || !bankOk.test(start)) continue;
                     List<BlockPos> cells = new ArrayList<>();
                     boolean free = true;
-                    // The cell he works the block from stands on a floor of its own too: the last cell of the floor is under his
-                    // feet at the far end, never only up to it (a bridge that ends over the gap drops him into it).
-                    for (int step = 0; step <= gap; step++) {
+                    // From the bank to the far cell, in the order a player lays it: the cell of floor in front of him, then the
+                    // next, each walked onto before the next is set down. The cell he works the block from stands on a floor of
+                    // its own too (a bridge that ends over the gap drops him into it).
+                    for (int step = gap; step >= 0; step--) {
                         BlockPos cell = end.relative(dir, step);
                         if (!airForBody(c, level, cell)) { free = false; break; }
                         BlockPos floor = cell.below();
@@ -235,10 +246,15 @@ public final class CompanionReach {
                         if (!level.getFluidState(floor).isEmpty()) { free = false; break; }
                         cells.add(floor.immutable());
                     }
-                    if (!free) continue;
+                    if (!free || cells.isEmpty()) continue;
                     // A floor already there (a ledge, his own bridge from before) asks no material: only what he still lacks does.
                     if (cells.size() > material && !dig) continue;
-                    if (best == null || cells.size() < best.length()) best = new BridgePlan(start.immutable(), end, List.copyOf(cells));
+                    if (best == null || start.distSqr(feet) < bestWalk) {
+                        best = new BridgePlan(start.immutable(), end, List.copyOf(cells));
+                        bestWalk = start.distSqr(feet);
+                    }
+                    // The first bank on this line is the edge of the gap; every farther one lies behind it, its own floor solid.
+                    break;
                 }
             }
             if (best != null) return best;
