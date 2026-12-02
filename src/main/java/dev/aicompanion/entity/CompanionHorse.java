@@ -20,8 +20,11 @@ final class CompanionHorse {
     private static final double MOUNT_REACH = 2.5;
     private static final int WORK_TICKS = 20 * 90;
     private static final int ATTEMPT_TICKS = 40;
+    private static final int RETRY_ROUTE_TICKS = 60;
+    private static final int STALLED_RIDE_TICKS = 240;
     private final CompanionWork work;
     private final CompanionEntity owner;
+    private final CompanionHorseRoute mountedRoute;
     private final Set<UUID> skipped = new HashSet<>();
     private Horse target;
     private BlockPos searchOrigin;
@@ -29,12 +32,12 @@ final class CompanionHorse {
     private long rideProgressAt;
     private long deadline, nextAttempt, nextRoute;
     private boolean taming, riding, enabled = true;
-    private int failedRoutes;
     private int radius = CompanionPet.DEFAULT_SEARCH_RADIUS;
 
     CompanionHorse(CompanionWork work) {
         this.work = work;
         owner = work.owner;
+        mountedRoute = new CompanionHorseRoute(owner);
     }
 
     void setEnabled(boolean enabled) {
@@ -119,7 +122,7 @@ final class CompanionHorse {
         owner.getNavigation().stop();
         if (owner.justGotOut()) return;
         if (target.isInWaterOrBubble() || !target.onGround()) return;
-        if (!roomForRider(level, target.getPassengerRidingPosition(owner))) {
+        if (!mountedRoute.roomForRider(level, target.getPassengerRidingPosition(owner))) {
             nextHorse(level, "Над лошадью мало места, чтобы сесть верхом.");
             return;
         }
@@ -137,7 +140,7 @@ final class CompanionHorse {
         } else {
             target.setOwnerUUID(owner.getUUID());
             riding = true;
-            failedRoutes = 0;
+            mountedRoute.reset();
             nextRoute = 0;
             rideProgress = null;
             work.finish(true, "Сел на свою лошадь. Поеду за тобой.");
@@ -193,27 +196,32 @@ final class CompanionHorse {
             dismount();
             return;
         }
-        if (level.getGameTime() < nextRoute) return;
+        if (mountedRoute.tickJump(level, horse) || level.getGameTime() < nextRoute) return;
         nextRoute = level.getGameTime() + 15;
-        if (horse.distanceToSqr(player) <= 5 * 5) {
+        if (horse.distanceToSqr(player) <= 5 * 5 && Math.abs(horse.getY() - player.getY()) <= 1.25) {
             horse.getNavigation().stop();
-            failedRoutes = 0;
             rideProgress = null;
             return;
         }
+        long now = level.getGameTime();
         if (rideProgress == null || horse.position().distanceToSqr(rideProgress) > 1) {
             rideProgress = horse.position();
-            rideProgressAt = level.getGameTime();
-        } else if (level.getGameTime() - rideProgressAt > 100) {
+            rideProgressAt = now;
+        }
+        var navigation = horse.getNavigation();
+        Path direct = navigation.createPath(player.blockPosition(), 2);
+        long stalledFor = now - rideProgressAt;
+        if (stalledFor >= STALLED_RIDE_TICKS) {
             continueOnFoot();
             return;
         }
-        Path path = horse.getNavigation().createPath(player.blockPosition(), 2);
-        if (safe(level, horse, path) && horse.getNavigation().moveTo(path, 1.05)) {
-            failedRoutes = 0;
-        } else if (++failedRoutes >= 3) {
-            continueOnFoot();
-        }
+        boolean moving = stalledFor < RETRY_ROUTE_TICKS;
+        if (moving && safe(level, horse, direct) && navigation.moveTo(direct, 1.05)) return;
+        Path detour = mountedRoute.plan(level, horse, player.position());
+        if (moving && detour != null && detour.canReach() && navigation.moveTo(detour, 1.05)) return;
+        if (mountedRoute.jump(level, horse, player.position())) return;
+        if (detour != null && navigation.moveTo(detour, 1.05)) return;
+        navigation.stop();
     }
 
     private void continueOnFoot() {
@@ -226,17 +234,14 @@ final class CompanionHorse {
         for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
             var pos = path.getNodePos(i);
             if (!level.hasChunkAt(pos) || !level.getFluidState(pos).isEmpty() || CompanionLava.at(level, pos.below())
-                    || !roomForRider(level, path.getEntityPosAtNode(horse, i).add(riderOffset))) return false;
+                    || !mountedRoute.roomForRider(level, path.getEntityPosAtNode(horse, i).add(riderOffset))) return false;
         }
         return true;
     }
 
-    private boolean roomForRider(ServerLevel level, Vec3 at) {
-        return level.noBlockCollision(owner, owner.getBoundingBox().move(at.subtract(owner.position())));
-    }
-
     boolean dismount() {
         riding = false;
+        mountedRoute.reset();
         if (!(owner.getVehicle() instanceof Horse horse)) return false;
         horse.getNavigation().stop();
         owner.stopRiding();

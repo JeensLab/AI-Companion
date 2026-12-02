@@ -6,15 +6,20 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -72,6 +77,64 @@ public final class CompanionHorseTests {
                             "Did not remember the unloaded horse's last location: " + location.message());
                     h.assertTrue(order(h, player, "Найди лошадь").message().contains("уже есть"), "Could adopt a second horse while his was unloaded");
                 }).thenSucceed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800, batch = "horse_detour")
+    public static void ridesAroundAnOverhangTooLowForTheRider(GameTestHelper h) {
+        var riding = prepareRide(h);
+        for (int x = 12; x <= 16; x++) for (int z = 6; z <= 10; z++) {
+            h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        }
+        riding.sequence.thenExecute(() -> movePlayer(h, riding.player, new BlockPos(21, 3, 8)))
+                .thenWaitUntil(() -> h.assertTrue(riding.oleg.getVehicle() == riding.horse
+                        && riding.horse.distanceToSqr(riding.player) <= 36,
+                        "Oleg did not ride around the low roof: " + riding.oleg.autonomyLine()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800, batch = "horse_jump")
+    public static void jumpsOntoAReachableLedgeWhileMounted(GameTestHelper h) {
+        var riding = prepareRide(h);
+        for (int x = 13; x < 24; x++) for (int z = 0; z < 24; z++) {
+            h.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+            h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        }
+        riding.horse.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0.96);
+        boolean[] jumped = {false};
+        h.onEachTick(() -> {
+            if (riding.oleg.getVehicle() == riding.horse && riding.horse.getDeltaMovement().y > 0.55) jumped[0] = true;
+        });
+        riding.sequence.thenExecute(() -> movePlayer(h, riding.player, new BlockPos(21, 5, 8)))
+                .thenWaitUntil(() -> h.assertTrue(jumped[0] && riding.horse.onGround() && riding.oleg.getVehicle() == riding.horse
+                        && riding.horse.getBlockY() == h.absolutePos(new BlockPos(13, 5, 8)).getY()
+                        && riding.horse.distanceToSqr(riding.player) <= 36,
+                        "Oleg did not jump onto the ledge on horseback: " + riding.oleg.autonomyLine()
+                                + ", jumped=" + jumped[0] + ", horse=" + riding.horse.position()))
+                .thenSucceed();
+    }
+
+    private record Riding(GameTestSequence sequence, CompanionEntity oleg, ServerPlayer player, Horse horse) {}
+
+    private static Riding prepareRide(GameTestHelper h) {
+        var oleg = CompanionPetSearchTests.fixture(h, false, false);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(oleg.getOwnerId());
+        var horse = h.spawn(EntityType.HORSE, 9, 3, 8);
+        horse.setNoAi(true);
+        horse.setOnGround(true);
+        horse.setTemper(horse.getMaxTemper());
+        oleg.setItem(0, new ItemStack(Items.SADDLE));
+        order(h, player, "Приручи лошадь");
+        var sequence = h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(horse.isTamed() && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
+                .thenExecute(() -> order(h, player, "Сядь на лошадь"))
+                .thenWaitUntil(() -> h.assertTrue(oleg.getVehicle() == horse && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
+                .thenExecute(() -> horse.setNoAi(false));
+        return new Riding(sequence, oleg, player, horse);
+    }
+
+    private static void movePlayer(GameTestHelper h, ServerPlayer player, BlockPos relative) {
+        var at = Vec3.atBottomCenterOf(h.absolutePos(relative));
+        player.teleportTo(at.x, at.y, at.z);
     }
 
     @GameTest(template = "empty")
