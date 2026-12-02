@@ -56,6 +56,8 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        // «Куда идёшь?»: the walk is read from the server, without the model.
+        if (whereGoing(normalized, companionName)) return "companion where_going";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
@@ -187,6 +189,15 @@ public final class CompanionLocalCommands {
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized);
+    }
+
+    /**
+     * «Куда идёшь?», «куда пошёл», «ты куда», «куда направляешься», after his name or not: only the whole message counts,
+     * so «куда идёшь, давай быстрее» and «скажи куда идёшь и потом копай» stay with the model.
+     */
+    private static boolean whereGoing(String normalized, String companionName) {
+        return withoutAddress(normalized, companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься)"
+                + "|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
     }
 
     private static boolean sleepCommand(String text, String companionName) {
@@ -386,6 +397,8 @@ public final class CompanionLocalCommands {
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
+        // «Куда идёшь?» is a question: whatever he is busy with goes on.
+        if (command.equals("companion where_going")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.

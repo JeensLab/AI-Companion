@@ -333,6 +333,8 @@ public final class CompanionEvents {
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
+        // «Куда идёшь?» only reads his walk: it comes before every order-handling step below and changes nothing.
+        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionActionResult.ok(CompanionWhereGoing.answer(companion, player));
         if (!companion.places.landscapeUnderstanding()
                 && ("survey_terrain".equals(action) || "recall_landmark".equals(action) || "guide_landmark".equals(action)))
             return CompanionActionResult.blocked(CompanionPlaces.LANDSCAPE_DISABLED);

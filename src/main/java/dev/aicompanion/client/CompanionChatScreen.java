@@ -175,7 +175,7 @@ public final class CompanionChatScreen extends Screen {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
         List<PlannedAction> actions = CompanionLocalCommands.actions(command);
         if (actions.size() == 1) {
-            if ("recall_landmark".equals(actions.getFirst().type())) {
+            if ("recall_landmark".equals(actions.getFirst().type()) || dev.aicompanion.entity.CompanionWhereGoing.ACTION.equals(actions.getFirst().type())) {
                 readLandmark(actions.getFirst(), trace);
                 return;
             }
