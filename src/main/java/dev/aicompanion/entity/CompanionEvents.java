@@ -28,6 +28,21 @@ public final class CompanionEvents {
 
     private CompanionEvents() { }
 
+    /**
+     * The tables of what blocks and monsters give, built as the server starts, before its first tick: built at the first order
+     * they held that tick 100-250 ms and 100 ms, a stall of the whole world at «make a bed».
+     */
+    public static void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        ServerLevel level = event.getServer().overworld();
+        // A modded monster that cannot be made without a spawn must not keep the world shut: then the first order builds them, as before.
+        try {
+            CompanionPickable.sources(level, net.minecraft.world.item.Items.AIR);
+            CompanionMobDrops.sources(level, net.minecraft.world.item.Items.AIR);
+        } catch (RuntimeException e) {
+            AICompanionMod.LOGGER.warn("Tables of what blocks and monsters give were not built at start", e);
+        }
+    }
+
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
     }
