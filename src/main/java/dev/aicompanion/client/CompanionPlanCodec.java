@@ -100,13 +100,21 @@ public final class CompanionPlanCodec {
         requireGoalAlone(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
+        String decent = CompanionDecency.clean(reply);
+        if (!decent.equals(reply)) {
+            dev.aicompanion.CompanionDiagnostics.event("", "reply_filtered", "keptCharacters", decent.length(), "cutCharacters", reply.length() - decent.length());
+            // Nothing left to say is silence, not «the model returned an empty answer».
+            if (decent.isBlank() && actions.isEmpty()) return new CompanionReply("", List.of(), 1);
+            reply = decent;
+        }
         if (reply.isBlank() || (!actions.isEmpty() && reply.matches("(?s).*(План принят|Понял, выполняю|Результат сообщу после действий).*"))) {
             if (actions.isEmpty()) throw new IllegalStateException("Модель вернула пустой ответ без команд. Попробуй повторить просьбу или выбрать другую модель в настройках.");
             reply = CompanionDialogue.acknowledge(actions, repeat);
         }
         // A plan is an intention. Completion is spoken only after the server verifies the result.
         if (!actions.isEmpty()) reply = CompanionDialogue.acknowledge(actions, repeat);
-        return new CompanionReply(reply, List.copyOf(actions), repeat);
+        // The acknowledgement may quote the model's own words: a place name it chose.
+        return new CompanionReply(CompanionDecency.clean(reply), List.copyOf(actions), repeat);
     }
 
     /** A repeat covers the whole answer: two plans of one message may not ask for different counts. */

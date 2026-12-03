@@ -237,7 +237,8 @@ public final class OpenRouterClient {
     public static boolean recordReply(long requestGeneration, String text) {
         synchronized (HISTORY) {
             if (requestGeneration != generation) return false;
-            HISTORY.add(message("assistant", text));
+            // A reply cut to nothing (CompanionDecency) is not kept: some providers refuse an empty assistant message.
+            if (!text.isBlank()) HISTORY.add(message("assistant", text));
             trimHistory();
             return true;
         }
