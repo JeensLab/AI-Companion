@@ -201,6 +201,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean autonomousSpeech = true;
     private int murmurIntervalPercent = 100;
     String preferredWeapon = "";
+    /** The player took his shield off his left hand: it stays in the bag until he is told to take it again. */
+    boolean ownShieldOff;
     private net.minecraft.world.phys.Vec3 previousActivityPosition;
     private boolean activityMoved;
     BlockPos lastPlacedPosition;
@@ -255,6 +257,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionLighting lighting() { return lighting; }
     /** «Порядок и запас»: deeds of his own while the player asks for nothing (CompanionAutonomy). */
     public CompanionAutonomy autonomy() { return autonomy; }
+    public boolean ownShieldOff() { return ownShieldOff; }
     /** Client and server: the mode is on (for «Поведение» and the snapshot). */
     public boolean autonomyEnabled() { return level().isClientSide ? entityData.get(DATA_AUTONOMY) : autonomy.enabled(); }
     void syncAutonomy() { if (!level().isClientSide) entityData.set(DATA_AUTONOMY, autonomy.enabled()); }
@@ -1285,6 +1288,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed()) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
+        if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
         if (inventoryViewers == 0 && !hasActiveWorkOrder() && !recovery.active() && !preferredWeapon.isEmpty() && tickCount % 20 == 0)
             selectWeaponForCombat();

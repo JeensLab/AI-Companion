@@ -57,6 +57,7 @@ final class CompanionChests {
     void store(ServerLevel level) {
         if (w.job == CompanionWork.Job.TAKE) { retrieve(level); return; }
         if (w.job == CompanionWork.Job.PLACE_CHEST) { placeRequestedChests(); return; }
+        if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.job == CompanionWork.Job.STORE && (eligibleCount() == 0 || storeQuota() <= 0)) {
@@ -577,6 +578,17 @@ final class CompanionChests {
         var id = ResourceLocation.tryParse(w.requestedItem);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxStackSize() != 1) return Integer.MAX_VALUE;
         return Math.max(1, w.requestedCount) - w.transferred;
+    }
+
+    /**
+     * The shield he keeps in his left hand, named by the order («убери щит в сундук»), goes into the bag for the store, and the hand
+     * stays empty after it as after «сними щит». «Сложи всё» or the surplus leaves the worn shield on.
+     */
+    private void stowNamedShield() {
+        ItemStack hand = w.owner.getOffhandItem();
+        boolean named = w.sample != null || w.requestedItem.contains(":");
+        if (!named || !hand.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK) || !eligible(hand)) return;
+        if (w.owner.unequipForSupport("offhand").success()) w.owner.ownShieldOff = true;
     }
 
     private boolean eligible(ItemStack stack) {

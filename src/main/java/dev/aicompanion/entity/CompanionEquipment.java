@@ -37,6 +37,7 @@ final class CompanionEquipment {
         var result = "armor".equals(requested) ? equipArmorSet() : equipItemInternal(requested, slotName);
         if (result.success() && ("mainhand".equals(slotName) || "auto".equals(slotName) && matchesEquipment(c.getMainHandItem(), requested)))
             preferCurrentWeapon();
+        if (result.success() && isShield(c.getOffhandItem()) && matchesEquipment(c.getOffhandItem(), requested)) c.ownShieldOff = false;
         if (result.success()) c.animateAction(4, c.blockPosition(), c.getMainHandItem());
         return c.recordActionResult(result);
     }
@@ -128,8 +129,10 @@ final class CompanionEquipment {
     }
 
     public CompanionActionResult unequipItem(String slotName) {
+        boolean shield = slotName.equals("offhand") && isShield(c.getOffhandItem());
         var result = unequipForSupport(slotName);
         if (result.success() && (slotName.equals("mainhand") || slotName.equals("auto"))) c.preferredWeapon = "";
+        if (result.success() && shield) c.ownShieldOff = true;
         if (result.success()) c.animateAction(4, c.blockPosition(), ItemStack.EMPTY);
         return c.recordActionResult(result);
     }
@@ -324,6 +327,16 @@ final class CompanionEquipment {
         if (!equipStackForWork(best).success()) return;
         if (keepPrevious && handBeforeTool == null) handBeforeTool = previous;
     }
+
+    /**
+     * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
+     * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
+     */
+    void wearOwnShield() {
+        if (!c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
+    }
+
+    private static boolean isShield(ItemStack stack) { return stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK); }
 
     public void selectWeaponForCombat() {
         // The crystals of the End are shot with no target set: the sword the player chose must not come back mid-draw.

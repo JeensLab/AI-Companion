@@ -60,6 +60,7 @@ public final class CompanionAutonomy {
         COOK("smelt_items", "пожарить мясо"),
         COAL("mine_ore", "добыть угля"), IRON("mine_ore", "добыть железа"),
         SMELT_IRON("smelt_items", "переплавить железо"), IRON_PICK("craft_item", "сделать железную кирку"),
+        SWORD("craft_item", "сделать меч"), SHIELD("craft_item", "сделать щит"),
         HUNT("hunt_animals", "добыть еду"),
         FISH("fish", "порыбачить у берега"),
         TAKE_WOOD("take_items", "взять свои дрова"), TAKE_STONE("take_items", "взять свой камень"),
@@ -297,6 +298,11 @@ public final class CompanionAutonomy {
         if (available(Deed.SMELT_IRON, now) && count(Items.RAW_IRON) > 0 && !owner.batches().smelting(level, item -> item == Items.RAW_IRON)
                 && (stone() >= 8 || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.SMELT_IRON;
         if (available(Deed.IRON_PICK, now) && count(Items.IRON_INGOT) >= 3 && !hasIronPickaxe()) return Deed.IRON_PICK;
+        // His fighting kit (owner 02.12, 03.12): a stone sword when he has no blade; iron goes to the pickaxe first, then the shield,
+        // then an iron sword, and the last ingot stays.
+        if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
+        if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && logs() >= 2 && hasIronPickaxe() && !carriesShield()
+                && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
         if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
@@ -374,6 +380,13 @@ public final class CompanionAutonomy {
     private int count(net.minecraft.world.item.Item item) { return carried().stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private boolean inArea(BlockPos pos) { return Math.hypot(pos.getX() - center().getX(), pos.getZ() - center().getZ()) <= LEASH; }
     private boolean hasIronPickaxe() { return carried().stream().anyMatch(stack -> stack.is(ItemTags.PICKAXES) && stack.isCorrectToolForDrops(Blocks.GOLD_ORE.defaultBlockState())); }
+    private boolean hasBlade() { return carried().stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES)); }
+    private boolean carriesShield() { return carried().stream().anyMatch(stack -> stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK)); }
+    /** The pickaxe and the shield are there, no iron or better sword yet, and two ingots spare beside the last one. */
+    private boolean ironSwordDue() {
+        return hasIronPickaxe() && carriesShield() && count(Items.IRON_INGOT) >= 3
+                && carried().stream().noneMatch(stack -> stack.is(Items.IRON_SWORD) || stack.is(Items.DIAMOND_SWORD) || stack.is(Items.NETHERITE_SWORD));
+    }
 
     /**
      * Takes up a batch nobody waits for as a deed of his own, even with deeds switched off: it is his smelt, left in the furnaces.
@@ -400,6 +413,7 @@ public final class CompanionAutonomy {
             case STORE, COLLECT -> 1;
             case PICK -> 1;
             case IRON_PICK -> 1;
+            case SWORD, SHIELD -> 1;
             case TAKE_WOOD -> 8;
             case TAKE_STONE -> 16;
             case COAL -> 8;
@@ -414,6 +428,8 @@ public final class CompanionAutonomy {
             case STORE -> CompanionWork.SURPLUS;
             case PICK -> stone() >= 3 ? "minecraft:stone_pickaxe" : "minecraft:wooden_pickaxe";
             case IRON_PICK -> "minecraft:iron_pickaxe";
+            case SWORD -> ironSwordDue() ? "minecraft:iron_sword" : "minecraft:stone_sword";
+            case SHIELD -> "minecraft:shield";
             case TAKE_WOOD -> "logs";
             case TAKE_STONE -> "stone";
             case COAL -> "minecraft:coal";

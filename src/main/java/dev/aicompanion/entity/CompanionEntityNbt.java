@@ -19,6 +19,7 @@ final class CompanionEntityNbt {
         tag.putBoolean("Protecting", c.protecting);
         tag.putBoolean("ChunkLoading", c.chunkLoading); tag.putBoolean("AutonomousSpeech", c.autonomousSpeech);
         tag.putString("PreferredWeapon", c.preferredWeapon);
+        tag.putBoolean("OwnShieldOff", c.ownShieldOff);
         tag.putString("CompanionName", c.getName().getString());
         tag.putInt("SearchRadius", c.searchRadius);
         tag.putBoolean("Roaming", c.roaming);
@@ -66,6 +67,7 @@ final class CompanionEntityNbt {
         c.chunkLoading = !tag.contains("ChunkLoading") || tag.getBoolean("ChunkLoading");
         c.autonomousSpeech = !tag.contains("AutonomousSpeech") || tag.getBoolean("AutonomousSpeech");
         c.preferredWeapon = tag.getString("PreferredWeapon");
+        c.ownShieldOff = tag.getBoolean("OwnShieldOff");
         if (tag.contains("CompanionName")) c.setCompanionName(tag.getString("CompanionName"));
         c.setSearchRadius(tag.contains("SearchRadius") ? tag.getInt("SearchRadius") : 64);
         // The game loads an attribute's base from the save: a world saved before the pace became a player's (0.30) kept him slower.
