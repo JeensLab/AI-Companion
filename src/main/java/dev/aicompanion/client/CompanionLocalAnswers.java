@@ -16,12 +16,13 @@ public final class CompanionLocalAnswers {
      * answer become the model's history, so the next request sees what the player was told.
      */
     public static String answer(String action, String text, String trace, boolean caveExitEnabled) {
-        return answer(action, text, trace, caveExitEnabled, true, true);
+        return answer(action, text, trace, caveExitEnabled, true, true, true);
     }
 
-    static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
+    static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
-        return record(text, trace, CompanionAbilities.answer(action, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled));
+        return record(text, trace, CompanionAbilities.answer(action, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */

@@ -21,6 +21,7 @@
   "key.aicompanion.placement_down": "Building placement: nudge down (Page Down)",
   "key.categories.aicompanion": "AI Companion",
   "config.aicompanion.api_key": "API key",
+  "config.aicompanion.player_death_places": "Player death locations",
   "config.aicompanion.model": "Model",
   "config.aicompanion.api_url": "Model server address",
   "config.aicompanion.personality": "Companion personality",

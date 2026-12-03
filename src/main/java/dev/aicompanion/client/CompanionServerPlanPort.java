@@ -10,6 +10,7 @@ import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches;
 import dev.aicompanion.entity.CompanionPet;
+import dev.aicompanion.entity.CompanionPlayerDeaths;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -33,7 +34,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     public static final int WORK_LIMIT_SECONDS = 660;
     public static final int GATHER_LIMIT_SECONDS = 185;
     private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "find_cave_exit", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
     /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
@@ -248,9 +249,25 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     private CompletableFuture<Attempt> dispatchStep(PlannedAction action, boolean standBy) {
+        return dispatchStep(action, standBy, null);
+    }
+
+    private CompletableFuture<Attempt> dispatchStep(PlannedAction action, boolean standBy, GuideWait wait) {
         return onServer(player -> {
             if (cancelled()) return new Dispatch(CompanionActionResult.cancelled("План отменён."), 0, 0);
             CompanionEntity before = CompanionEvents.getOwnedCompanion(player);
+            if ("guide_death".equals(action.type())) {
+                if (!player.isAlive() || wait != null && (wait.player() != player || wait.level() != player.serverLevel()))
+                    return new Dispatch(CompanionActionResult.cancelled("Маршрут отменён после возрождения или смены мира."), 0, 0);
+                if (before != null && before.level() == player.level() && CompanionEvents.guideBusy(before)
+                        && "auto".equals(action.slot()) && "near_player".equals(action.location())
+                        && CompanionPlayerDeaths.offerGuide(player, action.count(), action.item()).destination() != null) {
+                    int now = server.getTickCount();
+                    if (wait != null && now - wait.since() >= WORK_LIMIT_SECONDS * 20)
+                        return new Dispatch(CompanionActionResult.timeout("Я так и не освободился. Маршрут к месту смерти остановлен."), 0, 0);
+                    return new Dispatch(null, 0, 0, wait == null ? new GuideWait(player, player.serverLevel(), now) : wait);
+                }
+            }
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
@@ -271,6 +288,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             else if (parkable() && work > 0 && result.success() && work != previousWork && PARKABLE_WORK.contains(action.type())) markParkable(companion, work);
             return new Dispatch(result, result.success() && work != previousWork ? work : 0, player.level().getGameTime());
         }).thenCompose(dispatch -> {
+            if (dispatch.guideWait() != null) return pause(1).thenCompose(unused -> dispatchStep(action, standBy, dispatch.guideWait()));
             CompanionActionResult result = dispatch.result();
             if (!result.success()) return CompletableFuture.completedFuture(new Attempt(result, false));
             CompletableFuture<CompanionActionResult> verified;
@@ -413,7 +431,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.
         if ("collect_smelt".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * 64 + 120 + 180;
         // A walk until «стоп» ends on the server by its own bound (CompanionCourse.LIMIT_SECONDS).
-        if ("walk_heading".equals(action.type()) || "guide_landmark".equals(action.type()) || "find_cave_exit".equals(action.type()))
+        if ("walk_heading".equals(action.type()) || "guide_landmark".equals(action.type()) || "guide_death".equals(action.type())
+                || "find_cave_exit".equals(action.type()))
             return dev.aicompanion.entity.CompanionCourse.LIMIT_SECONDS + 120;
         var tame = CompanionPet.forTamingAction(action.type());
         if (tame != null && CompanionCourse.petSearchCourse(action.item(), tame) != null)
@@ -561,6 +580,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }
-    private record Dispatch(CompanionActionResult result, long workId, long tick) { }
+    private record GuideWait(ServerPlayer player, ServerLevel level, int since) { }
+    private record Dispatch(CompanionActionResult result, long workId, long tick, GuideWait guideWait) {
+        Dispatch(CompanionActionResult result, long workId, long tick) { this(result, workId, tick, null); }
+    }
     private record GatherState(boolean active, CompanionActionResult result) { }
 }

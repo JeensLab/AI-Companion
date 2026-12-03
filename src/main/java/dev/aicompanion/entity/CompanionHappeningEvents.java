@@ -40,6 +40,7 @@ public final class CompanionHappeningEvents {
             "minecraft:story/enter_the_end", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
 
     private static final Map<UUID, String> DEATHS = new HashMap<>();
+    private static final Set<UUID> REJOIN_AFTER_RESPAWN = new HashSet<>();
     private static final Map<UUID, Waiting> WAITING = new HashMap<>();
     private static final Set<UUID> PRESENT = new HashSet<>();
     private static final Set<UUID> ENDANGERED = new HashSet<>();
@@ -48,6 +49,7 @@ public final class CompanionHappeningEvents {
 
     public static void clear() {
         DEATHS.clear();
+        REJOIN_AFTER_RESPAWN.clear();
         WAITING.clear();
         PRESENT.clear();
         ENDANGERED.clear();
@@ -74,6 +76,7 @@ public final class CompanionHappeningEvents {
     }
 
     private static void playerDied(ServerPlayer player, DamageSource source) {
+        CompanionPlayerDeaths.initialize(player);
         ENDANGERED.remove(player.getUUID());
         if (!isOwner(player)) return;
         String cause = cause(source);
@@ -110,7 +113,20 @@ public final class CompanionHappeningEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ENDANGERED.remove(player.getUUID());
         String text = DEATHS.remove(player.getUUID());
+        if (event.isEndConquered()) return;
         if (text != null) handOver(player, "player_death", text);
+        if (player.getServer().isHardcore() || !player.getPersistentData().hasUUID(CANONICAL_COMPANION)) return;
+        REJOIN_AFTER_RESPAWN.add(player.getUUID());
+        rejoinRespawnedPlayer(player);
+    }
+
+    private static void rejoinRespawnedPlayer(ServerPlayer player) {
+        UUID owner = player.getUUID();
+        if (!REJOIN_AFTER_RESPAWN.contains(owner) || !player.isAlive() || player.isSpectator()) return;
+        // A companion whose chunk is loading can rejoin on a later tick through the normal chunk lease.
+        if (CompanionEvents.loadedCompanion(player.serverLevel(), owner, null) == null) return;
+        REJOIN_AFTER_RESPAWN.remove(owner);
+        CompanionEvents.executeAction(player, "come", "", 1);
     }
 
     public static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
@@ -126,6 +142,7 @@ public final class CompanionHappeningEvents {
 
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        REJOIN_AFTER_RESPAWN.remove(player.getUUID());
         var to = event.getTo();
         String name = to == Level.NETHER ? "Незер" : to == Level.END ? "Энд" : to == Level.OVERWORLD ? "Верхний мир" : to.location().getPath();
         tell(player, "dimension", "Товарищ перешёл в " + name + ".", null, Importance.LOW);
@@ -143,6 +160,7 @@ public final class CompanionHappeningEvents {
         WAITING.remove(id);
         ENDANGERED.remove(id);
         DEATHS.remove(id);
+        REJOIN_AFTER_RESPAWN.remove(id);
     }
 
     /** Tells of a long absence (judged by the stamp left before), then stamps the player as present. */
@@ -169,7 +187,10 @@ public final class CompanionHappeningEvents {
         int tick = server.getTickCount();
         if (tick % STAMP_TICKS == 0) stampPresent(server, System.currentTimeMillis());
         if (tick % DANGER_TICKS != 0) return;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) checkDanger(player);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            rejoinRespawnedPlayer(player);
+            checkDanger(player);
+        }
     }
 
     public static void checkDanger(ServerPlayer player) {

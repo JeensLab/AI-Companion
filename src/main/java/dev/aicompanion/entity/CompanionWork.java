@@ -355,7 +355,7 @@ public final class CompanionWork {
                 || workOrigin != null && owner.getY() < workOrigin.getY() - 1.25;
     }
     /** The sight he leads the player to, in the accusative; null when no such walk. */
-    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.landmark.label() : null; }
+    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.label() : null; }
     String currentDescription() { return CompanionWorkText.currentDescription(this, guide); }
     String taskDescription() { return CompanionWorkText.taskDescription(this); }
     String jobName() { return CompanionWorkText.jobName(this); }
@@ -425,16 +425,26 @@ public final class CompanionWork {
     CompanionActionResult guideLandmark(LandmarkMemory.Entry landmark) {
         if (landmark == null || !owner.level().dimension().location().toString().equals(landmark.dimension()))
             return CompanionActionResult.blocked("Я здесь такого места не помню.");
-        if (owner.hasActiveWorkOrder() || owner.fighting() || owner.isSelfRescuing() || owner.hasPendingLoot())
-            return CompanionActionResult.blocked("Сейчас я занят. Покажу, когда освобожусь.");
+        return beginGuide(new CompanionLandmarkGuide(this, landmark));
+    }
+
+    CompanionActionResult guideDeath(net.minecraft.core.GlobalPos death) {
+        return beginGuide(new CompanionLandmarkGuide(this, death));
+    }
+
+    BlockPos guideDiveTarget() { return guide == null ? null : guide.diveTarget(); }
+
+    private CompanionActionResult beginGuide(CompanionLandmarkGuide destination) {
+        if (CompanionEvents.guideBusy(owner))
+            return CompanionActionResult.blocked("Сейчас я занят и не могу начать маршрут.");
         owner.setFollowing(false);
         owner.travel().reset();
-        guide = new CompanionLandmarkGuide(this, landmark);
+        guide = destination;
         job = Job.GUIDE;
         phase = Phase.GUIDE;
         taskId++;
         deadline = owner.level().getGameTime() + 20L * CompanionCourse.LIMIT_SECONDS;
-        String answer = "Пойдём, покажу " + landmark.label() + ".";
+        String answer = "Пойдём, покажу " + guide.label() + ".";
         owner.workStatus(answer);
         return CompanionActionResult.accepted(answer);
     }

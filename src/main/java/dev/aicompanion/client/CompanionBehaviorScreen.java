@@ -165,6 +165,12 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(caveExitLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "«Найди выход из пещеры»: Олег запоминает ваш последний совместный спуск и ведёт тебя назад по нему. Выключено: путь не записывается и забывается, проводник останавливается."))).build());
+        addRenderableWidget(Button.builder(deathPlacesLabel(), b -> {
+            OpenRouterConfig.PLAYER_DEATH_PLACES.set(!OpenRouterConfig.PLAYER_DEATH_PLACES.get());
+            OpenRouterConfig.PLAYER_DEATH_PLACES.save();
+            b.setMessage(deathPlacesLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Олег вспоминает, где ты погибал, и по просьбе ведёт к месту смерти в текущем измерении."))).build());
         addRenderableWidget(Button.builder(landscapeLabel(), b -> {
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.set(!OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
             OpenRouterConfig.LANDSCAPE_UNDERSTANDING.save();
@@ -220,6 +226,9 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component lavaBridgeLabel() { return Component.literal("Мостик через лаву: " + (OpenRouterConfig.LAVA_BRIDGE.get() ? "вкл." : "выкл.")); }
     private static Component creeperWallLabel() { return Component.literal("Стенка от крипера: " + (OpenRouterConfig.CREEPER_WALL.get() ? "вкл." : "выкл.")); }
     private static Component highGroundLabel() { return Component.literal("Столбик против толпы зомби: " + (OpenRouterConfig.HIGH_GROUND.get() ? "вкл." : "выкл.")); }
+    private static Component deathPlacesLabel() {
+        return Component.literal("Места смерти игрока: " + (OpenRouterConfig.PLAYER_DEATH_PLACES.get() ? "вкл." : "выкл."));
+    }
     private static Component caveExitLabel() { return Component.literal("Выход из пещеры: " + (OpenRouterConfig.CAVE_EXIT.get() ? "вкл." : "выкл.")); }
     private static Component landscapeLabel() { return Component.literal("Понимание ландшафта: " + (OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get() ? "вкл." : "выкл.")); }
     private static Component campfireLabel() { return Component.literal("Олег играет у костра: " + (OpenRouterConfig.PLAYS_BY_THE_FIRE.get() ? "вкл." : "выкл.")); }

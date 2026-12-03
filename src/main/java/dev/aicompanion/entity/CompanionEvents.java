@@ -340,6 +340,19 @@ public final class CompanionEvents {
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player);
+        if ("recall_death".equals(action)) {
+            if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
+                return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
+            return CompanionPlayerDeaths.recall(player, "explain".equals(item)).answer();
+        }
+        net.minecraft.core.GlobalPos deathPlace = null;
+        if ("guide_death".equals(action) || "offer_death_guide".equals(action)) {
+            if (!"auto".equals(slot) || !"near_player".equals(location))
+                return CompanionActionResult.failed("Не понял просьбу проводить к месту смерти.");
+            var offer = CompanionPlayerDeaths.offerGuide(player, count, item);
+            deathPlace = offer.destination();
+            if (deathPlace == null || "offer_death_guide".equals(action)) return offer.answer();
+        }
         CompanionEntity companion = resolveCanonical(player, true);
         // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
         if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);
@@ -474,6 +487,7 @@ public final class CompanionEvents {
             case "go_to_place" -> companion.goToPlace(item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
+            case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
@@ -625,6 +639,10 @@ public final class CompanionEvents {
 
     public static CompanionEntity getOwnedCompanion(ServerPlayer player) {
         return resolveCanonical(player, false);
+    }
+
+    public static boolean guideBusy(CompanionEntity companion) {
+        return companion.hasActiveWorkOrder() || companion.fighting() || companion.isSelfRescuing() || companion.hasPendingLoot();
     }
 
     /** The full sweep for duplicates runs at least this often per player; between sweeps he is found by UUID. */

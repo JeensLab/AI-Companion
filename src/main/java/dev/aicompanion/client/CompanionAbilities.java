@@ -67,6 +67,7 @@ public final class CompanionAbilities {
             new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере или руде", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
+            new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
@@ -106,7 +107,11 @@ public final class CompanionAbilities {
     }
 
     public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled);
+        return answer(command, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, true);
+    }
+
+    public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled, boolean deathPlacesEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled);
     }
 
     /**
@@ -118,14 +123,16 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true, true);
+        return answer(command, random, caveExitEnabled, true, true, true);
     }
 
-    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
+    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                                 boolean deathPlacesEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
-                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
+                .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
+                .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS)).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
@@ -212,4 +219,5 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: the autonomy has the deed " + deed + ", but no ability names it");
         return List.copyOf(declared);
     }
+
 }
