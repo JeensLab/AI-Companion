@@ -72,6 +72,7 @@ public final class CompanionPreferences {
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
+                companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());

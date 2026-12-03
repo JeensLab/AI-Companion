@@ -29,6 +29,8 @@ import java.util.HashMap;
 final class CompanionTreeDescent extends Goal {
     private static final int CANOPY_RADIUS = 4;
     private static final int MAX_DROP = 3;
+    /** The player's setting «Слезает со столба» (not saved); off, only a tree is come down, a column is waited on as before. */
+    boolean columnOn = true;
     /** How deep the column under him is looked down: a column he raised may reach from the bottom of the world to its top. */
     private static final int MAX_DEPTH = 384;
     private final CompanionEntity c;
@@ -65,7 +67,7 @@ final class CompanionTreeDescent extends Goal {
         if (c.getY() - player.getY() <= MAX_DROP) return false;
         BlockPos below = c.blockPosition().below();
         BlockState support = c.level().getBlockState(below);
-        return support.is(BlockTags.LOGS) || naturalLeaves(support) || c.level() instanceof ServerLevel level && post(level, below);
+        return support.is(BlockTags.LOGS) || naturalLeaves(support) || columnOn && c.level() instanceof ServerLevel level && post(level, below);
     }
 
     /** Called after the ordinary walking route fails; true also covers a search waiting for its next tick's budget. */
@@ -248,7 +250,7 @@ final class CompanionTreeDescent extends Goal {
 
     private BlockPos columnFloor(ServerLevel level, BlockPos top) {
         // A tree is come down as a tree: a leaf over the trunk stands free too, and is no column of its own.
-        boolean posts = !cuttable(level, top) && post(level, top);
+        boolean posts = columnOn && !cuttable(level, top) && post(level, top);
         if (!posts && !cuttable(level, top)) return null;
         boolean crown = false, trunk = false;
         BlockPos support = top;

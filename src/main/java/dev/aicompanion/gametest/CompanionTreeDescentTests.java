@@ -107,6 +107,28 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /**
+     * The switch «Слезает со столба» off: on a column of 25 with a pickaxe and a water bucket he stays on top and the column stands, as
+     * before the feature. Without the check of the switch he is off it within a few seconds.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, skyAccess = true)
+    public static void switchedOffHeStaysOnHisColumn(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 30, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(24);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        c.setColumnDescent(false);
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(Items.STONE_PICKAXE));
+        c.setItem(0, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        h.runAfterDelay(240, () -> {
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == top.above().getY(), "Came off his column with the switch off: "
+                    + h.relativePos(c.blockPosition()).toShortString());
+            h.assertBlockPresent(Blocks.COBBLESTONE, top);
+            h.succeed();
+        });
+    }
+
     /** No pickaxe: slow and for nothing, but down by hand rather than helpless on top (the owner, 02.12). Five blocks, 10 s each. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void digsDownByHandWithoutAPickaxe(GameTestHelper h) {

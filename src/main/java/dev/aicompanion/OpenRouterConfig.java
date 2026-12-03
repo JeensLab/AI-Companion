@@ -204,6 +204,11 @@ public final class OpenRouterConfig {
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
             .translation("config.aicompanion.own_shield")
             .define("ownShield", true);
+    /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
+            .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
+            .translation("config.aicompanion.column_descent")
+            .define("columnDescent", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */
     public static final ModConfigSpec.BooleanValue PLAYS_BY_THE_FIRE = BUILDER
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
