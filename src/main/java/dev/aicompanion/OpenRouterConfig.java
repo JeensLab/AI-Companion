@@ -271,7 +271,8 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.sample_order")
             .define("sampleOrder", true);
     public static final ModConfigSpec.BooleanValue BREAK_TARGET = BUILDER
-            .comment("Allow Oleg to break the single block the player is aiming at.")
+            .comment("«Копай вот этот блок»: Oleg breaks the single block the player aims at within five blocks and picks up its drop. Off: such requests are refused.")
+            .translation("config.aicompanion.break_target")
             .define("breakTargetBlock", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */

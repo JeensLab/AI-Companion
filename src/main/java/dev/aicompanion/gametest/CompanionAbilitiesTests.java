@@ -232,6 +232,18 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    /** «Копать блок под прицелом» off: «расскажи все умения» does not offer the aimed block, and only that ability goes. */
+    @GameTest(template = "empty")
+    public static void theAimedBlockIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
+        String aimed = abilityWithAction(CompanionBlockOrder.ACTION).phrase();
+        String disabled = CompanionAbilities.answer(command, true, true, false);
+        List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(aimed)).toList();
+        h.assertTrue(items(CompanionAbilities.answer(command, true, true, true)).contains(aimed), "Enabled aimed block is missing");
+        h.assertTrue(new HashSet<>(items(disabled)).equals(new HashSet<>(expected)), "Switched off, the aimed block is still offered: " + disabled);
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theChatListsTheCaveGuideOnlyWhileEnabled(GameTestHelper h) {
         String phrase = "расскажи все умения";
