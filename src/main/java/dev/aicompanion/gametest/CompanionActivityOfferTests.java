@@ -150,18 +150,21 @@ public final class CompanionActivityOfferTests {
         var scene = scene(h);
         pond(h, 21, 15);
         mark(h, scene, "колодец", h.absolutePos(new BlockPos(22, FLOOR, 16)));
+        var c = scene.companion();
+        c.setFollowing(false);
+        var earlier = new CompanionActivityOffers.Offer[1];
         h.runAfterDelay(5, () -> {
-            var c = scene.companion();
             c.setItem(0, new ItemStack(Items.BUCKET));
-            var offer = pick(scene, null);
-            h.assertTrue(offer != null && offer.kind() == Kind.WATER, "Missing offer before the trip");
-            h.onEachTick(() -> {
-                if (!"Наберу воды в ведро.".equals(c.autonomyLine()) || c.countItem(Items.BUCKET) == 0) return;
-                h.assertTrue(pick(scene, null) == null, "Another errand was offered during his own refill trip");
-                h.assertTrue(offer.start(scene.player(), "test").status() == CompanionActionResult.Status.BLOCKED,
-                        "An earlier offer interrupted his own refill trip");
-                h.succeed();
-            });
+            earlier[0] = pick(scene, null);
+            h.assertTrue(earlier[0] != null && earlier[0].kind() == Kind.WATER, "Missing offer before the trip");
+            c.setFollowing(true);
+        });
+        h.onEachTick(() -> {
+            if (earlier[0] == null || !"Наберу воды в ведро.".equals(c.autonomyLine()) || c.countItem(Items.BUCKET) == 0) return;
+            h.assertTrue(pick(scene, null) == null, "Another errand was offered during his own refill trip");
+            h.assertTrue(earlier[0].start(scene.player(), "test").status() == CompanionActionResult.Status.BLOCKED,
+                    "An earlier offer interrupted his own refill trip");
+            h.succeed();
         });
     }
 
