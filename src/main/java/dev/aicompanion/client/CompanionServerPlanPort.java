@@ -4,6 +4,7 @@ import dev.aicompanion.client.CompanionPlanRunner.Attempt;
 import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionCourse;
 import dev.aicompanion.entity.CompanionEntity;
@@ -49,6 +50,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress;
     private final CompanionTaskQueue.Task task;
     private final CompanionParkLink link;
+    private final Offer offer;
     private long ownedWorkId;
     /** The work of a goal's collection that stands by its furnace to the end instead of parking again. Server thread only. */
     private long standByWork;
@@ -80,18 +82,25 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** With a queue task the plan's long smelt parks: it gives the slot to other requests and takes it back when the batch is ready. */
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link) {
-        this(server, playerId, trace, cancelled, progress, task, link, false);
+        this(server, playerId, trace, cancelled, progress, task, link, null);
+    }
+
+    CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task,
+            CompanionParkLink link, Offer offer) {
+        this(server, playerId, trace, cancelled, progress, task, link, false, offer);
     }
 
     private CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
-            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link, boolean goal) {
+            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link,
+            boolean goal, Offer offer) {
         this.server = server; this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
-        this.progress = progress; this.task = task; this.link = link; this.goal = goal;
+        this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
     /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
     public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true);
+        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
     }
 
     /** The work this port started last; the goal stops it on an interrupt only while it is still the active one. */
@@ -273,9 +282,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
             CompanionActionResult result;
             try {
-                result = goal
-                        ? CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location())
-                        : CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
+                else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }
@@ -567,7 +576,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** The first move of a player's request: a long goal's step stops now, not only at the first order, which can come after a busy poll or a pause. */
     private void begin(ServerPlayer player) {
-        if (began || goal || plan.isEmpty()) return;
+        if (began || goal || offer != null || plan.isEmpty()) return;
         began = true;
         if (cancelled()) return;
         CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);

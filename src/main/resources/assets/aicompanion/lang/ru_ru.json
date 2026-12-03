@@ -32,6 +32,8 @@
   "config.aicompanion.elevenlabs_voice_id": "ID голоса ElevenLabs",
   "config.aicompanion.long_term_memory": "Долговременная память",
   "config.aicompanion.landscape_understanding": "Понимание ландшафта",
+  "config.aicompanion.activity_offers": "Предлагать дела",
+  "config.aicompanion.activity_offer_minutes": "Пауза между предложениями дел, мин.",
   "config.aicompanion.short_murmurs": "Короткие самостоятельные реплики",
   "config.aicompanion.murmur_interval_percent": "Пауза между репликами, %",
   "config.aicompanion.boat_ride": "Лодка с игроком",

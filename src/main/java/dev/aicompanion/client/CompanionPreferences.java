@@ -31,6 +31,7 @@ public final class CompanionPreferences {
         boolean chunks = OpenRouterConfig.CHUNK_LOADING.get(), speech = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
         boolean caveExit = OpenRouterConfig.CAVE_EXIT.get(), deathPlaces = OpenRouterConfig.PLAYER_DEATH_PLACES.get();
+        boolean activityOffers = CompanionActivityClient.enabled();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
@@ -47,6 +48,7 @@ public final class CompanionPreferences {
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
+            dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
             boolean markers = OpenRouterConfig.MARKERS.get();
             // The names the client may recognise without a model request; the settings screen reads the list itself.

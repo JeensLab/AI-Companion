@@ -28,12 +28,34 @@ final class CompanionChests {
     String cell = "auto";
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
     BlockPos unreachable;
+    private BlockPos homeChest;
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
     static final CompanionActionResult COUNT_REFUSED = CompanionActionResult.failed("За раз можно добыть от 1 до 64 блоков.");
 
     CompanionChests(CompanionWork w) { this.w = w; }
+
+    void resetTarget() {
+        kind = null;
+        cell = "auto";
+        homeChest = null;
+    }
+
+    void limitStoreTo(BlockPos chest) { homeChest = chest; }
+
+    boolean canStoreResourcesAt(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        Container chest = CompanionContainers.chestAt(level, pos);
+        if (chest == null) return false;
+        int[] reserved = reserves("resources");
+        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
+            ItemStack stack = w.owner.getItem(slot);
+            if (!stack.isEmpty() && resource(stack) && stack.getCount() > kept(stack, reserved, false)
+                    && hasRoomFor(chest, stack, "auto")) return true;
+        }
+        return false;
+    }
 
     /** The container kind a step names in its location, when the step is a store or take order. */
     static String kindFor(String action, String location) {
@@ -65,9 +87,14 @@ final class CompanionChests {
             return;
         }
         if (w.target == null) {
-            w.target = findChest(level);
+            w.target = homeChest == null ? findChest(level) : !w.triedChests.contains(homeChest)
+                    && canStoreResourcesAt(level, homeChest) ? homeChest : null;
             w.resetApproach();
             if (w.target == null) {
+                if (homeChest != null) {
+                    w.finish(false, "Не смог сложить ресурсы в сундук дома. Они остались в сумке.");
+                    return;
+                }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
                 if (w.newChests >= 1) { w.finish(false, "Сложил " + w.transferred + " предметов, но оставшиеся вещи не помещаются. Они остались в сумке."); return; }
                 if (w.trip.toStation("minecraft:chest")) return;
@@ -192,6 +219,10 @@ final class CompanionChests {
             else if (w.transferred >= w.requestedCount)
                 w.finish(true, "Забрал " + w.transferred + " предметов " + from() + ". В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.phase = CompanionWork.Phase.STORE;
+        }
+        else if (homeChest != null && w.transferred > 0) {
+            String remaining = eligibleCount() > 0 ? " Остальное осталось в сумке." : "";
+            w.finish(true, "Сложил дома " + w.transferred + " предметов." + remaining);
         }
         else if (eligibleCount() == 0) w.finish(true, "Сложил " + w.transferred + " предметов " + into() + ".");
         else w.phase = CompanionWork.Phase.STORE;
@@ -422,7 +453,7 @@ final class CompanionChests {
         int[] reserves = reserves(w.requestedItem);
         // A store order takes to this chest only what belongs here: the homes are fixed before anything moves.
         // The chest he set down himself is the one the order named for filling, so it takes everything it can hold.
-        boolean filling = w.job == CompanionWork.Job.STORE && at.equals(placedChest(level));
+        boolean filling = w.job == CompanionWork.Job.STORE && (at.equals(homeChest) || at.equals(placedChest(level)));
         LinkedHashMap<BlockPos, Container> usable = w.job == CompanionWork.Job.STORE && !filling ? usableChests(level) : null;
         Set<Integer> mine = new HashSet<>();
         if (usable != null) for (int slot : movableSlots()) if (at.equals(homeOf(w.owner.getItem(slot), usable, new boolean[1]))) mine.add(slot);
@@ -472,7 +503,11 @@ final class CompanionChests {
     }
 
     private boolean hasRoomFor(Container chest, ItemStack stack) {
-        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, cell, stack)) {
+        return hasRoomFor(chest, stack, cell);
+    }
+
+    private boolean hasRoomFor(Container chest, ItemStack stack, String targetCell) {
+        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, targetCell, stack)) {
             ItemStack existing = chest.getItem(slot);
             if (CompanionContainers.accepts(chest, slot, stack) && (existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, stack)
                     && existing.getCount() < Math.min(stack.getMaxStackSize(), chest.getMaxStackSize()))) return true;

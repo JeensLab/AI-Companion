@@ -6,6 +6,7 @@ import java.util.UUID;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionConversation.Delivery;
 import dev.aicompanion.CompanionFishingInvitation;
+import dev.aicompanion.entity.CompanionActivityOffers;
 import dev.aicompanion.entity.CompanionFishing;
 
 /** Nearby comments. Background requests cannot execute actions or interrupt a conversation. */
@@ -30,16 +31,23 @@ final class CompanionAmbientClient {
     private static boolean busy() { return pending || transcriptions > 0 || AICompanionClient.recordingSpeech() || OpenRouterClient.isBusy(); }
     static void playerMessage(String text) { conversation.playerMessage(now(), jitter()); CompanionJokeFiles.playerMessage(text); }
     static void replyDelivered(String text) {
+        CompanionActivityClient.superseded();
         fishing.cancel();
         conversation.delivered(text, now(), jitter()); CompanionPreferences.speechExpression(text);
     }
     static void initiativeDelivered(String text) {
+        CompanionActivityClient.superseded();
         fishing.cancel();
         conversation.initiativeDelivered(text, now(), jitter()); CompanionPreferences.speechExpression(text);
     }
+    static void activityOffered(String text) {
+        fishing.cancel();
+        conversation.activityOffered(text, now(), jitter());
+        CompanionPreferences.speechExpression(text);
+    }
     static boolean availableForObservation() {
         var client = Minecraft.getInstance();
-        return client.level == world && companion != null && conversation.ready(now()) && !busy()
+        return client.level == world && companion != null && conversation.ready(now()) && !CompanionActivityClient.waiting(now()) && !busy()
                 && !client.isPaused() && client.screen == null;
     }
     private static boolean safe(dev.aicompanion.entity.CompanionEntity speaker) {
@@ -51,7 +59,7 @@ final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -197,12 +205,25 @@ final class CompanionAmbientClient {
                 && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?");
     }
 
+    static boolean activityAllowed(dev.aicompanion.entity.CompanionEntity speaker, long revision) {
+        var client = Minecraft.getInstance();
+        int range = CompanionActivityOffers.PLAYER_RANGE;
+        return client.level == world && client.player != null && client.screen == null && !client.isPaused()
+                && now() >= travelUntil
+                && conversation.revision() == revision && conversation.ready(now()) && conversation.canAskQuestion()
+                && conversation.urgentPending(now()) == 0 && !conversation.newObservation(speaker.socialSequence())
+                && !busy() && !CompanionSpeech.isSpeaking() && !CompanionActionExecutor.hasPendingRequests()
+                && speaker.distanceToSqr(client.player) <= range * range && !speaker.isGatheringTask()
+                && !speaker.isVisiblyBusy() && !speaker.fighting() && safe(speaker);
+    }
+
     static void tick() {
         var client = Minecraft.getInstance();
         if (client.level != world) {
             world = client.level; companion = null; pending = false; lastSpot = null; travelUntil = 0; idleSince = now();
             conversation.reset(now(), jitter());
             resetFishingInvitations();
+            CompanionActivityClient.reset();
             jokes.reset(now(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
             jokes.reloadBank(java.util.List.of());
             CompanionJokeFiles.reset(client.level != null);
@@ -221,6 +242,7 @@ final class CompanionAmbientClient {
         var scene = scene(speaker);
         // Initial tracking data is a snapshot, not a new event, except an urgent line still fresh.
         if (!speaker.getUUID().equals(companion)) {
+            CompanionActivityClient.reset();
             companion = speaker.getUUID();
             String first = speaker.socialObservation();
             // A warning is for the moment it is heard, never replayed on entering the world.
@@ -233,8 +255,10 @@ final class CompanionAmbientClient {
         boolean fresh = conversation.newObservation(current);
         // An urgent remark waits until the player can hear it; only idle murmurs go on in chat out of earshot.
         boolean urgentNow = conversation.urgentPending(now()) != 0 || fresh && CompanionConversation.isUrgent(speaker.socialObservation());
+        if (!urgentNow && CompanionActivityClient.waiting(now())) return;
         if (urgentNow && !CompanionVoiceAudio.audible(speaker)) return;
         if (!fresh && conversation.urgentPending() == 0) {
+            if (CompanionActivityClient.poll(speaker, conversation.revision())) return;
             if (inviteFishing(speaker)) return;
             if (tellJoke(speaker, scene)) return;
             // A topic needs the model to go on talking, and the memory of the player to know which topics he has raised.
