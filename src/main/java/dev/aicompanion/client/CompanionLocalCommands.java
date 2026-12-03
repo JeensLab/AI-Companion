@@ -23,7 +23,8 @@ public final class CompanionLocalCommands {
     public static String route(String text, String companionName) {
         // One snapshot of the client's copy: the marker names and the switch come from the same publication.
         CompanionMarkerView.Snapshot known = CompanionMarkerView.snapshot();
-        return route(text, companionName, dev.aicompanion.entity.CompanionItemLookup.GAME_NAMES, known.names(), known.enabled());
+        // The names the player's own language gives the game's things: a client showing en_us must still know «тыкву».
+        return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled());
     }
 
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
@@ -53,7 +54,7 @@ public final class CompanionLocalCommands {
 
     /** The same routing with the marker names the caller knows: the chat screen uses the client's copy, tests pass their own. */
     public static String route(String text, String companionName, java.util.List<String> markers, boolean markersEnabled) {
-        return route(text, companionName, dev.aicompanion.entity.CompanionItemLookup.GAME_NAMES, markers, markersEnabled);
+        return route(text, companionName, CompanionClientNames.names(), markers, markersEnabled);
     }
 
     /** Both: the game's item names and the marker names the caller knows. */

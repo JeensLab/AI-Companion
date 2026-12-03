@@ -35,8 +35,12 @@ public final class CompanionNumbers {
             + "|до\\s+упора|максимум|как\\s+можно\\s+больше|\\bмного\\b|\\bвсё\\s+что|\\bвсе\\s+что|\\bвсю\\b|\\bвсе\\b|\\bвсё\\b)");
     private static final Pattern MORE_WORDS = Pattern.compile("(?U)\\b(больше|побольше|еще|ещё)\\b");
     private static final Pattern TOKEN = Pattern.compile("(?U)\\d+|[\\p{L}]+");
-    /** «Два стака», «полтора стака», «три стопки»: a stack is 64, and the amount is said before it. */
-    private static final Pattern STACKS = Pattern.compile("(?U)(?:(\\d{1,3}|полтора|полутора|[\\p{L}]+)\\s+)?(стак\\p{L}*|стопк\\p{L}*)");
+    /**
+     * «Два стака», «полтора стака», «три стопки»: a stack is 64, and the amount is said before it. The stack word is a word of
+     * its own: «верстак» and «стакан» hold «стак» inside them and are no stack at all (the owner's live order, 02.12:
+     * «добудь 4 верстака» became 256 tables and went to the model).
+     */
+    private static final Pattern STACKS = Pattern.compile("(?U)(?:(\\d{1,3}|полтора|полутора|[\\p{L}]+)\\s+)?(?<![\\p{L}])(стак\\p{L}*|стопк\\p{L}*)(?![\\p{L}])");
 
     private CompanionNumbers() { }
 
