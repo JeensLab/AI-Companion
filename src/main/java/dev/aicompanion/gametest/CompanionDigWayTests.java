@@ -507,6 +507,110 @@ public final class CompanionDigWayTests {
         h.succeedWhen(() -> across(h, c));
     }
 
+    /** A wall of {@code thick} stone from x 15, y 6..8, with a gap at z 30 all through it; he at x 12, the player at x 26 (the way round is 70 blocks, the way through 3 cells). */
+    private static CompanionEntity thickWall(GameTestHelper h, int thick) {
+        edges(h);
+        box(h, 15, 6, 1, 14 + thick, 8, 30, Blocks.STONE);
+        box(h, 15, 6, 30, 14 + thick, 8, 30, Blocks.AIR);
+        return base(h, 12, 26);
+    }
+
+    /** How far he is from the line of the tunnel (z 2) in blocks, whichever way the arena is turned in the world. */
+    private static double lateral(GameTestHelper h, CompanionEntity c) {
+        BlockPos o = h.absolutePos(new BlockPos(0, 6, 2)), n = h.absolutePos(new BlockPos(1, 6, 2));
+        int ax = n.getX() - o.getX(), az = n.getZ() - o.getZ();
+        return Math.abs((c.getX() - o.getX() - .5) * -az + (c.getZ() - o.getZ() - .5) * ax);
+    }
+
+    /** Whether the tunnel through the thick wall (near z 2) is dug at x {@code x}: both blocks of a cell of it. */
+    private static boolean dugAt(GameTestHelper h, int x) {
+        for (int z = 1; z <= 5; z++) if (h.getBlockState(new BlockPos(x, 6, z)).isAir() && h.getBlockState(new BlockPos(x, 7, z)).isAir()) return true;
+        return false;
+    }
+
+    /**
+     * Review 3 (2): a wall of three stone with a pickaxe in the bag and the walk round leaving sideways, some 60 blocks: the search that
+     * digs is waited for a few ticks, not left behind by the walker (he used to be out of reach of its tunnel when it ended). Dug through
+     * at z 2, and he never goes round (never more than four blocks off the line).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void aThickWallIsDugThroughNotWalkedRound(GameTestHelper h) {
+        CompanionEntity c = thickWall(h, 3);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        h.onEachTick(() -> h.assertTrue(lateral(h, c) <= 4, "Walked round: " + Math.round(lateral(h, c)) + " blocks off the line"));
+        h.succeedWhen(() -> {
+            across(h, c);
+            for (int x = 15; x <= 17; x++) h.assertTrue(dugAt(h, x), "Not dug at x " + x);
+        });
+    }
+
+    /**
+     * Review 3 (1): a block set down near him while he is in his tunnel makes the route searched again from inside it; the walk round that
+     * search finds (some 70 blocks) must not take the tunnel from him: the pickaxe stays out, he never leaves the line, and is through.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aBlockPlacedInTheTunnelDoesNotTakeTheTunnelFromHim(GameTestHelper h) {
+        CompanionEntity c = thickWall(h, 3);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        long[] placed = {-1};
+        h.onEachTick(() -> {
+            // What he digs is swept away: the pickup of it would break the follow off (and put the pickaxe away) whatever the route does.
+            h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(16, 6, 16))).inflate(40)).forEach(net.minecraft.world.entity.Entity::discard);
+            if (placed[0] < 0 && dugAt(h, 15) && !dugAt(h, 16)) { placed[0] = h.getTick(); h.setBlock(new BlockPos(13, 6, 5), Blocks.COBBLESTONE); }
+            if (placed[0] >= 0) {
+                h.assertTrue(lateral(h, c) <= 4, "Walked round: " + Math.round(lateral(h, c)) + " blocks off the line");
+                if (!dugAt(h, 17)) h.assertTrue(c.getMainHandItem().is(Items.DIAMOND_PICKAXE), "The pickaxe is away in the tunnel: " + c.getMainHandItem());
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(placed[0] >= 0, "Never was in the tunnel");
+            across(h, c);
+            h.assertTrue(dugAt(h, 17), "The tunnel was not finished");
+        });
+    }
+
+    /**
+     * Review 3 (4): the way into the last tenth of a pickaxe (nothing else leads) and the pickaxe breaks in it: refused, and no more tries at
+     * the same way: with no pickaxe left he says there is no way (the same way offered over and over would keep him trying it).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void aPickaxeThatBreaksInTheReserveTunnelIsNotTriedAgain(GameTestHelper h) {
+        CompanionEntity c = corridor(h, Blocks.STONE, 3, true);
+        c.setItem(0, worn(Items.IRON_PICKAXE, 238));
+        long[] state = {0, 0};
+        h.onEachTick(() -> {
+            if (state[0] == 0 && c.isMiningAnimation()) {
+                for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) c.getItem(slot).setDamageValue(249);
+                if (c.getMainHandItem().is(Items.IRON_PICKAXE)) c.getMainHandItem().setDamageValue(249);
+                state[0] = 1;
+            }
+            if (state[0] == 1 && count(c, Items.IRON_PICKAXE) == 0 && !c.getMainHandItem().is(Items.IRON_PICKAXE)) { state[0] = 2; state[1] = h.getTick(); }
+            // Well within the 80 ticks the way into the reserve would be remembered for: it is not offered again, he says there is no way.
+            if (state[0] == 2 && h.getTick() == state[1] + 40) {
+                h.assertTrue(c.autonomyLine().contains("Не могу пройти к тебе"), "Not told there is no way 40 ticks after the pickaxe broke: " + c.autonomyLine());
+                h.succeed();
+            }
+        });
+    }
+
+    /**
+     * Review 3 (nit 7): a torch on the floor of the cell under a head block hangs from nothing: the column (the torch cell, a stone head over
+     * it) is dug, the torches stand, and the plug is passed.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    public static void aTorchOnTheFloorUnderAHeadBlockDoesNotHoldTheColumn(GameTestHelper h) {
+        CompanionEntity c = corridor(h, Blocks.STONE, 2, true);
+        for (int x = 15; x <= 16; x++) h.setBlock(new BlockPos(x, 6, 2), Blocks.TORCH);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.succeedWhen(() -> {
+            across(h, c);
+            for (int x = 15; x <= 16; x++) {
+                h.assertTrue(h.getBlockState(new BlockPos(x, 7, 2)).isAir(), "The head block stands at x " + x);
+                h.assertTrue(h.getBlockState(new BlockPos(x, 6, 2)).is(Blocks.TORCH), "The torch is gone at x " + x);
+            }
+        });
+    }
+
     /** Past the wall and within the 8 blocks at which following starts again (after a pickup on the way he may stop there). */
     private static void across(GameTestHelper h, CompanionEntity c) {
         h.assertTrue(c.distanceToSqr(owner(h, c)) <= 64 && beyond(h, c, 15), "Not across: at " + c.blockPosition().toShortString()

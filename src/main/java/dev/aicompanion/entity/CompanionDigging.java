@@ -9,7 +9,10 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.Path;
@@ -149,9 +152,23 @@ final class CompanionDigging {
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
-            if (!other.getFluidState().isEmpty() || (side != Direction.DOWN || head) && holds(near, other)) return false;
+            // Under the head block is his own cell: what stands on its floor (a torch, a flower, a carpet) is no business of the block over it, only what hangs does.
+            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other);
+            if (!other.getFluidState().isEmpty() || held) return false;
         }
         return !zone(pos);
+    }
+
+    /**
+     * Hung from the block above it and popping off with it. ponytail: the known ceiling blocks of the game; a modded one is not in the list
+     * and the column under it is dug. Upgrade: ask the block's own update, with the block above gone.
+     */
+    private static boolean hangs(BlockState state) {
+        return state.is(BlockTags.CEILING_HANGING_SIGNS) || state.is(Blocks.SPORE_BLOSSOM) || state.is(Blocks.HANGING_ROOTS) || state.is(Blocks.CAVE_VINES)
+                || state.is(Blocks.CAVE_VINES_PLANT) || state.is(Blocks.WEEPING_VINES) || state.is(Blocks.WEEPING_VINES_PLANT)
+                || state.is(Blocks.LANTERN) && state.getValue(LanternBlock.HANGING) || state.is(Blocks.SOUL_LANTERN) && state.getValue(LanternBlock.HANGING)
+                || state.is(Blocks.VINE) && state.getValue(VineBlock.UP)
+                || state.is(Blocks.POINTED_DRIPSTONE) && state.getValue(PointedDripstoneBlock.TIP_DIRECTION) == Direction.DOWN;
     }
 
     /**
@@ -276,9 +293,15 @@ final class CompanionDigging {
         /** The tool is out (the activity says «пробивает проход»): put back when the tunnel is behind him or the walk is over. */
         private boolean active;
         private ItemStack handBefore = ItemStack.EMPTY;
+        /** The item of the tool he took for the blocks: the hand is given back only while it is still that (a rescue or a new order may have put something else there). */
+        private net.minecraft.world.item.Item took = net.minecraft.world.item.Items.AIR;
 
         /** Whether he is breaking his way through now: the activity he is asked about says so (CompanionEntity.getActivityForAi), the task result is not touched. */
         boolean digging() { return active; }
+
+        /** He broke a block of his tunnel in the last five seconds: a walk found now (a recompute, a pickup that broke off the follow) is no reason to leave it. */
+        boolean recently(long now) { return active || now - lastDug <= 100; }
+        private long lastDug = Long.MIN_VALUE / 2;
 
         /** Called by the navigation each tick; true when the tick was his (the path is not followed this tick). */
         boolean tick(CompanionNavigation nav, CompanionEntity c, ServerLevel level, Path path) {
@@ -299,6 +322,7 @@ final class CompanionDigging {
                 begin(c);
                 c.takeToolForBlock(state);
                 ItemStack tool = c.getMainHandItem();
+                took = tool.getItem();
                 if (tool.isDamageableItem() && !his(c, tool) || state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);
                 if (c.digBreaking.tick(level, cell)) {
                     if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
@@ -322,6 +346,7 @@ final class CompanionDigging {
 
         /** The tool is about to be taken: what he holds now is what is owed back. */
         private void begin(CompanionEntity c) {
+            lastDug = c.level().getGameTime();
             if (!active) { active = true; handBefore = c.getMainHandItem().copy(); }
         }
 
@@ -350,7 +375,7 @@ final class CompanionDigging {
             active = false;
             c.putToolAway();
             // A call-off, a new order or a rescue that began forgot what the equipment kept for putToolAway (CompanionRecovery.restoreHand): the hand he had is put back here.
-            if (!ItemStack.matches(c.getMainHandItem(), handBefore)) {
+            if (!ItemStack.matches(c.getMainHandItem(), handBefore) && c.getMainHandItem().is(took)) {
                 if (handBefore.isEmpty()) c.unequipForSupport("mainhand");
                 else c.equipForSupport(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(handBefore.getItem()).toString());
             }

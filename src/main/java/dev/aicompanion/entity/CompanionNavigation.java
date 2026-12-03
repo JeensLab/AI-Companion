@@ -33,7 +33,6 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 && mob.getY() - path.getNextNodePos().getY() > CompanionMoves.LAND_DROP)
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
         if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
-            if (pending != null) judgePending(c, server.getGameTime());
             if (mob.tickCount % 20 == 0) prune(server.getGameTime());
             if (digger.tick(this, c, server, path)) return;
         }
@@ -243,11 +242,17 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private static final int REFUSED = 200;
 
     void refuseDig(BlockPos cell) {
+        long key = cell.asLong();
+        // A cell refused again goes to the end of the line: it does not make room by pushing out another.
+        noDig.remove(key);
         if (noDig.size() >= 32) noDig.remove(noDig.keySet().iterator().next());
-        noDig.put(cell.asLong(), level.getGameTime() + REFUSED);
+        noDig.put(key, level.getGameTime() + REFUSED);
+        // The way into the last tenth of the tools may be the one that just failed (the pickaxe broke in it): not offered again as it was.
+        downgraded.removeIf(old -> old.reserve);
     }
 
     boolean refusedDig(BlockPos cell) {
+        if (noDig.isEmpty()) return false;
         Long until = noDig.get(cell.asLong());
         return until != null && until > level.getGameTime();
     }
@@ -328,13 +333,22 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** A route's search (CompanionTravel): it may bridge narrow lava, as {@link #searchBridging}. */
     CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range) { return advance(targets, accuracy, range, false, TICK_CELLS, true); }
 
+    /** How long a walk that arrived waits for the search that digs, in how many ticks (counted over all goals together). */
+    private static final int HOLD = 10, HOLD_EVERY = 50;
+    private long heldSince = -HOLD_EVERY;
+
+    private boolean holds(long now) {
+        if (now - heldSince >= HOLD_EVERY) heldSince = now;
+        return now - heldSince < HOLD;
+    }
+
     /**
      * The rule «обход вдвое» (spec): the walk is searched first; a way that digs is searched after it only for a goal within one search
      * whose walk is none or at least twice the straight one (no way that digs is cheaper than the straight walk), and taken only if the
      * walk is none or at least twice its ticks. Its tools must last for its stone (CompanionDigging.verdict), else it is searched again
-     * without stone. Each search gets what is left of the tick's cells. A walk that arrived is the answer at once: he walks it while the
-     * search that digs goes on, and a way that digs and pays is taken up when that one ends ({@link #judgePending}); with no walk the
-     * search that digs is the answer while it goes on (its best part so far is walked: it never ends in a tunnel).
+     * without stone. Each search gets what is left of the tick's cells. The answer while the search that digs goes on is BUSY (the walk
+     * that arrived is kept for it, {@link #holds}; while he digs his way no walk takes it from him), and with no walk the
+     * search that digs is the answer while it goes on.
      */
     private CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range, boolean whole, int cap, boolean bridges) {
         if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) return null;
@@ -361,8 +375,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         }
         if (dug == null) return walk;
         if (dug.state() == CompanionSearch.State.RUNNING) {
-            // A walk that arrived is walked meanwhile (a player followed round a long detour is not waited for at the shore).
-            if (walk.reached()) { pending = new Pending(walkKey, digKey, walk, dug, now); return walk; }
+            // ponytail: a walk that arrived waits for the search that digs for HOLD ticks in HOLD_EVERY (a goal asked anew at every step, a player
+            // followed round a detour, is not held for ever: once the time is used it gets the walk). The search that digs ends in about ten
+            // ticks (budget over a tick's share). Ceiling: one not done by then is not taken up, the walk is walked. Upgrade: judge it when
+            // it ends and turn to the tunnel from where he stands on it. Not so while he digs (or did a moment ago): his tunnel is not left for a walk, whatever the time.
+            if (walk.reached() && !digger.recently(now) && !holds(now)) return walk;
             if (awaiting.size() >= 8) awaiting.values().removeIf(old -> now - old.ended > STALE);
             awaiting.put(walkKey, walk);
             return dug;
@@ -409,34 +426,6 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         Downgrade down = new Downgrade(walkKey, dug, verdict == CompanionDigging.Verdict.RESERVE, now, changes);
         downgraded.add(down);
         return down;
-    }
-
-    /** The walk that arrived, walked while the search that digs (begun with it, under {@code digKey}) goes on. */
-    private record Pending(Key walkKey, Key digKey, CompanionSearch walk, CompanionSearch dug, long since) { }
-    private Pending pending;
-
-    /**
-     * Each tick the search that digs is given its share while he walks the walk; when it ends and the way through is at most half the
-     * walk and its tools last, he turns to it where he stands on it. A goal that moves on (a player followed) asks a new pair of searches
-     * each time, and none of them ends: such a walk is never held back.
-     * ponytail: he takes it up only on the way's own cells (within three blocks of one); farther along the walk he finishes the walk.
-     * Upgrade: take the tunnel from where it is nearest, as a leg of its own.
-     */
-    private void judgePending(CompanionEntity c, long now) {
-        Pending p = pending;
-        boolean walking = path != null && !path.isDone() && p.walkKey.targets.contains(path.getTarget());
-        // The walk is handed over to the walker a few ticks after it is answered; gone from it, or too old, the pair is dropped.
-        if (now - p.since > STALE || !CompanionDigging.allowed(c) || !walking && now - p.since > 5 || searches.get(p.digKey) != p.dug) { pending = null; return; }
-        CompanionSearch dug = step(p.digKey, false, TICK_CELLS, now, 0);
-        if (dug == null || dug.state() == CompanionSearch.State.RUNNING) return;
-        pending = null;
-        if (!walking || !dug.reached() || p.walk.cost() < 2 * dug.cost()) return;
-        if (p.digKey.dig == Dig.ALL && unpaid(c, p.walkKey, dug, now) != null) return;
-        Path way = dug.from(mob.position());
-        if (way == null || way.getNodeCount() < 2 || way.getNodePos(0).distSqr(mob.blockPosition()) > 9) return;
-        Path old = path;
-        moveTo(way, speedModifier);
-        replaced = replaced != null && replacement == old ? replaced : old; replacement = way;
     }
 
     /**
