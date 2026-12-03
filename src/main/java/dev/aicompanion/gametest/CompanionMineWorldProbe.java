@@ -386,16 +386,22 @@ public final class CompanionMineWorldProbe {
 
     private static void conclude(MinecraftServer server, CompanionAgendaData.Goal goal) {
         int diamonds = handedOverDiamonds();
+        // The goal ends with the diamonds delivered one of three ways: into his hands, into a chest of the home, kept for the meeting (CompanionAgendaDiamonds).
+        // This world has no home, so the chest way is proved by the GameTest of the delivery; here the goal's own record names it.
+        String delivery = goal.delivery();
+        int kept = companion.keptForPlayer(Items.DIAMOND);
+        journal.facts.put("delivery", delivery);
         journal.facts.put("diamonds", diamonds);
+        journal.facts.put("keptForMeeting", kept);
         journal.facts.put("gameTicks", ticks - runStart);
         List<String> why = new ArrayList<>();
         if (!journal.blocked.isEmpty()) why.add("the goal stopped " + journal.blocked.size() + " times");
         if (journal.climbs > MAX_CLIMBS) why.add(journal.climbs + " climbs to the surface");
         if (count(Items.DIAMOND) > 0) why.add("completed with " + count(Items.DIAMOND) + " diamonds still in his bag");
-        if (diamonds < REQUESTED_DIAMONDS) why.add("completed with " + diamonds + " diamonds handed over, wanted " + REQUESTED_DIAMONDS);
+        if (diamonds + kept < REQUESTED_DIAMONDS && !"chest".equals(delivery)) why.add("completed with " + diamonds + " diamonds handed over (" + kept + " kept for the meeting), wanted " + REQUESTED_DIAMONDS);
         if (journal.deaths > 0) why.add(journal.deaths + " deaths");
         if (!why.isEmpty()) { finish(server, "FAIL", String.join("; ", why) + " | " + report(goal)); return; }
-        finish(server, "PASS", "diamonds " + diamonds + " | " + report(goal));
+        finish(server, "PASS", "diamonds " + diamonds + ", delivery " + delivery + " | " + report(goal));
     }
 
     private static void fail(MinecraftServer server, String reason) { finish(server, "FAIL", reason); }

@@ -61,6 +61,12 @@ public final class CompanionAgendaData extends SavedData {
         /** Diamonds the confirmed throws of the hand-over gave the player, and the work of the last one counted (a throw counts once). Not saved: the short ending is judged within the session. */
         int handed;
         long lastThrow = -1;
+        /**
+         * The game time the first try to hand the diamonds over began (or the walk to the home chest, once it was the way), and the diamonds in the bag when that
+         * walk began; -1 until then. Not saved: a reload gives the hand-over its time again, and the bag is whole whichever it was.
+         */
+        long handOverSince = -1;
+        int storing;
         /** The iron is out of the ore search's reach (too far down, or none seen): the next step digs down, then the search looks again. Not saved: a reload finds out again. */
         boolean descendForOre;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
@@ -95,9 +101,18 @@ public final class CompanionAgendaData extends SavedData {
 
         boolean handedOver() { return results.stream().anyMatch(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone"))); }
 
-        void record(String milestone, long workId, long tick, UUID companion) {
+        /** How the diamonds reached the player (CompanionAgendaDiamonds.HAND, CHEST, MEETING); a record from before the other two ways is a hand-over. */
+        public String delivery() {
+            return results.stream().filter(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone"))).map(result -> result.getString("Way"))
+                    .findFirst().map(way -> way.isEmpty() ? CompanionAgendaDiamonds.HAND : way).orElse("");
+        }
+
+        void record(String milestone, long workId, long tick, UUID companion) { record(milestone, workId, tick, companion, ""); }
+
+        void record(String milestone, long workId, long tick, UUID companion, String way) {
             CompoundTag result = new CompoundTag();
             result.putString("Milestone", milestone); result.putLong("WorkId", workId); result.putLong("Tick", tick);
+            if (!way.isEmpty()) result.putString("Way", way);
             if (companion != null) result.putUUID("Companion", companion);
             results.add(result);
             while (results.size() > MAX_RESULTS) results.removeFirst();
@@ -151,7 +166,7 @@ public final class CompanionAgendaData extends SavedData {
                 CompoundTag counter = counterList.getCompound(i);
                 String key = counter.getString("Key");
                 boolean steps = CompanionAgenda.MINE_STEPS.equals(key);
-                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !steps) continue;
+                if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key) && !steps) continue;
                 goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});
             }

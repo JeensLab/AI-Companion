@@ -485,7 +485,13 @@ public final class CompanionWork {
         if (switchedOff != null) return switchedOff;
         if (!"walk_heading".equals(action) && !dev.aicompanion.client.CompanionSampleOrder.ACTION.equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
-        if (!insideHouse && chests.kind == null && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
+        chests.homeOnly = "store_items".equals(action) && CompanionChests.HOME.equals(location);
+        if (!insideHouse && chests.kind == null && !chests.homeOnly && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
+        if (chests.homeOnly) {
+            var home = owner.places.home();
+            if (home == null) return CompanionActionResult.failed("Не знаю, где наш дом.");
+            chests.homePos = home.pos();
+        }
         if (!CompanionContainers.cellOk(chests.kind, cell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
         chests.cell = cell == null ? "auto" : cell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");
@@ -708,7 +714,7 @@ public final class CompanionWork {
         if (guide != null) { route.stop(); owner.travel().reset(); guide = null; }
         if (caveExit != null) { caveExit.pause(); caveExit = null; }
         if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
-        lots.clear(); heading = null; chests.kind = null; chests.cell = "auto";
+        lots.clear(); heading = null; chests.kind = null; chests.cell = "auto"; chests.homeOnly = false;
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();
@@ -1027,6 +1033,9 @@ public final class CompanionWork {
     void finish(CompanionActionResult result) {
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
+        // The diamond goal reads from the evidence what went into the chests of the home (also after a reload: the result is saved).
+        if (chests.homeOnly && job == Job.STORE && result.evidence() == null)
+            result = result.withEvidence(new CompanionActionResult.Evidence(taskId, "store_items", requestedItem, transferred, owner.getUUID(), null, null));
         owner.goals().skillCompleted(result.evidence());
         boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE || job == Job.CAVE_EXIT;
         boolean sleeping = job == Job.SLEEP && owner.isSleeping();

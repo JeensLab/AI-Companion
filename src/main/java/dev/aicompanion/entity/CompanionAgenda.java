@@ -74,6 +74,8 @@ public final class CompanionAgenda {
     private static final String COLLECT = "collect", SHIELD = "shield", ASCEND = "ascend";
     /** The last step of find_diamonds, outside the playbook: the bag no longer holds the diamonds after it, so only the goal's own record says it was made. */
     static final String HAND_OVER = "handover:diamond";
+    /** The walk to the home chest with the diamonds, when the hand-over ran out of time or tries (CompanionAgendaDiamonds): its tries are saved with the goal. */
+    static final String STORE_HOME = "handover:chest";
     /** Requests that leave the goal as it is: goals themselves, the bag check, the mode of his own deeds. */
     private static final Set<String> NEUTRAL = Set.of("pursue_goal", "verify_item", "autonomy", "recall_landmark");
     /** A request of only these (follow, stay, guard…) holds the goal until the player says to go on. */
@@ -403,6 +405,8 @@ public final class CompanionAgenda {
             goal.state = State.ACTIVE; goal.pausedTicks = 0;
             data.setDirty();
         }
+        // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
+        if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
         if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }
@@ -436,11 +440,7 @@ public final class CompanionAgenda {
         Milestone next = next(goal, facts), last = all.getLast();
         // The mine done ends the digging of the goal: a pickaxe that broke on the way is not made again for it.
         boolean mined = goal.playbook().equals("find_diamonds") && last.kind() == Kind.EXPEDITION && last.satisfied(facts, goal.fallback, all);
-        if (!goal.handedOver() && goal.playbook().equals("find_diamonds") && goal.counter(HAND_OVER)[0] > 0 && facts.carried(Items.DIAMOND) == 0
-                && CompanionAgendaDiamonds.thrown(c.completedWorkResult(), owner)) {
-            goal.thrown(c.completedWorkResult());
-            goal.record(HAND_OVER, c.completedWorkResult().evidence().workId(), c.level().getGameTime(), c.getUUID());
-        }
+        CompanionAgendaDiamonds.recordDelivered(goal, c, owner, facts);
         if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
@@ -561,6 +561,10 @@ public final class CompanionAgenda {
             CompanionAgendaDiamonds.handedOver(data, owner, goal, c, run.port.ownedWorkId(), neutral, outcome, error);
             return;
         }
+        if (STORE_HOME.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
+            CompanionAgendaDiamonds.storedAtHome(data, goal, c, run.port.ownedWorkId());
+            return;
+        }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) {
             if (error != null || CompanionFacts.of(c).belowMine())
@@ -668,7 +672,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         Goal deferred = data.deferred(owner);
         c.noteDeed("Долгая цель выполнена: " + title + ".", true);
-        c.autonomySay("Готово: " + title + "." + (deferred == null ? "" : " Вернуться к цели «" + deferred.book().title() + "»? Скажи «продолжай»."));
+        c.autonomySay("Готово: " + title + "." + CompanionAgendaDiamonds.where(goal) + (deferred == null ? "" : " Вернуться к цели «" + deferred.book().title() + "»? Скажи «продолжай»."));
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_completed", "goal", goal.playbook);
     }
 
