@@ -376,7 +376,8 @@ public final class OpenRouterClient {
             if (ended) throw new java.util.concurrent.CancellationException("Сессия закончилась до повтора запроса.");
             if (withoutTools.get() || late) return CompletableFuture.completedFuture(honest);
             // One quiet retry with the plan required; still none, or it failed, and he says so instead of promising.
-            return ask.apply(true).thenApply(again -> {
+            // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
+            return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
                 return retried.actions().isEmpty() ? honest : retried;
             }).exceptionally(error -> {
