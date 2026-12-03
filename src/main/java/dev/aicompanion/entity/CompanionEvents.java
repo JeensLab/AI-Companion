@@ -338,6 +338,8 @@ public final class CompanionEvents {
     public static CompanionActionResult executeAction(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
         if ("pet_location".equals(action)) return petLocation(player, item, count);
+        // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
+        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player);
         CompanionEntity companion = resolveCanonical(player, true);
         // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
         if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);

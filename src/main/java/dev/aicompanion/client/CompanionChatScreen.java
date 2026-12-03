@@ -68,6 +68,7 @@ public final class CompanionChatScreen extends Screen {
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
+        if (answerWhereGoing(action, text, trace)) return;
         if (clarifyPlace(text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
@@ -434,6 +435,7 @@ public final class CompanionChatScreen extends Screen {
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
+        if (answerWhereGoing(action, text, trace)) return;
         if (clarifyPlace(text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && minecraft.getConnection() != null) {
@@ -696,6 +698,28 @@ public final class CompanionChatScreen extends Screen {
         String answer = "Я " + companionName() + ".";
         OpenRouterClient.recordLocalExchange(userText, answer);
         addVoiceReply(answer, trace, "local_identity");
+    }
+
+    /** «Куда идёшь?»: asked of the server, which alone knows his walk; the question and the answer are kept in the model's history like the other local answers. */
+    private static boolean answerWhereGoing(String action, String text, String trace) {
+        if (!("companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION).equals(action)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return false;
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_where_going");
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            if (player == null) return;
+            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, dev.aicompanion.entity.CompanionWhereGoing.ACTION, "", 1);
+            client.execute(() -> {
+                if (client.level != world) return;
+                OpenRouterClient.recordLocalExchange(text, result.message());
+                addVoiceReply(result.message(), trace, "local_where_going");
+            });
+        });
+        return true;
     }
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
