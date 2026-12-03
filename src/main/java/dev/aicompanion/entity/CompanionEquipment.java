@@ -34,11 +34,46 @@ final class CompanionEquipment {
     }
 
     public CompanionActionResult equipItem(String requested, String slotName) {
-        var result = equipItemInternal(requested, slotName);
+        var result = "armor".equals(requested) ? equipArmorSet() : equipItemInternal(requested, slotName);
         if (result.success() && ("mainhand".equals(slotName) || "auto".equals(slotName) && matchesEquipment(c.getMainHandItem(), requested)))
             preferCurrentWeapon();
         if (result.success()) c.animateAction(4, c.blockPosition(), c.getMainHandItem());
         return c.recordActionResult(result);
+    }
+
+    /** «Надень всё»: every armor slot gets the best piece the bag has for it; the reply says what went on and what the bag lacks. */
+    private CompanionActionResult equipArmorSet() {
+        String[][] pieces = {{"helmet", "head", "шлема"}, {"chestplate", "chest", "нагрудника"}, {"leggings", "legs", "поножей"}, {"boots", "feet", "ботинок"}};
+        var put = new java.util.ArrayList<String>();
+        var already = new java.util.ArrayList<String>();
+        var missing = new java.util.ArrayList<String>();
+        var failed = new java.util.ArrayList<String>();
+        for (String[] piece : pieces) {
+            EquipmentSlot slot = equipmentSlot(piece[1]);
+            ItemStack worn = c.getItemBySlot(slot);
+            // Only real armor: elytra, a carved pumpkin or a head are worn there too, but are no part of a set; one already
+            // on stays (he does not swap the elytra away), one in the bag is not put on.
+            ItemStack best = ItemStack.EMPTY;
+            for (ItemStack stack : c.companionInventory)
+                if (stack.getItem() instanceof net.minecraft.world.item.ArmorItem && matchesEquipment(stack, piece[0]) && !c.carriedForPlayer(stack)
+                        && stack.canEquip(slot, c) && (best.isEmpty() || equipmentScore(stack, slot) > equipmentScore(best, slot))) best = stack;
+            boolean keep = !worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem)
+                    || best.isEmpty() || equipmentScore(worn, slot) >= equipmentScore(best, slot));
+            if (keep) { already.add(worn.getHoverName().getString()); continue; }
+            if (best.isEmpty()) { missing.add(piece[2]); continue; }
+            var result = equipItemInternal(BuiltInRegistries.ITEM.getKey(best.getItem()).toString(), piece[1]);
+            if (result.success()) put.add(c.getItemBySlot(slot).getHoverName().getString());
+            else failed.add(result.message());
+        }
+        if (put.isEmpty() && already.isEmpty() && failed.isEmpty()) return CompanionActionResult.failed("В моей сумке нет брони.");
+        // One sentence per kind: the voice reads it, and «Надел: … Надел: … Надел: …» sounds like a stuck record.
+        String text = (put.isEmpty() ? "" : "Надел: " + list(put) + ".") + (already.isEmpty() ? "" : " Уже надето: " + list(already) + ".")
+                + (missing.isEmpty() ? "" : " В сумке нет " + list(missing) + ".") + (failed.isEmpty() ? "" : " " + String.join(" ", failed));
+        return put.isEmpty() && already.isEmpty() ? CompanionActionResult.failed(text.strip()) : CompanionActionResult.ok(text.strip());
+    }
+
+    private static String list(java.util.List<String> words) {
+        return words.size() == 1 ? words.getFirst() : String.join(", ", words.subList(0, words.size() - 1)) + " и " + words.getLast();
     }
 
     CompanionActionResult equipForSupport(String itemId) {
