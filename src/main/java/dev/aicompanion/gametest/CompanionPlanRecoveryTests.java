@@ -481,6 +481,11 @@ public final class CompanionPlanRecoveryTests {
         String zero = CompanionDialogue.summarize(single, "План остановлен: " + none), one = CompanionDialogue.summarize(single, "План остановлен: " + some);
         h.assertTrue(zero.equals("Руду нашёл, но до остальной руды («изумрудная руда») не докопаться безопасно."), "Nothing got: " + zero);
         h.assertTrue(one.equals("Накопал только 1 из 4 — до остальной руды («изумрудная руда») не докопаться безопасно."), "Some got: " + one);
+        // Review: a plan of coal then iron stopped on the iron names the iron, not the first ore of the plan.
+        String iron = some.replace("изумрудная руда", "железная руда").replace("«Изумруд»", "«Рудное железо»");
+        var two = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        String second = CompanionDialogue.summarize(two, "План остановлен: " + iron);
+        h.assertTrue(second.contains("(«железная руда»)") && !second.contains("угол"), "Second ore of the plan: " + second);
         h.succeed();
     }
 

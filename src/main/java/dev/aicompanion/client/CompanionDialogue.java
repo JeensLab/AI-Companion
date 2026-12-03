@@ -684,9 +684,10 @@ public final class CompanionDialogue {
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         // obtain_item expands on the server. The original request may only mention armour, while its failed step mined ore.
         if (last.contains("руд")) {
-            var kind = ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item())
-                    : java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
-                    .filter(value -> last.contains(value.oreName)).findFirst().orElse(null);
+            // The ore the failed step names first: with two ore steps the first of the plan may not be the one that stopped.
+            var kind = java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
+                    .filter(value -> last.contains("«" + value.oreName + "»")).findFirst()
+                    .orElse(ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item()) : null);
             String what = kind == null ? "руды" : kind.genitive;
             boolean spring = last.toLowerCase(java.util.Locale.ROOT).contains("родник") && !dev.aicompanion.CompanionFailureMessages.mentionsLava(last);
             String why = spring ? "у остальной рядом родник, а заткнуть нечем"
