@@ -471,6 +471,19 @@ public final class CompanionPlanRecoveryTests {
         h.succeed();
     }
 
+    /** A single ore order out of safe reach names the ore (stream 29.11, #268; seen again in game 03.12: «Руду нашёл, но до остальной не докопаться безопасно.»). */
+    @GameTest(template = "empty")
+    public static void aSingleOreOrderOutOfSafeReachNamesTheOre(GameTestHelper h) {
+        String none = "Добыл 0 из 4 блока «изумрудная руда»: в сумке прибавилось 0 «Изумруд». Больше доступной руды «изумрудная руда» рядом нет."
+                + " К 1 не нашёл безопасного хода: не глубже 8 блоков, без гравия, песка, лавы и открытой воды рядом. В сумке: 7 Уголь.";
+        String some = none.replace("Добыл 0 из 4", "Добыл 1 из 4").replace("прибавилось 0", "прибавилось 1");
+        var single = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:emerald_ore"));
+        String zero = CompanionDialogue.summarize(single, "План остановлен: " + none), one = CompanionDialogue.summarize(single, "План остановлен: " + some);
+        h.assertTrue(zero.equals("Руду нашёл, но до остальной руды («изумрудная руда») не докопаться безопасно."), "Nothing got: " + zero);
+        h.assertTrue(one.equals("Накопал только 1 из 4 — до остальной руды («изумрудная руда») не докопаться безопасно."), "Some got: " + one);
+        h.succeed();
+    }
+
     /**
      * Review 3: the engine puts «К N не нашёл безопасного хода … без гравия, песка, лавы и открытой воды рядом» beside any other reason, and its «лавы» is no lava
      * reason: the spring stays a spring in every way it is said (kind, explain, a single order, a part of a plan). Lava's own phrases still win.
