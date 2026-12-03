@@ -46,6 +46,9 @@ public final class CompanionJumpCritTests {
         Zombie zombie = dummy(h, MIDDLE + 3, MIDDLE);
         zombie.setNoAi(false);
         zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        // Three blows must not kill it: a killing blow takes only what health is left, a crit of 9 counted as less.
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
+        zombie.setHealth(40);
         long begun = h.getTick();
         float[] last = {zombie.getHealth()};
         List<Float> blows = new ArrayList<>();

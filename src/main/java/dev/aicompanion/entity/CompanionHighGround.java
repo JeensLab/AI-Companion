@@ -67,7 +67,8 @@ final class CompanionHighGround extends Goal {
     /** How far from the middle of the column he leans to look down its side: to the edge of its top block. */
     private static final double LEAN = .5;
     /** How far he counts them, and how near one presses on him so that his blow must throw it back before a block goes under his feet. */
-    private static final double LOOKOUT = 10, TOUCH_SQR = 1.5 * 1.5;
+    static final double LOOKOUT = 10;
+    private static final double TOUCH_SQR = 1.5 * 1.5;
     /**
      * How near more than one of them leaves no time for a column where he stands: a zombie walks some three cells while a column of
      * three goes up, and the second of them is on him before it is.

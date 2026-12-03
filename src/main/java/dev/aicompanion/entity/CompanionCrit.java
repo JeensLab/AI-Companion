@@ -76,10 +76,15 @@ final class CompanionCrit {
     /** Whether he is in the fall of a jump of his own for a crit (the journal tells it from a fall off a step). */
     boolean jumped() { return c.tickCount - jumpedAt <= FALL_TICKS; }
 
-    /** The foes about him that count towards a crowd — any enemy mob: slimes, hoglins, phantoms too — a creeper as many as make one. */
+    /**
+     * The foes about him that count towards a crowd — any enemy mob: slimes, hoglins, phantoms too — a creeper as many as make one; and one
+     * coming for him from as far as his column looks ({@link CompanionHighGround}): jumping at two while two more come on, he is off the
+     * ground when the column should go up, and they are on him first.
+     */
     int foes(ServerLevel level) {
         int foes = 0;
-        for (Mob foe : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(CROWD_RANGE), foe -> foe.isAlive() && foe instanceof Enemy)) foes += foe instanceof Creeper ? CROWD : 1;
+        for (Mob foe : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(CompanionHighGround.LOOKOUT), foe -> foe.isAlive() && foe instanceof Enemy
+                && (foe.getTarget() == c || c.distanceToSqr(foe) <= CROWD_RANGE * CROWD_RANGE))) foes += foe instanceof Creeper ? CROWD : 1;
         return foes;
     }
 
