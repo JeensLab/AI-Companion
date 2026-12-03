@@ -33,7 +33,7 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
     // What the companion's own search (CompanionSearch) asks of the game's judgement of cells; a cell is one Node for the search.
     net.minecraft.world.level.pathfinder.PathType typeAt(int x, int y, int z) { return getCachedPathType(x, y, z); }
-    /** The mob's malus for the cell's type; by lava that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
+    /** The mob's malus for the cell's type; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
         float malus = mob.getPathfindingMalus(type);

@@ -85,7 +85,7 @@ final class CompanionMoves {
             if (malus >= 0) sink.offer(eval.mark(x, y + 1, z, PathType.WATER, malus), CompanionSwimming.TICKS_UP_A_BLOCK);
         }
         if (here == PathType.WALKABLE && from.costMalus >= 0) for (Direction d : Direction.Plane.HORIZONTAL) jump(from, d, floor, sink);
-        // The edge of lava is «fire near» to the game (DANGER_FIRE); by lava that stands its malus is cut (CompanionLava.SETTLED_MALUS).
+        // The edge of lava is «fire near» to the game (DANGER_FIRE); by a lava lake that stands its malus is cut (CompanionLava.SETTLED_MALUS).
         if (plugs > 0 && (here == PathType.WALKABLE || here == PathType.DANGER_FIRE) && from.costMalus >= 0)
             for (Direction d : Direction.Plane.HORIZONTAL) bridge(from, d, floor, sink);
     }
