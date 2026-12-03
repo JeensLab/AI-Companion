@@ -184,10 +184,13 @@ final class CompanionEntityGoals {
             // The player in a boat with a seat for him: over to it from any distance, till he is in (CompanionBoatRide).
             return distance > (companion.protecting ? 16 : 64) || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner)
-                    || resumeAfterTreeDescent;
+                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance;
         }
 
-        @Override public void start() { resumeAfterTreeDescent = false; }
+        @Override public void start() {
+            resumeAfterTreeDescent = false;
+            if (companion.boatRide.catchingUp()) waitingFor = null;
+        }
 
         @Override
         public boolean canContinueToUse() {

@@ -2,10 +2,14 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** A compact, read-only snapshot supplied to the model when the player sends a message. */
@@ -67,6 +71,8 @@ public final class GameContext {
                 + ", поиск выхода из пещеры=" + (dev.aicompanion.OpenRouterConfig.CAVE_EXIT.get() ? "включён" : "выключен")
                 // Without it the model made up a name when asked about the player's own (stream 29.11, idea 55LFL).
                 + ", ник игрока (называть, только если к месту)=" +net.minecraft.ChatFormatting.stripFormatting(player.getGameProfile().getName())
+                + ", самостоятельная переправа=" + (dev.aicompanion.OpenRouterConfig.BOAT_CROSSING.get() ? "включена" : "выключена")
+                + ", лодка с игроком=" + (dev.aicompanion.OpenRouterConfig.BOAT_RIDE.get() ? "включена" : "выключена")
                 + ", позиция игрока=" + player.blockPosition().getX() + "," + player.blockPosition().getY() + "," + player.blockPosition().getZ()
                 + ", здоровье=" + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth())
                 + ", сытость=" + player.getFoodData().getFoodLevel()
@@ -76,6 +82,7 @@ public final class GameContext {
                 + ", время суток=" + (minecraft.level.dimensionType().hasSkyLight() ? timeOfDay(minecraft.level.getDayTime()) : "обычного цикла дня и ночи нет")
                 + ", дождь=" + minecraft.level.isRaining()
                 + ", ближайшие монстры=" + (threats.isEmpty() ? "не замечены" : String.join(", ", threats))
+                + boatsPart(message, player, companions.isEmpty() ? player : companions.getFirst())
                 + drops
                 + ", состояние компаньона=" + (companions.isEmpty() ? (remoteWorld == minecraft.level && System.nanoTime() - remoteAt < 10_000_000_000L ? remoteState : "не найден рядом") : companions.getFirst().getActivityForAi())
                 + (companions.isEmpty() ? "" : ", его сумка=" + companions.getFirst().getStoredItemsForAi()
@@ -95,6 +102,43 @@ public final class GameContext {
                 + (remembered.isEmpty() ? "" : ", " + remembered)
                 + tradersPart(message, companions)
                 + ". Это только видимые клиенту сведения; не додумывай неизвестное. Ход своих дел, печи и цель не докладывай, если товарищ о них не спросил.";
+    }
+
+    private static String boatsPart(String message, net.minecraft.world.entity.player.Player player, LivingEntity observer) {
+        var boats = observer.level().getEntitiesOfClass(Boat.class, observer.getBoundingBox().inflate(16),
+                        boat -> boat.isAlive() && observer.distanceToSqr(boat) <= 16 * 16 && observer.hasLineOfSight(boat)).stream()
+                .sorted(Comparator.comparingDouble(observer::distanceToSqr)).limit(3)
+                .map(boat -> (boat.getVariant() == Boat.Type.BAMBOO ? "плот" : "лодка") + " в "
+                        + Math.round(observer.distanceTo(boat)) + " бл. " + (boat.isInWater() ? "на воде" : "на суше")
+                        + " (" + boat.getPassengers().size() + " занятых мест из "
+                        + (boat instanceof ChestBoat ? 1 : 2) + ")")
+                .toList();
+        boolean mentioned = message.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(лодк|плот|берег|причал|греб|в[её]сл|плыв|рул).*");
+        if (boats.isEmpty() && !mentioned) return "";
+        String items = mentioned ? boatItems(player, observer) : "";
+        return (observer instanceof CompanionEntity ? ", видимые лодки около тебя=" : ", видимые лодки около игрока=")
+                + (boats.isEmpty() ? "в пределах 16 блоков не замечены" : String.join(", ", boats))
+                + (observer instanceof CompanionEntity ? ", твоё место в лодке=" + boatSeat(observer) : "") + items;
+    }
+
+    private static String boatItems(net.minecraft.world.entity.player.Player player, LivingEntity observer) {
+        boolean held = boatItem(player.getMainHandItem()) || boatItem(player.getOffhandItem());
+        boolean carried = player.getInventory().contains(GameContext::boatItem);
+        var dropped = observer.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                observer.getBoundingBox().inflate(12), item -> item.isAlive() && boatItem(item.getItem()) && observer.hasLineOfSight(item)).stream()
+                .min(Comparator.comparingDouble(observer::distanceToSqr));
+        return ", лодка в руках игрока=" + (held ? "есть" : "нет") + ", лодка в инвентаре игрока=" + (carried ? "есть" : "нет")
+                + ", лодка-предмет рядом=" + dropped.map(item -> "в " + Math.round(observer.distanceTo(item)) + " бл. "
+                        + (item.isInWater() ? "на воде" : "на земле")).orElse("не замечена");
+    }
+
+    private static boolean boatItem(ItemStack item) {
+        return item.getItem() instanceof net.minecraft.world.item.BoatItem;
+    }
+
+    private static String boatSeat(LivingEntity observer) {
+        if (!(observer.getVehicle() instanceof Boat seat)) return "сейчас ты вне лодки";
+        return seat.getFirstPassenger() == observer ? "рулевой" : "пассажир";
     }
 
     private static String tradersPart(String message, List<CompanionEntity> companions) {

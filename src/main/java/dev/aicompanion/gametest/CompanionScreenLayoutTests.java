@@ -52,7 +52,7 @@ public final class CompanionScreenLayoutTests {
                         "Not every switch is reachable at height " + height + " with " + rows + " rows: " + seen);
             }
         }
-        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 9,
+        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
                 "854×480 no longer pages four rows at a time");
         h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");
         int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;

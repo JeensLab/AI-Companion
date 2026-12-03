@@ -80,7 +80,7 @@ public final class CompanionCourse {
      * Said once wide water has closed the way twice, instead of a new heading at random (game 01.11: north — water, back south —
      * water, and so on): the way on is over water, and the player says whether to swim.
      */
-    private static final String ONLY_WATER = "Похоже, дальше отсюда только через большую воду. Плывём?";
+    private static final String ONLY_WATER = "Похоже, дальше отсюда только через большую воду. Плывём? Или скажи «переплыви на лодке».";
     /**
      * Without coming on along the line for this long, the way is closed. A route that failed restarts the count, at most as many
      * times as there are points to try (ASIDE) since he last came on, so a way round is still tried after one that failed (the
@@ -183,6 +183,11 @@ public final class CompanionCourse {
     static boolean atPetHabitat(ServerLevel level, CompanionEntity owner, CompanionPet kind) {
         return kind == CompanionPet.PARROT ? level.getBiome(owner.blockPosition()).is(BiomeTags.IS_JUNGLE)
                 : atVillage(level, owner);
+    }
+
+    static net.minecraft.world.phys.Vec3 compassVector(String item) {
+        Heading heading = item == null ? null : HEADINGS.get(item);
+        return heading == null ? null : new net.minecraft.world.phys.Vec3(heading.x, 0, heading.z).normalize();
     }
 
     static boolean atVillage(ServerLevel level, CompanionEntity owner) {
@@ -556,7 +561,7 @@ public final class CompanionCourse {
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));
-        String more = island ? " Кругом вода, мы на острове. Плывём?" : water && waters(level) >= 2 ? " " + ONLY_WATER : water ? " " + detour(level, along) : "";
+        String more = island ? " Кругом вода, мы на острове. Плывём? Или скажи «переплыви на лодке»." : water && waters(level) >= 2 ? " " + ONLY_WATER : water ? " " + detour(level, along) : "";
         w.finish(false, "Дальше на " + heading.name + " " + reason + more);
     }
 

@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.aicompanion.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["ArenaGridMixin", "ServerPlayerDeathMixin"],
+  "mixins": ["ArenaGridMixin", "ServerPlayerDeathMixin", "EntityBoatSeatMixin", "EntityBoatPassengersAccessor", "BoatPassengerMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -61,6 +61,7 @@ public final class CompanionAbilities {
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
             new Ability("иду в нужную сторону и захожу в портал", List.of("walk_heading", "enter_portal"), List.of()),
+            new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
@@ -108,12 +109,12 @@ public final class CompanionAbilities {
     }
 
     public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
-        return answer(command, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, true, true);
+        return answer(command, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, true, true, true);
     }
 
     public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled, boolean deathPlacesEnabled,
-                                boolean horseEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled);
+                                boolean horseEnabled, boolean boatCrossingEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled);
     }
 
     /**
@@ -125,17 +126,18 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true, true, true, true);
+        return answer(command, random, caveExitEnabled, true, true, true, true, true);
     }
 
-    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                                 boolean deathPlacesEnabled, boolean horseEnabled) {
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
-                .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse")).toList();
+                .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
+                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat")).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");

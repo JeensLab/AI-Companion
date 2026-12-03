@@ -105,6 +105,8 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
         // Before «стоп»: «веди на север, пока не скажу стоп» is the walk, not a stop.
+        String marked = CompanionHeadingCommands.markedPlace(normalized, companionName, markers);
+        if (marked != null) return marked;
         String heading = CompanionHeadingCommands.parse(normalized, companionName);
         // «Веди к крепости» with a marker the player named so is about that marker (below), not the eye of ender's walk;
         // «брось око» is the eye's whatever the markers.
@@ -261,6 +263,8 @@ public final class CompanionLocalCommands {
 
     /** The plan step a local command runs. */
     public static PlannedAction action(String command) {
+        String namedBoat = "companion work row_boat 1 ";
+        if (command.startsWith(namedBoat + "ride:marker:")) return new PlannedAction("row_boat", 0, 1, command.substring(namedBoat.length()));
         if (command.startsWith("companion place ")) return placeAction(command);
         String[] parts = command.split(" ");
         return switch (parts[1]) {
@@ -294,7 +298,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
-        boolean give = command.endsWith(" give");
+        boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))
@@ -438,7 +442,7 @@ public final class CompanionLocalCommands {
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
-        if (command.startsWith("companion place remember ")) return false;
+        if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.

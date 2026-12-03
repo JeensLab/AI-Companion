@@ -152,9 +152,9 @@ public final class CompanionHorseTests {
         h.assertTrue(result.status() != CompanionActionResult.Status.ACCEPTED && !oleg.hasActiveWorkOrder(),
                 "Took the horse order with the switch off: " + result.message());
         String abilities = CompanionLocalCommands.route("расскажи все умения", "Олег");
-        h.assertTrue(!dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, false).contains("лошад"),
+        h.assertTrue(!dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, false, true).contains("лошад"),
                 "A disabled horse is advertised");
-        h.assertTrue(dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, true).contains("лошад"),
+        h.assertTrue(dev.aicompanion.client.CompanionAbilities.answer(abilities, true, true, true, true, true, true).contains("лошад"),
                 "The horse is missing while enabled");
         h.runAfterDelay(40, () -> {
             h.assertTrue(oleg.getVehicle() == null && !wild.isTamed(), "Went for the horse with the switch off");
