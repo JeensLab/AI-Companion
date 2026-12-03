@@ -1,21 +1,25 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 
 /**
  * A player's critical hit (Oleg 01.12–02.12, task 25): with the blade ready and one or two foes on him he jumps and strikes in the fall, and a
- * blow dealt falling is the player's crit — the weapon's damage ×1.5 before its enchantments, the crit sparks and sound ({@link CompanionEntity#doHurtTarget}).
+ * blow dealt falling is the player's crit — the weapon's damage ×1.5 before its enchantments, the crit sparks and sound ({@link #strike}).
  * No jump at a crowd of three (two when he is wounded), with a creeper about, by a drop or lava, in water or under a low ceiling. Checked once a blow, not every tick.
  */
 final class CompanionCrit {
@@ -28,8 +32,8 @@ final class CompanionCrit {
     /** How far off the foe may be when he leaves the ground: about where the step back between blows leaves him, a stride out of its reach. */
     private static final double APPROACH = 3.5;
     private static final int CROWD = 3, DROP = 2, AROUND = 2;
-    /** The crit's half again on the weapon's damage, for the one blow ({@link CompanionEntity#doHurtTarget}): Player.attack multiplies before the enchantments. */
-    static final AttributeModifier DAMAGE = new AttributeModifier(ResourceLocation.fromNamespaceAndPath("aicompanion", "crit"), .5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    /** The crit's half again on the weapon's damage, for the one blow ({@link #strike}): Player.attack multiplies before the enchantments. */
+    private static final AttributeModifier DAMAGE = new AttributeModifier(ResourceLocation.fromNamespaceAndPath("aicompanion", "crit"), .5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
     private final CompanionEntity c;
     /** «Олег бьёт критами (прыжок)» in «Поведение»: the player's switch, not saved. */
@@ -53,6 +57,20 @@ final class CompanionCrit {
         c.getJumpControl().jump();
         jumpedAt = c.tickCount;
         return true;
+    }
+
+    /** His blow at the foe; dealt in a fall, it is a player's crit: the weapon's damage ×1.5, its enchantments added on top as Player.attack does. */
+    boolean strike(Entity target) {
+        var damage = c.getAttribute(Attributes.ATTACK_DAMAGE);
+        boolean crit = lands(target) && !damage.hasModifier(DAMAGE.id()), hit;
+        if (crit) damage.addTransientModifier(DAMAGE);
+        try { hit = c.doHurtTarget(target); } finally { if (crit) damage.removeModifier(DAMAGE); }
+        if (hit && crit && c.level() instanceof ServerLevel server) {
+            server.getChunkSource().broadcast(c, new ClientboundAnimatePacket(target, ClientboundAnimatePacket.CRITICAL_HIT));
+            server.playSound(null, c.getX(), c.getY(), c.getZ(), SoundEvents.PLAYER_ATTACK_CRIT, c.getSoundSource(), 1F, 1F);
+            CompanionDiagnostics.event(c.diagnosticTrace(), "melee_crit", "target", target.getUUID(), "jumped", jumped(), "foes", foes(server));
+        }
+        return hit;
     }
 
     /** Whether he is in the fall of a jump of his own for a crit (the journal tells it from a fall off a step). */
