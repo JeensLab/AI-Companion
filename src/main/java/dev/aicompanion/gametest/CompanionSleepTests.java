@@ -216,12 +216,20 @@ public final class CompanionSleepTests {
                     h.assertTrue(companion.isFollowing() && !companion.hasActiveWorkOrder() && !companion.isSleeping(),
                             "Retried after failing to find a bed during the same player sleep");
                     scene.player().stopSleepInBed(true, false);
-                }).thenIdle(2)
+                })
+                // Two ticks were a window the companion's own sleep tick could miss: the one-shot «tried» flag is cleared only
+                // on a tick that sees the player awake, and he must be following again before the next bedtime, or the tick
+                // that opens it finds him still standing and never tries (the judge, 30.11).
+                .thenIdle(20)
+                .thenWaitUntil(() -> h.assertTrue(companion.isFollowing(), "Did not follow again after the player got up"))
                 .thenExecute(() -> scene.player().startSleeping(playerBed))
                 .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not try when the player lay down again; hostiles within 16: "
                         + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, companion.getBoundingBox().inflate(16),
                                 mob -> mob instanceof net.minecraft.world.entity.monster.Enemy).size()
-                        + ", following " + companion.isFollowing() + ", order " + companion.hasActiveWorkOrder() + ", " + companion.getLastTaskResult()))
+                        + ", following " + companion.isFollowing() + ", order " + companion.hasActiveWorkOrder()
+                        + ", playerSleeping " + scene.player().isSleeping() + ", night " + h.getLevel().isNight()
+                        + ", target " + companion.getTarget()
+                        + ", dist " + companion.distanceToSqr(scene.player()) + ", " + companion.getLastTaskResult()))
                 .thenSucceed();
     }
 
