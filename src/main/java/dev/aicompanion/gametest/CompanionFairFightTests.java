@@ -127,6 +127,18 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** Game 03.12, the End: ten endermen killed, and the player heard «С этим пока не справился» for the hunt's own longer line. */
+    @GameTest(template = "tall_tree", timeoutTicks = 20)
+    public static void huntFailureIsSaidInItsOwnWords(GameTestHelper h) {
+        var hunt = java.util.List.of(new dev.aicompanion.client.PlannedAction("hunt_mobs", 0, 1, ""));
+        String gone = dev.aicompanion.client.CompanionDialogue.summarize(hunt,
+                "План остановлен: Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: 10.");
+        h.assertTrue(gone.contains("ударов: 10"), "The hunt's own words were lost: " + gone);
+        String hungry = dev.aicompanion.client.CompanionDialogue.summarize(hunt, "План остановлен: Меня сильно побили, отступаю: есть нечего. Убил: 3.");
+        h.assertTrue(hungry.contains("есть нечего"), "The retreat was not said: " + hungry);
+        h.succeed();
+    }
+
     /** An enderman teleports far in rain or sun: the hunt does not chase it away from the player (review 03.12). */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void huntLetsATeleportedEndermanGo(GameTestHelper h) {
