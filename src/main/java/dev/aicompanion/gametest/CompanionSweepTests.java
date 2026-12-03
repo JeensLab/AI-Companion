@@ -44,7 +44,7 @@ public final class CompanionSweepTests {
         Zombie target = dummy(h, EntityType.ZOMBIE, MIDDLE + 2, MIDDLE);
         Zombie beside = dummy(h, EntityType.ZOMBIE, MIDDLE + 2, MIDDLE + 1);
         List<LivingEntity> spared = List.of(dummy(h, EntityType.SHEEP, MIDDLE + 2, MIDDLE - 1), dummy(h, EntityType.ZOMBIFIED_PIGLIN, MIDDLE + 1, MIDDLE + 1),
-                dummy(h, EntityType.CREEPER, MIDDLE + 3, MIDDLE - 1));
+                dummy(h, EntityType.CREEPER, MIDDLE + 1, MIDDLE - 1));
         dummy(h, EntityType.ZOMBIE, MIDDLE - 2, MIDDLE);
         firstBlow(h, c, target, 6, beside, 1, spared);
     }
