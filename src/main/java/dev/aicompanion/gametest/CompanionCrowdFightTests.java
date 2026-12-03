@@ -274,6 +274,9 @@ public final class CompanionCrowdFightTests {
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
     public static void aHordeThatComesTwoByTwoIsOutrunAndKilledFromAColumn(GameTestHelper h) {
         CompanionEntity c = armed(h, HERE, MIDDLE);
+        // Each pair appears at once six blocks off: one that appears while he is in a jump for a crit at the first two (CompanionCrit) finds
+        // him unable to step back, a blow the horde of the game, seen coming from ten blocks off, does not give. The column is the point here.
+        c.setCritJump(false);
         hall(h);
         int stone = count(c, Items.COBBLESTONE);
         List<Zombie> zombies = new ArrayList<>();

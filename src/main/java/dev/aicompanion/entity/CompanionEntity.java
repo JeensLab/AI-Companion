@@ -628,6 +628,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO)
                 .build());
     }
 
@@ -831,6 +832,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setFenceGates(boolean on) { fenceGatesOn = on; }
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
+    public void setCritJump(boolean on) { combat.crit.on = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
     public void setDigThrough(boolean on) { digThroughOn = on; }
     public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }

@@ -19,10 +19,11 @@ final class CompanionCombat {
     final CompanionEntity c;
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
+    final CompanionCrit crit;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -65,13 +66,21 @@ final class CompanionCombat {
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
     void strike(LivingEntity target) { strike(target, c.getSensing().hasLineOfSight(target)); }
 
-    /** The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). */
-    void strike(LivingEntity target, boolean seen) {
-        if (!swingReady() || !c.isWithinMeleeAttackRange(target) || !seen) return;
+    /**
+     * The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). The column's
+     * blows are dealt where he stands, with no jump for a crit: a jump off its top or while it is raised costs the blow and may cost the column.
+     */
+    void strike(LivingEntity target, boolean seen) { strike(target, seen, true); }
+
+    void strike(LivingEntity target, boolean seen, boolean mayJump) {
+        // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
+        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
-        if (c.doHurtTarget(target) && target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        if (!crit.strike(target)) return;
+        if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        CompanionSweep.after(c, target);
     }
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
