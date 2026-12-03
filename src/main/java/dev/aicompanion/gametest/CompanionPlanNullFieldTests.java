@@ -32,7 +32,7 @@ public final class CompanionPlanNullFieldTests {
         h.assertTrue(unknown.contains("dance") && unknown.contains("rule parsePlanWithRepeat"), "Reason: " + unknown);
         // A rule over the whole plan names no step: a long goal beside another step.
         String beside = reason(h, "{\"action\":\"pursue_goal\",\"item\":\"gear_up\"},{\"action\":\"follow\"}");
-        h.assertTrue(beside.startsWith("steps: rule requireGoalAlone"), "Reason: " + beside);
+        h.assertTrue(beside.startsWith("steps: rule requireStandalone"), "Reason: " + beside);
         String broken = reason(h, "{\"action\":null}");
         h.assertTrue(broken.contains("NullPointerException"), "Reason: " + broken);
         h.succeed();
