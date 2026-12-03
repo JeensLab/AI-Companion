@@ -58,8 +58,8 @@ final class CompanionHighGround extends Goal {
      * him, as a player does (a zombie that jumps at the column does not reach him there), else two, where a jump may land a blow now and then.
      */
     private static final int CROWD = 3, HURT_CROWD = 2, TALL = 3, LOW = 2;
-    /** At this health or below he is wounded and two of them are a crowd. */
-    private static final float WARY_HEALTH = 13;
+    /** At this health or below he is wounded and two of them are a crowd (for the crit's jump too, CompanionCrit). */
+    static final float WARY_HEALTH = 13;
     /** A mob that struck him on the column from this much above its foot stands where it reaches him: a ledge beside it, a spider up its side. */
     private static final double REACHES_FROM = .9;
     /** How far from the middle of the top block he lets a blow move him before he steps back to it, and the pace of that step. */

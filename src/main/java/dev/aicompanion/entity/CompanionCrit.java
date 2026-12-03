@@ -16,7 +16,7 @@ import net.minecraft.world.entity.monster.Enemy;
 /**
  * A player's critical hit (Oleg 01.12–02.12, task 25): with the blade ready and one or two foes on him he jumps and strikes in the fall, and a
  * blow dealt falling is the player's crit — the weapon's damage ×1.5 before its enchantments, the crit sparks and sound ({@link CompanionEntity#doHurtTarget}).
- * No jump at a crowd of three, with a creeper about, by a drop or lava, in water or under a low ceiling. Checked once a blow, not every tick.
+ * No jump at a crowd of three (two when he is wounded), with a creeper about, by a drop or lava, in water or under a low ceiling. Checked once a blow, not every tick.
  */
 final class CompanionCrit {
     /** A jump lands in about twelve ticks: the blow waits for its fall that long and no more. */
@@ -78,7 +78,8 @@ final class CompanionCrit {
     private boolean fits(ServerLevel level, Entity target) {
         if (!(target instanceof LivingEntity) || target instanceof Creeper || c.isInWater() || c.isInLava() || c.onClimbable() || c.isPassenger()
                 || c.isSprinting() || c.hasEffect(MobEffects.BLINDNESS)) return false;
-        if (foes(level) >= CROWD) return false;
+        // Wounded, two are a crowd, as for his column (CompanionHighGround): it is looked for only while he stands, and the jumps would put it off.
+        if (foes(level) >= (c.getHealth() <= CompanionHighGround.WARY_HEALTH ? CROWD - 1 : CROWD)) return false;
         if (!level.noCollision(c, c.getBoundingBox().expandTowards(0, HEADROOM, 0))) return false;
         BlockPos feet = c.blockPosition();
         if (!CompanionFootwork.harmless(level, feet)) return false;
