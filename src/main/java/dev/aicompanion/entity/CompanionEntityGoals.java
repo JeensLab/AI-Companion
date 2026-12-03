@@ -183,7 +183,7 @@ final class CompanionEntityGoals {
             if (distance <= 16) toldAbout = null;
             // The player in a boat with a seat for him: over to it from any distance, till he is in (CompanionBoatRide).
             return distance > (companion.protecting ? 16 : 64) || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnTree(owner)
+                    || companion.treeDescent.abovePlayerOnColumn(owner)
                     || resumeAfterTreeDescent;
         }
 
@@ -194,7 +194,7 @@ final class CompanionEntityGoals {
             return !companion.autonomy.staysAtWork() && (companion.following || companion.protecting) && companion.inventoryViewers == 0 && owner != null && owner.isAlive()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnTree(owner));
+                    || companion.treeDescent.abovePlayerOnColumn(owner));
         }
 
         @Override

@@ -618,7 +618,7 @@ public final class CompanionPillar {
         return false;
     }
 
-    private static boolean isSoilBlock(Block block) {
+    static boolean isSoilBlock(Block block) {
         // Not planks, logs, gravel or sand: those are worth more in the bag than under his feet (skyblock probe 15.11).
         return block == Blocks.DIRT || block == Blocks.COARSE_DIRT || block == Blocks.ROOTED_DIRT
                 || block == Blocks.COBBLESTONE || block == Blocks.COBBLED_DEEPSLATE || block == Blocks.NETHERRACK;
