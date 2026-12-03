@@ -605,6 +605,7 @@ public final class CompanionNetherErrandTests {
         BlockPos back = h.absolutePos(new BlockPos(2, GROUND + 1, 2));
         UUID id = there.getUUID();
         long[] since = {-1};
+        int[] seen = {-1};
         h.onEachTick(() -> {
             if (since[0] < 0) {
                 if (!forcedLoaded(nether)) return;
@@ -613,6 +614,14 @@ public final class CompanionNetherErrandTests {
                 since[0] = h.getTick();
                 return;
             }
+            // He ticks only once his chunk is entity-ticking, which the chunk system finishes off this thread: in a CI shard the
+            // whole budget went by in 0.6 s before it did. A tick he did not take is waited for in real time and not counted.
+            if (there.tickCount == seen[0]) {
+                try { Thread.sleep(5); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                since[0]++;
+                return;
+            }
+            seen[0] = there.tickCount;
             long passed = h.getTick() - since[0];
             CompoundTag tag = new CompoundTag();
             there.addAdditionalSaveData(tag);
