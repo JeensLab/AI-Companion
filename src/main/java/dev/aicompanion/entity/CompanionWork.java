@@ -733,6 +733,8 @@ public final class CompanionWork {
             completedId = taskId;
             completedResult = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.takeReplaced() ? CompanionBuildPlacement.DROPPED : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote());
             owner.noteDeed("Прервал: " + jobName() + " — остановили или дали другое дело." + furnaces.furnaceNote(), false);
+            // What already went into the chests of the home stays there: the diamond goal reads it from the evidence, as from a finished store.
+            if (chests.homeOnly && job == Job.STORE && transferred > 0) completedResult = completedResult.withEvidence(homeStoreEvidence());
         }
         if (survey != null) { owner.getNavigation().stop(); survey = null; }
         if (guide != null) { route.stop(); owner.travel().reset(); guide = null; }
@@ -1080,15 +1082,15 @@ public final class CompanionWork {
             if (level.hasChunkAt(other) && level.getBlockState(other).getBlock() == state.getBlock()) level.blockEvent(other, state.getBlock(), 1, open);
         }
     }
+    private CompanionActionResult.Evidence homeStoreEvidence() { return new CompanionActionResult.Evidence(taskId, "store_items", requestedItem, transferred, owner.getUUID(), null, null); }
     void finish(boolean success, String message) {
         finish(new CompanionActionResult(success, message));
     }
     void finish(CompanionActionResult result) {
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
-        // The diamond goal reads from the evidence what went into the chests of the home (also after a reload: the result is saved).
-        if (chests.homeOnly && job == Job.STORE && result.evidence() == null)
-            result = result.withEvidence(new CompanionActionResult.Evidence(taskId, "store_items", requestedItem, transferred, owner.getUUID(), null, null));
+        // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).
+        if (chests.homeOnly && job == Job.STORE && result.evidence() == null) result = result.withEvidence(homeStoreEvidence());
         owner.goals().skillCompleted(result.evidence());
         boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE || job == Job.CAVE_EXIT || job == Job.ROW;
         boolean sleeping = job == Job.SLEEP && owner.isSleeping();

@@ -37,8 +37,15 @@ final class CompanionAgendaDiamonds {
         return goal != null && goal.playbook().equals("find_diamonds") && CompanionAgenda.running(owner);
     }
 
-    /** The first try began and its time is out. */
-    static boolean late(Goal goal, long now) { return goal.handOverSince >= 0 && now - goal.handOverSince >= HAND_OVER_TICKS; }
+    /** The tries so far, with the one running now, have used up the time. */
+    static boolean late(Goal goal, long now) { return goal.handOverSpent + (goal.handOverSince >= 0 ? now - goal.handOverSince : 0) >= HAND_OVER_TICKS; }
+
+    /** A try is over, however it ended: its time is added to what the tries took, and the clock stands until the next one. */
+    static void stopClock(Goal goal, long now) {
+        if (goal.handOverSince < 0) return;
+        goal.handOverSpent += now - goal.handOverSince;
+        goal.handOverSince = -1;
+    }
 
     /** The run of the hand-over or of the walk home is out of its time: the agenda ends it, and the next second takes the way that is left. */
     static boolean overdue(String milestone, Goal goal, CompanionEntity c) {
@@ -86,7 +93,7 @@ final class CompanionAgendaDiamonds {
         int[] stored = goal.counter(CompanionAgenda.STORE_HOME);
         if (stored[0] == 0 && c.places.home() != null) {
             stored[0]++;
-            goal.handOverSince = c.level().getGameTime();
+            goal.handOverSince = c.level().getGameTime(); goal.handOverSpent = 0;
             data.setDirty();
             c.autonomySay("До тебя не добраться, отнесу алмазы в сундук дома.");
             CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.STORE_HOME, null, List.of(new PlannedAction("go_to_place", 0, 1, HOME_WORD),
@@ -175,7 +182,7 @@ final class CompanionAgendaDiamonds {
         if (!goal.handOverShort || given >= asked) return false;
         goal.results.removeIf(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone")));
         goal.counters.remove(CompanionAgenda.HAND_OVER); goal.counters.remove(CompanionAgenda.STORE_HOME);
-        goal.handOverShort = false; goal.handed = 0; goal.announced = ""; goal.handOverSince = -1;
+        goal.handOverShort = false; goal.handed = 0; goal.announced = ""; goal.handOverSince = -1; goal.handOverSpent = 0;
         CompanionAgenda.block(data, owner, goal, c, "отдал " + given + " из " + asked + " алмазов: еды нет, животных поблизости тоже, а без еды вниз не пойду. Принеси еды.");
         return true;
     }

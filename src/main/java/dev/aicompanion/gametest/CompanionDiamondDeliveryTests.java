@@ -35,6 +35,7 @@ public final class CompanionDiamondDeliveryTests {
 
     @AfterBatch(batch = "delivery_chest") public static void afterChest(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "delivery_meeting") public static void afterMeeting(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "delivery_pause") public static void afterPause(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "delivery_full") public static void afterFull(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /** A home with a chest, and another chest that is nearer to him than the home and is not of it: the diamonds go to the home's, whole, into the chest. */
@@ -88,6 +89,38 @@ public final class CompanionDiamondDeliveryTests {
             h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
             h.assertTrue(r.c().keptForPlayer(Items.DIAMOND) == DIAMONDS && count(r.c(), Items.DIAMOND) == 0, "Kept " + r.c().keptForPlayer(Items.DIAMOND) + ", in the bag " + count(r.c(), Items.DIAMOND) + " | " + report(h, r));
             h.assertTrue(diamonds(h, HOME_CHEST) == 0 && diamonds(h, NEAR_CHEST) == 0, "Diamonds in a chest | " + report(h, r));
+        });
+    }
+
+    /**
+     * Review of the delivery: the time of the hand-over is the time spent trying it. The first try is stopped by «стоп», the world goes on longer than that
+     * time while the goal stands, and then the player is beside him and says «продолжай»: the diamonds go into his hands, not to the meeting.
+     */
+    @GameTest(template = "marathon_cave", batch = "delivery_pause", timeoutTicks = TIMEOUT)
+    public static void aLongPauseBetweenTriesLeavesTheHandsTheirTime(GameTestHelper h) {
+        Rig r = unreachable(h, false, false);
+        int[] stage = {0}, idle = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (stage[0] == 0 && CompanionAgenda.running(r.p().getUUID()) && r.c().hasActiveWorkOrder()) {
+                stage[0] = 1;
+                CompanionEvents.executeAction(r.p(), "stop", "", 1);
+                // The player comes out of the box and stands beside him.
+                r.p().teleportTo(r.c().getX() + 1.5, r.c().getY(), r.c().getZ());
+            } else if (stage[0] == 1 && !CompanionAgenda.running(r.p().getUUID()) && ++idle[0] > 100) {
+                stage[0] = 2;
+                // The stopped try has finished (its end comes a few ticks after the stop) and its clock stands: the world goes on longer than the time of the hand-over.
+                var time = h.getLevel().getServer().getWorldData().overworldData();
+                time.setGameTime(time.getGameTime() + HAND_OVER_TIME);
+                h.assertTrue(CompanionEvents.executeAction(r.p(), "goal_resume", "", 1).success(), "The goal did not resume | " + report(h, r));
+            }
+        });
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, stage " + stage[0] + ", goal " + state(h, r) + " | " + report(h, r)));
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            var goal = CompanionAgendaData.get(h.getLevel().getServer()).active(r.p().getUUID());
+            h.assertTrue(goal != null && "hand".equals(goal.delivery()) && givenToPlayer(h, r) == DIAMONDS,
+                    "Delivered '" + (goal == null ? "" : goal.delivery()) + "', with the player " + givenToPlayer(h, r) + ", kept " + r.c().keptForPlayer(Items.DIAMOND) + " | " + report(h, r));
         });
     }
 

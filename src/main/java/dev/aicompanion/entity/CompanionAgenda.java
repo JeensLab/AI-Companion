@@ -557,6 +557,9 @@ public final class CompanionAgenda {
                 || danger(c, player);
         CompanionDiagnostics.event(run.port.trace(), "goal_step_finished", "milestone", run.milestone, "neutral", neutral,
                 "report", outcome == null ? "" : outcome.report(), "error", error == null ? "" : error.toString());
+        // The clock of the hand-over stands between its tries, whoever is about: a player away or offline uses none of its time.
+        if ((HAND_OVER.equals(run.milestone) || STORE_HOME.equals(run.milestone)) && goal != null && goal.id.equals(run.goal))
+            CompanionAgendaDiamonds.stopClock(goal, server.overworld().getGameTime());
         if (HAND_OVER.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
             CompanionAgendaDiamonds.handedOver(data, owner, goal, c, run.port.ownedWorkId(), neutral, outcome, error);
             return;

@@ -62,10 +62,11 @@ public final class CompanionAgendaData extends SavedData {
         int handed;
         long lastThrow = -1;
         /**
-         * The game time the first try to hand the diamonds over began (or the walk to the home chest, once it was the way), and the diamonds in the bag when that
-         * walk began; -1 until then. Not saved: a reload gives the hand-over its time again, and the bag is whole whichever it was.
+         * The game time the running try to hand the diamonds over began (or the walk to the home chest, once it was the way), -1 between tries; and the time the
+         * tries before it took. Only time spent trying counts: a «стой», an order of the player's or a player away stops nothing of it. Not saved: a reload gives
+         * the hand-over its time again, and the bag is whole whichever it was.
          */
-        long handOverSince = -1;
+        long handOverSince = -1, handOverSpent;
         int storing;
         /** The iron is out of the ore search's reach (too far down, or none seen): the next step digs down, then the search looks again. Not saved: a reload finds out again. */
         boolean descendForOre;
