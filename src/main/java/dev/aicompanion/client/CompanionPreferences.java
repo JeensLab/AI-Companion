@@ -85,6 +85,7 @@ public final class CompanionPreferences {
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());
+                companion.setDigThrough(OpenRouterConfig.DIG_THROUGH.get());
                 companion.setDeathRecoveryLimits(OpenRouterConfig.DEATH_RECOVERY_ATTEMPTS.get(), OpenRouterConfig.DEATH_RECOVERY_DEATHS.get());
                 String remote = companion.getName().getString() + " находится на " + companion.blockPosition().toShortString()
                         + ", измерение=" + companion.level().dimension().location() + ", занят=" + companion.isGatheringTask()

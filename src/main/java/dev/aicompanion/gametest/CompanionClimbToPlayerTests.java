@@ -299,6 +299,7 @@ public final class CompanionClimbToPlayerTests {
         for (int x = CENTER - 1; x <= CENTER + 1; x++) for (int z = CENTER - 1; z <= CENTER + 1; z++) for (int y = GROUND + 4; y <= GROUND + 6; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
+        c.setDigThrough(false); // pins the old self-rescue: the digging of a passage on the way is CompanionDigWayTests
         BlockPos in = h.absolutePos(new BlockPos(CENTER, GROUND + 4, CENTER)), owner = h.absolutePos(new BlockPos(CENTER + 7, GROUND + 1, CENTER));
         c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
         h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(owner.getX() + .5, owner.getY(), owner.getZ() + .5);
@@ -330,6 +331,7 @@ public final class CompanionClimbToPlayerTests {
         for (int x = CENTER + 5; x <= CENTER + 8; x++) for (int z = CENTER - 1; z <= CENTER + 1; z++) for (int y = floorY; y <= floorY + 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
+        c.setDigThrough(false); // pins the old self-rescue: the digging of a passage on the way is CompanionDigWayTests
         BlockPos in = h.absolutePos(new BlockPos(CENTER - 1, floorY, CENTER)), owner = h.absolutePos(new BlockPos(CENTER + 6, floorY, CENTER));
         c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
         h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(owner.getX() + .5, owner.getY(), owner.getZ() + .5);
@@ -477,6 +479,7 @@ public final class CompanionClimbToPlayerTests {
         }
         CompanionEntity c = rig(h);
         c.setFollowing(false);
+        c.setDigThrough(false); // pins the old self-rescue: the digging of a passage on the way is CompanionDigWayTests
         c.setItem(4, ItemStack.EMPTY);
         c.setItem(5, ItemStack.EMPTY);
         givesNothingAndChangesNothing(h, c, new BlockPos(CENTER, GROUND + 1, CENTER), new BlockPos(CENTER + 5, GROUND + 1, CENTER), new BlockPos(CENTER - 6, GROUND - 9, CENTER - 6), new BlockPos(CENTER + 10, GROUND + 6, CENTER + 6));
@@ -496,6 +499,7 @@ public final class CompanionClimbToPlayerTests {
         for (int y = floorY + 3; y <= GROUND; y++) h.setBlock(new BlockPos(CENTER - 2, y, CENTER), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
+        c.setDigThrough(false); // pins the old self-rescue: the digging of a passage on the way is CompanionDigWayTests
         c.setItem(4, ItemStack.EMPTY);
         c.setItem(5, ItemStack.EMPTY);
         givesNothingAndChangesNothing(h, c, new BlockPos(CENTER - 2, floorY, CENTER), new BlockPos(CENTER + 6, floorY, CENTER), new BlockPos(CENTER - 6, GROUND - 9, CENTER - 6), new BlockPos(CENTER + 10, GROUND + 1, CENTER + 6));

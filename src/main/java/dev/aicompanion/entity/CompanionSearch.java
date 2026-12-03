@@ -74,9 +74,9 @@ final class CompanionSearch {
     final long born;
     long ended;
 
-    private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs) {
+    private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;
-        this.moves = new CompanionMoves(eval, mob, plugs);
+        this.moves = new CompanionMoves(eval, mob, plugs, digging);
         this.origin = mob.position(); this.originBlock = mob.blockPosition();
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
@@ -111,10 +111,10 @@ final class CompanionSearch {
     boolean complete() { return complete; }
     boolean limited() { return limited; }
 
-    /** A search from where the (prepared) evaluator has him, or null if he has no cell to stand in; {@code plugs}: blocks he may lay into lava. */
-    static CompanionSearch create(CompanionNodeEvaluator eval, Mob mob, Set<BlockPos> targets, int accuracy, float range, long now, int plugs) {
+    /** A search from where the (prepared) evaluator has him, or null if he has no cell to stand in; {@code plugs}: blocks he may lay into lava; {@code digging}: what he may dig (null: nothing). */
+    static CompanionSearch create(CompanionNodeEvaluator eval, Mob mob, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         Node start = eval.getStart();
-        return start == null ? null : new CompanionSearch(eval, mob, start, targets, accuracy, range, now, plugs);
+        return start == null ? null : new CompanionSearch(eval, mob, start, targets, accuracy, range, now, plugs, digging);
     }
 
     /** Cells expanded by the search. */
@@ -193,9 +193,10 @@ final class CompanionSearch {
 
     /**
      * A cell hanging on a ladder or vine (nothing under his feet): no route ends there, whole or the part nearest a target. There he
-     * slides down it (game 28.10: up and down by the player at the top), or off the end of one that stops in mid-air.
+     * slides down it (game 28.10: up and down by the player at the top), or off the end of one that stops in mid-air. Nor in a cell
+     * of a tunnel he has yet to dig: a route ends where he can stand.
      */
-    private static boolean hangs(Node node) { return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN; }
+    private static boolean hangs(Node node) { return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || node instanceof CompanionNodeEvaluator.Dug; }
 
     /** The target this cell is at (within the accuracy, as the game counted it: blocks along the axes), or null. */
     private BlockPos reached(Node node) {
@@ -219,6 +220,8 @@ final class CompanionSearch {
     private Found build(Node end, BlockPos target, boolean reached) {
         List<Node> nodes = new ArrayList<>();
         for (Node node = end; node != null; node = node.cameFrom) nodes.add(0, node);
+        // A way that does not arrive digs nothing: it ends before the first cell of rock (a leg of a far goal, the part walked while the search goes on).
+        if (!reached) for (int i = 0; i < nodes.size(); i++) if (nodes.get(i) instanceof CompanionNodeEvaluator.Dug) { nodes = new ArrayList<>(nodes.subList(0, i)); break; }
         return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0);
     }
 }

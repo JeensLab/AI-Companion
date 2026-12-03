@@ -31,6 +31,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (path != null && !path.isDone() && mob.onGround() && path.getNextNodeIndex() > 0
                 && mob.getY() - path.getNextNodePos().getY() > CompanionMoves.LAND_DROP)
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
+        if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server && CompanionDigging.tick(this, c, server, path)) return;
         bridge();
         super.tick();
         jumps.tick(path);
@@ -226,9 +227,19 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     boolean lastSearchExhausted() { return ranOut; }
     /** A finished search that did not arrive is kept (and not repeated) this many ticks; one in progress is dropped after this many. */
     private static final int KEEP = 40, STALE = 80;
+    /** What a way may dig (CompanionMoves.dig): nothing; natural ground, stone and ore with a pickaxe; or only what needs none. */
+    private enum Dig { OFF, ALL, SOFT }
     /** {@code plugs}: the blocks the way may lay into narrow lava (CompanionMoves.bridge); 0 for every way but the route's. */
-    private record Key(Set<BlockPos> targets, int accuracy, float range, int plugs) { }
-    private record Region(float range, int plugs) { }
+    private record Key(Set<BlockPos> targets, int accuracy, float range, int plugs, Dig dig) {
+        Key soft() { return new Key(targets, accuracy, range, plugs, Dig.SOFT); }
+    }
+    private record Region(float range, int plugs, Dig dig) { }
+    /** A way through stone his pickaxes cannot pay for: the search is made again without stone ({@code reserve}: it may be dug into the last tenth of them if that has no way), and the way it found. */
+    private record Downgrade(CompanionSearch dug, boolean reserve, long at, long changes) { }
+    private final java.util.Map<Key, Downgrade> downgraded = new java.util.HashMap<>();
+
+    /** Digging on the way: only by a route (to the player, to work, following), not in a fight, and with the switch on. */
+    private Dig dig(boolean bridges) { return bridges && mob instanceof CompanionEntity c && c.digThroughOn && c.getTarget() == null ? Dig.ALL : Dig.OFF; }
 
     /** The blocks a way may lay into lava: only a route's (to the player, to work), not in a fight. */
     private int plugs(boolean bridges) {
@@ -272,7 +283,10 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range, boolean whole, int cap, boolean bridges) {
         if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) return null;
         long now = level.getGameTime();
-        Key key = new Key(Set.copyOf(targets), accuracy, range, plugs(bridges));
+        Key asked = new Key(Set.copyOf(targets), accuracy, range, plugs(bridges), dig(bridges));
+        Downgrade down = downgraded.get(asked);
+        if (down != null && (now - down.at > STALE || down.changes != changes)) { downgraded.remove(asked); down = null; }
+        Key key = down == null ? asked : asked.soft();
         CompanionSearch search = searches.get(key);
         if (search != null && stale(search, now)) { searches.remove(key); search = null; }
         roll(now);
@@ -292,12 +306,27 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             cells = search.expanded() - before;
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
-            else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.plugs), search);
+            else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.plugs, key.dig), search);
+            if (down != null) return search.state() == CompanionSearch.State.EXHAUSTED && down.reserve && !reaches(search) ? down.dug : search;
+            if (search.state() == CompanionSearch.State.FOUND && key.dig == Dig.ALL && mob instanceof CompanionEntity c) {
+                Path way = search.from(mob.position());
+                CompanionDigging.Verdict verdict = way == null ? CompanionDigging.Verdict.OK : CompanionDigging.verdict(c, CompanionDigging.hardBlocks(way));
+                if (verdict != CompanionDigging.Verdict.OK) {
+                    if (downgraded.size() > 16) downgraded.values().removeIf(old -> now - old.at > STALE);
+                    downgraded.put(asked, new Downgrade(search, verdict == CompanionDigging.Verdict.RESERVE, now, changes));
+                    return advance(targets, accuracy, range, whole, cap, bridges);
+                }
+            }
             return search;
         } finally {
             spent(System.nanoTime() - start, cells);
             if (!whole) { tickShared += cells; maxTickCells = Math.max(maxTickCells, tickShared); }
         }
+    }
+
+    private boolean reaches(CompanionSearch search) {
+        Path way = search.from(mob.position());
+        return way != null && way.canReach();
     }
 
     /** Gone on with no longer: running too long, or finished and not arrived for good (kept a while; not if he has moved on from where it ended). */
@@ -312,7 +341,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /** The whole region reachable from here, expanded lately by a search that found none of its targets: the answer for others (none in it). */
     private CompanionSearch known(Key key, long now) {
-        Region region = new Region(key.range, key.plugs);
+        Region region = new Region(key.range, key.plugs, key.dig);
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
         if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
@@ -349,7 +378,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     private CompanionSearch begin(Key key, long now) {
         CompanionNodeEvaluator own = evaluatorAround(key.range);
-        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs);
+        CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL);
+        CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
         if (search == null) own.done(); else search.budget = Math.min(search.budget, budget);
         return search;
     }
@@ -363,7 +393,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * share). One begun farther off is no answer for here: the short one from here is asked.
      */
     boolean running(Set<BlockPos> targets, int accuracy, float range) {
-        CompanionSearch search = searches.get(new Key(Set.copyOf(targets), accuracy, range, plugs(true)));
+        CompanionSearch search = searches.get(new Key(Set.copyOf(targets), accuracy, range, plugs(true), dig(true)));
         return search != null && search.state() == CompanionSearch.State.RUNNING && !stale(search, level.getGameTime())
                 && search.origin.distanceToSqr(mob.position()) <= 36;
     }
