@@ -363,7 +363,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public String getActivityForAi() {
         if (isSleeping()) return "спит";
         if (level().isClientSide) return entityData.get(DATA_ACTIVITY);
-        return (recovery.active() ? "пытается выбраться" : temporaryPillar.isRecovering() ? "спускается с опоры"
+        return (recovery.active() ? "пытается выбраться" : temporaryPillar.isRecovering() ? "спускается с опоры" : getNavigation() instanceof CompanionNavigation nav && nav.digging() ? "пробивает проход"
                 : work.isActive() ? work.currentDescription() : gatheringLogs ? "собирает дерево" : gatheringDirt ? "собирает " + gathering.ground.accusative()
                 : protecting ? "режим охраны" : following ? "режим следования" : roaming ? "гуляет" : "ожидает")
                 + "; позиция=" + blockPosition().toShortString() + "; за последнюю секунду=" + (activityMoved ? "перемещался" : "стоял")
@@ -757,7 +757,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** The work's own craft step, for the GameTest observer: a stack into a hand only after the bag said it has no cell. */
     public CompanionActionResult craftHoldingIfTheBagIsFull(String itemId, int count) { return work.items.craftFromBagMakingRoom(itemId, count); }
     public String watchDetail() { return diagnosticState(); }
-    public boolean isVisiblyBusy() { return isSwingingAtBlock() || isMiningAnimation() || actionAnimation() != 0 || eatTicks > 0 || temporaryPillar.isActive() || temporaryPillar.isRecovering(); }
+    public boolean isVisiblyBusy() { return isSwingingAtBlock() || digBreaking.swinging() || isMiningAnimation() || actionAnimation() != 0 || eatTicks > 0 || temporaryPillar.isActive() || temporaryPillar.isRecovering(); }
     public void enableProtectionForWork() { protecting = true; entityData.set(DATA_PROTECTING, true); }
     public long activeWorkId() { return work.activeTaskId(); }
     public CompanionFurnaceBatches batches() { return batches; }

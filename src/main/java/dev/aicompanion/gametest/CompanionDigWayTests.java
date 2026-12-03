@@ -93,12 +93,12 @@ public final class CompanionDigWayTests {
     public static void twoBlocksOfDirtAreDugThroughInsteadOfTheLongWayRound(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.DIRT, 30);
         boolean[] told = {false};
-        h.onEachTick(() -> told[0] |= c.getLastTaskResult().contains("Пробиваю проход"));
+        h.onEachTick(() -> told[0] |= c.getActivityForAi().contains("пробивает проход"));
         h.succeedWhen(() -> {
             across(h, c);
             h.assertTrue(broken(h) > 0, "Nothing was dug");
-            h.assertTrue(told[0], "The status line never said «Пробиваю проход»");
-            h.assertTrue(!c.getLastTaskResult().contains("Пробиваю проход"), "The status line still says «Пробиваю проход» after the wall");
+            h.assertTrue(told[0], "The activity never said «пробивает проход»");
+            h.assertTrue(!c.getActivityForAi().contains("пробивает проход"), "The activity still says «пробивает проход» after the wall");
         });
     }
 
@@ -406,6 +406,104 @@ public final class CompanionDigWayTests {
         box(h, 5, 6, 1, 5, 8, 9, Blocks.DIRT);
         CompanionEntity c = base(h, 2, 29);
         c.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /**
+     * Review 2 (1): what the player set down is not natural ground, whatever it is made of. A wall of dirt he placed himself (dirt makes no
+     * site, no home): not a block of it is broken, the way round is walked.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDirtWallThePlayerSetDownStaysWhole(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.DIRT, 30);
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        for (int z = 1; z <= 29; z++) for (int y = 6; y <= 8; y++)
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                    net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(new BlockPos(15, y, z))),
+                    Blocks.DIRT.defaultBlockState(), player));
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /**
+     * Review 2 (2): with «правильный инструмент» off the walk takes no pickaxe, so the stone is not offered: no tunnel the walk would stop
+     * at and the search offer again. A pickaxe in the bag, a wall of stone: walked round within the time, not a block broken.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void withTheRightToolSwitchedOffTheStoneIsWalkedRound(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.STONE, 30);
+        c.setRightToolForBlock(false);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** Review 2 (7): the only pickaxe is the one he is giving to the player across the wall: it pays for no stone, he walks round with it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void thePickaxeHeIsGivingTheOwnerPaysForNoStone(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.STONE, 30);
+        c.setFollowing(false);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(c.startWork("give_items", "minecraft:iron_pickaxe", 1).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** Review 2 (7): the planks he is giving to the player make no pickaxe of his: with the last tenth of his pickaxe to keep, he walks round. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void planksHeIsGivingTheOwnerMakeNoPickaxeOfHis(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.STONE, 30);
+        c.setFollowing(false);
+        c.setItem(0, worn(Items.IRON_PICKAXE, 238));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 5));
+        c.setItem(2, new ItemStack(Items.CRAFTING_TABLE));
+        h.assertTrue(c.startWork("give_items", "minecraft:oak_planks", 5).success(), "Hand-over not accepted: " + c.getLastTaskResult());
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** Review 2 (nit): no way at all (a corridor plugged with stone, the whole region searched) and the last tenth of the pickaxe is dug into. */
+    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    public static void withNoWayAtAllTheLastTenthIsDugInto(GameTestHelper h) {
+        CompanionEntity c = corridor(h, Blocks.STONE, 2, true);
+        c.setItem(0, worn(Items.IRON_PICKAXE, 238));
+        h.succeedWhen(() -> {
+            across(h, c);
+            h.assertTrue(plug(h, 15, 2) == 0, "Stone left in the plug: " + plug(h, 15, 2) + " of 4");
+        });
+    }
+
+    /** Review 2: called off in the middle of the digging, the pickaxe goes back into the bag and the activity no longer says he is digging. */
+    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    public static void afterTheCallOffThePickaxeIsAwayAndTheActivityClear(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.STONE, 30);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        int[] stopped = {-1};
+        h.onEachTick(() -> {
+            if (stopped[0] < 0 && c.isMiningAnimation()) { c.setFollowing(false); stopped[0] = (int) h.getTick(); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0] >= 0 && h.getTick() > stopped[0] + 40, "The digging never began, or not long enough ago");
+            h.assertTrue(!c.getMainHandItem().is(Items.IRON_PICKAXE), "The pickaxe is still in his hand");
+            h.assertTrue(!c.getActivityForAi().contains("пробивает проход"), "The activity still says he is digging: " + c.getActivityForAi());
+        });
+    }
+
+    /**
+     * Review 2 (3, 4): the player walks on while he follows him round a long detour, nothing to dig (a wall of bedrock): every step of the
+     * player is a new goal, and the search that digs of each is begun anew; none holds the walk back, and he is across.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void followingAWalkingPlayerRoundALongDetourIsNotHeldBack(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.BEDROCK, 30);
+        var owner = owner(h, c);
+        var from = h.absoluteVec(new net.minecraft.world.phys.Vec3(24.5, 6, 2.5));
+        var to = h.absoluteVec(new net.minecraft.world.phys.Vec3(24.5, 6, 12.5));
+        h.onEachTick(() -> {
+            double t = Math.min(1, h.getTick() / 170.0);
+            owner.teleportTo(from.x + (to.x - from.x) * t, from.y, from.z + (to.z - from.z) * t);
+            owner.setOnGround(true);
+        });
         h.succeedWhen(() -> across(h, c));
     }
 

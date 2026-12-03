@@ -32,7 +32,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (path != null && !path.isDone() && mob.onGround() && path.getNextNodeIndex() > 0
                 && mob.getY() - path.getNextNodePos().getY() > CompanionMoves.LAND_DROP)
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
-        if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server && digger.tick(this, c, server, path)) return;
+        if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
+            if (pending != null) judgePending(c, server.getGameTime());
+            if (mob.tickCount % 20 == 0) prune(server.getGameTime());
+            if (digger.tick(this, c, server, path)) return;
+        }
         bridge();
         super.tick();
         jumps.tick(path);
@@ -231,6 +235,30 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         try { return destroy.getAsBoolean(); } finally { ownBreak = null; }
     }
 
+    /** He is breaking his way through rock now (CompanionDigging.Walker). */
+    boolean digging() { return digger.digging(); }
+
+    /** The cells the walk refused to break, until when: the searches leave them out (CompanionDigging.mayBreak). */
+    private final java.util.Map<Long, Long> noDig = new java.util.LinkedHashMap<>();
+    private static final int REFUSED = 200;
+
+    void refuseDig(BlockPos cell) {
+        if (noDig.size() >= 32) noDig.remove(noDig.keySet().iterator().next());
+        noDig.put(cell.asLong(), level.getGameTime() + REFUSED);
+    }
+
+    boolean refusedDig(BlockPos cell) {
+        Long until = noDig.get(cell.asLong());
+        return until != null && until > level.getGameTime();
+    }
+
+    /** What the digging remembers lives only so long (a second's rhythm: the searches asking are not the only ones to clean up after). */
+    private void prune(long now) {
+        downgraded.removeIf(old -> now - old.at > STALE || old.changes != changes);
+        awaiting.values().removeIf(old -> now - old.ended > STALE);
+        noDig.values().removeIf(until -> until <= now);
+    }
+
     /** The answer to a search that has not finished within this tick's cells: ask again next tick (the search goes on where it was). */
     public static final Path BUSY = new Path(java.util.List.of(), BlockPos.ZERO, false);
     /** The last search that finished found none and stopped at its cell budget: it saw only part of what it could reach, so it proves nothing about the cells it did not get to. */
@@ -304,8 +332,9 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * The rule «обход вдвое» (spec): the walk is searched first; a way that digs is searched after it only for a goal within one search
      * whose walk is none or at least twice the straight one (no way that digs is cheaper than the straight walk), and taken only if the
      * walk is none or at least twice its ticks. Its tools must last for its stone (CompanionDigging.verdict), else it is searched again
-     * without stone. Each search gets what is left of the tick's cells; while the one that digs goes on, it is the answer (its best part
-     * so far is walked: it never ends in a tunnel).
+     * without stone. Each search gets what is left of the tick's cells. A walk that arrived is the answer at once: he walks it while the
+     * search that digs goes on, and a way that digs and pays is taken up when that one ends ({@link #judgePending}); with no walk the
+     * search that digs is the answer while it goes on (its best part so far is walked: it never ends in a tunnel).
      */
     private CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range, boolean whole, int cap, boolean bridges) {
         if (targets.isEmpty() || mob.getY() < level.getMinBuildHeight() || !canUpdatePath()) return null;
@@ -313,35 +342,49 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         Key walkKey = new Key(Set.copyOf(targets), accuracy, range, plugs(bridges), Dig.OFF);
         CompanionSearch walk = awaiting.remove(walkKey);
         if (walk == null || now - walk.ended > STALE) walk = step(walkKey, whole, cap, now, budget);
-        if (walk == null || walk.state() == CompanionSearch.State.RUNNING || dig(bridges) == Dig.OFF || !(mob instanceof CompanionEntity c) || !digWorth(walk)) return walk;
+        if (walk == null || walk.state() == CompanionSearch.State.RUNNING || dig(bridges) == Dig.OFF || !(mob instanceof CompanionEntity c) || !digWorth(walk)
+                || !walk.reached() && !standable(targets, accuracy)) return walk;
         Downgrade down = downgrade(walkKey, now);
         Key digKey = walkKey.with(down == null ? Dig.ALL : Dig.SOFT);
-        // ponytail: with no walk, the search that digs gets a quarter of the cells, enough for a tunnel near the straight line: a goal no
-        // one reaches (a player in the air, in a bedrock box) does not cost two whole searches each time, or the answer comes too late and
+        // ponytail: with no walk, the search that digs gets an eighth of the cells, enough for a tunnel near the straight line: a goal no
+        // one reaches (a player on a pillar, in a bedrock box) does not cost two whole searches each time, or the answer comes too late and
         // the self-rescue starts first. Ceiling: a tunnel found only past that is not dug; upgrade: go on from the walk's open cells instead.
-        int cells = walk.reached() ? budget : budget / 4;
+        int cells = walk.reached() ? budget : budget / 8;
         CompanionSearch dug = step(digKey, whole, cap, now, cells);
         if (dug != null && dug.reached() && digKey.dig == Dig.ALL) {
-            // The whole way, from where it was searched: every block of it must be paid for, not only those ahead of where he stands now.
-            Path way = dug.from(dug.origin);
-            CompanionDigging.Verdict verdict = way == null ? CompanionDigging.Verdict.NO : CompanionDigging.verdict(c, CompanionDigging.hardBlocks(way));
-            if (verdict != CompanionDigging.Verdict.OK) {
-                downgraded.removeIf(old -> now - old.at > STALE || old.changes != changes);
-                if (downgraded.size() >= 16) downgraded.removeFirst();
-                down = new Downgrade(walkKey, dug, verdict == CompanionDigging.Verdict.RESERVE, now, changes);
-                downgraded.add(down);
-                dug = step(walkKey.with(Dig.SOFT), whole, cap, now, cells);
+            Downgrade unpaid = unpaid(c, walkKey, dug, now);
+            if (unpaid != null) {
+                down = unpaid;
+                digKey = walkKey.with(Dig.SOFT);
+                dug = step(digKey, whole, cap, now, cells);
             }
         }
         if (dug == null) return walk;
         if (dug.state() == CompanionSearch.State.RUNNING) {
+            // A walk that arrived is walked meanwhile (a player followed round a long detour is not waited for at the shore).
+            if (walk.reached()) { pending = new Pending(walkKey, digKey, walk, dug, now); return walk; }
             if (awaiting.size() >= 8) awaiting.values().removeIf(old -> now - old.ended > STALE);
             awaiting.put(walkKey, walk);
             return dug;
         }
-        // The way that digs found none: the walk, as it was; with no walk either, the way into the last tenth of the tools if there was one.
-        if (!dug.reached()) return !walk.reached() && down != null && down.reserve && down.key.equals(walkKey) ? down.dug : walk;
+        // The way that digs found none: the walk, as it was; with no walk at all (the whole region searched), the way into the last tenth of the tools if there was one.
+        if (!dug.reached()) return !walk.reached() && walk.complete() && down != null && down.reserve && down.key.equals(walkKey) ? down.dug : walk;
         return walk.reached() && walk.cost() < 2 * dug.cost() ? walk : dug;
+    }
+
+    /**
+     * A goal a tunnel can lead to: some target has ground (or water) under it within its accuracy. A tunnel runs at his own level, so a
+     * player in the air is no goal for one; with no walk to him, the search that digs is not made.
+     */
+    private boolean standable(Set<BlockPos> targets, int accuracy) {
+        for (BlockPos target : targets)
+            for (int down = 0; down <= accuracy + 1; down++) {
+                BlockPos at = target.below(down);
+                if (!level.hasChunkAt(at)) break;
+                net.minecraft.world.level.block.state.BlockState state = level.getBlockState(at);
+                if (!state.getCollisionShape(level, at).isEmpty() || !state.getFluidState().isEmpty()) return true;
+            }
+        return false;
     }
 
     /** A way that digs may pay: the goal within one search, and no walk to it, or one at least twice as long as the straight walk. */
@@ -349,7 +392,51 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         // ponytail: a goal beyond one search is walked to in legs that never dig; the digging starts once it is within one search. Ceiling:
         // a ridge with no walk round inside one search stops a far leg at its face (CompanionTravel's straight legs and side steps try on).
         // Upgrade: when the walk found no leg at all, let the leg of the search that digs end past its tunnel.
-        return !walk.far() && (!walk.reached() || walk.cost() >= 2 * walk.least());
+        // The straight walk to the nearest target is the least a way that digs costs: none to look for where the walk is under twice of it.
+        return !walk.far() && (!walk.reached() || walk.least() > 0 && walk.cost() >= 2 * walk.least());
+    }
+
+    /**
+     * The whole way the search that digs found, from where it was searched: every block of it must be paid for, not only those ahead of
+     * where he stands now. Null if his tools last for it; else the note that it is not taken (and, with a reserve to dig into, that it may be).
+     */
+    private Downgrade unpaid(CompanionEntity c, Key walkKey, CompanionSearch dug, long now) {
+        Path way = dug.from(dug.origin);
+        CompanionDigging.Verdict verdict = way == null ? CompanionDigging.Verdict.NO : CompanionDigging.verdict(c, CompanionDigging.hardBlocks(way));
+        if (verdict == CompanionDigging.Verdict.OK) return null;
+        downgraded.removeIf(old -> now - old.at > STALE || old.changes != changes);
+        if (downgraded.size() >= 16) downgraded.removeFirst();
+        Downgrade down = new Downgrade(walkKey, dug, verdict == CompanionDigging.Verdict.RESERVE, now, changes);
+        downgraded.add(down);
+        return down;
+    }
+
+    /** The walk that arrived, walked while the search that digs (begun with it, under {@code digKey}) goes on. */
+    private record Pending(Key walkKey, Key digKey, CompanionSearch walk, CompanionSearch dug, long since) { }
+    private Pending pending;
+
+    /**
+     * Each tick the search that digs is given its share while he walks the walk; when it ends and the way through is at most half the
+     * walk and its tools last, he turns to it where he stands on it. A goal that moves on (a player followed) asks a new pair of searches
+     * each time, and none of them ends: such a walk is never held back.
+     * ponytail: he takes it up only on the way's own cells (within three blocks of one); farther along the walk he finishes the walk.
+     * Upgrade: take the tunnel from where it is nearest, as a leg of its own.
+     */
+    private void judgePending(CompanionEntity c, long now) {
+        Pending p = pending;
+        boolean walking = path != null && !path.isDone() && p.walkKey.targets.contains(path.getTarget());
+        // The walk is handed over to the walker a few ticks after it is answered; gone from it, or too old, the pair is dropped.
+        if (now - p.since > STALE || !CompanionDigging.allowed(c) || !walking && now - p.since > 5 || searches.get(p.digKey) != p.dug) { pending = null; return; }
+        CompanionSearch dug = step(p.digKey, false, TICK_CELLS, now, 0);
+        if (dug == null || dug.state() == CompanionSearch.State.RUNNING) return;
+        pending = null;
+        if (!walking || !dug.reached() || p.walk.cost() < 2 * dug.cost()) return;
+        if (p.digKey.dig == Dig.ALL && unpaid(c, p.walkKey, dug, now) != null) return;
+        Path way = dug.from(mob.position());
+        if (way == null || way.getNodeCount() < 2 || way.getNodePos(0).distSqr(mob.blockPosition()) > 9) return;
+        Path old = path;
+        moveTo(way, speedModifier);
+        replaced = replaced != null && replacement == old ? replaced : old; replacement = way;
     }
 
     /**

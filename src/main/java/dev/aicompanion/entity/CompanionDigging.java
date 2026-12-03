@@ -25,7 +25,7 @@ import java.util.function.Predicate;
  * Digging on the way (ticket 13): the rules of what he may dig out of a route (the search asks, CompanionMoves.dig) and the walk's
  * digging itself ({@link Walker}: real swings, sound, drop and pickup, as CompanionCaveStairs breaks). Only nature is dug (dirt,
  * stone, sand, gravel, clay, snow, leaves, ore, netherrack); stone and ore only with a tool of his that takes their drop, soft ground by
- * hand. What was made by hand is never touched: the stone the player set down, his building sites (CompanionPlayerBuilds), nothing
+ * hand. What was made by hand is never touched: every natural block the player set down (CompanionPlayerBuilds), his building sites, nothing
  * within three blocks of a door, a bed or glass, and no block that holds up a torch, a ladder, a sign or a flower. No block beside a
  * liquid, no sand or gravel over a dug cell, and the floor under it stays whole. The same rules are asked again at every break, in the
  * world as it is by then.
@@ -37,8 +37,6 @@ final class CompanionDigging {
     private static final float EXTRA = 4;
     /** A tool that has this share of its wear left is kept for the walk's end when no new one can be made. */
     private static final float RESERVE = .1F;
-    /** The status line while he digs; aloud only the end of the walk is said. */
-    static final String STATUS = "Пробиваю проход.";
 
     /** What one cell of the way costs to dig out: ticks of the swings, and its blocks that give nothing without the right tool, the head one first. */
     record Dig(float ticks, List<BlockState> hard) { }
@@ -46,16 +44,19 @@ final class CompanionDigging {
     private final CompanionEntity owner;
     private final BlockGetter level;
     private final boolean hardAllowed;
-    private final Predicate<BlockPos> placedStone, sites;
+    private final Predicate<BlockPos> placed, sites, refused;
     private final Map<BlockState, Float> prices = new HashMap<>();
-    private final it.unimi.dsi.fastutil.longs.Long2BooleanMap triggers = new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap();
+    /** The doors, beds and glass of each cube of eight, as BlockPos longs: the zone is asked by distance to these, not by a scan of its cells. */
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<long[]> triggers = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
 
     /** {@code level}: the world the rules read (the search's snapshot, or the real one); {@code hardAllowed}: stone and ore too. */
     CompanionDigging(CompanionEntity owner, BlockGetter level, boolean hardAllowed) {
         this.owner = owner; this.level = level; this.hardAllowed = hardAllowed;
         ServerLevel server = owner.getOwnerId() != null && owner.level() instanceof ServerLevel s ? s : null;
-        this.placedStone = server == null ? pos -> false : CompanionPlayerBuilds.get(server.getServer()).placedStone(owner.getOwnerId(), server);
+        CompanionPlayerBuilds builds = server == null ? null : CompanionPlayerBuilds.get(server.getServer());
+        this.placed = builds == null ? pos -> false : builds.placedStone(owner.getOwnerId(), server).or(builds.placedNatural(owner.getOwnerId(), server));
         this.sites = server == null ? pos -> false : CompanionPicking.sites(owner, server);
+        this.refused = owner.getNavigation() instanceof CompanionNavigation nav ? nav::refusedDig : pos -> false;
     }
 
     /** Whether he may dig on his way now: the switch on, no fight, and no evening by the fire (a stroll leaves the world as it is). */
@@ -105,7 +106,7 @@ final class CompanionDigging {
             BlockState state = at(pos);
             if (open(state)) continue;
             float price = price(pos, state);
-            if (price < 0 || !mayBreak(pos, state)) return null;
+            if (price < 0 || !mayBreak(pos, state, pos == head)) return null;
             ticks += price + EXTRA;
             if (state.requiresCorrectToolForDrops()) hard.add(state);
             if (!top) { top = true; if (at(pos.above()).getBlock() instanceof FallingBlock) return null; }
@@ -132,7 +133,9 @@ final class CompanionDigging {
         float hardness = state.getDestroySpeed(level, pos);
         boolean needs = state.requiresCorrectToolForDrops();
         ItemStack tool = CompanionTools.bestToolForBlock(owner, state);
-        if (hardness >= 0 && (!needs || hardAllowed && !tool.isEmpty()) && his(owner, tool)) {
+        // ponytail: stone and ore only with the switch «правильный инструмент» on: off, the walk takes no tool and would refuse the tunnel the search offered.
+        // Upgrade: accept a pickaxe already in his hand.
+        if (hardness >= 0 && (!needs || hardAllowed && !tool.isEmpty() && owner.rightToolForBlock()) && his(owner, tool)) {
             float speed = Math.max(1, CompanionTools.breakSpeed(owner, tool, state));
             price = Math.max(1, (float)Math.ceil(hardness * (!needs || tool.isCorrectToolForDrops(state) ? 30 : 100) / speed));
         }
@@ -140,12 +143,13 @@ final class CompanionDigging {
         return price;
     }
 
-    private boolean mayBreak(BlockPos pos, BlockState state) {
-        if (!natural(state) || !state.getFluidState().isEmpty() || placedStone.test(pos) || sites.test(pos) || !owner.leashAllows(pos)) return false;
+    /** {@code head}: the upper block of the cell; what hangs from it (a hanging sign) is the cell's lower one, the lower block has only a floor under it. */
+    private boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
+        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || !owner.leashAllows(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
-            if (!other.getFluidState().isEmpty() || side != Direction.DOWN && holds(near, other)) return false;
+            if (!other.getFluidState().isEmpty() || (side != Direction.DOWN || head) && holds(near, other)) return false;
         }
         return !zone(pos);
     }
@@ -168,29 +172,32 @@ final class CompanionDigging {
         return state.is(BlockTags.DOORS) || state.is(BlockTags.BEDS) || state.is(Tags.Blocks.GLASS_BLOCKS) || state.is(Tags.Blocks.GLASS_PANES);
     }
 
-    /** A door, a bed or glass within three blocks. The world is read in cubes of eight first: where a cube has none, no scan of the seven. */
+    /** A door, a bed or glass within three blocks: the cubes of eight round the cell are read once each, then asked by distance. */
     private boolean zone(BlockPos pos) {
-        boolean near = false;
         for (int cx = (pos.getX() - ZONE) >> 3; cx <= (pos.getX() + ZONE) >> 3; cx++)
             for (int cy = (pos.getY() - ZONE) >> 3; cy <= (pos.getY() + ZONE) >> 3; cy++)
                 for (int cz = (pos.getZ() - ZONE) >> 3; cz <= (pos.getZ() + ZONE) >> 3; cz++)
-                    near |= cubeHas(cx, cy, cz);
-        if (!near) return false;
-        for (BlockPos cell : BlockPos.betweenClosed(pos.offset(-ZONE, -ZONE, -ZONE), pos.offset(ZONE, ZONE, ZONE))) if (builtZone(at(cell))) return true;
+                    for (long cell : cube(cx, cy, cz))
+                        if (Math.abs(BlockPos.getX(cell) - pos.getX()) <= ZONE && Math.abs(BlockPos.getY(cell) - pos.getY()) <= ZONE && Math.abs(BlockPos.getZ(cell) - pos.getZ()) <= ZONE) return true;
         return false;
     }
 
-    private boolean cubeHas(int cx, int cy, int cz) {
+    private static final long[] NONE = new long[0];
+
+    private long[] cube(int cx, int cy, int cz) {
         long key = BlockPos.asLong(cx, cy, cz);
-        if (triggers.containsKey(key)) return triggers.get(key);
-        boolean has = cube(cx, cy, cz);
-        triggers.put(key, has);
-        return has;
-    }
-
-    private boolean cube(int cx, int cy, int cz) {
-        for (BlockPos cell : BlockPos.betweenClosed(cx << 3, cy << 3, cz << 3, (cx << 3) + 7, (cy << 3) + 7, (cz << 3) + 7)) if (builtZone(at(cell))) return true;
-        return false;
+        long[] known = triggers.get(key);
+        if (known != null) return known;
+        it.unimi.dsi.fastutil.longs.LongArrayList found = null;
+        for (BlockPos cell : BlockPos.betweenClosed(cx << 3, cy << 3, cz << 3, (cx << 3) + 7, (cy << 3) + 7, (cz << 3) + 7)) {
+            BlockState state = at(cell);
+            if (state.isAir() || !builtZone(state)) continue;
+            if (found == null) found = new it.unimi.dsi.fastutil.longs.LongArrayList();
+            found.add(cell.asLong());
+        }
+        known = found == null ? NONE : found.toLongArray();
+        triggers.put(key, known);
+        return known;
     }
 
     // The tools: what a way through stone may cost (ticket 13, «Решения Олега 03.12»).
@@ -237,9 +244,16 @@ final class CompanionDigging {
         return !reserve || canCraftPickaxe(c) ? Verdict.OK : Verdict.RESERVE;
     }
 
-    /** What his bag makes a wooden pickaxe of, as the crafting plans it: three planks and two sticks, and a bench by him or one made too. */
+    /**
+     * What his own bag makes a wooden pickaxe of, as the crafting plans it: three planks and two sticks, and a bench by him or one made too.
+     * Not what he carries for the player or is giving him: that pays for no pickaxe of his.
+     */
     private static boolean canCraftPickaxe(CompanionEntity c) {
-        return c.level() instanceof ServerLevel level && CompanionCrafting.plan(level, c.companionInventory, "minecraft:wooden_pickaxe", 1, c.hasCraftingTableNearby()).success();
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        List<ItemStack> own = new ArrayList<>(c.companionInventory.size());
+        for (ItemStack stack : c.companionInventory)
+            own.add(stack.isEmpty() || c.carriedForPlayer(stack) ? ItemStack.EMPTY : stack.copyWithCount(Math.max(0, stack.getCount() - c.work.handOver.reserved(stack))));
+        return CompanionCrafting.plan(level, own, "minecraft:wooden_pickaxe", 1, c.hasCraftingTableNearby()).success();
     }
 
     /** The blocks of the way that give nothing without the right tool, in its order. */
@@ -259,9 +273,12 @@ final class CompanionDigging {
         private Path of;
         private CompanionDigging rules;
         private BlockPos swinging;
-        /** The tool is out and the status line says so: put back when the tunnel is behind him or the walk is over. */
+        /** The tool is out (the activity says «пробивает проход»): put back when the tunnel is behind him or the walk is over. */
         private boolean active;
-        private String statusBefore;
+        private ItemStack handBefore = ItemStack.EMPTY;
+
+        /** Whether he is breaking his way through now: the activity he is asked about says so (CompanionEntity.getActivityForAi), the task result is not touched. */
+        boolean digging() { return active; }
 
         /** Called by the navigation each tick; true when the tick was his (the path is not followed this tick). */
         boolean tick(CompanionNavigation nav, CompanionEntity c, ServerLevel level, Path path) {
@@ -269,24 +286,24 @@ final class CompanionDigging {
             if (!(path.getNextNode() instanceof CompanionNodeEvaluator.Dug next)) return false;
             double dx = c.getX() - (next.x + .5), dz = c.getZ() - (next.z + .5);
             if (dx * dx + dz * dz > 1.6 * 1.6 || Math.abs(c.getY() - next.y) > 1.5 || !c.onGround()) { reset(c); return false; }
-            if (!allowed(c)) return refuse(nav, c);
+            if (!allowed(c)) return refuse(nav, c, null);
             if (rules == null || of != path) { rules = new CompanionDigging(c, level, true); of = path; }
             for (int up = 1; up >= 0; up--) {
                 BlockPos cell = new BlockPos(next.x, next.y + up, next.z);
                 BlockState state = level.getBlockState(cell);
                 if (open(state)) continue;
                 if (!cell.equals(swinging)) {
-                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c);
+                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
                     swinging = cell.immutable();
                 }
                 begin(c);
                 c.takeToolForBlock(state);
                 ItemStack tool = c.getMainHandItem();
-                if (tool.isDamageableItem() && !his(c, tool) || state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c);
+                if (tool.isDamageableItem() && !his(c, tool) || state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);
                 if (c.digBreaking.tick(level, cell)) {
-                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c);
+                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
                     var drops = CompanionTools.drops(state, level, cell, null, c, tool);
-                    if (!nav.breakOwn(cell, () -> level.destroyBlock(cell, false, c, 512))) return refuse(nav, c);
+                    if (!nav.breakOwn(cell, () -> level.destroyBlock(cell, false, c, 512))) return refuse(nav, c, cell);
                     CompanionTools.wearOnBreak(tool, level, state, cell, c);
                     c.dropHarvest(cell, drops);
                     c.digBreaking.reset();
@@ -303,12 +320,18 @@ final class CompanionDigging {
             return false;
         }
 
+        /** The tool is about to be taken: what he holds now is what is owed back. */
         private void begin(CompanionEntity c) {
-            if (!active) { active = true; statusBefore = c.getLastTaskResult(); }
-            if (!STATUS.equals(c.getLastTaskResult())) c.workStatus(STATUS);
+            if (!active) { active = true; handBefore = c.getMainHandItem().copy(); }
         }
 
-        private boolean refuse(CompanionNavigation nav, CompanionEntity c) {
+        /**
+         * A block he may not or cannot break now: the walk stops and the way is searched again. {@code cell}: the block that did not go
+         * (null: the rules as a whole, the switch or a fight, which the search asks itself): the search leaves it out for a while, or it
+         * would offer the same tunnel again, and he would stop at it again, for ever.
+         */
+        private boolean refuse(CompanionNavigation nav, CompanionEntity c, BlockPos cell) {
+            if (cell != null) nav.refuseDig(cell);
             nav.stop();
             leave(c);
             return true;
@@ -319,15 +342,19 @@ final class CompanionDigging {
             if (swinging != null) { c.digBreaking.reset(); swinging = null; }
         }
 
-        /** The tunnel is behind him or the walk is over: no cracks left, the tool back where it was, the status line as it was. */
+        /** The tunnel is behind him or the walk is over: no cracks left, the tool back where it was. */
         private void leave(CompanionEntity c) {
             if (c.digBreaking.busy()) c.digBreaking.reset();
             swinging = null; rules = null; of = null;
             if (!active) return;
             active = false;
             c.putToolAway();
-            if (STATUS.equals(c.getLastTaskResult())) c.workStatus(statusBefore == null ? "" : statusBefore);
-            statusBefore = null;
+            // A call-off, a new order or a rescue that began forgot what the equipment kept for putToolAway (CompanionRecovery.restoreHand): the hand he had is put back here.
+            if (!ItemStack.matches(c.getMainHandItem(), handBefore)) {
+                if (handBefore.isEmpty()) c.unequipForSupport("mainhand");
+                else c.equipForSupport(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(handBefore.getItem()).toString());
+            }
+            handBefore = ItemStack.EMPTY;
         }
     }
 }

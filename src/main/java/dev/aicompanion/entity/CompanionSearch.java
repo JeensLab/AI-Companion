@@ -37,7 +37,7 @@ final class CompanionSearch {
     static final class Found extends Path {
         /** How near its target the search had to come and how far it saw: a search of the same path again asks the same. */
         final int accuracy; final float range;
-        /** It may lay a bridge over lava (CompanionMoves.bridge): its search again may too. */
+        /** It is a route's way (it may lay a bridge over lava, CompanionMoves.bridge, or dig, CompanionMoves.dig): its search again may too. */
         final boolean bridges;
         Found(List<Node> nodes, BlockPos target, boolean reached, int accuracy, float range, boolean bridges) {
             super(nodes, target, reached); this.accuracy = accuracy; this.range = range; this.bridges = bridges;
@@ -59,7 +59,7 @@ final class CompanionSearch {
     private final float stopAt;
     private Node nearestNode;
     private float nearestEstimate = Float.MAX_VALUE;
-    /** The straight estimate from the start (no weight): no route to the targets costs less. */
+    /** The ticks of the straight walk from the start to the nearest target, the accuracy deducted: no route to the targets costs less. */
     private final float least;
     /** Ended at a cell a leg nearer to a goal beyond the range ({@link #stopAt}). */
     private boolean leg;
@@ -92,7 +92,10 @@ final class CompanionSearch {
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
         minX = x0; maxX = x1; minZ = z0; maxZ = z1;
-        start.f = least = estimate(start);
+        start.f = estimate(start);
+        float nearest = Float.MAX_VALUE;
+        for (BlockPos t : targets) nearest = Math.min(nearest, (float)Math.max(0, Math.hypot(t.getX() - start.x, t.getZ() - start.z) - accuracy));
+        least = nearest * CompanionMoves.TICKS_PER_BLOCK;
         stopAt = start.f > range * CompanionMoves.TICKS_PER_BLOCK ? start.f - FAR_LEG * range * CompanionMoves.TICKS_PER_BLOCK : -1;
         open.insert(start);
     }
@@ -219,7 +222,7 @@ final class CompanionSearch {
     boolean reached() { return state == State.FOUND; }
     /** The ticks of the route it found ({@link CompanionMoves}' costs), or the most there is if it found none. */
     float cost() { return reached() && result.getEndNode() != null ? result.getEndNode().g : Float.MAX_VALUE; }
-    /** The ticks of the straight walk to the targets: no route is cheaper. */
+    /** The ticks of the straight walk to the nearest target: no route is cheaper. */
     float least() { return least; }
     /** The goal is beyond its range: it searched for a leg nearer to it. */
     boolean far() { return stopAt >= 0; }
@@ -248,6 +251,6 @@ final class CompanionSearch {
     private Found build(Node end, BlockPos target, boolean reached) {
         List<Node> nodes = new ArrayList<>();
         for (Node node = end; node != null; node = node.cameFrom) nodes.add(0, node);
-        return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0);
+        return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0 || digs);
     }
 }
