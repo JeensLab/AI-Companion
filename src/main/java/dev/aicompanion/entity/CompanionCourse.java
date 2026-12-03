@@ -206,7 +206,10 @@ public final class CompanionCourse {
         // The Nether and the End have no stronghold: the game's search finds none there, and a player's eye does not fly either.
         // Asked first: «веди к крепости» in the Nether is answered about the place, not about his bag.
         BlockPos found = stronghold.apply(level, w.owner.blockPosition());
-        if (found == null) return CompanionActionResult.failed("Здесь око не полетит: крепости Края отсюда не найти.");
+        // «Веди к крепости» in the Nether means its fortress, which he cannot look for yet (#259).
+        if (found == null) return CompanionActionResult.failed(level.dimension() == net.minecraft.world.level.Level.NETHER
+                ? "Адскую крепость искать пока не умею, а око Края в Незере не летит."
+                : "Здесь око не полетит: крепости Края отсюда не найти.");
         if (w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
         goal = found; target = null; animal = null; thrown = 0; aims = 0; over = false; broke = false;
         began = nextScan = level.getGameTime(); waitingSince = -1;
