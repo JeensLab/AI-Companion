@@ -7,6 +7,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -106,8 +107,9 @@ final class CompanionBridge {
             if (walkTo(plan.start())) return Outcome.WORKING;
             // A bank no walk comes to is no bank: the floor is asked again without it — another cell beside the block, the other
             // side of the gap — and only when no bank is left is the floor given up (the owner, 2.12: «не дошёл до берега» over a
-            // gap of two, its bank on a frame's top edge four above the ground no walk climbs to).
-            if (bankNoWay) {
+            // gap of two, its bank on a frame's top edge four above the ground no walk climbs to). A floor with no cell to lay has
+            // nothing another bank could lay better: the first bank is the whole answer, and the walk to it either comes or not.
+            if (bankNoWay && !plan.cells().isEmpty()) {
                 refusedBanks.add(plan.start().immutable());
                 plan = null;
                 placed.clear();
@@ -132,7 +134,8 @@ final class CompanionBridge {
                 return Outcome.WORKING;
             }
             if (cooldown > 0) return Outcome.WORKING;
-            if (!lay(level, cell)) return fail("нечем мостить: в сумке нет блоков");
+            String why = lay(level, cell, plan.cells().size() - placed.size());
+            if (!why.isEmpty()) return fail(why);
             cooldown = LAY_INTERVAL;
             return Outcome.WORKING;
         }
@@ -259,18 +262,29 @@ final class CompanionBridge {
     /** The last walk to a bank found no way at all: the cell is no bank, not a walk he has not finished. */
     private boolean bankNoWay;
 
-    /** One cell of floor of what he carries: a block item of the bag set down, with its sound and his hand. */
-    private boolean lay(ServerLevel level, BlockPos cell) {
+    /**
+     * One cell of floor of what he carries: a block item of the bag set down, with its sound and his hand. Null when the cell is
+     * laid, and the reason when it is not — the real one: what he carries against what the floor still asks, the hand that would
+     * not take the block, or the world that refused it.
+     */
+    private String lay(ServerLevel level, BlockPos cell, int stillAsks) {
         ItemStack material = CompanionReach.bridgeMaterial(owner);
-        if (material.isEmpty()) return false;
-        if (!owner.getMainHandItem().is(material.getItem())) {
-            String id = BuiltInRegistries.ITEM.getKey(material.getItem()).toString();
+        if (material.isEmpty()) return "нечем мостить: у меня " + CompanionWorkItems.blocks(CompanionReach.bridgeBlocks(owner))
+                + ", а надо ещё " + CompanionWorkItems.blocks(stillAsks);
+        // The stack the block is taken from may be emptied by the very act of taking one of it into his hand — a stack of one
+        // answers Items.AIR once split, and a block held in his hand would be refused as no block at all. The item is read
+        // before the hand is changed, never after.
+        Item materialItem = material.getItem();
+        if (!owner.getMainHandItem().is(materialItem)) {
+            String id = BuiltInRegistries.ITEM.getKey(materialItem).toString();
             CompanionActionResult equipped = owner.equipForSupport(id);
-            if (!equipped.success() || !owner.getMainHandItem().is(material.getItem())) return false;
+            if (!equipped.success() || !owner.getMainHandItem().is(materialItem))
+                return "не смог взять «" + new ItemStack(materialItem).getHoverName().getString() + "» в руку";
         }
         ItemStack hand = owner.getMainHandItem();
         BlockState state = ((BlockItem) hand.getItem()).getBlock().defaultBlockState();
-        if (!state.canSurvive(level, cell) || !level.setBlockAndUpdate(cell, state)) return false;
+        if (!state.canSurvive(level, cell) || !level.setBlockAndUpdate(cell, state))
+            return "мир не принял «" + hand.getHoverName().getString() + "» в " + cell.toShortString();
         owner.rememberPlaced(cell);
         placed.add(cell.immutable());
         owner.animateAction(1, cell, hand);
@@ -281,7 +295,7 @@ final class CompanionBridge {
         var sound = state.getSoundType(level, cell, owner);
         level.playSound(null, cell, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
         level.gameEvent(GameEvent.BLOCK_PLACE, cell, GameEvent.Context.of(owner, state));
-        return true;
+        return "";
     }
 
     /** One of his own cells taken back, its drop into the world for the pickup; false while the tool cannot take it. */

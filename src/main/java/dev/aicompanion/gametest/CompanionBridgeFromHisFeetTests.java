@@ -11,6 +11,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -30,6 +31,11 @@ import java.util.function.Function;
  * cell set down beside his own feet, then the next, walking onto each new cell as a player walks, until he stands on the far
  * island, mines, and comes back over his own floor. Never from the far bank backwards across the gap, and never after a long
  * stand of «thinking» before the first cell.
+ *
+ * His own bag, cell by cell: the floor is laid of what he really carried (one pumpkin, three leaves, a workbench, a fence gate,
+ * dirt), and a stack of one emptied into his hand is still a block to lay. A floor whose far bank has no cell to lay is no floor
+ * from him — the bank must be on his side of the gap. And a drop that fell off the island to the ground far below is given up
+ * at once and honestly: no walk goes down, no column climbs down, and the floor under it has no cell to lay.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -73,7 +79,161 @@ public final class CompanionBridgeFromHisFeetTests {
         bridged(h, 10, 0, -1, true);
     }
 
+    /**
+     * The owner's own bag (3.12), the one he carried on his live test: one pumpkin, three oak leaves, a furnace, four crafting
+     * tables, a fence gate, a plank and fifty-nine dirt among the junk, and a gap of fourteen cells. The first block of the bag is
+     * one pumpkin, and a stack of one is emptied by the very act of taking it into his hand — the floor must still be laid, cell
+     * by cell, to the ore on the far island. «нечем мостить: в сумке нет блоков» while the pumpkin is in his hand is the bug.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void theOwnersBagLaysTheFloorAcrossHisGap(GameTestHelper h) {
+        bridgedWithTheOwnersBag(h, 14);
+    }
+
+    /**
+     * A fence gate in the bag is no cell of floor: a body standing on a gate stands half a block above its cell, and the walk
+     * onto the next cell would never read him as standing there. The floor must be the planks behind it — the gate skipped,
+     * never laid and stalled on.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 8000)
+    public static void aFenceGateInTheBagIsNoCellOfFloor(GameTestHelper h) {
+        int gap = 4, bWest = A_EAST + 1 + gap, bEast = bWest + 6;
+        for (int x = A_WEST - 3; x <= bEast + 3; x++) for (int z = Z - 8; z <= Z + 8; z++) for (int y = 0; y < 20; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = A_WEST; x <= A_EAST; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.STONE);
+        for (int x = bWest; x <= bEast; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.STONE);
+        BlockPos ore = new BlockPos(bWest, FEET, Z);
+        h.setBlock(ore, Blocks.LAPIS_ORE);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.ACACIA_FENCE_GATE, 2));
+        c.setItem(2, new ItemStack(Items.OAK_PLANKS, 8));
+        var future = say(h, c, "добудь лазурита");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "The lapis of the far island is not in the bag: " + future.join().report()
+                    + journal(c, "bridge_failed"));
+            h.assertBlockPresent(Blocks.AIR, ore);
+            for (int index = 0; index < gap; index++) {
+                BlockPos cell = new BlockPos(A_EAST + 1 + index, GROUND, Z);
+                h.assertTrue(!h.getBlockState(cell).isAir(), "The cell " + cell + " of his own floor is not laid: "
+                        + journal(c, "bridge_failed"));
+                h.assertBlockPresent(Blocks.OAK_PLANKS, cell);
+            }
+        });
+    }
+
+    /**
+     * The owner's gold (3.12): a gold block at his own level, two cells inside the far island. The far island's own floor beside
+     * it is a bank too, and a floor laid from it has no cell to lay — a floor already there. That is no floor from him: the floor
+     * must come from the bank on his side of the gap, and a column is no way at all for a block at his own level. He lays it,
+     * crosses, mines the gold and comes back over his own cells.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void aBlockAtHisOwnLevelInsideTheFarIslandIsFlooredTo(GameTestHelper h) {
+        bridged(h, 14, 3, 0, false);
+    }
+
+    /**
+     * The same geometry with the ore on the far island's edge: the stand cell there is the edge itself, so the floor's bank is on
+     * his side of the gap at once — the row above must not depend on the far island's own floor being a bank.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 12000)
+    public static void aBlockAtHisOwnLevelOnTheFarIslandsEdgeIsFlooredTo(GameTestHelper h) {
+        bridged(h, 14, 0, 0, false);
+    }
+
+    /** The island the owner's drops fell from: its top at {@code ISLAND_TOP}, the ground thirty cells below. */
+    private static final int ISLAND_TOP = 31, GROUND_FAR = 1, FEET_FAR = ISLAND_TOP + 1;
+
+    /**
+     * The owner's drops (3.12): the harvest of the far island fell off its edge, seventy blocks to the ground — here thirty, past
+     * every column. No walk goes down and no column climbs down, and the floor the pickup plans under the drop has no cell to lay
+     * (the ground's floor is already there). It must give the drop up at once and honestly, with the leftover counted, not plan
+     * the same empty floor twenty times and only then say «не дошёл до берега».
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 4000)
+    public static void aDropThatFellOffTheIslandIsGivenUpAtOnce(GameTestHelper h) {
+        for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND_FAR, z), Blocks.STONE);
+        for (int x = A_WEST; x <= A_EAST; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, ISLAND_TOP, z), Blocks.STONE);
+        // The wool on the island's own edge: mined where he stands, its drop rests on the island and starts the pickup.
+        BlockPos wool = new BlockPos(A_EAST, FEET_FAR, Z);
+        h.setBlock(wool, Blocks.WHITE_WOOL);
+        CompanionEntity c = spawn(h, FEET_FAR);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.SHEARS));
+        c.setItem(2, new ItemStack(Items.DIRT, 4));
+        // The harvest of the far island that fell off its edge: the leaves and the pumpkin lie on the ground thirty cells below,
+        // marked as his harvest, as the cells he took back from the gap did in his own test.
+        BlockPos ground = h.absolutePos(new BlockPos(A_EAST, GROUND_FAR, Z));
+        var leaves = new ItemEntity(h.getLevel(), ground.getX() + .5, ground.getY() + 1.0, ground.getZ() + .5, new ItemStack(Items.OAK_LEAVES));
+        leaves.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
+        h.getLevel().addFreshEntity(leaves);
+        var pumpkin = new ItemEntity(h.getLevel(), ground.getX() + .5, ground.getY() + 1.0, ground.getZ() + 2.5, new ItemStack(Items.PUMPKIN));
+        pumpkin.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
+        h.getLevel().addFreshEntity(pumpkin);
+        var future = say(h, c, "добудь белую шерсть");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.WHITE_WOOL) == 1, "The wool on the island is not in the bag: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 0, "A leaf off the ground thirty below came into the bag: " + count(c, Items.OAK_LEAVES));
+            h.assertBlockPresent(Blocks.AIR, wool);
+            // One line for the drop, the shape that is no shape: the floor had no cell to lay and the column climbs up, not down.
+            String line = way(c, "minecraft:oak_leaves");
+            h.assertTrue(line != null, "No pickup_way line for the leaves: " + journal(c, "pickup_way"));
+            h.assertTrue(line.contains("\"shape\":\"none\""), "The way that is no way is not said as none: " + line);
+            h.assertTrue(!line.contains("не дошёл до берега"), "The empty floor was walked at before it was given up: " + line);
+            h.assertTrue(line.contains("\"rise\":-30"), "The line does not name how far below the drop lies: " + line);
+            // The same empty floor is not planned again and again for one drop.
+            h.assertTrue(journal(c, "bridge_planned").size() <= 2, "The empty floor was planned "
+                    + journal(c, "bridge_planned").size() + " times for one drop: " + journal(c, "bridge_planned"));
+        });
+    }
+
     private static void bridged(GameTestHelper h, int gap, int oreDx, int oreDz, boolean farHole) {
+        bridged(h, gap, oreDx, oreDz, farHole, CompanionBridgeFromHisFeetTests::sceneBag);
+    }
+
+    /** The owner's live bag (3.12), slot for slot: the junk first, then what he carries to build with. */
+    private static void ownerBag(CompanionEntity c) {
+        c.setItem(0, new ItemStack(Items.WHITE_DYE));
+        c.setItem(1, new ItemStack(Items.WHEAT_SEEDS, 58));
+        c.setItem(2, new ItemStack(Items.WHEAT, 12));
+        c.setItem(3, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(4, new ItemStack(Items.PUMPKIN, 1));
+        c.setItem(5, new ItemStack(Items.OAK_SAPLING, 2));
+        c.setItem(6, new ItemStack(Items.OAK_LEAVES, 3));
+        c.setItem(7, new ItemStack(Items.LAVA_BUCKET));
+        c.setItem(8, new ItemStack(Items.FURNACE, 1));
+        c.setItem(9, new ItemStack(Items.CRAFTING_TABLE, 4));
+        c.setItem(10, new ItemStack(Items.BUCKET, 8));
+        c.setItem(11, new ItemStack(Items.ACACIA_FENCE_GATE, 1));
+        c.setItem(12, new ItemStack(Items.OAK_PLANKS, 1));
+        c.setItem(13, new ItemStack(Items.DIRT, 59));
+        c.setItem(14, new ItemStack(Items.EMERALD));
+        c.setItem(15, new ItemStack(Items.COOKED_PORKCHOP, 15));
+        c.setItem(16, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(17, new ItemStack(Items.STONE_AXE));
+        c.setItem(18, new ItemStack(Items.SHEARS));
+        c.setItem(19, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(20, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(21, new ItemStack(Items.DIAMOND_HOE));
+    }
+
+    /** The bag of the owner's scene: a pickaxe and a stack of dirt, and a workbench and a fence he also carries. */
+    private static void sceneBag(CompanionEntity c) {
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 64));
+        c.setItem(2, new ItemStack(Items.CRAFTING_TABLE, 4));
+        c.setItem(3, new ItemStack(Items.OAK_FENCE, 8));
+    }
+
+    private static void bridgedWithTheOwnersBag(GameTestHelper h, int gap) {
+        bridged(h, gap, 0, 0, false, CompanionBridgeFromHisFeetTests::ownerBag);
+    }
+
+    private static void bridged(GameTestHelper h, int gap, int oreDx, int oreDz, boolean farHole, java.util.function.Consumer<CompanionEntity> bag) {
         int bWest = A_EAST + 1 + gap, bEast = bWest + 6;
         // Air all round: the two islands are the only ground, nothing walkable between them or below them.
         for (int x = A_WEST - 3; x <= bEast + 3; x++) for (int z = Z - 8; z <= Z + 8; z++) for (int y = 0; y < 20; y++)
@@ -87,11 +247,7 @@ public final class CompanionBridgeFromHisFeetTests {
         BlockPos ore = new BlockPos(bWest + oreDx, FEET, Z + oreDz);
         h.setBlock(ore, Blocks.LAPIS_ORE);
         CompanionEntity c = spawn(h);
-        // The bag of the owner's scene: a pickaxe and a stack of dirt, and a workbench and a fence he also carries.
-        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-        c.setItem(1, new ItemStack(Items.DIRT, 64));
-        c.setItem(2, new ItemStack(Items.CRAFTING_TABLE, 4));
-        c.setItem(3, new ItemStack(Items.OAK_FENCE, 8));
+        bag.accept(c);
 
         List<Laid> laid = new ArrayList<>();
         boolean[] seen = new boolean[gap];
@@ -154,10 +310,12 @@ public final class CompanionBridgeFromHisFeetTests {
         return CompanionPlanRunner.run(CompanionLocalCommands.actions(command), port);
     }
 
-    private static CompanionEntity spawn(GameTestHelper h) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), A_EAST - 1, FEET, Z);
+    private static CompanionEntity spawn(GameTestHelper h) { return spawn(h, FEET); }
+
+    private static CompanionEntity spawn(GameTestHelper h, int feetY) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), A_EAST - 1, feetY, Z);
         var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(A_WEST + 2, FEET, Z));
+        BlockPos stand = h.absolutePos(new BlockPos(A_WEST + 2, feetY, Z));
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         owner.setInvulnerable(true);
         c.setOwnerId(owner.getUUID());
@@ -186,9 +344,15 @@ public final class CompanionBridgeFromHisFeetTests {
         return count;
     }
 
+    /** The last pickup_way line naming this item, or null. */
+    private static String way(CompanionEntity c, String item) {
+        List<String> lines = journal(c, "pickup_way").stream().filter(line -> line.contains("\"item\":\"" + item + "\"")).toList();
+        return lines.isEmpty() ? null : lines.getLast();
+    }
+
     /** The Russian names a client shows for the things these rows use; the test server runs en_us. */
     private static final java.util.Map<String, String> RU_NAMES = java.util.Map.of(
-            "lapis_ore", "Лазуритовая руда", "lapis_lazuli", "Лазурит", "dirt", "Земля");
+            "lapis_ore", "Лазуритовая руда", "lapis_lazuli", "Лазурит", "dirt", "Земля", "white_wool", "Белая шерсть");
 
     private static final Function<Item, String> RU = CompanionBridgeFromHisFeetTests::russianName;
 

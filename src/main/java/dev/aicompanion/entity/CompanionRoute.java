@@ -385,9 +385,13 @@ public final class CompanionRoute {
             CompanionReach.BridgePlan plan = CompanionReach.bridge(owner, (ServerLevel) owner.level(), block, 3.5D, true, owner.temporaryPillar.waySpan(), false);
             // A floor to lay is what makes a bridge: a bank and the far cell with a floor between them already is no bridge.
             if (plan != null && plan.length() > 0) return tickBridge(block);
-            // No bank at its own level to lay a floor from: a column up to the block is the other way the same answer gives — a
-            // stand cell no walk comes at is still worked from the top of his own soil (the owner, 27.11: an ore over a ledge two
-            // steps up was neither walked to nor climbed to, and the way gave up on it).
+            // No floor there: a column up to the block is the other way the same answer gives — a stand cell no walk comes at is
+            // still worked from the top of his own soil (the owner, 27.11: an ore over a ledge two steps up was neither walked to
+            // nor climbed to, and the way gave up on it). But a column is no way at all where the block is not above him: its
+            // refusal would name the column, not the floor that is not there (the owner, 3.12: a gold block at his own level
+            // inside the far island was refused as «column failed» after a walk answer).
+            int rise = block.getY() - owner.blockPosition().getY();
+            if (!pillar.isWayActive() && (rise < 2 || rise > pillar.waySpan())) return noWay(block, "нет пола через провал");
             return tickWay(pillar, block);
         }
         // No way of any shape: the walk's own answer stands. A miss that is not proven is no refusal — asked again next tick,

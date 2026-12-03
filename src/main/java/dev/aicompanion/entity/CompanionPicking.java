@@ -679,7 +679,7 @@ final class CompanionPicking {
                     ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
             if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(), "target", target,
-                    "reason", how.why(), "limit", limit, "soil", c.temporaryPillar.soilCarried());
+                    "reason", how.why().isEmpty() ? "нет пола через провал" : how.why(), "limit", limit, "soil", c.temporaryPillar.soilCarried());
             return false;
         }
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks

@@ -195,9 +195,13 @@ public final class CompanionReach {
 
     /** The same, with a say over which bank is taken: a bank no walk comes to is no bank for a drop's floor either. */
     public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell, java.util.function.Predicate<BlockPos> bankOk) {
-        return bridge(c, level, cell, WORK_REACH, end -> airForBody(c, level, end)
+        BridgePlan plan = bridge(c, level, cell, WORK_REACH, end -> airForBody(c, level, end)
                 && CompanionMiningNavigation.pickupStand(c, end)
                 && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false, bankOk);
+        // A floor with no cell to lay is no floor for a drop: the floor under the walk already stands, so the walk should have
+        // come to it — and the walk did not, which is why the drop is being floored to at all. Null, not an empty plan: the
+        // pickup must give the drop up at once, never walk at a bank across the gap for a floor it has nothing to lay.
+        return plan != null && plan.length() > 0 ? plan : null;
     }
 
     private static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, java.util.function.Predicate<BlockPos> endOk,
@@ -217,6 +221,10 @@ public final class CompanionReach {
             ends.add(end.immutable());
         }
         ends.sort(java.util.Comparator.comparingDouble(end -> end.distSqr(c.blockPosition())));
+        // A bank whose floor to the end asks no cell is a bank on the far side of the gap, not on his: the floor already stands
+        // under the walk from it, so it is no floor from him. Kept only as the last answer (a walk over a floor already there).
+        BridgePlan fallback = null;
+        double fallbackWalk = Double.MAX_VALUE;
         for (BlockPos end : ends) {
             BridgePlan best = null;
             double bestWalk = Double.MAX_VALUE;
@@ -247,22 +255,32 @@ public final class CompanionReach {
                         cells.add(floor.immutable());
                     }
                     if (!free) continue;
+                    if (cells.isEmpty()) {
+                        // Nothing to lay between this bank and the far cell: the bank stands on the far side of the gap, so keep
+                        // walking back to the edge of the gap on his own side.
+                        if (fallback == null || start.distSqr(feet) < fallbackWalk) {
+                            fallback = new BridgePlan(start.immutable(), end, List.of());
+                            fallbackWalk = start.distSqr(feet);
+                        }
+                        continue;
+                    }
                     // A floor already there (a ledge, his own bridge from before) asks no material: only what he still lacks does.
                     if (cells.size() > material && !dig) continue;
                     if (best == null || start.distSqr(feet) < bestWalk) {
                         best = new BridgePlan(start.immutable(), end, List.copyOf(cells));
                         bestWalk = start.distSqr(feet);
                     }
-                    // The first bank on this line is the edge of the gap; every farther one lies behind it, its own floor solid.
+                    // The first bank on this line that lays a floor is the edge of the gap; every farther one lies behind it, its
+                    // own floor solid.
                     break;
                 }
             }
             if (best != null) return best;
         }
-        return null;
+        return fallback;
     }
 
-    /** How many cells of floor he carries: any solid block item in the bag or hands is a cell of a bridge. */
+    /** How many cells of floor he carries: any full block item in the bag or hands is a cell of a bridge. */
     public static int bridgeBlocks(CompanionEntity c) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) {
@@ -274,13 +292,17 @@ public final class CompanionReach {
         return count;
     }
 
-    /** Whether this stack is a block that can be set down as a cell of floor. */
+    /**
+     * Whether this stack is a block that can be set down as a cell of floor. A cell of floor is a full block: he walks onto it and
+     * stands level with the cell above it, and a body on a fence, a gate, a slab or a chest stands part of a block higher — the
+     * walk onto the next cell would never read him as standing there (the owner's bag, 3.12: a fence gate among his blocks).
+     */
     public static boolean placeable(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem item
-                && !item.getBlock().defaultBlockState().getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
+                && item.getBlock().defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
-    /** The material for a bridge in his hand: the first solid block of the hands or the bag. */
+    /** The material for a bridge in his hand: the first full block of the hands or the bag. */
     static ItemStack bridgeMaterial(CompanionEntity c) {
         if (placeable(c.getMainHandItem())) return c.getMainHandItem();
         if (placeable(c.getOffhandItem())) return c.getOffhandItem();
