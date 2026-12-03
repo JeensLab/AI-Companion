@@ -1050,6 +1050,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     CompanionActionResult equipForSupport(String itemId) { return equipment.equipForSupport(itemId); }
     CompanionActionResult equipForWork(String itemId) { return equipment.equipForWork(itemId); }
     public CompanionActionResult unequipItem(String slotName) { return equipment.unequipItem(slotName); }
+    /** «Поешь» (CompanionEating.order) and how the meal it began ended (null while he is eating). */
+    public CompanionActionResult eatOnOrder() { return meals.order(); }
+    public CompanionActionResult mealOutcome() { return meals.mealOutcome(); }
     CompanionActionResult unequipForSupport(String slotName) { return equipment.unequipForSupport(slotName); }
     NonNullList<ItemStack> copyBag() { return equipment.copyBag(); }
     public static EquipmentSlot equipmentSlot(String name) { return CompanionEquipment.equipmentSlot(name); }

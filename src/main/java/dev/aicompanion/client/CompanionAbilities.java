@@ -65,6 +65,7 @@ public final class CompanionAbilities {
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
+            new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере или руде", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),

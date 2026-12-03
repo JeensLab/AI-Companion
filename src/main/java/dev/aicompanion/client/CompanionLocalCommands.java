@@ -59,6 +59,8 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
+        if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -249,6 +251,7 @@ public final class CompanionLocalCommands {
             case "unguard" -> new PlannedAction("stop_protect", 0, 1);
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
+            case "eat" -> new PlannedAction("eat_food", 0, 1);
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
             case "work" -> {
@@ -410,6 +413,8 @@ public final class CompanionLocalCommands {
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
+        // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
+        if (command.equals("companion eat")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.

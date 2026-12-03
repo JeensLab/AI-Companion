@@ -80,6 +80,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     /** Takes the plan into the queue; the future completes with the report. {@code stale} says the plan was invalidated from outside. */
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
@@ -117,6 +119,30 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             }
         }
         return queued.completion();
+    }
+
+    /** The meal in flight, if any: one answer per meal, so a second «поешь» meanwhile is dropped, not answered again. */
+    private CompletableFuture<String> mealRun;
+
+    /** The meal runs on its own plan, outside the queue: the queue holds one task at a time, and the dig in it must neither wait the meal out nor be cancelled by it. */
+    private synchronized CompletableFuture<String> meal(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        Binding bound = binding;
+        if (bound.server() == null || bound.playerId() == null)
+            return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
+        if (mealRun != null && !mealRun.isDone()) {
+            CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "reason", "meal_in_flight");
+            return CompletableFuture.completedFuture("");
+        }
+        long started = System.nanoTime();
+        mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
+            CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+            return outcome.report();
+        }).whenComplete((report, error) -> {
+            if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
+            CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
+                    "generationCurrent", !stale.getAsBoolean(), "report", report, "exception", error != null);
+        });
+        return mealRun;
     }
 
     private void switchPetQuestion(CompanionTaskQueue.Task queued, BooleanSupplier stale, CompanionPet requested) {

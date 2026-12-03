@@ -43,6 +43,8 @@ public final class CompanionSleepTests {
     @AfterBatch(batch = "companion_sleep_portable") public static void afterPortable(ServerLevel level) { endNight(level); }
     @AfterBatch(batch = "companion_sleep_threat") public static void afterThreat(ServerLevel level) { endNight(level); }
     @AfterBatch(batch = "companion_sleep_auto") public static void afterAuto(ServerLevel level) { endNight(level); }
+    @BeforeBatch(batch = "companion_sleep_meal") public static void beforeMeal(ServerLevel level) { startNight(level); }
+    @AfterBatch(batch = "companion_sleep_meal") public static void afterMeal(ServerLevel level) { endNight(level); }
 
     static void startNight(ServerLevel level) {
         previousTime = level.getDayTime();
@@ -156,6 +158,31 @@ public final class CompanionSleepTests {
                     companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 2));
                     var craft = CompanionEvents.executeAction(scene.player(), "craft_item", "minecraft:stick", 1, "auto", "", "near_player");
                     h.assertTrue(craft.success() && !companion.isSleeping(), "A new order did not wake him: " + craft.message());
+                })
+                .thenSucceed();
+    }
+
+    /** «Поешь» wakes him like any order: asleep his meal would freeze at the first bite and be eaten in the morning. */
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_meal", timeoutTicks = 400)
+    public static void aMealOrderWakesHimAndIsEaten(GameTestHelper h) {
+        Scene scene = scene(h);
+        CompanionEntity companion = scene.companion();
+        BlockPos playerBed = bed(h, new BlockPos(14, 1, 12));
+        bed(h, new BlockPos(19, 1, 16));
+        CompanionEvents.setSleep(companion, true, true);
+        scene.player().startSleeping(playerBed);
+        var plan = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<dev.aicompanion.client.CompanionPlanRunner.Outcome>>();
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not join the sleeping player"))
+                .thenExecute(() -> {
+                    companion.setItem(0, new ItemStack(Items.BREAD, 3));
+                    companion.setHealth(17);
+                    plan.set(dev.aicompanion.client.CompanionPlanRunner.run(java.util.List.of(new dev.aicompanion.client.PlannedAction("eat_food", 0, 1)),
+                            new dev.aicompanion.client.CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-sleep-meal", () -> false)));
+                })
+                .thenWaitUntil(() -> {
+                    h.assertTrue(plan.get().isDone() && !plan.get().isCompletedExceptionally(), "The meal is still going on");
+                    String report = plan.get().join().report();
+                    h.assertTrue(report.contains("Съел") && companion.carriedCount("minecraft:bread") == 2, "Bread " + companion.carriedCount("minecraft:bread") + " | " + report);
                 })
                 .thenSucceed();
     }
