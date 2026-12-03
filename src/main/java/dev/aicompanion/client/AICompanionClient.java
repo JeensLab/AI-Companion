@@ -66,6 +66,7 @@ public final class AICompanionClient {
     );
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
+    private long recordedActivityQuestion;
     private String recordingKey = "";
     private int preferenceSyncTicks;
     private Object previousWorld;
@@ -199,6 +200,7 @@ public final class AICompanionClient {
             } else {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
+                recordedActivityQuestion = CompanionActivityClient.question();
                 MicrophoneRecorder.start();
                 minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
@@ -212,7 +214,7 @@ public final class AICompanionClient {
                 CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
                     CompanionSpeech.logLevel(audio, listener);
                     return CompanionSpeech.transcribe(audio, listener, key);
-                }));
+                }), recordedActivityQuestion);
             }
         }
         wasPushToTalkDown = pushToTalkDown;

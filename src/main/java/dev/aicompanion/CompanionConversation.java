@@ -219,15 +219,21 @@ public final class CompanionConversation {
         return common.size() >= 3 && common.size() >= Math.max(words.size(), previous.size()) * .75;
     }
     public void delivered(String text, long now, int jitter) {
+        delivered(text, now, jitter, true);
+    }
+    private void delivered(String text, long now, int jitter, boolean trackQuestion) {
         if (text == null || text.isBlank()) return;
         recent.addLast(normalize(text));
         while (recent.size() > 12) recent.removeFirst();
         // Silence abandons the topic, never grants consent or invites another question.
-        if (text.contains("?")) { awaitingAnswer = true; unansweredQuestion = true; answerUntil = now + ANSWER_WAIT; }
+        if (trackQuestion && text.contains("?")) { awaitingAnswer = true; unansweredQuestion = true; answerUntil = now + ANSWER_WAIT; }
         activity(now, jitter);
     }
     public void initiativeDelivered(String text, long now, int jitter) {
         delivered(text, now, jitter); nextOpportunity = now + gap(jitter, intervalPercent);
+    }
+    public void activityOffered(String text, long now, int jitter) {
+        delivered(text, now, jitter, false); nextOpportunity = now + gap(jitter, intervalPercent);
     }
     static String normalize(String text) {
         return text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\p{N}]+", " ").strip();

@@ -17,7 +17,7 @@ import java.util.Set;
 
 /**
  * Review of PR #158: at 854×480 (427×240 at GUI scale 2) the behaviour screen pages its switches four rows at a time —
- * seven pages for the current rows — while 1920×1080 (960×540) keeps two. Paging is deliberate, and no switch
+ * ten pages for the current rows — while 1920×1080 (960×540) keeps three. Paging is deliberate, and no switch
  * may become unreachable on the smaller screen. The model settings have their own screen behind the first row of
  * «Поведение»: its switch, fields and reference block must not overlap and must stay reachable at every GUI size too.
  * No client is needed: the geometry is pure arithmetic.
@@ -52,7 +52,7 @@ public final class CompanionScreenLayoutTests {
                         "Not every switch is reachable at height " + height + " with " + rows + " rows: " + seen);
             }
         }
-        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
+        h.assertTrue(CompanionSwitchLayout.BEHAVIOUR_ROWS == 40 && CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
                 "854×480 no longer pages four rows at a time");
         h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");
         int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;

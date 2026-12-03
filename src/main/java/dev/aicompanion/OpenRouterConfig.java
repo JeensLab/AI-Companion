@@ -16,6 +16,14 @@ public final class OpenRouterConfig {
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);
     public static final ModConfigSpec.BooleanValue AUTONOMOUS_SPEECH = BUILDER.define("autonomousSpeech", true);
+    public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
+            .comment("Let Oleg suggest available work and start it after the player agrees.")
+            .translation("config.aicompanion.activity_offers")
+            .define("activityOffers", true);
+    public static final ModConfigSpec.IntValue ACTIVITY_OFFER_MINUTES = BUILDER
+            .comment("Minimum active minutes between Oleg's offers of work.")
+            .translation("config.aicompanion.activity_offer_minutes")
+            .defineInRange("activityOfferMinutes", 10, 1, 60);
     public static final ModConfigSpec.BooleanValue FISHING_INVITATIONS = BUILDER
             .comment("Let Oleg invite the player to fish in quiet moments near water.")
             .define("fishingInvitations", true);

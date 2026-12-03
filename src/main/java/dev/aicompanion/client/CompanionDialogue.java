@@ -650,6 +650,7 @@ public final class CompanionDialogue {
     /** «Добыл 1 из 5» for ore or stone, said like a person: how many, of how many, and the plain reason. */
     /** The outcome of a store order, in the words of the container it named. */
     private static String storedReply(List<PlannedAction> actions, String last) {
+        if (last.startsWith("Сложил дома ")) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
         return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";
