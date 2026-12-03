@@ -60,6 +60,7 @@ public final class CompanionPreferences {
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.CAT, OpenRouterConfig.PET_CAT.get());
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.DOG, OpenRouterConfig.PET_DOG.get());
                 companion.setPetEnabled(dev.aicompanion.entity.CompanionPet.PARROT, OpenRouterConfig.PET_PARROT.get());
+                companion.setHorseEnabled(OpenRouterConfig.PET_HORSE.get());
                 companion.setPetSearchRadius(OpenRouterConfig.PET_SEARCH_RADIUS.get());
                 companion.setConversationAvailable(conversationAvailable);
                 companion.autonomy().configureFishing(leisureFishing);

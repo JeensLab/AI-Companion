@@ -69,7 +69,7 @@ public final class CompanionParkHold {
                  "goal_status", "goal_cancel", "goal_defer", "goal_resume",
                  "repair_item", "disenchant_item", "compost_items", "go_to_place", "remember_place", "fish", "sleep", "eat_food",
                  "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
-                 "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location" -> false;
+                 "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location" -> false;
             default -> true;
         };
     }

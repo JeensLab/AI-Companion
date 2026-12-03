@@ -22,7 +22,7 @@ public final class CompanionPlanCodec {
             "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
-            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location");
+            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
     private static final Set<String> PET_ORDERS = Set.of("tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot");
@@ -287,7 +287,9 @@ public final class CompanionPlanCodec {
                     boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
                     if (count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
                 }
-                if ("pet_location".equals(type) && (count != 1 || !"all".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
+                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1 || !item.isEmpty())) throw invalid();
+                if ("pet_location".equals(type) && (count != 1
+                        || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
                 // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
                 boolean storage = "store_items".equals(type) || "take_items".equals(type);
