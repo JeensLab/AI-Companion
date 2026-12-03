@@ -70,6 +70,7 @@ final class CompanionHunting {
             return true;
         }
         if (c.getHealth() >= FIGHT_AGAIN) { retreating = false; return false; }
+        if (!retreating) stepTo = null;
         retreating = true;
         c.setTarget(null);
         w.orderProgressTime = level.getGameTime();
@@ -79,12 +80,17 @@ final class CompanionHunting {
                 mob -> mob.isAlive() && mob.getTarget() == c && c.fairTarget(mob, true)).stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
         if (onHim != null) { c.getLookControl().setLookAt(onHim); c.combat.strike(onHim); }
         var from = onHim != null ? onHim : remaining.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
-        if (from != null && from.distanceToSqr(c) < 10 * 10 && c.getNavigation().isDone()) {
+        if (stepTo != null && c.blockPosition().closerThan(stepTo, 2)) stepTo = null;
+        if (stepTo == null && from != null && from.distanceToSqr(c) < 10 * 10) {
             var away = net.minecraft.world.entity.ai.util.LandRandomPos.getPosAway(c, 12, 5, from.position());
-            if (away != null) c.getNavigation().moveTo(away.x, away.y, away.z, 1.2D);
+            if (away != null) stepTo = BlockPos.containing(away);
         }
+        if (stepTo != null && w.route.follow(stepTo, 1, true) != CompanionTravel.Step.WALKING) { stepTo = null; c.travel().reset(); }
         return true;
     }
+
+    /** Where he steps back to; a new spot only when this one is reached or out of the way. */
+    private BlockPos stepTo;
 
     /**
      * hunt_animals, like a player: the nearest grown animal on foot, chased and hit with the best weapon; the meat, leather,
