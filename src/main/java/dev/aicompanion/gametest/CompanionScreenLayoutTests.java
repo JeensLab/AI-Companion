@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Review of PR #158: at 854×480 (427×240 at GUI scale 2) the behaviour screen pages its switches four rows at a time —
- * seven pages for the current rows — while 1920×1080 (960×540) keeps two. Paging is deliberate, and no switch
- * may become unreachable on the smaller screen. The model settings have their own screen behind the first row of
+ * Review of PR #158: at 854×480 (427×240 at GUI scale 2) the behaviour screen pages its switches a few rows at a time,
+ * as many pages as the rows it adds need; 1920×1080 (960×540) keeps more. Paging is deliberate, and no switch may
+ * become unreachable on the smaller screen, however many rows the screen grows. The model settings have their own screen behind the first row of
  * «Поведение»: its switch, fields and reference block must not overlap and must stay reachable at every GUI size too.
  * No client is needed: the geometry is pure arithmetic.
  */
@@ -28,7 +28,7 @@ public final class CompanionScreenLayoutTests {
     @GameTest(template = "empty")
     public static void everySwitchStaysReachableAtASmallGui(GameTestHelper h) {
         // The switches the screen adds today, and counts above and below it: the layout must cover any of them.
-        for (int rows : new int[]{CompanionSwitchLayout.BEHAVIOUR_ROWS, 1, 45}) {
+        for (int rows : new int[]{CompanionSwitchLayout.BEHAVIOUR_ROWS, 1, 12, 45}) {
             for (int height : new int[]{240, 540}) {
                 int perPage = CompanionSwitchLayout.perPage(height), pages = CompanionSwitchLayout.pages(rows, height);
                 List<Integer> seen = new ArrayList<>();
@@ -52,6 +52,12 @@ public final class CompanionScreenLayoutTests {
                         "Not every switch is reachable at height " + height + " with " + rows + " rows: " + seen);
             }
         }
+        // The pages are the rows the screen adds, whatever that number is: a small GUI shows fewer of them at a time than a
+        // large one, and a row added to the screen must not break the layout (the loop above proves every row reachable).
+        h.assertTrue(CompanionSwitchLayout.perPage(240) < CompanionSwitchLayout.perPage(540),
+                "854×480 no longer pages fewer rows at a time than 1920×1080");
+        h.assertTrue(CompanionSwitchLayout.pages(12, 240) > CompanionSwitchLayout.pages(12, 540),
+                "854×480 no longer takes more pages than 1920×1080");
         h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
                 "854×480 no longer pages four rows at a time");
         h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");

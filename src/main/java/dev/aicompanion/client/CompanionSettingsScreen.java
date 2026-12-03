@@ -27,6 +27,8 @@ import java.util.List;
  */
 public final class CompanionSettingsScreen extends Screen {
     private static final int MAX_RADIUS = dev.aicompanion.entity.CompanionEntity.MAX_SEARCH_RADIUS;
+    /** The colour of a field that holds no whole number in its range: the setting is not saved while it is red. */
+    private static final int INVALID = 0xFF5555;
     private static final String[] LABELS = {"Имя компаньона", "Ключ API", "Модель", "Ключ голосового сервиса",
             "ID голоса", "Характер компаньона"};
     private final Screen parent;
@@ -76,14 +78,14 @@ public final class CompanionSettingsScreen extends Screen {
         // The header entries share the top band: below 418 px they take two rows, so no entry sits inside another and none
         // runs past the right edge. The fourth place is the «Метки» page.
         addRenderableWidget(Button.builder(Component.literal("Поведение"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionBehaviorScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionBehaviorScreen(this));
         }).bounds(header.behavior().x(), header.behavior().y(), header.behavior().width(), header.behavior().height()).build());
         addRenderableWidget(Button.builder(Component.literal("Вещи после смерти"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionDeathRecoveryScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionDeathRecoveryScreen(this));
         }).bounds(header.death().x(), header.death().y(), header.death().width(), header.death().height()).tooltip(Tooltip.create(Component.literal(
                 "Возвращаться за своими вещами после смерти: выключатель и сколько попыток он делает."))).build());
         addRenderableWidget(Button.builder(Component.literal("Метки"), b -> {
-            saveAndClose(); minecraft.setScreen(new CompanionMarkersScreen(this));
+            if (saveAndClose()) minecraft.setScreen(new CompanionMarkersScreen(this));
         }).bounds(header.markers().x(), header.markers().y(), header.markers().width(), header.markers().height()).tooltip(Tooltip.create(Component.literal(
                 "Запомненные места с названиями: переименовать, удалить, изменить координаты, добавить текущее место и выключатель."))).build());
         addRenderableWidget(Button.builder(memoryLabel(), b -> {
@@ -103,6 +105,10 @@ public final class CompanionSettingsScreen extends Screen {
         searchRadius.setMaxLength(3);
         tip(searchRadius, "Как далеко он сам уходит искать деревья, руду и прочее и гуляет без тебя, в блоках.");
         searchRadius.setFilter(value -> value.matches("\\d{0,3}"));
+        // The one editor of the search distance: a typed number in the setting's own 16..128 (NUMIN, #105). An empty or
+        // out-of-range field is not saved and is shown red until it is right.
+        searchRadius.setResponder(text -> searchRadius.setTextColor(
+                CompanionSwitchLayout.typedSearchRadius(text) < 0 ? INVALID : 0xE0E0E0));
         openRouterKey = addRowField(1, left, fieldWidth - 70, "Ключ API", OpenRouterConfig.API_KEY.get(), true);
         openRouterKey.setHint(Component.literal("OpenRouter или https-сервер; локальному не нужен").withStyle(ChatFormatting.GRAY));
         tip(openRouterKey, "Ключ OpenRouter (sk-or-…): через него компаньон думает и говорит, а без ключа голосового сервиса — и слышит твой микрофон. "
@@ -229,20 +235,14 @@ public final class CompanionSettingsScreen extends Screen {
         if (pager != null) pager.setMessage(Component.literal("Ещё (" + (this.page + 1) + "/" + pages + ")"));
     }
 
-    private void saveAndClose() {
-        OpenRouterConfig.COMPANION_NAME.set(CompanionIdentity.cleanName(companionName.getValue()));
-        OpenRouterConfig.COMPANION_NAME.save();
-        int radius;
-        try { radius = Integer.parseInt(searchRadius.getValue()); } catch (NumberFormatException ignored) { radius = 64; }
-        OpenRouterConfig.SEARCH_RADIUS.set(Math.max(16, Math.min(MAX_RADIUS, radius)));
-        OpenRouterConfig.SEARCH_RADIUS.save();
-        CompanionPreferences.sync();
-        OpenRouterConfig.API_KEY.set(openRouterKey.getValue().trim());
-        OpenRouterConfig.API_KEY.save();
-        OpenRouterConfig.MODEL.set(model.getValue().trim());
-        OpenRouterConfig.MODEL.save();
-        OpenRouterConfig.API_URL.set(apiUrl.getValue().trim());
-        OpenRouterConfig.API_URL.save();
+    private boolean saveAndClose() {
+        // The search distance is the one field that may refuse: no whole number in 16..128 is not saved, the field stays red,
+        // and the screen waits for the player to fix it instead of closing on a value nobody typed (NUMIN, #105).
+        boolean saved = dev.aicompanion.CompanionSettingsSave.saveAll(dev.aicompanion.CompanionSettingsSave::writeFields, companionName.getValue(), openRouterKey.getValue(),
+                model.getValue(), apiUrl.getValue(), searchRadius.getValue(), radius -> {
+                    OpenRouterConfig.SEARCH_RADIUS.set(radius);
+                    OpenRouterConfig.SEARCH_RADIUS.save();
+                });
         readSpeechFields();
         for (SpeechProvider provider : SpeechProvider.values()) {
             SpeechCredentials credentials = speechCredentials.get(provider);
@@ -253,7 +253,15 @@ public final class CompanionSettingsScreen extends Screen {
         OpenRouterConfig.SPEECH_PROVIDER.save();
         OpenRouterConfig.PERSONALITY.set(personality.getValue().trim());
         OpenRouterConfig.PERSONALITY.save();
+        if (!saved) {
+            searchRadius.setTextColor(INVALID);
+            setFocused(searchRadius);
+            CompanionPreferences.sync();
+            return false;
+        }
+        CompanionPreferences.sync();
         onClose();
+        return true;
     }
 
     @Override
