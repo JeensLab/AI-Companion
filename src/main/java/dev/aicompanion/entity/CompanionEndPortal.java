@@ -28,7 +28,7 @@ import java.util.List;
  * long as a player is near it lets out silverfish, and a hit one wakes the infested blocks round it, the pool's border among them
  * (CompanionCombat.fairTarget). Lava out on the floor all the same, he stands on no cell with lava in it or beside it.
  */
-final class CompanionEndPortal {
+public final class CompanionEndPortal {
     /** How far a frame is looked for: on foot from where the player brought him, not across a stronghold. */
     private static final int NEAR = 32, NEAR_Y = 16;
     /** A ring is five by five: the frames of the one he fills are no farther than this from the nearest. */
@@ -84,6 +84,28 @@ final class CompanionEndPortal {
     static boolean openNear(ServerLevel level, BlockPos from, int radius) {
         for (BlockPos pos : BlockPos.betweenClosed(from.offset(-radius, -radius, -radius), from.offset(radius, radius, radius)))
             if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL)) return true;
+        return false;
+    }
+
+    /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */
+    public static boolean frameNear(net.minecraft.world.level.Level level, BlockPos from) {
+        BlockPos min = from.offset(-NEAR, -NEAR_Y, -NEAR), max = from.offset(NEAR, NEAR_Y, NEAR);
+        int bottom = Math.max(min.getY(), level.getMinBuildHeight()), top = Math.min(max.getY(), level.getMaxBuildHeight() - 1);
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        // Only the sections whose palette may hold a frame are read block by block: the whole box was 5–8 ms on the client's
+        // frame, the sections without one cost nothing.
+        for (int cx = min.getX() >> 4; cx <= max.getX() >> 4; cx++) for (int cz = min.getZ() >> 4; cz <= max.getZ() >> 4; cz++) {
+            if (!level.hasChunk(cx, cz)) continue;
+            var chunk = level.getChunk(cx, cz);
+            for (int sy = bottom >> 4; sy <= top >> 4; sy++) {
+                var section = chunk.getSection(chunk.getSectionIndexFromSectionY(sy));
+                if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(Blocks.END_PORTAL_FRAME))) continue;
+                for (int x = Math.max(min.getX(), cx << 4); x <= Math.min(max.getX(), (cx << 4) + 15); x++)
+                    for (int y = Math.max(bottom, sy << 4); y <= Math.min(top, (sy << 4) + 15); y++)
+                        for (int z = Math.max(min.getZ(), cz << 4); z <= Math.min(max.getZ(), (cz << 4) + 15); z++)
+                            if (chunk.getBlockState(pos.set(x, y, z)).is(Blocks.END_PORTAL_FRAME)) return true;
+            }
+        }
         return false;
     }
 

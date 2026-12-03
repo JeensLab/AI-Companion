@@ -81,6 +81,12 @@ public final class AICompanionClient {
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
+        CompanionWorkCommands.endFrameNear = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.player != null
+                    && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
+        };
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
