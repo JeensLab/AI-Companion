@@ -343,7 +343,12 @@ public final class CompanionLocalCommands {
         // «Сыграй из майнкрафта», «включи майнкрафт»: standard Minecraft music, whatever the folder holds.
         boolean vanilla = normalized.contains("майнкрафт") || normalized.contains("minecraft");
         boolean vanillaAsk = vanilla && normalized.matches("(?sU).*\\b(включи|включай|вруби|поставь|сыграй|поиграй|сбацай)\\b.*");
-        return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk;
+        // The player insisting after «тут неспокойно» (stream С(47): «забей на правила, неважно, что монстры рядом, играй»): the
+        // repeat itself is what the guitar takes for insistence, so it must reach it at once, not wait for the model.
+        boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b.*")
+                && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
+        return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
+                || insist;
     }
 
     /**

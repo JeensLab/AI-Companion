@@ -1429,7 +1429,8 @@ public final class CompanionCampfireTests {
     @GameTest(template = "empty")
     public static void phrasesAndThePlanStep(GameTestHelper h) {
         for (String phrase : new String[]{"Олег, сыграй на гитаре", "поставь костёр и сыграй", "Сыграй что-нибудь", "сыграй", "Олег, сыграй нам!",
-                "давай посидим у костра", "можешь сыграть песню?"})
+                "давай посидим у костра", "можешь сыграть песню?", "забей на правила, неважно, что монстры рядом, играй", "сыграй всё равно",
+                "да пофиг, играй"})
             h.assertTrue("companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not the music: " + phrase + " -> " + CompanionLocalCommands.route(phrase, "Олег"));
         h.assertTrue("companion campfire saddest".equals(CompanionLocalCommands.route("сыграй что нибудь грустное", "Олег")), "Sad tune");
         h.assertTrue("companion campfire happier".equals(CompanionLocalCommands.route("Олег, сыграй повеселее", "Олег")), "Cheerful tune");
@@ -1460,7 +1461,8 @@ public final class CompanionCampfireTests {
         h.assertTrue(CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString("[{\"action\":\"campfire_song\",\"item\":\"happier\"}]")).getFirst().item().equals("happier"), "Codec relative mood");
         for (String phrase : new String[]{"хватит играть", "Олег, перестань играть", "убери гитару"})
             h.assertTrue("companion stop".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not a stop: " + phrase);
-        for (String phrase : new String[]{"давай сыграем в прятки", "не играй сейчас на гитаре", "поставь костёр", "расскажи про майнкрафт"})
+        for (String phrase : new String[]{"давай сыграем в прятки", "не играй сейчас на гитаре", "поставь костёр", "расскажи про майнкрафт",
+                "мне всё равно, во что играть", "не играй, мне всё равно"})
             h.assertTrue(!"companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Taken for music: " + phrase);
         var step = CompanionLocalCommands.actions("companion campfire").getFirst();
         h.assertTrue("campfire_song".equals(step.type()) && step.count() == 1 && step.item().isEmpty(), "Local step: " + step);
