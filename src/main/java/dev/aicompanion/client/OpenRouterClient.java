@@ -101,10 +101,10 @@ public final class OpenRouterClient {
                 ? "Ключ OpenRouter мод отправляет только в OpenRouter: для этого сервера впиши его собственный ключ."
                 : "Ключ не отправлен: по обычному http через сеть мод его не передаёт — нужен адрес https или сервер на этом компьютере.";
     }
-    /** The model field defaults to openrouter/auto: an own server answers «model not found», which alone does not say what to change. */
+    /** The model field defaults to an OpenRouter model: an own server answers «model not found», which alone does not say what to change. */
     public static String modelNote(URI endpoint, String model) {
         String id = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
-        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/"))
+        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault()))
                 ? "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели." : "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
@@ -348,26 +348,44 @@ public final class OpenRouterClient {
         boolean thinking = OpenRouterConfig.THINKING.get();
         int budget = answerBudget(thinking);
         CompanionDiagnostics.event(trace, "model_protocol", "tools", true, "forcePlan", forcePlan, "thinking", thinking, "maxTokens", budget);
-        return answer(endpoint, true, forcePlan, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
-            Throwable cause = error.getCause() == null ? error : error.getCause();
-            // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
-            if (cause instanceof UnsupportedToolsException) {
-                CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
-                return answer(endpoint, false, forcePlan, thinking, budget, trace, userMessage, context);
-            }
-            return CompletableFuture.failedFuture(cause);
-        }).thenApply(response -> {
-            JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
-            CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
-                    "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
-            if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
-                throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
-            }
-            CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
-            CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        var withoutTools = new java.util.concurrent.atomic.AtomicBoolean();
+        long started = System.nanoTime();
+        java.util.function.Function<Boolean, CompletableFuture<JsonObject>> ask = forced ->
+                answer(endpoint, true, forced, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
+                    if (cause instanceof UnsupportedToolsException) {
+                        withoutTools.set(true);
+                        CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
+                        return answer(endpoint, false, forced, thinking, budget, trace, userMessage, context);
+                    }
+                    return CompletableFuture.failedFuture(cause);
+                });
+        return ask.apply(forcePlan).thenCompose(response -> {
+            CompanionReply reply = decoded(response, userText, forcePlan, trace);
             if (wordsRefused(userText, forcePlan, reply)) {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
+            if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
+            CompanionReply honest = new CompanionReply(NOT_UNDERSTOOD, List.of());
+            // A server without tools cannot be made to plan, and a slow first answer leaves no time for a second one: he says so at once.
+            boolean late = System.nanoTime() - started > PROMISE_RETRY_WITHIN.toNanos();
+            boolean ended;
+            synchronized (HISTORY) { ended = requestGeneration != generation || HISTORY.stream().noneMatch(entry -> entry == userMessage); }
+            CompanionDiagnostics.event(trace, "model_promise_retry", "text", reply.text(), "withoutTools", withoutTools.get(), "late", late, "ended", ended);
+            if (ended) throw new java.util.concurrent.CancellationException("Сессия закончилась до повтора запроса.");
+            if (withoutTools.get() || late) return CompletableFuture.completedFuture(honest);
+            // One quiet retry with the plan required; still none, or it failed, and he says so instead of promising.
+            return ask.apply(true).thenApply(again -> {
+                CompanionReply retried = decoded(again, userText, true, trace);
+                return retried.actions().isEmpty() ? honest : retried;
+            }).exceptionally(error -> {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                if (cause instanceof CancellationException cancelled) throw cancelled;
+                CompanionDiagnostics.failure(trace, "model_promise_retry", cause);
+                return honest;
+            });
+        }).thenApply(reply -> {
             if (!recordReply(requestGeneration, reply.text())) {
                 throw new java.util.concurrent.CancellationException("Сессия закончилась до ответа модели.");
             }
@@ -388,6 +406,45 @@ public final class OpenRouterClient {
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         return forcePlan && reply.actions().isEmpty()
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
+    }
+
+    private static CompanionReply decoded(JsonObject response, String userText, boolean forcePlan, String trace) {
+        JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
+        CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
+                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
+        if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
+            throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
+        }
+        CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
+        CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        return reply;
+    }
+
+    static final String NOT_UNDERSTOOD = "Не понял, что сделать — скажи ещё раз.";
+    /** The quiet retry goes only after a quick first answer: two full answers would wait past the 90 s the player is promised. */
+    private static final java.time.Duration PROMISE_RETRY_WITHIN = java.time.Duration.ofSeconds(30);
+    /** He says he goes or does it now: first person, not after «не». Present tense of work («рублю») is a report, not a promise. */
+    private static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пошел|пошли|бегу|побегу|"
+            + "схожу|сбегаю|отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|сделаем|доделаю|скрафчу|создам|построю|дострою|"
+            + "поставлю|добуду|накопаю|нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|"
+            + "пожарю|убью|надену|отведу|будет сделано)(?![а-я])");
+    /** A question word among the first three words: voice input drops «?» and the comma after a name («олег что делаешь»). */
+    private static final String QUESTION_START = "(?s)\\s*(?:[^\\s?]+\\s+){0,2}(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ли|разве)(?![а-я]).*";
+    /** A promise put off or on a condition is talk: «потом схожу», «как рассветёт — схожу», «сделаю, если дашь брёвен». */
+    private static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
+    /** A story or a joke may have anyone in it say «возьму». */
+    private static final String TALK_ASKED = "(?s).*(?:расска|анекдот|шутк|шути|истори|байк|сказк).*";
+
+    /**
+     * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
+     * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
+     * already required the plan is {@link #wordsRefused} instead.
+     */
+    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
+        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?") || reply.text().contains("?")) return false;
+        String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
+        String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        return !asked.matches(QUESTION_START) && !asked.matches(TALK_ASKED) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
@@ -520,6 +577,7 @@ public final class OpenRouterClient {
         String first = persona
                 + "\nОбычно 1–2 короткие фразы. "
                 + "Например: «Окей, я за деревом», «Ага, сейчас сделаю», «Слушай, тут прохода нет». "
+                + "«Иду», «сделаю», «отхожу» говори только вместе с планом в том же ответе; если делать нечего или нечем — скажи это прямо, без «сейчас». "
                 + "Не озвучивай планы, номера шагов, списки инвентаря и технические записи. Не говори «план принят», «выполняю задачу», «результат сообщу после действий». "
                 + "Ты живой игрок, а не программа: о своих делах говори от первого лица («не нашёл подхода», «камень кончился»). "
                 + "Никогда не упоминай движок, систему, отчёты, команды, ID вида minecraft:… и списки координат; координаты называй, только если спрашивают, где что. "
