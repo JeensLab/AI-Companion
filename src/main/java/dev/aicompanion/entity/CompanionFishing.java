@@ -89,6 +89,12 @@ public final class CompanionFishing {
     /** Whether there is water about him to fish in (the planner of «добудь»). */
     static boolean about(CompanionEntity c, ServerLevel level) { return water(c, level, Set.of()) != null; }
 
+    /** A rod in his hands or bag, as the client sees it too (the bag by its synced line): no invitation to fish without one. */
+    public static boolean hasRod(CompanionEntity c) {
+        return c.getMainHandItem().is(Items.FISHING_ROD) || c.getOffhandItem().is(Items.FISHING_ROD)
+                || java.util.Arrays.stream(c.getStoredItemsForAi().split(", ")).anyMatch(entry -> entry.matches("\\d+x " + ROD + "( .*)?"));
+    }
+
     /** A cheap local check for invitations and short autonomous trips, limited to already loaded terrain. */
     public static boolean waterNearby(Level level, BlockPos center) {
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-8, -3, -8), center.offset(8, 2, 8))) {

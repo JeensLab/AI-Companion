@@ -413,7 +413,7 @@ public final class CompanionPlanRecoveryTests {
         report.append("\nНадел: Железный шлем.\nОтдал тебе 1 «Железный шлем».");
         String said = CompanionDialogue.summarize(plan, report.toString());
         h.assertTrue(said.equals("Остальное сделал. Не вышло: «" + CompanionDialogue.itemName(parts.get(0)) + "», «" + CompanionDialogue.itemName(parts.get(1))
-                + "», «" + CompanionDialogue.itemName(parts.get(2)) + "» — до оставшейся руды безопасно не добраться."), said);
+                + "», «" + CompanionDialogue.itemName(parts.get(2)) + "» — до оставшейся руды («железная руда») безопасно не добраться."), said);
         h.succeed();
     }
 
@@ -468,6 +468,24 @@ public final class CompanionPlanRecoveryTests {
         var plan = List.of(new PlannedAction("obtain_item", 0, 2, "minecraft:iron_helmet"), new PlannedAction("obtain_item", 0, 2, "minecraft:iron_boots"));
         String said = CompanionDialogue.summarize(plan, CompanionDialogue.PARTIAL_PREFIX + "«" + CompanionDialogue.itemName("minecraft:iron_helmet") + "»: " + flooded);
         h.assertTrue(said.contains("рядом родник") && !said.contains("лав"), "Partial report does not say spring: " + said);
+        h.succeed();
+    }
+
+    /** A single ore order out of safe reach names the ore (stream 29.11, #268; seen again in game 03.12: «Руду нашёл, но до остальной не докопаться безопасно.»). */
+    @GameTest(template = "empty")
+    public static void aSingleOreOrderOutOfSafeReachNamesTheOre(GameTestHelper h) {
+        String none = "Добыл 0 из 4 блока «изумрудная руда»: в сумке прибавилось 0 «Изумруд». Больше доступной руды «изумрудная руда» рядом нет."
+                + " К 1 не нашёл безопасного хода: не глубже 8 блоков, без гравия, песка, лавы и открытой воды рядом. В сумке: 7 Уголь.";
+        String some = none.replace("Добыл 0 из 4", "Добыл 1 из 4").replace("прибавилось 0", "прибавилось 1");
+        var single = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:emerald_ore"));
+        String zero = CompanionDialogue.summarize(single, "План остановлен: " + none), one = CompanionDialogue.summarize(single, "План остановлен: " + some);
+        h.assertTrue(zero.equals("Руду нашёл, но до остальной руды («изумрудная руда») не докопаться безопасно."), "Nothing got: " + zero);
+        h.assertTrue(one.equals("Накопал только 1 из 4 — до остальной руды («изумрудная руда») не докопаться безопасно."), "Some got: " + one);
+        // Review: a plan of coal then iron stopped on the iron names the iron, not the first ore of the plan.
+        String iron = some.replace("изумрудная руда", "железная руда").replace("«Изумруд»", "«Рудное железо»");
+        var two = List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        String second = CompanionDialogue.summarize(two, "План остановлен: " + iron);
+        h.assertTrue(second.contains("(«железная руда»)") && !second.contains("угол"), "Second ore of the plan: " + second);
         h.succeed();
     }
 

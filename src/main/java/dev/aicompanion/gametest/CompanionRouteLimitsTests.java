@@ -127,6 +127,8 @@ public final class CompanionRouteLimitsTests {
         CompanionSingleRouteTests.box(h, 15, 2, 21, 17, 3, 23, Blocks.AIR);
         CompanionEntity c = CompanionSingleRouteTests.spawn(h, 4, 2, 4);
         c.setSearchRadius(24);
+        // The cells of one walk are measured: with «Пробивать проход» on a search that digs comes after it (CompanionNavigation.advance).
+        c.setDigThrough(false);
         java.util.Set<BlockPos> far = java.util.Set.of(h.absolutePos(new BlockPos(13, 2, 12)));
         java.util.Set<BlockPos> both = java.util.Set.of(h.absolutePos(new BlockPos(13, 2, 12)), h.absolutePos(new BlockPos(16, 2, 21)));
         // A search is made only by one that stands on the ground: a few ticks first.

@@ -63,6 +63,9 @@ final class CompanionBlockBreaking {
                 && level.getGameTime() - lastTick <= 2 && level.getBlockState(target) == state;
     }
 
+    /** A block is being broken (cracks may be on it). */
+    boolean busy() { return target != null; }
+
     void reset() {
         reset("stage_pause_or_target_release");
     }

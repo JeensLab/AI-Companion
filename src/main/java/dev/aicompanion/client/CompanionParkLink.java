@@ -9,6 +9,7 @@ import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
 import dev.aicompanion.entity.CompanionPet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -74,9 +75,13 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void cancelAll(boolean clearHistory, boolean byPlayer) { queue.cancelAll(clearHistory, byPlayer); }
     /** {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended. */
     public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) { queue.cancelAll(clearHistory, byPlayer, urgent); }
+    /** Before the plans go stale for an urgent order: the running plan reads urgent and its token is taken on the server. */
+    public void markUrgent() { queue.markUrgent(); }
 
     /** Takes the plan into the queue; the future completes with the report. {@code stale} says the plan was invalidated from outside. */
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
@@ -85,7 +90,19 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
                     () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this);
             task.onCancel(port::cancelWork);
+            task.onUrgent(port::markDeferToken);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
+                // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
+                // The token is read on the server, behind the urgent mark's and the cancel's own reads there.
+                if (task.urgent() && !outcome.rest().isEmpty()) {
+                    MinecraftServer server = bound.server();
+                    // Queued, never run in place: a plan cut between two steps ends on the server thread, where execute() would run
+                    // this before the cancel's own server check and the token would turn the rest away.
+                    if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
+                        CompanionEntity companion = companion(server, bound.playerId());
+                        if (companion != null) companion.deferPlan(outcome.rest(), port.deferToken());
+                    }));
+                }
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
                 return new CompanionTaskQueue.Result(outcome.report(), !outcome.report().contains("План остановлен:") && !outcome.report().contains(CompanionDialogue.PARTIAL_PREFIX));
             }).whenComplete((report, error) -> {
@@ -102,6 +119,30 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             }
         }
         return queued.completion();
+    }
+
+    /** The meal in flight, if any: one answer per meal, so a second «поешь» meanwhile is dropped, not answered again. */
+    private CompletableFuture<String> mealRun;
+
+    /** The meal runs on its own plan, outside the queue: the queue holds one task at a time, and the dig in it must neither wait the meal out nor be cancelled by it. */
+    private synchronized CompletableFuture<String> meal(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        Binding bound = binding;
+        if (bound.server() == null || bound.playerId() == null)
+            return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
+        if (mealRun != null && !mealRun.isDone()) {
+            CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "reason", "meal_in_flight");
+            return CompletableFuture.completedFuture("");
+        }
+        long started = System.nanoTime();
+        mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
+            CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+            return outcome.report();
+        }).whenComplete((report, error) -> {
+            if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
+            CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
+                    "generationCurrent", !stale.getAsBoolean(), "report", report, "exception", error != null);
+        });
+        return mealRun;
     }
 
     private void switchPetQuestion(CompanionTaskQueue.Task queued, BooleanSupplier stale, CompanionPet requested) {

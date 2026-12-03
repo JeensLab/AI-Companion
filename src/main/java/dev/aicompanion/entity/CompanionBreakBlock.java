@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -25,7 +26,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * break_block: the standing block of this kind nearest to the player, within {@link #RADIUS} blocks of him, walked to and broken
+ * The named block nearest to the player, or the exact block he pointed at, walked to and broken
  * as a player breaks it (the same swings, the tool the block wants, a real drop). What a container held spills out as the game
  * spills it, and the block and all of it are picked up by his own pickup; with «отдай» everything he got from the block is then
  * tossed to the player (CompanionHandOver, bundle). What cannot be broken, gives nothing, or needs a tool he has not is refused
@@ -41,7 +42,7 @@ final class CompanionBreakBlock {
     private CompanionEntity c;
     private Block kind;
     private BlockPos target;
-    private boolean give, broken, retried, silk;
+    private boolean give, broken, retried, silk, exact;
     private long settleAt;
     /** What the broken block and its contents gave (stacks as templates), his bag's count of each right before the break, and the item entities left lying. */
     private final List<ItemStack> expected = new ArrayList<>();
@@ -70,8 +71,31 @@ final class CompanionBreakBlock {
             return CompanionActionResult.failed(smelting ? "«" + name + "» рядом только та, в которой у меня расплав в ожидании: её не трогаю."
                     : "Рядом с тобой нет «" + name + "» (ищу в " + RADIUS + " блоках от тебя).");
         }
-        found = lootHalf(level, found, block);
+        return beginAt(level, lootHalf(level, found, block), block, toPlayer, false);
+    }
+
+    CompanionActionResult beginTarget(ServerLevel level, String id, String packed) {
+        c = w.owner;
+        BlockPos at;
+        try { at = BlockPos.of(Long.parseLong(packed)); }
+        catch (NumberFormatException invalid) { return CompanionActionResult.failed("Не понял, на какой блок ты указал."); }
+        if (!level.hasChunkAt(at) || level.isOutsideBuildHeight(at))
+            return CompanionActionResult.blocked("Указанный блок сейчас недоступен.");
+        BlockState state = level.getBlockState(at);
+        if (state.isAir() || !BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString().equals(id))
+            return CompanionActionResult.blocked("Указанный блок уже изменился.");
+        return beginAt(level, at, state.getBlock(), false, true);
+    }
+
+    private CompanionActionResult beginAt(ServerLevel level, BlockPos found, Block block, boolean toPlayer, boolean aimed) {
+        String name = block.getName().getString();
         BlockState state = level.getBlockState(found);
+        if (aimed) {
+            var refusal = exactRefusal(level, found);
+            if (refusal != null) return refusal;
+            if (state.hasProperty(BedBlock.PART) || state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF))
+                return CompanionActionResult.blocked("«" + name + "» состоит из двух блоков. По прицелу могу сломать только один отдельный блок.");
+        }
         if (state.getDestroySpeed(level, found) < 0 || block instanceof LiquidBlock)
             return CompanionActionResult.failed("«" + name + "» не сломать: он неразрушим.");
         if (state.requiresCorrectToolForDrops() && CompanionTools.bestToolForBlock(c, state).isEmpty())
@@ -86,7 +110,7 @@ final class CompanionBreakBlock {
                 return CompanionActionResult.failed("«" + name + "» при поломке ничего не даёт, ломать его без толку.");
             silk = true;
         }
-        kind = block; target = found; give = toPlayer; broken = retried = false; settleAt = 0;
+        kind = block; target = found; give = toPlayer; exact = aimed; broken = retried = false; settleAt = 0;
         expected.clear(); before.clear(); dropped.clear();
         w.breaking.reset();
         return null;
@@ -97,6 +121,10 @@ final class CompanionBreakBlock {
     /** One tick of the order: the walk to the block, the swings, then the pickup of all it gave. */
     void tick(ServerLevel level) {
         if (broken) { collect(level); return; }
+        if (exact) {
+            var refusal = exactRefusal(level, target);
+            if (refusal != null) { end(refusal); return; }
+        }
         String name = kind.getName().getString();
         BlockState state = level.getBlockState(target);
         if (!state.is(kind)) { end(CompanionActionResult.blocked("«" + name + "» на " + target.toShortString() + " уже не стоит, ломать нечего.")); return; }
@@ -137,6 +165,15 @@ final class CompanionBreakBlock {
         broken = true; settleAt = 0; retried = false;
     }
 
+    private CompanionActionResult exactRefusal(ServerLevel level, BlockPos pos) {
+        Player player = c.getOwnerPlayer();
+        if (player == null || player.level() != level || !level.hasChunkAt(pos) || !level.mayInteract(player, pos) || !c.leashAllows(pos))
+            return CompanionActionResult.blocked("Указанный блок сейчас недоступен.");
+        if (c.batches().reserved(level, pos))
+            return CompanionActionResult.blocked("В этом блоке у меня плавка в ожидании. Ломать его не буду.");
+        return null;
+    }
+
     /** The drops are picked up (the work does not tick while his pickup still has some to go): what is in the bag now is the answer. */
     private void collect(ServerLevel level) {
         List<ItemStack> got = new ArrayList<>();
@@ -173,7 +210,8 @@ final class CompanionBreakBlock {
             return;
         }
         end(CompanionActionResult.ok("Сломал «" + name + "» и подобрал: " + CompanionHandOver.list(got) + "." + note)
-                .withEvidence(new CompanionActionResult.Evidence(w.taskId, "break_block", BuiltInRegistries.BLOCK.getKey(kind).toString(), have, null, null, null)));
+                .withEvidence(new CompanionActionResult.Evidence(w.taskId, exact ? dev.aicompanion.client.CompanionBlockOrder.ACTION : "break_block",
+                        BuiltInRegistries.BLOCK.getKey(kind).toString(), have, null, null, null)));
     }
 
     private void end(CompanionActionResult result) {

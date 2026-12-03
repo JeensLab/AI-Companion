@@ -78,6 +78,16 @@ public final class CompanionFailureMessages {
     private static boolean benchWithoutWoodNormalized(String text) {
         return text.contains("верстак") && text.contains("дерева на новый");
     }
+    private static final java.util.regex.Pattern ORE_NAME = java.util.regex.Pattern.compile("(?iu)руды «([^»]+)»");
+
+    /** Which ore (stream 29.11, #268: «до оставшейся руды безопасно не добраться» did not say). The rule's reasons are not named: the count behind it has other causes too. */
+    private static String oreOutOfReach(String report) {
+        if (!report.contains("безопасного хода")) return "До оставшейся руды безопасно не добраться.";
+        var ore = ORE_NAME.matcher(report);
+        return "До оставшейся руды" + (ore.find() ? " («" + ore.group(1) + "»)" : "")
+                + " безопасно не добраться.";
+    }
+
     public static String explain(String action, String report) {
         return switch (kind(report)) {
             case BAG -> "У меня сумка забита. Нужно освободить немного места.";
@@ -95,7 +105,7 @@ public final class CompanionFailureMessages {
                     // for a new one, the line's own sentence says why it was not set down here.
                     : primary(report).contains("дерева на новый") ? "Помню верстак неподалёку, но пройти к нему сейчас не могу, а дерева на новый не хватает."
                     : primary(report).contains("верстак") ? "Не смог дойти до верстака, вещи сохранил."
-                    : action.equals("mine_ore") ? "До оставшейся руды безопасно не добраться."
+                    : action.equals("mine_ore") ? oreOutOfReach(primary(report))
                     : "Здесь не нашёл безопасного пути.";
             case ORE -> "Больше доступной руды поблизости не нашёл.";
             case STONE -> "Доступного камня здесь больше не нашёл.";

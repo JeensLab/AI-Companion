@@ -19,6 +19,7 @@ final class CompanionEntityNbt {
         tag.putBoolean("Protecting", c.protecting);
         tag.putBoolean("ChunkLoading", c.chunkLoading); tag.putBoolean("AutonomousSpeech", c.autonomousSpeech);
         tag.putString("PreferredWeapon", c.preferredWeapon);
+        tag.putBoolean("OwnShieldOff", c.ownShieldOff);
         tag.putString("CompanionName", c.getName().getString());
         tag.putInt("SearchRadius", c.searchRadius);
         tag.putBoolean("Roaming", c.roaming);
@@ -49,6 +50,8 @@ final class CompanionEntityNbt {
         c.sleep.save(tag);
         tag.putBoolean("DeathRecovery", c.deathRecovery());
         tag.putBoolean("BoatRide", c.boatRide());
+        tag.putBoolean("BoatCrossing", c.boatCrossing());
+        tag.putBoolean("BoatCrossingWork", c.work.rowing != null);
         tag.putBoolean("GuardByPlayer", c.guardByPlayer());
         tag.putBoolean("OtherContainers", c.otherContainers());
         tag.putBoolean("BoatClutch", c.boatClutch());
@@ -66,6 +69,7 @@ final class CompanionEntityNbt {
         c.chunkLoading = !tag.contains("ChunkLoading") || tag.getBoolean("ChunkLoading");
         c.autonomousSpeech = !tag.contains("AutonomousSpeech") || tag.getBoolean("AutonomousSpeech");
         c.preferredWeapon = tag.getString("PreferredWeapon");
+        c.ownShieldOff = tag.getBoolean("OwnShieldOff");
         if (tag.contains("CompanionName")) c.setCompanionName(tag.getString("CompanionName"));
         c.setSearchRadius(tag.contains("SearchRadius") ? tag.getInt("SearchRadius") : 64);
         // The game loads an attribute's base from the save: a world saved before the pace became a player's (0.30) kept him slower.
@@ -94,6 +98,7 @@ final class CompanionEntityNbt {
         c.recovery.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
+        c.setBoatCrossing(!tag.contains("BoatCrossing") || tag.getBoolean("BoatCrossing"));
         c.landmarks().load(tag);
         if (c.level() instanceof net.minecraft.server.level.ServerLevel level) c.places.caveTrail.load(tag, level);
         c.setGuardByPlayer(!tag.contains("GuardByPlayer") || tag.getBoolean("GuardByPlayer"));
@@ -124,10 +129,12 @@ final class CompanionEntityNbt {
         // The work that walked into a portal is not lost: the new entity finishes it (CompanionErrand); a world loaded is another thing.
         boolean crossed = c.errand.load(tag);
         if (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask")) {
-            c.setFollowing(true);
+            boolean rowing = tag.getBoolean("BoatCrossingWork");
+            c.setFollowing(!rowing);
             c.lastTaskSucceeded = false;
             c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, c.temporaryPillar.isRecovering()
                     ? "Добыча была прервана выходом из мира. Сначала спущусь и уберу свою опору."
+                    : rowing ? "Переправа прервалась выходом из мира. Остановился."
                     : "Работа прервалась выходом из мира. Вещи остались у меня.");
             // Pickup/navigation statuses soon replace the visible line. Keep the interruption in saved factual memory too.
             c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);
@@ -159,7 +166,7 @@ final class CompanionEntityNbt {
         CompoundTag full = new CompoundTag(), memory = new CompoundTag();
         c.addAdditionalSaveData(full);
         for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
-                "SmallHouse", CompanionHouse.TEMPLATE_KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+                "SmallHouse", CompanionHouse.TEMPLATE_KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
 
@@ -171,6 +178,7 @@ final class CompanionEntityNbt {
         c.deeds.load(memory); c.places.load(memory); c.traders().load(memory); c.refreshTraders(); c.work.load(memory); c.batches().load(memory); c.autonomy.load(memory); c.refreshPlaces();
         c.landmarks().load(memory);
         c.goals.load(memory);
+        c.social.inheritLines(memory);
         // Only the record: the blocks the dead body held (HELD_KEY) were dropped by it, and are not part of the memory.
         c.work.mine.load(memory);
         c.noteDeed("Вернулся к тебе после гибели. Вещи, что были при мне, остались там, где я погиб.", true);

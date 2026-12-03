@@ -68,6 +68,8 @@ public final class CompanionAutonomySessionTests {
         a.oleg.setItem(0, new ItemStack(Items.OAK_LOG, 16));
         a.oleg.setItem(1, new ItemStack(Items.COBBLESTONE, 32));
         a.oleg.setItem(2, new ItemStack(Items.STONE_PICKAXE));
+        // Armed already: without a blade his first deed would be a stone sword, which is work too.
+        a.oleg.setItem(3, new ItemStack(Items.STONE_SWORD));
         BlockPos at = a.cell(48, 2, 51);
         h.setBlock(at, Blocks.CHEST);
         a.oleg.rememberPlaced(h.absolutePos(at));

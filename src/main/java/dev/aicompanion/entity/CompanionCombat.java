@@ -35,11 +35,11 @@ final class CompanionCombat {
         /** A foe already in reach is met this tick, not at vanilla's next once-a-second check: every tick of delay is a blow taken. At range the bow has him, when he has one (CompanionArchery). */
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
-            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
+            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -62,7 +62,8 @@ final class CompanionCombat {
             super.tick();
             c.work.expedition.fight.fightGoing();
         }
-        @Override protected void checkAndPerformAttack(LivingEntity target) { c.combat.strike(target); }
+        /** The goal is stopped every other tick only, and it swings every tick: no blow the tick he is to step out. */
+        @Override protected void checkAndPerformAttack(LivingEntity target) { if (!c.work.hunting.retreats()) c.combat.strike(target); }
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
@@ -209,6 +210,14 @@ final class CompanionCombat {
             }
         }
         return false;
+    }
+
+    /**
+     * The neutral ones an order «убей монстров» takes as if they had attacked (Oleg 02.12, task 20): endermen and spiders, by day too.
+     * Not piglins: one hit raises the whole group.
+     */
+    static boolean ordered(LivingEntity entity) {
+        return entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.Spider;
     }
 
     /** The neutral mob is going for the player or for Oleg himself. */

@@ -45,6 +45,12 @@ final class CompanionMoodPanel {
         long now = minecraft.level.getGameTime();
         if (now != sampledAt) { companion = CompanionVoiceAudio.speaker(); sampledAt = now; }
         if (companion == null || !companion.isAlive()) return;
+        // One batch for the whole panel: outside drawManaged every fill and string is its own draw call (spark 30.11: 1.5% of the
+        // render thread).
+        graphics.drawManaged(() -> draw(graphics, minecraft, companion));
+    }
+
+    private static void draw(GuiGraphics graphics, Minecraft minecraft, CompanionEntity companion) {
         var digest = CompanionMemoryView.current();
         var traits = CompanionPersonality.Trait.values();
         int height = ROW * (2 + traits.length) + 6;

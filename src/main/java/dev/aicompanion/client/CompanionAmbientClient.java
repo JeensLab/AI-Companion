@@ -147,8 +147,7 @@ final class CompanionAmbientClient {
                 String joke = jokes.poll(now(), minutes, true, java.util.concurrent.ThreadLocalRandom.current().nextInt(),
                         context.surroundings(), context.recent(), java.util.concurrent.ThreadLocalRandom.current());
                 if (joke == null) return;
-                boolean voiced = CompanionVoiceAudio.audible(current);
-                CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace(), voiced);
+                CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
             });
         });
         return true;
@@ -159,7 +158,10 @@ final class CompanionAmbientClient {
                 && client.player != null && !client.isPaused() && client.screen == null
                 && conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker)
                 && !speaker.isGatheringTask() && !speaker.isVisiblyBusy() && !speaker.fighting()
-                && (OpenRouterConfig.SHORT_MURMURS.get() || CompanionVoiceAudio.audible(speaker));
+                // #262 (owner, stream 29.11): no timed joke over his own guitar; by the fire between tunes it is told.
+                && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING
+                // #262: a timed joke is told aloud next to the player, never to chat from afar.
+                && CompanionVoiceAudio.audible(speaker);
     }
     static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
 
@@ -191,7 +193,7 @@ final class CompanionAmbientClient {
                 || speaker.distanceToSqr(Minecraft.getInstance().player) > 12 * 12 || !safe(speaker)
                 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()) return false;
         fishing.checked(now());
-        return CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
+        return CompanionFishing.hasRod(speaker) && CompanionFishing.waterNearby(speaker.level(), speaker.blockPosition())
                 && offerFishing("Эх, сейчас бы порыбачить. Составишь компанию?");
     }
 
@@ -206,8 +208,12 @@ final class CompanionAmbientClient {
             CompanionJokeFiles.reset(client.level != null);
         }
         if (client.level != null) CompanionJokeFiles.tick(jokes);
-        if (client.level == null || client.player == null || client.isPaused() || client.screen != null || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
+        if (client.level == null || client.player == null || client.isPaused() || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
         var speaker = CompanionVoiceAudio.speaker();
+        // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
+        if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
+                && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }
+        if (client.screen != null) return;
         boolean shortMurmurs = OpenRouterConfig.SHORT_MURMURS.get();
         conversation.setIntervalPercent(OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get());
         // Out of earshot nothing is said unless short murmurs may go to chat without voice.
@@ -217,7 +223,8 @@ final class CompanionAmbientClient {
         if (!speaker.getUUID().equals(companion)) {
             companion = speaker.getUUID();
             String first = speaker.socialObservation();
-            boolean firstUrgent = CompanionConversation.isUrgent(first);
+            // A warning is for the moment it is heard, never replayed on entering the world.
+            boolean firstUrgent = CompanionConversation.isUrgent(first) && !CompanionConversation.isWarning(first);
             conversation.firstSight(speaker.socialSequence(), now() - speaker.socialTime(), now(), firstUrgent);
             urgentText = firstUrgent ? CompanionConversation.stripUrgent(first) : "";
             return;
@@ -248,6 +255,7 @@ final class CompanionAmbientClient {
         } else if (!fresh || !conversation.takeObservation(current, now() - speaker.socialTime(), now(), safe, busy(), jitter())) {
             return;
         }
+        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), shortMurmurs); return; }
         pending = true;
         Object capturedWorld = world; UUID capturedCompanion = companion;
         long activity = conversation.revision(); boolean wasUrgent = urgent;
@@ -277,6 +285,25 @@ final class CompanionAmbientClient {
             if (murmur == null) { discarded(trace, "too_long", text, false); return; }
             CompanionChatScreen.autonomousReply(murmur, trace, delivery == Delivery.VOICE);
         }));
+    }
+    /** A warning in his voice at once, over a fight, a model request and an open question; stale or out of earshot it is lost. */
+    private static void warn(dev.aicompanion.entity.CompanionEntity speaker, int serial) {
+        String trace = dev.aicompanion.CompanionDiagnostics.newTrace(), text = CompanionConversation.stripLine(speaker.socialObservation());
+        if (!conversation.takeWarning(serial, now() - speaker.socialTime()) || !CompanionVoiceAudio.audible(speaker)) {
+            dev.aicompanion.CompanionDiagnostics.event(trace, "ambient_discarded", "reason", "warning_late", "text", text); return;
+        }
+        CompanionChatScreen.warning(text, trace);
+    }
+    /** His ready remark, taken like any remark on an event, said as it is: no model request. */
+    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, boolean shortMurmurs) {
+        var client = Minecraft.getInstance();
+        String trace = dev.aicompanion.CompanionDiagnostics.newTrace();
+        String rejection = conversation.rejection(conversation.revision(), text, true, false, false);
+        if (!rejection.isEmpty()) { discarded(trace, rejection, text, false); return; }
+        var delivery = CompanionConversation.decide(safe(speaker), CompanionVoiceAudio.audible(speaker), client.screen != null, client.isPaused(), shortMurmurs);
+        String murmur = delivery == Delivery.DROP ? null : CompanionConversation.fitMurmur(text, shortMurmurs);
+        if (murmur == null) { discarded(trace, delivery == Delivery.DROP ? "not_heard" : "too_long", text, false); return; }
+        CompanionChatScreen.instantLine(murmur, trace, delivery == Delivery.VOICE);
     }
     /** A dropped urgent remark waits for its one retry; an ordinary one is simply lost. */
     private static void discarded(String trace, String reason, String text, boolean urgent) {

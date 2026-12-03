@@ -19,10 +19,10 @@ public final class CompanionPlanCodec {
     public static final int MAX_REPEAT = 100;
     public static final int WOOD_STEP = 16;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
-            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location");
+            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
     private static final Set<String> PET_ORDERS = Set.of("tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot");
@@ -45,9 +45,9 @@ public final class CompanionPlanCodec {
     public static CompanionReply decode(JsonObject message) {
         try { return decodeMessage(message); }
         catch (RuntimeException exception) {
-            if (exception instanceof IllegalStateException && exception.getMessage() != null
-                    && exception.getMessage().startsWith("Модель")) throw exception;
-            throw invalid();
+            if (exception instanceof IllegalStateException && exception.getMessage() != null && exception.getMessage().startsWith("Модель")
+                    && !exception.getMessage().startsWith(INVALID)) throw exception;
+            throw refusedOrInvalid(exception, "answer");
         }
     }
 
@@ -94,19 +94,27 @@ public final class CompanionPlanCodec {
                     repeat = mergedRepeat(repeat, plan.repeat());
                     reply = envelope.has("reply") ? textContent(envelope.get("reply")) : "";
                 }
-            } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
+            } catch (RuntimeException exception) { throw refusedOrInvalid(exception, "json answer"); }
         }
         if (actions.size() > MAX_STEPS) throw invalid();
-        requireGoalAlone(actions);
+        requireStandalone(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
+        String decent = CompanionDecency.clean(reply);
+        if (!decent.equals(reply)) {
+            dev.aicompanion.CompanionDiagnostics.event("", "reply_filtered", "keptCharacters", decent.length(), "cutCharacters", reply.length() - decent.length());
+            // Nothing left to say is silence, not «the model returned an empty answer».
+            if (decent.isBlank() && actions.isEmpty()) return new CompanionReply("", List.of(), 1);
+            reply = decent;
+        }
         if (reply.isBlank() || (!actions.isEmpty() && reply.matches("(?s).*(План принят|Понял, выполняю|Результат сообщу после действий).*"))) {
             if (actions.isEmpty()) throw new IllegalStateException("Модель вернула пустой ответ без команд. Попробуй повторить просьбу или выбрать другую модель в настройках.");
             reply = CompanionDialogue.acknowledge(actions, repeat);
         }
         // A plan is an intention. Completion is spoken only after the server verifies the result.
         if (!actions.isEmpty()) reply = CompanionDialogue.acknowledge(actions, repeat);
-        return new CompanionReply(reply, List.copyOf(actions), repeat);
+        // The acknowledgement may quote the model's own words: a place name it chose.
+        return new CompanionReply(CompanionDecency.clean(reply), List.copyOf(actions), repeat);
     }
 
     /** A repeat covers the whole answer: two plans of one message may not ask for different counts. */
@@ -167,6 +175,7 @@ public final class CompanionPlanCodec {
 
     /** The written steps and how many times the walk is walked: only a route of go_to_place steps, with an optional remember_place once, may carry a repeat. */
     public static DecodedPlan parsePlanWithRepeat(JsonElement input) {
+        String at = "steps";
         try {
             JsonArray steps = input.isJsonArray() ? input.getAsJsonArray() : input.getAsJsonObject().getAsJsonArray("steps");
             if (steps == null || steps.size() > MAX_STEPS) throw invalid();
@@ -174,6 +183,7 @@ public final class CompanionPlanCodec {
             List<PlannedAction> result = new ArrayList<>();
             for (int index = 0; index < steps.size(); index++) {
                 JsonElement element = steps.get(index);
+                at = "step " + (index + 1) + " " + clipped(element.toString());
                 JsonObject step = element.getAsJsonObject();
                 step.entrySet().removeIf(field -> field.getValue().isJsonNull()); // "count": null is a missing count, not a broken plan
                 String type = step.get("action").getAsString();
@@ -281,7 +291,9 @@ public final class CompanionPlanCodec {
                     boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
                     if (count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
                 }
-                if ("pet_location".equals(type) && (count != 1 || !"all".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
+                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1 || !item.isEmpty())) throw invalid();
+                if ("pet_location".equals(type) && (count != 1
+                        || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
                 // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
                 boolean storage = "store_items".equals(type) || "take_items".equals(type);
@@ -295,12 +307,20 @@ public final class CompanionPlanCodec {
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
                 String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+                if (CompanionDeathCommands.ACTIONS.contains(type)
+                        && (!item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)
+                        || !Set.of("action", "count", "item", "slot", "location").containsAll(step.keySet())
+                        || count > ("recall_death".equals(type)
+                        ? 1 : dev.aicompanion.entity.CompanionPlayerDeaths.LIMIT))) throw invalid();
                 if ("find_cave_exit".equals(type) && (count != 1 || !item.isEmpty() || !slot.equals("auto")
                         || !location.equals("near_player") || step.has("seconds"))) throw invalid();
+                if ("row_boat".equals(type) && (steps.size() != 1 || repeat != 1 || !item.startsWith("ride:")
+                        || item.startsWith("ride:sight:") || step.has("seconds") || !dev.aicompanion.entity.CompanionBoatCrossing.validOrder(item, count, location, slot))) throw invalid();
                 if (!validLocation(location, type)) throw invalid();
                 // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
                 if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
                 if ("sleep".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+                if ("eat_food".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))
                         && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || count != 1 || !"near_player".equals(location))) throw invalid();
@@ -359,11 +379,12 @@ public final class CompanionPlanCodec {
                 } else result.add(new PlannedAction(type, "wait".equals(type) ? seconds : 0, count, item, slot, location));
                 if (result.size() > MAX_STEPS) throw invalid();
             }
-            requireGoalAlone(result);
+            at = "steps";
+            requireStandalone(result);
             requirePortalLast(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
-        } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
+        } catch (RuntimeException exception) { throw refusedOrInvalid(exception, at); }
     }
 
     /** A validated plan: the steps as the model wrote them and the repeat it asked for, 1 when it named none. */
@@ -383,9 +404,10 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** A long goal runs on the server by itself: it is the only step of its plan, or the whole plan is invalid. */
-    private static void requireGoalAlone(List<PlannedAction> steps) {
-        if (steps.size() > 1 && steps.stream().anyMatch(step -> "pursue_goal".equals(step.type()))) throw invalid();
+    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
+    private static void requireStandalone(List<PlannedAction> steps) {
+        if (steps.size() > 1 && steps.stream().anyMatch(step ->
+                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
     }
 
     /** Any step after it would end the walk to the portal at once, or find him in another world. */
@@ -403,13 +425,46 @@ public final class CompanionPlanCodec {
         return result.toString().trim();
     }
 
-    /** A building the model named that the catalogue lacks keeps its own message (what is like it); any other fault is an invalid plan. */
-    private static IllegalStateException refusedOrInvalid(RuntimeException exception) {
-        return exception instanceof IllegalStateException refused && refused.getMessage() != null && refused.getMessage().startsWith("Модель назвала постройку") ? refused : invalid();
+    /**
+     * A building the model named that the catalogue lacks keeps its own message (what is like it); any other fault is an
+     * invalid plan that carries, for the journal, where it was refused: the step and the rule's line, or the exception.
+     */
+    private static IllegalStateException refusedOrInvalid(RuntimeException exception, String at) {
+        if (exception instanceof IllegalStateException refused && refused.getMessage() != null && refused.getMessage().startsWith("Модель назвала постройку")) return refused;
+        // An inner plan already said why: the outer answer keeps that reason.
+        if (exception instanceof IllegalStateException inner && reason(inner) != null) return inner;
+        IllegalStateException invalid = invalid();
+        invalid.addSuppressed(new Reason(at + ": " + where(exception)));
+        return invalid;
     }
 
+    /** The rule that refused (the method and line of the throw), or the class of an unexpected exception and its line. */
+    private static String where(RuntimeException exception) {
+        String line = java.util.Arrays.stream(exception.getStackTrace())
+                .filter(frame -> CompanionPlanCodec.class.getName().equals(frame.getClassName()) && !"invalid".equals(frame.getMethodName()))
+                .findFirst().map(frame -> frame.getMethodName() + " " + frame.getFileName() + ":" + frame.getLineNumber()).orElse("?");
+        boolean rule = exception instanceof IllegalStateException && exception.getMessage() != null && exception.getMessage().startsWith(INVALID);
+        return (rule ? "rule " : exception.getClass().getSimpleName() + " in ") + line;
+    }
+
+    private static String clipped(String text) { return text.length() <= 200 ? text : text.substring(0, 200) + "…"; }
+
+    /** Why the plan was refused, for the journal only (plan_rejected); null when the error carries none. */
+    public static String reason(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause() == cause ? null : cause.getCause())
+            for (Throwable attached : cause.getSuppressed()) if (attached instanceof Reason reason) return reason.getMessage();
+        return null;
+    }
+
+    /** Rides on the invalid plan's exception as a suppressed one, so the player's text and {@link #rejected} stay as they were. */
+    private static final class Reason extends RuntimeException {
+        Reason(String message) { super(message, null, false, false); }
+    }
+
+    private static final String INVALID = "Модель передала некорректный план";
+
     private static IllegalStateException invalid() {
-        return new IllegalStateException("Модель передала некорректный план. Никакие его шаги не запущены; повтори просьбу.");
+        return new IllegalStateException(INVALID + ". Никакие его шаги не запущены; повтори просьбу.");
     }
 
     /** True when the answer was rejected as a plan (not a transport or provider failure): the local route may answer instead. */

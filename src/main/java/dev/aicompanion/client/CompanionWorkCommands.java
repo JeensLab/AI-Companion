@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 public final class CompanionWorkCommands {
     private CompanionWorkCommands() { }
 
+    /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
+    public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
@@ -103,6 +106,23 @@ public final class CompanionWorkCommands {
     }
 
     private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
+    private static final String AIMED_DIG = "(?:копай|покопай|капай|копни|добывай|добудь|пробивай|пробей)";
+    private static final String AIMED_GAZE = "(?:я )?(?:показываю|смотрю)";
+    private static final String AIMED_HERE = "(?:(?:вот )?(?:тут|здесь|в этом месте)"
+            + "|(?:(?:(?:там|туда) )?куда|(?:там )?где) " + AIMED_GAZE + ")";
+    private static final String AIMED_ADDRESS = "олежа|бро|брат|братан";
+    private static final Pattern BREAK_TARGET = Pattern.compile(
+            "(?:(?:а|ну|давай|пожалуйста|" + AIMED_ADDRESS + ") )*"
+                    + "(?:(?:" + AIMED_DIG + "|выкопай|сломай|разбей) (?:(?:вот )?этот блок|блок (?:вот )?этот|блок на который " + AIMED_GAZE + ")"
+                    + "|" + AIMED_DIG + " " + AIMED_HERE + "|" + AIMED_HERE + " " + AIMED_DIG + "|копай по моей метке)"
+                    + "(?: (?:пожалуйста|" + AIMED_ADDRESS + "))*");
+
+    static boolean breakTarget(String text, String name) {
+        String words = plain(text, name).replaceAll("[,\\s]+", " ").strip();
+        String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').strip();
+        if (!address.isEmpty() && words.endsWith(" " + address)) words = words.substring(0, words.length() - address.length() - 1);
+        return BREAK_TARGET.matcher(words).matches();
+    }
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
     private static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");
@@ -301,6 +321,22 @@ public final class CompanionWorkCommands {
         return null;
     }
 
+    private static PlannedAction horse(String text) {
+        String animal = "(?:лошадь|лошадку|коня)";
+        if (text.matches("(?:приручи|найди и приручи|найди|поищи|заведи|давай заведем) (?:свою |своего |себе )?" + animal
+                + "|(?:пойдем|пошли) искать " + animal))
+            return new PlannedAction("tame_horse", 0, 1);
+        if (text.matches("(?:садись|сядь|запрыгни) (?:на (?:свою )?" + animal + "|верхом)"
+                + "|(?:поезжай|езжай|прокатись|поехали) (?:за мной )?(?:на лошади|на коне|верхом)(?: за мной)?"))
+            return new PlannedAction("ride_horse", 0, 1);
+        if (text.matches("(?:слезь|слезай|спешься)(?: с (?:лошади|коня))?"))
+            return new PlannedAction("dismount_horse", 0, 1);
+        if (text.matches("где (?:(?:твоя|наша|ваша) )?(?:лошадь|лошадка)|где (?:(?:твой|наш) )?конь"
+                + "|у тебя есть (?:своя )?лошадь"))
+            return new PlannedAction("pet_location", 0, 1, "horse");
+        return null;
+    }
+
     public static PlannedAction parse(String text, String name) {
         String value = plain(text, name);
         String petRequest = plain(value.replaceFirst("^(?:привет|здорово|здравствуй)[,.! ]+", "")
@@ -308,6 +344,8 @@ public final class CompanionWorkCommands {
                 .replaceAll("[?!]+$", "").replaceAll(", *", " ").strip();
         if (petRequest.matches("где (?:(?:наш|мой|твой) )?питомец|где (?:(?:наши|мои|твои) )?питомцы"))
             return new PlannedAction("pet_location", 0, 1, "all");
+        var horseOrder = horse(petRequest);
+        if (horseOrder != null) return horseOrder;
         for (var kind : CompanionPet.values()) {
             var order = pet(petRequest, kind);
             if (order != null) return order;
@@ -341,10 +379,13 @@ public final class CompanionWorkCommands {
             return new PlannedAction("build_portal", 0, 1,
                     value.matches(".*(?:новый|другой|еще один|не хочу|не пойду|не надо).*") ? "new"
                             : value.matches(".*(?:здесь|тут|возле меня|рядом со мной).*") ? "here" : "");
-        // «Открой портал Края», «вставь очи» (decided 24.11): his eyes of ender into the empty frames near him. A bare «открой портал»
-        // is the model's: an unlit frame of the Nether's may stand by.
+        // «Открой портал Края», «вставь очи» (decided 24.11): his eyes of ender into the empty frames near him.
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал (?:края|в край|в энд|в эндер|энда)$"
                 + "|^(?:вставь|поставь|вложи|положи)(?: свои| все)? (?:очи|око|глаза)(?: края| эндера)?(?: в (?:портал|рамки|рамку|рамки портала)(?: края)?)?$"))
+            return new PlannedAction("open_end_portal", 0, 1);
+        // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
+        // with none near it stays the model's, for the Nether's frame.
+        if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал$") && endFrameNear.getAsBoolean())
             return new PlannedAction("open_end_portal", 0, 1);
         // «Сделай генератор булыжника»: lava, stone and water set in a dug channel from his buckets; the buckets are not got by it.
         if (value.matches("^(?:построй|сделай|сооруди)(?: мне| нам| себе)? (?:(?:каменный|булыжниковый) генератор|генератор (?:булыжника|булыжников|булыжник|камня|камней))"

@@ -83,7 +83,12 @@ final class CompanionHandOver {
         return 0;
     }
 
-    private int giftSlots() { return w.owner.getContainerSize() + (w.sample == null ? 1 : 2); }
+    private int giftSlots() { return w.owner.getContainerSize() + (givesOffhand() ? 2 : 1); }
+
+    /** The left hand is given from for a sample, and when his own shield sits there: it is kept in that hand, not in the bag. */
+    private boolean givesOffhand() {
+        return w.sample != null || w.owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK);
+    }
 
     private EquipmentSlot handAt(int index) {
         return index == w.owner.getContainerSize() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
@@ -102,7 +107,7 @@ final class CompanionHandOver {
         int carried = 0;
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) carried += w.owner.getItem(slot).getCount();
         if (giftMatches(w.owner.getMainHandItem())) carried += w.owner.getMainHandItem().getCount();
-        if (w.sample != null && giftMatches(w.owner.getOffhandItem())) carried += w.owner.getOffhandItem().getCount();
+        if (givesOffhand() && giftMatches(w.owner.getOffhandItem())) carried += w.owner.getOffhandItem().getCount();
         if (carried == 0) { w.finish(false, "У меня нет того, что нужно отдать."); return; }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; }
         w.owner.movementIntent(player.blockPosition());

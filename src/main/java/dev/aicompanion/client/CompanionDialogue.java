@@ -85,9 +85,12 @@ public final class CompanionDialogue {
             case "place_block" -> "Поставлю вот тут.";
             case "break_block" -> "Ага, сейчас сломаю.";
             case "survey_terrain" -> "Осмотрюсь.";
+            case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "guide_landmark" -> "Проверю, смогу ли провести.";
+            case "eat_food" -> actions.size() == 1 ? "" : "Окей.";
+            case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
+            case "row_boat" -> "Ищу берег для переправы.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             case "campfire_song" -> switch (actions.getFirst().item()) {
                 // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
@@ -167,6 +170,8 @@ public final class CompanionDialogue {
 
     public static String describe(PlannedAction action) {
         return switch (action.type()) {
+            // The smelt a «стой» left in the furnace, as the rest of a plan put aside names it.
+            case "collect_smelt" -> action.item().contains(":") ? "забрать из печи «" + itemName(action.item()) + "»" : "забрать плавку из печи";
             case "gather_wood" -> {
                 var wood = dev.aicompanion.entity.CompanionWoodKind.of(action.item());
                 yield "нарубить брёвна " + (wood == null ? "" : wood.genitive() + " ") + "(" + action.count() + " шт.)";
@@ -224,6 +229,7 @@ public final class CompanionDialogue {
             case "craft_item" -> "сделать «" + itemName(action.item()) + "»";
             case "place_block" -> "поставить «" + itemName(action.item()) + "»";
             case "break_block" -> "сломать «" + itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : "");
+            case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
             case "equip_item" -> "взять «" + itemName(action.item()) + "»";
             case "unequip_item" -> "убрать предмет из руки";
             case "store_items" -> "сложить вещи " + CompanionContainers.into(action.location());
@@ -240,6 +246,9 @@ public final class CompanionDialogue {
             case "give_items" -> "отдать тебе «" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
+            case "tame_horse" -> "найти и приручить лошадь";
+            case "ride_horse" -> "сесть на лошадь и ехать за тобой";
+            case "dismount_horse" -> "слезть с лошади";
             case "come" -> "подойти к тебе";
             case "set_home" -> "запомнить наш дом";
             case "remember_place" -> "запомнить место «" + action.item() + "»";
@@ -247,9 +256,12 @@ public final class CompanionDialogue {
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
             case "sleep" -> "лечь спать";
+            case "eat_food" -> "поесть";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
+            case "guide_death" -> "провести к месту смерти";
             case "find_cave_exit" -> "вывести тебя из пещеры";
+            case "row_boat" -> "переплыть на лодке";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
             case "wait" -> "подождать";
@@ -324,7 +336,7 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
@@ -544,6 +556,8 @@ public final class CompanionDialogue {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
+            // The hunt's lines are written for the player (kills, targets gone, a retreat): its longer one was heard as «не справился» (game 03.12).
+            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type()))) return speakable(failure);
             if (actions.size() == 1 && dev.aicompanion.entity.CompanionPet.forTamingAction(actions.getFirst().type()) != null)
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
@@ -673,9 +687,10 @@ public final class CompanionDialogue {
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         // obtain_item expands on the server. The original request may only mention armour, while its failed step mined ore.
         if (last.contains("руд")) {
-            var kind = ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item())
-                    : java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
-                    .filter(value -> last.contains(value.oreName)).findFirst().orElse(null);
+            // The ore the failed step names first: with two ore steps the first of the plan may not be the one that stopped.
+            var kind = java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
+                    .filter(value -> last.contains("«" + value.oreName + "»")).findFirst()
+                    .orElse(ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item()) : null);
             String what = kind == null ? "руды" : kind.genitive;
             boolean spring = last.toLowerCase(java.util.Locale.ROOT).contains("родник") && !dev.aicompanion.CompanionFailureMessages.mentionsLava(last);
             String why = spring ? "у остальной рядом родник, а заткнуть нечем"
@@ -683,7 +698,8 @@ public final class CompanionDialogue {
                     : last.contains("лавопад") ? "у остальной рядом лавопад, пробкой его не остановить"
                     : last.contains("над лавой") ? "остальная руда над лавой, добыча бы сгорела"
                     : last.contains("рядом лава") ? "остальная у лавы, туда не полез"
-                    : last.contains("безопасного хода") ? "до остальной не докопаться безопасно"
+                    // Which ore (stream 29.11, #268): «до остальной» named none.
+                    : last.contains("безопасного хода") ? "до остальной " + (kind == null ? "" : "руды («" + kind.oreName + "») ") + "не докопаться безопасно"
                     : "больше " + what + " рядом не нашёл";
             if (!got.equals("0")) return "Накопал только " + got + " из " + wanted + " — " + why + ".";
             return why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + (spring ? "рядом родник, а заткнуть нечем" : why) + ".";
