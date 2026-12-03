@@ -417,8 +417,9 @@ public final class CompanionCampfireTests {
         ground(h);
         h.setBlock(FIRE, Blocks.CAMPFIRE);
         CompanionEntity c = spawn(h, 12, 16, 14, 16);
-        var enderman = h.spawn(EntityType.ENDERMAN, 16, GROUND + 1, 27);
-        enderman.setNoAi(true);
+        // A hostile one (a neutral enderman he never takes on anyway), out of «comes for the player» reach; a husk does not burn.
+        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
+        husk.setNoAi(true);
         ServerPlayer player = owner(h, c);
         var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
         h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a monster by the fire: " + refused.message());
@@ -428,19 +429,22 @@ public final class CompanionCampfireTests {
             h.assertTrue(c.campfire().active(), "The monster near ended the evening: " + c.campfire().ended());
             h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().playedTicks() >= 40,
                     "Not playing: pose " + c.campfirePose() + ", played " + c.campfire().playedTicks());
-            h.assertTrue(enderman.isAlive() && c.getTarget() == null, "He went for the monster: " + c.getTarget());
-            enderman.discard();
+            h.assertTrue(husk.isAlive() && c.getTarget() == null, "He went for the monster: " + c.getTarget());
+            husk.discard();
         });
     }
 
-    /** Playing on the player's insistence, a blow still comes first: the guitar goes away and he takes the monster on. */
+    /**
+     * Playing on the player's insistence, a blow on the player still comes first: the guitar goes away. A phantom: without a bow
+     * he does not take it on, so nothing but the blow itself can end the music.
+     */
     @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
-    public static void aBlowEndsTheInsistedEvening(GameTestHelper h) {
+    public static void aBlowOnThePlayerEndsTheInsistedEvening(GameTestHelper h) {
         ground(h);
         h.setBlock(FIRE, Blocks.CAMPFIRE);
         CompanionEntity c = spawn(h, 12, 16, 14, 16);
-        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
-        husk.setNoAi(true);
+        var phantom = h.spawn(EntityType.PHANTOM, 16, GROUND + 1, 27);
+        phantom.setNoAi(true);
         ServerPlayer player = owner(h, c);
         CompanionEvents.executeAction(player, "campfire_song", "", 1);
         var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
@@ -449,14 +453,13 @@ public final class CompanionCampfireTests {
         h.onEachTick(() -> {
             if (hit[0] || c.campfirePose() != CompanionCampfire.PLAYING) return;
             hit[0] = true;
-            c.hurt(c.damageSources().mobAttack(husk), 1);
+            player.setLastHurtByMob(phantom); // what the phantom's bite records on the player
         });
         h.succeedWhen(() -> {
             h.assertTrue(hit[0], "Never sat down and played: pose " + c.campfirePose() + ", ended " + c.campfire().ended());
             h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()) && c.campfirePose() == CompanionCampfire.STANDING,
                     "Played on after the blow: active " + c.campfire().active() + ", ended " + c.campfire().ended());
-            h.assertTrue(c.getTarget() == husk, "He did not take the monster on: " + c.getTarget());
-            husk.discard();
+            phantom.discard();
         });
     }
 
@@ -1462,7 +1465,8 @@ public final class CompanionCampfireTests {
         for (String phrase : new String[]{"хватит играть", "Олег, перестань играть", "убери гитару"})
             h.assertTrue("companion stop".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not a stop: " + phrase);
         for (String phrase : new String[]{"давай сыграем в прятки", "не играй сейчас на гитаре", "поставь костёр", "расскажи про майнкрафт",
-                "мне всё равно, во что играть", "не играй, мне всё равно"})
+                "мне всё равно, во что играть", "не играй, мне всё равно", "иди играй с волками, мне всё равно", "мне всё равно, играй во что хочешь",
+                "неважно, сыграй в прятки", "пофиг, играй сам"})
             h.assertTrue(!"companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Taken for music: " + phrase);
         var step = CompanionLocalCommands.actions("companion campfire").getFirst();
         h.assertTrue("campfire_song".equals(step.type()) && step.count() == 1 && step.item().isEmpty(), "Local step: " + step);

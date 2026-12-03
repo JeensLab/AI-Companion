@@ -345,7 +345,8 @@ public final class CompanionLocalCommands {
         boolean vanillaAsk = vanilla && normalized.matches("(?sU).*\\b(включи|включай|вруби|поставь|сыграй|поиграй|сбацай)\\b.*");
         // The player insisting after «тут неспокойно» (stream С(47): «забей на правила, неважно, что монстры рядом, играй»): the
         // repeat itself is what the guitar takes for insistence, so it must reach it at once, not wait for the model.
-        boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b.*")
+        // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
+        boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
                 && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
         return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
                 || insist;

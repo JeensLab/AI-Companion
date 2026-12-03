@@ -296,7 +296,9 @@ public final class CompanionCampfire {
                 : player == null || player.level() != c.level() || !player.isAlive() ? "player_away"
                 : player.distanceToSqr(spot.getCenter()) > PLAYER_GONE * PLAYER_GONE ? "player_left"
                 : c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() ? "work"
-                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || !insisted && danger(level, spot) ? "danger"
+                // A blow on the player too: an insisted evening has no «monsters near» to catch a phantom or an arrow from afar.
+                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || !insisted && danger(level, spot)
+                        || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < 20 ? "danger"
                 : c.isInWater() || c.isPassenger() || c.deathTrip.active() ? "moved"
                 : c.distanceToSqr(spot.getCenter()) > 40 * 40 ? "too_far" : null;
         if (why != null) end(why);
