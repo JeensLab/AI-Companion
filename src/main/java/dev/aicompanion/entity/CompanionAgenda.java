@@ -406,11 +406,15 @@ public final class CompanionAgenda {
             data.setDirty();
         }
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
+        if (goal.state == State.ACTIVE && c.level() == player.level()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
         if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }
-        if (!free(c)) { waiting(data, owner, goal, c, "занят другим делом"); return; }
+        if (!free(c)) {
+            if (CompanionAgendaDiamonds.keepWhenLate(data, owner, goal, c)) return;
+            waiting(data, owner, goal, c, "занят другим делом"); return;
+        }
         if (c.batches().readyForQueue()) { waiting(data, owner, goal, c, "жду готовую партию из печи по твоей просьбе"); return; }
         if (c.level().getGameTime() < goal.waitUntil) return;
         if (goal.state == State.INTERRUPTED) {
@@ -557,9 +561,6 @@ public final class CompanionAgenda {
                 || danger(c, player);
         CompanionDiagnostics.event(run.port.trace(), "goal_step_finished", "milestone", run.milestone, "neutral", neutral,
                 "report", outcome == null ? "" : outcome.report(), "error", error == null ? "" : error.toString());
-        // The clock of the hand-over stands between its tries, whoever is about: a player away or offline uses none of its time.
-        if ((HAND_OVER.equals(run.milestone) || STORE_HOME.equals(run.milestone)) && goal != null && goal.id.equals(run.goal))
-            CompanionAgendaDiamonds.stopClock(goal, server.overworld().getGameTime());
         if (HAND_OVER.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
             CompanionAgendaDiamonds.handedOver(data, owner, goal, c, run.port.ownedWorkId(), neutral, outcome, error);
             return;

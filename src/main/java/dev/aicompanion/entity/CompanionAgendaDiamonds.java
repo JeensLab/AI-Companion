@@ -37,19 +37,29 @@ final class CompanionAgendaDiamonds {
         return goal != null && goal.playbook().equals("find_diamonds") && CompanionAgenda.running(owner);
     }
 
-    /** The tries so far, with the one running now, have used up the time. */
-    static boolean late(Goal goal, long now) { return goal.handOverSpent + (goal.handOverSince >= 0 ? now - goal.handOverSince : 0) >= HAND_OVER_TICKS; }
+    /** The hand-over has begun and used up its time. */
+    static boolean late(Goal goal) { return goal.handOverSince >= 0 && goal.handOverSpent >= HAND_OVER_TICKS; }
 
-    /** A try is over, however it ended: its time is added to what the tries took, and the clock stands until the next one. */
-    static void stopClock(Goal goal, long now) {
-        if (goal.handOverSince < 0) return;
-        goal.handOverSpent += now - goal.handOverSince;
-        goal.handOverSince = -1;
+    /**
+     * A second of the active goal with the player in his world: once the hand-over has begun it uses its time, whatever he is busy with (a try, a drop he
+     * runs after between tries: run s7/mobs, the time ran out between them and the goal waited on the chase for good).
+     */
+    static void tickClock(Goal goal) { if (goal.handOverSince >= 0) goal.handOverSpent += 20; }
+
+    /**
+     * The time is out while he is busy with something else (a drop he cannot reach, a chase): the diamonds are kept for the meeting at once, a keeping
+     * needs no walk. True when it was done.
+     */
+    static boolean keepWhenLate(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+        int diamonds = CompanionFacts.of(c).carried(Items.DIAMOND);
+        if (!late(goal) || diamonds == 0 || goal.handedOver()) return false;
+        keep(data, owner, goal, c, diamonds);
+        return true;
     }
 
     /** The run of the hand-over or of the walk home is out of its time: the agenda ends it, and the next second takes the way that is left. */
     static boolean overdue(String milestone, Goal goal, CompanionEntity c) {
-        return (CompanionAgenda.HAND_OVER.equals(milestone) || CompanionAgenda.STORE_HOME.equals(milestone)) && late(goal, c.level().getGameTime());
+        return (CompanionAgenda.HAND_OVER.equals(milestone) || CompanionAgenda.STORE_HOME.equals(milestone)) && late(goal);
     }
 
     /** What the end of the goal says about where the diamonds are, when they are not in the player's hands. */
@@ -67,9 +77,9 @@ final class CompanionAgendaDiamonds {
         // Out of tries, or the home was already tried: the hands are given up for the chest of the home, and that for the meeting.
         if (counter[1] >= CompanionAgenda.MAX_FAILURES || goal.counter(CompanionAgenda.STORE_HOME)[0] > 0) { fallBack(server, data, owner, goal, c, diamonds); return; }
         ServerPlayer player = server.getPlayerList().getPlayer(owner);
-        // The time of the hand-over is the time he can try: a player who is away stops its clock.
-        if (player == null || player.level() != c.level()) { goal.handOverSince = -1; CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать алмазы"); return; }
-        if (late(goal, c.level().getGameTime())) { fallBack(server, data, owner, goal, c, diamonds); return; }
+        // A player who is away is waited for; his absence uses none of the hand-over's time.
+        if (player == null || player.level() != c.level()) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать алмазы"); return; }
+        if (late(goal)) { fallBack(server, data, owner, goal, c, diamonds); return; }
         if (!CompanionAgenda.HAND_OVER.equals(goal.announced)) { c.autonomySay("Алмазы добыты, несу их тебе."); goal.announced = CompanionAgenda.HAND_OVER; }
         // Attempts are saved with the goal: a reload after the throw finds out from them that a hand-over was under way.
         counter[0]++;
@@ -100,6 +110,11 @@ final class CompanionAgendaDiamonds {
                     new PlannedAction("store_items", 0, diamonds, "minecraft:diamond", "auto", CompanionChests.HOME)));
             return;
         }
+        keep(data, owner, goal, c, diamonds);
+    }
+
+    /** The diamonds go apart from the bag, for the meeting (CompanionPlayersThings); the goal is done with them. */
+    private static void keep(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
         ItemStack taken = c.work.items.takeCarried(Items.DIAMOND, diamonds);
         int total = taken.getCount();
         c.playersThings.keep(taken, null);

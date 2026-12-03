@@ -62,9 +62,9 @@ public final class CompanionAgendaData extends SavedData {
         int handed;
         long lastThrow = -1;
         /**
-         * The game time the running try to hand the diamonds over began (or the walk to the home chest, once it was the way), -1 between tries; and the time the
-         * tries before it took. Only time spent trying counts: a «стой», an order of the player's or a player away stops nothing of it. Not saved: a reload gives
-         * the hand-over its time again, and the bag is whole whichever it was.
+         * The game time the first try to hand the diamonds over began (or the walk to the home chest, once it was the way), -1 before it; and the time the
+         * hand-over has used since: the seconds the goal was active with the player in his world (CompanionAgendaDiamonds.tickClock). A «стоп», a goal held
+         * or paused for danger, a player away or offline use none of it. Not saved: a reload gives the hand-over its time again, the bag is whole either way.
          */
         long handOverSince = -1, handOverSpent;
         int storing;
@@ -101,6 +101,9 @@ public final class CompanionAgendaData extends SavedData {
         }
 
         boolean handedOver() { return results.stream().anyMatch(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone"))); }
+
+        /** Tests move the clock of the hand-over on instead of waiting for it. */
+        public void spendHandOverTime(long ticks) { handOverSpent += ticks; }
 
         /** How the diamonds reached the player (CompanionAgendaDiamonds.HAND, CHEST, MEETING); a record from before the other two ways is a hand-over. */
         public String delivery() {

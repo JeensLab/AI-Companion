@@ -152,13 +152,12 @@ public final class CompanionDiamondDeliveryTests {
         return r;
     }
 
-    /** The goal must not stop; once the hand-over has begun its time is over at once (the clock of the world moves on, nothing else does). */
+    /** The goal must not stop; once the hand-over has begun its time is over at once (its clock is moved on, nothing else is). */
     private static void watch(GameTestHelper h, Rig r, boolean[] jumped) {
         h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
         if (!jumped[0] && CompanionAgenda.running(r.p().getUUID()) && r.c().hasActiveWorkOrder()) {
             jumped[0] = true;
-            var time = h.getLevel().getServer().getWorldData().overworldData();
-            time.setGameTime(time.getGameTime() + HAND_OVER_TIME);
+            CompanionAgendaData.get(h.getLevel().getServer()).active(r.p().getUUID()).spendHandOverTime(HAND_OVER_TIME);
         }
     }
 
