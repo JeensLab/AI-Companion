@@ -409,6 +409,58 @@ public final class CompanionCampfireTests {
     }
 
     /**
+     * Asked again within a minute of «тут неспокойно» (owner 02.12, stream С(47): six refusals in a row with endermen standing by):
+     * the player insists, and he plays though the monster still stands near; a monster merely near does not end that evening.
+     */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void askingAgainPlaysThoughAMonsterIsNear(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        var enderman = h.spawn(EntityType.ENDERMAN, 16, GROUND + 1, 27);
+        enderman.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a monster by the fire: " + refused.message());
+        var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(c.campfire().active(), "The monster near ended the evening: " + c.campfire().ended());
+            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().playedTicks() >= 40,
+                    "Not playing: pose " + c.campfirePose() + ", played " + c.campfire().playedTicks());
+            h.assertTrue(enderman.isAlive() && c.getTarget() == null, "He went for the monster: " + c.getTarget());
+            enderman.discard();
+        });
+    }
+
+    /** Playing on the player's insistence, a blow still comes first: the guitar goes away and he takes the monster on. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void aBlowEndsTheInsistedEvening(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
+        husk.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
+        boolean[] hit = {false};
+        h.onEachTick(() -> {
+            if (hit[0] || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            hit[0] = true;
+            c.hurt(c.damageSources().mobAttack(husk), 1);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hit[0], "Never sat down and played: pose " + c.campfirePose() + ", ended " + c.campfire().ended());
+            h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()) && c.campfirePose() == CompanionCampfire.STANDING,
+                    "Played on after the blow: active " + c.campfire().active() + ", ended " + c.campfire().ended());
+            h.assertTrue(c.getTarget() == husk, "He did not take the monster on: " + c.getTarget());
+            husk.discard();
+        });
+    }
+
+    /**
      * Standard Minecraft music is for the request «из майнкрафта» only, no fallback for an empty folder: every disc is a registered
      * vanilla sound (so the client resolves it from the game's own sounds.json) and is timed like a tune, so the evening goes on to
      * the next one, and none of them is in the list the evening plays from.
