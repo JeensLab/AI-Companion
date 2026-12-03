@@ -26,9 +26,9 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * What lava does, as a player sees it: a lake, a hardened flow or a still fall stands (it has no fluid tick scheduled) and is
- * walked along like a wall; lava that is running now, fire and magma are danger. One judgement for walking, for his things after a
- * death and for mining, where lava that would run into an opened cell is plugged with a block from his bag. No state: it asks the world.
+ * What lava does, as a player sees it: a lake, a hardened flow or a still fall stands (it has no fluid tick scheduled); a lake is
+ * walked along like a wall, a flow or a fall is kept off (onlySettledLavaNear); lava that is running now, fire and magma are danger.
+ * One judgement for walking, for his things after a death and for mining, where lava that would run into an opened cell is plugged with a block from his bag. No state: it asks the world.
  */
 final class CompanionLava {
     /** The game's malus of a cell by fire or lava (8) makes a step 5 times as dear; by lava that stands, a step costs 1.5 times. */
@@ -235,13 +235,14 @@ final class CompanionLava {
 
     /**
      * True if the game's «fire near» of this cell (its 3x3x3 neighbourhood) comes from lava that stands and nothing else.
-     * {@code typeOf} is the game's own judgement of a block (the evaluator's, which alone may call it).
+     * {@code typeOf} is the game's own judgement of a block (the evaluator's, which alone may call it). Only a lake stands for a way:
+     * a flow or a fall that has stopped changing is still running lava (task 32), and his way keeps off it.
      */
     static boolean onlySettledLavaNear(Level level, int x, int y, int z, Function<BlockPos, PathType> typeOf) {
         boolean lava = false;
         for (BlockPos pos : BlockPos.betweenClosed(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) {
             if (!level.isLoaded(pos)) continue; // never loads a chunk at the edge of the loaded world
-            if (settled(level, pos)) { lava = true; continue; }
+            if (settled(level, pos) && level.getFluidState(pos).isSource()) { lava = true; continue; }
             PathType type = typeOf.apply(pos);
             if (type == PathType.DAMAGE_FIRE || type == PathType.LAVA) return false;
         }
