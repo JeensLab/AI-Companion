@@ -217,7 +217,7 @@ public final class OpenRouterConfig {
             .define("columnDescent", true);
     /** Whether he jumps before a blow at one or two foes to strike in the fall, a player's crit. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue CRIT_JUMP = BUILDER
-            .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: he strikes from the ground.")
+            .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: no jump for it (a blow that happens to fall is still a crit, as a player's).")
             .translation("config.aicompanion.crit_jump")
             .define("critJump", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */

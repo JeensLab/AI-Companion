@@ -4,12 +4,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 
 /**
  * A player's critical hit (Oleg 01.12–02.12, task 25): with the blade ready and one or two foes on him he jumps and strikes in the fall, and a
@@ -23,7 +25,9 @@ final class CompanionCrit {
     private static final int RISE = 6;
     /** How near a foe counts towards the crowd, how many make one, how far a drop round him may go before it is an edge, the room his head needs. */
     private static final double CROWD_RANGE = 5, HEADROOM = 1.3;
-    private static final int CROWD = 3, DROP = 2;
+    /** How far off the foe may be when he leaves the ground: about where the step back between blows leaves him, a stride out of its reach. */
+    private static final double APPROACH = 3.5;
+    private static final int CROWD = 3, DROP = 2, AROUND = 2;
     /** The crit's half again on the weapon's damage, for the one blow ({@link CompanionEntity#doHurtTarget}): Player.attack multiplies before the enchantments. */
     static final AttributeModifier DAMAGE = new AttributeModifier(ResourceLocation.fromNamespaceAndPath("aicompanion", "crit"), .5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
@@ -31,8 +35,11 @@ final class CompanionCrit {
     /** «Олег бьёт критами (прыжок)» in «Поведение»: the player's switch, not saved. */
     boolean on = true;
     private int jumpedAt = Integer.MIN_VALUE / 2;
+    /** Till this tick the blow coming is dealt from the ground: the jump for it was refused, and the place is not looked over again every tick. */
+    private int refusedUntil = Integer.MIN_VALUE / 2;
 
     CompanionCrit(CompanionEntity c) { this.c = c; }
+
 
     /**
      * The blow he is about to deal waits: he jumps for it now, the blade ready in {@code wait} ticks or fewer, or he is still rising from the jump.
@@ -41,7 +48,8 @@ final class CompanionCrit {
     boolean holds(Entity target, int wait) {
         boolean jumping = c.tickCount - jumpedAt <= FALL_TICKS;
         if (!c.onGround()) return jumping && c.fallDistance <= 0 && !c.isInWater();
-        if (jumping || wait > RISE || !on || !(c.level() instanceof ServerLevel level) || !fits(level, target)) return false;
+        if (jumping || !on || wait > RISE || c.tickCount <= refusedUntil || c.distanceToSqr(target) > APPROACH * APPROACH || !(c.level() instanceof ServerLevel level)) return false;
+        if (!fits(level, target)) { refusedUntil = c.tickCount + wait; return false; }
         c.getJumpControl().jump();
         jumpedAt = c.tickCount;
         return true;
@@ -50,10 +58,10 @@ final class CompanionCrit {
     /** Whether he is in the fall of a jump of his own for a crit (the journal tells it from a fall off a step). */
     boolean jumped() { return c.tickCount - jumpedAt <= FALL_TICKS; }
 
-    /** The foes about him that count towards a crowd, a creeper as many as make one (the journal's count of what he jumped at). */
+    /** The foes about him that count towards a crowd — any enemy mob: slimes, hoglins, phantoms too — a creeper as many as make one. */
     int foes(ServerLevel level) {
         int foes = 0;
-        for (Monster foe : level.getEntitiesOfClass(Monster.class, c.getBoundingBox().inflate(CROWD_RANGE), Entity::isAlive)) foes += foe instanceof Creeper ? CROWD : 1;
+        for (Mob foe : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(CROWD_RANGE), foe -> foe.isAlive() && foe instanceof Enemy)) foes += foe instanceof Creeper ? CROWD : 1;
         return foes;
     }
 
@@ -63,13 +71,21 @@ final class CompanionCrit {
                 && !c.isPassenger() && target instanceof LivingEntity && !c.isSprinting();
     }
 
+    /**
+     * A jump here can end in a crit and costs him nothing: what would keep the blow from being one is not so, and nothing in the
+     * {@link #AROUND} blocks a blow or an arrow may carry him in the air is a drop or lava.
+     */
     private boolean fits(ServerLevel level, Entity target) {
-        if (!(target instanceof LivingEntity) || target instanceof Creeper || c.isInWater() || c.isInLava() || c.onClimbable() || c.isPassenger()) return false;
+        if (!(target instanceof LivingEntity) || target instanceof Creeper || c.isInWater() || c.isInLava() || c.onClimbable() || c.isPassenger()
+                || c.isSprinting() || c.hasEffect(MobEffects.BLINDNESS)) return false;
         if (foes(level) >= CROWD) return false;
         if (!level.noCollision(c, c.getBoundingBox().expandTowards(0, HEADROOM, 0))) return false;
         BlockPos feet = c.blockPosition();
         if (!CompanionFootwork.harmless(level, feet)) return false;
-        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (edge(level, feet.offset(dx, -1, dz))) return false;
+        for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) {
+            for (int dy = -1; dy <= 1; dy++) if (level.getFluidState(feet.offset(dx, dy, dz)).is(FluidTags.LAVA)) return false;
+            if (edge(level, feet.offset(dx, -1, dz))) return false;
+        }
         return true;
     }
 

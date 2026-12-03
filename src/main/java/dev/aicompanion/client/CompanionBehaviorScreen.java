@@ -111,7 +111,7 @@ final class CompanionBehaviorScreen extends Screen {
             OpenRouterConfig.CRIT_JUMP.set(!OpenRouterConfig.CRIT_JUMP.get()); OpenRouterConfig.CRIT_JUMP.save();
             b.setMessage(critJumpLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
-                "Дерётся вплотную с одним-двумя — подпрыгивает перед ударом и бьёт в падении: крит, как у игрока, урон оружия ×1,5 и искры. Не прыгает на толпу из трёх, у крипера, у обрыва и лавы, в воде и под низким потолком. Выключено: бьёт с земли."))).build());
+                "Дерётся вплотную с одним-двумя — подпрыгивает перед ударом и бьёт в падении: крит, как у игрока, урон оружия ×1,5 и искры. Не прыгает на толпу из трёх, у крипера, у обрыва и лавы, в воде и под низким потолком. Выключено: не прыгает ради крита (удар в случайном падении — крит, как у игрока)."))).build());
         addRenderableWidget(Button.builder(campfireLabel(), b -> {
             OpenRouterConfig.PLAYS_BY_THE_FIRE.set(!OpenRouterConfig.PLAYS_BY_THE_FIRE.get()); OpenRouterConfig.PLAYS_BY_THE_FIRE.save();
             b.setMessage(campfireLabel()); CompanionPreferences.sync();

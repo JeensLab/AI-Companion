@@ -376,7 +376,7 @@ final class CompanionHighGround extends Goal {
         if (nearest != null && c.distanceToSqr(nearest) < TOUCH_SQR && c.combat.swingReady() && c.onGround()) {
             c.selectWeaponForCombat();
             c.getLookControl().setLookAt(nearest);
-            c.combat.strike(nearest);
+            c.combat.strike(nearest, c.getSensing().hasLineOfSight(nearest), false);
         }
         CompanionPillar.Outcome outcome = c.temporaryPillar.tickUp(height);
         if (outcome == CompanionPillar.Outcome.FAILED) { retryAt = c.tickCount + RETRY_TICKS; over = true; }
@@ -403,7 +403,7 @@ final class CompanionHighGround extends Goal {
         c.setTarget(nearest);
         c.getLookControl().setLookAt(nearest);
         // Seen over the edge of the column or not, it is one of those about him: the blow does not ask his eyes from the middle of the column again.
-        c.combat.strike(nearest, true);
+        c.combat.strike(nearest, true, false);
         if (c.isWithinMeleeAttackRange(nearest)) idle = 0;
         else if (++idle > PATIENCE) { retryAt = c.tickCount + AFTER_PATIENCE; over = idledOut = true; }
     }

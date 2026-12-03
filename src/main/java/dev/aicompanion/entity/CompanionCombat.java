@@ -66,9 +66,15 @@ final class CompanionCombat {
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
     void strike(LivingEntity target) { strike(target, c.getSensing().hasLineOfSight(target)); }
 
-    /** The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). */
-    void strike(LivingEntity target, boolean seen) {
-        if (!c.isWithinMeleeAttackRange(target) || !seen || crit.holds(target, ticksToSwing()) || !swingReady()) return;
+    /**
+     * The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). The column's
+     * blows are dealt where he stands, with no jump for a crit: a jump off its top or while it is raised costs the blow and may cost the column.
+     */
+    void strike(LivingEntity target, boolean seen) { strike(target, seen, true); }
+
+    void strike(LivingEntity target, boolean seen, boolean mayJump) {
+        // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
+        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);

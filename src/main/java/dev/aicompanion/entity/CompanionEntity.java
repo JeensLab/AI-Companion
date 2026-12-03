@@ -1419,7 +1419,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     @Override public boolean doHurtTarget(Entity target) {
         // A blow in a fall is a player's crit (CompanionCrit): the weapon's damage ×1.5, its enchantments added on top as Player.attack does.
-        boolean crit = combat.crit.lands(target);
+        boolean crit = combat.crit.lands(target) && !getAttribute(Attributes.ATTACK_DAMAGE).hasModifier(CompanionCrit.DAMAGE.id());
         var damage = getAttribute(Attributes.ATTACK_DAMAGE);
         if (crit) damage.addTransientModifier(CompanionCrit.DAMAGE);
         boolean hit;

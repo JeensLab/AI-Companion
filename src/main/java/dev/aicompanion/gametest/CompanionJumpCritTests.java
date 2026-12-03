@@ -39,6 +39,30 @@ public final class CompanionJumpCritTests {
         firstBlow(h, c, zombie, CRIT, "the blow in the fall of his jump");
     }
 
+    /** A zombie that comes at him: the step back between blows (CompanionFootwork) gives way to the jump in time, and the blows are crits. */
+    @GameTest(template = "empty", timeoutTicks = TICKS + 20)
+    public static void aZombieThatComesAtHimTakesCrits(GameTestHelper h) {
+        CompanionEntity c = armed(h);
+        Zombie zombie = dummy(h, MIDDLE + 3, MIDDLE);
+        zombie.setNoAi(false);
+        zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        long begun = h.getTick();
+        float[] last = {zombie.getHealth()};
+        List<Float> blows = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (h.getTick() == begun + SETTLE) { c.setTarget(zombie); zombie.setTarget(c); }
+            if (zombie.getHealth() < last[0]) blows.add(last[0] - zombie.getHealth());
+            last[0] = zombie.getHealth();
+            String trace = " | blows " + blows + ", his health " + c.getHealth();
+            if (blows.size() >= 3) {
+                h.assertTrue(blows.stream().filter(b -> Math.abs(b - CRIT) < .01).count() >= 2, "Fewer than two of three blows were crits" + trace);
+                h.succeed();
+                return;
+            }
+            h.assertTrue(h.getTick() - begun < TICKS, "Three blows were not dealt" + trace);
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = TICKS + 20)
     public static void aCrowdOfThreeIsStruckFromTheGround(GameTestHelper h) {
         CompanionEntity c = armed(h);
