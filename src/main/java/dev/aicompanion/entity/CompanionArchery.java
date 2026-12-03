@@ -180,7 +180,7 @@ final class CompanionArchery {
     static final class BowAttackGoal extends Goal {
         final CompanionEntity c;
         BowAttackGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.archery.wants(c.getTarget()); }
+        @Override public boolean canUse() { return c.archery.wants(c.getTarget()) && !c.work.hunting.retreats(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.selectWeaponForCombat(); }

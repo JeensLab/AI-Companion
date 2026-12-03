@@ -46,8 +46,10 @@ public final class CompanionFairFightTests {
         companion.setProtecting(true);
         var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 18, 1, 16); piglin.setNoAi(true);
         var enderman = h.spawn(EntityType.ENDERMAN, 16, 1, 18); enderman.setNoAi(true);
+        var spider = h.spawn(EntityType.SPIDER, 14, 1, 16); spider.setNoAi(true);
         h.runAtTickTime(120, () -> {
-            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth() && enderman.getHealth() >= enderman.getMaxHealth(), "He attacked peaceful neutral mobs");
+            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth() && enderman.getHealth() >= enderman.getMaxHealth()
+                    && spider.getHealth() >= spider.getMaxHealth(), "He attacked peaceful neutral mobs");
             h.succeed();
         });
     }
@@ -64,6 +66,103 @@ public final class CompanionFairFightTests {
             h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
             h.assertTrue(!zombie.isAlive(), "The zombie is still alive");
             h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth(), "He went for the zombified piglin too");
+        });
+    }
+
+    /** Task 20 (stream 29.11): «убей монстров» in the End reported «закончил» with endermen untouched. The order takes endermen and spiders; zombified piglins still not. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void huntOrderTakesEndermenAndSpidersNotThePiglin(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var enderman = h.spawn(EntityType.ENDERMAN, 22, 1, 16); enderman.setNoAi(true);
+        var spider = h.spawn(EntityType.SPIDER, 16, 1, 22); spider.setNoAi(true);
+        var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 10, 1, 16); piglin.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!enderman.isAlive() && !spider.isAlive(), "The order left a neutral monster alive: " + companion.getLastTaskResult());
+            h.assertTrue(piglin.getHealth() >= piglin.getMaxHealth(), "He went for the zombified piglin too");
+        });
+    }
+
+    /** Oleg 03.12: badly hurt on the order he steps out of the fight, eats and goes back to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void huntRetreatsEatsAndGoesBack(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        companion.setItem(0, new ItemStack(Items.BREAD, 8));
+        var zombie = h.spawn(EntityType.ZOMBIE, 19, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        // The wound comes mid-fight, his target already held (review 03.12: the melee goal kept it and swung on).
+        int[] held = {0};
+        boolean[] wounded = {false}, struckWounded = {false};
+        float[] struckAt = {0};
+        float[] zombieHealth = {zombie.getHealth()};
+        h.onEachTick(() -> {
+            if (wounded[0] && zombie.isAlive() && zombie.getHealth() < zombieHealth[0] && companion.getHealth() < 16) { struckWounded[0] = true; struckAt[0] = companion.getHealth(); }
+            zombieHealth[0] = zombie.getHealth();
+            if (!wounded[0] && companion.getTarget() == zombie && companion.isWithinMeleeAttackRange(zombie) && ++held[0] == 2) { companion.setHealth(6); wounded[0] = true; }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!zombie.isAlive(), "The zombie is still alive: " + companion.getLastTaskResult());
+            h.assertTrue(wounded[0], "Test setup: he never held the zombie as his target");
+            h.assertTrue(!struckWounded[0], "He fought on before he had eaten back to 16, at " + struckAt[0]);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntWithNoFoodRetreatsAndSaysSo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var zombie = h.spawn(EntityType.ZOMBIE, 19, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        companion.setHealth(6);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(companion.getLastTaskResult().contains("есть нечего"), "Wrong report: " + companion.getLastTaskResult());
+            h.assertTrue(zombie.getHealth() >= zombie.getMaxHealth(), "He fought on while badly hurt with no food");
+        });
+    }
+
+    /** Game 03.12, the End: ten endermen killed, and the player heard «С этим пока не справился» for the hunt's own longer line. */
+    @GameTest(template = "tall_tree", timeoutTicks = 20)
+    public static void huntFailureIsSaidInItsOwnWords(GameTestHelper h) {
+        var hunt = java.util.List.of(new dev.aicompanion.client.PlannedAction("hunt_mobs", 0, 1, ""));
+        String gone = dev.aicompanion.client.CompanionDialogue.summarize(hunt,
+                "План остановлен: Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: 10.");
+        h.assertTrue(gone.contains("ударов: 10"), "The hunt's own words were lost: " + gone);
+        String hungry = dev.aicompanion.client.CompanionDialogue.summarize(hunt, "План остановлен: Меня сильно побили, отступаю: есть нечего. Убил: 3.");
+        h.assertTrue(hungry.contains("есть нечего"), "The retreat was not said: " + hungry);
+        h.succeed();
+    }
+
+    /** An enderman teleports far in rain or sun: the hunt does not chase it away from the player (review 03.12). */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntLetsATeleportedEndermanGo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var enderman = h.spawn(EntityType.ENDERMAN, 22, 1, 16); enderman.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.runAtTickTime(2, () -> enderman.teleportTo(enderman.getX() + 40, enderman.getY(), enderman.getZ()));
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still chasing the enderman: " + companion.getLastTaskResult());
+            h.assertTrue(companion.getLastTaskResult().contains("ушла далеко"), "Wrong report: " + companion.getLastTaskResult());
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntWithNoTargetSaysSoNotDone(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 19, 1, 16); piglin.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            String said = companion.getLastTaskResult();
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + said);
+            h.assertTrue(said.contains("не нашёл") && !said.contains("закончил"), "No target, yet: " + said);
+            h.assertTrue(said.toLowerCase(java.util.Locale.ROOT).contains("пиглин"),"The spared piglins are not named: " + said);
         });
     }
 
