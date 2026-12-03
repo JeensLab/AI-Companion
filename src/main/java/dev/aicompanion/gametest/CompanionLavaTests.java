@@ -68,7 +68,7 @@ public final class CompanionLavaTests {
     @GameTest(template = "tall_tree", batch = "lava_flow", timeoutTicks = 1200)
     public static void heGoesRoundASteadyFlowOfLava(GameTestHelper h) {
         shoreArena(h, Blocks.LAVA);
-        var flow = Blocks.LAVA.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 1);
+        var flow = Blocks.LAVA.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 2);
         for (int x = LAKE_X1; x <= LAKE_X2; x++) h.setBlock(new BlockPos(x, 1, LAKE_Z1), flow);
         h.runAfterDelay(SETTLE - 1, () -> {
             for (int x = LAKE_X1; x <= LAKE_X2; x++) {
