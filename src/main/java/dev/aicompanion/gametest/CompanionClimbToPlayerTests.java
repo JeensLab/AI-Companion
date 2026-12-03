@@ -467,19 +467,24 @@ public final class CompanionClimbToPlayerTests {
 
     /**
      * Review of the climb (round 3): a room of a player's making is no pit. Oleg in a room of andesite under a roof of slabs (the light goes through
-     * a slab, a body does not), the player outside at the same height behind the wall: no wall is dug, no floor is laid.
+     * a slab, a body does not), the player outside at the same height behind the wall: no wall is dug, no floor is laid. The player set the room
+     * down himself, as the game tells it: with «Пробивать проход» on, his building is no natural ground to dig a way through (ticket 13).
      */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void digsNothingOutOfARoomWithASlabRoofToAPlayerBesideIt(GameTestHelper h) {
         mountain(h, false);
+        java.util.List<BlockPos> room = new java.util.ArrayList<>();
         for (int x = CENTER - 2; x <= CENTER + 2; x++) for (int z = CENTER - 2; z <= CENTER + 2; z++) {
             boolean wall = Math.abs(x - CENTER) == 2 || Math.abs(z - CENTER) == 2;
-            for (int y = GROUND + 1; y <= GROUND + 3; y++) if (wall) h.setBlock(new BlockPos(x, y, z), Blocks.ANDESITE);
+            for (int y = GROUND + 1; y <= GROUND + 3; y++) if (wall) { h.setBlock(new BlockPos(x, y, z), Blocks.ANDESITE); room.add(new BlockPos(x, y, z)); }
             h.setBlock(new BlockPos(x, GROUND + 4, z), Blocks.OAK_SLAB);
+            room.add(new BlockPos(x, GROUND + 4, z));
         }
         CompanionEntity c = rig(h);
         c.setFollowing(false);
-        c.setDigThrough(false); // pins the old self-rescue: the digging of a passage on the way is CompanionDigWayTests
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        for (BlockPos cell : room) net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)), Blocks.ANDESITE.defaultBlockState(), player));
         c.setItem(4, ItemStack.EMPTY);
         c.setItem(5, ItemStack.EMPTY);
         givesNothingAndChangesNothing(h, c, new BlockPos(CENTER, GROUND + 1, CENTER), new BlockPos(CENTER + 5, GROUND + 1, CENTER), new BlockPos(CENTER - 6, GROUND - 9, CENTER - 6), new BlockPos(CENTER + 10, GROUND + 6, CENTER + 6));

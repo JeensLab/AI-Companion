@@ -96,9 +96,10 @@ final class CompanionMoves {
     }
 
     /**
-     * Into natural ground at his level (ticket 13): the next cell of a tunnel, its blocks broken as he comes to it (CompanionDigging.tick),
-     * the price the swings with the tool he has, the step, and twice that (CompanionDigging.PENALTY). From inside a tunnel the next cell
-     * may also be open ground: he is out. The floor under a dug cell is whole; none is dug at all where the rules say no.
+     * Into natural ground at his level (ticket 13): the next cell of a tunnel, its blocks broken as he comes to it (CompanionDigging.Walker),
+     * the price the swings with the tool he has and the step. From inside a tunnel the next cell may also be open ground: he is out. The
+     * floor under a dug cell is whole; none is dug at all where the rules say no. Whether a way that digs is taken at all is the
+     * navigation's choice against the walk (CompanionNavigation, «обход вдвое»), not a price here.
      */
     private void dig(Node from, Sink sink) {
         boolean inside = from instanceof CompanionNodeEvaluator.Dug;
@@ -109,7 +110,7 @@ final class CompanionMoves {
                 if (out != null && out.costMalus >= 0) { sink.offer(out, cost(from, out)); continue; }
             }
             CompanionDigging.Dig dig = digging == null ? null : digging.column(x, from.y, z);
-            if (dig != null && dig.ticks() > 0) sink.offer(eval.dug(x, from.y, z, dig.hard()), CompanionDigging.PENALTY * (TICKS_PER_BLOCK + dig.ticks()));
+            if (dig != null && dig.ticks() > 0) sink.offer(eval.dug(x, from.y, z, dig.hard()), TICKS_PER_BLOCK + dig.ticks());
         }
     }
 

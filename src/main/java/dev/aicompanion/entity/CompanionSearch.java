@@ -59,6 +59,17 @@ final class CompanionSearch {
     private final float stopAt;
     private Node nearestNode;
     private float nearestEstimate = Float.MAX_VALUE;
+    /** The straight estimate from the start (no weight): no route to the targets costs less. */
+    private final float least;
+    /** Ended at a cell a leg nearer to a goal beyond the range ({@link #stopAt}). */
+    private boolean leg;
+    /**
+     * The cells this search reached only through a tunnel it would dig (CompanionMoves.dig): no way that does not arrive ends in one
+     * (a leg of a far goal, the part walked while the search goes on, the cell nearest a target). Such a way is the walking one, the
+     * world left as it is: the cut of a tunnel's way before its rock left a leg of nothing at the face (review of ticket 13).
+     */
+    private final java.util.Set<Node> tunnelled = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
+    private final boolean digs;
     private long expanded;
     private State state = State.RUNNING;
     private Found result;
@@ -76,12 +87,12 @@ final class CompanionSearch {
 
     private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;
-        this.moves = new CompanionMoves(eval, mob, plugs, digging);
+        this.moves = new CompanionMoves(eval, mob, plugs, digging); this.digs = digging != null;
         this.origin = mob.position(); this.originBlock = mob.blockPosition();
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
         minX = x0; maxX = x1; minZ = z0; maxZ = z1;
-        start.f = estimate(start);
+        start.f = least = estimate(start);
         stopAt = start.f > range * CompanionMoves.TICKS_PER_BLOCK ? start.f - FAR_LEG * range * CompanionMoves.TICKS_PER_BLOCK : -1;
         open.insert(start);
     }
@@ -90,7 +101,9 @@ final class CompanionSearch {
     private CompanionSearch(CompanionSearch from, Set<BlockPos> targets, int accuracy, long now) {
         this.eval = from.eval; this.moves = from.moves; this.start = from.start; this.origin = from.origin; this.originBlock = from.originBlock;
         this.range = from.range; this.targets = targets; this.accuracy = accuracy; this.born = now; this.stopAt = -1; this.complete = true; this.limited = from.limited;
+        this.digs = from.digs; this.least = Float.MAX_VALUE;
         closed.addAll(from.closed);
+        tunnelled.addAll(from.tunnelled);
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
         minX = x0; maxX = x1; minZ = z0; maxZ = z1;
@@ -132,10 +145,10 @@ final class CompanionSearch {
             closed.add(node);
             BlockPos hit = reached(node);
             if (hit != null) return finish(State.FOUND, build(node, hit, true), now);
-            if (stopAt >= 0 && !hangs(node)) {
+            if (stopAt >= 0 && walkedTo(node)) {
                 float est = estimate(node);
                 if (est < nearestEstimate) { nearestEstimate = est; nearestNode = node; }
-                if (est <= stopAt) return finish(State.EXHAUSTED, build(node, targets.iterator().next(), false), now);
+                if (est <= stopAt) { leg = true; return finish(State.EXHAUSTED, build(node, targets.iterator().next(), false), now); }
             }
             if (node.distanceTo(start) < range) { current = node; moves.expand(node, sink); } else limited = true;
         }
@@ -151,6 +164,7 @@ final class CompanionSearch {
         if (walked >= range) limited = true;
         if (to.closed || walked >= range || (to.f > 0 && g >= to.g)) return;
         to.cameFrom = node; to.g = g; to.walkedDistance = walked;
+        if (digs) { if (node instanceof CompanionNodeEvaluator.Dug || tunnelled.contains(node)) tunnelled.add(to); else tunnelled.remove(to); }
         float f = g + WEIGHT * estimate(to);
         if (to.inOpenSet()) open.changeCost(to, f); else { to.f = f; open.insert(to); }
     }
@@ -160,7 +174,7 @@ final class CompanionSearch {
         if (nearestNode != null) return build(nearestNode, targets.iterator().next(), false);
         Node best = start; BlockPos aim = targets.iterator().next(); double least = Double.MAX_VALUE;
         for (Node node : closed) for (BlockPos t : targets) {
-            if (hangs(node)) continue;
+            if (!walkedTo(node)) continue;
             double distance = node.distanceToSqr(t);
             if (distance < least) { least = distance; best = node; aim = t; }
         }
@@ -198,6 +212,20 @@ final class CompanionSearch {
      */
     private static boolean hangs(Node node) { return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || node instanceof CompanionNodeEvaluator.Dug; }
 
+    /** A cell a way that does not arrive may end in: he can stand there, and he got there without digging. */
+    private boolean walkedTo(Node node) { return !hangs(node) && !tunnelled.contains(node); }
+
+    /** Whether it arrived. */
+    boolean reached() { return state == State.FOUND; }
+    /** The ticks of the route it found ({@link CompanionMoves}' costs), or the most there is if it found none. */
+    float cost() { return reached() && result.getEndNode() != null ? result.getEndNode().g : Float.MAX_VALUE; }
+    /** The ticks of the straight walk to the targets: no route is cheaper. */
+    float least() { return least; }
+    /** The goal is beyond its range: it searched for a leg nearer to it. */
+    boolean far() { return stopAt >= 0; }
+    /** It ended at such a leg, walked to. */
+    boolean leg() { return leg; }
+
     /** The target this cell is at (within the accuracy, as the game counted it: blocks along the axes), or null. */
     private BlockPos reached(Node node) {
         if (hangs(node)) return null;
@@ -220,8 +248,6 @@ final class CompanionSearch {
     private Found build(Node end, BlockPos target, boolean reached) {
         List<Node> nodes = new ArrayList<>();
         for (Node node = end; node != null; node = node.cameFrom) nodes.add(0, node);
-        // A way that does not arrive digs nothing: it ends before the first cell of rock (a leg of a far goal, the part walked while the search goes on).
-        if (!reached) for (int i = 0; i < nodes.size(); i++) if (nodes.get(i) instanceof CompanionNodeEvaluator.Dug) { nodes = new ArrayList<>(nodes.subList(0, i)); break; }
         return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0);
     }
 }

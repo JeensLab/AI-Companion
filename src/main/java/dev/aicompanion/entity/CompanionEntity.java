@@ -158,7 +158,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private final CompanionBag bag = new CompanionBag(this);
     final CompanionBlockBreaking woodBreaking = new CompanionBlockBreaking(this);
     final CompanionBlockBreaking dirtBreaking = new CompanionBlockBreaking(this);
-    /** Breaks the cells of a tunnel on the way (CompanionDigging.tick); his own, so a work stage resetting its breaker each tick does not undo it. */
+    /** Breaks the cells of a tunnel on the way (CompanionDigging.Walker); his own, so a work stage resetting its breaker each tick does not undo it. */
     final CompanionBlockBreaking digBreaking = new CompanionBlockBreaking(this);
     final CompanionLoot loot = new CompanionLoot(this);
     public final CompanionDeathTrip deathTrip = new CompanionDeathTrip(this);

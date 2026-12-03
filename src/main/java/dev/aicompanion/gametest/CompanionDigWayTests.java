@@ -4,32 +4,42 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Ticket 13 (dig on the way): a wall of natural ground across the way is dug through when walking round it takes at least twice
- * as long, and never otherwise; what is built by hand is never touched. Two arenas of 32 by 32: «wall» (a wall at x 15..16, y 6..8
- * across the whole arena but a gap, Oleg at z 2 and the player across it) and «corridor» (a tunnel at z 2 in stone, plugged at x 15..16:
- * no way round at all).
+ * as long as the way through, and never otherwise; what is built by hand is never touched. Two arenas of 32 by 32: «wall» (a wall
+ * one block thick at x 15, y 6..8, across the whole arena but a gap, Oleg at x 8, z 2 and the player across it at x 24) and «corridor»
+ * (a tunnel at z 2 in stone, plugged at x 15..: no way round at all).
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDigWayTests {
-    private static CompanionEntity base(GameTestHelper h) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, 6, 2);
+    private static CompanionEntity base(GameTestHelper h) { return base(h, 8, 24); }
+
+    /** Oleg at x {@code from}, the player at x {@code to}, both at z 2; he follows. */
+    private static CompanionEntity base(GameTestHelper h, int from, int to) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), from, 6, 2);
         var owner = h.makeMockServerPlayerInLevel();
         c.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
-        BlockPos stand = h.absolutePos(new BlockPos(24, 6, 2));
+        BlockPos stand = h.absolutePos(new BlockPos(to, 6, 2));
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         owner.setOnGround(true);
         c.setFollowing(true);
@@ -42,14 +52,18 @@ public final class CompanionDigWayTests {
         box(h, 0, 2, 0, 31, 5, 31, Blocks.STONE);
     }
 
-    /** The wall of {@code block} at x 15..16 (y 6..8, z 1..30) with a gap at {@code gapZ}; the arena's edge walls (z 0 and 31) are stone. */
+    /** The wall of {@code block} at x 15 (y 6..8, z 1..30) with a gap at {@code gapZ}; the arena's edge walls (z 0 and 31) are stone. */
     private static CompanionEntity wall(GameTestHelper h, Block block, int gapZ) {
+        edges(h);
+        box(h, 15, 6, 1, 15, 8, 30, block);
+        box(h, 15, 6, gapZ, 15, 8, gapZ, Blocks.AIR);
+        return base(h);
+    }
+
+    private static void edges(GameTestHelper h) {
         ground(h);
         box(h, 0, 6, 0, 31, 9, 0, Blocks.STONE);
         box(h, 0, 6, 31, 31, 9, 31, Blocks.STONE);
-        box(h, 15, 6, 1, 16, 8, 30, block);
-        box(h, 15, 6, gapZ, 16, 8, gapZ, Blocks.AIR);
-        return base(h);
     }
 
     /**
@@ -74,8 +88,8 @@ public final class CompanionDigWayTests {
         return stack;
     }
 
-    /** The wall is two blocks of dirt, the way round some 75: he digs through it, by hand, and is across long before the walk round. */
-    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    /** The wall is two blocks of dirt to dig, the way round some 60: he digs through it, by hand, and is across long before the walk round. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void twoBlocksOfDirtAreDugThroughInsteadOfTheLongWayRound(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.DIRT, 30);
         boolean[] told = {false};
@@ -84,6 +98,7 @@ public final class CompanionDigWayTests {
             across(h, c);
             h.assertTrue(broken(h) > 0, "Nothing was dug");
             h.assertTrue(told[0], "The status line never said «Пробиваю проход»");
+            h.assertTrue(!c.getLastTaskResult().contains("Пробиваю проход"), "The status line still says «Пробиваю проход» after the wall");
         });
     }
 
@@ -91,6 +106,20 @@ public final class CompanionDigWayTests {
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void aWayRoundLessThanTwiceAsLongIsWalked(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.DIRT, 6);
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /**
+     * «Обход вдвое» on a longer way: from x 2 to x 29 (27 blocks), the gap at z 24. Through the wall some 165 ticks (the walk and the
+     * dirt), round it some 260: dearer than the way through and its digging counted twice, but not twice the way through. Walked round.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aLongWayRoundUnderTwiceTheWayThroughIsWalked(GameTestHelper h) {
+        edges(h);
+        box(h, 15, 6, 1, 15, 8, 30, Blocks.DIRT);
+        box(h, 15, 6, 24, 15, 8, 24, Blocks.AIR);
+        CompanionEntity c = base(h, 2, 29);
         noneBroken(h);
         h.succeedWhen(() -> across(h, c));
     }
@@ -113,7 +142,7 @@ public final class CompanionDigWayTests {
         h.succeedWhen(() -> across(h, c));
     }
 
-    /** The same wall with a pickaxe in the bag: dug through. */
+    /** The same wall with a pickaxe in the bag: dug through, and the pickaxe back in the bag afterwards. */
     @GameTest(template = "tall_tree", timeoutTicks = 450)
     public static void stoneIsDugWithAPickaxe(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.STONE, 30);
@@ -121,6 +150,7 @@ public final class CompanionDigWayTests {
         h.succeedWhen(() -> {
             across(h, c);
             h.assertTrue(broken(h) > 0, "Nothing was dug");
+            h.assertTrue(!c.getMainHandItem().is(Items.STONE_PICKAXE), "The pickaxe is still in his hand after the wall");
         });
     }
 
@@ -146,6 +176,47 @@ public final class CompanionDigWayTests {
             h.setBlock(new BlockPos(14, 7, z), Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         }
         noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** Beds and glass in front of every stretch of the wall: their zone of three blocks is not dug either, the way round is walked. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aWallByBedsAndGlassIsNotDug(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.DIRT, 30);
+        for (int z = 4; z <= 28; z += 12) h.setBlock(new BlockPos(14, 8, z), Blocks.GLASS);
+        for (int z = 10; z <= 22; z += 12) {
+            var foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST);
+            h.setBlock(new BlockPos(13, 6, z), foot);
+            h.setBlock(new BlockPos(14, 6, z), foot.setValue(BedBlock.PART, BedPart.HEAD));
+        }
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** A chest the player set down by the wall makes a home of the place (CompanionPlayerBuilds): what lies there is his, none of it is dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aWallByThePlayersHomeIsNotDug(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.DIRT, 30);
+        h.setBlock(new BlockPos(12, 6, 10), Blocks.CHEST);
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(new BlockPos(12, 6, 10))),
+                Blocks.STONE.defaultBlockState(), player));
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** A torch and a ladder on the wall by his line: the blocks that hold them stay, and so do they; he digs elsewhere or walks round. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void aTorchAndALadderOnTheWallStay(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.DIRT, 30);
+        h.setBlock(new BlockPos(14, 7, 2), Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, Direction.WEST));
+        h.setBlock(new BlockPos(14, 6, 3), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        h.setBlock(new BlockPos(14, 7, 3), Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        h.onEachTick(() -> {
+            h.assertTrue(h.getBlockState(new BlockPos(14, 7, 2)).is(Blocks.WALL_TORCH), "The torch is gone");
+            h.assertTrue(h.getBlockState(new BlockPos(14, 6, 3)).is(Blocks.LADDER) && h.getBlockState(new BlockPos(14, 7, 3)).is(Blocks.LADDER), "The ladder is gone");
+        });
         h.succeedWhen(() -> across(h, c));
     }
 
@@ -178,6 +249,18 @@ public final class CompanionDigWayTests {
         });
     }
 
+    /** Lava beside the plug: the same, the plug stays whole by it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aBlockByLavaIsNotOpened(GameTestHelper h) {
+        CompanionEntity c = corridor(h, Blocks.STONE, 2);
+        h.setBlock(new BlockPos(16, 6, 3), Blocks.LAVA);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.runAtTickTime(250, () -> {
+            h.assertTrue(plug(h, 16, 1) == 2, "Blocks by the lava left: " + plug(h, 16, 1) + " of 2");
+            h.succeed();
+        });
+    }
+
     /** Gravel over the plug: dug under, it comes down on him; not a block of the plug is touched. */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
     public static void gravelOverHisHeadIsNotUndermined(GameTestHelper h) {
@@ -192,33 +275,58 @@ public final class CompanionDigWayTests {
         });
     }
 
-    /** The chase of a mob behind a dirt wall: a fight is no reason to dig, not a block broken. */
+    /**
+     * A fight while he follows: a zombie he keeps as his target behind the dirt wall, the player across it as well. The chase and the
+     * follow walk round; not a block is broken while the fight goes on.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
-    public static void aChaseInAFightBreaksNothing(GameTestHelper h) {
+    public static void aFightWhileFollowingBreaksNothing(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.DIRT, 30);
-        c.setFollowing(false);
-        var zombie = h.spawn(EntityType.ZOMBIE, 24, 6, 2);
+        var zombie = h.spawn(EntityType.ZOMBIE, 24, 6, 4);
         zombie.setNoAi(true);
+        zombie.setInvulnerable(true);
         zombie.setPersistenceRequired();
-        c.setTarget(zombie);
+        h.onEachTick(() -> { if (c.getTarget() == null) c.setTarget(zombie); });
         noneBroken(h);
-        h.runAtTickTime(250, h::succeed);
+        h.runAtTickTime(250, () -> {
+            h.assertTrue(c.isFollowing(), "He no longer follows");
+            h.succeed();
+        });
     }
 
-    /** Called off in the middle of the digging («стой»): he stops, no more is broken, and what he carries is whole. */
+    /**
+     * Called off in the middle of a swing («стой»): he stops, the block he was breaking stays, no cracks and no swinging are left, and
+     * what he carries is whole.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void cancelledInTheMiddleOfTheDiggingHeStops(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.DIRT, 30);
         c.setItem(0, new ItemStack(Items.APPLE, 5));
-        int[] stopped = {-1};
+        int[] stopped = {-1, 0};
         h.onEachTick(() -> {
-            if (stopped[0] < 0 && broken(h) > 0) { c.setFollowing(false); stopped[0] = broken(h); }
+            if (stopped[0] < 0 && c.isMiningAnimation()) { c.setFollowing(false); stopped[0] = broken(h); stopped[1] = (int) h.getTick(); }
         });
-        h.runAtTickTime(250, () -> {
-            h.assertTrue(stopped[0] > 0, "The digging never began");
-            h.assertTrue(broken(h) <= stopped[0] + 1, "Went on digging: " + broken(h) + " broken, " + stopped[0] + " at the call-off");
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0] >= 0 && h.getTick() > stopped[1] + 40, "The digging never began, or not long enough ago");
+            h.assertTrue(broken(h) == stopped[0], "Went on digging: " + broken(h) + " broken, " + stopped[0] + " at the call-off");
+            h.assertTrue(!c.isMiningAnimation(), "Still swinging after the call-off");
             h.assertTrue(count(c, Items.APPLE) == 5, "Apples left: " + count(c, Items.APPLE));
-            h.succeed();
+        });
+    }
+
+    /** A bag with no room: the dirt he digs out of the way stays on the ground, and he is across. */
+    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    public static void withAFullBagTheDugDirtLiesThere(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.DIRT, 30);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.STONE_BRICKS, 64));
+        h.succeedWhen(() -> {
+            across(h, c);
+            h.assertTrue(broken(h) > 0, "Nothing was dug");
+            h.assertTrue(count(c, Items.DIRT) == 0, "Dirt in the full bag: " + count(c, Items.DIRT));
+            int lying = 0;
+            for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(0, 2, 0))).expandTowards(32, 10, 32)))
+                if (item.getItem().is(Items.DIRT)) lying += item.getItem().getCount();
+            h.assertTrue(lying > 0, "No dug dirt lies on the ground");
         });
     }
 
@@ -234,6 +342,28 @@ public final class CompanionDigWayTests {
         });
     }
 
+    /**
+     * Pickaxes of two tiers: a stone one with two uses left and a fresh wooden one, a wall of stone (x 15) backed by iron ore (x 16), he
+     * at x 11 and the player at x 20 (he follows from eight blocks on). The stone pickaxe, the faster, would go on the stone and break,
+     * and the wooden one cannot take iron: the way through is not taken, nothing is broken, he walks round.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void pickaxesThatCannotTakeTheOreDoNotPayForIt(GameTestHelper h) {
+        edges(h);
+        box(h, 15, 6, 1, 15, 8, 30, Blocks.STONE);
+        box(h, 16, 6, 1, 16, 8, 30, Blocks.IRON_ORE);
+        box(h, 15, 6, 30, 16, 8, 30, Blocks.AIR);
+        CompanionEntity c = base(h, 11, 20);
+        c.setItem(0, worn(Items.STONE_PICKAXE, Items.STONE_PICKAXE.getDefaultInstance().getMaxDamage() - 2));
+        c.setItem(1, new ItemStack(Items.WOODEN_PICKAXE));
+        h.onEachTick(() -> {
+            for (int z = 1; z < 30; z++) for (int x = 15; x <= 16; x++) for (int y = 6; y <= 7; y++)
+                h.assertTrue(!h.getBlockState(new BlockPos(x, y, z)).isAir(), "A block of the wall was broken at " + x + "," + y + "," + z);
+        });
+        h.succeedWhen(() -> h.assertTrue(beyond(h, c, 16) && c.distanceToSqr(owner(h, c)) <= 64, "Not across: at " + c.blockPosition().toShortString()
+                + "; «" + c.getLastTaskResult() + "» «" + c.autonomyLine() + "»"));
+    }
+
     /** A pickaxe with 5% left, nothing to make another of, and a way round (three times as long): walked round, the stone stays. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void theLastTenthOfAPickaxeKeepsTheWalkRound(GameTestHelper h) {
@@ -243,20 +373,53 @@ public final class CompanionDigWayTests {
         h.succeedWhen(() -> across(h, c));
     }
 
-    /** The same with planks in the bag: another can be made, so the pickaxe is dug with to the end. */
+    /** The same with planks for a wooden pickaxe (three, and two for the sticks) and a crafting table in the bag: the pickaxe is dug with to the end. */
     @GameTest(template = "tall_tree", timeoutTicks = 450)
     public static void withPlanksToMakeAnotherThePickaxeIsUsedUp(GameTestHelper h) {
         CompanionEntity c = wall(h, Blocks.STONE, 30);
         c.setItem(0, worn(Items.IRON_PICKAXE, 238));
-        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 4));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 5));
+        c.setItem(2, new ItemStack(Items.CRAFTING_TABLE));
         h.succeedWhen(() -> {
             across(h, c);
             h.assertTrue(broken(h) > 0, "Nothing was dug");
         });
     }
 
+    /** Four planks are no pickaxe (two more for the sticks), and no bench: the last tenth is kept, the way round walked. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void fourPlanksMakeNoPickaxeAndTheLastTenthIsKept(GameTestHelper h) {
+        CompanionEntity c = wall(h, Blocks.STONE, 30);
+        c.setItem(0, worn(Items.IRON_PICKAXE, 238));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 4));
+        noneBroken(h);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /**
+     * A goal beyond one search (the range lowered to 16, the player 27 blocks off) with a short ridge of dirt across the line near him: the
+     * legs of the far way are walked ones (none ends inside a tunnel or at the ridge's face), and he gets there.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void aFarGoalPastARidgeIsReached(GameTestHelper h) {
+        edges(h);
+        box(h, 5, 6, 1, 5, 8, 9, Blocks.DIRT);
+        CompanionEntity c = base(h, 2, 29);
+        c.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        h.succeedWhen(() -> across(h, c));
+    }
+
+    /** Past the wall and within the 8 blocks at which following starts again (after a pickup on the way he may stop there). */
     private static void across(GameTestHelper h, CompanionEntity c) {
-        h.assertTrue(c.distanceToSqr(owner(h, c)) <= 49, "Not across: at " + h.relativePos(c.blockPosition()).toShortString());
+        h.assertTrue(c.distanceToSqr(owner(h, c)) <= 64 && beyond(h, c, 15), "Not across: at " + c.blockPosition().toShortString()
+                + ", " + Math.round(Math.sqrt(c.distanceToSqr(owner(h, c)))) + " from the player; «" + c.getLastTaskResult() + "»");
+    }
+
+    /** He is past the column at x {@code wallX}, on the player's side (along the arena's x, which the test may have turned in the world). */
+    private static boolean beyond(GameTestHelper h, CompanionEntity c, int wallX) {
+        BlockPos wall = h.absolutePos(new BlockPos(wallX, 6, 2)), next = h.absolutePos(new BlockPos(wallX + 1, 6, 2));
+        double ax = next.getX() - wall.getX(), az = next.getZ() - wall.getZ();
+        return (c.getX() - wall.getX() - .5) * ax + (c.getZ() - wall.getZ() - .5) * az > .5;
     }
 
     private static void noneBroken(GameTestHelper h) {
@@ -267,12 +430,12 @@ public final class CompanionDigWayTests {
         return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
     }
 
-    /** Blocks missing from the wall (x 15..16, y 6..7, z 1..30) in the wall arena, but where it has its gap (the top row is air there; he digs no higher than his head). */
+    /** Blocks missing from the wall (x 15, y 6..7, z 1..30) in the wall arena, but where it has its gap (the top row is air there; he digs no higher than his head). */
     private static int broken(GameTestHelper h) {
         int n = 0;
         for (int z = 1; z <= 30; z++) {
             if (h.getBlockState(new BlockPos(15, 8, z)).isAir()) continue;
-            for (int x = 15; x <= 16; x++) for (int y = 6; y <= 7; y++) if (h.getBlockState(new BlockPos(x, y, z)).isAir()) { n++; }
+            for (int y = 6; y <= 7; y++) if (h.getBlockState(new BlockPos(15, y, z)).isAir()) n++;
         }
         return n;
     }
