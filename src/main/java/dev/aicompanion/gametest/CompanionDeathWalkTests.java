@@ -468,6 +468,37 @@ public final class CompanionDeathWalkTests {
         h.succeed();
     }
 
+    /**
+     * The way to a stack he cannot reach is searched in each tick's share, as wide a yard as it is: searched whole in one
+     * tick, it took 38-49 ms of that tick at the default range (02.12, dark forest).
+     */
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aWayToAnUnreachableStackIsSearchedInTickShares(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        // More cells within his range (32) than one tick's share, fewer than a search's budget: the search ends knowing there is no way.
+        BlockPos feet = yard(h, c, 30);
+        for (int dy = 0; dy <= 3; dy++) put(h, feet.offset(3, dy, 0), Blocks.STONE);
+        var item = stack(h, feet.offset(3, 4, 0), new ItemStack(Items.DIAMOND, 2));
+        place(h, c, feet, 20, item);
+        h.assertTrue(setOut(h, c), "He did not set out");
+        // The game's own ticks, not c.tick() in a loop: a tick's share is counted by the game time, which a loop never moves on.
+        var nav = (dev.aicompanion.entity.CompanionNavigation) c.getNavigation();
+        long[] most = {0}, last = {nav.meter().nodes()};
+        h.onEachTick(() -> {
+            long now = nav.meter().nodes();
+            most[0] = Math.max(most[0], now - last[0]);
+            last[0] = now;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(most[0] <= dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS, most[0] + " cells searched in one tick");
+            h.assertTrue(!c.deathTrip.active(), "The walk has not ended: " + c.deathTrip.describe());
+            var verdict = c.deathTrip.verdict(item.getUUID());
+            h.assertTrue(verdict != null && verdict.fate() == CompanionDeathTrip.Fate.UNREACHABLE, "The stack was not called unreachable: " + verdict);
+            h.assertTrue(verdict.reason().equals("нет пути"), "The reason is not the way: " + verdict.reason());
+        });
+    }
+
     // ---- water: wading, swimming, a current ----
 
     /** Water to the knee is waded, as a player wades it. */
