@@ -18,9 +18,8 @@ import java.util.Set;
  * selection drawn without repeats that says how many of the list it shows, so two asks do not read back the same
  * five and five lines are not taken for all of them (idea 4NTZD, issue #105).
  *
- * Scope: everything the player can ASK him to do — the plan codec's actions and the autonomy deeds
- * ({@link CompanionAutonomy.Deed}). The direct commands only reword those same actions, switch the deeds on and off, or
- * ask a question (abilities, memory, goal status), so they add no capability of their own. Passive behaviour — the health
+ * Scope: everything the player can ask him to do, including the local-only aimed block order, the plan codec's actions
+ * and the autonomy deeds ({@link CompanionAutonomy.Deed}). Passive behaviour — the health
  * bar, damage numbers, his gaze, idle murmurs, music by the fire — is not something the player asks for and is
  * deliberately not an ability.
  */
@@ -76,6 +75,7 @@ public final class CompanionAbilities {
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
+            new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
@@ -102,11 +102,11 @@ public final class CompanionAbilities {
 
     /** The answer to the local command «companion abilities <count>»: that many abilities, one short phrase each. */
     public static String answer(String command) {
-        return answer(command, true, true);
+        return answer(command, true, true, true);
     }
 
-    static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled);
+    public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled);
     }
 
     /**
@@ -118,12 +118,13 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true);
+        return answer(command, random, caveExitEnabled, true, true);
     }
 
-    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled) {
+    private static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
+                .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit")).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
@@ -191,7 +192,7 @@ public final class CompanionAbilities {
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                if (!CompanionPlanCodec.ACTIONS.contains(action))
+                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
@@ -204,6 +205,8 @@ public final class CompanionAbilities {
         for (String action : CompanionPlanCodec.ACTIONS)
             if (!claimedActions.contains(action))
                 throw new IllegalStateException("CompanionAbilities: the codec accepts " + action + ", but no ability names it");
+        if (!claimedActions.contains(CompanionBlockOrder.ACTION))
+            throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionBlockOrder.ACTION);
         for (String deed : knownDeeds)
             if (!claimedDeeds.contains(deed))
                 throw new IllegalStateException("CompanionAbilities: the autonomy has the deed " + deed + ", but no ability names it");

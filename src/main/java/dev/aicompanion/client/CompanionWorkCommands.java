@@ -103,6 +103,23 @@ public final class CompanionWorkCommands {
     }
 
     private static final Pattern BREAK = Pattern.compile("(?U)^(?:сломай|разбей|разломай)(?:-?ка)?\\s+(.+)$");
+    private static final String AIMED_DIG = "(?:копай|покопай|капай|копни|добывай|добудь|пробивай|пробей)";
+    private static final String AIMED_GAZE = "(?:я )?(?:показываю|смотрю)";
+    private static final String AIMED_HERE = "(?:(?:вот )?(?:тут|здесь|в этом месте)"
+            + "|(?:(?:(?:там|туда) )?куда|(?:там )?где) " + AIMED_GAZE + ")";
+    private static final String AIMED_ADDRESS = "олежа|бро|брат|братан";
+    private static final Pattern BREAK_TARGET = Pattern.compile(
+            "(?:(?:а|ну|давай|пожалуйста|" + AIMED_ADDRESS + ") )*"
+                    + "(?:(?:" + AIMED_DIG + "|выкопай|сломай|разбей) (?:(?:вот )?этот блок|блок (?:вот )?этот|блок на который " + AIMED_GAZE + ")"
+                    + "|" + AIMED_DIG + " " + AIMED_HERE + "|" + AIMED_HERE + " " + AIMED_DIG + "|копай по моей метке)"
+                    + "(?: (?:пожалуйста|" + AIMED_ADDRESS + "))*");
+
+    static boolean breakTarget(String text, String name) {
+        String words = plain(text, name).replaceAll("[,\\s]+", " ").strip();
+        String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').strip();
+        if (!address.isEmpty() && words.endsWith(" " + address)) words = words.substring(0, words.length() - address.length() - 1);
+        return BREAK_TARGET.matcher(words).matches();
+    }
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
     private static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");
