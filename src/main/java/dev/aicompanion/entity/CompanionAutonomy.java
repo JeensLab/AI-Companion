@@ -301,7 +301,7 @@ public final class CompanionAutonomy {
         // His fighting kit (owner 02.12, 03.12): a stone sword when he has no blade; iron goes to the pickaxe first, then the shield,
         // then an iron sword, and the last ingot stays.
         if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
-        if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && logs() >= 2 && hasIronPickaxe() && !carriesShield()
+        if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && owner.equipment.ownShieldOn && logs() >= 2 && hasIronPickaxe() && !carriesShield()
                 && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
         if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;

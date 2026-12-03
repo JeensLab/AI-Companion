@@ -333,8 +333,10 @@ final class CompanionEquipment {
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
     void wearOwnShield() {
-        if (!c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
+        if (ownShieldOn && !c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
     }
+    /** The player's setting «Свой щит в левой руке» (not saved); off, a shield is worn only when he is told and none is made. */
+    boolean ownShieldOn = true;
 
     private static boolean isShield(ItemStack stack) { return stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK); }
 

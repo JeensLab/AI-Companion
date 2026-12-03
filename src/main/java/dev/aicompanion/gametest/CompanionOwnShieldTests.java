@@ -31,6 +31,27 @@ public final class CompanionOwnShieldTests {
                 "Left hand " + c.getOffhandItem() + ", bag " + c.getStoredItemsSummary()));
     }
 
+    /**
+     * The switch «Свой щит в левой руке» off: the shield in his bag stays there, and with spare iron he makes none. Without the check of
+     * the switch it is in his hand within a second and the shield is his next deed.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void switchedOffHeNeitherWearsNorMakesHisShield(GameTestHelper h) {
+        CompanionEntity c = CompanionShieldGuardTests.setup(h, false, false);
+        c.setOwnShield(false);
+        c.autonomy().setEnabled(true);
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 16));
+        c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(3, new ItemStack(Items.STONE_SWORD));
+        c.setItem(4, new ItemStack(Items.IRON_INGOT, 2));
+        expect(h, c, null, "switched off: no shield made");
+        c.setItem(5, new ItemStack(Items.SHIELD));
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(c.getOffhandItem().isEmpty() && count(c, Items.SHIELD) == 1, "Wore the shield with the switch off: " + c.getOffhandItem());
+            h.succeed();
+        });
+    }
+
     /** «Сними щит»: it stays in the bag, after a reload too, until he is told to take it again. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void toldToTakeItOffHeKeepsItInTheBag(GameTestHelper h) {
