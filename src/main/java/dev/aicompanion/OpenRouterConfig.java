@@ -215,6 +215,11 @@ public final class OpenRouterConfig {
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
             .translation("config.aicompanion.column_descent")
             .define("columnDescent", true);
+    /** Whether he jumps before a blow at one or two foes to strike in the fall, a player's crit. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRIT_JUMP = BUILDER
+            .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: he strikes from the ground.")
+            .translation("config.aicompanion.crit_jump")
+            .define("critJump", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */
     public static final ModConfigSpec.BooleanValue PLAYS_BY_THE_FIRE = BUILDER
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")

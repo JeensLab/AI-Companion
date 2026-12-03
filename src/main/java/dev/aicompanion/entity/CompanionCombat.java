@@ -19,10 +19,11 @@ final class CompanionCombat {
     final CompanionEntity c;
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
+    final CompanionCrit crit;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -67,7 +68,7 @@ final class CompanionCombat {
 
     /** The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). */
     void strike(LivingEntity target, boolean seen) {
-        if (!swingReady() || !c.isWithinMeleeAttackRange(target) || !seen) return;
+        if (!c.isWithinMeleeAttackRange(target) || !seen || crit.holds(target, ticksToSwing()) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);

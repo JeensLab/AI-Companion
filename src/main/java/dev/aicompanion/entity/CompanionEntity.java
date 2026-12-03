@@ -831,6 +831,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setFenceGates(boolean on) { fenceGatesOn = on; }
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
+    public void setCritJump(boolean on) { combat.crit.on = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
     public void setDigThrough(boolean on) { digThroughOn = on; }
     public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }
@@ -1417,7 +1418,17 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     @Override public boolean doHurtTarget(Entity target) {
-        boolean hit = super.doHurtTarget(target);
+        // A blow in a fall is a player's crit (CompanionCrit): the weapon's damage ×1.5, its enchantments added on top as Player.attack does.
+        boolean crit = combat.crit.lands(target);
+        var damage = getAttribute(Attributes.ATTACK_DAMAGE);
+        if (crit) damage.addTransientModifier(CompanionCrit.DAMAGE);
+        boolean hit;
+        try { hit = super.doHurtTarget(target); } finally { if (crit) damage.removeModifier(CompanionCrit.DAMAGE); }
+        if (hit && crit && level() instanceof ServerLevel server) {
+            server.getChunkSource().broadcast(this, new net.minecraft.network.protocol.game.ClientboundAnimatePacket(target, net.minecraft.network.protocol.game.ClientboundAnimatePacket.CRITICAL_HIT));
+            server.playSound(null, getX(), getY(), getZ(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_CRIT, getSoundSource(), 1F, 1F);
+            dev.aicompanion.CompanionDiagnostics.event(diagnosticTrace(), "melee_crit", "target", target.getUUID(), "jumped", combat.crit.jumped(), "foes", combat.crit.foes(server));
+        }
         // Every hit swings the arm he strikes with, whoever dealt it: the goal starts its own stroke first, and a
         // stroke already running is left alone, so one hit is one packet. Without this a hit dealt outside the goal
         // would land with him standing still.
