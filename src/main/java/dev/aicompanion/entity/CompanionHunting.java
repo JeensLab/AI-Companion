@@ -56,12 +56,14 @@ final class CompanionHunting {
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
     boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
 
-    /** True while he keeps out of the fight this tick. With nothing to eat the order ends and he goes back to the player. */
+    /**
+     * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
+     * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
+     */
     private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
         var c = w.owner;
-        boolean food = c.eatTicks > 0 || CompanionEating.hasFood(c);
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
-        if (!food) {
+        if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
             if (retreating && c.getHealth() > RETREAT_BELOW) { retreating = false; return false; }
             retreating = false; c.setTarget(null);
             w.finish(false, "Меня сильно побили, отступаю: есть нечего. Убил: " + w.huntKills + ".");
@@ -72,9 +74,13 @@ final class CompanionHunting {
         c.setTarget(null);
         w.orderProgressTime = level.getGameTime();
         c.workStatus("Отступаю подлечиться, потом вернусь. Осталось целей: " + remaining.size() + ".");
-        var nearest = remaining.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
-        if (nearest != null && nearest.distanceToSqr(c) < 10 * 10 && (c.getNavigation().isDone() || c.tickCount % 20 == 0)) {
-            var away = net.minecraft.world.entity.ai.util.LandRandomPos.getPosAway(c, 12, 5, nearest.position());
+        // Who is on him is answered where he stands, not chased (review 03.12: an enderman teleports after him, and eating alone loses to it).
+        var onHim = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, c.getBoundingBox().inflate(4),
+                mob -> mob.isAlive() && mob.getTarget() == c && c.fairTarget(mob, true)).stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (onHim != null) { c.getLookControl().setLookAt(onHim); c.combat.strike(onHim); }
+        var from = onHim != null ? onHim : remaining.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (from != null && from.distanceToSqr(c) < 10 * 10 && c.getNavigation().isDone()) {
+            var away = net.minecraft.world.entity.ai.util.LandRandomPos.getPosAway(c, 12, 5, from.position());
             if (away != null) c.getNavigation().moveTo(away.x, away.y, away.z, 1.2D);
         }
         return true;

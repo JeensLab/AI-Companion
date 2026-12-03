@@ -35,10 +35,10 @@ final class CompanionCombat {
         /** A foe already in reach is met this tick, not at vanilla's next once-a-second check: every tick of delay is a blow taken. At range the bow has him, when he has one (CompanionArchery). */
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
-            if (c.archery.wants(target) || target == null || !target.isAlive()) return false;
+            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats()) return false;
             return c.isWithinMeleeAttackRange(target) || super.canUse();
         }
-        @Override public boolean canContinueToUse() { return !c.archery.wants(c.getTarget()) && super.canContinueToUse(); }
+        @Override public boolean canContinueToUse() { return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse(); }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
         /**
@@ -58,7 +58,8 @@ final class CompanionCombat {
             }
             super.tick();
         }
-        @Override protected void checkAndPerformAttack(LivingEntity target) { c.combat.strike(target); }
+        /** The goal is stopped every other tick only, and it swings every tick: no blow the tick he is to step out. */
+        @Override protected void checkAndPerformAttack(LivingEntity target) { if (!c.work.hunting.retreats()) c.combat.strike(target); }
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */

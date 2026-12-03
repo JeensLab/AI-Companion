@@ -93,18 +93,22 @@ public final class CompanionFairFightTests {
         companion.setItem(0, new ItemStack(Items.BREAD, 8));
         var zombie = h.spawn(EntityType.ZOMBIE, 19, 1, 16); zombie.setNoAi(true);
         zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
-        companion.setHealth(6);
         h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
-        boolean[] struckWounded = {false};
+        // The wound comes mid-fight, his target already held (review 03.12: the melee goal kept it and swung on).
+        int[] held = {0};
+        boolean[] wounded = {false}, struckWounded = {false};
+        float[] struckAt = {0};
         float[] zombieHealth = {zombie.getHealth()};
         h.onEachTick(() -> {
-            if (zombie.isAlive() && zombie.getHealth() < zombieHealth[0] && companion.getHealth() <= 10) struckWounded[0] = true;
+            if (wounded[0] && zombie.isAlive() && zombie.getHealth() < zombieHealth[0] && companion.getHealth() < 16) { struckWounded[0] = true; struckAt[0] = companion.getHealth(); }
             zombieHealth[0] = zombie.getHealth();
+            if (!wounded[0] && companion.getTarget() == zombie && companion.isWithinMeleeAttackRange(zombie) && ++held[0] == 2) { companion.setHealth(6); wounded[0] = true; }
         });
         h.succeedWhen(() -> {
             h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
             h.assertTrue(!zombie.isAlive(), "The zombie is still alive: " + companion.getLastTaskResult());
-            h.assertTrue(!struckWounded[0], "He fought on while badly hurt");
+            h.assertTrue(wounded[0], "Test setup: he never held the zombie as his target");
+            h.assertTrue(!struckWounded[0], "He fought on before he had eaten back to 16, at " + struckAt[0]);
         });
     }
 
