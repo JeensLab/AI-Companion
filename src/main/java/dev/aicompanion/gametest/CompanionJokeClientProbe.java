@@ -86,6 +86,11 @@ public final class CompanionJokeClientProbe {
                 blocked(mc, speaker, "pending response", () -> field(ambient(), "pending").setBoolean(null, true));
                 blocked(mc, speaker, "player conversation", () -> conversation().playerMessage(mc.level.getGameTime(), 0));
                 blocked(mc, speaker, "open menu", () -> mc.setScreen(new TitleScreen()));
+                // #262: a timed joke is for the voice; short murmurs must not carry it to chat from afar.
+                var home = mc.player.position();
+                blocked(mc, speaker, "player out of earshot", () -> mc.player.setPos(home.add(60, 0, 0)));
+                check(!CompanionVoiceAudio.audible(speaker), "Probe player was not out of earshot");
+                mc.player.setPos(home);
                 prepare(mc, speaker);
                 invokeTick();
                 deliveryStarted = mc.level.getGameTime(); phase = 2;
@@ -158,6 +163,7 @@ public final class CompanionJokeClientProbe {
         field(ambient(), "pending").setBoolean(null, false); field(ambient(), "transcriptions").setInt(null, 0);
         flag(speaker, "DATA_SOCIAL_SAFE", true); flag(speaker, "DATA_GATHERING_LOGS", false);
         flag(speaker, "DATA_FIGHTING", false);
+        OpenRouterConfig.VOICE_DISTANCE.set(32);
         long now = mc.level.getGameTime();
         conversation().reset(now - 100_000, 0); conversation().trackObservation(speaker.socialSequence());
         field(ambient(), "world").set(null, mc.level); field(ambient(), "companion").set(null, speaker.getUUID());
@@ -175,8 +181,12 @@ public final class CompanionJokeClientProbe {
     }
     private interface Change { void run() throws Exception; }
     private static void blocked(Minecraft mc, CompanionEntity speaker, String label, Change change) throws Exception {
-        prepare(mc, speaker); long before = lastJoke(); change.run(); invokeTick();
+        prepare(mc, speaker); long before = lastJoke(); change.run();
+        boolean pending = field(ambient(), "pending").getBoolean(null);
+        invokeTick();
         check(lastJoke() == before, "Joke was not blocked by " + label);
+        // The joke itself arrives a few ticks later; a started request is the synchronous sign that the gate let it through.
+        check(field(ambient(), "pending").getBoolean(null) == pending, "Joke request was started despite " + label);
     }
     private static void checkSettings(Minecraft mc) throws Exception {
         var constructor = Class.forName("dev.aicompanion.client.CompanionBehaviorScreen").getDeclaredConstructor(Screen.class);
