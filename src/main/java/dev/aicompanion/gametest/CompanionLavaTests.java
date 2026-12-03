@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -68,13 +70,13 @@ public final class CompanionLavaTests {
     @GameTest(template = "tall_tree", batch = "lava_flow", timeoutTicks = 1200)
     public static void heGoesRoundASteadyFlowOfLava(GameTestHelper h) {
         shoreArena(h, Blocks.LAVA);
-        var flow = Blocks.LAVA.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, 2);
+        var flow = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 2);
         for (int x = LAKE_X1; x <= LAKE_X2; x++) h.setBlock(new BlockPos(x, 1, LAKE_Z1), flow);
         h.runAfterDelay(SETTLE - 1, () -> {
             for (int x = LAKE_X1; x <= LAKE_X2; x++) {
                 BlockPos cell = h.absolutePos(new BlockPos(x, 1, LAKE_Z1));
                 var fluid = h.getLevel().getFluidState(cell);
-                h.assertTrue(fluid.is(net.minecraft.tags.FluidTags.LAVA) && !fluid.isSource(), "The shore row is no flow at " + x);
+                h.assertTrue(fluid.is(FluidTags.LAVA) && !fluid.isSource(), "The shore row is no flow at " + x);
                 h.assertTrue(!h.getLevel().getFluidTicks().hasScheduledTick(cell, fluid.getType()), "The flow still changes at " + x);
             }
         });
