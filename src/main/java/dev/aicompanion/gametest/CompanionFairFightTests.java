@@ -85,6 +85,44 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** Oleg 03.12: badly hurt on the order he steps out of the fight, eats and goes back to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void huntRetreatsEatsAndGoesBack(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        companion.setItem(0, new ItemStack(Items.BREAD, 8));
+        var zombie = h.spawn(EntityType.ZOMBIE, 19, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        companion.setHealth(6);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        boolean[] struckWounded = {false};
+        float[] zombieHealth = {zombie.getHealth()};
+        h.onEachTick(() -> {
+            if (zombie.isAlive() && zombie.getHealth() < zombieHealth[0] && companion.getHealth() <= 10) struckWounded[0] = true;
+            zombieHealth[0] = zombie.getHealth();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!zombie.isAlive(), "The zombie is still alive: " + companion.getLastTaskResult());
+            h.assertTrue(!struckWounded[0], "He fought on while badly hurt");
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void huntWithNoFoodRetreatsAndSaysSo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var zombie = h.spawn(EntityType.ZOMBIE, 19, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        companion.setHealth(6);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(companion.getLastTaskResult().contains("есть нечего"), "Wrong report: " + companion.getLastTaskResult());
+            h.assertTrue(zombie.getHealth() >= zombie.getMaxHealth(), "He fought on while badly hurt with no food");
+        });
+    }
+
     /** An enderman teleports far in rain or sun: the hunt does not chase it away from the player (review 03.12). */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void huntLetsATeleportedEndermanGo(GameTestHelper h) {

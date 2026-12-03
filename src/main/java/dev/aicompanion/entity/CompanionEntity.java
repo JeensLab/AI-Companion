@@ -1442,9 +1442,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      */
     @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target); }
 
-    /** A last guard: whatever goal picked them, the player and his pets are never a target. */
+    /** A last guard: whatever goal picked them, the player and his pets are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
-        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity
+        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
                 || CompanionPetBonds.belongsTo(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);

@@ -37,6 +37,7 @@ final class CompanionHunting {
             w.finish(!unavailable, unavailable ? "Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
+        if (retreat(level, remaining)) return;
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
         // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out.
         var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob)).min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
@@ -45,6 +46,38 @@ final class CompanionHunting {
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
         if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
+    }
+
+    /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
+    private static final float RETREAT_BELOW = 10, FIGHT_AGAIN = 16;
+    /** Out of the fight to eat: no goal may hand him a target meanwhile (CompanionEntity.setTarget). Cleared when a hunt begins. */
+    boolean retreating;
+
+    /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
+    boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+
+    /** True while he keeps out of the fight this tick. With nothing to eat the order ends and he goes back to the player. */
+    private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
+        var c = w.owner;
+        boolean food = c.eatTicks > 0 || CompanionEating.hasFood(c);
+        if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
+        if (!food) {
+            if (retreating && c.getHealth() > RETREAT_BELOW) { retreating = false; return false; }
+            retreating = false; c.setTarget(null);
+            w.finish(false, "Меня сильно побили, отступаю: есть нечего. Убил: " + w.huntKills + ".");
+            return true;
+        }
+        if (c.getHealth() >= FIGHT_AGAIN) { retreating = false; return false; }
+        retreating = true;
+        c.setTarget(null);
+        w.orderProgressTime = level.getGameTime();
+        c.workStatus("Отступаю подлечиться, потом вернусь. Осталось целей: " + remaining.size() + ".");
+        var nearest = remaining.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (nearest != null && nearest.distanceToSqr(c) < 10 * 10 && (c.getNavigation().isDone() || c.tickCount % 20 == 0)) {
+            var away = net.minecraft.world.entity.ai.util.LandRandomPos.getPosAway(c, 12, 5, nearest.position());
+            if (away != null) c.getNavigation().moveTo(away.x, away.y, away.z, 1.2D);
+        }
+        return true;
     }
 
     /**
