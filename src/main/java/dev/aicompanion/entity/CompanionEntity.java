@@ -158,6 +158,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private final CompanionBag bag = new CompanionBag(this);
     final CompanionBlockBreaking woodBreaking = new CompanionBlockBreaking(this);
     final CompanionBlockBreaking dirtBreaking = new CompanionBlockBreaking(this);
+    /** Breaks the cells of a tunnel on the way (CompanionDigging.Walker); his own, so a work stage resetting its breaker each tick does not undo it. */
+    final CompanionBlockBreaking digBreaking = new CompanionBlockBreaking(this);
     final CompanionLoot loot = new CompanionLoot(this);
     public final CompanionDeathTrip deathTrip = new CompanionDeathTrip(this);
     private boolean deathRecovery = true;
@@ -175,6 +177,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private boolean fenceGatesOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
+    boolean digThroughOn = true; // a wall of natural ground on a route is dug through when the way round is twice as long (CompanionDigging; the player's setting, not saved)
     boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     private boolean pickUpNearby = true;
@@ -360,7 +363,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public String getActivityForAi() {
         if (isSleeping()) return "спит";
         if (level().isClientSide) return entityData.get(DATA_ACTIVITY);
-        return (recovery.active() ? "пытается выбраться" : temporaryPillar.isRecovering() ? "спускается с опоры"
+        return (recovery.active() ? "пытается выбраться" : temporaryPillar.isRecovering() ? "спускается с опоры" : getNavigation() instanceof CompanionNavigation nav && nav.digging() ? "пробивает проход"
                 : work.isActive() ? work.currentDescription() : gatheringLogs ? "собирает дерево" : gatheringDirt ? "собирает " + gathering.ground.accusative()
                 : protecting ? "режим охраны" : following ? "режим следования" : roaming ? "гуляет" : "ожидает")
                 + "; позиция=" + blockPosition().toShortString() + "; за последнюю секунду=" + (activityMoved ? "перемещался" : "стоял")
@@ -754,7 +757,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** The work's own craft step, for the GameTest observer: a stack into a hand only after the bag said it has no cell. */
     public CompanionActionResult craftHoldingIfTheBagIsFull(String itemId, int count) { return work.items.craftFromBagMakingRoom(itemId, count); }
     public String watchDetail() { return diagnosticState(); }
-    public boolean isVisiblyBusy() { return isSwingingAtBlock() || isMiningAnimation() || actionAnimation() != 0 || eatTicks > 0 || temporaryPillar.isActive() || temporaryPillar.isRecovering(); }
+    public boolean isVisiblyBusy() { return isSwingingAtBlock() || digBreaking.swinging() || isMiningAnimation() || actionAnimation() != 0 || eatTicks > 0 || temporaryPillar.isActive() || temporaryPillar.isRecovering(); }
     public void enableProtectionForWork() { protecting = true; entityData.set(DATA_PROTECTING, true); }
     public long activeWorkId() { return work.activeTaskId(); }
     public CompanionFurnaceBatches batches() { return batches; }
@@ -829,6 +832,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
+    public void setDigThrough(boolean on) { digThroughOn = on; }
     public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }
     public void setOwnShield(boolean on) { equipment.ownShieldOn = on; }
     public void setColumnDescent(boolean on) { treeDescent.columnOn = on; }

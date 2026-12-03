@@ -69,10 +69,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         Landing(int x, int y, int z) { super(x, y, z); }
     }
     private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Landing> landings = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    /**
+     * A cell inside the rock that a way digs out (CompanionMoves.dig): he stands in it once its blocks are broken, which the walk
+     * does when it comes to it (CompanionDigging.Walker). A node of its own beside the plain one; {@code hard}: its blocks that give nothing
+     * without the right tool (stone and ore: a pickaxe of their tier), the head one first.
+     */
+    static final class Dug extends Node {
+        final java.util.List<net.minecraft.world.level.block.state.BlockState> hard;
+        Dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { super(x, y, z); this.hard = hard; type = net.minecraft.world.level.pathfinder.PathType.WALKABLE; }
+    }
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Dug> dugs = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    Node dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { return dugs.computeIfAbsent(Node.createHash(x, y, z), key -> new Dug(x, y, z, hard)); }
     @Override
     public void prepare(net.minecraft.world.level.PathNavigationRegion level, net.minecraft.world.entity.Mob mob) {
         super.prepare(level, mob);
         landings.clear();
+        dugs.clear();
     }
     /** The landing node of the cell {@code plain} is. */
     Node landing(Node plain) {

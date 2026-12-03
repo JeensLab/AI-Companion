@@ -256,6 +256,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
 
+    /** Whether a wall of natural ground on his way is dug through when the way round is at least twice as long. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DIG_THROUGH = BUILDER
+            .comment("A wall of earth, sand or stone on his way to the player or to work: if the way round is at least twice as long, he digs through it (stone with a pickaxe he has), never what was built by hand and never near a door, bed or glass. Off: he only walks round, as before.")
+            .translation("config.aicompanion.dig_through")
+            .define("digThrough", true);
+
     /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
     public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER
             .comment("Remember the last way down into a cave together with the player and lead him back out by it. Off: the way is not recorded and is forgotten, and a guide under way stops.")

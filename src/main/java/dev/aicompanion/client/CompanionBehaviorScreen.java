@@ -143,6 +143,11 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(lavaBridgeLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Лава в один-два блока на пути к тебе или к работе: кладёт в неё булыжник, землю или незерак из сумки и проходит; мостик остаётся. Блоков мало — просит пару. Выключено: лава для него непроходима, как раньше."))).build());
+        addRenderableWidget(Button.builder(digThroughLabel(), b -> {
+            OpenRouterConfig.DIG_THROUGH.set(!OpenRouterConfig.DIG_THROUGH.get()); OpenRouterConfig.DIG_THROUGH.save();
+            b.setMessage(digThroughLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Стена из земли, песка или камня на пути к тебе или к работе: если обход хотя бы вдвое длиннее, пробивает проход (камень — киркой из сумки). Построенное руками не ломает и не копает рядом с дверью, кроватью и стеклом. Выключено: только обходит, как раньше."))).build());
         addRenderableWidget(Button.builder(pickUpLabel(), b -> {
             OpenRouterConfig.PICK_UP_NEARBY.set(!OpenRouterConfig.PICK_UP_NEARBY.get()); OpenRouterConfig.PICK_UP_NEARBY.save();
             b.setMessage(pickUpLabel()); CompanionPreferences.sync();
@@ -230,6 +235,7 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component ownShieldLabel() { return Component.literal("Свой щит в левой руке: " + (OpenRouterConfig.OWN_SHIELD.get() ? "вкл." : "выкл.")); }
     private static Component extinguishLabel() { return Component.literal("Тушится сам: " + (OpenRouterConfig.SELF_EXTINGUISH.get() ? "вкл." : "выкл.")); }
     private static Component lavaBridgeLabel() { return Component.literal("Мостик через лаву: " + (OpenRouterConfig.LAVA_BRIDGE.get() ? "вкл." : "выкл.")); }
+    private static Component digThroughLabel() { return Component.literal("Пробивать проход: " + (OpenRouterConfig.DIG_THROUGH.get() ? "вкл." : "выкл.")); }
     private static Component creeperWallLabel() { return Component.literal("Стенка от крипера: " + (OpenRouterConfig.CREEPER_WALL.get() ? "вкл." : "выкл.")); }
     private static Component highGroundLabel() { return Component.literal("Столбик против толпы зомби: " + (OpenRouterConfig.HIGH_GROUND.get() ? "вкл." : "выкл.")); }
     private static Component deathPlacesLabel() {
