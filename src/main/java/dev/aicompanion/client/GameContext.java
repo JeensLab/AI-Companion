@@ -65,6 +65,8 @@ public final class GameContext {
         return "Игровая обстановка (снимок на момент сообщения): измерение=" + minecraft.level.dimension().location()
                 + ", биом=" + biome
                 + ", поиск выхода из пещеры=" + (dev.aicompanion.OpenRouterConfig.CAVE_EXIT.get() ? "включён" : "выключен")
+                // Without it the model made up a name when asked about the player's own (stream 29.11, idea 55LFL).
+                + ", ник игрока (называть, только если к месту)=" +net.minecraft.ChatFormatting.stripFormatting(player.getGameProfile().getName())
                 + ", позиция игрока=" + player.blockPosition().getX() + "," + player.blockPosition().getY() + "," + player.blockPosition().getZ()
                 + ", здоровье=" + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth())
                 + ", сытость=" + player.getFoodData().getFoodLevel()
