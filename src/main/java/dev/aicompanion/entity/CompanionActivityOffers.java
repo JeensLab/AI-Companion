@@ -98,7 +98,7 @@ public final class CompanionActivityOffers {
                 || !owner.isAlive() || owner.isSleeping() || owner.isPassenger() || !owner.canWorkNow()
                 || !owner.sociallySafe() || owner.fighting() || owner.getTarget() != null
                 || owner.hasActiveWorkOrder() || owner.isGatheringTask() || owner.isVisiblyBusy() || owner.isSelfRescuing()
-                || owner.deathTrip.active() || owner.parked.hasRest() || owner.campfire.active()
+                || owner.waterFill.fetchingForItself() || owner.deathTrip.active() || owner.parked.hasRest() || owner.campfire.active()
                 || owner.isProtecting() || owner.autonomy().running() || owner.goals().outstanding() || CompanionAgenda.working(player))
             return null;
         return player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class, player.getBoundingBox().inflate(12),

@@ -112,6 +112,8 @@ final class CompanionWaterFill {
 
     void limitOrderTo(BlockPos anchor) { orderAnchor = anchor; }
 
+    boolean fetchingForItself() { return aside; }
+
     boolean canOffer(ServerLevel level, BlockPos well) {
         return refusal(level) == null && !c.waterBucket.hasPools() && CompanionWaterBucket.roomToScoop(c)
                 && !living(level, well, WELL_RADIUS, WELL_RADIUS, Set.of()).aimed().isEmpty();

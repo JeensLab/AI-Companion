@@ -85,8 +85,8 @@ public final class CompanionActivityOfferTests {
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void approvedWellOfferFetchesAndHandsOverRealWater(GameTestHelper h) {
         var scene = scene(h);
-        pond(h, 23, 15);
-        var well = h.absolutePos(new BlockPos(24, FLOOR, 16));
+        pond(h, 28, 15);
+        var well = h.absolutePos(new BlockPos(29, FLOOR, 16));
         mark(h, scene, "колодец", well);
         scene.companion().setItem(0, new ItemStack(Items.BUCKET));
         h.runAfterDelay(5, () -> {
@@ -142,6 +142,26 @@ public final class CompanionActivityOfferTests {
             h.assertTrue(pick(scene, null) == null, "Distant player was offered work");
             h.assertTrue(offered.start(scene.player(), "test").status() == CompanionActionResult.Status.BLOCKED, "Distant acceptance dispatched");
             h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void noErrandInterruptsHisOwnTripToRefillABucket(GameTestHelper h) {
+        var scene = scene(h);
+        pond(h, 21, 15);
+        mark(h, scene, "колодец", h.absolutePos(new BlockPos(22, FLOOR, 16)));
+        h.runAfterDelay(5, () -> {
+            var c = scene.companion();
+            c.setItem(0, new ItemStack(Items.BUCKET));
+            var offer = pick(scene, null);
+            h.assertTrue(offer != null && offer.kind() == Kind.WATER, "Missing offer before the trip");
+            h.onEachTick(() -> {
+                if (!"Наберу воды в ведро.".equals(c.autonomyLine()) || c.countItem(Items.BUCKET) == 0) return;
+                h.assertTrue(pick(scene, null) == null, "Another errand was offered during his own refill trip");
+                h.assertTrue(offer.start(scene.player(), "test").status() == CompanionActionResult.Status.BLOCKED,
+                        "An earlier offer interrupted his own refill trip");
+                h.succeed();
+            });
         });
     }
 
