@@ -101,10 +101,10 @@ public final class OpenRouterClient {
                 ? "Ключ OpenRouter мод отправляет только в OpenRouter: для этого сервера впиши его собственный ключ."
                 : "Ключ не отправлен: по обычному http через сеть мод его не передаёт — нужен адрес https или сервер на этом компьютере.";
     }
-    /** The model field defaults to openrouter/auto: an own server answers «model not found», which alone does not say what to change. */
+    /** The model field defaults to an OpenRouter model: an own server answers «model not found», which alone does not say what to change. */
     public static String modelNote(URI endpoint, String model) {
         String id = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
-        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/"))
+        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault()))
                 ? "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели." : "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
@@ -237,7 +237,8 @@ public final class OpenRouterClient {
     public static boolean recordReply(long requestGeneration, String text) {
         synchronized (HISTORY) {
             if (requestGeneration != generation) return false;
-            HISTORY.add(message("assistant", text));
+            // A reply cut to nothing (CompanionDecency) is not kept: some providers refuse an empty assistant message.
+            if (text != null && !text.isBlank()) HISTORY.add(message("assistant", text));
             trimHistory();
             return true;
         }
@@ -347,27 +348,46 @@ public final class OpenRouterClient {
         boolean thinking = OpenRouterConfig.THINKING.get();
         int budget = answerBudget(thinking);
         CompanionDiagnostics.event(trace, "model_protocol", "tools", true, "forcePlan", forcePlan, "thinking", thinking, "maxTokens", budget);
-        return answer(endpoint, true, forcePlan, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
-            Throwable cause = error.getCause() == null ? error : error.getCause();
-            // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
-            if (cause instanceof UnsupportedToolsException) {
-                CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
-                return answer(endpoint, false, forcePlan, thinking, budget, trace, userMessage, context);
-            }
-            return CompletableFuture.failedFuture(cause);
-        }).thenApply(response -> {
-            JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
-            CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
-                    "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
-            if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
-                throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
-            }
-            CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
-            CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        var withoutTools = new java.util.concurrent.atomic.AtomicBoolean();
+        long started = System.nanoTime();
+        java.util.function.Function<Boolean, CompletableFuture<JsonObject>> ask = forced ->
+                answer(endpoint, true, forced, thinking, budget, trace, userMessage, context).exceptionallyCompose(error -> {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    // Unsupported tool parameters get an explicit JSON planning protocol, never plain chat.
+                    if (cause instanceof UnsupportedToolsException) {
+                        withoutTools.set(true);
+                        CompanionDiagnostics.event(trace, "model_protocol_fallback", "reason", "provider_tools_unsupported", "protocol", "json");
+                        return answer(endpoint, false, forced, thinking, budget, trace, userMessage, context);
+                    }
+                    return CompletableFuture.failedFuture(cause);
+                });
+        return ask.apply(forcePlan).thenCompose(response -> {
+            CompanionReply reply = decoded(response, userText, forcePlan, trace);
             if (wordsRefused(userText, forcePlan, reply)) {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
-            if (!recordReply(requestGeneration, reply.text())) {
+            if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
+            CompanionReply honest = new CompanionReply(NOT_UNDERSTOOD, List.of());
+            // A server without tools cannot be made to plan, and a slow first answer leaves no time for a second one: he says so at once.
+            boolean late = System.nanoTime() - started > PROMISE_RETRY_WITHIN.toNanos();
+            boolean ended;
+            synchronized (HISTORY) { ended = requestGeneration != generation || HISTORY.stream().noneMatch(entry -> entry == userMessage); }
+            CompanionDiagnostics.event(trace, "model_promise_retry", "text", reply.text(), "withoutTools", withoutTools.get(), "late", late, "ended", ended);
+            if (ended) throw new java.util.concurrent.CancellationException("Сессия закончилась до повтора запроса.");
+            if (withoutTools.get() || late) return CompletableFuture.completedFuture(honest);
+            // One quiet retry with the plan required; still none, or it failed, and he says so instead of promising.
+            // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
+            return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
+                CompanionReply retried = decoded(again, userText, true, trace);
+                return retried.actions().isEmpty() ? honest : retried;
+            }).exceptionally(error -> {
+                Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+                if (cause instanceof CancellationException cancelled) throw cancelled;
+                CompanionDiagnostics.failure(trace, "model_promise_retry", cause);
+                return honest;
+            });
+        }).thenApply(reply -> {
+            if (!recordReply(requestGeneration, reply.boatOrder() ? null : reply.text())) {
                 throw new java.util.concurrent.CancellationException("Сессия закончилась до ответа модели.");
             }
             return reply;
@@ -387,6 +407,45 @@ public final class OpenRouterClient {
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         return forcePlan && reply.actions().isEmpty()
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
+    }
+
+    private static CompanionReply decoded(JsonObject response, String userText, boolean forcePlan, String trace) {
+        JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
+        CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
+                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
+        if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
+            throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
+        }
+        CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
+        CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
+        return reply;
+    }
+
+    static final String NOT_UNDERSTOOD = "Не понял, что сделать — скажи ещё раз.";
+    /** The quiet retry goes only after a quick first answer: two full answers would wait past the 90 s the player is promised. */
+    private static final java.time.Duration PROMISE_RETRY_WITHIN = java.time.Duration.ofSeconds(30);
+    /** He says he goes or does it now: first person, not after «не». Present tense of work («рублю») is a report, not a promise. */
+    private static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пошел|пошли|бегу|побегу|"
+            + "схожу|сбегаю|отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|сделаем|доделаю|скрафчу|создам|построю|дострою|"
+            + "поставлю|добуду|накопаю|нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|"
+            + "пожарю|убью|надену|отведу|будет сделано)(?![а-я])");
+    /** A question word among the first three words: voice input drops «?» and the comma after a name («олег что делаешь»). */
+    private static final String QUESTION_START = "(?s)\\s*(?:[^\\s?]+\\s+){0,2}(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ли|разве)(?![а-я]).*";
+    /** A promise put off or on a condition is talk: «потом схожу», «как рассветёт — схожу», «сделаю, если дашь брёвен». */
+    private static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
+    /** A story or a joke may have anyone in it say «возьму». */
+    private static final String TALK_ASKED = "(?s).*(?:расска|анекдот|шутк|шути|истори|байк|сказк).*";
+
+    /**
+     * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
+     * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
+     * already required the plan is {@link #wordsRefused} instead.
+     */
+    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
+        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?") || reply.text().contains("?")) return false;
+        String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
+        String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        return !asked.matches(QUESTION_START) && !asked.matches(TALK_ASKED) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
@@ -411,6 +470,7 @@ public final class OpenRouterClient {
     public static boolean requiresAction(String text) {
         // «, пожалуйста,» is no clause boundary («Разложи, пожалуйста, сундуки потом» is put off).
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll(",?\\s*пожалуйста\\s*,?", " пожалуйста ");
+        if (CompanionEatCommands.asks(normalized)) return true;
         boolean request = normalized.matches("(?s).*(сделай|скрафт|создай|изготовь|построй|дострой|строить|стройку|поставь|установи|добудь|дабудь|переплав|пожарь|зажарь|наруби|сруби|накопай|возьми|достань|надень|экипируй|сложи|выгрузи|положи|(?:разложи|отсортируй|рассортируй)(?:те)?(?![а-я])" + SORT_NOW
                 + "|наведи(?:те)?\\s+(?:порядок\\s+во?\\s+(?:[а-я]+\\s+)?сундук|во?\\s+(?:[а-я]+\\s+)?сундук[а-я]*\\s+порядок)|убей|перебей|поубивай|убивай|уничтожь|подготовь|собери|загони|разведи).*")
                 || normalized.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*(добыть|собрать|поставить|взять|сделать|скрафтить|построить|убить|поубивать|убивать).*")
@@ -524,6 +584,7 @@ public final class OpenRouterClient {
         String first = persona
                 + "\nОбычно 1–2 короткие фразы. "
                 + "Например: «Окей, я за деревом», «Ага, сейчас сделаю», «Слушай, тут прохода нет». "
+                + "«Иду», «сделаю», «отхожу» говори только вместе с планом в том же ответе; если делать нечего или нечем — скажи это прямо, без «сейчас». "
                 + "Не озвучивай планы, номера шагов, списки инвентаря и технические записи. Не говори «план принят», «выполняю задачу», «результат сообщу после действий». "
                 + "Ты живой игрок, а не программа: о своих делах говори от первого лица («не нашёл подхода», «камень кончился»). "
                 + "Никогда не упоминай движок, систему, отчёты, команды, ID вида minecraft:… и списки координат; координаты называй, только если спрашивают, где что. "
@@ -538,8 +599,16 @@ public final class OpenRouterClient {
                 + "Известные места содержат координаты и измерение: используй их, когда спрашивают, где поставлен сундук или верстак. Непроверенное место не объявляй существующим сейчас. "
                 + "Когда игрок явно просит выполнить поддерживаемое действие, используй queue_companion_plan. "
                 + "Можно составить до 12 коротких шагов: follow — идти рядом с игроком; wait — остановиться на заданное число секунд; "
-                + "come — вернуться к игроку; wander — свободно гулять, пока игрок не позовёт или не даст другую задачу; walk_heading — вести игрока по стороне света, обходя препятствия: item — north, northeast, east, southeast, south, southwest, west или northwest, а если надо что-то найти по пути — через двоеточие village, jungle, water, forest, animals или вид животного (cow, pig, sheep, chicken, rabbit), например south:village; count — сколько блоков пройти (до 500), без count — пока игрок не скажет «стоп» или пока не найдёте цель. К крепости Края («веди к крепости», «брось око») — item stronghold, без count: ты бросаешь своё око Края и ведёшь туда, куда оно полетело, через пару сотен блоков бросаешь второе, а третье — над крепостью, оно уходит в землю; очи только из твоей сумки (нет ни одного — скажешь), вниз к крепости не копаешь, в Незере и Энде око не летит. Если игрок просит что-то найти, можешь предложить направление словами, но walk_heading запускай только когда игрок согласился («веди», «пошли»). Если ты остановился у воды и предложил обход, а игрок согласен, план — два шага walk_heading: сначала в сторону обхода с count из твоего предложения, потом прежнее направление. Не веди туда, где уже упёрся в воду или лаву. Если ты уже дважды упёрся в большую воду или вы на острове, не предлагай новых направлений наугад: честно скажи, что дальше только через воду, которой ты побаиваешься, а лодкой править пока не умеешь; protect — следовать за игроком и атаковать ближайших угрожающих монстров; "
+                + "come — вернуться к игроку; wander — свободно гулять, пока игрок не позовёт или не даст другую задачу; walk_heading — вести игрока по стороне света, обходя препятствия: item — north, northeast, east, southeast, south, southwest, west или northwest, а если надо что-то найти по пути — через двоеточие village, jungle, water, forest, animals или вид животного (cow, pig, sheep, chicken, rabbit), например south:village; count — сколько блоков пройти (до 500), без count — пока игрок не скажет «стоп» или пока не найдёте цель. К крепости Края («веди к крепости», «брось око») — item stronghold, без count: ты бросаешь своё око Края и ведёшь туда, куда оно полетело, через пару сотен блоков бросаешь второе, а третье — над крепостью, оно уходит в землю; очи только из твоей сумки (нет ни одного — скажешь), вниз к крепости не копаешь, в Незере и Энде око не летит. Если игрок просит что-то найти, можешь предложить направление словами, но walk_heading запускай только когда игрок согласился («веди», «пошли»). Воду до 32 блоков ты переплываешь сам, а широкую обходишь сам, если обход недалеко. Если ты остановился у большой воды и спросил «плывём?»: игрок за то, чтобы плыть, — тот же walk_heading ещё раз с тем же item, сразу, пока вы на том же берегу, — и ты поплывёшь; за обход — два шага walk_heading: сначала в сторону обхода с count из твоего предложения, потом прежнее направление. В другой раз не веди туда, где уже упёрся в воду или лаву. Если вы на острове или ты дважды упёрся в большую воду, не предлагай новых направлений наугад: спроси, плывём ли, или предложи отдельную команду «переплыви на лодке»; protect — следовать за игроком и атаковать ближайших угрожающих монстров; "
                 + "stop_protect — прекратить охрану и снова следовать; stop — отменить текущую задачу; gather_wood — найти ближайшие брёвна и положить добытые в свою сумку (1–16); item — только если игрок назвал породу («берёзы»: minecraft:birch_log), иначе пусто, тогда рубятся ближайшие деревья любой породы. "
+                + "Если самостоятельная переправа включена в снимке, ты умеешь сам грести на лодке или плоту из своей сумки. Отдельное весло не нужно. "
+                + "row_boat — только по просьбе игрока сесть за вёсла или вести лодку, в том числе если он выразил её своими словами. Верни один шаг, count=1, без repeat и других действий. "
+                + "item=ride:board: подойди и сядь рулевым, жди игрока или назначения курса. ride:passenger: сядь вторым, рулит игрок. ride:forward: поплыви или продолжи. ride:straight: прямо. ride:back или ride:short_back: назад. ride:sight: туда, куда смотрит игрок. ride:look: поперёк воды. ride:landmark: к указанному прицелом ориентиру. "
+                + "ride:coast: вдоль берега с отступом около 10 блоков. ride:coast:<число от 2 до 24>: вдоль берега с названным отступом (например, ride:coast:5 или ride:coast:20). ride:coast_ocean: продолжай вдоль берега, обходя реки, с текущим отступом. ride:island: вокруг острова. ride:river или ride:channel: по реке или проливу. ride:river_village и ride:river_portal: плыть по реке и причалить рядом с первой видимой деревней или порталом соответственно, только если игрок попросил причалить при этой находке. ride:sea: плыть до моря и остановиться на воде. ride:lake и ride:open_water: к озеру или открытой воде. ride:north, ride:south, ride:east, ride:west и диагонали: сторона света. ride:left, ride:right, ride:hard_left, ride:hard_right: поправка курса. ride:marker:<название>: плыви к названной сохранённой метке и жди на воде. "
+                + "Не назначай поездку при рассказе или вопросе о лодке, или при запрете садиться. Если игрок просит ехать пассажиром рядом с ним или говорит, что сам будет грести, выбери ride:passenger. Вопросы о наличии лодки отвечай по снимку. Подтверждение действий лодки сообщает игра. "
+                + "Игровые команды распознаются в этом чате. На «садись за вёсла» или «погнали на лодке кататься» ты занимаешь место рулевого. Игра ищет пустую двухместную лодку рядом или спускает лодку из сумки. Когда игрок займёт второе место, игра спрашивает «Готов?». Подтверждение или команда курса позволяют начать греблю. Можно плыть прямо, по стороне света, по взгляду игрока, к ориентиру, вокруг острова, вдоль берега с отступом около 10 блоков, по руслу реки или пролива, к морю либо на открытую воду. Во время поездки «стоп» ставит греблю на паузу. «Продолжай» возобновляет тот же маршрут, «причаль» ищет берег, а «отмени поездку» отменяет поручение. «Стоп, когда доплывёшь до моря» — это цель ride:sea. "
+                + "При обычном разговоре используй сведения о видимых лодках и своём месте в лодке из текущего снимка. Сумка и лодки у берега — разные источники. Не делай вывода о наличии и занятости лодок по одной сумке и не выдумывай, что было раньше. Спуск лодки, посадка и начало поездки являются событиями игры. Утверждай, что сел, только если снимок подтверждает место в лодке. Если игрок не дал команду грести и ожидает подтверждения посадки, сообщи фактическое состояние из снимка. "
+                + "Если игрок уже рулит, при включённой настройке «Лодка с игроком» можешь сесть к нему пассажиром. "
                 + "Лук и стрелы из сумки ты пускаешь в ход сам, без отдельного шага плана: враг на расстоянии получает стрелу, подошедший вплотную — меч; стрела настоящая и тратится из сумки, пока на линии огня игрок или животные, ты не стреляешь, а по летающим врагам (гасты, фантомы) бьёшь только луком. Лук и стрелы тебе могут дать, они падают со скелетов; их можно и добыть через obtain_item (minecraft:bow, minecraft:arrow): нитки для лука — с пауков. "
                 + "Если игрок уходит через портал в Незер или Край, а ты следуешь за ним и не занят поручением, ты сам доходишь до этого портала и входишь в него; шаг плана для этого не нужен. На «стой» ты остаёшься, начатое поручение сначала заканчиваешь. "
                 + "campfire_song — сесть на землю и сыграть на своей гитаре свои мелодии: у горящего костра не дальше 8 блоков от игрока, а если такого нет — у своего костра из сумки, а без костра просто рядом с игроком. count=1. "
@@ -586,6 +655,10 @@ public final class OpenRouterClient {
                 + "remember_place — запомнить место, где сейчас стоит игрок, под названием из просьбы: «запомни это место, дача», «запомни это колодец», «запомни это железный рудник». item — название своими словами, 1–24 символа, без координат; count=1, location не указывай. "
                 + "Повторное то же название переносит метку сюда. Меток у игрока не больше 20: новая вытесняет самую старую, и ты честно скажешь, какую забыл. "
                 + "go_to_place — дойти до запомненной метки по названию: item — название («дача», «колодец», «железный рудник»), count=1. Идёшь обычным путём, без телепорта. "
+                + "Места гибели игрока сохраняет сама игра, отдельно от меток и истории разговора. Если игрок спрашивает, где погиб, или помнишь ли ты место его смерти, вызови recall_death без параметров. "
+                + "Используй эти действия только когда последнее сообщение само касается места смерти. Старый разговор о смерти не повод для вызова. "
+                + "Игра уточнит, какая смерть интересует. Если смерть уже выбрана или игрок уточняет её номер, вызови guide_death без item, чтобы игра предложила провести. count=1 для последней, 2 для предпоследней, 3 для «два раза назад». "
+                + "Для смерти не используй go_to_place, recall_landmark или guide_landmark. Не выдумывай координаты и наличие вещей. "
                 + "Если игрок просит пройти маршрут несколько раз («и так 5 раз», «патрулируй от дома до дачи 100 раз»), укажи рядом со steps поле repeat — сколько раз пройти весь маршрут, 1–100; шагов по-прежнему не больше 12, repeat их не добавляет. "
                 + "repeat допустим, только когда все шаги плана — go_to_place, и рядом может стоять remember_place: он выполнится один раз, а маршрут повторится; шаги дом и дача с repeat 100 — это сто раз дом→дача. "
                 + "Если такой метки нет или под название подходят две, честно скажешь и никуда не пойдёшь; если метка в другом измерении, скажешь, что пешком туда не дойти. Не придумывай метки: бери названия из строки «метки» в известных местах. store_items — подойти к доступному сундуку до 32 блоков, а если рядом подходящего нет — к запомненному сундуку не дальше 128 блоков, и сложить туда вещи из сумки; если сундука нет — сделать из своих материалов (при необходимости добыть дерево) и поставить дома, если дом не дальше 128 блоков, иначе на месте. item пуст или resources: сложить ресурсы, оставив инструменты, еду и 8 земли; item=all: все предметы сумки; item=logs: брёвна; item=stone: каменные материалы; либо item=точный ID нужного предмета. Вещи в руках и надетая броня не выгружаются. Не заявляй, что сундук заполнен, пока нет результата действия. "
@@ -605,6 +678,7 @@ public final class OpenRouterClient {
                 + "Обсидиан — obtain_item с minecraft:obsidian: обсидиан, который уже лежит рядом, просто выкапываешь алмазной киркой; только если рядом обсидиана нет, идёшь к лаве, заливаешь её водой из своего ведра, выкапываешь обсидиан и собираешь воду обратно; «добудь обсидиан» без числа — count 10 (рамка портала без углов). Без алмазной кирки, в Незере и Энде обсидиан не добыть. "
                 + "При просьбе осмотреть местность или определить биом передавай survey_terrain с count=1. item: around — общий осмотр, descent — спуск, ford — берег и брод, cave — вход в пещеру, biome — биом по видимым признакам. Говори о местности по наблюдениям Олега. "
                 + "Если игрок просит Олега лечь спать, используй sleep с count=1, без item. Олег сам ищет свободную кровать или ставит свою. "
+                + "Если игрок просит Олега поесть, перекусить или съесть что-нибудь, используй eat_food с count=1, без item: Олег сам ест из своей сумки еду, подходящую по здоровью, а целому отвечает, что не голоден. Одного обещания поесть недостаточно. "
                 + "Если в снимке сказано, что понимание ландшафта выключено, на просьбу об осмотре или находках предложи включить его в настройках поведения. "
                 + "Когда понимание ландшафта включено, вопрос о том, попадалась ли руда или пещера в пути, всегда требует шага recall_landmark, даже если журнал пуст. Ответ даёт этот шаг. "
                 + "Если игрок затем хочет туда вернуться, вызови guide_landmark с item=last: он ведёт к той самой находке, о которой вы говорили. "
@@ -613,8 +687,9 @@ public final class OpenRouterClient {
                 + "На просьбу найти бездомную кошку или завести кота передавай только tame_cat. Игра проверит, есть ли свой кот или дикая кошка рядом. Для совместного поиска кота или собаки передай tame_cat или tame_dog с item village. Игра предложит путь к деревне, дождётся отдельного согласия и по прибытии продолжит искать нужное животное. Не добавляй walk_heading к этому поручению. При нехватке сырой рыбы Олег спросит игрока и после разрешения осмотрит землю рядом и проверит сундуки. "
                 + "Направление к деревне называй только по подтверждённым данным игры. Если местоположение деревни неизвестно, так и скажи. "
                 + "Для вопроса о наличии кота используй cat_status, для поиска своего — find_cat, чтобы оставить сидеть — sit_cat (item home для дома), чтобы позвать за собой — follow_cat. У каждого действия count 1, остальные item пустые. Об успехе можно говорить после сообщения игры. "
-                + "На вопрос, где свой кот, пёс, попугай или питомцы, передавай pet_location: item cat, dog, parrot или all, count 1. Последнее место и измерение сообщает игра. "
+                + "На вопрос, где свой кот, пёс, попугай, лошадь или питомцы, передавай pet_location: item cat, dog, parrot, horse или all, count 1. Последнее место и измерение сообщает игра. "
                 + "На просьбу завести попугая передай tame_parrot. Для совместного поиска передай tame_parrot с item jungle. Игра предложит искать джунгли и дождётся согласия игрока перед выходом. Не добавляй walk_heading. Если нет семян, спроси игрока и дождись разрешения поискать их на земле и в своих сундуках. Прирученная птица сама перелетает на плечо Олега и танцует под играющую пластинку поблизости или под музыку Олега у костра. Для вопроса о попугае используй parrot_status, для поиска своего — find_parrot, чтобы оставить сидеть — sit_parrot (item home для дома), чтобы позвать на плечо — follow_parrot. "
+                + "tame_horse — найти взрослую дикую лошадь рядом и приручить верхом. ride_horse — сесть на свою лошадь и ехать за игроком, если есть настоящее седло. dismount_horse — спешиться. Для этих трёх действий count 1 и item пуст. О выполнении сообщай по результату игры. "
                 + "tame_dog по явной просьбе завести собаку ищет и приручает дикого волка. Игра проверит, есть ли уже своя собака. Если костей в сумке нет, Олег спросит игрока. После разрешения проверит свои сундуки и сможет подобрать выпавшие кости поблизости. Для вопроса о собаке используй dog_status, для поиска своей — find_dog, чтобы оставить сидеть — sit_dog (item home для дома), чтобы позвать за собой — follow_dog. У каждого действия count 1, остальные item пустые. Об успехе можно говорить после сообщения игры. "
                 + "build_portal — построить портал в Незер рядом с игроком: рамку без углов из 10 обсидиана, нижние блоки врезаешь в землю и сразу зажигаешь огнивом; count=1, item не нужен. Не хватит обсидиана или огнива — добудешь их сам, отдельные шаги не нужны. Горящий портал рядом уже есть — новый не строишь; знаешь портал подальше (до 150 блоков) — ведёшь игрока к нему. item \"new\" — игрок просит именно новый портал («построй новый», «не хочу идти, построй»), item \"here\" — построить здесь, а не идти к знакомому («построй здесь», «возле меня»). В Энде портал не зажечь. Сам в портал не заходишь: для этого enter_portal. "
                 + "open_end_portal — вставить свои очи Края в пустые рамки портала Края рядом (до 32 блоков пешком); count=1, item не нужен. Очей мало — вставишь сколько есть и скажешь, сколько ещё надо. В сам портал не идёшь. "
@@ -702,7 +777,7 @@ public final class OpenRouterClient {
         synchronized (HISTORY) { messages = withContext(HISTORY, current, context); }
         if (!withTools) {
             messages.add(message("system", "Верни JSON-объект {\"reply\":\"текст для игрока\",\"steps\":[...]} без разметки. "
-                    + "Для обычного разговора steps пуст. Для вопроса о замеченной находке верни шаг recall_landmark. Для поручения составь план. Схема плана: "
+                    + "Для обычного разговора steps пуст. Для общего вопроса о месте смерти игрока верни recall_death, для выбранной смерти — guide_death с её номером, для замеченной находки — recall_landmark. Для поручения составь план. Схема плана: "
                     + planTool().getAsJsonObject("function").get("parameters")));
         }
         JsonObject body = requestBody(modelName(), messages, maxTokens, thinking,
@@ -1162,7 +1237,7 @@ public final class OpenRouterClient {
         parameters.addProperty("additionalProperties", false);
         JsonObject function = new JsonObject();
         function.addProperty("name", "queue_companion_plan");
-        function.addProperty("description", "Проверить игровую память по вопросу игрока о замеченной руде или пещере (recall_landmark), провести его к находке (guide_landmark) или составить упорядоченный план из поддерживаемых действий компаньона, только когда игрок явно этого хочет.");
+        function.addProperty("description", "Проверить память о месте смерти игрока (recall_death), предложить маршрут к месту выбранной смерти (guide_death), проверить память о руде или пещере (recall_landmark), провести к находке (guide_landmark) или составить план из поддерживаемых действий по просьбе игрока.");
         function.add("parameters", parameters);
         JsonObject tool = new JsonObject();
         tool.addProperty("type", "function");

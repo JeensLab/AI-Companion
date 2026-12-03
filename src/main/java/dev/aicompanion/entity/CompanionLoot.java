@@ -235,6 +235,7 @@ final class CompanionLoot {
                 "dropEntity", item.getUUID(), "item", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem().getItem()),
                 "count", moved, "position", item.position(), "loose", loose);
         owner.take(item, moved);
+        if (owner.work.rowing != null) owner.work.rowing.pickedUp(item);
         if (owner.level() instanceof ServerLevel level) {
             level.playSound(null, owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .2F, 1.1F);
             noteBelonging(level, item, moved, offered.getCount());

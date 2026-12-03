@@ -92,6 +92,129 @@ public final class CompanionTreeDescentTests {
         });
     }
 
+    /** A column of his own cobblestone with the player far below (tester, 02.12: «Не могу пройти к тебе» on top of it, for good). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void digsDownHisCobblestoneColumnToThePlayer(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, TRUNK.above());
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(Items.STONE_PICKAXE));
+        float health = c.getHealth();
+        h.succeedWhen(() -> {
+            assertAtFoot(h, c, health);
+            h.assertTrue(CompanionSingleRouteTests.count(c, Items.COBBLESTONE) == 11, "Did not take the column back into the bag");
+        });
+    }
+
+    /**
+     * The switch «Слезает со столба» off: on a column of 25 with a pickaxe and a water bucket he stays on top and the column stands, as
+     * before the feature. Without the check of the switch he is off it within a few seconds.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, skyAccess = true)
+    public static void switchedOffHeStaysOnHisColumn(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 30, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(24);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        c.setColumnDescent(false);
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(Items.STONE_PICKAXE));
+        c.setItem(0, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        h.runAfterDelay(240, () -> {
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == top.above().getY(), "Came off his column with the switch off: "
+                    + h.relativePos(c.blockPosition()).toShortString());
+            h.assertBlockPresent(Blocks.COBBLESTONE, top);
+            h.succeed();
+        });
+    }
+
+    /** No pickaxe: slow and for nothing, but down by hand rather than helpless on top (the owner, 02.12). Five blocks, 10 s each. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void digsDownByHandWithoutAPickaxe(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(4);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        float health = c.getHealth();
+        h.succeedWhen(() -> assertAtFoot(h, c, health));
+    }
+
+    /**
+     * A water bucket and no pickaxe on a column of 25: he steps off its edge and the bucket catches him, as a speedrunner's does, the
+     * column left standing. A height the bucket would not catch in time he first breaks a block or two of, by hand (the owner, 02.12).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, skyAccess = true)
+    public static void stepsOffHisColumnWithAWaterBucket(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 30, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(24);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        c.setItem(0, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        float health = c.getHealth();
+        h.succeedWhen(() -> {
+            assertAtFoot(h, c, health);
+            h.assertTrue(CompanionSingleRouteTests.count(c, Items.WATER_BUCKET) == 1, "The water is not back in the bucket");
+            int left = 0;
+            for (int y = FOOT.getY(); y <= top.getY(); y++) if (h.getBlockState(TRUNK.atY(y)).is(Blocks.COBBLESTONE)) left++;
+            h.assertTrue(left >= 22, "Broke the column down to " + left + " instead of stepping off it");
+        });
+    }
+
+    /**
+     * From 129 the bucket would come too late (his eyes over 4.5 above the ground the tick he lands, CompanionWaterBucket.catches): he
+     * breaks one block by hand first and steps off from 128.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, skyAccess = true)
+    public static void breaksABlockToAHeightTheBucketCatches(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 30, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(128);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        c.setItem(0, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        float health = c.getHealth();
+        h.succeedWhen(() -> {
+            assertAtFoot(h, c, health);
+            h.assertTrue(CompanionSingleRouteTests.count(c, Items.WATER_BUCKET) == 1, "The water is not back in the bucket");
+            h.assertTrue(h.getBlockState(top).isAir() && h.getBlockState(top.below()).is(Blocks.COBBLESTONE), "Not one block broken off the top");
+        });
+    }
+
+    /** Water at the foot of his column, no bucket and no pickaxe: he steps off into it rather than break 20 blocks by hand. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, skyAccess = true)
+    public static void stepsOffHisColumnIntoTheWaterAtItsFoot(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 30, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        // A pool sunk in the ground east of the column, a block deep, two out and three across: it stays where it is.
+        CompanionSingleRouteTests.box(h, TRUNK.getX() + 1, 1, TRUNK.getZ() - 1, TRUNK.getX() + 2, 1, TRUNK.getZ() + 1, Blocks.WATER);
+        BlockPos top = FOOT.above(19);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        float health = c.getHealth();
+        h.succeedWhen(() -> assertAtFoot(h, c, health));
+    }
+
+    /**
+     * Waterlogged mangrove roots at the foot are no water to step into: their top stands over the water, and he would land on it as on
+     * stone. Five blocks by hand instead, unhurt.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void waterloggedRootsAtTheFootAreNoWaterToStepInto(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        for (int x = TRUNK.getX() - 2; x <= TRUNK.getX() + 2; x++) for (int z = TRUNK.getZ() - 2; z <= TRUNK.getZ() + 2; z++) if (x != TRUNK.getX() || z != TRUNK.getZ())
+            h.setBlock(new BlockPos(x, 1, z), Blocks.MANGROVE_ROOTS.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+        BlockPos top = FOOT.above(4);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, top.above());
+        float health = c.getHealth();
+        h.succeedWhen(() -> assertAtFoot(h, c, health));
+    }
+
     private static void tree(GameTestHelper h) {
         CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
         CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);

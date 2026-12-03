@@ -26,6 +26,8 @@ final class CompanionChests {
     String kind;
     /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
     String cell = "auto";
+    /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
+    BlockPos unreachable;
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
@@ -55,6 +57,7 @@ final class CompanionChests {
     void store(ServerLevel level) {
         if (w.job == CompanionWork.Job.TAKE) { retrieve(level); return; }
         if (w.job == CompanionWork.Job.PLACE_CHEST) { placeRequestedChests(); return; }
+        if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.job == CompanionWork.Job.STORE && (eligibleCount() == 0 || storeQuota() <= 0)) {
@@ -214,6 +217,9 @@ final class CompanionChests {
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
+            if (w.transferred == 0 && unreachable != null) {
+                w.finish(false, "Не могу достать вещи " + from() + " (" + unreachable.getX() + ", " + unreachable.getY() + ", " + unreachable.getZ() + "): не получается подойти."); return;
+            }
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             w.finish(w.transferred > 0 && (whatever || w.transferred >= w.requestedCount),
                     taken + ". " + nothingLeft + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
@@ -222,7 +228,7 @@ final class CompanionChests {
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
         w.owner.movementIntent(w.target);
         if (w.owner.distanceToSqr(w.target.getCenter()) > 3.2 * 3.2 || !w.items.visibleFrom(level, w.owner.getEyePosition(), w.target)) {
-            if (!w.approach(level, w.target, 2.8)) { w.triedChests.add(w.target); w.resetTarget(); }
+            if (!w.approach(level, w.target, 2.8)) { unreachable = w.target.immutable(); w.triedChests.add(w.target); w.resetTarget(); }
             return;
         }
         w.owner.getNavigation().stop();
@@ -572,6 +578,17 @@ final class CompanionChests {
         var id = ResourceLocation.tryParse(w.requestedItem);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxStackSize() != 1) return Integer.MAX_VALUE;
         return Math.max(1, w.requestedCount) - w.transferred;
+    }
+
+    /**
+     * The shield he keeps in his left hand, named by the order («убери щит в сундук»), goes into the bag for the store, and the hand
+     * stays empty after it as after «сними щит». «Сложи всё» or the surplus leaves the worn shield on.
+     */
+    private void stowNamedShield() {
+        ItemStack hand = w.owner.getOffhandItem();
+        boolean named = w.sample != null || w.requestedItem.contains(":");
+        if (!named || !hand.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK) || !eligible(hand)) return;
+        if (w.owner.unequipForSupport("offhand").success()) w.owner.ownShieldOff = true;
     }
 
     private boolean eligible(ItemStack stack) {

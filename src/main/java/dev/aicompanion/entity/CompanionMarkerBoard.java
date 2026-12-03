@@ -140,12 +140,28 @@ public final class CompanionMarkerBoard {
 
     /** Adds a marker where the player stands; {@code place} is null when nothing was added, and the line says the cause. */
     public static AddResult addHere(ServerPlayer player, String name) {
+        return addAt(player, name, false);
+    }
+
+    public static AddResult addPointed(ServerPlayer player, String name) {
+        return addAt(player, name, true);
+    }
+
+    private static AddResult addAt(ServerPlayer player, String name, boolean pointed) {
         if (player == null) return new AddResult(null, "Тебя нет на сервере — метку добавить не удалось.");
         var server = player.level().getServer();
         if (server == null) return new AddResult(null, "Мир не загружен — метку добавить не удалось.");
         String clean = CompanionMarkerNames.clean(name);
+        BlockPos pos = player.blockPosition();
+        if (pointed) {
+            var companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion != null && !companion.markersEnabled()) return new AddResult(null, "Метки на карте выключены.");
+            var hit = CompanionBoatRoute.aimedBlock(player, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY);
+            if (hit == null) return new AddResult(null, "Наведи прицел на воду или точку на берегу.");
+            pos = hit.getBlockPos();
+        }
         CompanionMarkers.Added added = CompanionMarkers.get(server)
-                .add(player.getUUID(), clean, player.level().dimension(), player.blockPosition(), player.level().getGameTime());
+                .add(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime());
         // The store answers the cause itself: an empty, long or coordinate name is said as it refused it.
         if (added.refused()) return new AddResult(null, added.refusal());
         List<Place> places = places(player);

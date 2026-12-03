@@ -7,7 +7,7 @@ final class CompanionWorkText {
     static String currentDescription(CompanionWork work, CompanionLandmarkGuide guide) {
         if (work.job == CompanionWork.Job.SURVEY) return "осматривает местность";
         if (work.job == CompanionWork.Job.CAVE_EXIT) return "ведёт тебя из пещеры";
-        if (work.job == CompanionWork.Job.GUIDE) return "показывает " + guide.landmark.label();
+        if (work.job == CompanionWork.Job.GUIDE) return "показывает " + guide.label();
         return work.job == CompanionWork.Job.COME ? "пытается добраться до игрока" : work.job == CompanionWork.Job.HUNT ? "поручение: ближайшие монстры" : work.job == CompanionWork.Job.PICK_UP ? "подбирает лежащее рядом"
                 : work.job == CompanionWork.Job.PLACE ? (work.placeHome ? "идёт домой" : "идёт к метке «" + work.placeName + "»") : work.job == CompanionWork.Job.GAME ? "охотится, добыл " + work.gameKills + " из " + work.gameWanted
                 : work.job == CompanionWork.Job.SORT ? "раскладывает по сундукам" : work.job == CompanionWork.Job.FARM ? work.farming.describe() : work.job == CompanionWork.Job.PLACE_CHEST ? "устанавливает " + work.requestedItem + " (" + work.newChests + "/" + work.requestedCount + ")"
@@ -37,6 +37,7 @@ final class CompanionWorkText {
             case FARM -> "в поле";
             case SURVEY -> "осматривается";
             case GUIDE, CAVE_EXIT, COURSE -> "в пути";
+            case ROW -> "переправляется на лодке";
             case WATER -> "за водой";
             case PICKUP -> "подбор";
             case PLACE -> work.placeHome ? "в пути домой" : "в пути к метке";
@@ -45,6 +46,7 @@ final class CompanionWorkText {
             case CHORE -> "по хозяйству";
             case ERRAND -> "поход в Незер";
             case PET -> work.activePet.stageText();
+            case HORSE -> "подходит к лошади или садится верхом";
             case SLEEP -> "ищет кровать";
         };
         return "Выполняет " + jobName(work) + " · " + stage;
@@ -77,6 +79,7 @@ final class CompanionWorkText {
             case SURVEY -> "осмотр местности";
             case GUIDE -> "путь к знакомому месту";
             case CAVE_EXIT -> "поиск выхода из пещеры";
+            case ROW -> "переправу на лодке";
             case COURSE -> work.course.jobName();
             case WATER -> "набор воды в ведро";
             case OBSIDIAN -> work.obsidian.jobName();
@@ -92,6 +95,7 @@ final class CompanionWorkText {
             case CHORE -> work.chores.jobName();
             case ERRAND -> work.owner.errand.jobName();
             case PET -> "поручение о " + work.activePet.kind.about;
+            case HORSE -> "поручение о лошади";
             case SLEEP -> "подготовку ко сну";
         };
     }

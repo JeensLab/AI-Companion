@@ -28,7 +28,7 @@ public final class CompanionScreenLayoutTests {
     @GameTest(template = "empty")
     public static void everySwitchStaysReachableAtASmallGui(GameTestHelper h) {
         // The switches the screen adds today, and counts above and below it: the layout must cover any of them.
-        for (int rows : new int[]{1, 12, 45}) {
+        for (int rows : new int[]{CompanionSwitchLayout.BEHAVIOUR_ROWS, 1, 12, 45}) {
             for (int height : new int[]{240, 540}) {
                 int perPage = CompanionSwitchLayout.perPage(height), pages = CompanionSwitchLayout.pages(rows, height);
                 List<Integer> seen = new ArrayList<>();
@@ -58,15 +58,18 @@ public final class CompanionScreenLayoutTests {
                 "854×480 no longer pages fewer rows at a time than 1920×1080");
         h.assertTrue(CompanionSwitchLayout.pages(12, 240) > CompanionSwitchLayout.pages(12, 540),
                 "854×480 no longer takes more pages than 1920×1080");
-        int rows = 12;
+        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
+                "854×480 no longer pages four rows at a time");
+        h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");
+        int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;
         h.assertTrue(CompanionSwitchLayout.firstRow(rows, 240, CompanionSwitchLayout.pages(rows, 240)) == 0,
                 "A page past the last does not wrap to the first");
         // The model settings left the behaviour screen, but its first row still opens their own screen, on the first page.
         h.assertTrue(CompanionSwitchLayout.MODEL_ENTRY_ROW == 0 && CompanionSwitchLayout.MODEL_ENTRY_LABEL.startsWith("Модель и ответы"),
                 "The first row of «Поведение» no longer opens the model screen: " + CompanionSwitchLayout.MODEL_ENTRY_LABEL);
         for (int height : new int[]{240, 360, 480, 540, 1080}) {
-            h.assertTrue(CompanionSwitchLayout.firstRow(12, height, 0) == CompanionSwitchLayout.MODEL_ENTRY_ROW
-                            && CompanionSwitchLayout.rowsOnPage(12, height, 0) >= 1,
+            h.assertTrue(CompanionSwitchLayout.firstRow(CompanionSwitchLayout.BEHAVIOUR_ROWS, height, 0) == CompanionSwitchLayout.MODEL_ENTRY_ROW
+                            && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, height, 0) >= 1,
                     "The model entry is not on the first page of «Поведение» at height " + height);
         }
         h.succeed();

@@ -173,7 +173,7 @@ final class CompanionEntityGoals {
 
         @Override
         public boolean canUse() {
-            if (companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)) {
+            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)) {
                 return false;
             }
             owner = serverLevel.getServer().getPlayerList().getPlayer(companion.ownerId);
@@ -185,18 +185,21 @@ final class CompanionEntityGoals {
             if (distance <= 16) toldAbout = null;
             // The player in a boat with a seat for him: over to it from any distance, till he is in (CompanionBoatRide).
             return distance > (companion.protecting ? 16 : 64) || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnTree(owner)
-                    || resumeAfterTreeDescent;
+                    || companion.treeDescent.abovePlayerOnColumn(owner)
+                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance;
         }
 
-        @Override public void start() { resumeAfterTreeDescent = false; }
+        @Override public void start() {
+            resumeAfterTreeDescent = false;
+            if (companion.boatRide.catchingUp()) waitingFor = null;
+        }
 
         @Override
         public boolean canContinueToUse() {
             return !companion.autonomy.staysAtWork() && (companion.following || companion.protecting) && companion.inventoryViewers == 0 && owner != null && owner.isAlive()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnTree(owner));
+                    || companion.treeDescent.abovePlayerOnColumn(owner));
         }
 
         @Override

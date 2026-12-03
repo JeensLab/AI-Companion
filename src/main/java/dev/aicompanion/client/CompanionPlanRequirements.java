@@ -32,6 +32,10 @@ public final class CompanionPlanRequirements {
         // A long goal is the whole plan: the wording of the request adds no step beside it.
         if (decoded.actions().stream().anyMatch(step -> step.type().equals("pursue_goal"))) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        // A model must not reopen an old death conversation on an unrelated turn. Short choices are handled locally.
+        if (decoded.actions().stream().anyMatch(step -> CompanionDeathCommands.ACTIONS.contains(step.type()))
+                && !CompanionDeathCommands.mentionsDeath(text))
+            return new CompanionReply("Не уловил, о чём ты. Скажи ещё раз.", List.of());
         decoded = protectPetTrip(text, decoded);
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);

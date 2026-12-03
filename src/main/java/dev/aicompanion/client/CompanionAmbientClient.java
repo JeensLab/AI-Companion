@@ -147,8 +147,7 @@ final class CompanionAmbientClient {
                 String joke = jokes.poll(now(), minutes, true, java.util.concurrent.ThreadLocalRandom.current().nextInt(),
                         context.surroundings(), context.recent(), java.util.concurrent.ThreadLocalRandom.current());
                 if (joke == null) return;
-                boolean voiced = CompanionVoiceAudio.audible(current);
-                CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace(), voiced);
+                CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
             });
         });
         return true;
@@ -159,7 +158,10 @@ final class CompanionAmbientClient {
                 && client.player != null && !client.isPaused() && client.screen == null
                 && conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker)
                 && !speaker.isGatheringTask() && !speaker.isVisiblyBusy() && !speaker.fighting()
-                && (OpenRouterConfig.SHORT_MURMURS.get() || CompanionVoiceAudio.audible(speaker));
+                // #262 (owner, stream 29.11): no timed joke over his own guitar; by the fire between tunes it is told.
+                && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING
+                // #262: a timed joke is told aloud next to the player, never to chat from afar.
+                && CompanionVoiceAudio.audible(speaker);
     }
     static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
 

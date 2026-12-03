@@ -19,10 +19,10 @@ public final class CompanionPlanCodec {
     public static final int MAX_REPEAT = 100;
     public static final int WOOD_STEP = 16;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
-            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "pet_location");
+            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
     private static final Set<String> PET_ORDERS = Set.of("tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot");
@@ -97,16 +97,24 @@ public final class CompanionPlanCodec {
             } catch (RuntimeException exception) { throw refusedOrInvalid(exception); }
         }
         if (actions.size() > MAX_STEPS) throw invalid();
-        requireGoalAlone(actions);
+        requireStandalone(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
+        String decent = CompanionDecency.clean(reply);
+        if (!decent.equals(reply)) {
+            dev.aicompanion.CompanionDiagnostics.event("", "reply_filtered", "keptCharacters", decent.length(), "cutCharacters", reply.length() - decent.length());
+            // Nothing left to say is silence, not «the model returned an empty answer».
+            if (decent.isBlank() && actions.isEmpty()) return new CompanionReply("", List.of(), 1);
+            reply = decent;
+        }
         if (reply.isBlank() || (!actions.isEmpty() && reply.matches("(?s).*(План принят|Понял, выполняю|Результат сообщу после действий).*"))) {
             if (actions.isEmpty()) throw new IllegalStateException("Модель вернула пустой ответ без команд. Попробуй повторить просьбу или выбрать другую модель в настройках.");
             reply = CompanionDialogue.acknowledge(actions, repeat);
         }
         // A plan is an intention. Completion is spoken only after the server verifies the result.
         if (!actions.isEmpty()) reply = CompanionDialogue.acknowledge(actions, repeat);
-        return new CompanionReply(reply, List.copyOf(actions), repeat);
+        // The acknowledgement may quote the model's own words: a place name it chose.
+        return new CompanionReply(CompanionDecency.clean(reply), List.copyOf(actions), repeat);
     }
 
     /** A repeat covers the whole answer: two plans of one message may not ask for different counts. */
@@ -284,7 +292,9 @@ public final class CompanionPlanCodec {
                     boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
                     if (count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
                 }
-                if ("pet_location".equals(type) && (count != 1 || !"all".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
+                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1 || !item.isEmpty())) throw invalid();
+                if ("pet_location".equals(type) && (count != 1
+                        || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
                 // A cell of a furnace or a brewing stand (SLOTX) only on a store or take order: set aside here, decided once the location is read.
                 boolean storage = "store_items".equals(type) || "take_items".equals(type);
@@ -298,12 +308,20 @@ public final class CompanionPlanCodec {
                 // ponytail: a boolean of PlannedAction when a second step wants one; until then the slot spares a record change in every constructor call.
                 if ("break_block".equals(type)) slot = step.has("give") && step.get("give").getAsBoolean() ? "give" : "auto";
                 String location = step.has("location") ? step.get("location").getAsString() : "near_player";
+                if (CompanionDeathCommands.ACTIONS.contains(type)
+                        && (!item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)
+                        || !Set.of("action", "count", "item", "slot", "location").containsAll(step.keySet())
+                        || count > ("recall_death".equals(type)
+                        ? 1 : dev.aicompanion.entity.CompanionPlayerDeaths.LIMIT))) throw invalid();
                 if ("find_cave_exit".equals(type) && (count != 1 || !item.isEmpty() || !slot.equals("auto")
                         || !location.equals("near_player") || step.has("seconds"))) throw invalid();
+                if ("row_boat".equals(type) && (steps.size() != 1 || repeat != 1 || !item.startsWith("ride:")
+                        || item.startsWith("ride:sight:") || step.has("seconds") || !dev.aicompanion.entity.CompanionBoatCrossing.validOrder(item, count, location, slot))) throw invalid();
                 if (!validLocation(location, type)) throw invalid();
                 // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
                 if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
                 if ("sleep".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+                if ("eat_food".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))
                         && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || count != 1 || !"near_player".equals(location))) throw invalid();
@@ -362,7 +380,7 @@ public final class CompanionPlanCodec {
                 } else result.add(new PlannedAction(type, "wait".equals(type) ? seconds : 0, count, item, slot, location));
                 if (result.size() > MAX_STEPS) throw invalid();
             }
-            requireGoalAlone(result);
+            requireStandalone(result);
             requirePortalLast(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
@@ -386,9 +404,10 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** A long goal runs on the server by itself: it is the only step of its plan, or the whole plan is invalid. */
-    private static void requireGoalAlone(List<PlannedAction> steps) {
-        if (steps.size() > 1 && steps.stream().anyMatch(step -> "pursue_goal".equals(step.type()))) throw invalid();
+    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
+    private static void requireStandalone(List<PlannedAction> steps) {
+        if (steps.size() > 1 && steps.stream().anyMatch(step ->
+                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
     }
 
     /** Any step after it would end the walk to the portal at once, or find him in another world. */

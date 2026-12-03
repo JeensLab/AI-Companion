@@ -17,6 +17,8 @@ public record CompanionReply(String text, List<PlannedAction> actions, int repea
             throw new IllegalArgumentException("A repeat needs a walking route: " + actions);
     }
 
+    boolean boatOrder() { return actions.size() == 1 && "row_boat".equals(actions.getFirst().type()); }
+
     public CompanionReply(String text, List<PlannedAction> actions) {
         this(text, actions, 1);
     }

@@ -172,10 +172,10 @@ public final class CompanionCourseTests {
 
     /**
      * Game 01.11: north — the sea; back south — the sea; and so on. On a strip of land between two waters the second water is
-     * said honestly (over water only, he fears it and cannot steer a boat), and the first one is not walked to again.
+     * said honestly (over water only: swim?), and the first heading again from that shore is the player's «плывём».
      */
     @GameTest(template = "large_search", timeoutTicks = 3000, skyAccess = true)
-    public static void secondWaterIsSaidHonestlyAndNotWalkedBackAndForth(GameTestHelper h) {
+    public static void secondWaterIsSaidHonestlyAndSwumWhenTold(GameTestHelper h) {
         CompanionEntity companion = arena(h, null);
         for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) if (z < LINE - 10 || z > LINE + 10) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
         ServerPlayer player = owner(h, companion);
@@ -183,7 +183,7 @@ public final class CompanionCourseTests {
         long[] id = {0};
         java.util.List<CompanionActionResult> results = new java.util.ArrayList<>();
         h.onEachTick(() -> {
-            if (results.size() >= 3) return;
+            if (results.size() >= 2) return;
             if (id[0] != 0) {
                 CompanionActionResult result = companion.workResult(id[0]);
                 if (result == null || companion.isWorking()) return;
@@ -194,10 +194,11 @@ public final class CompanionCourseTests {
             if (started.success()) id[0] = companion.activeWorkId(); else results.add(started);
         });
         h.succeedWhen(() -> {
-            h.assertTrue(results.size() >= 3, "Results so far: " + results.stream().map(CompanionActionResult::message).toList());
-            h.assertTrue(results.get(0).message().contains("большая вода") && !results.get(0).message().contains("лодкой"), results.get(0).message());
-            h.assertTrue(results.get(1).message().contains("большая вода") && results.get(1).message().contains("лодкой"), results.get(1).message());
-            h.assertTrue(!results.get(2).success() && results.get(2).message().contains("уже") && results.get(2).message().contains("лодкой"), results.get(2).message());
+            h.assertTrue(results.size() >= 2, "Results so far: " + results.stream().map(CompanionActionResult::message).toList());
+            h.assertTrue(results.get(0).message().contains("большая вода") && !results.get(0).message().contains("только через"), results.get(0).message());
+            h.assertTrue(results.get(1).message().contains("большая вода") && results.get(1).message().contains("только через"), results.get(1).message());
+            CompanionActionResult swim = CompanionEvents.executeAction(player, "walk_heading", "north", 0);
+            h.assertTrue(swim.success() && companion.isWorking(), "«Плывём» refused: " + swim.message());
         });
     }
 
@@ -231,7 +232,7 @@ public final class CompanionCourseTests {
         long id = lead(h, companion, "east", 0, true);
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, companion, id);
-            h.assertTrue(!result.success() && result.message().contains("вода"), result.message());
+            h.assertTrue(!result.success() && result.message().contains("вода") && result.message().contains("Плывём"), result.message());
             h.assertTrue(at(h, companion).getX() < 41, "Went into the water: " + at(h, companion).toShortString());
         });
     }
@@ -255,34 +256,127 @@ public final class CompanionCourseTests {
         });
     }
 
+    /**
+     * Stream 29.11 (#264): the eye led over a lake and he stopped on the shore every time, asking. Water up to 32 blocks wide is
+     * swum across, nothing asked.
+     */
     @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
-    public static void offersAWayRoundALake(GameTestHelper h) {
-        CompanionEntity companion = arena(h, null);
+    public static void swimsAcrossALake(GameTestHelper h) {
+        CompanionEntity companion = deepArena(h);
+        lake(h, 40, 69, 1, 126);
+        long id = lead(h, companion, "east", 60, true);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, companion, id);
+            h.assertTrue(result.success() && at(h, companion).getX() >= START_X + 56, result.message() + " at " + at(h, companion).toShortString());
+        });
+    }
+
+    /** Wider water with a way round not much longer than the water is wide: round it, nothing asked, and back on the line. */
+    @GameTest(template = "large_search", timeoutTicks = 3000, skyAccess = true)
+    public static void goesRoundAWideLake(GameTestHelper h) {
+        CompanionEntity companion = deepArena(h);
         // The lake reaches farther south than north of his line: the nearer way round is to the north.
-        for (int x = 40; x <= 110; x++) for (int z = 40; z <= 120; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        lake(h, 40, 110, 40, 120);
+        long id = lead(h, companion, "east", 100, true);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, companion, id);
+            BlockPos at = at(h, companion);
+            h.assertTrue(result.success() && at.getX() >= START_X + 96 && Math.abs(at.getZ() - LINE) <= 3, result.message() + " at " + at.toShortString());
+        });
+    }
+
+    /**
+     * Wide water with no way round: one question, swim or not. The same heading again from that shore is the player's «плывём»:
+     * he swims, however wide.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void asksAboutWideWaterAndSwimsWhenTold(GameTestHelper h) {
+        CompanionEntity companion = deepArena(h);
+        lake(h, 40, 90, 1, 126);
+        long id = lead(h, companion, "east", 0, true);
+        long[] swim = {0};
+        h.succeedWhen(() -> {
+            if (swim[0] == 0) {
+                CompanionActionResult result = finished(h, companion, id);
+                h.assertTrue(!result.success() && result.message().contains("Плывём"), result.message());
+                h.assertTrue(at(h, companion).getX() < 41, "Went into the water: " + at(h, companion).toShortString());
+                CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east", 80);
+                h.assertTrue(again.success(), "«Плывём» refused: " + again.message());
+                swim[0] = companion.activeWorkId();
+                h.fail("swimming");
+            }
+            CompanionActionResult result = finished(h, companion, swim[0]);
+            h.assertTrue(result.success() && at(h, companion).getX() >= START_X + 76, result.message() + " at " + at(h, companion).toShortString());
+        });
+    }
+
+    /**
+     * Stream 29.11 (#264): «веди на восток» in the Nether, he climbed a huge fungus and stood there. The top of a column there is
+     * the bedrock roof; under a roof the way is on the floor he walks.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
+    public static void walksUnderARoof(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 14, z), Blocks.NETHERRACK);
+        // A huge fungus by the line: a stem, a cap high up over the line with no way down but the vines (here a ladder) it is
+        // climbed by, off the line so that only a way led up takes him there.
+        for (int y = 2; y <= 9; y++) h.setBlock(new BlockPos(37, y, LINE + 3), Blocks.WARPED_STEM);
+        for (int x = 33; x <= 41; x++) for (int z = LINE - 1; z <= LINE + 7; z++) h.setBlock(new BlockPos(x, 10, z), Blocks.WARPED_WART_BLOCK);
+        for (int y = 2; y <= 10; y++)
+            h.setBlock(new BlockPos(36, y, LINE + 3), Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.WEST));
+        // Another with its stem on the line, its vines on the far side.
+        for (int y = 2; y <= 9; y++) h.setBlock(new BlockPos(48, y, LINE), Blocks.WARPED_STEM);
+        for (int x = 44; x <= 52; x++) for (int z = LINE - 4; z <= LINE + 4; z++) h.setBlock(new BlockPos(x, 10, z), Blocks.WARPED_WART_BLOCK);
+        for (int y = 2; y <= 10; y++)
+            h.setBlock(new BlockPos(49, y, LINE), Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.EAST));
+        long id = lead(h, companion, "east", 40, true);
+        int[] highest = {0};
+        h.onEachTick(() -> highest[0] = Math.max(highest[0], at(h, companion).getY()));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, companion, id);
+            h.assertTrue(result.success() && at(h, companion).getX() >= START_X + 36 && highest[0] <= 4,
+                    result.message() + " at " + at(h, companion).toShortString() + ", highest y " + highest[0]);
+        });
+    }
+
+    /** Game 02.12 (the Nether, «на север»): no floor near on the whole leg is no way, not «большая вода». */
+    @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
+    public static void noFloorUnderARoofIsNotWater(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 14, z), Blocks.NETHERRACK);
+        for (int x = 30; x <= 90; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= 13; y++) h.setBlock(new BlockPos(x, y, z), Blocks.NETHERRACK);
+        // A puddle before it is no wide water either.
+        for (int x = 27; x <= 29; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
         long id = lead(h, companion, "east", 0, true);
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, companion, id);
-            h.assertTrue(!result.success() && result.message().contains("вода") && result.message().contains("Можно обойти")
-                    && result.message().contains("на север, потом снова на восток"), result.message());
+            h.assertTrue(!result.success() && result.message().contains("не пройти") && !result.message().contains("вода"), result.message());
         });
     }
 
     /**
      * Game 01.11: on an island he stopped by the sea in the south, and the next order (look for a village) sent him south again.
-     * Water all round is said as an island, and the same heading from the same shore is not walked again.
+     * Water all round is said as an island, and he asks whether to swim: the same order again is «плывём», another one into the
+     * same water (a village looked for) is not.
      */
     @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
-    public static void anIslandIsSaidAndTheSameWaterNotWalkedAgain(GameTestHelper h) {
+    public static void anIslandIsSaidAndSwumWhenTold(GameTestHelper h) {
         CompanionEntity companion = arena(h, null);
+        // In the middle of the arena: the water to its walls is wider than a crossing every way.
+        int middle = 64;
         for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++)
-            if (x < START_X - 6 || x > START_X + 6 || z < LINE - 6 || z > LINE + 6) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+            if (x < middle - 6 || x > middle + 6 || z < LINE - 6 || z > LINE + 6) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        BlockPos island = h.absolutePos(new BlockPos(middle, 2, LINE));
+        companion.teleportTo(island.getX() + .5, island.getY(), island.getZ() + .5);
+        owner(h, companion).teleportTo(island.getX() - 2.5, island.getY(), island.getZ() + .5);
         long id = lead(h, companion, "east", 0, true);
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, companion, id);
-            h.assertTrue(!result.success() && result.message().contains("острове"), result.message());
-            CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east:village", 0);
-            h.assertTrue(!again.success() && again.message().contains("уже упёрлись") && !companion.isWorking(), again.message());
+            h.assertTrue(!result.success() && result.message().contains("острове") && result.message().contains("Плывём"), result.message());
+            CompanionActionResult village = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east:village", 0);
+            h.assertTrue(!village.success() && village.message().contains("уже упёрлись") && !companion.isWorking(), village.message());
+            CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "walk_heading", "east", 0);
+            h.assertTrue(again.success() && companion.isWorking(), "«Плывём» refused: " + again.message());
         });
     }
 
@@ -399,6 +493,19 @@ public final class CompanionCourseTests {
             if (border) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
         }
         return spawn(h, new BlockPos(START_X, 2, LINE), new BlockPos(START_X - 3, 2, LINE));
+    }
+
+    /** He at (START_X, 3, LINE) on a stone floor two blocks thick, the player behind him; a {@link #lake} in it is two deep. */
+    private static CompanionEntity deepArena(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+        companion.teleportTo(companion.getX(), companion.getY() + 1, companion.getZ());
+        owner(h, companion).teleportTo(companion.getX() - 3, companion.getY(), companion.getZ());
+        return companion;
+    }
+
+    private static void lake(GameTestHelper h, int x0, int x1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
     }
 
     /** He at {@code at}, his player at {@code player} (relative), owning him. */

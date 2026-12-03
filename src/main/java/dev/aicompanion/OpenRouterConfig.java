@@ -30,6 +30,7 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
+    public static final ModConfigSpec.BooleanValue PET_HORSE = BUILDER.define("petHorse", true);
     public static final ModConfigSpec.IntValue PET_SEARCH_RADIUS = BUILDER
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,
@@ -39,7 +40,7 @@ public final class OpenRouterConfig {
             .define("jokes", true);
     public static final ModConfigSpec.IntValue JOKE_INTERVAL_MINUTES = BUILDER
             .comment("Minimum minutes between jokes; a random delay up to the same duration is added. Each joke repeats no sooner than an hour.")
-            .defineInRange("jokeIntervalMinutes", 5, 1, 60);
+            .defineInRange("jokeIntervalMinutes", 30, 1, 60);
     public static final ModConfigSpec.BooleanValue SHORT_MURMURS = BUILDER
             .comment("Keep his own idle remarks short (at most 15 words, no digits) and, when you are out of earshot, show them in chat without voice. Off: long remarks are voiced only within earshot.")
             .translation("config.aicompanion.short_murmurs")
@@ -82,9 +83,9 @@ public final class OpenRouterConfig {
             .define("apiKey", "");
 
     public static final ModConfigSpec.ConfigValue<String> MODEL = BUILDER
-            .comment("Model ID: openrouter/auto for OpenRouter; gpt-6-luna or gpt-6.1-terra for direct OpenAI; a loaded model name for a local server.")
+            .comment("Model ID: an OpenRouter model such as deepseek/deepseek-v4.1-flash, or openrouter/auto to let OpenRouter choose; gpt-6-luna or gpt-6.1-terra for direct OpenAI; a loaded model name for a local server.")
             .translation("config.aicompanion.model")
-            .define("model", "openrouter/auto");
+            .define("model", "deepseek/deepseek-v4.1-flash");
 
     public static final ModConfigSpec.ConfigValue<String> API_URL = BUILDER
             .comment("Empty means OpenRouter. https://api.openai.com/v1 uses Responses API directly; compatible/local servers keep Chat Completions, e.g. http://localhost:11434/v1 for Ollama or http://localhost:1234/v1 for LM Studio.")
@@ -189,6 +190,11 @@ public final class OpenRouterConfig {
             .comment("Get into the player's boat or raft when a seat is free, and out of it with the player, onto land beside it; never stay in a boat without the player. Off: he swims after the boat.")
             .translation("config.aicompanion.boat_ride")
             .define("boatRide", true);
+
+    public static final ModConfigSpec.BooleanValue BOAT_CROSSING = BUILDER
+            .comment("Let Oleg cross water in a boat from his bag when asked.")
+            .translation("config.aicompanion.boat_crossing")
+            .define("boatCrossing", true);
     /** Whether a hurtful fall the water bucket does not catch is caught in a boat from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue BOAT_CLUTCH = BUILDER
             .comment("Catch a hurtful fall the water bucket cannot (the Nether, no bucket) in a boat from his bag, then break it and take it back. Off: he takes the fall.")
@@ -199,6 +205,16 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether a shield of his own goes into his left hand by itself and he makes himself one. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue OWN_SHIELD = BUILDER
+            .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
+            .translation("config.aicompanion.own_shield")
+            .define("ownShield", true);
+    /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
+            .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
+            .translation("config.aicompanion.column_descent")
+            .define("columnDescent", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */
     public static final ModConfigSpec.BooleanValue PLAYS_BY_THE_FIRE = BUILDER
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
@@ -253,6 +269,10 @@ public final class OpenRouterConfig {
             .comment("Remember the last way down into a cave together with the player and lead him back out by it. Off: the way is not recorded and is forgotten, and a guide under way stops.")
             .translation("config.aicompanion.cave_exit")
             .define("caveExit", true);
+    public static final ModConfigSpec.BooleanValue PLAYER_DEATH_PLACES = BUILDER
+            .comment("Remember the player's death positions and guide them to one on request.")
+            .translation("config.aicompanion.player_death_places")
+            .define("playerDeathPlaces", true);
     public static final ModConfigSpec.BooleanValue LANDSCAPE_UNDERSTANDING = BUILDER
             .comment("Survey terrain and remember visible caves and ore along the way. Off: pause observations, recall and guidance without clearing the saved places.")
             .translation("config.aicompanion.landscape_understanding")
@@ -268,6 +288,10 @@ public final class OpenRouterConfig {
             .comment("«Принеси такое же»: the companion brings as many of the item in the player's main hand from his bag, chests and around. Off: such requests are refused.")
             .translation("config.aicompanion.sample_order")
             .define("sampleOrder", true);
+    public static final ModConfigSpec.BooleanValue BREAK_TARGET = BUILDER
+            .comment("«Копай вот этот блок»: Oleg breaks the single block the player aims at within five blocks and picks up its drop. Off: such requests are refused.")
+            .translation("config.aicompanion.break_target")
+            .define("breakTargetBlock", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER

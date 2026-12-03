@@ -59,8 +59,12 @@ final class CompanionSwimming {
             var caught = c.work.job == CompanionWork.Job.CHORE ? c.work.chores.dive() : null;
             boolean scoops = caught != null && caught.isAlive() && caught.isInWater() && c.isInWater() && !c.isInLava() && caught.getY() < c.getY() - .5
                     && c.getAirSupply() > Math.max(c.getMaxAirSupply() / 2, waterOverhead(c) * TICKS_UP_A_BLOCK + 60);
+            var death = c.work.guideDiveTarget();
+            boolean guidesDown = death != null && c.isInWater() && !c.isInLava() && c.getY() > death.getY() + .5
+                    && BlockPos.containing(c.getX(), death.getY(), c.getZ()).equals(death)
+                    && c.getAirSupply() > waterOverhead(c) * TICKS_UP_A_BLOCK + 60;
             // The game's own sinking for a player's Shift in water (LivingEntity.goDownInWater).
-            if (dives || sinks || down || scoops) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
+            if (dives || sinks || down || scoops || guidesDown) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
             else if (picks) return;
             else super.tick();
         }

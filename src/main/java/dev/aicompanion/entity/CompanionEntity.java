@@ -144,6 +144,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionBridge temporaryBridge = new CompanionBridge(this);
     final CompanionTreeDescent treeDescent = new CompanionTreeDescent(this);
     final CompanionWork work = new CompanionWork(this);
+    final CompanionHorse horse = new CompanionHorse(work);
     private final CompanionFurnaceBatches batches = new CompanionFurnaceBatches(this);
     final CompanionGathering gathering = new CompanionGathering(this);
     final CompanionEquipment equipment = new CompanionEquipment(this);
@@ -163,6 +164,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public final CompanionDeathTrip deathTrip = new CompanionDeathTrip(this);
     private boolean deathRecovery = true;
     private boolean boatRideOn = true;
+    private boolean boatCrossingOn = true;
     private boolean guardByPlayer = true;
     private boolean otherContainers = true;
     private boolean boatClutchOn = true;
@@ -205,6 +207,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean autonomousSpeech = true;
     private int murmurIntervalPercent = 100;
     String preferredWeapon = "";
+    /** The player took his shield off his left hand: it stays in the bag until he is told to take it again. */
+    boolean ownShieldOff;
     private net.minecraft.world.phys.Vec3 previousActivityPosition;
     private boolean activityMoved;
     BlockPos lastPlacedPosition;
@@ -259,6 +263,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionLighting lighting() { return lighting; }
     /** «Порядок и запас»: deeds of his own while the player asks for nothing (CompanionAutonomy). */
     public CompanionAutonomy autonomy() { return autonomy; }
+    public boolean ownShieldOff() { return ownShieldOff; }
     /** Client and server: the mode is on (for «Поведение» and the snapshot). */
     public boolean autonomyEnabled() { return level().isClientSide ? entityData.get(DATA_AUTONOMY) : autonomy.enabled(); }
     void syncAutonomy() { if (!level().isClientSide) entityData.set(DATA_AUTONOMY, autonomy.enabled()); }
@@ -326,7 +331,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         };
     }
     public void setPetEnabled(CompanionPet kind, boolean enabled) { work.pet(kind).setEnabled(enabled); }
+    public void setHorseEnabled(boolean enabled) { horse.setEnabled(enabled); }
     public void setPetSearchRadius(int radius) {
+        horse.setSearchRadius(radius);
         for (var kind : CompanionPet.values()) work.pet(kind).setSearchRadius(radius);
     }
     public String autonomyLine() { return entityData.get(DATA_SAY); }
@@ -675,6 +682,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
     private void setFollowing(boolean following, boolean keepHarvest) {
         sleep.wake();
+        if (!following) horse.dismount();
         woodBreaking.reset(); dirtBreaking.reset();
         recovery.cancel(); movementIntent = null;
         supportSoilTask = false;
@@ -813,6 +821,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether he gets into the player's boat and out of it with the player (the player can turn it off in the settings). */
     public boolean boatRide() { return boatRideOn; }
     public void setBoatRide(boolean on) { boatRideOn = on; }
+
+    public boolean boatCrossing() { return boatCrossingOn; }
+    public void setBoatCrossing(boolean on) {
+        boatCrossingOn = on;
+        if (!on && work.rowing != null) work.finish(CompanionActionResult.cancelled("Самостоятельная переправа выключена. Остановился."));
+    }
     /** Whether a hurtful fall the bucket does not catch is caught in a boat from his bag (the player can turn it off in the settings). */
     public boolean boatClutch() { return boatClutchOn; }
     public void setBoatClutch(boolean on) { boatClutchOn = on; }
@@ -829,6 +843,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
     public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }
+    public void setOwnShield(boolean on) { equipment.ownShieldOn = on; }
+    public void setColumnDescent(boolean on) { treeDescent.columnOn = on; }
     /** A shut gate in the cell he stands in, opened before the game's movement control reads its 1.5-high shape as a step. */
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether he builds a way up to a block no walk reaches (the player can turn it off in the settings). */
@@ -1038,6 +1054,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionActionResult startWork(String action, String item, int count, String location, String cell) {
         boolean canWaitForDescent = (action.equals("come") || action.equals("hunt_mobs")) && !work.isActive() && !gatheringLogs && !gatheringDirt;
         if (hasActiveWorkOrder() && !canWaitForDescent) return CompanionActionResult.failed(parked.refusal());
+        if (CompanionBoatCrossing.ACTION.equals(action)) {
+            var refusal = CompanionBoatCrossing.refusal(this, item, count, location, cell);
+            if (refusal != null) return refusal;
+        }
         places.discoverTables(); refreshPlaces();
         // Drops of the last order still on the ground are picked up first, not forgotten (review 22.10, М2).
         setFollowing(false, true);
@@ -1090,6 +1110,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     CompanionActionResult equipForSupport(String itemId) { return equipment.equipForSupport(itemId); }
     CompanionActionResult equipForWork(String itemId) { return equipment.equipForWork(itemId); }
     public CompanionActionResult unequipItem(String slotName) { return equipment.unequipItem(slotName); }
+    /** «Поешь» (CompanionEating.order) and how the meal it began ended (null while he is eating). */
+    public CompanionActionResult eatOnOrder() { return meals.order(); }
+    public CompanionActionResult mealOutcome() { return meals.mealOutcome(); }
     CompanionActionResult unequipForSupport(String slotName) { return equipment.unequipForSupport(slotName); }
     NonNullList<ItemStack> copyBag() { return equipment.copyBag(); }
     public static EquipmentSlot equipmentSlot(String name) { return CompanionEquipment.equipmentSlot(name); }
@@ -1242,6 +1265,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (bed != null && level() instanceof ServerLevel level) sleep.afterWake(level, bed);
     }
 
+    @Override public void rideTick() {
+        super.rideTick();
+        if (level() instanceof ServerLevel level && getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat seat
+                && work.rowing != null) work.rowing.rideTick(level, seat);
+    }
+
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
         if (level() instanceof ServerLevel serverLevel && sleep.tick(serverLevel)) return;
@@ -1252,13 +1281,15 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
-        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt)) {
+        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt) && !horse.keepsSeat()
+                && !(getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat seat && work.rowing != null && work.rowing.riding(seat))) {
             dev.aicompanion.CompanionDiagnostics.event(diagnostics.trace(), "left_vehicle", "entity", getUUID(), "vehicle", getVehicle().getType().toShortString());
             stopRiding();
         }
         waterBucket.tick();
         boatClutch.tick();
         boatRide.tick();
+        if (level() instanceof ServerLevel mountedLevel) horse.tickRiding(mountedLevel);
         waterFill.tick();
         swimming.stroke();
         swimming.climbOutOfWater();
@@ -1326,6 +1357,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed()) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
+        if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
         if (inventoryViewers == 0 && !hasActiveWorkOrder() && !recovery.active() && !preferredWeapon.isEmpty() && tickCount % 20 == 0)
             selectWeaponForCombat();
@@ -1406,7 +1438,14 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     /** Not back into a vehicle right after getting out, as a player; switched on, into a boat only with the player (CompanionBoatRide). */
-    @Override protected boolean canRide(Entity vehicle) { return super.canRide(vehicle) && boatRide.mayRide(vehicle); }
+    @Override protected boolean canRide(Entity vehicle) {
+        return super.canRide(vehicle) && (vehicle instanceof net.minecraft.world.entity.animal.horse.Horse mount
+                ? horse.mounting(mount) : boatRide.mayRide(vehicle));
+    }
+    /** A horse uses its own routes while the companion keeps his on-foot navigation. */
+    @Override public Entity getControlledVehicle() {
+        return getVehicle() instanceof net.minecraft.world.entity.animal.horse.Horse ? null : super.getControlledVehicle();
+    }
     boolean justGotOut() { return boardingCooldown > 0; }
 
     /**
@@ -1449,7 +1488,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { parked.drop(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {

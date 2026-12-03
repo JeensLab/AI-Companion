@@ -127,7 +127,7 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
-    /** The model field still says openrouter/auto by default: with an own server its «model not found» must say what to change. */
+    /** The model field defaults to an OpenRouter model: with an own server its «model not found» must say what to change. */
     @GameTest(template = "empty")
     public static void ownServerWithTheOpenRouterModelSaysWhatToChange(GameTestHelper h) {
         var ollama = OpenRouterClient.endpoint("http://localhost:11434/v1");
@@ -154,6 +154,47 @@ public final class CompanionModelLinkTests {
         var plan = new CompanionReply("Строю.", List.of(new PlannedAction("build_house", 0, 1, "")));
         h.assertTrue(!OpenRouterClient.wordsRefused("построй дом", true, plan) && !OpenRouterClient.wordsRefused("привет", false, words),
                 "A plan or a chat was refused");
+        h.succeed();
+    }
+
+    /**
+     * In game 30.11 and the paid run 01.12: «Забери своё железо» got «Щас схожу, заберу», «Отойди на пять блоков и жди» got «Отхожу, жду» —
+     * words with no plan, so he stood still. A promise of a deed with no step asks the model once more with the plan required; talk,
+     * a refusal, a condition and an answer to a question keep their words.
+     */
+    @GameTest(template = "empty")
+    public static void aPromiseWithoutAPlanAsksTheModelAgain(GameTestHelper h) {
+        String[][] promises = {{"Забери своё железо", "Щас схожу, заберу."}, {"Отойди на пять блоков и жди", "Отхожу, жду."},
+                {"мне палка нужна", "Сейчас сделаю."}, {"верстак нужен", "К верстаку иду!"}, {"отойди", "Отошёл."},
+                {"принеси угля", "Ща принесу, погоди."}, {"иди сюда", "Будет сделано."}};
+        for (String[] pair : promises)
+            h.assertTrue(OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
+                    "A promise with no plan reached the player: " + pair[1]);
+        String[][] words = {{"Расскажи про Незер", "Незер — огненный мир, там лава и гасты."}, {"забери железо", "Не пойду, там лава."},
+                {"построй дом", "Сделаю, если дашь брёвен."}, {"что делаешь", "Рублю деревья, как ты просил."},
+                {"Пойдёшь в шахту?", "Пойду, если возьмём факелы."}, {"куда ты идёшь", "Иду к тебе."},
+                {"расскажи анекдот", "Крипер говорит: щас возьму и взорвусь."}, {"сделай что-нибудь", "Что сделать?"},
+                {"скучно", "Хочешь, построю башню?"}, {"олег что делаешь", "Рублю дуб, потом принесу брёвна."},
+                {"ты что делаешь", "Скоро дострою."}, {"а куда идёшь", "Иду к тебе."}, {"принеси железо", "Не сейчас, потом схожу."},
+                {"принеси железо", "Как рассветёт — схожу."}, {"принеси железо", "Не\nпойду."}};
+        for (String[] pair : words)
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
+                    "Words were taken for an empty promise: " + pair[1]);
+        var plan = new CompanionReply("Щас схожу, заберу.", List.of(new PlannedAction("follow_player", 0, 1, "")));
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", false, plan), "A promise with its plan was asked again");
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", true, new CompanionReply("Щас схожу.", List.of())),
+                "A request that already required the plan was asked again");
+        h.succeed();
+    }
+
+    /** The paid run 01.12: deepseek-v4.1-flash made the right plans by the facts in 1.1-1.8 s; openrouter/auto picked models that promised in words. */
+    @GameTest(template = "empty")
+    public static void theDefaultModelIsTheMeasuredOneAndAnOwnServerIsToldToChangeIt(GameTestHelper h) {
+        String model = OpenRouterConfig.MODEL.getDefault();
+        h.assertTrue(model.equals("deepseek/deepseek-v4.1-flash"), "The default model is " + model);
+        h.assertTrue(!OpenRouterClient.modelNote(OpenRouterClient.endpoint("http://localhost:11434/v1"), model).isEmpty(),
+                "An own server with the default OpenRouter model is not told to change it");
+        h.assertTrue(OpenRouterClient.modelNote(OpenRouterClient.endpoint(""), model).isEmpty(), "OpenRouter questions its own default");
         h.succeed();
     }
 

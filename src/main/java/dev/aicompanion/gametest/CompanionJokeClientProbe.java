@@ -81,11 +81,17 @@ public final class CompanionJokeClientProbe {
                 blocked(mc, speaker, "global speech switch", () -> OpenRouterConfig.AUTONOMOUS_SPEECH.set(false));
                 blocked(mc, speaker, "work", () -> flag(speaker, "DATA_GATHERING_LOGS", true));
                 blocked(mc, speaker, "combat", () -> flag(speaker, "DATA_FIGHTING", true));
+                blocked(mc, speaker, "his guitar", () -> pose(speaker, dev.aicompanion.entity.CompanionCampfire.PLAYING));
                 blocked(mc, speaker, "unsafe scene", () -> flag(speaker, "DATA_SOCIAL_SAFE", false));
                 blocked(mc, speaker, "transcription", () -> field(ambient(), "transcriptions").setInt(null, 1));
                 blocked(mc, speaker, "pending response", () -> field(ambient(), "pending").setBoolean(null, true));
                 blocked(mc, speaker, "player conversation", () -> conversation().playerMessage(mc.level.getGameTime(), 0));
                 blocked(mc, speaker, "open menu", () -> mc.setScreen(new TitleScreen()));
+                // #262: a timed joke is for the voice; short murmurs must not carry it to chat from afar.
+                var home = mc.player.position();
+                blocked(mc, speaker, "player out of earshot", () -> mc.player.setPos(home.add(60, 0, 0)));
+                check(!CompanionVoiceAudio.audible(speaker), "Probe player was not out of earshot");
+                mc.player.setPos(home);
                 prepare(mc, speaker);
                 invokeTick();
                 deliveryStarted = mc.level.getGameTime(); phase = 2;
@@ -157,7 +163,8 @@ public final class CompanionJokeClientProbe {
         OpenRouterConfig.SHORT_MURMURS.set(true); OpenRouterConfig.JOKE_INTERVAL_MINUTES.set(5);
         field(ambient(), "pending").setBoolean(null, false); field(ambient(), "transcriptions").setInt(null, 0);
         flag(speaker, "DATA_SOCIAL_SAFE", true); flag(speaker, "DATA_GATHERING_LOGS", false);
-        flag(speaker, "DATA_FIGHTING", false);
+        flag(speaker, "DATA_FIGHTING", false); pose(speaker, dev.aicompanion.entity.CompanionCampfire.STANDING);
+        OpenRouterConfig.VOICE_DISTANCE.set(32);
         long now = mc.level.getGameTime();
         conversation().reset(now - 100_000, 0); conversation().trackObservation(speaker.socialSequence());
         field(ambient(), "world").set(null, mc.level); field(ambient(), "companion").set(null, speaker.getUUID());
@@ -175,8 +182,12 @@ public final class CompanionJokeClientProbe {
     }
     private interface Change { void run() throws Exception; }
     private static void blocked(Minecraft mc, CompanionEntity speaker, String label, Change change) throws Exception {
-        prepare(mc, speaker); long before = lastJoke(); change.run(); invokeTick();
+        prepare(mc, speaker); long before = lastJoke(); change.run();
+        boolean pending = field(ambient(), "pending").getBoolean(null);
+        invokeTick();
         check(lastJoke() == before, "Joke was not blocked by " + label);
+        // The joke itself arrives a few ticks later; a started request is the synchronous sign that the gate let it through.
+        check(field(ambient(), "pending").getBoolean(null) == pending, "Joke request was started despite " + label);
     }
     private static void checkSettings(Minecraft mc) throws Exception {
         var constructor = Class.forName("dev.aicompanion.client.CompanionBehaviorScreen").getDeclaredConstructor(Screen.class);
@@ -207,6 +218,9 @@ public final class CompanionJokeClientProbe {
     }
     @SuppressWarnings("unchecked") private static void flag(CompanionEntity speaker, String name, boolean value) throws Exception {
         speaker.getEntityData().set((EntityDataAccessor<Boolean>) field(CompanionEntity.class, name).get(null), value);
+    }
+    @SuppressWarnings("unchecked") private static void pose(CompanionEntity speaker, int pose) throws Exception {
+        speaker.getEntityData().set((EntityDataAccessor<Integer>) field(CompanionEntity.class, "DATA_CAMPFIRE").get(null), pose);
     }
     private static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); checks++; }
     private static void fail(Minecraft mc, String message) {

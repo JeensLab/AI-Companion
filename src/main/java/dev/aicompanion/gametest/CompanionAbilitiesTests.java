@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionAbilities;
+import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
@@ -51,7 +52,7 @@ public final class CompanionAbilitiesTests {
         h.assertTrue("companion abilities 5".equals(command), "«" + phrase + "» -> " + command);
         Set<List<String>> answers = new HashSet<>();
         for (int draw = 0; draw < 20; draw++) {
-            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true);
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true);
             h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
             List<String> items = items(answer);
             h.assertTrue(items.size() == 5, "the answer names " + items.size() + " abilities: " + answer);
@@ -216,7 +217,7 @@ public final class CompanionAbilitiesTests {
         String phrase = "расскажи 3 умения";
         String action = CompanionLocalCommands.route(phrase, "Олег");
         h.assertTrue(action != null, "«" + phrase + "» was not routed locally");
-        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7), true);
+        String answer = CompanionLocalAnswers.answer(action, phrase, CompanionDiagnostics.newTrace(), new java.util.Random(7), true, true, true);
         h.assertTrue(answer != null, "the local answer path skipped «" + phrase + "»");
         h.assertTrue(answer.equals(CompanionAbilities.answer(action, new java.util.Random(7))), "the chat path answers «" + answer + "», not the registry");
         List<com.google.gson.JsonObject> history = OpenRouterClient.historySnapshot();
@@ -231,13 +232,25 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    /** «Копать блок под прицелом» off: «расскажи все умения» does not offer the aimed block, and only that ability goes. */
+    @GameTest(template = "empty")
+    public static void theAimedBlockIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
+        String aimed = abilityWithAction(CompanionBlockOrder.ACTION).phrase();
+        String disabled = CompanionAbilities.answer(command, true, true, false);
+        List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(aimed)).toList();
+        h.assertTrue(items(CompanionAbilities.answer(command, true, true, true)).contains(aimed), "Enabled aimed block is missing");
+        h.assertTrue(new HashSet<>(items(disabled)).equals(new HashSet<>(expected)), "Switched off, the aimed block is still offered: " + disabled);
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theChatListsTheCaveGuideOnlyWhileEnabled(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
         String caveGuide = abilityWithAction("find_cave_exit").phrase();
-        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true);
-        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), false);
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), false, true, true, true, true, true);
         List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(caveGuide)).toList();
         h.assertTrue(items(enabled).contains(caveGuide), "Enabled cave guide is missing from the chat reply");
         h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
@@ -257,8 +270,8 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action),
-                        "«" + ability.phrase() + "» names an action the codec refuses: " + action);
+                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action),
+                        "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
             for (String deed : ability.deeds()) {

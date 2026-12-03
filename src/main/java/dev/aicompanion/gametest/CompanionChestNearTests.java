@@ -1,0 +1,92 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * A chest beside the player is come up to on whatever floor it stands (task 06): «забери всё» was «Забрал 0 … нужных вещей нет»
+ * when he stood a few blocks off and the cells around it had a carpet in them or a dirt path, leaves or slabs under them.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionChestNearTests {
+    private static final BlockPos PLAYER = new BlockPos(10, 1, 10);
+    private static final BlockPos CHEST = new BlockPos(12, 1, 10);
+
+    /** A carpet in the cell: he stands on it. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_carpet")
+    public static void aChestInACarpetedRoomIsComeUpTo(GameTestHelper h) {
+        Container chest = order(h, CHEST, () -> floor(h, Blocks.RED_CARPET, 1));
+        h.succeedWhen(() -> taken(h, chest));
+    }
+
+    /** Bottom slabs: he stands in the cell above them, half a block down. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_slab")
+    public static void aChestAmongBottomSlabsIsComeUpTo(GameTestHelper h) {
+        Container chest = order(h, CHEST, () -> floor(h, Blocks.OAK_SLAB, 1));
+        h.succeedWhen(() -> taken(h, chest));
+    }
+
+    /** A dirt path under the cell: no sturdy face, a floor all the same (so are farmland and leaves). */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_path")
+    public static void aChestBesideADirtPathIsComeUpTo(GameTestHelper h) {
+        Container chest = order(h, CHEST, () -> floor(h, Blocks.DIRT_PATH, 0));
+        h.succeedWhen(() -> taken(h, chest));
+    }
+
+    /** Walled in, open only from above: no way to it, told as such, not as a chest without the things. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_walled")
+    public static void aChestHeCannotComeUpToIsToldAsSuch(GameTestHelper h) {
+        CompanionEntity[] c = new CompanionEntity[1];
+        Container chest = order(h, CHEST, () -> {
+            for (int dx = -1; dx <= 1; dx++) for (int dy = 0; dy <= 2; dy++) for (int dz = -1; dz <= 1; dz++)
+                if (dx != 0 || dz != 0) h.setBlock(CHEST.offset(dx, dy, dz), Blocks.STONE);
+        }, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c[0].isGatheringTask(), "still working");
+            h.assertFalse(c[0].didLastTaskSucceed(), "Done without the bread: " + c[0].getLastTaskResult());
+            h.assertTrue(c[0].getLastTaskResult().contains("не получается подойти"), "Not told why: " + c[0].getLastTaskResult());
+            h.assertFalse(chest.getItem(3).isEmpty(), "The bread was taken");
+        });
+    }
+
+    private static void taken(GameTestHelper h, Container chest) {
+        h.assertTrue(chest.getItem(3).isEmpty(), "Bread left in the chest");
+    }
+
+    private static void floor(GameTestHelper h, Block block, int y) {
+        for (int x = 4; x < 17; x++) for (int z = 6; z < 17; z++) if (y == 0 || !new BlockPos(x, y, z).equals(CHEST)) h.setBlock(new BlockPos(x, y, z), block);
+    }
+
+    private static Container order(GameTestHelper h, BlockPos chestPos, Runnable scene) { return order(h, chestPos, scene, new CompanionEntity[1]); }
+
+    /** Bread in the chest two blocks from the player; he starts four blocks off, so he has to come up to it. */
+    private static Container order(GameTestHelper h, BlockPos chestPos, Runnable scene, CompanionEntity[] companion) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        scene.run();
+        h.setBlock(chestPos, Blocks.CHEST);
+        Container chest = (Container) h.getBlockEntity(chestPos);
+        chest.setItem(3, new ItemStack(Items.BREAD, 5));
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), PLAYER.getX() - 4, PLAYER.getY(), PLAYER.getZ() + 4);
+        companion[0] = c;
+        var player = h.makeMockServerPlayerInLevel();
+        var p = h.absolutePos(PLAYER);
+        player.teleportTo(p.getX() + .5, p.getY(), p.getZ() + .5);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        h.assertTrue(c.startWork("take_items", "all", 64, "near_player").success(), "Take order not accepted: " + c.getLastTaskResult());
+        return chest;
+    }
+}

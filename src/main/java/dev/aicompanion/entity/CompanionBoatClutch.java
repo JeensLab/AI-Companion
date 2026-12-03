@@ -63,7 +63,7 @@ final class CompanionBoatClutch {
         if (c.onGround() || c.isInWater() || c.isPassenger() || c.isFallFlying() || c.getDeltaMovement().y >= 0) return;
         // Switched off, no new boat goes down; one already down is still broken and taken back above.
         if (!c.boatClutch()) return;
-        int slot = boatSlot();
+        int slot = boatSlot(c);
         if (slot < 0) return;
         CompanionWaterBucket.Landing landing = c.waterBucket.landing(level);
         if (landing == null) return;
@@ -79,8 +79,13 @@ final class CompanionBoatClutch {
         return data.hasUUID(MARK) && data.getUUID(MARK).equals(c.getUUID());
     }
 
-    private int boatSlot() {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof BoatItem) return slot;
+    static int boatSlot(CompanionEntity c) { return boatSlot(c, true); }
+
+    static int boatSlot(CompanionEntity c, boolean allowChest) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            ItemStack item = c.getItem(slot);
+            if (item.getItem() instanceof BoatItem && (allowChest || !item.is(net.minecraft.tags.ItemTags.CHEST_BOATS))) return slot;
+        }
         return -1;
     }
 
@@ -123,7 +128,7 @@ final class CompanionBoatClutch {
     }
 
     /** The boat this item puts down, of its wood and with a chest if it has one, as BoatItem makes it; null for another item. */
-    private static Boat boatOf(ServerLevel level, ItemStack stack, Vec3 spot) {
+    static Boat boatOf(ServerLevel level, ItemStack stack, Vec3 spot) {
         for (boolean chest : new boolean[] {false, true}) for (Boat.Type type : Boat.Type.values()) {
             Boat boat = chest ? new ChestBoat(level, spot.x, spot.y, spot.z) : new Boat(level, spot.x, spot.y, spot.z);
             boat.setVariant(type);
