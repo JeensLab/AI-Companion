@@ -142,6 +142,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionPillar temporaryPillar = new CompanionPillar(this);
     /** A floor across a gap (PATH7): laid of what he carries, taken back when he comes home. */
     final CompanionBridge temporaryBridge = new CompanionBridge(this);
+    /** A stair down of his own soil (PATH7): for a drop below him where no walk and no column reach, taken back when he is up. */
+    final CompanionDescent temporaryDescent = new CompanionDescent(this);
     final CompanionTreeDescent treeDescent = new CompanionTreeDescent(this);
     final CompanionWork work = new CompanionWork(this);
     final CompanionHorse horse = new CompanionHorse(work);
@@ -690,6 +692,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!keepHarvest) loot.cancel();
         temporaryPillar.requestCleanup();
         temporaryBridge.requestCleanup();
+        temporaryDescent.requestCleanup();
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.following = following;
@@ -747,6 +750,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Read only, for the GameTest observer: the cells of his own floor across a gap, and its way back. */
     public int getTemporaryBridgeCount() { return temporaryBridge.supportCount(); }
     public boolean isRecoveringBridge() { return temporaryBridge.isRecovering(); }
+    /** Read only, for the GameTest observer: the cells of his stair down, and its way back. */
+    public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); }
+    public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); }
+    public java.util.List<BlockPos> temporaryDescentCells() { return temporaryDescent.cells(); }
 
     public boolean isWorking() { return work.isActive(); }
     /** Read only, for the GameTest observer: a self-rescue running, the work's job/phase, and a visible action in hand. */
@@ -766,7 +773,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionActionResult craftHoldingIfTheBagIsFull(String itemId, int count) { return work.items.craftFromBagMakingRoom(itemId, count); }
     public String watchDetail() { return diagnosticState(); }
     public boolean isVisiblyBusy() { return isSwingingAtBlock() || isMiningAnimation() || actionAnimation() != 0 || eatTicks > 0 || temporaryPillar.isActive() || temporaryPillar.isRecovering()
-            || temporaryBridge.isActive() || temporaryBridge.isRecovering(); }
+            || temporaryBridge.isActive() || temporaryBridge.isRecovering() || temporaryDescent.isActive() || temporaryDescent.isRecovering(); }
     public void enableProtectionForWork() { protecting = true; entityData.set(DATA_PROTECTING, true); }
     public long activeWorkId() { return work.activeTaskId(); }
     public CompanionFurnaceBatches batches() { return batches; }
@@ -779,11 +786,11 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionActionResult workResult(long id) { return work.taskResult(id); }
     public boolean hasActiveWorkOrder() {
         return gatheringLogs || gatheringDirt || work.isActive() || temporaryPillar.isActive() || temporaryPillar.isRecovering()
-                || temporaryBridge.isActive() || temporaryBridge.isRecovering();
+                || temporaryBridge.isActive() || temporaryBridge.isRecovering() || temporaryDescent.isActive() || temporaryDescent.isRecovering();
     }
     boolean isGatheringWoodForWork() { return gatheringLogs || supportSoilTask || temporaryPillar.isRecovering() || temporaryBridge.isRecovering(); }
-    boolean canWorkNow() { return inventoryViewers == 0 && !temporaryPillar.isRecovering() && !temporaryBridge.isRecovering(); }
-    void syncWorkState() { entityData.set(DATA_GATHERING_LOGS, gatheringLogs || gatheringDirt || temporaryPillar.isRecovering() || temporaryBridge.isRecovering() || work.isActive() || loot.hasPending() || recovery.active()); }
+    boolean canWorkNow() { return inventoryViewers == 0 && !temporaryPillar.isRecovering() && !temporaryBridge.isRecovering() && !temporaryDescent.isRecovering(); }
+    void syncWorkState() { entityData.set(DATA_GATHERING_LOGS, gatheringLogs || gatheringDirt || temporaryPillar.isRecovering() || temporaryBridge.isRecovering() || temporaryDescent.isRecovering() || work.isActive() || loot.hasPending() || recovery.active()); }
     public boolean isMiningAnimation() { return entityData.get(DATA_MINING); }
     void miningAnimation(boolean value) { entityData.set(DATA_MINING, value); }
     public int actionAnimation() { return level().getGameTime() < entityData.get(DATA_ACTION_UNTIL) ? entityData.get(DATA_ACTION) : 0; }
@@ -1278,6 +1285,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
+                && !temporaryDescent.isActive() && !temporaryDescent.isRecovering()
                 && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.

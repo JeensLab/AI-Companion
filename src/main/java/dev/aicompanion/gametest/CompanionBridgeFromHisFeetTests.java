@@ -34,8 +34,10 @@ import java.util.function.Function;
  *
  * His own bag, cell by cell: the floor is laid of what he really carried (one pumpkin, three leaves, a workbench, a fence gate,
  * dirt), and a stack of one emptied into his hand is still a block to lay. A floor whose far bank has no cell to lay is no floor
- * from him — the bank must be on his side of the gap. And a drop that fell off the island to the ground far below is given up
- * at once and honestly: no walk goes down, no column climbs down, and the floor under it has no cell to lay.
+ * from him — the bank must be on his side of the gap. A drop that fell to the cell beyond the corner of his own floor is taken
+ * at once, by the hop over the corner, with no block laid; and a drop that fell off the island to the ground far below is come
+ * at by a stair of his own soil down to it — the third shape of a way, the mirror of the column — and the stair is taken back
+ * under him once he is up, its soil in his bag.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -143,51 +145,121 @@ public final class CompanionBridgeFromHisFeetTests {
         bridged(h, 14, 0, 0, false);
     }
 
+    /**
+     * The owner's own corner (3.12): the ore of the order overhangs the edge of his own island, one cell out and at his own level,
+     * and its drop falls past the island's floor to a ledge a block below the walking level — into the cell diagonal to the last
+     * cell of his own floor, both cells beside that diagonal air over the void. No walk reaches it, no column is down to it and no
+     * floor has a cell to lay: the pickup takes it by the hop over the corner, at once, with no block and no half-minute stand.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 6000)
+    public static void aDropBeyondTheCornerOfHisOwnFloorIsTakenAtOnce(GameTestHelper h) {
+        for (int x = A_WEST - 3; x <= A_EAST + 6; x++) for (int z = Z - 8; z <= Z + 8; z++) for (int y = 0; y < 20; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = A_WEST; x <= A_EAST; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.STONE);
+        // A corner of his own floor is air: no step of his level stands beside the cell the drop falls into.
+        h.setBlock(new BlockPos(A_EAST, GROUND, Z + 1), Blocks.AIR);
+        // The ore overhangs the island's edge at his own level; the ledge it falls onto is a block below the walking level, one
+        // aside, with a raised cell beside it so the drop is one he can step down into from the cell he works the ore from.
+        BlockPos ore = new BlockPos(A_EAST + 1, FEET, Z + 1);
+        h.setBlock(ore, Blocks.LAPIS_ORE);
+        h.setBlock(new BlockPos(A_EAST + 1, GROUND - 1, Z + 1), Blocks.STONE);
+        h.setBlock(new BlockPos(A_EAST + 2, GROUND - 1, Z + 1), Blocks.STONE);
+        h.setBlock(new BlockPos(A_EAST + 2, GROUND, Z + 1), Blocks.STONE);
+        h.assertBlockPresent(Blocks.AIR, new BlockPos(A_EAST + 1, GROUND, Z + 1));
+        h.assertBlockPresent(Blocks.AIR, new BlockPos(A_EAST + 1, GROUND, Z));
+        h.assertBlockPresent(Blocks.AIR, new BlockPos(A_EAST + 1, FEET, Z));
+        CompanionEntity c = spawn(h);
+        sceneBag(c);
+        BlockPos oreAt = h.absolutePos(ore);
+        long[] broke = {-1}, bagged = {-1};
+        h.onEachTick(() -> {
+            if (broke[0] < 0 && h.getLevel().getBlockState(oreAt).isAir()) broke[0] = h.getLevel().getGameTime();
+            if (broke[0] >= 0 && bagged[0] < 0 && count(c, Items.LAPIS_LAZULI) > 0) bagged[0] = h.getLevel().getGameTime();
+        });
+        var future = say(h, c, "добудь лазурита");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "The lapis beyond the corner is not in the bag: " + future.join().report()
+                    + journal(c, "pickup_way"));
+            h.assertBlockPresent(Blocks.AIR, ore);
+            h.assertTrue(broke[0] >= 0, "The ore was never broken: " + c.getLastTaskResult() + journal(c, "way_refused"));
+            h.assertTrue(bagged[0] >= 0 && bagged[0] - broke[0] <= 200, "The drop waited " + (bagged[0] - broke[0])
+                    + " ticks after the break: " + journal(c, "pickup_way"));
+            String line = way(c, "minecraft:lapis_lazuli");
+            h.assertTrue(line != null, "No pickup_way line for the lapis: " + journal(c, "pickup_way"));
+            h.assertTrue(line.contains("\"shape\":\"jump\"") || line.contains("\"shape\":\"bridge\""),
+                    "The way over the corner is not said as the hop it is: " + line);
+            h.assertTrue(journal(c, "pickup_way").stream().noneMatch(one -> one.contains("\"item\":\"minecraft:lapis_lazuli\"")
+                    && one.contains("\"shape\":\"none\"")), "The drop was refused a way: " + journal(c, "pickup_way"));
+            h.assertTrue(c.watchDetail().contains("unreachable=0"), "The drop was given up as out of reach: " + c.watchDetail());
+        });
+    }
+
     /** The island the owner's drops fell from: its top at {@code ISLAND_TOP}, the ground thirty cells below. */
     private static final int ISLAND_TOP = 31, GROUND_FAR = 1, FEET_FAR = ISLAND_TOP + 1;
 
     /**
      * The owner's drops (3.12): the harvest of the far island fell off its edge, seventy blocks to the ground — here thirty, past
      * every column. No walk goes down and no column climbs down, and the floor the pickup plans under the drop has no cell to lay
-     * (the ground's floor is already there). It must give the drop up at once and honestly, with the leftover counted, not plan
-     * the same empty floor twenty times and only then say «не дошёл до берега».
+     * (the ground's floor is already there). The third shape of a way is a stair of his own soil down to it: cell by cell, each
+     * one below and one aside from the last, laid from what he carries; he takes the drop and climbs back over his own stair,
+     * breaking every cell he leaves behind, its soil in his bag. No «ни столба, ни моста».
      */
-    @GameTest(template = "way_wide", timeoutTicks = 4000)
-    public static void aDropThatFellOffTheIslandIsGivenUpAtOnce(GameTestHelper h) {
+    @GameTest(template = "way_wide", timeoutTicks = 6000)
+    public static void aDropThatFellOffTheIslandIsTakenByAStairDown(GameTestHelper h) {
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND_FAR, z), Blocks.STONE);
         for (int x = A_WEST; x <= A_EAST; x++) for (int z = Z - 2; z <= Z + 2; z++) h.setBlock(new BlockPos(x, ISLAND_TOP, z), Blocks.STONE);
         // The wool on the island's own edge: mined where he stands, its drop rests on the island and starts the pickup.
-        BlockPos wool = new BlockPos(A_EAST, FEET_FAR, Z);
+        BlockPos wool = new BlockPos(A_EAST, FEET_FAR, Z + 1);
         h.setBlock(wool, Blocks.WHITE_WOOL);
         CompanionEntity c = spawn(h, FEET_FAR);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.SHEARS));
-        c.setItem(2, new ItemStack(Items.DIRT, 4));
-        // The harvest of the far island that fell off its edge: the leaves and the pumpkin lie on the ground thirty cells below,
-        // marked as his harvest, as the cells he took back from the gap did in his own test.
+        c.setItem(2, new ItemStack(Items.DIRT, 32));
+        // The harvest of the far island that fell off its edge: the leaves lie on the ground thirty cells below, marked as his
+        // harvest, as the cells he took back from the gap did in his own test.
         BlockPos ground = h.absolutePos(new BlockPos(A_EAST, GROUND_FAR, Z));
         var leaves = new ItemEntity(h.getLevel(), ground.getX() + .5, ground.getY() + 1.0, ground.getZ() + .5, new ItemStack(Items.OAK_LEAVES));
         leaves.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
         h.getLevel().addFreshEntity(leaves);
-        var pumpkin = new ItemEntity(h.getLevel(), ground.getX() + .5, ground.getY() + 1.0, ground.getZ() + 2.5, new ItemStack(Items.PUMPKIN));
-        pumpkin.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
-        h.getLevel().addFreshEntity(pumpkin);
+        // Every cell of his stair, in the order he lays it: the observer sees them come into the world and keeps them (the cells
+        // are the world's own, as the entity has them).
+        List<BlockPos> stair = new ArrayList<>();
+        h.onEachTick(() -> {
+            for (BlockPos cell : c.temporaryDescentCells()) if (!stair.contains(cell)) stair.add(cell);
+        });
         var future = say(h, c, "добудь белую шерсть");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.WHITE_WOOL) == 1, "The wool on the island is not in the bag: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.OAK_LEAVES) == 0, "A leaf off the ground thirty below came into the bag: " + count(c, Items.OAK_LEAVES));
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The leaf off the ground thirty below is not in the bag: " + count(c, Items.OAK_LEAVES)
+                    + " | " + journal(c, "pickup_way") + journal(c, "descent_failed"));
             h.assertBlockPresent(Blocks.AIR, wool);
-            // One line for the drop, the shape that is no shape: the floor had no cell to lay and the column climbs up, not down.
-            String line = way(c, "minecraft:oak_leaves");
-            h.assertTrue(line != null, "No pickup_way line for the leaves: " + journal(c, "pickup_way"));
-            h.assertTrue(line.contains("\"shape\":\"none\""), "The way that is no way is not said as none: " + line);
-            h.assertTrue(!line.contains("не дошёл до берега"), "The empty floor was walked at before it was given up: " + line);
-            h.assertTrue(line.contains("\"rise\":-30"), "The line does not name how far below the drop lies: " + line);
-            // The same empty floor is not planned again and again for one drop.
-            h.assertTrue(journal(c, "bridge_planned").size() <= 2, "The empty floor was planned "
-                    + journal(c, "bridge_planned").size() + " times for one drop: " + journal(c, "bridge_planned"));
+            // One line for the drop: the way down is the stair, said as such, thirty below him.
+            List<String> lines = journal(c, "pickup_way").stream().filter(one -> one.contains("\"item\":\"minecraft:oak_leaves\"")).toList();
+            h.assertTrue(!lines.isEmpty(), "No pickup_way line for the leaves: " + journal(c, "pickup_way"));
+            h.assertTrue(lines.stream().anyMatch(one -> one.contains("\"shape\":\"down\"") && one.contains("\"rise\":-30")),
+                    "The stair down, thirty below, is not said as the way: " + lines);
+            h.assertTrue(journal(c, "pickup_way").stream().noneMatch(one -> one.contains("\"item\":\"minecraft:oak_leaves\"")
+                    && one.contains("\"shape\":\"none\"")), "The drop was refused a way: " + journal(c, "pickup_way"));
+            h.assertTrue(stair.size() >= 25, "The stair down is " + stair.size() + " cells: " + stair + " | " + journal(c, "pickup_way"));
+            // Cell by cell, each one below and one aside from the last: the stair a player lays down a cliff.
+            for (int index = 1; index < stair.size(); index++) {
+                BlockPos before = stair.get(index - 1), now = stair.get(index);
+                h.assertTrue(now.getY() == before.getY() - 1 && Math.abs(now.getX() - before.getX()) + Math.abs(now.getZ() - before.getZ()) == 1,
+                        "The stair does not step down: " + before + " then " + now + ": " + stair);
+            }
+            // He came back up over his own stair and took it down behind him: nothing of his is left hanging in the air.
+            h.assertTrue(c.getTemporaryDescentCount() == 0 && !c.isRecoveringDescent(), "The stair still stands: " + c.getTemporaryDescentCount());
+            h.assertTrue(stair.stream().noneMatch(cell -> !h.getLevel().getBlockState(cell).isAir()), "A cell of the stair was left in the air: "
+                    + stair.stream().filter(cell -> !h.getLevel().getBlockState(cell).isAir()).toList());
+            BlockPos islandWest = h.absolutePos(new BlockPos(A_WEST, FEET_FAR, Z - 2));
+            BlockPos islandEast = h.absolutePos(new BlockPos(A_EAST, FEET_FAR, Z + 2));
+            BlockPos at = c.blockPosition();
+            h.assertTrue(at.getY() >= islandWest.getY() && at.getX() >= islandWest.getX() && at.getX() <= islandEast.getX()
+                    && at.getZ() >= islandWest.getZ() && at.getZ() <= islandEast.getZ(), "Not back on the island: at " + at);
+            h.assertTrue(count(c, Items.DIRT) == 32, "The soil of the stair is not back in the bag: " + count(c, Items.DIRT));
         });
     }
 
