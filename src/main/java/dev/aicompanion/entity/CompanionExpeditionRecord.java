@@ -57,6 +57,14 @@ public final class CompanionExpeditionRecord {
         return !tree && (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty());
     }
 
+    /** The direction of the last way down: the last move of the route, the stairs' own while there is none (moved out of {@link CompanionExpedition}). */
+    static Direction facing(List<BlockPos> route, CompanionMineSite mine) {
+        if (route.size() < 2) return mine.stairDirection();
+        BlockPos before = route.get(route.size() - 2), last = route.get(route.size() - 1);
+        if (before.getX() == last.getX() && before.getZ() == last.getZ()) return mine.stairDirection();
+        return Direction.getNearest(last.getX() - before.getX(), 0, last.getZ() - before.getZ());
+    }
+
     /** The move under way is refused so that the next order takes another one instead of walking into the same trouble. */
     static void rememberMove(CompanionMineSite mine, Direction tunnel, CompanionExpeditionStep plan, BlockPos stand, Direction dir) {
         if (tunnel != null) mine.refuse(mine.foot(), tunnel);

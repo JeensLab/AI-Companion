@@ -55,6 +55,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionBench bench;
     private final CompanionExpeditionStock stock;
     private final CompanionExpeditionWade wade;
+    private final CompanionExpeditionEnd finish;
     private final CompanionExpeditionBranch floor;
     final CompanionExpeditionFight fight;
     private List<BlockPos> route = List.of();
@@ -96,6 +97,7 @@ final class CompanionExpedition {
         this.digOut = new CompanionExpeditionDigOut(w, dig);
         this.bench = new CompanionExpeditionBench(w);
         this.stock = new CompanionExpeditionStock(w, dig);
+        this.finish = new CompanionExpeditionEnd(w);
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
@@ -416,7 +418,7 @@ final class CompanionExpedition {
             return;
         }
         stand = route.get(routeIndex);
-        dir = facing();
+        dir = CompanionExpeditionRecord.facing(route, w.mine);
         ore.scan = true;
         if (reachedDepth(level)) enterFloor(); else stage = Stage.DESCEND;
     }
@@ -427,14 +429,6 @@ final class CompanionExpedition {
         floor.enter(owner.blockPosition());
         holdStep(begun + CompanionShaftPlan.FLOOR_TICKS - owner.level().getGameTime());
         w.deadline = Math.max(w.deadline, stepEnd + CAVE_RESERVE + 40);
-    }
-
-    /** The direction of the last way down: the last move of the route, the stairs' own while there is none. */
-    private Direction facing() {
-        if (route.size() < 2) return w.mine.stairDirection();
-        BlockPos before = route.get(route.size() - 2), last = route.get(route.size() - 1);
-        if (before.getX() == last.getX() && before.getZ() == last.getZ()) return w.mine.stairDirection();
-        return Direction.getNearest(last.getX() - before.getX(), 0, last.getZ() - before.getZ());
     }
 
     /**
@@ -779,25 +773,6 @@ final class CompanionExpedition {
     private void end(Ending ending, String why) {
         dig.flush();
         if (ending == Ending.FOUND) w.mine.retreatsForgotten();
-        String text = CompanionExpeditionReport.of(w, kind, gained(), stairSteps) + (cave.notes().isEmpty() ? "" : " " + cave.notes()) + " " + why + rememberStop(ending);
-        if (ore.missedOrdered && gained() == 0) text += kind == CompanionOre.Kind.DIAMOND ? " Видел алмазную руду, но взять её нечем: нужна железная кирка." : " Видел руду (" + kind.oreName + "), но взять её нечем: нужна кирка покрепче.";
-        if (unheld) text += " Чанки вокруг шахты удержать не удалось.";
-        text = text.strip();
-        w.finish(switch (ending) {
-            case FOUND -> CompanionActionResult.ok(text);
-            case SUPPLIES -> CompanionActionResult.shortage(text);
-            case BLOCKED -> CompanionActionResult.blocked(text);
-            case TIMEOUT -> CompanionActionResult.timeout(text);
-            case RETREAT -> CompanionActionResult.blocked(text);
-        });
-    }
-
-    /** Keeps the stop for the next order, and says so when every way from it was tried. */
-    private String rememberStop(Ending ending) {
-        if (surfaceOnly || ending == Ending.RETREAT) { w.mine.stopForgotten(); return ""; }
-        BlockPos here = owner.blockPosition();
-        if (ending == Ending.FOUND || gained() > 0 || !CompanionExpeditionRecord.deep((ServerLevel) owner.level(), w.mine, here)) { w.mine.stopForgotten(); return ""; }
-        w.mine.stopped(here, ending.ordinal());
-        return w.mine.stopFinal() ? " Лестницу заново отсюда и подъём наверх уже пробовал: сам отсюда не выберусь." : "";
+        w.finish(CompanionExpeditionEnd.result(ending, finish.text(ending, why, kind, gained(), stairSteps, cave.notes(), ore.missedOrdered, unheld, surfaceOnly)));
     }
 }
