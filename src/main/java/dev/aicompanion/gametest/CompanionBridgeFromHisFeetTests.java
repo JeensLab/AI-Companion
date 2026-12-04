@@ -398,13 +398,32 @@ public final class CompanionBridgeFromHisFeetTests {
         return c;
     }
 
+    // A long sequence reads the journal on every tick; reading four files of megabytes each time stalled the
+    // server thread for a minute at a time. Keep what was read and only take what has been appended since.
+    private static final java.util.Map<String, java.util.List<String>> JOURNAL = new java.util.HashMap<>();
+    private static final java.util.Map<String, Long> JOURNAL_READ = new java.util.HashMap<>();
+
     private static List<String> journal(CompanionEntity c, String event) {
         dev.aicompanion.CompanionDiagnostics.flush();
         var directory = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
-        List<String> lines = new ArrayList<>();
         for (String name : List.of("companion-3.jsonl", "companion-2.jsonl", "companion-1.jsonl", "companion-latest.jsonl")) {
-            try { lines.addAll(java.nio.file.Files.readAllLines(directory.resolve(name))); } catch (java.io.IOException | java.io.UncheckedIOException ignored) { }
+            var path = directory.resolve(name);
+            try {
+                long size = java.nio.file.Files.size(path);
+                long read = JOURNAL_READ.getOrDefault(name, 0L);
+                if (size < read) { JOURNAL_READ.put(name, 0L); JOURNAL.put(name, new ArrayList<>()); read = 0L; }
+                if (size == read) continue;
+                try (var in = java.nio.file.Files.newInputStream(path)) {
+                    in.skipNBytes(read);
+                    String added = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    List<String> kept = JOURNAL.computeIfAbsent(name, one -> new ArrayList<>());
+                    for (String line : added.split("\n")) if (!line.isBlank()) kept.add(line);
+                    JOURNAL_READ.put(name, size);
+                }
+            } catch (java.io.IOException | java.io.UncheckedIOException ignored) { }
         }
+        List<String> lines = new ArrayList<>();
+        for (List<String> kept : JOURNAL.values()) lines.addAll(kept);
         return lines.stream().filter(line -> line.contains(c.getUUID().toString()) && line.contains("\"event\":\"" + event + "\"")).toList();
     }
 
