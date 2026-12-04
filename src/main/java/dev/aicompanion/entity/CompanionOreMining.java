@@ -573,6 +573,9 @@ final class CompanionOreMining {
             String goal = w.goalOre != null ? "Для «" + w.goalOre.oreName + "» нужна железная кирка, а на неё нужно " : "Для «" + CompanionWork.itemName(w.ironTool) + "» нужно ";
             w.finish(CompanionActionResult.blocked(goal + w.ironNeeded + " железных слитков, и железа я не набрал." + why + below + bag)); return;
         }
+        // A player's order short of the ore in sight: the rest is fetched from his mine, by the plan (the owner 04.12).
+        boolean rest = !lost && w.oreMined > 0 && w.oreMined < w.oreWanted && w.oreByPlayer && CompanionAgendaTrip.kind(CompanionAgendaTrip.id(w.ore)) != null;
+        if (rest) why += dev.aicompanion.client.CompanionPlanRunner.oreRestNote(w.oreWanted - w.oreMined);
         w.finish(false, "Добыл " + (lost ? CompanionWorkItems.blocks(w.oreMined) : w.oreMined + " из " + CompanionWorkItems.blocks(w.oreWanted)) + " " + got + why + below + bag);
     }
 }

@@ -81,6 +81,28 @@ public final class CompanionOreTests {
         });
     }
 
+    /** The player's «добудь 3 железа» with one in sight (the owner 04.12): that one is taken, and the plan goes to the mine for the other two. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void anOrderShortOfTheOreInSightGoesToTheMineForTheRest(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(companion.getOwnerId());
+        PlannedAction order = new PlannedAction("mine_ore", 0, 3, "minecraft:iron_ore");
+        h.assertTrue(CompanionEvents.executeAction(player, order.type(), order.item(), order.count()).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && count(companion, Items.RAW_IRON) == 1 && result.message().contains("За остальными (2) схожу в шахту."), report(companion));
+            var verdict = CompanionPlanRunner.decide(order, new CompanionPlanRunner.Attempt(result, true), new CompanionPlanRunner.State(false, 0),
+                    new CompanionPlanRunner.State(false, 1), java.util.List.of(new PlannedAction("smelt_items", 0, 0, "minecraft:raw_iron")), false, 0, false);
+            h.assertTrue(verdict.decision() == CompanionPlanRunner.Decision.RETRY && verdict.retry().type().equals("dig_for_diamonds")
+                    && verdict.retry().count() == 2 && verdict.retry().item().equals("minecraft:iron_ore"), "The plan does not go to the mine: " + verdict);
+        });
+    }
+
     /**
      * Iron buried in the ground, no cave, in sight over a thin peephole to its top face (one he cannot walk, running over the heads of his
      * steps): a player's tunnel, stairs down and then straight, never a shaft. The stone of the tunnel is picked up too, and Oleg walks back

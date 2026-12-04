@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Runs a validated plan step by step. A failed step is repeated at most once, only on server
@@ -88,6 +90,21 @@ public final class CompanionPlanRunner {
 
     private CompanionPlanRunner() { }
 
+    /**
+     * A player's ore order that took the ore in sight and not all it was asked for ends with this note (task 103, the owner 04.12): the plan
+     * fetches the rest from his mine, and its later steps (the smelt) run after that trip.
+     */
+    public static String oreRestNote(int rest) { return " За остальными (" + rest + ") схожу в шахту."; }
+
+    private static final Pattern ORE_REST = Pattern.compile(" За остальными \\((\\d+)\\) схожу в шахту\\.");
+
+    /** The trip to the mine for the rest of a short ore order, or null when the step says nothing of the kind. */
+    static PlannedAction oreRest(PlannedAction action, CompanionActionResult result) {
+        if (!"mine_ore".equals(action.type()) || result.success()) return null;
+        Matcher rest = ORE_REST.matcher(result.message());
+        return rest.find() ? new PlannedAction("dig_for_diamonds", 0, Integer.parseInt(rest.group(1)), action.item()) : null;
+    }
+
     /** {@link #WORK}, and fish: a rod's work is such an order too. */
     private static boolean isWork(String type) { return WORK.contains(type) || "fish".equals(type) || "break_block".equals(type) || "open_end_portal".equals(type); }
 
@@ -97,6 +114,8 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
+        PlannedAction toMine = retried ? null : oreRest(action, result);
+        if (toMine != null) return new Verdict(Decision.RETRY, toMine, "ore_rest_in_the_mine");
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
@@ -504,6 +523,7 @@ public final class CompanionPlanRunner {
 
     private static String retryNote(Verdict verdict) {
         return "companion_busy".equals(verdict.reason()) ? "дождался конца предыдущей работы и начал снова."
+                : "ore_rest_in_the_mine".equals(verdict.reason()) ? "руды на виду не хватило, иду за остальными " + verdict.retry().count() + " в шахту."
                 : "не успел вовремя, добираю оставшиеся " + verdict.retry().count() + ".";
     }
 

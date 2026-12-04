@@ -109,7 +109,10 @@ public final class CompanionMarathonCaveTests {
         a.script.run("cave-iron-pickaxe", watch::summary);
     }
 
-    /** «Добудь железо и переплавь» from the cave's far chamber, the iron in its walls in sight; ingots by the bag, then back up. */
+    /**
+     * «Добудь 4 железа и переплавь» from the cave's far chamber, the iron in its walls in sight; ingots by the bag, then back up. Four, as many as
+     * its walls hold: with no number the order is eight, and the rest would be a trip to his mine, which is not what this test is about.
+     */
     @GameTest(template = "marathon_cave", batch = "marathon", timeoutTicks = 20000)
     public static void ironFromTheCaveSmelted(GameTestHelper h) {
         cave(h);
@@ -121,7 +124,7 @@ public final class CompanionMarathonCaveTests {
         a.oleg.setItem(0, new ItemStack(Items.OAK_LOG, 6));
         var watch = a.watch;
         a.script
-                .ask("Добудь железо и переплавь", "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":3}]", 20 * 600)
+                .ask("Добудь 4 железа и переплавь", "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}]", 20 * 600)
                 .check("ingots in the bag", () -> {
                     a.expect(a.chat.said.getLast().plan().stream().anyMatch(step -> step.type().equals("smelt_items")), "No smelting step: " + a.chat.history());
                     a.expect(a.count(Items.IRON_INGOT) >= 3, "Ingots: " + a.count(Items.IRON_INGOT) + " || " + a.chat.history());
