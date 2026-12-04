@@ -82,6 +82,7 @@ public final class CompanionAgenda {
     public static final Set<String> MODES = Set.of("follow", "wait", "come", "walk_heading", "protect", "stop_protect", "stop", "wander", "enter_portal", "campfire_song");
     private static final Map<UUID, Integer> LEASES = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> REQUESTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> STEPS = new ConcurrentHashMap<>();
     private static final Map<UUID, Run> RUNS = new HashMap<>();
 
     /** A run of one milestone's plan, bound to the companion entity that started it: another entity means a death or a reload. */
@@ -106,7 +107,7 @@ public final class CompanionAgenda {
         var book = CompanionPlaybooks.of(id, tier);
         if (book == null) return CompanionActionResult.failed("Такой большой цели я не знаю.");
         if (CompanionAgendaTrip.mine(book.id()) && !c.diamondMine())
-            return CompanionActionResult.blocked("Шахта за алмазами выключена в настройках поведения — включи её там, и схожу.");
+            return CompanionActionResult.blocked("Шахта выключена в настройках поведения — включи её там, и схожу.");
         if (c.goals().outstanding()) {
             // A «стоп» leaves the pickaxe order paused for good: without this hint the player has no way out of the refusal.
             String way = c.goals().state() == CompanionGoals.State.PAUSED_PLAYER ? " Скажи «отмени цель», если кирки больше не нужны." : "";
@@ -172,7 +173,11 @@ public final class CompanionAgenda {
     public static void request(UUID owner, List<String> types) {
         Boolean holds = holds(types);
         if (holds == null) REQUESTS.remove(owner); else REQUESTS.put(owner, holds);
+        if (types.isEmpty()) STEPS.remove(owner); else STEPS.put(owner, types.size());
     }
+
+    /** The order now dispatched is the player's whole request (a plan of one step, or an order with no plan at all): nothing waits for its end. */
+    static boolean loneOrder(UUID owner) { return STEPS.getOrDefault(owner, 1) <= 1; }
 
     /** True: only modes; false: some real work; null: nothing that touches the goal. */
     static Boolean holds(List<String> types) {
@@ -235,6 +240,8 @@ public final class CompanionAgenda {
             goal.counters.values().forEach(counter -> counter[1] = 0);
             goal.workTicks = 0; goal.deaths = 0;
         }
+        // A trip held or put aside gets its game day again from now: the time it waited is no time in the mine.
+        if (goal.state != State.INTERRUPTED) CompanionAgendaTrip.begin(goal, c);
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false;
         data.setDirty();
         return CompanionActionResult.accepted("Продолжаю: " + title + ".");
@@ -372,7 +379,7 @@ public final class CompanionAgenda {
     /** The world closes: runs end without an outcome (a neutral end), and nothing of this world leaks into the next. */
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
-        RUNS.clear(); LEASES.clear(); REQUESTS.clear();
+        RUNS.clear(); LEASES.clear(); REQUESTS.clear(); STEPS.clear();
     }
 
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
@@ -469,7 +476,7 @@ public final class CompanionAgenda {
             Milestone dig = all.stream().filter(milestone -> milestone.kind() == Kind.EXPEDITION && milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
             if (dig != null && pick.kind() != Kind.EXPEDITION) { pick = dig; goal.mineAsIs = true; }
             // A goal with no mine of its own (gear_up, prepare_nether) goes down for the iron on a trip, then looks for it again.
-            else if (dig == null && pick.kind() != Kind.EXPEDITION) { start(server, owner, goal, c, DESCEND, null, CompanionAgendaTrip.ironTrip(facts)); return; }
+            else if (dig == null && pick.kind() != Kind.EXPEDITION && c.diamondMine()) { start(server, owner, goal, c, DESCEND, null, CompanionAgendaTrip.ironTrip(facts)); return; }
         }
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) { block(data, owner, goal, c, pick.label(goal.fallback) + " — попытки исчерпаны. " + goal.reason); return; }
@@ -611,7 +618,7 @@ public final class CompanionAgenda {
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
         if (milestone.kind() == Kind.EXPEDITION && ++goal.counter(MINE_STEPS)[0] >= MAX_MINE_STEPS) {
-            block(data, owner, goal, c, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
+            block(data, owner, goal, c, "слишком много заходов в шахту без нужной руды (" + MAX_MINE_STEPS + "): " + why);
             return;
         }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.

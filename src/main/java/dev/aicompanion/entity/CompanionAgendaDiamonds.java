@@ -25,6 +25,8 @@ import java.util.UUID;
 final class CompanionAgendaDiamonds {
     /** How the diamonds reached the player, as the goal's record says it. */
     static final String HAND = "hand", CHEST = "chest", MEETING = "meeting";
+    /** The most one give or store order takes (CompanionChests.countOk). */
+    private static final int PORTION = 64;
     /**
      * The time the hand-over into the hands has, from its first try (9000 ticks, 7.5 minutes). The longest hand-over of the mine-world series on the stack of
      * the fixes (runs r4a, 9 of 10 passed) took 5842 ticks, from a pit to a player 90 blocks off; 5842 x 1.5 = 8763, rounded up. Of the 293 hand-overs of all
@@ -85,7 +87,8 @@ final class CompanionAgendaDiamonds {
     /** What the end of the goal says about where the diamonds are, when they are not in the player's hands. */
     static String where(Goal goal) {
         String way = goal.delivery();
-        if (CompanionAgendaTrip.trip(goal.playbook())) return CHEST.equals(way) ? " Добытое лежит в сундуке дома." : MEETING.equals(way) ? " Добытое у меня, отдам, когда будешь рядом." : "";
+        // A trip's end says where the ore went itself (CompanionAgendaTrip.done); only when it is given is added.
+        if (CompanionAgendaTrip.trip(goal.playbook())) return MEETING.equals(way) ? " Отдам, когда будешь рядом." : "";
         return CHEST.equals(way) ? " Алмазы лежат в сундуке дома." : MEETING.equals(way) ? " Алмазы у меня, отдам, когда будешь рядом." : "";
     }
 
@@ -115,7 +118,7 @@ final class CompanionAgendaDiamonds {
         // next goes by the give's own way to him, and so on in turn (run s7-n1/void-2: under a ledge by a lake, «путь наверх закрыт» three
         // times over, and the give that might have walked there was never tried).
         if (CompanionFacts.of(c).belowMine() && counter[1] % 2 == 0) plan.add(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE));
-        due(goal, c).forEach((item, count) -> plan.add(new PlannedAction("give_items", 0, count, id(item), "auto")));
+        due(goal, c).forEach((item, count) -> portions(plan, "give_items", item, count, "near_player"));
         CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.HAND_OVER, null, plan);
     }
 
@@ -131,7 +134,7 @@ final class CompanionAgendaDiamonds {
             data.setDirty();
             c.autonomySay("До тебя не добраться, отнесу " + what(goal) + " в сундук дома.");
             List<PlannedAction> plan = new ArrayList<>(List.of(new PlannedAction("go_to_place", 0, 1, HOME_WORD)));
-            due(goal, c).forEach((item, count) -> plan.add(new PlannedAction("store_items", 0, count, id(item), "auto", CompanionChests.HOME)));
+            due(goal, c).forEach((item, count) -> portions(plan, "store_items", item, count, CompanionChests.HOME));
             CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.STORE_HOME, null, plan);
             return;
         }
@@ -157,6 +160,11 @@ final class CompanionAgendaDiamonds {
     }
 
     private static String id(Item item) { return BuiltInRegistries.ITEM.getKey(item).toString(); }
+
+    /** A give or store order takes at most a stack ({@link #PORTION}): more of one ore goes in several orders. */
+    private static void portions(List<PlannedAction> plan, String action, Item item, int count, String location) {
+        for (int left = count; left > 0; left -= PORTION) plan.add(new PlannedAction(action, 0, Math.min(left, PORTION), id(item), "auto", location));
+    }
 
     /**
      * The walk home with the diamonds is over. What the server confirmed went into the chest whatever else happened: the goal counts it, and with the bag

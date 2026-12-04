@@ -12,6 +12,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -30,7 +32,7 @@ final class CompanionAgendaTrip {
     static final int NORM_DEFAULT = 8, NORM_ANY = 64, NORM_MAX = 64;
     /** The climb out of the mine when the trip brought nothing to hand over. */
     static final String UP = "trip:up";
-    private static final String WHY = "Why", SINCE = "Since", GAINS = "Gains";
+    private static final String WHY = "Why", SINCE = "Since", GAINS = "Gains", BROUGHT = "Brought";
     /** What the bag gets from the home chests before a trip, below which he takes more (the mine step's own stock is the rest of the kit). */
     private static final int TORCHES = 64, STONE_PICKAXES = 2, FOOD = 4, IRON_PICKAXE_INGOTS = 3;
 
@@ -73,7 +75,7 @@ final class CompanionAgendaTrip {
         };
     }
 
-    /** The goal is taken: the trip's day starts now. */
+    /** The goal is taken, or comes back after it was held or put aside: the trip's day starts now. */
     static void begin(Goal goal, CompanionEntity c) { if (trip(goal.playbook())) goal.trip.putLong(SINCE, c.level().getGameTime()); }
 
     /** What he says when he takes it (spec 11): he goes alone, wherever the player is. */
@@ -84,7 +86,7 @@ final class CompanionAgendaTrip {
 
     static boolean ended(Goal goal) { return goal.trip.contains(WHY); }
 
-    /** The trip is over: why, and the ore he carries now, which is what goes to the player. */
+    /** The trip is over: why, and the ore he carries now, which is what goes to the player (what he had before the trip too). */
     static void end(CompanionAgendaData data, Goal goal, CompanionEntity c, String why) {
         goal.trip.putString(WHY, why);
         CompoundTag gains = new CompoundTag();
@@ -112,17 +114,25 @@ final class CompanionAgendaTrip {
      */
     static boolean calledHome(MinecraftServer server, UUID owner, CompanionEntity c, String why) {
         Goal goal = CompanionAgenda.goal(server, owner);
-        if (goal == null || !trip(goal.playbook()) || !goal.state().outstanding() || ended(goal) || !CompanionFacts.of(c).belowMine()) return false;
+        // A held or blocked trip is not under way: «домой» is then the ordinary walk home.
+        if (goal == null || !trip(goal.playbook()) || !goal.state().suppressesDeeds() || ended(goal) || !CompanionFacts.of(c).belowMine()) return false;
         end(CompanionAgendaData.get(server), goal, c, why);
         return true;
     }
 
-    /** The trip's mine step is over: when it went home, the trip is. True when the step was the trip's own climb, which counts for nothing. */
+    /**
+     * The trip's mine step is over: the ore blocks it broke count to the norm, and when it went home, or the steps together broke the norm, the trip
+     * is over. True when the step was the trip's own climb, which counts for nothing.
+     */
     static boolean stepEnded(CompanionAgendaData data, Goal goal, CompanionEntity c, String milestone, long workId) {
         if (!trip(goal.playbook())) return false;
         if (UP.equals(milestone)) return true;
+        if (ended(goal) || goal.book().milestone(milestone) == null) return false;
+        goal.trip.putInt(BROUGHT, goal.trip.getInt(BROUGHT) + c.work.expedition.trip.broke(workId, kind(goal.playbook())));
+        data.setDirty();
         String why = c.work.expedition.trip.endedHome(workId);
-        if (why == null || ended(goal) || goal.book().milestone(milestone) == null) return false;
+        if (why == null && goal.trip.getInt(BROUGHT) >= goal.book().tier()) why = "набрал, сколько нужно.";
+        if (why == null) return false;
         end(data, goal, c, why);
         return true;
     }
@@ -147,12 +157,16 @@ final class CompanionAgendaTrip {
         return true;
     }
 
-    /** The end of a trip, said: what it brought (handed into his hands: «Принёс»), why it ended. */
+    /**
+     * The end of a trip, said: the ore he gave away and how (all the ore of the bag, what he had before the trip too, so it is not called the trip's
+     * own), why the trip ended.
+     */
     static String done(Goal goal) {
         Map<CompanionOre.Kind, Integer> gains = new EnumMap<>(CompanionOre.Kind.class);
         CompoundTag saved = goal.trip.getCompound(GAINS);
         for (CompanionOre.Kind kind : CompanionOre.Kind.values()) gains.put(kind, saved.getInt(kind.key()));
-        String prefix = CompanionAgendaDiamonds.HAND.equals(goal.delivery()) ? "Принёс: " : "Добыл за поход: ";
+        String way = goal.delivery();
+        String prefix = CompanionAgendaDiamonds.HAND.equals(way) ? "Отдал тебе: " : CompanionAgendaDiamonds.CHEST.equals(way) ? "Положил в сундук дома: " : "Держу для тебя: ";
         return CompanionExpeditionTrip.gains(gains, kind(goal.playbook()), prefix) + " Ушёл из шахты: " + goal.trip.getString(WHY);
     }
 
@@ -162,7 +176,11 @@ final class CompanionAgendaTrip {
      * he goes with the pickaxe he has (the chain for iron is task 105). The rest of the kit is the milestone's own.
      */
     static List<PlannedAction> kit(Goal goal, CompanionEntity c, CompanionFacts facts, List<PlannedAction> plan) {
-        if (!trip(goal.playbook()) || facts.belowMine() || !(c.level() instanceof ServerLevel level)) return plan;
+        if (!trip(goal.playbook())) return plan;
+        // Each mine step goes for what the trip still lacks of its norm, not for the whole of it again.
+        int lack = Math.max(1, goal.book().tier() - goal.trip.getInt(BROUGHT));
+        plan = plan.stream().map(step -> "dig_for_diamonds".equals(step.type()) ? new PlannedAction(step.type(), 0, lack, step.item(), step.slot()) : step).toList();
+        if (facts.belowMine() || !(c.level() instanceof ServerLevel level)) return plan;
         var home = c.places.home();
         Map<Item, Integer> chests = home == null ? Map.of() : homeChests(level, home.pos());
         List<PlannedAction> kit = new ArrayList<>();
@@ -191,10 +209,14 @@ final class CompanionAgendaTrip {
         if (lack > 0 && there > 0) kit.add(new PlannedAction("take_items", 0, Math.min(lack, there), BuiltInRegistries.ITEM.getKey(item).toString(), "auto", CompanionChests.HOME));
     }
 
-    /** What the chests of the home hold, by item: the chests a take order of the home may open. */
-    private static Map<Item, Integer> homeChests(ServerLevel level, BlockPos home) {
+    /** What the chests of the home hold, by item: the chests a take order of the home may open; a double chest once, not once for each half. */
+    static Map<Item, Integer> homeChests(ServerLevel level, BlockPos home) {
         Map<Item, Integer> held = new java.util.HashMap<>();
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
         for (BlockPos pos : CompanionContainers.blockEntitiesNear(level, home, CompanionHomeTrip.HOME_RADIUS)) {
+            seen.add(pos);
+            var state = level.getBlockState(pos);
+            if (state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE && seen.contains(pos.relative(ChestBlock.getConnectedDirection(state)))) continue;
             Container chest = CompanionContainers.chestAt(level, pos);
             if (chest == null) continue;
             for (int slot = 0; slot < chest.getContainerSize(); slot++) {

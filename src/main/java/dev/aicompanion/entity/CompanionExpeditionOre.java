@@ -81,7 +81,8 @@ final class CompanionExpeditionOre {
 
     /** Ore remembered from an earlier trip, still open and dry: walked to and mined before anything else. False when it is no target now. */
     boolean aim(ServerLevel level, BlockPos pos) {
-        if (target != null || skipped.contains(pos) || !exposed(level, pos) || CompanionOre.liquidNear(level, pos)) return false;
+        // Not under one of his steps: its stair would hang over a hole (as find() leaves such ore).
+        if (target != null || skipped.contains(pos) || !exposed(level, pos) || CompanionOre.liquidNear(level, pos) || w.mine.carriesStand(pos)) return false;
         target = pos;
         walking = true;
         ticks = 0;
@@ -112,10 +113,14 @@ final class CompanionExpeditionOre {
             if (reach != 1) return Result.WORKING;
         }
         boolean ordered = kind.is(level.getBlockState(target));
+        CompanionOre.Kind broken = CompanionOre.Kind.ofBlock(level.getBlockState(target));
         CompanionExpeditionDig.Status dug = dig.dig(level, target, true);
         switch (dug) {
             case WORKING -> { }
-            case DONE -> { dig.flush(); w.mine.unbroken.forget(target); target = null; walking = false; tookOrdered = ordered; return Result.DONE; }
+            case DONE -> {
+                dig.flush(); w.mine.unbroken.forget(target); w.expedition.trip.broke(broken);
+                target = null; walking = false; tookOrdered = ordered; return Result.DONE;
+            }
             case FULL -> {
                 if (ordered) return dig.makeRoom(level) ? Result.WORKING : Result.FULL;
                 skip();

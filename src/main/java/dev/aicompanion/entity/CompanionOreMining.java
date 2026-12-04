@@ -36,6 +36,8 @@ final class CompanionOreMining {
     /** Whether no walk leads from where he is to {@link #home} (the order ended in a pit); null while that is not known. */
     private Boolean noWalkHome;
     private long homeWork = -1;
+    /** The player's order is his whole request (CompanionAgenda.loneOrder): ore not in sight makes it his long goal, a trip with kit and hand-over. */
+    boolean lone;
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
     /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
     static final String NOT_SEEN = "Не вижу рядом руды";
@@ -525,13 +527,20 @@ final class CompanionOreMining {
         w.route.walk(w.path);
     }
 
+    /** A player's order the mine can finish (spec 1): its ore has a floor there (not emeralds, quartz), the mine is switched on, he is in the Overworld. */
+    private boolean mineFor() {
+        return w.oreByPlayer && !w.ironPrep && w.owner.diamondMine() && w.owner.level().dimension() == net.minecraft.world.level.Level.OVERWORLD
+                && CompanionAgendaTrip.kind(CompanionAgendaTrip.id(w.ore)) != null;
+    }
+
     /**
-     * The player's order for ore he does not see (spec 1, A3): a trip to the mine for it, the goal of the player, instead of «пусто». False for ore that has
-     * no floor of the mine (emeralds, quartz) or with no player to take the goal for.
+     * The player's lone order for ore he does not see (spec 1, A3): a trip to the mine for it, the goal of the player, instead of «пусто». Not for a step of
+     * a longer request, nor beside another long goal: the plan goes to the mine itself then (the rest note), its later steps after the trip.
      */
     private boolean toMine() {
         net.minecraft.server.level.ServerPlayer player = w.owner.getOwnerPlayer();
-        if (player == null || CompanionAgendaTrip.kind(CompanionAgendaTrip.id(w.ore)) == null) return false;
+        var goal = player == null ? null : CompanionAgenda.goal(player.server, player.getUUID());
+        if (player == null || !lone || goal != null && goal.state().outstanding()) return false;
         CompanionActionResult trip = CompanionAgenda.accept(player, w.owner, CompanionAgendaTrip.id(w.ore), w.oreWanted);
         String seen = NOT_SEEN + " «" + w.ore.oreName + "». ";
         w.finish(trip.success() ? CompanionActionResult.accepted(seen + trip.message()) : CompanionActionResult.blocked(seen + trip.message()));
@@ -557,7 +566,7 @@ final class CompanionOreMining {
         boolean anyDrop = gained > 0 || oreDrops.entrySet().stream().anyMatch(drop -> w.items.countCarried(drop.getKey()) > drop.getValue());
         boolean lost = w.oreMined >= w.oreWanted && !anyDrop;
         if (w.oreMined >= w.oreWanted && !lost && !w.ironPrep) { w.finish(true, "Добыл " + CompanionWorkItems.blocks(w.oreMined) + " " + got + below + bag); return; }
-        if (w.oreFound == 0 && w.oreMined == 0 && !w.ironPrep && w.oreByPlayer && toMine()) return;
+        if (w.oreFound == 0 && w.oreMined == 0 && mineFor() && toMine()) return;
         int radius = w.oreSearch == null ? w.owner.getSearchRadius() : w.oreSearch.radius(), depth = w.oreSearch == null ? CompanionOre.MAX_DROP : w.oreSearch.depth();
         String why = lost ? " Выпавшее не достал: оно осталось там, где мне его не взять."
                 : w.ironPrep && w.oreMined >= w.oreWanted ? " Руда выпала целыми блоками: кирка с «Шёлковым касанием» не даёт сырого железа."
@@ -574,8 +583,7 @@ final class CompanionOreMining {
             w.finish(CompanionActionResult.blocked(goal + w.ironNeeded + " железных слитков, и железа я не набрал." + why + below + bag)); return;
         }
         // A player's order short of the ore in sight: the rest is fetched from his mine, by the plan (the owner 04.12).
-        boolean rest = !lost && w.oreMined > 0 && w.oreMined < w.oreWanted && w.oreByPlayer && CompanionAgendaTrip.kind(CompanionAgendaTrip.id(w.ore)) != null;
-        if (rest) why += dev.aicompanion.client.CompanionPlanRunner.oreRestNote(w.oreWanted - w.oreMined);
+        if (!lost && w.oreMined < w.oreWanted && mineFor()) why += dev.aicompanion.client.CompanionPlanRunner.oreRestNote(w.oreWanted - w.oreMined);
         w.finish(false, "Добыл " + (lost ? CompanionWorkItems.blocks(w.oreMined) : w.oreMined + " из " + CompanionWorkItems.blocks(w.oreWanted)) + " " + got + why + below + bag);
     }
 }

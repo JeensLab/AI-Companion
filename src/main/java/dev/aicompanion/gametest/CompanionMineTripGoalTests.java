@@ -58,6 +58,16 @@ public final class CompanionMineTripGoalTests {
      */
     @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = TIMEOUT)
     public static void homeDownInTheMineEndsTheTripAndHandsOverEveryOreOnce(GameTestHelper h) {
+        calledUpFromTheMine(h, "go_to_place", "дом", "ты позвал домой.", true);
+    }
+
+    /** «Стоп» down in the mine ends the trip the same way: he climbs and hands over, and the goal is not left held for «продолжай». */
+    @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = TIMEOUT)
+    public static void stopDownInTheMineEndsTheTripAndHandsOver(GameTestHelper h) {
+        calledUpFromTheMine(h, "stop", "", "ты сказал «стоп».", false);
+    }
+
+    private static void calledUpFromTheMine(GameTestHelper h, String action, String item, String why, boolean reload) {
         CompanionDiamondGoalTests.mountain(h, false);
         CompanionEntity first = h.spawn(dev.aicompanion.AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
         first.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
@@ -79,11 +89,11 @@ public final class CompanionMineTripGoalTests {
             if (c == null) return;
             if (!called[0] && c.expeditionStage().equals("BRANCH")) {
                 called[0] = true;
-                CompanionActionResult home = CompanionEvents.executeAction(r.p(), "go_to_place", "дом", 1);
-                h.assertTrue(home.success() && home.message().contains("поднимусь из шахты"), "«Домой» was not the end of the trip: " + home.message());
-                h.assertTrue(goal(h, r).tripReport().contains("ты позвал домой"), "The trip is not over: " + goal(h, r).tripReport());
+                CompanionActionResult home = CompanionEvents.executeAction(r.p(), action, item, 1);
+                h.assertTrue(home.success() && (!reload || home.message().contains("поднимусь из шахты")), "«" + action + "» was not the end of the trip: " + home.message());
+                h.assertTrue(goal(h, r).tripReport().contains(why), "The trip is not over: " + goal(h, r).tripReport());
             }
-            if (called[0] && !reloaded[0] && CompanionAgenda.running(r.p().getUUID())) {
+            if (reload && called[0] && !reloaded[0] && CompanionAgenda.running(r.p().getUUID())) {
                 reloaded[0] = true;
                 var access = h.getLevel().registryAccess();
                 var loaded = CompanionAgendaData.load(CompanionAgendaData.get(h.getLevel().getServer()).save(new CompoundTag(), access), access).active(r.p().getUUID());
@@ -99,10 +109,10 @@ public final class CompanionMineTripGoalTests {
         h.succeedWhen(() -> {
             CompanionEntity c = CompanionEvents.getOwnedCompanion(r.p());
             h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal not done | " + report(h, r));
-            h.assertTrue(reloaded[0] && given(h, r, Items.RAW_IRON) == IRON && given(h, r, Items.COAL) == COAL && count(c, Items.RAW_IRON) == 0 && count(c, Items.COAL) == 0,
+            h.assertTrue(reloaded[0] == reload && given(h, r, Items.RAW_IRON) == IRON && given(h, r, Items.COAL) == COAL && count(c, Items.RAW_IRON) == 0 && count(c, Items.COAL) == 0,
                     "Given iron " + given(h, r, Items.RAW_IRON) + ", coal " + given(h, r, Items.COAL) + " (reloaded " + reloaded[0] + ") | " + report(h, r));
             String said = goal(h, r).tripReport();
-            h.assertTrue(said.contains("Принёс: угля " + COAL + " и железа " + IRON + ".") && said.contains("Ушёл из шахты: ты позвал домой."), "End: " + said);
+            h.assertTrue(said.contains("Отдал тебе: угля " + COAL + " и железа " + IRON + ".") && said.contains("Ушёл из шахты: " + why), "End: " + said);
         });
     }
 

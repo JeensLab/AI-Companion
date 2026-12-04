@@ -48,7 +48,7 @@ final class CompanionMineUnbroken {
         if (ores.isEmpty()) return;
         CompoundTag saved = new CompoundTag();
         saved.putLongArray("Pos", ores.stream().mapToLong(ore -> ore.pos().asLong()).toArray());
-        saved.putIntArray("Kind", ores.stream().mapToInt(ore -> ore.kind().ordinal()).toArray());
+        saved.putString("Kind", String.join(",", ores.stream().map(ore -> ore.kind().key()).toList()));
         tag.put(KEY, saved);
     }
 
@@ -56,9 +56,10 @@ final class CompanionMineUnbroken {
         ores.clear();
         if (!tag.contains(KEY, Tag.TAG_COMPOUND)) return;
         long[] pos = tag.getCompound(KEY).getLongArray("Pos");
-        int[] kind = tag.getCompound(KEY).getIntArray("Kind");
-        CompanionOre.Kind[] kinds = CompanionOre.Kind.values();
-        for (int i = 0; i < Math.min(pos.length, kind.length) && ores.size() < MAX; i++)
-            if (kind[i] >= 0 && kind[i] < kinds.length) ores.add(new Ore(BlockPos.of(pos[i]), kinds[kind[i]]));
+        String[] kind = tag.getCompound(KEY).getString("Kind").split(",");
+        for (int i = 0; i < Math.min(pos.length, kind.length) && ores.size() < MAX; i++) {
+            CompanionOre.Kind known = CompanionOre.Kind.of(kind[i]);
+            if (known != null) ores.add(new Ore(BlockPos.of(pos[i]), known));
+        }
     }
 }

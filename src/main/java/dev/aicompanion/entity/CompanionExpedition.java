@@ -75,7 +75,7 @@ final class CompanionExpedition {
     private BlockPos stand, sealCell;
     /** The stairs' own direction while a way off liquid runs to a side: they go on in it once that way ends. */
     private Direction dir, driftAlong;
-    private String digOutWhy = "", resurfaceWhy;
+    private String digOutWhy = "", resurfaceWhy, homeWhy; private Ending homeEnding; // a trip climbing home (goHome): how it ends once up
     /** The ore of the order: its floor, what counts as gained, and which ore is taken first. */
     private CompanionOre.Kind kind = CompanionOre.Kind.DIAMOND;
 
@@ -211,7 +211,7 @@ final class CompanionExpedition {
         stock.reset();
         fight.reset();
         digOutWhy = "";
-        resurfaceWhy = null;
+        resurfaceWhy = homeWhy = null; homeEnding = null;
         stage = Stage.LOCATE;
         plan = null;
         route = List.of();
@@ -240,28 +240,27 @@ final class CompanionExpedition {
         // The cave looks at a breach a tick after it opens, so it must look before the timeout may end the step.
         if (expired) cave.hurry();
         boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging);
-        if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { end(trip.on ? Ending.HOME : Ending.TIMEOUT, trip.on ? CompanionExpeditionTrip.DAY : "Время вылазки вышло, остановился на месте."); return; }
+        if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { leave(Ending.TIMEOUT, trip.on ? CompanionExpeditionTrip.DAY : "Время вылазки вышло, остановился на месте."); return; }
         BlockPos plugged = cave.takePlugged();
         if (plugged != null && plan != null && plan.needs(plugged)) { plan.why = "дальше пещера"; plan.lasting = true; w.mine.forbid(plugged); blocked(); }
         if (caveTurn) {
             if (cave.failure() != null) end(Ending.BLOCKED, cave.failure());
             return;
         }
-        if (gained() >= w.requestedCount && !cave.busy()) { end(Ending.FOUND, ""); return; }
+        if (homeEnding == null && gained() >= w.requestedCount && !cave.busy()) { if (trip.on) goHome(Ending.FOUND, ""); else end(Ending.FOUND, ""); return; }
         if (expired) return;
-        String home = stage == Stage.CLIMB || stage == Stage.RETREAT || cave.busy() ? null : trip.home(level.getGameTime() % 20 == 0);
-        if (home != null) { end(Ending.HOME, home); return; }
         // A bench he set down on a step shuts the stairs: it comes up before anything else, a retreat apart.
         if (stage != Stage.LOCATE && stage != Stage.RETREAT && bench.tick(level)) return;
         // The first tick locates the mine and then takes his hands for a craft: with a mob on him at low health the climb comes first, not ten ticks later.
         String danger = stage == Stage.CLIMB || stage == Stage.RETREAT || stage == Stage.LOCATE && !(w.mine.exists() && fight.hounded(level)) ? null : hazard.now();
         if (danger != null) { startRetreat(level, danger); return; }
+        String home = stage == Stage.CLIMB || stage == Stage.RETREAT || cave.busy() || !underground() ? null : trip.home(level.getGameTime() % 20 == 0); // spec 9: after a retreat
+        if (home != null) { goHome(Ending.HOME, home); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
-        // The climb out with what a trip mined: its coal is the player's now, not torches for stairs already lit.
-        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level);
+        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level); // the climb out with a trip's coal: the player's, not torches
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
-            if (trip.on) { end(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
+            if (trip.on) { goHome(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
             if (climbForLight()) {
                 owner.workStatus("Факелы кончились, а сделать их не из чего: поднимаюсь за припасами.");
                 return;
@@ -280,7 +279,7 @@ final class CompanionExpedition {
             case BACKTRACK -> backtrack();
             case DIG_OUT -> digOut();
             case CLIMB -> { if (climb.tick() == CompanionExpeditionClimb.Result.DONE) climbed(level); }
-            case RETREAT -> { if (retreat.tick(level) == CompanionExpeditionRetreat.Result.DONE) end(trip.on ? Ending.HOME : Ending.RETREAT, retreat.text()); }
+            case RETREAT -> { if (retreat.tick(level) == CompanionExpeditionRetreat.Result.DONE) leave(Ending.RETREAT, retreat.text()); }
         }
     }
 
@@ -321,7 +320,7 @@ final class CompanionExpedition {
 
     private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
-        if (result == CompanionExpeditionOre.Result.FULL) end(trip.on ? Ending.HOME : Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
+        if (result == CompanionExpeditionOre.Result.FULL) leave(Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
         if (result == CompanionExpeditionOre.Result.DONE) floor.oreTaken();
         return result != CompanionExpeditionOre.Result.NONE;
     }
@@ -332,7 +331,7 @@ final class CompanionExpedition {
                 || target instanceof net.minecraft.world.entity.monster.Creeper && !owner.creeperGuard.fights());
     }
 
-    private int gained() { return trip.any ? trip.gainedAll() : w.items.countCarried(kind.drop) - startOre; }
+    private int gained() { return trip.any ? trip.gainedAll() : trip.on ? trip.gained(kind) : w.items.countCarried(kind.drop) - startOre; }
 
     private void locate(ServerLevel level) {
         if (level.dimension() != Level.OVERWORLD) { end(Ending.BLOCKED, "Шахту копаю только в Верхнем мире."); return; }
@@ -558,6 +557,7 @@ final class CompanionExpedition {
         // A climb that ended closed, still under the ground, is no way up: the next lack of light digs on instead of walking into the same trap.
         if (!CompanionExpeditionRecord.belowTop(level, w.mine, owner.blockPosition(), top())) noWayUpFrom = null;
         else if (climb.text().contains(CompanionExpeditionClimb.CLOSED)) noWayUpFrom = top().immutable();
+        if (homeEnding != null) { end(homeEnding, homeWhy); return; }
         if (surfaceOnly) {
             if (CompanionFacts.of(owner).belowMine()) end(Ending.BLOCKED, climb.text());
             else end(Ending.FOUND, "Поднялся на поверхность.");
@@ -689,7 +689,7 @@ final class CompanionExpedition {
                 }
                 climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
             }
-            case FULL -> end(trip.on ? Ending.HOME : Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
+            case FULL -> leave(Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
         }
     }
 
@@ -763,8 +763,19 @@ final class CompanionExpedition {
         return w.items.countCarried(Items.TORCH) == 0 && underground() && !supply.canMakeTorch() && owner.lighting().dark(level);
     }
 
+    /** A trip ends at home by his stairs (spec 9): up first, then the end; with no way up, where he stands. Any other step ends in place, as {@code other}. */
+    private void leave(Ending other, String why) { if (trip.on) goHome(Ending.HOME, why); else end(other, why); }
+    private void goHome(Ending ending, String why) {
+        if (homeEnding == null && underground() && !noWayUp()) {
+            climb.begin(why.isEmpty() ? "Набрал, сколько нужно." : why, owner.blockPosition());
+            if (climb.walking()) { homeEnding = ending; homeWhy = why; dropPlan(); climbTime(); stage = Stage.CLIMB; return; }
+            climb.reset();
+        }
+        end(ending, why);
+    }
+
     private void climbForSupplies(String why) {
-        if (trip.on) { end(Ending.HOME, why); return; }
+        if (trip.on) { goHome(Ending.HOME, why); return; }
         climbTime();
         stage = Stage.CLIMB;
         resurfaceWhy = null;

@@ -1,5 +1,8 @@
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
@@ -152,6 +155,31 @@ public final class CompanionMineTripTests {
         h.succeedWhen(() -> {
             h.assertTrue(second[0] >= 0 && count(c, Items.DIAMOND) >= 1 && !h.getLevel().getBlockState(diamond).is(Blocks.DIAMOND_ORE), "No remembered diamond yet | " + report(c));
             h.assertTrue(c.mineSite().rememberedOre().isEmpty(), "The diamond taken is still remembered: " + c.mineSite().rememberedOre());
+        });
+    }
+
+    /**
+     * «Добудь 2 железа» and a give after it, as one plan, with one iron beside the foot of his stairs (the owner 04.12): what the ore order does not
+     * take is fetched by a trip to the floor, he comes up his stairs, and only then the plan goes on and gives both to the player at the entrance.
+     */
+    @GameTest(batch = "mine_trip", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    public static void aPlanShortOfTheOreInSightFetchesTheRestFromTheMineThenGoesOn(GameTestHelper h) {
+        CompanionEntity c = floorMine(h);
+        BlockPos foot = c.mineSite().foot();
+        h.getLevel().setBlock(foot.east(), Blocks.IRON_ORE.defaultBlockState(), 2 | 16);
+        h.getLevel().setBlock(foot.relative(Direction.NORTH, CompanionShaftPlan.branchAt(0)).relative(Direction.WEST, IRON_AT).south(), Blocks.IRON_ORE.defaultBlockState(), 2 | 16);
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        BlockPos entrance = c.mineSite().entrance();
+        player.teleportTo(entrance.getX() + 2.5, entrance.getY(), entrance.getZ() + 2.5);
+        var plan = List.of(new PlannedAction("mine_ore", 0, 2, "minecraft:iron_ore"), new PlannedAction("give_items", 0, 2, "minecraft:raw_iron"));
+        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-ore-rest", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome.isDone(), "The plan goes on | " + report(c));
+            String said = outcome.join().report();
+            int given = 0;
+            for (int i = 0; i < player.getInventory().getContainerSize(); i++) if (player.getInventory().getItem(i).is(Items.RAW_IRON)) given += player.getInventory().getItem(i).getCount();
+            for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, player.getBoundingBox().inflate(8))) if (drop.getItem().is(Items.RAW_IRON)) given += drop.getItem().getCount();
+            h.assertTrue(said.contains("иду за остальными") && given == 2, "Given " + given + " | plan: " + said + " | " + report(c));
         });
     }
 

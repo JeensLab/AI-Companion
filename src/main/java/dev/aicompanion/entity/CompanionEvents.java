@@ -544,6 +544,7 @@ public final class CompanionEvents {
             case "mine_ore" -> {
                 CompanionActionResult started = companion.startWork("mine_ore", item, count);
                 companion.work.oreByPlayer = started.success() && !goalDispatch && !autonomousDispatch;
+                companion.work.oreMining.lone = CompanionAgenda.loneOrder(player.getUUID());
                 yield started;
             }
             case "hunt_animals" -> companion.startWork("hunt_animals", item, count);

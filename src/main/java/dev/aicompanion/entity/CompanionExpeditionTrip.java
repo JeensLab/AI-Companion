@@ -17,8 +17,9 @@ final class CompanionExpeditionTrip {
 
     private final CompanionWork w;
     boolean on, any;
-    private final Map<CompanionOre.Kind, Integer> start = new EnumMap<>(CompanionOre.Kind.class);
-    private long endedWork = -1;
+    /** The ore blocks this trip broke, by kind: an order counts ore in blocks (mine_ore), whatever a block drops. */
+    private final Map<CompanionOre.Kind, Integer> broken = new EnumMap<>(CompanionOre.Kind.class);
+    private long work = -1, endedWork = -1;
     private boolean endedHome;
     private String endedWhy = "";
 
@@ -28,10 +29,17 @@ final class CompanionExpeditionTrip {
     void begin(String item) {
         on = !item.isEmpty() && !CompanionExpedition.SURFACE.equals(item);
         any = ANY.equals(item);
-        for (CompanionOre.Kind kind : CompanionOre.Kind.values()) start.put(kind, w.items.countCarried(kind.drop));
+        work = w.owner.activeWorkId();
+        broken.clear();
     }
 
-    int gained(CompanionOre.Kind kind) { return Math.max(0, w.items.countCarried(kind.drop) - start.getOrDefault(kind, 0)); }
+    /** An ore block of the kind is broken (its drop may be lost: the block is what an order counts). */
+    void broke(CompanionOre.Kind kind) { if (on && kind != null) broken.merge(kind, 1, Integer::sum); }
+
+    /** The blocks of the ore ({@code kind} null: of any ore) the trip of the order {@code workId} broke; 0 for another order. */
+    int broke(long workId, CompanionOre.Kind kind) { return workId != work ? 0 : kind == null ? gainedAll() : gained(kind); }
+
+    int gained(CompanionOre.Kind kind) { return broken.getOrDefault(kind, 0); }
 
     int gainedAll() {
         int all = 0;
