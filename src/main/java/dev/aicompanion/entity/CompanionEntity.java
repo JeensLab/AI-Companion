@@ -145,6 +145,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A stair down of his own soil (PATH7): for a drop below him where no walk and no column reach, taken back when he is up. */
     final CompanionDescent temporaryDescent = new CompanionDescent(this);
     final CompanionTreeDescent treeDescent = new CompanionTreeDescent(this);
+    /** The dig through a wall of natural ground on the way (main's own): a setting of the player's, not saved. */
+    final CompanionBlockBreaking digBreaking = new CompanionBlockBreaking(this);
+    boolean digThroughOn = true;
     final CompanionWork work = new CompanionWork(this);
     final CompanionHorse horse = new CompanionHorse(work);
     private final CompanionFurnaceBatches batches = new CompanionFurnaceBatches(this);
@@ -827,6 +830,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setOtherContainers(boolean on) { otherContainers = on; }
     /** Whether he gets into the player's boat and out of it with the player (the player can turn it off in the settings). */
     public boolean boatRide() { return boatRideOn; }
+    /** Whether a wall of natural ground on his way is dug through (main's own setting, not saved). */
+    public void setDigThrough(boolean on) { digThroughOn = on; }
+    public boolean digThrough() { return digThroughOn; }
     public void setBoatRide(boolean on) { boatRideOn = on; }
 
     public boolean boatCrossing() { return boatCrossingOn; }

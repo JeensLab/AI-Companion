@@ -13,8 +13,8 @@ import net.minecraft.world.phys.AABB;
  * beside it can be walked, a climb of one block (two out of the water onto a bank), a drop of as far as he may fall (any
  * depth into water; onto a ladder or vine too: he takes hold), swimming, a jump over a pit of one or two blocks, a climb up and down a ladder or vine, a swim straight up through water to air. What a cell is (walkable, a door, a fence, danger, water) is the game's own judgement of it,
  * the evaluator's; which neighbour a step may come to follows the game's walking search, so the same routes are found.
- * A bridge over narrow lava (blocks from his bag laid into it) is the one move that changes the world; a new one (dig) is one more
- * method called from {@link #expand} that offers its cells with their cost.
+ * A bridge over narrow lava (blocks from his bag laid into it) and a dig through natural ground (CompanionDigging) change the world;
+ * a new such move is one more method called from {@link #expand} that offers its cells with their cost.
  */
 final class CompanionMoves {
     /** A cell offered by a move and the ticks it takes to get there. */
@@ -47,12 +47,16 @@ final class CompanionMoves {
     private final Mob mob;
     /** Blocks he may lay into lava for a bridge (CompanionLava's plugs in his bag); 0: no bridge, the world is left as it is. */
     final int plugs;
+    /** What he may dig out of a way (CompanionDigging); null: no digging, the world is left as it is. */
+    private final CompanionDigging digging;
     private final Node[] sides = new Node[4];
 
-    CompanionMoves(CompanionNodeEvaluator eval, Mob mob) { this(eval, mob, 0); }
-    CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs) { this.eval = eval; this.mob = mob; this.plugs = plugs; }
+    CompanionMoves(CompanionNodeEvaluator eval, Mob mob) { this(eval, mob, 0, null); }
+    CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs, CompanionDigging digging) { this.eval = eval; this.mob = mob; this.plugs = plugs; this.digging = digging; }
 
     void expand(Node from, Sink sink) {
+        // Inside the rock only the next cell of the tunnel, or out of it (dig).
+        if (from instanceof CompanionNodeEvaluator.Dug) { dig(from, sink); return; }
         int x = from.x, y = from.y, z = from.z;
         PathType here = eval.typeAt(x, y, z);
         int up = mob.getPathfindingMalus(eval.typeAt(x, y + 1, z)) >= 0 && here != PathType.STICKY_HONEY ? Mth.floor(Math.max(1F, mob.maxUpStep())) : 0;
@@ -69,8 +73,7 @@ final class CompanionMoves {
         }
         for (Direction d : Direction.Plane.HORIZONTAL) {
             Direction e = d.getClockWise();
-            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()],
-                    x + d.getStepX(), z + d.getStepZ(), x + e.getStepX(), z + e.getStepZ())) continue;
+            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()])) continue;
             Node to = fall(from, accept(x + d.getStepX() + e.getStepX(), y, z + d.getStepZ() + e.getStepZ(), up, floor, d, here, floats));
             if (to != null && to.type != PathType.WALKABLE_DOOR && to.costMalus >= 0 && (to.y <= y || roomOverDiagonal(from, d, e, to))) sink.offer(to, cost(from, to));
         }
@@ -85,13 +88,30 @@ final class CompanionMoves {
             float malus = eval.malusAt(PathType.WATER, x, y + 1, z);
             if (malus >= 0) sink.offer(eval.mark(x, y + 1, z, PathType.WATER, malus), CompanionSwimming.TICKS_UP_A_BLOCK);
         }
-        if (here == PathType.WALKABLE && from.costMalus >= 0) {
-            for (Direction d : Direction.Plane.HORIZONTAL) jump(from, d, floor, sink);
-            jumpDiagonal(from, floor, sink);
-        }
-        // The edge of lava is «fire near» to the game (DANGER_FIRE); by lava that stands its malus is cut (CompanionLava.SETTLED_MALUS).
+        if (here == PathType.WALKABLE && from.costMalus >= 0) for (Direction d : Direction.Plane.HORIZONTAL) jump(from, d, floor, sink);
+        // The edge of lava is «fire near» to the game (DANGER_FIRE); by a lava lake that stands its malus is cut (CompanionLava.SETTLED_MALUS).
         if (plugs > 0 && (here == PathType.WALKABLE || here == PathType.DANGER_FIRE) && from.costMalus >= 0)
             for (Direction d : Direction.Plane.HORIZONTAL) bridge(from, d, floor, sink);
+        if (digging != null && here == PathType.WALKABLE && from.costMalus >= 0) dig(from, sink);
+    }
+
+    /**
+     * Into natural ground at his level (ticket 13): the next cell of a tunnel, its blocks broken as he comes to it (CompanionDigging.Walker),
+     * the price the swings with the tool he has and the step. From inside a tunnel the next cell may also be open ground: he is out. The
+     * floor under a dug cell is whole; none is dug at all where the rules say no. Whether a way that digs is taken at all is the
+     * navigation's choice against the walk (CompanionNavigation, «обход вдвое»), not a price here.
+     */
+    private void dig(Node from, Sink sink) {
+        boolean inside = from instanceof CompanionNodeEvaluator.Dug;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            int x = from.x + d.getStepX(), z = from.z + d.getStepZ();
+            if (inside) {
+                Node out = fall(from, accept(x, from.y, z, 0, from.y, d, PathType.WALKABLE, false));
+                if (out != null && out.costMalus >= 0) { sink.offer(out, cost(from, out)); continue; }
+            }
+            CompanionDigging.Dig dig = digging == null ? null : digging.column(x, from.y, z);
+            if (dig != null && dig.ticks() > 0) sink.offer(eval.dug(x, from.y, z, dig.hard()), TICKS_PER_BLOCK + dig.ticks());
+        }
     }
 
     /**
@@ -148,35 +168,6 @@ final class CompanionMoves {
         }
     }
 
-    /**
-     * A jump over the corner of a pit — the cell of the drop beyond the corner of his own floor (the owner, 3.12: the ore was
-     * mined from the last cell of his floor, its drop fell on the far island in the cell diagonal to it, and both cells beside
-     * that diagonal are air). One cell across each axis, the two cells beside the diagonal open for his body and his head, the
-     * landing walkable on the same floor with room over it: a player's hop over a corner, no block laid. It is the move the
-     * column and the floor cannot make: both work along one axis, and the corner is on neither.
-     */
-    private void jumpDiagonal(Node from, double floor, Sink sink) {
-        if (eval.typeAt(from.x, from.y + 2, from.z) != PathType.OPEN) return;
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            Direction e = d.getClockWise();
-            int ax = from.x + d.getStepX(), az = from.z + d.getStepZ();
-            int bx = from.x + e.getStepX(), bz = from.z + e.getStepZ();
-            if (!openOver(ax, from.y, az) || !openOver(bx, from.y, bz)) continue;
-            int lx = ax + e.getStepX(), lz = az + e.getStepZ();
-            if (eval.typeAt(lx, from.y, lz) != PathType.WALKABLE || eval.floorAt(lx, from.y, lz) != floor) continue;
-            // His head is high in the arc over the landing too: a block there cuts the jump short, into the pit.
-            if (eval.typeAt(lx, from.y + 2, lz) != PathType.OPEN || eval.typeAt(lx, from.y + 3, lz) != PathType.OPEN) continue;
-            Node to = cell(lx, from.y, lz, 0, floor, d);
-            if (to != null && to.type == PathType.WALKABLE && to.costMalus >= 0) sink.offer(to, 2 * TICKS_PER_BLOCK + JUMP);
-        }
-    }
-
-    /** Air for the body and the head in this cell: the arc of a jump over it passes above the floor. */
-    private boolean openOver(int x, int y, int z) {
-        for (int up = 0; up <= 2; up++) if (eval.typeAt(x, y + up, z) != PathType.OPEN) return false;
-        return true;
-    }
-
     /** Air over a floor no deeper than he may fall onto (land that does no harm, or water), with head room above for a jump. */
     private boolean safePit(int x, int y, int z) {
         // At the top of the jump his head is over three blocks up: a ceiling lower than four cuts the jump short over the pit.
@@ -189,21 +180,11 @@ final class CompanionMoves {
         return false;
     }
 
-    /**
-     * No corner cut through a wall: both cells beside the diagonal are walkable (or lower), and none is a door. A cell beside it
-     * that is air with nothing under it is no wall but the corner of a pit: the step is taken over it — a diagonal step down into
-     * the cell below, as a player walks off the corner of his own floor to a drop (the owner, 3.12: the drop lay in the cell
-     * diagonal to the last cell of his floor, both cells beside it air over the void).
-     */
-    private boolean diagonalSides(Node from, Node a, Node b, int ax, int az, int bx, int bz) {
-        if (a == null && eval.typeAt(ax, from.y, az) != PathType.OPEN) return false;
-        if (b == null && eval.typeAt(bx, from.y, bz) != PathType.OPEN) return false;
-        for (Node side : new Node[]{a, b}) {
-            if (side == null) continue;
-            if (side.y > from.y || side.type == PathType.WALKABLE_DOOR) return false;
-            if (!(side.y < from.y || side.costMalus >= 0)) return false;
-        }
-        return true;
+    /** No corner cut through a wall: both cells beside the diagonal are walkable (or lower), and none is a door. */
+    private static boolean diagonalSides(Node from, Node a, Node b) {
+        if (a == null || b == null || a.y > from.y || b.y > from.y) return false;
+        if (a.type == PathType.WALKABLE_DOOR || b.type == PathType.WALKABLE_DOOR) return false;
+        return (a.y < from.y || a.costMalus >= 0) && (b.y < from.y || b.costMalus >= 0);
     }
 
     private static float cost(Node from, Node to) {
