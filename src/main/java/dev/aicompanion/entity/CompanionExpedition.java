@@ -18,7 +18,7 @@ import java.util.List;
 final class CompanionExpedition {
     private enum Stage { LOCATE, CHECK_NEAR, WALK_DOWN, DESCEND, BRANCH, BACKTRACK, DIG_OUT, CLIMB, RETREAT }
 
-    enum Ending { FOUND, SUPPLIES, BLOCKED, TIMEOUT, RETREAT }
+    enum Ending { FOUND, SUPPLIES, BLOCKED, TIMEOUT, RETREAT, HOME }
 
     /** Extra time past the step's end for a cave episode under way to close its breach; a reserve used up ends the step anyway. */
     private static final int CAVE_RESERVE = CompanionShaftPlan.CAVE_RESERVE_TICKS;
@@ -58,6 +58,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionEnd finish;
     private final CompanionExpeditionBranch floor;
     final CompanionExpeditionFight fight;
+    final CompanionExpeditionTrip trip;
     private List<BlockPos> route = List.of();
     private CompanionExpeditionStep plan;
     private Stage stage = Stage.LOCATE;
@@ -98,6 +99,7 @@ final class CompanionExpedition {
         this.bench = new CompanionExpeditionBench(w);
         this.stock = new CompanionExpeditionStock(w, dig);
         this.finish = new CompanionExpeditionEnd(w);
+        this.trip = new CompanionExpeditionTrip(w);
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
@@ -151,11 +153,13 @@ final class CompanionExpedition {
         reset();
         active = true;
         begun = level.getGameTime();
-        stepEnd = begun + STEP_TICKS;
+        trip.begin(w.requestedItem);
+        // A trip for ore lasts a game day from its start, the stairs included (spec 9).
+        stepEnd = begun + (trip.on ? CompanionShaftPlan.FLOOR_TICKS : STEP_TICKS);
         credited = 0;
         w.deadline = stepEnd + CAVE_RESERVE + 40;
-        // The order names its ore («iron», «minecraft:raw_gold»); a dig for diamonds, or for the way up, names none.
-        CompanionOre.Kind named = CompanionOre.Kind.of(w.requestedItem);
+        // The order names its ore («iron», «minecraft:raw_gold»); a dig for diamonds, or for the way up, names none; a trip for any ore works the deepest floor.
+        CompanionOre.Kind named = trip.any ? CompanionExpeditionRecord.deepestFloor(w.mine, level.getMinBuildHeight()) : CompanionOre.Kind.of(w.requestedItem);
         kind = named == null ? CompanionOre.Kind.DIAMOND : named;
         ore.kind = kind;
         startOre = w.items.countCarried(kind.drop);
@@ -236,7 +240,7 @@ final class CompanionExpedition {
         // The cave looks at a breach a tick after it opens, so it must look before the timeout may end the step.
         if (expired) cave.hurry();
         boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging);
-        if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { end(Ending.TIMEOUT, "Время вылазки вышло, остановился на месте."); return; }
+        if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { end(trip.on ? Ending.HOME : Ending.TIMEOUT, trip.on ? CompanionExpeditionTrip.DAY : "Время вылазки вышло, остановился на месте."); return; }
         BlockPos plugged = cave.takePlugged();
         if (plugged != null && plan != null && plan.needs(plugged)) { plan.why = "дальше пещера"; plan.lasting = true; w.mine.forbid(plugged); blocked(); }
         if (caveTurn) {
@@ -245,6 +249,8 @@ final class CompanionExpedition {
         }
         if (gained() >= w.requestedCount && !cave.busy()) { end(Ending.FOUND, ""); return; }
         if (expired) return;
+        String home = stage == Stage.CLIMB || stage == Stage.RETREAT || cave.busy() ? null : trip.home(level.getGameTime() % 20 == 0);
+        if (home != null) { end(Ending.HOME, home); return; }
         // A bench he set down on a step shuts the stairs: it comes up before anything else, a retreat apart.
         if (stage != Stage.LOCATE && stage != Stage.RETREAT && bench.tick(level)) return;
         // The first tick locates the mine and then takes his hands for a craft: with a mob on him at low health the climb comes first, not ten ticks later.
@@ -254,6 +260,7 @@ final class CompanionExpedition {
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
         if (plan == null) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
+            if (trip.on) { end(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
             if (climbForLight()) {
                 owner.workStatus("Факелы кончились, а сделать их не из чего: поднимаюсь за припасами.");
                 return;
@@ -272,7 +279,7 @@ final class CompanionExpedition {
             case BACKTRACK -> backtrack();
             case DIG_OUT -> digOut();
             case CLIMB -> { if (climb.tick() == CompanionExpeditionClimb.Result.DONE) climbed(level); }
-            case RETREAT -> { if (retreat.tick(level) == CompanionExpeditionRetreat.Result.DONE) end(Ending.RETREAT, retreat.text()); }
+            case RETREAT -> { if (retreat.tick(level) == CompanionExpeditionRetreat.Result.DONE) end(trip.on ? Ending.HOME : Ending.RETREAT, retreat.text()); }
         }
     }
 
@@ -313,7 +320,7 @@ final class CompanionExpedition {
 
     private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
-        if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+        if (result == CompanionExpeditionOre.Result.FULL) end(trip.on ? Ending.HOME : Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
         if (result == CompanionExpeditionOre.Result.DONE) floor.oreTaken();
         return result != CompanionExpeditionOre.Result.NONE;
     }
@@ -324,7 +331,7 @@ final class CompanionExpedition {
                 || target instanceof net.minecraft.world.entity.monster.Creeper && !owner.creeperGuard.fights());
     }
 
-    private int gained() { return w.items.countCarried(kind.drop) - startOre; }
+    private int gained() { return trip.any ? trip.gainedAll() : w.items.countCarried(kind.drop) - startOre; }
 
     private void locate(ServerLevel level) {
         if (level.dimension() != Level.OVERWORLD) { end(Ending.BLOCKED, "Шахту копаю только в Верхнем мире."); return; }
@@ -427,6 +434,9 @@ final class CompanionExpedition {
     private void enterFloor() {
         stage = Stage.BRANCH;
         floor.enter(owner.blockPosition());
+        // Ore seen on an earlier trip with no pickaxe for it is the first thing the floor gives, once a pickaxe of his takes it (spec 7).
+        BlockPos known = w.mine.unbroken.next((ServerLevel) owner.level(), owner.blockPosition(), CompanionShaftPlan.MAX_TUNNEL_CELLS, pos -> dig.hasTool(owner.level().getBlockState(pos)));
+        if (known != null) ore.aim((ServerLevel) owner.level(), known);
         holdStep(begun + CompanionShaftPlan.FLOOR_TICKS - owner.level().getGameTime());
         w.deadline = Math.max(w.deadline, stepEnd + CAVE_RESERVE + 40);
     }
@@ -672,13 +682,13 @@ final class CompanionExpedition {
                 if (!dig.lackedOre && !dig.ironForRock && dig.ironLeft(last) && dig.oreInSight((ServerLevel) owner.level(), kind, DIAMOND_SIGHT)) { dig.ironForRock(last); return; }
                 // A pit under the ground has no supplies above it, and its entrance leads nowhere: wood and stone are at the first entrance on the surface.
                 ServerLevel level = (ServerLevel) owner.level();
-                if (!dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
+                if (!trip.on && !dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
                     restartAtOrigin(level, CompanionExpeditionClimb.shortage(false, hadStone));
                     return;
                 }
                 climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
             }
-            case FULL -> end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+            case FULL -> end(trip.on ? Ending.HOME : Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
         }
     }
 
@@ -753,6 +763,7 @@ final class CompanionExpedition {
     }
 
     private void climbForSupplies(String why) {
+        if (trip.on) { end(Ending.HOME, why); return; }
         climbTime();
         stage = Stage.CLIMB;
         resurfaceWhy = null;
@@ -773,6 +784,9 @@ final class CompanionExpedition {
     private void end(Ending ending, String why) {
         dig.flush();
         if (ending == Ending.FOUND) w.mine.retreatsForgotten();
-        w.finish(CompanionExpeditionEnd.result(ending, finish.text(ending, why, kind, gained(), stairSteps, cave.notes(), ore.missedOrdered, unheld, surfaceOnly)));
+        boolean home = ending == Ending.HOME || ending == Ending.FOUND;
+        if (trip.on) trip.ended(owner.activeWorkId(), home, ending == Ending.FOUND ? "набрал, сколько нужно." : why);
+        String tripReport = trip.on ? trip.report(ending == Ending.FOUND, why, kind, ore.unbrokenSeen) : null;
+        w.finish(CompanionExpeditionEnd.result(ending, gained() > 0, finish.text(ending, why, kind, gained(), stairSteps, cave.notes(), !trip.on && ore.missedOrdered, unheld, surfaceOnly, tripReport)));
     }
 }

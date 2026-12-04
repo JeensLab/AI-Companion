@@ -11,8 +11,10 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -50,6 +52,9 @@ final class CompanionExpeditionOre {
     boolean missedOrdered;
     /** The ore of the last DONE was the ordered one, not coal for torches or ore on the way. */
     boolean tookOrdered;
+    /** Ore seen this trip that no pickaxe he has takes, by kind: remembered in the mine ({@link CompanionMineUnbroken}) and said in the report. */
+    final Map<CompanionOre.Kind, Integer> unbrokenSeen = new EnumMap<>(CompanionOre.Kind.class);
+    private final Set<BlockPos> seenUnbroken = new HashSet<>();
 
     CompanionExpeditionOre(CompanionWork w, CompanionExpeditionDig dig) {
         this.w = w;
@@ -70,6 +75,17 @@ final class CompanionExpeditionOre {
         allowed = pos -> true;
         ticks = 0;
         scan = missedOrdered = false;
+        unbrokenSeen.clear();
+        seenUnbroken.clear();
+    }
+
+    /** Ore remembered from an earlier trip, still open and dry: walked to and mined before anything else. False when it is no target now. */
+    boolean aim(ServerLevel level, BlockPos pos) {
+        if (target != null || skipped.contains(pos) || !exposed(level, pos) || CompanionOre.liquidNear(level, pos)) return false;
+        target = pos;
+        walking = true;
+        ticks = 0;
+        return true;
     }
 
     /** One tick of mining the ore in sight. */
@@ -99,7 +115,7 @@ final class CompanionExpeditionOre {
         CompanionExpeditionDig.Status dug = dig.dig(level, target, true);
         switch (dug) {
             case WORKING -> { }
-            case DONE -> { dig.flush(); target = null; walking = false; tookOrdered = ordered; return Result.DONE; }
+            case DONE -> { dig.flush(); w.mine.unbroken.forget(target); target = null; walking = false; tookOrdered = ordered; return Result.DONE; }
             case FULL -> {
                 if (ordered) return dig.makeRoom(level) ? Result.WORKING : Result.FULL;
                 skip();
@@ -165,13 +181,13 @@ final class CompanionExpeditionOre {
             boolean ordered = kind.is(state);
             if (!ordered && !(coal && state.is(BlockTags.COAL_ORES)) && !(all && CompanionOre.Kind.ofBlock(state) != null)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
-            if (!dig.hasTool(state)) { if (ordered) missed.add(pos.immutable()); continue; }
+            if (!dig.hasTool(state)) { if (ordered || all) missed.add(pos.immutable()); continue; }
             // Ore on the way that only the iron pickaxe takes leaves its wear to the ordered ore and the rock.
             if (!ordered && dig.toolFor(state) == Items.IRON_PICKAXE && !dig.spareIron()) continue;
             (ordered ? first : rest).add(pos.immutable());
         }
-        // Ordered ore he has no pickaxe for is reported only when he has seen it.
-        if (!missed.isEmpty() && !missedOrdered) missedOrdered = new CompanionOre.Look(level, eye).nearest(missed) != null;
+        // Ore he has no pickaxe for is reported and remembered only when he has seen it.
+        if (!missed.isEmpty()) seeUnbroken(level, eye, missed);
         // The ordered first, then the nearest: in one look of his eyes, or in his hands.
         if (mode != Mode.NEAR) {
             CompanionOre.Look look = new CompanionOre.Look(level, eye);
@@ -183,6 +199,22 @@ final class CompanionExpeditionOre {
             for (BlockPos pos : candidates) if (withinHands(level, eye, feet, pos, eye.distanceToSqr(pos.getCenter()))) return pos;
         }
         return null;
+    }
+
+    /** Of the ore no pickaxe of his takes, what he sees and has not seen before this trip: remembered in the mine and counted for the report. */
+    private void seeUnbroken(ServerLevel level, Vec3 eye, List<BlockPos> missed) {
+        missed.removeIf(seenUnbroken::contains);
+        missed.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter())));
+        CompanionOre.Look look = new CompanionOre.Look(level, eye);
+        for (BlockPos pos : missed) {
+            if (look.spent()) return;
+            CompanionOre.Kind seen = CompanionOre.Kind.ofBlock(level.getBlockState(pos));
+            if (seen == null || !look.sees(pos)) continue;
+            seenUnbroken.add(pos);
+            if (seen == kind) missedOrdered = true;
+            w.mine.unbroken.remember(pos, seen);
+            unbrokenSeen.merge(seen, 1, Integer::sum);
+        }
     }
 
     /**

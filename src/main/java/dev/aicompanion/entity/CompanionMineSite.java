@@ -53,6 +53,9 @@ public final class CompanionMineSite {
 
     private BlockPos entrance;
     private final CompanionMineFloors worked = new CompanionMineFloors();
+    /** Ore seen with no pickaxe for it, kept over the trips and over a mine forgotten. */
+    final CompanionMineUnbroken unbroken = new CompanionMineUnbroken();
+    public List<BlockPos> rememberedOre() { return unbroken.ores().stream().map(CompanionMineUnbroken.Ore::pos).toList(); }
     private Direction stairDirection = Direction.NORTH;
     private final List<BlockPos> stands = new ArrayList<>();
     private final List<Tunnel> tunnels = new ArrayList<>();
@@ -667,6 +670,7 @@ public final class CompanionMineSite {
         if (!kitBenches.isEmpty()) tag.putLongArray(KIT_KEY, kitBenches.stream().mapToLong(BlockPos::asLong).toArray());
         tag.remove(NO_COAL_KEY);
         if (noCoalAbove) tag.putBoolean(NO_COAL_KEY, true);
+        unbroken.save(tag);
         if (entrance == null) return;
         CompoundTag mine = new CompoundTag();
         mine.putLong("Entrance", entrance.asLong());
@@ -754,6 +758,7 @@ public final class CompanionMineSite {
         kitBenches.clear();
         for (long packed : tag.getLongArray(KIT_KEY)) if (kitBenches.size() < MAX_KIT_BENCHES) kitBenches.add(BlockPos.of(packed));
         noCoalAbove = tag.getBoolean(NO_COAL_KEY);
+        unbroken.load(tag);
         if (!tag.contains(KEY, Tag.TAG_COMPOUND)) return;
         CompoundTag mine = tag.getCompound(KEY);
         if (!mine.contains("Entrance", Tag.TAG_LONG)) return;

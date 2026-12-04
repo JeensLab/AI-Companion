@@ -57,6 +57,13 @@ public final class CompanionExpeditionRecord {
         return !tree && (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty());
     }
 
+    /** The deepest floor his stairs have reached: a trip for any ore works it (spec 1); with no stairs yet, the first floor (16). */
+    static CompanionOre.Kind deepestFloor(CompanionMineSite mine, int minBuild) {
+        int foot = mine.stands().isEmpty() ? Integer.MAX_VALUE : mine.stands().getLast().getY();
+        for (CompanionOre.Kind kind : List.of(CompanionOre.Kind.DIAMOND, CompanionOre.Kind.GOLD)) if (foot <= CompanionShaftPlan.floorFeetY(kind, minBuild)) return kind;
+        return CompanionOre.Kind.IRON;
+    }
+
     /** The direction of the last way down: the last move of the route, the stairs' own while there is none (moved out of {@link CompanionExpedition}). */
     static Direction facing(List<BlockPos> route, CompanionMineSite mine) {
         if (route.size() < 2) return mine.stairDirection();
