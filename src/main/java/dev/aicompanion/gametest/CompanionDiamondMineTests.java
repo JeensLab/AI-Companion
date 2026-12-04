@@ -52,6 +52,28 @@ public final class CompanionDiamondMineTests {
         });
     }
 
+    /**
+     * A diamond on the grass four blocks off, and under the turf a pocket floored with diamond ore, open to him through the pocket and
+     * shut off by the dirt: more ore than one look's rays, all of it farther than the diamond on the grass and, block by block, met before it.
+     * The look takes the nearest first: he takes the diamond on the grass and digs no stairs.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = 1200)
+    public static void aDiamondNearIsTakenBeforeACrowdUnderTheTurf(GameTestHelper h) {
+        CompanionMineArena.mountain(h, false);
+        for (int x = CENTER - 11; x <= CENTER - 4; x++) for (int z = CENTER - 8; z <= CENTER + 7; z++) {
+            h.setBlock(new BlockPos(x, GROUND - 3, z), Blocks.DEEPSLATE_DIAMOND_ORE);
+            h.setBlock(new BlockPos(x, GROUND - 2, z), Blocks.AIR);
+        }
+        BlockPos near = new BlockPos(CENTER + 2, GROUND + 1, CENTER + 3);
+        h.setBlock(near, Blocks.DEEPSLATE_DIAMOND_ORE);
+        CompanionEntity c = CompanionMineArena.rig(h);
+        CompanionMineArena.start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(!h.getBlockState(near).is(Blocks.DEEPSLATE_DIAMOND_ORE) && count(c, Items.DIAMOND) >= 1, "The diamond on the grass is not taken: " + report(c));
+            h.assertTrue(c.mineSite().stands().isEmpty() && CompanionDiamondGoalTests.advanced(c) == 0, "Stairs dug instead: " + c.mineSite().stands().size() + " stands");
+        });
+    }
+
     /** Bedrock floor and walls, deepslate up to Y -52, stone, dirt, grass; deepslate diamond ore in a ring under the tunnel floor. */
     private static void mountain(GameTestHelper h) {
         var level = h.getLevel();

@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -209,7 +210,7 @@ final class CompanionSampleSearch {
             protectedSite = CompanionPicking.sites(work.owner, level);
         }
         if (work.target == null) {
-            work.target = CompanionObsidian.nearest(level, center, RADIUS, RADIUS, this::mayDrop,
+            work.target = ore != null ? oreInSight(level) : CompanionObsidian.nearest(level, center, RADIUS, RADIUS, this::mayDrop,
                     pos -> !work.rejected.contains(pos) && available(level, pos));
             work.resetApproach();
         }
@@ -263,6 +264,20 @@ final class CompanionSampleSearch {
         if (sought instanceof BlockItem blockItem && state.is(blockItem.getBlock())
                 && (state.is(BlockTags.LOGS) || state.is(Blocks.HAY_BLOCK) || CompanionQuarry.soil(state))) return true;
         return sources.stream().anyMatch(source -> state.is(source.block()));
+    }
+
+    /**
+     * Ore is a target only when he sees it: the ore of the kind in the search's radius and his sight, in one look, the nearest to his eyes
+     * first. Hidden ore is not turned down: the next look, once he has moved or mined what was in the way, may see it.
+     */
+    private BlockPos oreInSight(ServerLevel level) {
+        List<BlockPos> candidates = new ArrayList<>();
+        // Only the sections are walked here: every ore of the kind is collected, none is taken as the nearest.
+        CompanionObsidian.nearest(level, work.owner.blockPosition(), CompanionOre.SIGHT + 1, CompanionOre.SIGHT + 1, ore::is, pos -> {
+            if (pos.distSqr(center) <= RADIUS * RADIUS && !work.rejected.contains(pos) && available(level, pos)) candidates.add(pos);
+            return false;
+        });
+        return new CompanionOre.Look(level, work.owner.getEyePosition()).nearest(candidates);
     }
 
     private boolean available(ServerLevel level, BlockPos pos) {

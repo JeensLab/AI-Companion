@@ -154,9 +154,9 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    /** The iron lies below the reach of the ore search and the iron pickaxe is gone (a death): he digs down with the stone one to where the search sees it, instead of standing and stopping the goal. */
+    /** The iron lies deep in the rock, out of his sight, and the iron pickaxe is gone (a death): no iron seen means the way is down his mine, so he digs down with the stone pickaxe and looks again, instead of standing and stopping the goal. */
     @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 6000)
-    public static void ironBelowTheOreSearchIsSoughtByDiggingDown(GameTestHelper h) {
+    public static void ironOutOfSightIsSoughtByDiggingDown(GameTestHelper h) {
         var player = survivalPlayer(h);
         var c = body(h, player);
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 14; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);

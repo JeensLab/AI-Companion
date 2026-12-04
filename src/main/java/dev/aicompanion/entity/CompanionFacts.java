@@ -21,9 +21,10 @@ public final class CompanionFacts {
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     /**
      * How far from where he stands iron counts as near, for what is optional: further than this and the goal goes on without it. At most half of
-     * his search range, so that the wood for the same shield, fetched first, can take him off and the ore is still inside the range.
+     * his search range, so that the wood for the same shield, fetched first, can take him off and the ore is still inside the range;
+     * the ore search itself does not see farther than {@link CompanionOre#SIGHT}.
      */
-    private static final int IRON_IN_SIGHT_RADIUS = 24, OWN_WAY_SQR = 16;
+    private static final int IRON_IN_SIGHT_RADIUS = CompanionOre.SIGHT, OWN_WAY_SQR = 16;
     private final Map<Item, Integer> carried;
     private final Map<EquipmentSlot, Item> worn;
     private final boolean dragonDead;
@@ -59,29 +60,17 @@ public final class CompanionFacts {
         var site = c.mineSite();
         boolean onOwnWay = belowMine && (site.buried() || site.stands().isEmpty() || site.stands().stream().anyMatch(stand -> stand.distSqr(here) <= OWN_WAY_SQR)
                 || site.above().stream().anyMatch(cell -> cell.distSqr(here) <= OWN_WAY_SQR) || site.nearTunnel(here, OWN_WAY_SQR));
-        return new CompanionFacts(carried, worn, dragonDead, site.openedTotal(), belowMine, onOwnWay, inSight(c, CompanionOre.Kind.IRON), coalSearch(c), false, c);
+        return new CompanionFacts(carried, worn, dragonDead, site.openedTotal(), belowMine, onOwnWay,
+                inSight(c, CompanionOre.Kind.IRON, Math.min(IRON_IN_SIGHT_RADIUS, c.getSearchRadius() / 2), true),
+                inSight(c, CompanionOre.Kind.COAL, c.getSearchRadius(), false), false, c);
     }
 
-    /** Looked up once, and only if a plan asks: the world is scanned around where he stands now. */
-    private static BooleanSupplier inSight(CompanionEntity c, CompanionOre.Kind kind) {
+    /** Looked up once, and only if a plan asks: ore of the kind in sight around where he stands now (dry: no liquid beside it), in one look. */
+    private static BooleanSupplier inSight(CompanionEntity c, CompanionOre.Kind kind, int radius, boolean dry) {
         Boolean[] seen = {null};
         return () -> {
             if (seen[0] == null) seen[0] = c.level() instanceof ServerLevel level
-                    && new CompanionOre.Search(level, c.blockPosition(), Math.min(IRON_IN_SIGHT_RADIUS, c.getSearchRadius() / 2), kind).anyInSight(level);
-            return seen[0];
-        };
-    }
-
-    /** Coal anywhere the coal step itself would look (its search radius and depth), buried or not: the full torch stock is asked for only when that step can find some. */
-    private static BooleanSupplier coalSearch(CompanionEntity c) {
-        Boolean[] seen = {null};
-        return () -> {
-            if (seen[0] == null) {
-                if (!(c.level() instanceof ServerLevel level)) return false;
-                var search = new CompanionOre.Search(level, c.blockPosition(), c.getSearchRadius(), CompanionOre.Kind.COAL);
-                while (!search.scan(level)) { /* the sections are few, the search is done in one go */ }
-                seen[0] = !search.results(level).isEmpty();
-            }
+                    && new CompanionOre.Search(level, c.blockPosition(), c, radius, kind).anyInSight(level, dry);
             return seen[0];
         };
     }
@@ -107,7 +96,7 @@ public final class CompanionFacts {
     /** Iron ore in the open within a short walk of where he stands; ore inside the rock does not count, he does not see through stone. */
     public boolean ironInSight() { return ironInSight.getAsBoolean(); }
 
-    /** Coal within the coal step's own search, buried or not: the torches are topped up to the full stock only when it is there to be had. */
+    /** Coal the coal step's own search sees, not coal inside the rock: the torches are topped up to the full stock only when it is there to be had. */
     public boolean coalInSight() { return coalInSight.getAsBoolean(); }
 
     /** The goal has already gone out for the iron of a shield once. */

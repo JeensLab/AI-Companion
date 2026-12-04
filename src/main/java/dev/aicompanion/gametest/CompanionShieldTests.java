@@ -308,6 +308,32 @@ public final class CompanionShieldTests {
         });
     }
 
+    /**
+     * Iron on the rock a few blocks from him, and under the rock two floors of iron, open to him through the air between them and shut off by the
+     * stone: more ore than one look's rays, all of it farther than the iron on the rock and read before it. The look takes the nearest first, so
+     * the iron on the rock is seen and the goal goes out for the iron of a shield.
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
+    public static void ironInSightNearerThanACrowdUnderTheRockSendsHimForTheShield(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 15; y++)
+            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y == 1 || y == 3 ? Blocks.IRON_ORE : y == 2 || y == 4 || y > 7 ? Blocks.AIR : Blocks.STONE);
+        // The iron in the open where his search reads it last (the chunk read last, the greatest x and z in it, on the highest floor), nearer than any of the floors.
+        BlockPos center = h.absolutePos(new BlockPos(16, 8, 16)), open = null;
+        java.util.Comparator<BlockPos> read = java.util.Comparator.<BlockPos>comparingInt(pos -> pos.getX() >> 4).thenComparingInt(pos -> pos.getZ() >> 4)
+                .thenComparingInt(BlockPos::getX).thenComparingInt(BlockPos::getZ);
+        for (int dx = -6; dx <= 6; dx++) for (int dz = -6; dz <= 6; dz++) {
+            BlockPos at = center.offset(dx, 0, dz);
+            if (dx * dx + dz * dz >= 4 && dx * dx + dz * dz <= 16 && (open == null || read.compare(at, open) > 0)) open = at;
+        }
+        h.getLevel().setBlock(open, Blocks.IRON_ORE.defaultBlockState(), 3);
+        CompanionEntity c = h.spawn(dev.aicompanion.AICompanionMod.COMPANION.get(), 16, 8, 16);
+        ItemStack[] bag = CompanionDiamondGoalTests.supplies(0, 4);
+        for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.bind(h, c, 3);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        h.succeedWhen(() -> h.assertTrue(CompanionDiamondGoalTests.goal(h, r).shieldTrek(), "Not out for the iron of a shield | " + CompanionDiamondGoalTests.report(h, r)));
+    }
+
     /** Three ingots beyond the sword's make a second iron pickaxe on the surface, and the shield takes only what that leaves. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 100)
     public static void threeSpareIngotsMakeASecondIronPickaxeAheadOfTheShield(GameTestHelper h) {

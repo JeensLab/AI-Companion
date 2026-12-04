@@ -8,7 +8,10 @@ import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -132,7 +135,7 @@ final class CompanionExpeditionOre {
             if (!CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
             if (!CompanionMiningNavigation.dropCollectable(level, pos, feet)) return "drop not collectable";
         }
-        if (mode != Mode.NEAR && !CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
+        if (mode != Mode.NEAR && !CompanionOre.visible(level, eye, pos, new int[1])) return "not visible";
         return "taken";
     }
 
@@ -149,21 +152,23 @@ final class CompanionExpeditionOre {
         // Coal in the walls of the way down keeps the torch stock up without a climb: taken whenever the stock is short, in any mode (descent of seed 20261031: down with thirty-two torches, up for light at y -30, the coal on the way passed by).
         boolean coal = w.items.countCarried(net.minecraft.world.item.Items.TORCH) < CompanionExpeditionSupply.TORCHES_STOCK;
         Vec3 eye = owner.getEyePosition();
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
+        List<BlockPos> candidates = new ArrayList<>();
+        List<BlockPos> missed = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (!state.is(BlockTags.DIAMOND_ORES) && !(coal && state.is(BlockTags.COAL_ORES))) continue;
-            double distance = eye.distanceToSqr(pos.getCenter());
-            if (distance >= bestDistance || !exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
-            if (!dig.hasTool(state)) { missedDiamond |= state.is(BlockTags.DIAMOND_ORES); continue; }
-            if (mode == Mode.NEAR && !withinHands(level, eye, feet, pos, distance)) continue;
-            if (mode != Mode.NEAR && !CompanionMiningNavigation.visible(owner, eye, pos)) continue;
-            best = pos.immutable();
-            bestDistance = distance;
+            if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
+            if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
+            candidates.add(pos.immutable());
         }
-        return best;
+        // A diamond he has no pickaxe for is reported only when he has seen it.
+        if (!missed.isEmpty() && !missedDiamond) missedDiamond = new CompanionOre.Look(level, eye).nearest(missed) != null;
+        // The nearest first: in his hands, or in one look of his eyes.
+        if (mode != Mode.NEAR) return new CompanionOre.Look(level, eye).nearest(candidates);
+        candidates.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter())));
+        for (BlockPos pos : candidates) if (withinHands(level, eye, feet, pos, eye.distanceToSqr(pos.getCenter()))) return pos;
+        return null;
     }
 
     /**

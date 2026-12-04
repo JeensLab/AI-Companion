@@ -52,8 +52,8 @@ final class CompanionAgendaWaits {
         return true;
     }
 
-    /** The ore search came back empty for iron: none seen within its depth, or seen but not safely reachable from here. */
+    /** The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here. */
     static boolean ironBeyondReach(String report) {
-        return report.contains("«железная руда»") && (report.contains("блоков вниз.") || report.contains("не нашёл безопасного хода"));
+        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 }

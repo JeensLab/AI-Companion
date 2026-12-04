@@ -614,7 +614,7 @@ public final class CompanionAgenda {
             if (milestone.kind() == Kind.EXPEDITION) { counter[0] = 0; goal.workTicks = 0; }
             return;
         }
-        // The iron is below what the ore search sees: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
+        // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
         if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironBeyondReach(outcome.report())) {
             goal.descendForOre = true; counter[1] = 0;
             return;
