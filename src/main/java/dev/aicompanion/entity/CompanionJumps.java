@@ -62,13 +62,14 @@ final class CompanionJumps {
         }
     }
 
-    /** The two cells beside a diagonal step have no floor of their own: the step is a hop over the corner of a pit. */
+    /** The two cells beside a diagonal step have no floor of their own: the step is a hop over the corner of a pit. A block with a
+     * shape to stand on (farmland's 15/16 too, which no face of the game's own is «full») or water under the cell is a floor. */
     private boolean corner(Node from, int dx, int dz) {
         for (var pos : new net.minecraft.core.BlockPos[]{
                 new net.minecraft.core.BlockPos(from.x + Integer.signum(dx), from.y - 1, from.z),
                 new net.minecraft.core.BlockPos(from.x, from.y - 1, from.z + Integer.signum(dz))}) {
-            var floor = mob.level().getBlockState(pos);
-            if (floor.isFaceSturdy(mob.level(), pos, net.minecraft.core.Direction.UP)) return false;
+            var state = mob.level().getBlockState(pos);
+            if (!state.getCollisionShape(mob.level(), pos).isEmpty() || !state.getFluidState().isEmpty()) return false;
         }
         return true;
     }

@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
@@ -316,14 +317,24 @@ final class CompanionDescent {
         BlockPos feet = owner.blockPosition();
         BlockPos support = feet.below();
         // Up the way he came down: the stair is a walk of one-block steps, so the game's own path takes him home while he takes
-        // his cells out from under him — the cell he stands on is never broken, only the ones he has already left.
-        if (!at(home)) {
-            if (owner.getNavigation().isDone()) {
+        // his cells out from under him — the cell he stands on is never broken, only the ones he has already left. The next cell
+        // is read only with his feet down: in the air over a step his feet are one above it, and the cell above that one is a step
+        // of two he cannot take (the jump of a stair cell is one block).
+        boolean homeCell = owner.onGround() && owner.blockPosition().equals(home);
+        if (!homeCell) {
+            if (owner.onGround() && owner.getNavigation().isDone()) {
                 // No walk of the game's up the stair: it is his own cells, one up and one aside, and his feet take such a step
                 // only with a jump — the cell of his stair at his own level is the next place to stand, and home is the last.
                 BlockPos up = placed.stream().filter(cell -> cell.getY() == feet.getY())
                         .min(java.util.Comparator.comparingDouble(cell -> cell.distSqr(feet))).orElse(null);
-                walkUp(up != null ? up.above() : home);
+                if (up != null) walkUp(up.above());
+                else {
+                    // Nothing of his stair above him: home is walked to as any cell is, and a step off the last cell of the stair
+                    // is no jump (a body on the edge of a cell one across reads itself at home and never steps off it).
+                    Path wayHome = owner.work.route.toCells(java.util.Set.of(home));
+                    if (wayHome != null && wayHome.canReach()) CompanionMiningNavigation.walk(owner, wayHome);
+                    else walkUp(home);
+                }
             }
         } else if (!owner.getNavigation().isDone()) {
             owner.getNavigation().stop();
@@ -331,13 +342,16 @@ final class CompanionDescent {
         BlockPos pick = null;
         int lowest = Integer.MAX_VALUE;
         for (BlockPos cell : placed) {
-            if (cell.equals(support) || cell.getY() > feet.getY() - 1) continue;
+            // Only the cells well under his feet: the step he stands on and the one below it are what he may still fall back onto
+            // (in the air over his stair his feet are one above it, and a jump missed from the step above drops him two — taking that
+            // cell left him nothing to climb onto). On home's own cell the last of them goes: there is no fall left to break.
+            if (cell.equals(support) || cell.getY() > feet.getY() - (homeCell ? 2 : 3)) continue;
             if (owner.distanceToSqr(cell.getCenter()) > REACH_SQR) continue;
             if (cell.getY() < lowest) { lowest = cell.getY(); pick = cell; }
         }
         if (pick != null) { take(level, pick); return false; }
         // Nothing below him in reach: he still stands on a cell of his own stair, and the walk home lifts him off it.
-        if (at(home) && placed.contains(support)) { take(level, support); return false; }
+        if (homeCell && placed.contains(support)) { take(level, support); return false; }
         if (placed.isEmpty()) { clear(); return true; }
         return false;
     }
