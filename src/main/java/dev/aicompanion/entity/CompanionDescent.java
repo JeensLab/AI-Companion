@@ -79,6 +79,9 @@ final class CompanionDescent {
     Outcome tickTowardCell(BlockPos cell) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         if (target == null || !cell.equals(target)) {
+            // A stair of his own still stands: it comes back before another one is planned, or its cells would be forgotten
+            // in the air with nothing to take them down.
+            if (!placed.isEmpty()) { requestCleanup(); return Outcome.WORKING; }
             target = cell.immutable();
             plan.clear(); placed.clear(); next = 0; ticks = stalledTicks = 0; cooldown = 0; walking = null; stepping = null;
             if (!planStair(level, cell)) { String why = failureReason; clear(); failureReason = why; return Outcome.FAILED; }
@@ -308,24 +311,34 @@ final class CompanionDescent {
             clear();
             return true;
         }
+        if (cleanupTicks % 20 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_cleanup", "entity", owner.getUUID(),
+                "at", owner.blockPosition(), "home", home.toShortString(), "left", placed.size(), "recovering", recovering, "ground", owner.onGround());
         BlockPos feet = owner.blockPosition();
-        // The lowest cell of his own stair within reach and not the one under his feet: the stair comes back from below, as a
-        // floor across a gap does from its far side, and he never breaks the cell he stands on.
+        BlockPos support = feet.below();
+        // Up the way he came down: the stair is a walk of one-block steps, so the game's own path takes him home while he takes
+        // his cells out from under him — the cell he stands on is never broken, only the ones he has already left.
+        if (!at(home)) {
+            if (owner.getNavigation().isDone()) {
+                // No walk of the game's up the stair: it is his own cells, one up and one aside, and his feet take such a step
+                // only with a jump — the cell of his stair at his own level is the next place to stand, and home is the last.
+                BlockPos up = placed.stream().filter(cell -> cell.getY() == feet.getY())
+                        .min(java.util.Comparator.comparingDouble(cell -> cell.distSqr(feet))).orElse(null);
+                walkUp(up != null ? up.above() : home);
+            }
+        } else if (!owner.getNavigation().isDone()) {
+            owner.getNavigation().stop();
+        }
         BlockPos pick = null;
         int lowest = Integer.MAX_VALUE;
         for (BlockPos cell : placed) {
-            if (cell.equals(feet.below()) || owner.distanceToSqr(cell.getCenter()) > REACH_SQR) continue;
+            if (cell.equals(support) || cell.getY() > feet.getY() - 1) continue;
+            if (owner.distanceToSqr(cell.getCenter()) > REACH_SQR) continue;
             if (cell.getY() < lowest) { lowest = cell.getY(); pick = cell; }
         }
         if (pick != null) { take(level, pick); return false; }
-        // Nothing of it in reach but the cell under his feet: the ground he came from, and the top cell comes back from there.
-        if (placed.contains(feet.below())) {
-            if (!at(home)) walkUp(home);
-            return false;
-        }
-        // Out of its reach: up to the nearest cell of the stair still standing.
-        BlockPos nearest = placed.stream().min(java.util.Comparator.comparingDouble(cell -> owner.distanceToSqr(cell.getCenter()))).orElse(null);
-        if (nearest != null && !at(nearest.above())) walkUp(nearest.above());
+        // Nothing below him in reach: he still stands on a cell of his own stair, and the walk home lifts him off it.
+        if (at(home) && placed.contains(support)) { take(level, support); return false; }
+        if (placed.isEmpty()) { clear(); return true; }
         return false;
     }
 
@@ -345,6 +358,7 @@ final class CompanionDescent {
         placed.remove(pos);
         cooldown = BREAK_INTERVAL;
         stalledTicks = 0;
+        cleanupTicks = 0;
     }
 
     /** A walk to the cell of his stair above him: a step up the way he came down, taken as the column's own jump is. */
