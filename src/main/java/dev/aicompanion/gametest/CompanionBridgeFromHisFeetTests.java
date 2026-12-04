@@ -205,7 +205,7 @@ public final class CompanionBridgeFromHisFeetTests {
      * one below and one aside from the last, laid from what he carries; he takes the drop and climbs back over his own stair,
      * breaking every cell he leaves behind, its soil in his bag. No «ни столба, ни моста».
      */
-    @GameTest(template = "way_wide", timeoutTicks = 6000)
+    @GameTest(template = "way_wide", timeoutTicks = 20000)
     public static void aDropThatFellOffTheIslandIsTakenByAStairDown(GameTestHelper h) {
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         for (int x = 2; x <= 40; x++) for (int z = 8; z <= 24; z++) h.setBlock(new BlockPos(x, GROUND_FAR, z), Blocks.STONE);

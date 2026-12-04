@@ -35,7 +35,7 @@ final class CompanionDescent {
     /** Ticks one step may stand without him on it, and the walks one cell may spend. */
     private static final int STEP_TICKS = 80, LEGS = 6;
     /** Ticks the way back may spend before his own stair is left standing (another player may need the ground). */
-    private static final int CLEANUP_TICKS = 1800;
+    private static final int CLEANUP_TICKS = 8000;
     private static final double REACH_SQR = 16.0D;
 
     /**
@@ -352,10 +352,13 @@ final class CompanionDescent {
         if (!cell.equals(walking)) { walking = cell; legs = 0; }
         if (at(cell)) return true;
         owner.workStatus("Возвращаюсь по своему спуску.");
-        // A cell one up and aside is no walk of the game's: his feet take a step of a block only with a jump, as the column's.
+        // A cell one up and aside is no walk of the game's: his feet take a step of a block only with a jump, as the column's. The
+        // jump is asked at the pace the column asks it, slow: a cell of the stair is one wide, and a run onto it carries him past.
         owner.getNavigation().stop();
-        owner.getMoveControl().setWantedPosition(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D, .7D);
-        if (owner.onGround() && cell.getY() > owner.getY() + .4D) owner.getJumpControl().jump();
+        owner.getMoveControl().setWantedPosition(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D, .55D);
+        // A goal holding the jump flag can keep the game's own jump from him (the recovery goal holds it): while his feet stay
+        // down the mob's jump is made straight, the same call the game makes for it, as the column's own jump does.
+        if (owner.onGround() && cell.getY() > owner.getY() + .4D) { owner.getJumpControl().jump(); owner.jumpFromGround(); }
         return false;
     }
 
