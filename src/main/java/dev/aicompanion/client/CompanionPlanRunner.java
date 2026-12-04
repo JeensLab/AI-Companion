@@ -372,6 +372,8 @@ public final class CompanionPlanRunner {
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
         // The interrupted step as it ran: a retry asks only for what is left of it.
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        // The later steps of its ore it took into its trip come back after it: the rest of the order is not lost with the trip.
+        else if (run.mergedAt == start && !tail.isEmpty()) tail.addAll(1, run.merged);
         rest.addAll(tail);
         run.rest = List.copyOf(rest);
     }
@@ -527,8 +529,13 @@ public final class CompanionPlanRunner {
     /** Takes the steps of the same ore right after {@code index} out of the plan, up to a trip's most (64); a trip for the rest goes for them too. */
     private static Verdict oreSteps(Run run, int index, PlannedAction action, Verdict verdict) {
         int count = verdict.decision() == Decision.RETRY ? verdict.retry().count() : action.count(), taken = 0;
+        List<PlannedAction> merged = new ArrayList<>();
         while (index + 1 < run.plan.size() && "mine_ore".equals(run.plan.get(index + 1).type()) && run.plan.get(index + 1).item().equals(action.item())
-                && count + taken + run.plan.get(index + 1).count() <= 64) taken += run.plan.remove(index + 1).count();
+                && count + taken + run.plan.get(index + 1).count() <= 64) {
+            merged.add(run.plan.remove(index + 1));
+            taken += merged.getLast().count();
+        }
+        if (taken > 0) { run.merged = List.copyOf(merged); run.mergedAt = index; }
         if (taken == 0 || verdict.decision() != Decision.RETRY) return verdict;
         return new Verdict(Decision.RETRY, new PlannedAction(verdict.retry().type(), 0, count + taken, verdict.retry().item()), verdict.reason());
     }
@@ -579,6 +586,9 @@ public final class CompanionPlanRunner {
         /** The step that runs now and its index; a retry differs from the plan's own step. */
         PlannedAction running;
         int runningAt = -1;
+        /** The later steps of one ore order taken out of the plan into the trip of the step at {@code mergedAt}, for the rest of a cancel. */
+        List<PlannedAction> merged = List.of();
+        int mergedAt = -1;
         /** What a cancel left of the plan; null until one did. The batch a settle was collecting, for that rest. */
         List<PlannedAction> rest;
         long settling;

@@ -63,6 +63,8 @@ final class CompanionExpedition {
     private Stage stage = Stage.LOCATE;
     private boolean active, hadStone, unheld, joining, towardOrigin, surfaceOnly, wetTurn;
     private long stepEnd, nextLightClimb, begun;
+    /** The game time the day of the trip this step is for ends (CompanionAgendaTrip), when it began before the step: the step's day ends then too. */
+    private long dayEnd = Long.MAX_VALUE;
     /** The surface entrance of the mine whose way up ended closed: kept over the steps (not cleared by {@link #reset}) until a climb gets out, so no climb walks into the same trap again. */
     private BlockPos noWayUpFrom;
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
@@ -127,6 +129,13 @@ final class CompanionExpedition {
     void expireStep(ServerLevel level) { stepEnd = level.getGameTime(); }
 
     long stepEnd() { return stepEnd; }
+
+    /** The trip's day ends at {@code at}: the step's ends no later, once (a climb or a retreat after that still gets its time), and it leaves by its own way. */
+    void dayEnds(long at) {
+        if (at >= dayEnd) return;
+        dayEnd = at;
+        if (homeEnding == null) stepEnd = Math.min(stepEnd, at);
+    }
 
     /** The climb is cutting its way out of rock: the self-rescue may work. */
     boolean cuttingOut() { return active && stage == Stage.CLIMB && climb.cuttingOut(); }
@@ -216,6 +225,7 @@ final class CompanionExpedition {
         digOutWhy = "";
         resurfaceWhy = homeWhy = null;
         homeEnding = null;
+        dayEnd = Long.MAX_VALUE;
         stage = Stage.LOCATE;
         plan = null;
         route = List.of();
@@ -435,7 +445,7 @@ final class CompanionExpedition {
         // Ore seen on an earlier trip with no pickaxe for it is the first thing the floor gives, once a pickaxe of his takes it (spec 7).
         BlockPos known = ore.known((ServerLevel) owner.level(), owner.blockPosition(), CompanionShaftPlan.MAX_TUNNEL_CELLS);
         if (known != null) ore.aim((ServerLevel) owner.level(), known);
-        holdStep(begun + CompanionShaftPlan.FLOOR_TICKS - owner.level().getGameTime());
+        holdStep(Math.min(begun + CompanionShaftPlan.FLOOR_TICKS, dayEnd) - owner.level().getGameTime());
         w.deadline = Math.max(w.deadline, stepEnd + CAVE_RESERVE + 40);
     }
 

@@ -94,6 +94,8 @@ public final class CompanionAgendaData extends SavedData {
         public int resultCount() { return results.size(); }
         /** Why a trip to the mine ended, empty while it goes on; and what its end says (CompanionAgendaTrip). */
         public String tripReport() { return CompanionAgendaTrip.ended(this) ? CompanionAgendaTrip.done(this) : ""; }
+        /** For GameTests: the trip began {@code ticks} earlier than it did, so its day ends that much sooner. */
+        public void ageTrip(long ticks) { CompanionAgendaTrip.age(this, ticks); }
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
         public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }

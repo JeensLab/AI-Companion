@@ -37,7 +37,7 @@ final class CompanionOreMining {
     private Boolean noWalkHome;
     private long homeWork = -1;
     /**
-     * The norm of the player's order when it is his whole request (CompanionAgenda.loneNorm: its count, or the whole count of the steps it was cut into),
+     * The norm of the player's order when it is his whole request (CompanionAgenda.loneNorm: its count, or the count of the steps it was cut into not done yet),
      * 0 otherwise: ore he could take none of makes it his long goal, a trip with kit and hand-over.
      */
     int lone;

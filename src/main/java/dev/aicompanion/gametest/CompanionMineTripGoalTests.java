@@ -116,6 +116,42 @@ public final class CompanionMineTripGoalTests {
         });
     }
 
+    /**
+     * The trip's day runs out while he works the floor: the mine step is not cut from outside but ends by its own way, the day said as the reason,
+     * climbs, and every ore goes to the player.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = TIMEOUT)
+    public static void theDayOverDownInTheMineEndsTheTripByItsOwnWayUp(GameTestHelper h) {
+        CompanionDiamondGoalTests.mountain(h, false);
+        CompanionEntity c = h.spawn(dev.aicompanion.AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        List<ItemStack> bag = new ArrayList<>(List.of(supplies(64, 4)));
+        bag.add(new ItemStack(Items.RAW_IRON, IRON));
+        for (int slot = 0; slot < bag.size(); slot++) c.setItem(slot, bag.get(slot));
+        Rig r = bind(h, c, 3);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = stairs.getLast(), entrance = stairs.getFirst();
+        c.teleportTo(foot.getX() + 0.5, foot.getY(), foot.getZ() + 0.5);
+        r.p().teleportTo(entrance.getX() + 2.5, entrance.getY(), entrance.getZ() + 2.5);
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "pursue_goal", "mine_trip", 1).status() == CompanionActionResult.Status.ACCEPTED, "Trip not taken");
+        long[] work = {0};
+        CompanionActionResult[] ended = {null};
+        h.onEachTick(() -> {
+            if (work[0] == 0 && c.expeditionStage().equals("BRANCH")) {
+                work[0] = c.activeWorkId();
+                goal(h, r).ageTrip(dev.aicompanion.entity.CompanionShaftPlan.FLOOR_TICKS);
+            }
+            if (work[0] != 0 && ended[0] == null && c.workResult(work[0]) != null) ended[0] = c.workResult(work[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ended[0] != null && ended[0].status() != CompanionActionResult.Status.CANCELLED && ended[0].message().contains("Прошёл игровой день"),
+                    "The mine step did not end by its own day: " + (ended[0] == null ? "still on" : ended[0].status() + " " + ended[0].message()));
+            h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED && given(h, r, Items.RAW_IRON) >= IRON && count(c, Items.RAW_IRON) == 0,
+                    "Given iron " + given(h, r, Items.RAW_IRON) + " | " + report(h, r));
+            h.assertTrue(goal(h, r).tripReport().contains("Ушёл из шахты: Прошёл игровой день"), "End: " + goal(h, r).tripReport());
+        });
+    }
+
     /** «Добудь железо» with no iron in sight (A3): not «пусто» but the goal of a trip to the mine for it, with the count said. */
     @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = 1200)
     public static void anOrderForOreHeDoesNotSeeBecomesATripToTheMine(GameTestHelper h) {

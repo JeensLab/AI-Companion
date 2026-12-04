@@ -66,8 +66,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private boolean began;
     /** A long goal's own steps (CompanionAgenda): his own work, not orders of the player, and its smelts park as his own batches. */
     private final boolean goal;
-    /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
+    /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. at: the step it runs. */
     private volatile List<PlannedAction> plan = List.of();
+    private volatile int at;
 
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         this(server, playerId, trace, cancelled, (plan, index) -> { });
@@ -101,7 +102,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Whether a step of this kind is waited for by its own work id (the plan must not report it before the walk ends). */
     public static boolean tracksWork(String action) { return TRACKED_WORK.contains(action) || "fish".equals(action) || "break_block".equals(action) || "open_end_portal".equals(action) || "sleep".equals(action); }
 
-    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
+    @Override public void progress(java.util.List<PlannedAction> plan, int index) { at = index; this.plan = List.copyOf(plan); progress.accept(plan, index); }
 
     /** Ordered on the same server executor as dispatch, restricted to this request's own work ID. */
     public void cancelWork() {
@@ -271,14 +272,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             }
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
-            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan);
+            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan, at);
             CompanionActionResult result;
             try {
                 result = goal
                         ? CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location())
                         : CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
-                if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
+                if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of(), 0);
             }
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (dispatched && "wait".equals(action.type()) && companion != null) companion.autonomy().clearHalt(before != null && stoppedBefore);

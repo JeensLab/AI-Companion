@@ -86,17 +86,20 @@ final class CompanionAgendaTrip {
 
     static boolean ended(Goal goal) { return goal.trip.contains(WHY); }
 
-    /** The whole count of a plan of mine_ore steps of one ore (the codec cuts a large order by 16), up to a trip's most; 0 for any other plan. */
-    static int oneOre(List<PlannedAction> plan) {
+    /**
+     * The count of the steps from {@code at} on of a plan of mine_ore steps of one ore (the codec cuts a large order by 16), whose whole count is
+     * up to a trip's most; 0 for any other plan. The steps done before are mined already: a later step's trip goes for the rest only.
+     */
+    static int oneOre(List<PlannedAction> plan, int at) {
         if (plan.isEmpty() || !plan.stream().allMatch(step -> "mine_ore".equals(step.type()) && step.item().equals(plan.getFirst().item()))) return 0;
-        int all = plan.stream().mapToInt(PlannedAction::count).sum();
-        return all <= NORM_MAX ? all : 0;
+        if (plan.stream().mapToInt(PlannedAction::count).sum() > NORM_MAX) return 0;
+        return plan.subList(Math.min(at, plan.size()), plan.size()).stream().mapToInt(PlannedAction::count).sum();
     }
 
-    /** The norm of the trip that is the owner's goal now; {@code step}, the step's own count, for any other step. */
+    /** The norm of the trip that is the owner's goal, while its step is the one running; {@code step}, the step's own count, for any other step. */
     static int norm(CompanionEntity c, int step) {
         Goal goal = c.getServer() == null || c.getOwnerId() == null ? null : CompanionAgenda.goal(c.getServer(), c.getOwnerId());
-        return goal != null && trip(goal.playbook()) ? goal.book().tier() : step;
+        return goal != null && trip(goal.playbook()) && CompanionAgenda.running(c.getOwnerId()) ? goal.book().tier() : step;
     }
 
     /** The trip is over: why, and the ore he carries now, which is what goes to the player (what he had before the trip too). */
@@ -161,9 +164,16 @@ final class CompanionAgendaTrip {
         return true;
     }
 
+    /** The game time a trip's day ends at; never for a trip already over or any other goal. */
+    static long dayEnd(Goal goal) {
+        return trip(goal.playbook()) && !ended(goal) && goal.trip.contains(SINCE) ? goal.trip.getLong(SINCE) + CompanionShaftPlan.FLOOR_TICKS : Long.MAX_VALUE;
+    }
+
+    static void age(Goal goal, long ticks) { goal.trip.putLong(SINCE, goal.trip.getLong(SINCE) - ticks); }
+
     /** A game day has passed since the trip began: it is over now. True when that ended it. */
     static boolean dayOver(CompanionAgendaData data, Goal goal, CompanionEntity c) {
-        if (!trip(goal.playbook()) || ended(goal) || !goal.trip.contains(SINCE) || c.level().getGameTime() - goal.trip.getLong(SINCE) < CompanionShaftPlan.FLOOR_TICKS) return false;
+        if (c.level().getGameTime() < dayEnd(goal)) return false;
         end(data, goal, c, CompanionExpeditionTrip.DAY);
         return true;
     }

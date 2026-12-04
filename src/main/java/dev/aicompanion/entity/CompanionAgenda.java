@@ -169,19 +169,19 @@ public final class CompanionAgenda {
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
 
-    /** The queue's port, on the server thread right before it dispatches a step: the class of the whole request. */
-    public static void request(UUID owner, List<PlannedAction> plan) {
+    /** The queue's port, on the server thread right before it dispatches the step {@code at}: the class of the whole request. */
+    public static void request(UUID owner, List<PlannedAction> plan, int at) {
         List<String> types = plan.stream().map(PlannedAction::type).toList();
         Boolean holds = holds(types);
         if (holds == null) REQUESTS.remove(owner); else REQUESTS.put(owner, holds);
-        // The codec cuts a large ore order into steps of 16: those steps are one order, its norm their whole count.
-        int ore = CompanionAgendaTrip.oneOre(plan);
+        // The codec cuts a large ore order into steps of 16: those steps are one order, its norm the count of those not done yet.
+        int ore = CompanionAgendaTrip.oneOre(plan, at);
         if (types.isEmpty()) STEPS.remove(owner); else STEPS.put(owner, ore > 0 ? 1 : types.size());
         if (ore > 0) ORE.put(owner, ore); else ORE.remove(owner);
     }
 
     /**
-     * The norm of a trip the ore order now dispatched may turn into: {@code count}, or the whole count of the steps it was cut into; 0 when the order is
+     * The norm of a trip the ore order now dispatched may turn into: {@code count}, or the count of the steps it was cut into from it on; 0 when the order is
      * a step of a longer request, which goes on after it.
      */
     static int loneNorm(UUID owner, int count) { return STEPS.getOrDefault(owner, 1) > 1 ? 0 : ORE.getOrDefault(owner, count); }
@@ -425,8 +425,10 @@ public final class CompanionAgenda {
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
         if (goal.state == State.ACTIVE && c.level() == player.level()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
-        // A trip's day ends it while its mine step is under way too (a reload starts that step's own day again): he climbs and hands over.
-        if (run != null && CompanionAgendaTrip.dayOver(data, goal, c)) { cancelRun(owner, c); return; }
+        // A trip's day ends it while a step is under way too (a reload starts the mine step's own day again): a kit step is cut; the mine step's day
+        // ends with the trip's, and it leaves by its own way (a breach sealed, the climb), after which the goal hands over.
+        if (ownsExpedition(run, c)) c.work.expedition.dayEnds(CompanionAgendaTrip.dayEnd(goal));
+        else if (run != null && CompanionAgendaTrip.dayOver(data, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
         if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }

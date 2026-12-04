@@ -297,7 +297,7 @@ final class CompanionExpeditionDig {
         BlockPos feet = owner.blockPosition();
         List<BlockPos> ores = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
-            if (level.hasChunkAt(pos) && kind.is(level.getBlockState(pos))) ores.add(pos.immutable());
+            if (level.hasChunkAt(pos) && kind.is(level.getBlockState(pos)) && !w.mine.carriesStand(pos)) ores.add(pos.immutable());
         }
         // Seen as a player sees it (CompanionOre#visible): not through lava, not round a corner.
         return new CompanionOre.Look(level, owner.getEyePosition()).nearest(ores) != null;

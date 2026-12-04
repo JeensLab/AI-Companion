@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -13,6 +14,9 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.UUID;
 
 /** The kit of a trip to the mine (task 103): what the chests of the home hold, as the take orders of the kit will find it. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -30,6 +34,23 @@ public final class CompanionAgendaTripTests {
         for (BlockPos half : new BlockPos[]{left, right}) ((ChestBlockEntity) h.getLevel().getBlockEntity(half)).setItem(0, new ItemStack(Items.TORCH, 20));
         int torches = CompanionAgendaTrip.homeChests(h.getLevel(), left).getOrDefault(Items.TORCH, 0);
         h.assertTrue(torches == 40, "Torches counted at home: " + torches);
+        h.succeed();
+    }
+
+    /**
+     * «Добудь 20 железа» cut by the codec into 16 and 4: the first part took its 16 in sight, so the second part, should it take none, becomes a
+     * trip for the 4 left, not for the whole 20 (he would bring 36).
+     */
+    @GameTest(template = "empty")
+    public static void aLaterPartOfACutOreOrderGoesForWhatIsLeftOfIt(GameTestHelper h) {
+        UUID owner = UUID.randomUUID();
+        List<PlannedAction> plan = List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore"), new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"));
+        CompanionAgenda.request(owner, plan, 0);
+        int first = CompanionAgenda.loneNorm(owner, 16);
+        CompanionAgenda.request(owner, plan, 1);
+        int second = CompanionAgenda.loneNorm(owner, 4);
+        CompanionAgenda.request(owner, List.of(), 0);
+        h.assertTrue(first == 20 && second == 4, "Trip norms of the parts: " + first + ", " + second);
         h.succeed();
     }
 

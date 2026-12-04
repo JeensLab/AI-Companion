@@ -108,6 +108,27 @@ public final class CompanionPlanRecoveryTests {
         });
     }
 
+    /**
+     * The first part of «добудь 20 железа» saw 10 of its 16 and went to the mine for the rest and the later part of 4 too; «стоп» on the way: the
+     * rest put aside for «продолжай» still holds the part of 4 before the smelt, not 4 short of it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCancelledTripForTheRestOfAnOrderKeepsItsLaterPart(GameTestHelper h) {
+        var iron = new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore");
+        var part = new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore");
+        var smelt = new PlannedAction("smelt_items", 0, 20, "minecraft:raw_iron");
+        var port = new ScriptedPort();
+        port.add(CompanionActionResult.failed("Добыл 10 из 16." + CompanionPlanRunner.oreRestNote(6)), true, 10);
+        port.add(CompanionActionResult.cancelled("План отменён."), true, 0);
+        var future = CompanionPlanRunner.run(List.of(iron, part, smelt), port);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Runner did not finish");
+            Outcome outcome = future.join();
+            h.assertTrue(port.calls.equals(List.of("mine_ore:16", "dig_for_diamonds:10")), "Calls: " + port.calls);
+            h.assertTrue(outcome.cancelled() && outcome.rest().equals(List.of(iron, part, smelt)), "Rest: " + outcome.rest());
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void cancelledPlanDoesNotRepeatOrListSkippedSteps(GameTestHelper h) {
         var plan = List.of(new PlannedAction("gather_stone", 0, 4), new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe"));
