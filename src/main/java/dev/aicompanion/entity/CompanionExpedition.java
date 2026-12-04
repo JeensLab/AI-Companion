@@ -32,8 +32,6 @@ final class CompanionExpedition {
     private static final int NEAR_ENTRANCE = 16;
     /** Afloat in a pool under a cliff, the surface lies above the reach of the entrance search from his height: it is looked for this much higher, up to the limit. */
     private static final int POOL_RISE = 8, MAX_POOL_RISE = 32;
-    /** Wear of the iron pickaxe kept for the diamond itself, and how near a diamond in sight must be to spend the rest on rock. */
-    private static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
     static final double ENTRANCE_NEAR = 1.0;
     private static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
     /** The item of an order that is only the way up his own stairs, for a goal whose step needs the surface (wood) while he is deep in the mine. */
@@ -57,6 +55,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionWade wade;
     private final CompanionExpeditionEnd finish;
     private final CompanionExpeditionBranch floor;
+    private final CompanionExpeditionNoTool noTool;
     final CompanionExpeditionFight fight;
     final CompanionExpeditionTrip trip;
     private List<BlockPos> route = List.of();
@@ -75,7 +74,10 @@ final class CompanionExpedition {
     private BlockPos stand, sealCell;
     /** The stairs' own direction while a way off liquid runs to a side: they go on in it once that way ends. */
     private Direction dir, driftAlong;
-    private String digOutWhy = "", resurfaceWhy, homeWhy; private Ending homeEnding; // a trip climbing home (goHome): how it ends once up
+    private String digOutWhy = "", resurfaceWhy;
+    /** A trip climbing home ({@link #goHome}): how it ends once up. */
+    private String homeWhy;
+    private Ending homeEnding;
     /** The ore of the order: its floor, what counts as gained, and which ore is taken first. */
     private CompanionOre.Kind kind = CompanionOre.Kind.DIAMOND;
 
@@ -100,6 +102,7 @@ final class CompanionExpedition {
         this.stock = new CompanionExpeditionStock(w, dig);
         this.finish = new CompanionExpeditionEnd(w);
         this.trip = new CompanionExpeditionTrip(w);
+        this.noTool = new CompanionExpeditionNoTool(w, dig, supply);
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
@@ -211,7 +214,8 @@ final class CompanionExpedition {
         stock.reset();
         fight.reset();
         digOutWhy = "";
-        resurfaceWhy = homeWhy = null; homeEnding = null;
+        resurfaceWhy = homeWhy = null;
+        homeEnding = null;
         stage = Stage.LOCATE;
         plan = null;
         route = List.of();
@@ -258,7 +262,8 @@ final class CompanionExpedition {
         if (home != null) { goHome(Ending.HOME, home); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
-        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level); // the climb out with a trip's coal: the player's, not torches
+        // Not on the climb out with a trip's coal: it is the player's, not torches.
+        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
             if (trip.on) { goHome(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
             if (climbForLight()) {
@@ -338,15 +343,8 @@ final class CompanionExpedition {
         CompanionMineSite mine = w.mine;
         BlockPos here = owner.blockPosition();
         joining = joinedBelow = false;
-        // Nothing to dig with and nothing to make a pickaxe of: the walk down his stairs would end at their foot with the climb back.
-        // Not in a pit under the ground (a restarted mine's entrance is the pit itself): there the climb for wood is the way, and ending here would repeat for ever.
-        // Nor in a cave far from the stairs: a mine begun bare-handed there ends buried in a pit (run void-5 of 20261031); below the surface a worn iron pickaxe is still a pickaxe, for ore in sight.
-        boolean inPit = mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above());
-        boolean above = mine.exists() && here.getY() >= mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH;
-        if (mine.exists() && !inPit && !hadStone && !dig.hasRockTool() && (above || !dig.ironLeft(0)) && !supply.canMakePickaxe()) {
-            end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
-            return;
-        }
+        String bare = noTool.bareHanded(level, here, hadStone);
+        if (bare != null) { end(Ending.SUPPLIES, bare); return; }
         if (mine.exists()) {
             mine.verify(level, here);
             int shunned = mine.firstShunned();
@@ -578,16 +576,8 @@ final class CompanionExpedition {
                 && !CompanionExpeditionClimb.surface(level, mine, CompanionExpeditionRecord.standingCell(level, owner))) return false;
         CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, NEAR_RADIUS);
         if (entrance == null) return false;
-        Direction side = entrance.direction();
-        if (entrance.feet().equals(mine.origin())) {
-            for (Direction d : Direction.Plane.HORIZONTAL) {
-                if (mine.originTried(d) || CompanionShaftPlan.assessStep(level, entrance.feet(), d, mine.seals(), mine.avoid()).kind() == CompanionShaftPlan.Kind.BLOCKED) continue;
-                side = d;
-                break;
-            }
-        }
         fresh++;
-        restartAt(level, entrance.feet(), side, -1);
+        restartAt(level, entrance.feet(), CompanionExpeditionRecord.surfaceSide(level, mine, entrance), -1);
         mine.buried(false);
         joining = false;
         owner.workStatus("Ко входу не пройти, начинаю шахту в другом месте на поверхности.");
@@ -673,21 +663,12 @@ final class CompanionExpedition {
             case BLOCKED -> blocked();
             case NO_TOOL -> {
                 plan = null;
-                if (dig.reserved) { owner.workStatus(CompanionExpeditionClimb.LAST_PICKAXE); climbForSupplies(CompanionExpeditionClimb.LAST_PICKAXE); return; }
-                if (!dig.lackedOre && supply.craftStonePickaxe()) return;
-                // Normally the iron one is kept for ore and he goes up for supplies; from a mine started under the ground with no cells of the way up in the record there is no way up,
-                // a step that began without a stone pickaxe has been up for them already: the way back down with nothing new is no use; and from a tunnel at the foot the climb costs more than the wear.
-                if (!dig.lackedOre && !dig.ironForRock && (w.mine.buried() && w.mine.above().isEmpty() || !hadStone || stage == Stage.BRANCH || supply.stuckCrafting()) && dig.spareIron()) { dig.ironForRock = true; return; }
-                // A diamond in sight is worth the last wear of the iron pickaxe: the wear kept for ore is for this very ore, and the way up needs none but the staircase out of a pit.
-                int last = DIAMOND_IRON + CompanionExpeditionClimb.cutWear(w.mine);
-                if (!dig.lackedOre && !dig.ironForRock && dig.ironLeft(last) && dig.oreInSight((ServerLevel) owner.level(), kind, DIAMOND_SIGHT)) { dig.ironForRock(last); return; }
-                // A pit under the ground has no supplies above it, and its entrance leads nowhere: wood and stone are at the first entrance on the surface.
-                ServerLevel level = (ServerLevel) owner.level();
-                if (!trip.on && !dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
-                    restartAtOrigin(level, CompanionExpeditionClimb.shortage(false, hadStone));
-                    return;
+                switch (noTool.way(stage == Stage.BRANCH, hadStone, !trip.on && !towardOrigin, kind, FAR_ENTRANCE)) {
+                    case GOES_ON -> { }
+                    case LAST_PICKAXE -> { owner.workStatus(CompanionExpeditionClimb.LAST_PICKAXE); climbForSupplies(CompanionExpeditionClimb.LAST_PICKAXE); }
+                    case ORIGIN -> restartAtOrigin((ServerLevel) owner.level(), CompanionExpeditionClimb.shortage(false, hadStone));
+                    case CLIMB -> climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
                 }
-                climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
             }
             case FULL -> leave(Ending.BLOCKED, CompanionExpeditionTrip.FULL_BAG);
         }
@@ -765,6 +746,7 @@ final class CompanionExpedition {
 
     /** A trip ends at home by his stairs (spec 9): up first, then the end; with no way up, where he stands. Any other step ends in place, as {@code other}. */
     private void leave(Ending other, String why) { if (trip.on) goHome(Ending.HOME, why); else end(other, why); }
+
     private void goHome(Ending ending, String why) {
         if (homeEnding == null && underground() && !noWayUp()) {
             climb.begin(why.isEmpty() ? "Набрал, сколько нужно." : why, owner.blockPosition());

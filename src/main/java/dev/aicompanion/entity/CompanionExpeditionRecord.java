@@ -223,6 +223,14 @@ public final class CompanionExpeditionRecord {
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
      * Null when the restarts are used up, the entrance is unknown or unloaded, or every side was tried or is shut.
      */
+    /** The side of new stairs at a surface entrance: its own, or at the first entrance of the mine the first side not tried from it and not blocked. */
+    static Direction surfaceSide(ServerLevel level, CompanionMineSite mine, CompanionShaftPlan.Entrance entrance) {
+        if (!entrance.feet().equals(mine.origin())) return entrance.direction();
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            if (!mine.originTried(d) && CompanionShaftPlan.assessStep(level, entrance.feet(), d, mine.seals(), mine.avoid()).kind() != CompanionShaftPlan.Kind.BLOCKED) return d;
+        return entrance.direction();
+    }
+
     static Direction originSide(ServerLevel level, CompanionMineSite mine) {
         BlockPos origin = mine.origin();
         if (!mine.exists() || origin == null || mine.restarts() >= MAX_RESTARTS || !level.hasChunkAt(origin)) return null;
