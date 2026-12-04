@@ -258,7 +258,8 @@ final class CompanionExpedition {
         if (danger != null) { startRetreat(level, danger); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
-        if (plan == null) supply.craftTorches(level);
+        // The climb out with what a trip mined: its coal is the player's now, not torches for stairs already lit.
+        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
             if (trip.on) { end(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
             if (climbForLight()) {

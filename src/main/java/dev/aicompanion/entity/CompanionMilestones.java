@@ -77,7 +77,8 @@ public final class CompanionMilestones {
                         : atLeast(piece, effective(tier, fallback)).contains(facts.worn(piece.slot));
                 case MATERIALS -> facts.carried(effective(tier, fallback).material) >= need(facts, fallback, all);
                 case FOOD -> facts.carried(READY_FOOD::contains) >= count;
-                case EXPEDITION -> facts.carried(item) >= count;
+                // A trip for ore (no item) is over by the goal's own record of it (CompanionAgendaTrip), not by the bag.
+                case EXPEDITION -> item != null && facts.carried(item) >= count;
                 // The obsidian of a portal that stands near went into it: it is not got again for a second one.
                 case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && facts.portal();
                 case PORTAL -> facts.portal();
@@ -109,7 +110,7 @@ public final class CompanionMilestones {
                     signature.add(facts.carried(RAW_MEAT::contains));
                 }
                 case STOCK -> signature.add(facts.carried(item));
-                case EXPEDITION -> { signature.add(facts.carried(item)); signature.add(facts.mineOpened()); }
+                case EXPEDITION -> { signature.add(item == null ? 0 : facts.carried(item)); signature.add(facts.mineOpened()); }
                 case PORTAL -> signature.add(facts.carried(Items.OBSIDIAN));
                 case SKILL, DRAGON -> { }
             }
@@ -189,6 +190,8 @@ public final class CompanionMilestones {
         }
 
         private Step digStep(CompanionFacts facts) {
+            // The diamond goal digs for the diamonds it still lacks; a trip names its ore («iron», «any») and goes for its whole norm.
+            if (item == null) return new Step("dig_for_diamonds", key.substring(key.indexOf(':') + 1), count, "auto");
             return new Step("dig_for_diamonds", "", Math.max(1, count - facts.carried(item)), "auto");
         }
 
@@ -332,6 +335,12 @@ public final class CompanionMilestones {
     /** The mine: done when the bag holds {@code count} diamonds; each step of it is bounded, the goal repeats the step. */
     static Milestone expedition(int count) {
         return new Milestone("expedition:diamond", Kind.EXPEDITION, null, null, Items.DIAMOND, count, "добыть алмазы: " + count, true);
+    }
+
+    /** A trip to the mine for {@code norm} of the ore ({@code kind} null: any ore), ended by the goal's record of the trip, not by the bag. */
+    static Milestone trip(CompanionOre.Kind kind, int norm) {
+        return new Milestone("expedition:" + (kind == null ? CompanionExpeditionTrip.ANY : kind.key()), Kind.EXPEDITION, null, null, null, norm,
+                "добыть в шахте " + (kind == null ? "руды" : kind.genitive) + ": " + norm, true);
     }
 
     /** A lit Nether portal near the player, built by him with what he carries (CompanionPortalBuild) or found standing. */

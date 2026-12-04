@@ -13,7 +13,7 @@ import java.util.List;
  * are listed too, so he says honestly how far he gets now; each new skill turns one of them on without touching the engine.
  */
 public final class CompanionPlaybooks {
-    public static final List<String> IDS = List.of("gear_up", "prepare_nether", "defeat_ender_dragon", "find_diamonds");
+    public static final List<String> IDS = List.of("gear_up", "prepare_nether", "defeat_ender_dragon", "find_diamonds", CompanionAgendaTrip.ANY_ID);
     /** Diamonds a find_diamonds goal asks for when none are named, and the most it takes (the count rides in the tier slot of the goal). */
     public static final int DIAMONDS_DEFAULT = 3, DIAMONDS_MAX = 16;
 
@@ -53,7 +53,9 @@ public final class CompanionPlaybooks {
                 int count = tier < 1 ? DIAMONDS_DEFAULT : Math.min(tier, DIAMONDS_MAX);
                 yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(count));
             }
-            default -> null;
+            // «Сходи в шахту»: any ore, 64 of it (spec 1); «mine:iron» and the like are the trips an order for ore unseen turns into.
+            case CompanionAgendaTrip.ANY_ID -> new Playbook(CompanionAgendaTrip.ANY_ID, CompanionAgendaTrip.NORM_ANY, "поход в шахту", List.of(CompanionMilestones.trip(null, CompanionAgendaTrip.NORM_ANY)));
+            default -> CompanionAgendaTrip.playbook(id, tier);
         };
     }
 

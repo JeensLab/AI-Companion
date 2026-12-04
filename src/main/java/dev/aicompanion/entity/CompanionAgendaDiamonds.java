@@ -5,15 +5,20 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * The last step of the diamond goal: the diamonds go to the player and the confirmed delivery ends it (moved out of {@link CompanionAgenda}).
+ * The last step of the diamond goal and of a trip to the mine ({@link CompanionAgendaTrip}): the diamonds, or every ore of the trip, go to the player
+ * and the confirmed delivery ends it (moved out of {@link CompanionAgenda}).
  * Delivery is any of three, in turn: into his hands (the throw at his feet); when that does not come off in time, into a chest of the home;
  * with no home or no room there, kept apart from the bag for the meeting (CompanionPlayersThings). The goal is done with each of them.
  */
@@ -31,11 +36,27 @@ final class CompanionAgendaDiamonds {
 
     private CompanionAgendaDiamonds() { }
 
-    /** A step of the diamond goal is running for the player right now: what it crafts and sets down in it is the goal's own. */
+    /** A step of the diamond goal or a trip is running for the player right now: what it crafts and sets down in it is the goal's own. */
     static boolean goalRuns(MinecraftServer server, UUID owner) {
         Goal goal = CompanionAgenda.goal(server, owner);
-        return goal != null && goal.playbook().equals("find_diamonds") && CompanionAgenda.running(owner);
+        return goal != null && CompanionAgendaTrip.mine(goal.playbook()) && CompanionAgenda.running(owner);
     }
+
+    /** What the goal delivers: the diamonds, or every ore for a trip. */
+    private static List<Item> delivered(Goal goal) { return CompanionAgendaTrip.trip(goal.playbook()) ? CompanionAgendaTrip.ores(goal) : List.of(Items.DIAMOND); }
+
+    /** Of what the goal delivers, what the bag holds now, by item, in the order it is handed over. */
+    static Map<Item, Integer> due(Goal goal, CompanionEntity c) {
+        CompanionFacts facts = CompanionFacts.of(c);
+        Map<Item, Integer> due = new LinkedHashMap<>();
+        for (Item item : delivered(goal)) if (facts.carried(item) > 0) due.put(item, facts.carried(item));
+        return due;
+    }
+
+    static int dueCount(Goal goal, CompanionEntity c) { return due(goal, c).values().stream().mapToInt(Integer::intValue).sum(); }
+
+    /** «алмазы» or «добытое», as the hand-over says it. */
+    private static String what(Goal goal) { return CompanionAgendaTrip.trip(goal.playbook()) ? "добытое" : "алмазы"; }
 
     /** The hand-over has begun and used up its time. */
     static boolean late(Goal goal) { return goal.handOverSince >= 0 && goal.handOverSpent >= HAND_OVER_TICKS; }
@@ -51,9 +72,8 @@ final class CompanionAgendaDiamonds {
      * needs no walk. True when it was done.
      */
     static boolean keepWhenLate(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
-        int diamonds = CompanionFacts.of(c).carried(Items.DIAMOND);
-        if (!late(goal) || diamonds == 0 || goal.handedOver()) return false;
-        keep(data, owner, goal, c, diamonds);
+        if (!late(goal) || dueCount(goal, c) == 0 || goal.handedOver()) return false;
+        keep(data, owner, goal, c);
         return true;
     }
 
@@ -65,6 +85,7 @@ final class CompanionAgendaDiamonds {
     /** What the end of the goal says about where the diamonds are, when they are not in the player's hands. */
     static String where(Goal goal) {
         String way = goal.delivery();
+        if (CompanionAgendaTrip.trip(goal.playbook())) return CHEST.equals(way) ? " Добытое лежит в сундуке дома." : MEETING.equals(way) ? " Добытое у меня, отдам, когда будешь рядом." : "";
         return CHEST.equals(way) ? " Алмазы лежат в сундуке дома." : MEETING.equals(way) ? " Алмазы у меня, отдам, когда будешь рядом." : "";
     }
 
@@ -72,15 +93,18 @@ final class CompanionAgendaDiamonds {
      * The mined diamonds go to the player by the ordinary give_items (a real drop at his feet); his tools stay in the bag. A player who is away
      * (offline, in another dimension) is waited for like any wait of the goal, and counts as no failure.
      */
-    static void handOver(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
+    static void handOver(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         int[] counter = goal.counter(CompanionAgenda.HAND_OVER);
         // Out of tries, or the home was already tried: the hands are given up for the chest of the home, and that for the meeting.
-        if (counter[1] >= CompanionAgenda.MAX_FAILURES || goal.counter(CompanionAgenda.STORE_HOME)[0] > 0) { fallBack(server, data, owner, goal, c, diamonds); return; }
+        if (counter[1] >= CompanionAgenda.MAX_FAILURES || goal.counter(CompanionAgenda.STORE_HOME)[0] > 0) { fallBack(server, data, owner, goal, c); return; }
         ServerPlayer player = server.getPlayerList().getPlayer(owner);
         // A player who is away is waited for; his absence uses none of the hand-over's time.
-        if (player == null || player.level() != c.level()) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать алмазы"); return; }
-        if (late(goal)) { fallBack(server, data, owner, goal, c, diamonds); return; }
-        if (!CompanionAgenda.HAND_OVER.equals(goal.announced)) { c.autonomySay("Алмазы добыты, несу их тебе."); goal.announced = CompanionAgenda.HAND_OVER; }
+        if (player == null || player.level() != c.level()) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать " + what(goal)); return; }
+        if (late(goal)) { fallBack(server, data, owner, goal, c); return; }
+        if (!CompanionAgenda.HAND_OVER.equals(goal.announced)) {
+            c.autonomySay(CompanionAgendaTrip.trip(goal.playbook()) ? "Вернулся из шахты, несу добытое тебе." : "Алмазы добыты, несу их тебе.");
+            goal.announced = CompanionAgenda.HAND_OVER;
+        }
         // Attempts are saved with the goal: a reload after the throw finds out from them that a hand-over was under way.
         counter[0]++;
         // Not saved: a reload gives the hand-over its time again, the diamonds are whole in the bag either way.
@@ -91,7 +115,7 @@ final class CompanionAgendaDiamonds {
         // next goes by the give's own way to him, and so on in turn (run s7-n1/void-2: under a ledge by a lake, «путь наверх закрыт» three
         // times over, and the give that might have walked there was never tried).
         if (CompanionFacts.of(c).belowMine() && counter[1] % 2 == 0) plan.add(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE));
-        plan.add(new PlannedAction("give_items", 0, diamonds, "minecraft:diamond", "auto"));
+        due(goal, c).forEach((item, count) -> plan.add(new PlannedAction("give_items", 0, count, id(item), "auto")));
         CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.HAND_OVER, null, plan);
     }
 
@@ -99,33 +123,40 @@ final class CompanionAgendaDiamonds {
      * The player cannot be reached in time. With a home the diamonds go into a chest of it, by the ordinary store order restricted to the chests of the home;
      * one try, with its own time. Without one, and after that try, they are kept for the meeting.
      */
-    private static void fallBack(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
+    private static void fallBack(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         int[] stored = goal.counter(CompanionAgenda.STORE_HOME);
         if (stored[0] == 0 && c.places.home() != null) {
             stored[0]++;
             goal.handOverSince = c.level().getGameTime(); goal.handOverSpent = 0;
             data.setDirty();
-            c.autonomySay("До тебя не добраться, отнесу алмазы в сундук дома.");
-            CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.STORE_HOME, null, List.of(new PlannedAction("go_to_place", 0, 1, HOME_WORD),
-                    new PlannedAction("store_items", 0, diamonds, "minecraft:diamond", "auto", CompanionChests.HOME)));
+            c.autonomySay("До тебя не добраться, отнесу " + what(goal) + " в сундук дома.");
+            List<PlannedAction> plan = new ArrayList<>(List.of(new PlannedAction("go_to_place", 0, 1, HOME_WORD)));
+            due(goal, c).forEach((item, count) -> plan.add(new PlannedAction("store_items", 0, count, id(item), "auto", CompanionChests.HOME)));
+            CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.STORE_HOME, null, plan);
             return;
         }
-        keep(data, owner, goal, c, diamonds);
+        keep(data, owner, goal, c);
     }
 
-    /** The diamonds go apart from the bag, for the meeting (CompanionPlayersThings); the goal is done with them. */
-    private static void keep(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
-        ItemStack taken = c.work.items.takeCarried(Items.DIAMOND, diamonds);
-        int total = taken.getCount();
-        c.playersThings.keep(taken, null);
-        int kept = total - taken.getCount();
-        if (!taken.isEmpty()) c.storeLoot(taken);
-        if (kept == 0) { CompanionAgenda.block(data, owner, goal, c, "не получилось отдать алмазы: " + goal.reason); return; }
+    /** The diamonds (the trip's ore) go apart from the bag, for the meeting (CompanionPlayersThings); the goal is done with them. */
+    private static void keep(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+        int kept = 0;
+        boolean left = false;
+        for (var entry : due(goal, c).entrySet()) {
+            ItemStack taken = c.work.items.takeCarried(entry.getKey(), entry.getValue());
+            int total = taken.getCount();
+            c.playersThings.keep(taken, null);
+            kept += total - taken.getCount();
+            if (!taken.isEmpty()) { c.storeLoot(taken); left = true; }
+        }
+        if (kept == 0) { CompanionAgenda.block(data, owner, goal, c, "не получилось отдать " + what(goal) + ": " + goal.reason); return; }
         goal.handed += kept;
         // What did not fit stays in the bag: the next second keeps it too, or stops the goal when nothing more can be kept.
-        if (taken.isEmpty()) goal.record(CompanionAgenda.HAND_OVER, 0, c.level().getGameTime(), c.getUUID(), MEETING);
+        if (!left) goal.record(CompanionAgenda.HAND_OVER, 0, c.level().getGameTime(), c.getUUID(), MEETING);
         data.setDirty();
     }
+
+    private static String id(Item item) { return BuiltInRegistries.ITEM.getKey(item).toString(); }
 
     /**
      * The walk home with the diamonds is over. What the server confirmed went into the chest whatever else happened: the goal counts it, and with the bag
@@ -133,40 +164,42 @@ final class CompanionAgendaDiamonds {
      */
     static void storedAtHome(CompanionAgendaData data, Goal goal, CompanionEntity c, long workId) {
         var result = c.workResult(workId);
-        if (deposited(result)) {
+        if (deposited(result, goal)) {
             goal.thrown(result);
-            if (CompanionFacts.of(c).carried(Items.DIAMOND) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID(), CHEST);
+            if (dueCount(goal, c) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID(), CHEST);
         }
         data.setDirty();
     }
 
-    /** A store_items of diamonds into the home that the server confirmed, wholly or in part (the part is in the evidence). */
-    private static boolean deposited(CompanionActionResult result) {
+    /** A store_items of what the goal delivers into the home that the server confirmed, wholly or in part (the part is in the evidence). */
+    private static boolean deposited(CompanionActionResult result, Goal goal) {
         var facts = result == null ? null : result.evidence();
-        return facts != null && "store_items".equals(facts.action()) && "minecraft:diamond".equals(facts.item()) && facts.count() > 0;
+        return facts != null && "store_items".equals(facts.action()) && delivers(goal, facts.item()) && facts.count() > 0;
     }
+
+    private static boolean delivers(Goal goal, String item) { return delivered(goal).stream().anyMatch(each -> id(each).equals(item)); }
 
     /**
      * A delivery whose step ended without the goal noting it (a reload, a neutral finish): the throw or the deposit the server confirmed, with the bag empty
      * of diamonds since. The saved result of the last work is the evidence, not the empty bag alone.
      */
     static void recordDelivered(Goal goal, CompanionEntity c, UUID owner, CompanionFacts facts) {
-        if (goal.handedOver() || !goal.playbook().equals("find_diamonds") || facts.carried(Items.DIAMOND) > 0) return;
+        if (goal.handedOver() || !CompanionAgendaTrip.mine(goal.playbook()) || dueCount(goal, c) > 0) return;
         var result = c.completedWorkResult();
         long now = c.level().getGameTime();
-        if (goal.counter(CompanionAgenda.HAND_OVER)[0] > 0 && thrown(result, owner)) {
+        if (goal.counter(CompanionAgenda.HAND_OVER)[0] > 0 && thrown(result, owner, goal)) {
             goal.thrown(result);
             goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), now, c.getUUID());
-        } else if (goal.counter(CompanionAgenda.STORE_HOME)[0] > 0 && deposited(result)) {
+        } else if (goal.counter(CompanionAgenda.STORE_HOME)[0] > 0 && deposited(result, goal)) {
             goal.thrown(result);
             goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), now, c.getUUID(), CHEST);
         }
     }
 
-    /** A give_items of diamonds to the owner that the server confirmed: the drop was thrown. */
-    static boolean thrown(CompanionActionResult result, UUID owner) {
+    /** A give_items of what the goal delivers to the owner that the server confirmed: the drop was thrown. */
+    static boolean thrown(CompanionActionResult result, UUID owner, Goal goal) {
         var facts = result == null || !result.success() ? null : result.evidence();
-        return facts != null && "give_items".equals(facts.action()) && "minecraft:diamond".equals(facts.item()) && facts.count() > 0 && owner.equals(facts.recipient());
+        return facts != null && "give_items".equals(facts.action()) && delivers(goal, facts.item()) && facts.count() > 0 && owner.equals(facts.recipient());
     }
 
     /**
@@ -177,10 +210,10 @@ final class CompanionAgendaDiamonds {
     static void handedOver(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, long workId, boolean neutral, CompanionPlanRunner.Outcome outcome, Throwable error) {
         int[] counter = goal.counter(CompanionAgenda.HAND_OVER);
         var result = c.workResult(workId);
-        if (thrown(result, owner)) {
+        if (thrown(result, owner, goal)) {
             counter[1] = 0; goal.reason = "";
             goal.thrown(result);
-            if (CompanionFacts.of(c).carried(Items.DIAMOND) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID());
+            if (dueCount(goal, c) == 0) goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), c.level().getGameTime(), c.getUUID());
         } else if (!neutral) {
             counter[1]++;
             goal.reason = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome == null ? "" : outcome.report());

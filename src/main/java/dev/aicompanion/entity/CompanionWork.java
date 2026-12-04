@@ -206,7 +206,9 @@ public final class CompanionWork {
     /** mine_ore: one kind, counted in ore blocks broken; the drop gained is reported from the bag. */
     public static final int MAX_ORE = 16;
     CompanionOre.Kind ore;
-    int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
+    int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts, oreLookedAt;
+    /** The ore order is the player's own: ore he does not see sends him on a trip to the mine for it (task 103), not home empty-handed. */
+    boolean oreByPlayer;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
@@ -498,7 +500,8 @@ public final class CompanionWork {
         if (switchedOff != null) return switchedOff;
         if (!"walk_heading".equals(action) && !dev.aicompanion.client.CompanionSampleOrder.ACTION.equals(action) && !CompanionChests.countOk(action, count, location)) return CompanionChests.COUNT_REFUSED;
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
-        chests.homeOnly = "store_items".equals(action) && CompanionChests.HOME.equals(location);
+        // The home's chests only: the hand-over of a goal stores there, a trip to the mine takes its kit from there (CompanionAgendaTrip).
+        chests.homeOnly = ("store_items".equals(action) || "take_items".equals(action)) && CompanionChests.HOME.equals(location);
         if (!insideHouse && chests.kind == null && !chests.homeOnly && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
         if (chests.homeOnly) {
             var home = owner.places.home();
@@ -700,7 +703,7 @@ public final class CompanionWork {
         stallTicks = 0; stallAnchor = owner.position(); stallSignature = progressSignature(); stallSeen.clear();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
         oreOffFoot.clear(); oreNoTunnel.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
-        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
+        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = oreLookedAt = 0; oreDone = oreChoosing = oreLootRetried = oreByPlayer = false;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
             oreDropsBefore = items.countCarried(ore.drop);

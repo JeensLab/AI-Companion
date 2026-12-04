@@ -91,7 +91,7 @@ final class CompanionCombat {
 
     private boolean diamondGoal(ServerLevel level) {
         var goal = CompanionAgenda.goal(level.getServer(), c.ownerId);
-        return goal != null && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER) && goal.playbook().equals("find_diamonds");
+        return goal != null && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER) && CompanionAgendaTrip.mine(goal.playbook());
     }
 
     /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */

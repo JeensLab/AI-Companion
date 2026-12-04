@@ -437,6 +437,9 @@ public final class CompanionWorkCommands {
                     : amount(said.count(), dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT, dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX, 8);
             return count >= 1 && count <= dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX ? new PlannedAction("pursue_goal", 0, count, "find_diamonds") : null;
         }
+        // «Сходи в шахту»: a trip to his own mine for any ore he sees, brought to the player (task 103).
+        if (bare.matches("^(?:сходи|сходим|иди|пойди|ступай|спустись|спускайся|отправляйся)(?: мне| нам)?\\s+в шахту(?:\\s+за рудой)?$"))
+            return new PlannedAction("pursue_goal", 0, 1, "mine_trip");
         // «Добудь листву», «собери листву», «набери листья», «добудь листья» (decided 17.11): the leaves of the tree nearest him,
         // whatever species grows there, never its trunk. The species is resolved where the world is known (CompanionLeaves).
         var leaves = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|собери|набери|нарви)(?: мне| нам| себе)?\\s+(листв\\p{L}*|листь\\p{L}*|листьев)"

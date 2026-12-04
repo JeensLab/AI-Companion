@@ -110,7 +110,7 @@ final class CompanionToolSense {
         if (owner.work.job == CompanionWork.Job.EXPEDITION || owner.work.job == CompanionWork.Job.ORE && owner.work.ore == CompanionOre.Kind.DIAMOND) return true;
         if (owner.getServer() == null || owner.getOwnerId() == null) return false;
         CompanionAgendaData.Goal goal = CompanionAgendaData.get(owner.getServer()).active(owner.getOwnerId());
-        return goal != null && goal.state().outstanding() && goal.playbook().equals("find_diamonds");
+        return goal != null && goal.state().outstanding() && CompanionAgendaTrip.mine(goal.playbook());
     }
 
     private String upgradeTarget() {

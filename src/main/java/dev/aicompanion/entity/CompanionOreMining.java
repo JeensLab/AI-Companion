@@ -152,6 +152,8 @@ final class CompanionOreMining {
             w.target = nextOre(level);
             if (w.target == null) {
                 if (w.oreChoosing) { w.owner.workStatus("Ищу подход к «" + w.ore.oreName + "»."); return; }
+                // What he mined may have opened more of the vein (review of ticket 01): one more look round after each look that took some.
+                if (w.oreMined > w.oreLookedAt && w.oreMined < w.oreWanted) { w.oreLookedAt = w.oreMined; w.oreSearch = null; w.oreCandidates = null; return; }
                 w.oreDone = true; climbOutOfOre(level); return;
             }
             if (!w.oreTunnel.isEmpty()) return;
@@ -518,6 +520,19 @@ final class CompanionOreMining {
         w.route.walk(w.path);
     }
 
+    /**
+     * The player's order for ore he does not see (spec 1, A3): a trip to the mine for it, the goal of the player, instead of «пусто». False for ore that has
+     * no floor of the mine (emeralds, quartz) or with no player to take the goal for.
+     */
+    private boolean toMine() {
+        net.minecraft.server.level.ServerPlayer player = w.owner.getOwnerPlayer();
+        if (player == null || CompanionAgendaTrip.kind(CompanionAgendaTrip.id(w.ore)) == null) return false;
+        CompanionActionResult trip = CompanionAgenda.accept(player, w.owner, CompanionAgendaTrip.id(w.ore), w.oreWanted);
+        String seen = NOT_SEEN + " «" + w.ore.oreName + "». ";
+        w.finish(trip.success() ? CompanionActionResult.accepted(seen + trip.message()) : CompanionActionResult.blocked(seen + trip.message()));
+        return true;
+    }
+
     private void finishOre() {
         BlockPos exit = exitCell();
         w.route.legsEnd(exit == null || w.owner.getY() >= exit.getY() - .5); w.route.abandon();
@@ -537,6 +552,7 @@ final class CompanionOreMining {
         boolean anyDrop = gained > 0 || oreDrops.entrySet().stream().anyMatch(drop -> w.items.countCarried(drop.getKey()) > drop.getValue());
         boolean lost = w.oreMined >= w.oreWanted && !anyDrop;
         if (w.oreMined >= w.oreWanted && !lost && !w.ironPrep) { w.finish(true, "Добыл " + CompanionWorkItems.blocks(w.oreMined) + " " + got + below + bag); return; }
+        if (w.oreFound == 0 && w.oreMined == 0 && !w.ironPrep && w.oreByPlayer && toMine()) return;
         int radius = w.oreSearch == null ? w.owner.getSearchRadius() : w.oreSearch.radius(), depth = w.oreSearch == null ? CompanionOre.MAX_DROP : w.oreSearch.depth();
         String why = lost ? " Выпавшее не достал: оно осталось там, где мне его не взять."
                 : w.ironPrep && w.oreMined >= w.oreWanted ? " Руда выпала целыми блоками: кирка с «Шёлковым касанием» не даёт сырого железа."

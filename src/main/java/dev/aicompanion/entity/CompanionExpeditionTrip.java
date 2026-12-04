@@ -56,17 +56,17 @@ final class CompanionExpeditionTrip {
 
     /** The trip's report: all it brings, why it went home, what it saw and could not take. {@code norm}: the trip ended with the ore it was for. */
     String report(boolean norm, String why, CompanionOre.Kind ordered, Map<CompanionOre.Kind, Integer> unbroken) {
-        return gains(gains(), any ? null : ordered) + " Ушёл из шахты: " + (norm ? "набрал, сколько нужно (" + w.requestedCount + ")." : why) + unbroken(unbroken);
+        return gains(gains(), any ? null : ordered, "Добыл за поход: ") + " Ушёл из шахты: " + (norm ? "набрал, сколько нужно (" + w.requestedCount + ")." : why) + unbroken(unbroken);
     }
 
-    /** «Добыл за поход: железа 8, ещё угля 12 и редстоуна 5.» — the ordered ore first; {@code ordered} null for any ore. */
-    static String gains(Map<CompanionOre.Kind, Integer> gains, CompanionOre.Kind ordered) {
+    /** {@code prefix} and «железа 8, ещё угля 12 и редстоуна 5.» — the ordered ore first; {@code ordered} null for any ore. */
+    static String gains(Map<CompanionOre.Kind, Integer> gains, CompanionOre.Kind ordered, String prefix) {
         List<String> parts = new ArrayList<>();
         if (ordered != null) parts.add(ordered.genitive + " " + gains.getOrDefault(ordered, 0));
         for (var entry : gains.entrySet()) if (entry.getKey() != ordered && entry.getValue() > 0) parts.add(entry.getKey().genitive + " " + entry.getValue());
         if (parts.stream().allMatch(part -> part.endsWith(" 0"))) return "Руды за поход не добыл.";
-        if (ordered != null && parts.size() > 1) return "Добыл за поход: " + parts.getFirst() + ", ещё " + join(parts.subList(1, parts.size())) + ".";
-        return "Добыл за поход: " + join(parts) + ".";
+        if (ordered != null && parts.size() > 1) return prefix + parts.getFirst() + ", ещё " + join(parts.subList(1, parts.size())) + ".";
+        return prefix + join(parts) + ".";
     }
 
     Map<CompanionOre.Kind, Integer> gains() {

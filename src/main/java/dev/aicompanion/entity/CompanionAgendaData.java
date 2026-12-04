@@ -48,6 +48,8 @@ public final class CompanionAgendaData extends SavedData {
         long workTicks;
         final Map<String, int[]> counters = new LinkedHashMap<>();
         final List<CompoundTag> results = new ArrayList<>();
+        /** A trip to the mine (CompanionAgendaTrip): when it began, and once it is over why and what it brought. Empty for any other goal. */
+        CompoundTag trip = new CompoundTag();
         int safeTicks;
         /** Time spent paused by danger, so a fight that never ends stops the goal and asks for help. */
         int pausedTicks;
@@ -90,6 +92,8 @@ public final class CompanionAgendaData extends SavedData {
         public int deaths() { return deaths; }
         public BlockPos deathPlace() { return deathPlace; }
         public int resultCount() { return results.size(); }
+        /** Why a trip to the mine ended, empty while it goes on; and what its end says (CompanionAgendaTrip). */
+        public String tripReport() { return CompanionAgendaTrip.ended(this) ? CompanionAgendaTrip.done(this) : ""; }
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
         public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
@@ -139,6 +143,7 @@ public final class CompanionAgendaData extends SavedData {
             });
             tag.put("Counters", counterList);
             if (shieldTrek) tag.putBoolean("ShieldTrek", true);
+            if (!trip.isEmpty()) tag.put("Trip", trip.copy());
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
@@ -161,6 +166,7 @@ public final class CompanionAgendaData extends SavedData {
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
             goal.workTicks = Math.max(0, tag.getLong("WorkTicks"));
             goal.shieldTrek = tag.getBoolean("ShieldTrek");
+            goal.trip = tag.getCompound("Trip").copy();
             ResourceLocation deathDimension = tag.contains("DeathPos", Tag.TAG_LONG) && tag.contains("DeathDim", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("DeathDim")) : null;
             if (deathDimension != null) {
                 goal.deathPlace = BlockPos.of(tag.getLong("DeathPos")); goal.deathDimension = ResourceKey.create(Registries.DIMENSION, deathDimension);

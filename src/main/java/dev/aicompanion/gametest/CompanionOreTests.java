@@ -66,6 +66,21 @@ public final class CompanionOreTests {
         });
     }
 
+    /** Iron hidden in the wall until the iron in sight is taken from under it: one more look round after the mining, and he takes it too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oreOpenedByTheMiningIsTakenOnASecondLook(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos hidden = new BlockPos(21, 2, 16);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.IRON_ORE); h.setBlock(hidden, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 2 && h.getBlockState(hidden).isAir(), report(companion));
+        });
+    }
+
     /**
      * Iron buried in the ground, no cave, in sight over a thin peephole to its top face (one he cannot walk, running over the heads of his
      * steps): a player's tunnel, stairs down and then straight, never a shaft. The stone of the tunnel is picked up too, and Oleg walks back
@@ -404,7 +419,7 @@ public final class CompanionOreTests {
         PlannedAction five = CompanionWorkCommands.parse("Олег, добудь 5 железа", "Олег");
         h.assertTrue(five != null && five.type().equals("mine_ore") && five.item().equals("minecraft:iron_ore") && five.count() == 5, "Quick command: " + five);
         PlannedAction coal = CompanionWorkCommands.parse("добудь угля", "Олег");
-        h.assertTrue(coal != null && coal.item().equals("minecraft:coal_ore") && coal.count() == 4, "Coal without number: " + coal);
+        h.assertTrue(coal != null && coal.item().equals("minecraft:coal_ore") && coal.count() == 8, "Coal without number: " + coal);
         PlannedAction stone = CompanionWorkCommands.parse("добудь камень", "Олег");
         h.assertTrue(stone != null && stone.type().equals("gather_stone"), "Stone command broken: " + stone);
         h.assertTrue(CompanionDialogue.describe(plan.getFirst()).startsWith("добыть железо"), "Skipped-step wording");
