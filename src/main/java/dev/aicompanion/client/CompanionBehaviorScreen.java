@@ -16,6 +16,12 @@ final class CompanionBehaviorScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal(CompanionSwitchLayout.MODEL_ENTRY_LABEL), b -> minecraft.setScreen(new CompanionModelScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                         "Размышление модели, температура и top_p: что и как он отвечает."))).build());
+        addRenderableWidget(Button.builder(chatInputHistoryLabel(), b -> {
+            OpenRouterConfig.CHAT_INPUT_HISTORY.set(!OpenRouterConfig.CHAT_INPUT_HISTORY.get());
+            OpenRouterConfig.CHAT_INPUT_HISTORY.save();
+            b.setMessage(chatInputHistoryLabel());
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "В чате Олега ↑ и ↓ листают отправленные сообщения. Выключено: стрелки не вызывают историю, новые сообщения в неё не попадают."))).build());
         addRenderableWidget(Button.builder(speechLabel(), b -> {
             OpenRouterConfig.AUTONOMOUS_SPEECH.set(!OpenRouterConfig.AUTONOMOUS_SPEECH.get()); OpenRouterConfig.AUTONOMOUS_SPEECH.save();
             b.setMessage(speechLabel()); CompanionPreferences.sync();
@@ -254,6 +260,9 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component breakTargetLabel() { return Component.literal("Копать блок под прицелом: " + (OpenRouterConfig.BREAK_TARGET.get() ? "вкл." : "выкл.")); }
     private Component pickUpLabel() { return Component.literal("Подбирать лежащее рядом: " + (OpenRouterConfig.PICK_UP_NEARBY.get() ? "вкл." : "выкл.")); }
     private Component markersLabel() { return Component.literal("Метки на карте: " + (OpenRouterConfig.MARKERS.get() ? "вкл." : "выкл.")); }
+    private static Component chatInputHistoryLabel() {
+        return Component.literal("История ввода в чате: " + (OpenRouterConfig.CHAT_INPUT_HISTORY.get() ? "вкл." : "выкл."));
+    }
     private Component speechLabel() { return Component.literal("Самостоятельные реплики: " + (OpenRouterConfig.AUTONOMOUS_SPEECH.get() ? "вкл." : "выкл.")); }
     private Component chunksLabel() { return Component.literal("Работа вдали от игрока: " + (OpenRouterConfig.CHUNK_LOADING.get() ? "вкл." : "выкл.")); }
     private Component markerLabel() { return Component.literal("Контур Олега и метка вдали (клавиша G): " + (OpenRouterConfig.COMPANION_MARKER.get() ? "вкл." : "выкл.")); }

@@ -30,6 +30,7 @@ import java.util.List;
 public final class CompanionChatScreen extends Screen {
     private static final int MAX_HISTORY_LINES = 200;
     private static final List<Component> conversation = new ArrayList<>();
+    private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
     private static DiscussedDeaths discussedDeaths;
@@ -39,6 +40,7 @@ public final class CompanionChatScreen extends Screen {
 
     public CompanionChatScreen() {
         super(Component.literal(companionName()));
+        INPUT_HISTORY.resetNavigation();
         if (conversation.isEmpty()) conversation.add(Component.literal(companionName() + ": Привет!").withStyle(ChatFormatting.AQUA));
     }
 
@@ -49,19 +51,22 @@ public final class CompanionChatScreen extends Screen {
         int panelWidth = Math.min(420, this.width - 32);
         int left = (this.width - panelWidth) / 2;
         int inputY = this.height - 42;
+        String previousInput = input == null ? "" : input.getValue();
         CompanionNavigation.tabs(this, "Чат", left, 31, panelWidth, this::addRenderableWidget);
         input = addRenderableWidget(new EditBox(this.font, left, inputY, panelWidth - 86, 20,
                 Component.literal("Напиши сообщение...")));
         input.setMaxLength(1000);
+        input.setValue(previousInput);
         addRenderableWidget(Button.builder(Component.literal("Отправить"), button -> sendMessage())
                 .bounds(left + panelWidth - 80, inputY, 80, 20)
                 .build());
-        input.setFocused(true);
+        setInitialFocus(input);
     }
 
     private void sendMessage() {
         String text = input.getValue().trim();
         if (text.isEmpty()) return;
+        INPUT_HISTORY.record(text, OpenRouterConfig.CHAT_INPUT_HISTORY.get());
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "player_message", "source", "text", "text", text);
         CompanionAmbientClient.playerMessage(text);
@@ -1035,6 +1040,15 @@ public final class CompanionChatScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
+        }
+        if (input != null && input.isFocused() && (keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN)) {
+            String current = input.getValue();
+            String recalled = INPUT_HISTORY.navigate(current, keyCode == GLFW.GLFW_KEY_UP ? -1 : 1,
+                    OpenRouterConfig.CHAT_INPUT_HISTORY.get());
+            if (recalled != null) {
+                if (!recalled.equals(current)) input.setValue(recalled);
+                return true;
+            }
         }
         if (input != null && input.keyPressed(keyCode, scanCode, modifiers)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
