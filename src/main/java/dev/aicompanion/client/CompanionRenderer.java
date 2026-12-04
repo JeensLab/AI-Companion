@@ -180,11 +180,13 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         // A dark, opaque frame keeps the bar readable against bright terrain and sky.
         float barWidth = 34.0F, barHeight = 8.0F, left = -barWidth / 2.0F;
         float armorHeight = armorShare > 0.0F ? 2.0F : 0.0F;
-        quad(consumer, matrix, left - 1.0F, -armorHeight - 1.0F, barWidth + 2.0F, barHeight + armorHeight + 2.0F, 0xFF101316, 0.0F);
-        quad(consumer, matrix, left, 0.0F, barWidth, barHeight, 0xFF30343A, 1.0F);
-        quad(consumer, matrix, left, 0.0F, barWidth * healthShare, barHeight, 0xFF23802F, 2.0F);
+        // One plane, layered by drawing order (no depth test): layers at different depths part in perspective, and the frame
+        // slid towards the middle of the screen, thick on one side (owner 03.12).
+        quad(consumer, matrix, left - 1.0F, -armorHeight - 1.0F, barWidth + 2.0F, barHeight + armorHeight + 2.0F, 0xFF101316);
+        quad(consumer, matrix, left, 0.0F, barWidth, barHeight, 0xFF30343A);
+        quad(consumer, matrix, left, 0.0F, barWidth * healthShare, barHeight, 0xFF23802F);
         if (armorHeight > 0.0F) {
-            quad(consumer, matrix, left, -armorHeight, barWidth * armorShare, armorHeight, 0xFFC8CDD4, 1.0F);
+            quad(consumer, matrix, left, -armorHeight, barWidth * armorShare, armorHeight, 0xFFC8CDD4);
         }
 
         // The bars are drawn without a depth test, so they must reach the screen before the text does; otherwise they
@@ -238,14 +240,14 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         pose.popPose();
     }
 
-    /** One flat coloured rectangle in the given space; larger z is nearer the camera. */
+    /** One flat coloured rectangle in the plane of the given space. */
     private static void quad(com.mojang.blaze3d.vertex.VertexConsumer consumer, org.joml.Matrix4f matrix,
-            float x, float y, float width, float height, int argb, float z) {
+            float x, float y, float width, float height, int argb) {
         int alpha = (argb >>> 24) & 0xFF, red = (argb >> 16) & 0xFF, green = (argb >> 8) & 0xFF, blue = argb & 0xFF;
-        consumer.addVertex(matrix, x, y + height, z).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x + width, y + height, z).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x + width, y, z).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x, y, z).setColor(red, green, blue, alpha);
+        consumer.addVertex(matrix, x, y + height, 0.0F).setColor(red, green, blue, alpha);
+        consumer.addVertex(matrix, x + width, y + height, 0.0F).setColor(red, green, blue, alpha);
+        consumer.addVertex(matrix, x + width, y, 0.0F).setColor(red, green, blue, alpha);
+        consumer.addVertex(matrix, x, y, 0.0F).setColor(red, green, blue, alpha);
     }
 
     /**

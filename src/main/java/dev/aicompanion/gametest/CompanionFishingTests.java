@@ -12,6 +12,7 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBobber;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionFishing;
 import dev.aicompanion.entity.CompanionObtain;
 import dev.aicompanion.entity.CompanionObtain.Step;
 import net.minecraft.core.BlockPos;
@@ -220,6 +221,24 @@ public final class CompanionFishingTests {
         h.assertTrue(dry.refused() && dry.steps().isEmpty(), "Cod with no water and no cod about: " + dry);
         var puffer = CompanionObtain.plan(level, List.of(new ItemStack(Items.FISHING_ROD)), false, "minecraft:pufferfish", 1, thing -> thing == Items.FISHING_ROD, thing -> false);
         h.assertTrue(puffer.refused() && puffer.steps().isEmpty(), "A pufferfish is not fished for by «добудь»: " + puffer);
+        h.succeed();
+    }
+
+    /**
+     * «Эх, сейчас бы порыбачить» only with a rod on him (stream 29.11, #268): with none the invitation was taken and he said
+     * «С этим пока не справился». Asked of what the client sees too: his hands and the bag's synced line.
+     */
+    @GameTest(template = "tall_tree")
+    public static void theInvitationWantsHisRod(GameTestHelper h) {
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.STICK, 3));
+        c.setItem(1, new ItemStack(Items.STRING, 2));
+        h.assertFalse(CompanionFishing.hasRod(c), "A rod is seen in a bag of sticks and string");
+        c.setItem(5, new ItemStack(Items.FISHING_ROD));
+        h.assertTrue(CompanionFishing.hasRod(c), "The rod in his bag is not seen");
+        c.setItem(5, ItemStack.EMPTY);
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.FISHING_ROD));
+        h.assertTrue(CompanionFishing.hasRod(c), "The rod in his other hand is not seen");
         h.succeed();
     }
 

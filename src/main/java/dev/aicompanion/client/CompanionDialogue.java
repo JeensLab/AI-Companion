@@ -560,6 +560,8 @@ public final class CompanionDialogue {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
+            // The hunt's lines are written for the player (kills, targets gone, a retreat): its longer one was heard as «не справился» (game 03.12).
+            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type()))) return speakable(failure);
             if (actions.size() == 1 && dev.aicompanion.entity.CompanionPet.forTamingAction(actions.getFirst().type()) != null)
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
@@ -689,9 +691,10 @@ public final class CompanionDialogue {
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         // obtain_item expands on the server. The original request may only mention armour, while its failed step mined ore.
         if (last.contains("руд")) {
-            var kind = ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item())
-                    : java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
-                    .filter(value -> last.contains(value.oreName)).findFirst().orElse(null);
+            // The ore the failed step names first: with two ore steps the first of the plan may not be the one that stopped.
+            var kind = java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values())
+                    .filter(value -> last.contains("«" + value.oreName + "»")).findFirst()
+                    .orElse(ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item()) : null);
             String what = kind == null ? "руды" : kind.genitive;
             boolean spring = last.toLowerCase(java.util.Locale.ROOT).contains("родник") && !dev.aicompanion.CompanionFailureMessages.mentionsLava(last);
             String why = spring ? "у остальной рядом родник, а заткнуть нечем"
@@ -699,7 +702,8 @@ public final class CompanionDialogue {
                     : last.contains("лавопад") ? "у остальной рядом лавопад, пробкой его не остановить"
                     : last.contains("над лавой") ? "остальная руда над лавой, добыча бы сгорела"
                     : last.contains("рядом лава") ? "остальная у лавы, туда не полез"
-                    : last.contains("безопасного хода") ? "до остальной не докопаться безопасно"
+                    // Which ore (stream 29.11, #268): «до остальной» named none.
+                    : last.contains("безопасного хода") ? "до остальной " + (kind == null ? "" : "руды («" + kind.oreName + "») ") + "не докопаться безопасно"
                     : "больше " + what + " рядом не нашёл";
             if (!got.equals("0")) return "Накопал только " + got + " из " + wanted + " — " + why + ".";
             return why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + (spring ? "рядом родник, а заткнуть нечем" : why) + ".";

@@ -33,7 +33,7 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
     // What the companion's own search (CompanionSearch) asks of the game's judgement of cells; a cell is one Node for the search.
     net.minecraft.world.level.pathfinder.PathType typeAt(int x, int y, int z) { return getCachedPathType(x, y, z); }
-    /** The mob's malus for the cell's type; by lava that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
+    /** The mob's malus for the cell's type; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
         float malus = mob.getPathfindingMalus(type);
@@ -69,10 +69,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         Landing(int x, int y, int z) { super(x, y, z); }
     }
     private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Landing> landings = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    /**
+     * A cell inside the rock that a way digs out (CompanionMoves.dig): he stands in it once its blocks are broken, which the walk
+     * does when it comes to it (CompanionDigging.Walker). A node of its own beside the plain one; {@code hard}: its blocks that give nothing
+     * without the right tool (stone and ore: a pickaxe of their tier), the head one first.
+     */
+    static final class Dug extends Node {
+        final java.util.List<net.minecraft.world.level.block.state.BlockState> hard;
+        Dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { super(x, y, z); this.hard = hard; type = net.minecraft.world.level.pathfinder.PathType.WALKABLE; }
+    }
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Dug> dugs = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    Node dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { return dugs.computeIfAbsent(Node.createHash(x, y, z), key -> new Dug(x, y, z, hard)); }
     @Override
     public void prepare(net.minecraft.world.level.PathNavigationRegion level, net.minecraft.world.entity.Mob mob) {
         super.prepare(level, mob);
         landings.clear();
+        dugs.clear();
     }
     /** The landing node of the cell {@code plain} is. */
     Node landing(Node plain) {

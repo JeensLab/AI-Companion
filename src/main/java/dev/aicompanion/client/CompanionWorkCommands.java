@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 public final class CompanionWorkCommands {
     private CompanionWorkCommands() { }
 
+    /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
+    public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
@@ -488,10 +491,13 @@ public final class CompanionWorkCommands {
             return new PlannedAction("build_portal", 0, 1,
                     value.matches(".*(?:новый|другой|еще один|не хочу|не пойду|не надо).*") ? "new"
                             : value.matches(".*(?:здесь|тут|возле меня|рядом со мной).*") ? "here" : "");
-        // «Открой портал Края», «вставь очи» (decided 24.11): his eyes of ender into the empty frames near him. A bare «открой портал»
-        // is the model's: an unlit frame of the Nether's may stand by.
+        // «Открой портал Края», «вставь очи» (decided 24.11): his eyes of ender into the empty frames near him.
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал (?:края|в край|в энд|в эндер|энда)$"
                 + "|^(?:вставь|поставь|вложи|положи)(?: свои| все)? (?:очи|око|глаза)(?: края| эндера)?(?: в (?:портал|рамки|рамку|рамки портала)(?: края)?)?$"))
+            return new PlannedAction("open_end_portal", 0, 1);
+        // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
+        // with none near it stays the model's, for the Nether's frame.
+        if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал$") && endFrameNear.getAsBoolean())
             return new PlannedAction("open_end_portal", 0, 1);
         // «Сделай генератор булыжника»: lava, stone and water set in a dug channel from his buckets; the buckets are not got by it.
         if (value.matches("^(?:построй|сделай|сооруди)(?: мне| нам| себе)? (?:(?:каменный|булыжниковый) генератор|генератор (?:булыжника|булыжников|булыжник|камня|камней))"

@@ -806,6 +806,7 @@ public final class CompanionObsidianTests {
         // A wall three high across the whole arena: the bedrock border closes both its ends, so there is no way round.
         for (int z = 1; z <= 30; z++) for (int y = GROUND + 1; y <= GROUND + 3; y++) h.setBlock(new BlockPos(14, y, z), Blocks.STONE);
         CompanionEntity c = spawn(h);
+        c.setDigThrough(false); // no way: with «Пробивать проход» on he would dig through the wall (CompanionDigWayTests)
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         BlockPos far = h.absolutePos(new BlockPos(18, GROUND + 1, 16));
         lying(h, far, Items.LAVA_BUCKET, 2);

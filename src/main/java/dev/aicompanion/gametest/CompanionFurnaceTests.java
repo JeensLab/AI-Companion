@@ -484,6 +484,8 @@ public final class CompanionFurnaceTests {
             done(h, companion);
             CompanionActionResult result = companion.workResult(collect[0]);
             h.assertTrue(!result.success() && !result.message().contains("забрал 4"), "Claimed more than was there: " + result);
+            // Stream 29.11 (#268): «Переплавил ноль из 16» with no word of why; the player had taken it.
+            h.assertTrue(result.message().contains("забрали из печи"), "Not said that the rest was taken from the furnace: " + result);
             h.assertTrue(count(companion, Items.IRON_INGOT) == 2 && container(h, furnace).isEmpty(), "Wrong materials: " + companion.getStoredItemsSummary());
         });
     }

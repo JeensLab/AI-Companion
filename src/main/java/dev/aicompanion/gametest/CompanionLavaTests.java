@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -38,6 +40,7 @@ public final class CompanionLavaTests {
     @AfterBatch(batch = "lava_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "lava_in_lava") public static void afterInLava(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "lava_running") public static void afterRunning(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "lava_flow") public static void afterFlow(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
      * A lake stands still beside the road: along the shore it is 14 blocks, round the lake more than twice that. He walks the shore
@@ -56,6 +59,26 @@ public final class CompanionLavaTests {
         h.onEachTick(() -> {
             for (int x = LAKE_X1; x <= LAKE_X2; x++) for (int z = LAKE_Z1; z <= LAKE_Z2; z++)
                 h.getLevel().scheduleTick(h.absolutePos(new BlockPos(x, 1, z)), Fluids.LAVA, 20);
+        });
+        walkAcross(h, false);
+    }
+
+    /**
+     * The lava has stopped changing but its edge by the road is a flow, not a lake (a river or a fall in a cave is all flow): nothing
+     * is scheduled for it, yet it is running lava, and he keeps off it as off lava that spreads. In a cave he died beside such a fall.
+     */
+    @GameTest(template = "tall_tree", batch = "lava_flow", timeoutTicks = 1200)
+    public static void heGoesRoundASteadyFlowOfLava(GameTestHelper h) {
+        shoreArena(h, Blocks.LAVA);
+        var flow = Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 2);
+        for (int x = LAKE_X1; x <= LAKE_X2; x++) h.setBlock(new BlockPos(x, 1, LAKE_Z1), flow);
+        h.runAfterDelay(SETTLE - 1, () -> {
+            for (int x = LAKE_X1; x <= LAKE_X2; x++) {
+                BlockPos cell = h.absolutePos(new BlockPos(x, 1, LAKE_Z1));
+                var fluid = h.getLevel().getFluidState(cell);
+                h.assertTrue(fluid.is(FluidTags.LAVA) && !fluid.isSource(), "The shore row is no flow at " + x);
+                h.assertTrue(!h.getLevel().getFluidTicks().hasScheduledTick(cell, fluid.getType()), "The flow still changes at " + x);
+            }
         });
         walkAcross(h, false);
     }

@@ -47,6 +47,8 @@ public final class CompanionPlayerBuilds extends SavedData {
     private static final int MAX_CHESTS = 16;
     /** Raw stone set down that is remembered block by block, the newest kept: his paths and walls of granite or andesite. */
     private static final int MAX_STONES = 1024;
+    /** Natural ground (dirt, stone, sand, ore) the player set down, in any dimension, block by block, the oldest forgotten: a wall of his is not dug through (CompanionDigging). */
+    private static final int MAX_PLACED = 4096;
 
     private static final class Site {
         final String dimension;
@@ -102,6 +104,9 @@ public final class CompanionPlayerBuilds extends SavedData {
     private final Map<UUID, List<Site>> owners = new LinkedHashMap<>();
     /** The cells of the overworld where he set down the stone Oleg digs by name (CompanionPickable.stone), as BlockPos longs. */
     private final Map<UUID, LinkedHashSet<Long>> stones = new LinkedHashMap<>();
+    /** The natural blocks he set down, by player and dimension, as BlockPos longs. */
+    private record Placed(UUID player, String dimension) { }
+    private final Map<Placed, LinkedHashSet<Long>> placed = new LinkedHashMap<>();
 
     public static CompanionPlayerBuilds get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_player_builds");
@@ -109,6 +114,18 @@ public final class CompanionPlayerBuilds extends SavedData {
 
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
     void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
+        if (CompanionDigging.natural(state)) {
+            Placed key = new Placed(player, level.dimension().location().toString());
+            LinkedHashSet<Long> cells = placed.remove(key);
+            if (cells == null) cells = new LinkedHashSet<>();
+            placed.put(key, cells);
+            cells.remove(pos.asLong());
+            cells.add(pos.asLong());
+            // ponytail: the oldest cells are forgotten past MAX_PLACED, so a wall of his older than 4096 later blocks may be dug. Upgrade: drop the cells where his block is gone first, as the stones.
+            while (cells.size() > MAX_PLACED) cells.remove(cells.iterator().next());
+            while (placed.size() > MAX_OWNERS * 3) placed.remove(placed.keySet().iterator().next());
+            setDirty();
+        }
         if (level.dimension() == Level.OVERWORLD && CompanionPickable.stone(state.getBlock())) {
             LinkedHashSet<Long> placed = stones.remove(player);
             if (placed == null) placed = new LinkedHashSet<>();
@@ -178,6 +195,12 @@ public final class CompanionPlayerBuilds extends SavedData {
                 : pos -> placed.contains(pos.asLong()) && CompanionPickable.stone(level.getBlockState(pos).getBlock());
     }
 
+    /** The natural blocks (dirt, stone, sand, ore) he set down himself in this dimension, as a test of a cell: never dug through for him. */
+    java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
+        LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
+        return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
+    }
+
     /** His buildings in this dimension (sites that reach a home), as a test of a cell: what lies there is his (CompanionObsidian leaves it). Taken once for many cells. */
     java.util.function.Predicate<BlockPos> sites(UUID player, ServerLevel level) {
         // A few cobblestones set by a lava flow are no building: they hid the lava from him (second review 08.11).
@@ -219,6 +242,16 @@ public final class CompanionPlayerBuilds extends SavedData {
             for (int j = Math.max(0, cells.length - MAX_STONES); j < cells.length; j++) placed.add(cells[j]);
             data.stones.put(entry.getUUID("Id"), placed);
         }
+        // Saves before the digging on the way have none: the blocks he set down before then are known by the stone and the sites only.
+        ListTag natural = tag.getList("Placed", Tag.TAG_COMPOUND);
+        for (int i = 0; i < Math.min(MAX_OWNERS * 3, natural.size()); i++) {
+            CompoundTag entry = natural.getCompound(i);
+            if (!entry.hasUUID("Id")) continue;
+            LinkedHashSet<Long> cells = new LinkedHashSet<>();
+            long[] blocks = entry.getLongArray("Cells");
+            for (int j = Math.max(0, blocks.length - MAX_PLACED); j < blocks.length; j++) cells.add(blocks[j]);
+            data.placed.put(new Placed(entry.getUUID("Id"), entry.getString("Dimension")), cells);
+        }
         return data;
     }
 
@@ -241,6 +274,15 @@ public final class CompanionPlayerBuilds extends SavedData {
             placed.add(entry);
         });
         tag.put("Stones", placed);
+        ListTag natural = new ListTag();
+        this.placed.forEach((key, cells) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Id", key.player());
+            entry.putString("Dimension", key.dimension());
+            entry.put("Cells", new LongArrayTag(cells.stream().mapToLong(Long::longValue).toArray()));
+            natural.add(entry);
+        });
+        tag.put("Placed", natural);
         return tag;
     }
 }

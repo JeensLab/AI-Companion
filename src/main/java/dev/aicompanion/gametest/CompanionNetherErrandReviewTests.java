@@ -60,6 +60,7 @@ public final class CompanionNetherErrandReviewTests {
         CompanionEvents.getOwnedCompanion(owner);
         c.setSearchRadius(16);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        c.setDigThrough(false); // pins the route recovery of before: with «Пробивать проход» on he bores through such a wall (CompanionDigWayTests)
         c.setFollowing(true);
         h.runAtTickTime(600, () -> {
             for (int x = 1; x <= 14; x++) for (int y = 1; y <= 2; y++) for (int z = 7; z <= 9; z++)
