@@ -167,6 +167,23 @@ public final class CompanionStationTests {
         });
     }
 
+    /** The same for a recipe outside the known chains, crafted straight from the bag: a door is made at the player's bench 18 blocks off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDoorIsMadeAtTheBenchWithinTheTrip(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = setup(h, new BlockPos(2, 1, 2));
+        h.setBlock(new BlockPos(2, 1, 20), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 10));
+        CompanionActionResult started = CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:oak_door", 3);
+        h.assertTrue(started.success(), "Craft order refused: " + started.message());
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.OAK_DOOR) == 3, companion.getLastTaskResult());
+            h.assertTrue(blocks(h, Blocks.CRAFTING_TABLE) == 1 && count(companion, Items.OAK_PLANKS) == 4,
+                    "A bench of his own was set down: " + companion.getStoredItemsSummary());
+        });
+    }
+
     /** Four stone make four stairs only at a stonecutter (the bench wants six): he walks to the one eight blocks away. */
     @GameTest(template = "tall_tree", timeoutTicks = 800)
     public static void stonecutterAFewStepsAwayCutsStairsOneForOne(GameTestHelper h) {
