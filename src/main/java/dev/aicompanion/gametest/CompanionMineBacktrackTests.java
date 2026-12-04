@@ -209,7 +209,10 @@ public final class CompanionMineBacktrackTests {
         });
     }
 
-    /** Bedrock at the arena's edge ends the tunnels north, west and east of the stairs' foot: the base moves to the end of the long west one and the ore south of it is found. */
+    /**
+     * Bedrock at the arena's edge ends the tunnels north, west and east of the stairs' foot: the base moves to the end of the long west one and the ore south of it is found.
+     * The stairs and those three corridors are already worked out, their branches closed (the test is about the move, not about how fast he digs).
+     */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void movesTheBaseWhenAllTunnelsAreDone(GameTestHelper h) {
         mountain(h, false);
@@ -217,12 +220,29 @@ public final class CompanionMineBacktrackTests {
         CompanionEntity c = rig(h);
         // Three long tunnels in deepslate wear out more stone pickaxes than the usual bag holds.
         for (int slot = 6; slot < 6 + SPARE_PICKAXES; slot++) c.setItem(slot, new ItemStack(Items.STONE_PICKAXE));
+        carveMine(h, c, 0);
+        for (Direction d : List.of(Direction.NORTH, Direction.WEST, Direction.EAST)) workedOut(h, c, d);
         long id = start(h, c, 1);
         h.succeedWhen(() -> {
             CompanionActionResult result = ended(h, c, id);
             h.assertTrue(result.success() && count(c, Items.DIAMOND) >= 1, "The mine ended without the ore: " + report(c));
             h.assertTrue(c.mineSite().stands().size() > GROUND - DIAMOND_FEET + 10, "The base did not move: " + c.mineSite().stands().size() + " stands | " + report(c));
         });
+    }
+
+    /** A 2x2 corridor off the stairs' foot dug to the bedrock, with every branch slot closed: the record of a corridor he has worked out. */
+    private static void workedOut(GameTestHelper h, CompanionEntity c, Direction d) {
+        CompanionMineSite site = c.mineSite();
+        site.openTunnel(d);
+        BlockPos foot = site.foot();
+        for (int k = 1; k <= CompanionShaftPlan.MAX_TUNNEL_CELLS; k++) {
+            List<BlockPos> cells = CompanionShaftPlan.tunnelCells(foot.relative(d, k - 1), d);
+            if (cells.stream().anyMatch(cell -> h.getLevel().getBlockState(cell).is(Blocks.BEDROCK))) break;
+            for (BlockPos cell : cells) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+            site.extendTunnel();
+        }
+        int length = site.tunnels().get(site.tunnels().size() - 1).length();
+        for (int slot = 0; CompanionShaftPlan.branchAt(slot) <= length; slot++) { site.openBranch(); site.closeBranch(); }
     }
 
     /** The pit is a cave he fled from, every cell around him is remembered as shut: the mine still starts again from where he stands, and forgets that cave. */
@@ -396,9 +416,10 @@ public final class CompanionMineBacktrackTests {
         site.retreated();
         site.newStep(h.getLevel().getGameTime() + CompanionMineSite.RESTARTS_CARRIED);
         h.assertTrue(site.restarts() == 0 && site.backtracks() == 0 && site.retreats() == 1, "A step's counters: " + site.restarts() + ", " + site.backtracks() + ", " + site.retreats());
-        int stepSeconds = 540, caveSeconds = 60, climbSeconds = 120, restSeconds = 240;
+        // A game day on the floor, the creeper guard's time given back, a cave's last minute, then the climb and the rest of a retreat.
+        int floorSeconds = 1200, guardSeconds = 120, caveSeconds = 60, climbSeconds = 120, restSeconds = 240;
         int limit = dev.aicompanion.client.CompanionServerPlanPort.limitSeconds(new dev.aicompanion.client.PlannedAction("dig_for_diamonds", 0, 1, ""));
-        h.assertTrue(limit >= stepSeconds + caveSeconds + climbSeconds + restSeconds, "The client gives up on a retreat after " + limit + " s");
+        h.assertTrue(limit >= floorSeconds + guardSeconds + caveSeconds + climbSeconds + restSeconds, "The client gives up on a retreat after " + limit + " s");
         h.succeed();
     }
 

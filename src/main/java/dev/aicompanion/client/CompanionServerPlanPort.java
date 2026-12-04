@@ -431,7 +431,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
-        if ("dig_for_diamonds".equals(action.type())) return WORK_LIMIT_SECONDS + DIG_RETREAT_SECONDS;
+        // The trip's longest time on the server (a game day on the floor, the guard's time given back, a cave's last minute), then the retreat.
+        if ("dig_for_diamonds".equals(action.type())) return dev.aicompanion.entity.CompanionShaftPlan.TRIP_TICKS / 20 + DIG_RETREAT_SECONDS;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.
         if ("collect_smelt".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * 64 + 120 + 180;
         // A walk until «стоп» ends on the server by its own bound (CompanionCourse.LIMIT_SECONDS).

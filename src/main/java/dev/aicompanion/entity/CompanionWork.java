@@ -642,7 +642,10 @@ public final class CompanionWork {
                 job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = count;
             }
             case "dig_for_diamonds" -> {
-                if (count > 16) return CompanionActionResult.failed("За раз ищу до 16 алмазов.");
+                CompanionOre.Kind trip = CompanionOre.Kind.of(item);
+                // Emeralds (the mountains) and quartz (the Nether) are no ore of the floors of the mine (task 103).
+                if (trip == CompanionOre.Kind.EMERALD || trip == CompanionOre.Kind.QUARTZ) return CompanionActionResult.failed("Изумруды и кварц шахтой по этажам не ищу.");
+                if (count > 16) return CompanionActionResult.failed(trip == null || trip == CompanionOre.Kind.DIAMOND ? "За раз ищу до 16 алмазов." : "За раз ищу до 16 штук «" + trip.word + "».");
                 job = Job.EXPEDITION; phase = Phase.EXPEDITION;
             }
             case "pick_up_nearby" -> {

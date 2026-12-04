@@ -195,7 +195,10 @@ final class CompanionExpeditionCave {
         mine.addAll(dig.ownAir);
         mine.add(at);
         // The stairs a restart forgot are his own air, no cave; the plugs still go only where the mine of the record touches the cave.
-        Set<BlockPos> own = new HashSet<>(mine);
+        // The floors he left are his air too, read from their record rather than copied cell by cell.
+        Set<BlockPos> own = new HashSet<>(mine) {
+            @Override public boolean contains(Object pos) { return super.contains(pos) || pos instanceof BlockPos cell && w.mine.worked(cell); }
+        };
         own.addAll(w.mine.dug());
         List<BlockPos> mouth = new ArrayList<>();
         for (Direction side : Direction.values()) {
@@ -282,7 +285,7 @@ final class CompanionExpeditionCave {
         if (ore.busy() || now % LOOK_EVERY == 0) {
             switch (ore.step(level, CompanionExpeditionOre.Mode.SIGHT)) {
                 case WORKING -> { return true; }
-                case DONE -> { if (ore.tookDiamond) taken++; work++; settle = SETTLE; pit = dig.lastBroken; tries = 0; return true; }
+                case DONE -> { if (ore.tookOrdered) taken++; work++; settle = SETTLE; pit = dig.lastBroken; tries = 0; return true; }
                 case FULL -> { return leave("Сумка полна, добытое некуда класть."); }
                 case NONE -> { }
             }
@@ -363,7 +366,8 @@ final class CompanionExpeditionCave {
     private boolean leave(String why) {
         ore.limit(pos -> true);
         waypoint = null;
-        note((taken > 0 ? "Взял в пещере алмазов: " + taken + ". " : "Алмазов в пещере не взял. ") + why);
+        String what = ore.kind.genitive;
+        note((taken > 0 ? "Взял в пещере " + what + ": " + taken + ". " : Character.toUpperCase(what.charAt(0)) + what.substring(1) + " в пещере не взял. ") + why);
         phase = Phase.BACK;
         return true;
     }

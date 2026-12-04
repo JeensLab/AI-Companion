@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -45,14 +44,6 @@ final class CompanionExpeditionWalk {
     void set(List<BlockPos> path, int start) {
         cells = path;
         index = start;
-    }
-
-    /** The cells of a tunnel off the stairs' foot, from the foot out to its end or from its end back to the foot; the walk starts at the cell nearest to {@code here}. */
-    void inTunnel(BlockPos foot, CompanionMineSite.Tunnel tunnel, boolean outward, BlockPos here) {
-        List<BlockPos> path = new ArrayList<>(tunnel.length() + 1);
-        for (int k = 0; k <= tunnel.length(); k++) path.add(foot.relative(tunnel.direction(), outward ? k : tunnel.length() - k));
-        int start = CompanionExpeditionRecord.nearest(path, here, Double.POSITIVE_INFINITY);
-        set(path, outward ? Math.max(1, start) : start);
     }
 
     boolean done() { return index >= cells.size(); }

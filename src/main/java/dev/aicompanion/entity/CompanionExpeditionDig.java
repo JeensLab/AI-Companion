@@ -232,7 +232,7 @@ final class CompanionExpeditionDig {
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
     /** Rock and soil with stone pickaxes, an iron one with wear to spare once no stone pickaxe could be made; ore with the cheapest pickaxe that gets its drop. */
-    private Item toolFor(BlockState state) {
+    Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
         Item best = null;
         int least = Integer.MAX_VALUE;
@@ -290,20 +290,15 @@ final class CompanionExpeditionDig {
         return false;
     }
 
-    /** A diamond ore with an open face within {@code radius} of his feet: one he has seen, as the ore search sees it, not through the rock. */
-    boolean diamondInSight(ServerLevel level, int radius) {
+    /** Ore of the kind within {@code radius} of his feet that he sees, as the ore search sees it: not through the rock or lava. */
+    boolean oreInSight(ServerLevel level, CompanionOre.Kind kind, int radius) {
         BlockPos feet = owner.blockPosition();
-        net.minecraft.world.phys.Vec3 eye = owner.getEyePosition();
+        List<BlockPos> ores = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
-            for (Direction side : Direction.values()) {
-                if (CompanionShaftPlan.open(level, pos.relative(side))) {
-                    if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
-                    break;
-                }
-            }
+            if (level.hasChunkAt(pos) && kind.is(level.getBlockState(pos))) ores.add(pos.immutable());
         }
-        return false;
+        // Seen as a player sees it (CompanionOre#visible): not through lava, not round a corner.
+        return new CompanionOre.Look(level, owner.getEyePosition()).nearest(ores) != null;
     }
 
     /** The rock is dug with the iron pickaxe down to {@code reserve} wear left, for what only it can still do (a diamond, a plug of his own on the way out). */

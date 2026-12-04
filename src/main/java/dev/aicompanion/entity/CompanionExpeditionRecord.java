@@ -270,12 +270,5 @@ public final class CompanionExpeditionRecord {
     }
 
     /** Standing in one of the dug tunnels, away from the stairs: the route's last stand leads on into it. */
-    static boolean atTunnel(CompanionMineSite mine, BlockPos here) {
-        for (CompanionMineSite.Tunnel t : mine.tunnels()) {
-            for (int k = 0; k <= t.length(); k++) {
-                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return true;
-            }
-        }
-        return false;
-    }
+    static boolean atTunnel(CompanionMineSite mine, BlockPos here) { return mine.nearTunnel(here, CompanionMineSite.NEAR_STAND); }
 }

@@ -10,8 +10,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The mine expedition of one work order: finds or reuses the entrance, walks down his own staircase, digs on down to diamond
- * depth, then 2x2 tunnels, and mines the ore he sees on the way. Every break, step and torch is a real one on the server tick;
+ * The mine expedition of one work order: finds or reuses the entrance, walks down his own staircase, digs on down to the floor of the
+ * ordered ore (diamonds unless the order names another), then corridors and branches there ({@link CompanionExpeditionBranch}), and mines
+ * the ore he sees on the way. Every break, step and torch is a real one on the server tick;
  * it ends honestly with what was found, why it stopped and what is left undone.
  */
 final class CompanionExpedition {
@@ -20,9 +21,9 @@ final class CompanionExpedition {
     enum Ending { FOUND, SUPPLIES, BLOCKED, TIMEOUT, RETREAT }
 
     /** Extra time past the step's end for a cave episode under way to close its breach; a reserve used up ends the step anyway. */
-    private static final int CAVE_RESERVE = 20 * 60;
+    private static final int CAVE_RESERVE = CompanionShaftPlan.CAVE_RESERVE_TICKS;
     /** The most time the creeper guard may add to one step: a creeper that never leaves cannot hold the step open for ever. */
-    private static final int GUARD_RESERVE = 20 * 120;
+    private static final int GUARD_RESERVE = CompanionShaftPlan.GUARD_RESERVE_TICKS;
     private static final int STEP_TICKS = 20 * 540, NEAR_RADIUS = 12, LIGHT_CLIMB_RETRY = 600;
     private static final int SOFT_RETRIES = 3, WALK_RETRY = 40, OWN_STEPS = 4, MAX_TURNS = 8, FAR_ENTRANCE = 64, CLIMB_TICKS = 20 * 120, MAX_FRESH = 2;
     /** Liquid under the way down: this many stands back up, a level way this long off to the side, at most this many times a step. */
@@ -54,24 +55,27 @@ final class CompanionExpedition {
     private final CompanionExpeditionBench bench;
     private final CompanionExpeditionStock stock;
     private final CompanionExpeditionWade wade;
+    private final CompanionExpeditionBranch floor;
     final CompanionExpeditionFight fight;
     private List<BlockPos> route = List.of();
     private CompanionExpeditionStep plan;
     private Stage stage = Stage.LOCATE;
-    private boolean active, hadStone, unheld, joining, atFoot, towardOrigin, surfaceOnly, wetTurn;
-    private long stepEnd, nextLightClimb;
+    private boolean active, hadStone, unheld, joining, towardOrigin, surfaceOnly, wetTurn;
+    private long stepEnd, nextLightClimb, begun;
     /** The surface entrance of the mine whose way up ended closed: kept over the steps (not cleared by {@link #reset}) until a climb gets out, so no climb walks into the same trap again. */
     private BlockPos noWayUpFrom;
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
     private boolean joinedBelow;
     private long credited;
-    private int startDiamonds, progress, stairSteps, turns, routeIndex, softFails, fresh;
+    private int startOre, progress, stairSteps, turns, routeIndex, softFails, fresh;
     /** Landings left of the level way off from liquid under the stairs, and how many such ways this step has dug ({@link #wetTurn}: the last turn was for liquid). */
     private int drift, drifts;
-    private BlockPos stand, head, sealCell;
+    private BlockPos stand, sealCell;
     /** The stairs' own direction while a way off liquid runs to a side: they go on in it once that way ends. */
-    private Direction dir, tunnel, driftAlong;
-    private String tunnelWhy = "", digOutWhy = "", resurfaceWhy;
+    private Direction dir, driftAlong;
+    private String digOutWhy = "", resurfaceWhy;
+    /** The ore of the order: its floor, what counts as gained, and which ore is taken first. */
+    private CompanionOre.Kind kind = CompanionOre.Kind.DIAMOND;
 
     CompanionExpedition(CompanionWork w) {
         this.w = w;
@@ -84,6 +88,7 @@ final class CompanionExpedition {
         this.lead = new CompanionExpeditionWalk(dig).sealingLiquid(w);
         this.ore = new CompanionExpeditionOre(w, dig);
         this.cave = new CompanionExpeditionCave(w, dig, ore, () -> gained() >= w.requestedCount, this::cutStone);
+        this.floor = new CompanionExpeditionBranch(w, dig, lead, cave);
         this.fight = new CompanionExpeditionFight(w);
         this.hazard = new CompanionExpeditionDanger(owner, cave, fight);
         this.retreat = new CompanionExpeditionRetreat(w, dig);
@@ -101,6 +106,9 @@ final class CompanionExpedition {
     /** The retreat is under way: the climb and the rest at the entrance, where health is got back. */
     boolean retreating() { return active && stage == Stage.RETREAT; }
     boolean climbing() { return active && stage == Stage.CLIMB; }
+
+    /** On the floor of the mine, in its corridors and branches: the torches go down a little closer there. */
+    boolean onFloor() { return active && stage == Stage.BRANCH; }
 
     /** The retreat is still on the move up: a foe slower than he is left behind, not fought. */
     boolean fleeing() { return retreating() && retreat.leaving(); }
@@ -140,10 +148,15 @@ final class CompanionExpedition {
     void begin(ServerLevel level) {
         reset();
         active = true;
-        stepEnd = level.getGameTime() + STEP_TICKS;
+        begun = level.getGameTime();
+        stepEnd = begun + STEP_TICKS;
         credited = 0;
         w.deadline = stepEnd + CAVE_RESERVE + 40;
-        startDiamonds = w.items.countCarried(Items.DIAMOND);
+        // The order names its ore («iron», «minecraft:raw_gold»); a dig for diamonds, or for the way up, names none.
+        CompanionOre.Kind named = CompanionOre.Kind.of(w.requestedItem);
+        kind = named == null ? CompanionOre.Kind.DIAMOND : named;
+        ore.kind = kind;
+        startOre = w.items.countCarried(kind.drop);
         hadStone = w.items.countCarried(Items.STONE_PICKAXE) > 0;
         w.mine.newStep(level.getGameTime());
         unheld = !CompanionChunkTicket.hold(owner);
@@ -179,7 +192,8 @@ final class CompanionExpedition {
         climb.reset();
         lead.clear();
         CompanionChunkTicket.release(owner);
-        active = hadStone = unheld = joining = joinedBelow = atFoot = towardOrigin = surfaceOnly = wetTurn = false;
+        active = hadStone = unheld = joining = joinedBelow = towardOrigin = surfaceOnly = wetTurn = false;
+        floor.reset();
         ore.reset();
         cave.reset();
         retreat.reset();
@@ -190,13 +204,13 @@ final class CompanionExpedition {
         bench.reset();
         stock.reset();
         fight.reset();
-        tunnelWhy = digOutWhy = "";
+        digOutWhy = "";
         resurfaceWhy = null;
         stage = Stage.LOCATE;
         plan = null;
         route = List.of();
-        stand = head = sealCell = null;
-        dir = tunnel = driftAlong = null;
+        stand = sealCell = null;
+        dir = driftAlong = null;
         progress = stairSteps = turns = routeIndex = softFails = fresh = drift = drifts = 0;
     }
 
@@ -262,7 +276,7 @@ final class CompanionExpedition {
 
     /** Stone from the walls where he stands, for the plugs of a cave: true while it is being cut. */
     private boolean cutStone() {
-        Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir;
+        Direction along = stage == Stage.BRANCH && floor.along() != null ? floor.along() : dir;
         return stand != null && along != null && stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along);
     }
 
@@ -272,7 +286,7 @@ final class CompanionExpedition {
         hazard.reset();
         boolean bareHanded = cave.bareHanded();
         boolean again = why.equals(CompanionExpeditionDanger.CAVE_DANGER) && (w.mine.retreats() >= 1 || bareHanded) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY;
-        CompanionExpeditionRecord.rememberMove(w.mine, stage == Stage.BRANCH ? tunnel : null, plan, stand, dir);
+        CompanionExpeditionRecord.rememberMove(w.mine, stage == Stage.BRANCH ? floor.corridor : null, plan, stand, dir);
         plan = null;
         cave.close();
         lead.clear();
@@ -298,6 +312,7 @@ final class CompanionExpedition {
     private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
         if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+        if (result == CompanionExpeditionOre.Result.DONE) floor.oreTaken();
         return result != CompanionExpeditionOre.Result.NONE;
     }
 
@@ -307,7 +322,7 @@ final class CompanionExpedition {
                 || target instanceof net.minecraft.world.entity.monster.Creeper && !owner.creeperGuard.fights());
     }
 
-    private int gained() { return w.items.countCarried(Items.DIAMOND) - startDiamonds; }
+    private int gained() { return w.items.countCarried(kind.drop) - startOre; }
 
     private void locate(ServerLevel level) {
         if (level.dimension() != Level.OVERWORLD) { end(Ending.BLOCKED, "Шахту копаю только в Верхнем мире."); return; }
@@ -403,8 +418,15 @@ final class CompanionExpedition {
         stand = route.get(routeIndex);
         dir = facing();
         ore.scan = true;
-        stage = reachedDepth(level) ? Stage.BRANCH : Stage.DESCEND;
-        if (stage == Stage.BRANCH) enterBranch();
+        if (reachedDepth(level)) enterFloor(); else stage = Stage.DESCEND;
+    }
+
+    /** On the floor of the ore the trip lasts a game day from its start (spec 9), not the short time of the stairs. */
+    private void enterFloor() {
+        stage = Stage.BRANCH;
+        floor.enter(owner.blockPosition());
+        holdStep(begun + CompanionShaftPlan.FLOOR_TICKS - owner.level().getGameTime());
+        w.deadline = Math.max(w.deadline, stepEnd + CAVE_RESERVE + 40);
     }
 
     /** The direction of the last way down: the last move of the route, the stairs' own while there is none. */
@@ -415,8 +437,13 @@ final class CompanionExpedition {
         return Direction.getNearest(last.getX() - before.getX(), 0, last.getZ() - before.getZ());
     }
 
+    /**
+     * The floor of the ordered ore is reached. ponytail: the mine has one floor, at its foot; a mine already deeper than this ore's floor works the
+     * floor it has, and stairs that go on down from a floor leave its corridors as worked air ({@link CompanionMineFloors}), not to be dug on.
+     * Upgrade: floors to go back to, kept by their stand on the stairs (ticket 03).
+     */
     private boolean reachedDepth(ServerLevel level) {
-        return stand.getY() <= CompanionShaftPlan.targetFeetY(level.getMinBuildHeight());
+        return stand.getY() <= CompanionShaftPlan.floorFeetY(kind, level.getMinBuildHeight());
     }
 
     private void descend() {
@@ -601,7 +628,8 @@ final class CompanionExpedition {
         route = new ArrayList<>(List.of(at));
         routeIndex = index;
         // New stairs owe nothing to a way off liquid of the old ones (its landings left, its direction).
-        tunnel = driftAlong = null;
+        floor.reset();
+        driftAlong = null;
         turns = softFails = drift = 0;
         wetTurn = false;
         stage = Stage.CHECK_NEAR;
@@ -609,28 +637,11 @@ final class CompanionExpedition {
 
     private void branch() {
         if (plan == null) {
-            if (tunnel == null && !startTunnel()) return;
-            if (!lead.done()) {
-                if (lead.tick() == CompanionExpeditionWalk.Result.STUCK) tunnel = null;
-                return;
-            }
-            List<CompanionMineSite.Tunnel> tunnels = w.mine.tunnels();
-            if (tunnels.get(tunnels.size() - 1).length() >= CompanionShaftPlan.MAX_TUNNEL_CELLS) { tunnel = null; return; }
-            if (cave.crossesSeal(CompanionShaftPlan.tunnelCells(head, tunnel))) { tunnel = null; tunnelWhy = "дальше пещера"; return; }
-            plan = CompanionExpeditionStep.tunnel(w, dig, head, tunnel);
+            if (floor.corridor == null && !startTunnel()) return;
+            plan = floor.next();
+            if (plan == null) return;
         }
         advance();
-    }
-
-    /** Back into the last tunnel of a mine from before, or none yet. A refused last tunnel leaves him at the foot only when he stands there: after a reload he may be at its far end, and the next tunnel starts with the walk back. */
-    private void enterBranch() {
-        List<CompanionMineSite.Tunnel> tunnels = w.mine.tunnels();
-        if (tunnels.isEmpty()) { tunnel = null; return; }
-        CompanionMineSite.Tunnel last = tunnels.get(tunnels.size() - 1);
-        if (w.mine.refused(w.mine.foot(), last.direction())) { tunnel = null; atFoot = w.mine.foot().distSqr(owner.blockPosition()) <= CompanionMineSite.NEAR_STAND; return; }
-        tunnel = last.direction();
-        head = w.mine.foot().relative(tunnel, last.length());
-        lead.inTunnel(w.mine.foot(), last, true, owner.blockPosition());
     }
 
     /** The next direction from the stairs' foot; the way back is skipped, it would break through the step above. */
@@ -638,19 +649,15 @@ final class CompanionExpedition {
         List<Direction> order = CompanionShaftPlan.tunnelOrder(dir);
         int used = w.mine.tunnels().size();
         if (used >= order.size() - 1) {
-            CompanionExpeditionRecord.Base base = CompanionExpeditionRecord.moveBase(w.mine, atFoot);
-            if (base == null) { startBacktrack("Все тоннели от лестницы пройдены" + (tunnelWhy.isEmpty() ? "" : " (" + tunnelWhy + ")")); return false; }
+            CompanionExpeditionRecord.Base base = CompanionExpeditionRecord.moveBase(w.mine, floor.atFoot);
+            if (base == null) { startBacktrack("Все тоннели от лестницы пройдены" + (floor.why.isEmpty() ? "" : " (" + floor.why + ")")); return false; }
             dir = base.direction();
             order = CompanionShaftPlan.tunnelOrder(dir);
             used = 0;
             lead.set(base.path(), 0);
             owner.workStatus("Все тоннели пройдены, переношу начало тоннелей на конец длинного.");
-        } else if (used > 0 && !atFoot) lead.inTunnel(w.mine.foot(), w.mine.tunnels().get(used - 1), false, owner.blockPosition());
-        atFoot = false;
-        tunnel = order.get(used);
-
-        w.mine.openTunnel(tunnel);
-        head = w.mine.foot();
+        } else if (used > 0 && !floor.atFoot) floor.walkToFoot(owner.blockPosition());
+        floor.begin(order.get(used));
         return true;
     }
 
@@ -668,7 +675,7 @@ final class CompanionExpedition {
                 if (!dig.lackedOre && !dig.ironForRock && (w.mine.buried() && w.mine.above().isEmpty() || !hadStone || stage == Stage.BRANCH || supply.stuckCrafting()) && dig.spareIron()) { dig.ironForRock = true; return; }
                 // A diamond in sight is worth the last wear of the iron pickaxe: the wear kept for ore is for this very ore, and the way up needs none but the staircase out of a pit.
                 int last = DIAMOND_IRON + CompanionExpeditionClimb.cutWear(w.mine);
-                if (!dig.lackedOre && !dig.ironForRock && dig.ironLeft(last) && dig.diamondInSight((ServerLevel) owner.level(), DIAMOND_SIGHT)) { dig.ironForRock(last); return; }
+                if (!dig.lackedOre && !dig.ironForRock && dig.ironLeft(last) && dig.oreInSight((ServerLevel) owner.level(), kind, DIAMOND_SIGHT)) { dig.ironForRock(last); return; }
                 // A pit under the ground has no supplies above it, and its entrance leads nowhere: wood and stone are at the first entrance on the surface.
                 ServerLevel level = (ServerLevel) owner.level();
                 if (!dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
@@ -697,7 +704,7 @@ final class CompanionExpedition {
                 stairSteps++;
                 wetTurn = false;
                 owner.workStatus("Спускаюсь по лестнице: ступень " + stairSteps + ", ноги на высоте " + stand.getY() + ".");
-                if (reachedDepth((ServerLevel) owner.level())) { stage = Stage.BRANCH; enterBranch(); }
+                if (reachedDepth((ServerLevel) owner.level())) enterFloor();
             }
             case LANDING -> {
                 dir = done.turn;
@@ -711,11 +718,7 @@ final class CompanionExpedition {
                 turns++;
                 owner.workStatus("Лестницу пришлось повернуть на " + CompanionExpeditionReport.name(dir) + ".");
             }
-            case TUNNEL -> {
-                w.mine.extendTunnel();
-                head = done.to;
-                owner.workStatus("Копаю тоннель на " + CompanionExpeditionReport.name(tunnel) + ", прошёл " + w.mine.tunnels().get(w.mine.tunnels().size() - 1).length() + ".");
-            }
+            case TUNNEL -> floor.arrived(done);
         }
     }
 
@@ -746,7 +749,7 @@ final class CompanionExpedition {
                 if (side == null) startBacktrack("Свернуть в сторону тоже не вышло: " + failed.why);
                 else plan = CompanionExpeditionStep.landing(w, dig, failed.from, side);
             }
-            case TUNNEL -> { tunnel = null; tunnelWhy = failed.why; }
+            case TUNNEL -> floor.blocked(failed);
         }
     }
 
@@ -776,8 +779,8 @@ final class CompanionExpedition {
     private void end(Ending ending, String why) {
         dig.flush();
         if (ending == Ending.FOUND) w.mine.retreatsForgotten();
-        String text = CompanionExpeditionReport.of(w, gained(), stairSteps) + (cave.notes().isEmpty() ? "" : " " + cave.notes()) + " " + why + rememberStop(ending);
-        if (ore.missedDiamond && gained() == 0) text += " Видел алмазную руду, но взять её нечем: нужна железная кирка.";
+        String text = CompanionExpeditionReport.of(w, kind, gained(), stairSteps) + (cave.notes().isEmpty() ? "" : " " + cave.notes()) + " " + why + rememberStop(ending);
+        if (ore.missedOrdered && gained() == 0) text += kind == CompanionOre.Kind.DIAMOND ? " Видел алмазную руду, но взять её нечем: нужна железная кирка." : " Видел руду (" + kind.oreName + "), но взять её нечем: нужна кирка покрепче.";
         if (unheld) text += " Чанки вокруг шахты удержать не удалось.";
         text = text.strip();
         w.finish(switch (ending) {

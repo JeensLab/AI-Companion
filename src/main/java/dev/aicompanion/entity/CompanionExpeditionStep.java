@@ -66,6 +66,11 @@ final class CompanionExpeditionStep {
                 CompanionShaftPlan.tunnelFloor(head, t), 2);
     }
 
+    static CompanionExpeditionStep branch(CompanionWork w, CompanionExpeditionDig dig, BlockPos head, Direction t) {
+        return new CompanionExpeditionStep(w, dig, Kind.TUNNEL, head, head.relative(t), t, CompanionShaftPlan.branchCells(head, t),
+                CompanionShaftPlan.branchFloor(head, t), 2);
+    }
+
     List<BlockPos> cells() { return cells; }
 
     boolean busy(long now) { return now - busyAt < BUSY_TICKS; }

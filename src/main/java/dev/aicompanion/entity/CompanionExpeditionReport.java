@@ -1,16 +1,16 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.Items;
 
 import java.util.List;
 
-/** What an expedition says of itself when it ends: the diamonds, the depth, the tunnels (moved out of {@link CompanionExpedition}). */
+/** What an expedition says of itself when it ends: the ordered ore, the depth, the tunnels (moved out of {@link CompanionExpedition}). */
 final class CompanionExpeditionReport {
     private CompanionExpeditionReport() { }
 
-    static String of(CompanionWork w, int gained, int stairSteps) {
-        StringBuilder text = new StringBuilder("Алмазов в сумке: " + w.items.countCarried(Items.DIAMOND) + " (добыто за вылазку: " + gained
+    static String of(CompanionWork w, CompanionOre.Kind kind, int gained, int stairSteps) {
+        String what = Character.toUpperCase(kind.genitive.charAt(0)) + kind.genitive.substring(1);
+        StringBuilder text = new StringBuilder(what + " в сумке: " + w.items.countCarried(kind.drop) + " (добыто за вылазку: " + gained
                 + ", нужно " + w.requestedCount + "). Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
         List<CompanionMineSite.Tunnel> tunnels = w.mine.tunnels();
         if (tunnels.isEmpty()) return text.toString();

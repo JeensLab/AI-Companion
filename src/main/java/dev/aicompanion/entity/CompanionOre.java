@@ -52,6 +52,11 @@ public final class CompanionOre {
             this.word = word; this.oreName = oreName; this.genitive = genitive; this.blocks = blocks; this.sample = sample; this.drop = drop; this.pickaxe = pickaxe;
         }
         public boolean is(BlockState state) { return state.is(blocks); }
+        /** The kind of an ore block, or null for anything that is no ore of these. */
+        static Kind ofBlock(BlockState state) {
+            for (Kind kind : values()) if (kind.is(state)) return kind;
+            return null;
+        }
         /** Nether gold ore breaks with any pickaxe; the iron one is for the overworld gold (review 22.10, М9). */
         private boolean netherGold(net.minecraft.world.level.Level level) { return this == GOLD && level.dimension() == net.minecraft.world.level.Level.NETHER; }
         Block sampleIn(net.minecraft.world.level.Level level) { return netherGold(level) ? Blocks.NETHER_GOLD_ORE : sample; }

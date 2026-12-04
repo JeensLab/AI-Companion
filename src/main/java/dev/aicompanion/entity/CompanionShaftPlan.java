@@ -20,12 +20,18 @@ import java.util.function.Predicate;
 
 /**
  * Geometry of a player's diamond mine: one straight diagonal staircase, a forced 90 degree turn only where the way is blocked,
- * and 2x2 tunnels at diamond depth. The cell methods are pure; the entrance chooser and the hazard classifier read the world.
+ * and on the floor of the ore a 2x2 corridor with 1x2 branches. The cell methods are pure; the entrance chooser and the hazard classifier read the world.
  * Cells are named by the stand they are dug from: a stand is the feet cell, a column is feet, feet+1, feet+2.
  */
 public final class CompanionShaftPlan {
     public static final int FEET_ABOVE_BOTTOM = 6, DEEPEST_FEET_Y = -58;
     public static final int MAX_TUNNEL_CELLS = 64;
+    /**
+     * The longest a trip of the mine runs on the server: a game day on the floor from its start (spec p. 9), the creeper guard's time given
+     * back, and a last minute for a cave he is in. The client waits for it, and for the retreat after it.
+     */
+    public static final int FLOOR_TICKS = 24000, GUARD_RESERVE_TICKS = 20 * 120, CAVE_RESERVE_TICKS = 20 * 60,
+            TRIP_TICKS = FLOOR_TICKS + GUARD_RESERVE_TICKS + CAVE_RESERVE_TICKS;
     /** Eye height of a standing companion above his feet cell's floor, for judging reach from a stand he is not on yet. */
     private static final double EYE = 1.62;
     private static final int WATER_AROUND = 6, SURFACE_SCAN_UP = 8, SURFACE_SCAN_DOWN = 24;
@@ -59,6 +65,28 @@ public final class CompanionShaftPlan {
 
     /** Feet height of the tunnel floor: six above the world bottom, never deeper than the diamond layer at -58. */
     public static int targetFeetY(int minBuildHeight) { return Math.max(minBuildHeight + FEET_ABOVE_BOTTOM, DEEPEST_FEET_Y); }
+
+    /** The floors of the mine by feet height: iron, copper and coal at 16, gold and lapis at -16, diamonds and redstone (and the rest) at the deepest. */
+    public static final int UPPER_FLOOR_Y = 16, MIDDLE_FLOOR_Y = -16;
+
+    /** Feet height of the floor where this ore is looked for, never below {@link #targetFeetY}. */
+    public static int floorFeetY(CompanionOre.Kind kind, int minBuildHeight) {
+        int deepest = targetFeetY(minBuildHeight);
+        return switch (kind) {
+            case COAL, IRON, COPPER -> Math.max(UPPER_FLOOR_Y, deepest);
+            case GOLD, LAPIS -> Math.max(MIDDLE_FLOOR_Y, deepest);
+            case DIAMOND, REDSTONE, EMERALD, QUARTZ -> deepest;
+        };
+    }
+
+    /** A branch goes off the corridor on both sides at every third corridor cell (two of stone between branches), this many cells long. */
+    public static final int BRANCH_EVERY = 3, BRANCH_CELLS = 16;
+
+    /** The corridor cell a branch slot starts at: slots 0 and 1 at the third cell, 2 and 3 at the sixth, and so on. */
+    public static int branchAt(int slot) { return BRANCH_EVERY * (slot / 2 + 1); }
+
+    /** The side a branch slot goes to off a corridor: even slots to the left, odd ones to the right. */
+    public static Direction branchSide(Direction corridor, int slot) { return slot % 2 == 0 ? left(corridor) : right(corridor); }
 
     public static Direction left(Direction d) { return d.getCounterClockWise(); }
 
@@ -102,17 +130,30 @@ public final class CompanionShaftPlan {
 
     public static BlockPos landing(BlockPos stand, Direction turn) { return stand.relative(turn); }
 
-    /** The four cells opened per advance of a 2x2 tunnel: lane 0 on the stand line, lane 1 on its right; feet then head, lane 0 first. */
+    /**
+     * The four cells opened per advance of a 2x2 corridor: lane 0 on the stand line, lane 1 on its right; feet then head, lane 0 first.
+     * Two wide, not one: the fight, the creeper wall, the retreat and the caves of the mine (#256) are built and tested on this corridor;
+     * the branches off it are one wide ({@link #branchCells}).
+     */
     public static List<BlockPos> tunnelCells(BlockPos stand, Direction t) {
         BlockPos lane0 = stand.relative(t), lane1 = lane0.relative(right(t));
         return List.of(lane0, lane0.above(), lane1, lane1.above());
     }
 
-    /** The floor cells under the two lanes of a tunnel advance. */
+    /** The floor cells under the two lanes of a corridor advance. */
     public static List<BlockPos> tunnelFloor(BlockPos stand, Direction t) {
         BlockPos lane0 = stand.relative(t);
         return List.of(lane0.below(), lane0.relative(right(t)).below());
     }
+
+    /** The two cells opened per advance of a 1x2 branch: feet, then head. */
+    public static List<BlockPos> branchCells(BlockPos stand, Direction t) {
+        BlockPos ahead = stand.relative(t);
+        return List.of(ahead, ahead.above());
+    }
+
+    /** The floor cell under a branch advance. */
+    public static List<BlockPos> branchFloor(BlockPos stand, Direction t) { return List.of(stand.relative(t).below()); }
 
     /** Nothing to break and nobody to burn: an open cell has no collision shape and no fluid. */
     public static boolean open(ServerLevel level, BlockPos pos) {

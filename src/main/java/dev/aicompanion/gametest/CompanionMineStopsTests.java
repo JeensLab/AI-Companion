@@ -36,7 +36,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @PrefixGameTestTemplate(false)
 public final class CompanionMineStopsTests {
     private static final int OWN_STAND = 3, PIT = 11, FAR_ENTRANCE = 200, POCKET_AT = 8, NEAR_CELLS = 2, TUNNEL_START = 2, SPENT_RESTARTS = 3;
-    private static final int BESIDE_AT = 18, OVERHEAD_AT = 14, SPARE_PICKAXES = 6, DIAGONAL_AT = 6, CEILING_AT = 9, LAKE_REACH = 7, LEDGE_LENGTH = 4;
+    private static final int BESIDE_AT = 18, OVERHEAD_AT = 14, SPARE_PICKAXES = 6, DIAGONAL_AT = 7, CEILING_AT = 9, LAKE_REACH = 7, LEDGE_LENGTH = 4;
     private static final int CORRIDOR_Y = 12, CORRIDOR_Z = 14, ENTRANCE_X = 5, START_X = 18, EDGE_X = 12, PIT_DEPTH = 6, HOLE_AT = 4, HOLE_DEPTH = 9, CHASE_WATCH = 30;
     /** How far into the cell, along z, he stands from a fence post in it: the post is 0.25 wide at the middle, he is 0.6 wide. */
     private static final double BESIDE_THE_POST = 0.93;

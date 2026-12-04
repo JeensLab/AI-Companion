@@ -298,12 +298,14 @@ final class CompanionCreeperWall {
         return left;
     }
 
-    /** The cell above the stand, and in a 2x2 tunnel the one beside it too: a creeper is nearly two blocks tall and cannot pass under them. */
+    /** The cell above the stand, and in the 2x2 corridor the one beside it too (a 1x2 branch has none): a creeper is nearly two blocks tall and cannot pass under them. */
     private List<BlockPos> headRow(List<BlockPos> way, int index) {
-        BlockPos cell = way.get(index);
+        BlockPos cell = way.get(index), foot = c.work.mine.foot();
         List<CompanionMineSite.Tunnel> tunnels = c.work.mine.tunnels();
-        if (!tunnels.isEmpty() && index < tunnels.get(tunnels.size() - 1).length()) {
-            BlockPos beside = cell.relative(CompanionShaftPlan.right(tunnels.get(tunnels.size() - 1).direction()));
+        CompanionMineSite.Tunnel last = tunnels.isEmpty() ? null : tunnels.get(tunnels.size() - 1);
+        int along = last == null ? 0 : (cell.getX() - foot.getX()) * last.direction().getStepX() + (cell.getZ() - foot.getZ()) * last.direction().getStepZ();
+        if (last != null && along >= 1 && along <= last.length() && cell.equals(foot.relative(last.direction(), along))) {
+            BlockPos beside = cell.relative(CompanionShaftPlan.right(last.direction()));
             return List.of(cell.above(), beside.above());
         }
         return List.of(cell.above());
