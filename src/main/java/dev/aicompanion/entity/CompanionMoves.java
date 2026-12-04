@@ -50,6 +50,8 @@ final class CompanionMoves {
     /** What he may dig out of a way (CompanionDigging); null: no digging, the world is left as it is. */
     private final CompanionDigging digging;
     private final Node[] sides = new Node[4];
+    /** The diagonal step being weighed is over the corner of a pit (both cells beside it void), not a plain diagonal. */
+    private boolean cornerStep;
 
     CompanionMoves(CompanionNodeEvaluator eval, Mob mob) { this(eval, mob, 0, null); }
     CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs, CompanionDigging digging) { this.eval = eval; this.mob = mob; this.plugs = plugs; this.digging = digging; }
@@ -73,9 +75,14 @@ final class CompanionMoves {
         }
         for (Direction d : Direction.Plane.HORIZONTAL) {
             Direction e = d.getClockWise();
-            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()])) continue;
+            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()],
+                    x + d.getStepX(), z + d.getStepZ(), x + e.getStepX(), z + e.getStepZ())) continue;
             Node to = fall(from, accept(x + d.getStepX() + e.getStepX(), y, z + d.getStepZ() + e.getStepZ(), up, floor, d, here, floats));
-            if (to != null && to.type != PathType.WALKABLE_DOOR && to.costMalus >= 0 && (to.y <= y || roomOverDiagonal(from, d, e, to))) sink.offer(to, cost(from, to));
+            if (to != null && to.type != PathType.WALKABLE_DOOR && to.costMalus >= 0 && (to.y <= y || roomOverDiagonal(from, d, e, to))) {
+                // Over the corner of a pit the step is one down, as a player walks off the corner of his floor; a deeper drop is a fall.
+                if (cornerStep && to.y < from.y - 2) continue;
+                sink.offer(to, cost(from, to));
+            }
         }
         if (ladder) {
             ladder(from, y + 1, LADDER_UP, sink);
@@ -180,9 +187,20 @@ final class CompanionMoves {
         return false;
     }
 
-    /** No corner cut through a wall: both cells beside the diagonal are walkable (or lower), and none is a door. */
-    private static boolean diagonalSides(Node from, Node a, Node b) {
-        if (a == null || b == null || a.y > from.y || b.y > from.y) return false;
+    /**
+     * No corner cut through a wall: both cells beside the diagonal are walkable (or lower), and none is a door. Both cells beside
+     * it air over the void is no wall but the corner of a pit: the step is taken over it, down one cell at most — a player walks off
+     * the corner of his own floor to a drop (the owner, 3.12), and never falls off a vine's edge three blocks down (its fall hurts).
+     */
+    private boolean diagonalSides(Node from, Node a, Node b, int ax, int az, int bx, int bz) {
+        cornerStep = false;
+        if (a == null || b == null) {
+            if (a != null || b != null) return false;
+            if (eval.typeAt(ax, from.y, az) != PathType.OPEN || eval.typeAt(bx, from.y, bz) != PathType.OPEN) return false;
+            cornerStep = true;
+            return true;
+        }
+        if (a.y > from.y || b.y > from.y) return false;
         if (a.type == PathType.WALKABLE_DOOR || b.type == PathType.WALKABLE_DOOR) return false;
         return (a.y < from.y || a.costMalus >= 0) && (b.y < from.y || b.costMalus >= 0);
     }

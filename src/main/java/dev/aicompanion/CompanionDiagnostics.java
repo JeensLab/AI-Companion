@@ -77,6 +77,21 @@ public final class CompanionDiagnostics {
         }
     }
 
+    /**
+     * The same event, also said in the game log: one readable line the player can read in {@code logs/latest.log} beside the
+     * JSON row of the journal. Decisions the player must be able to follow (the way's search and its answer) are written here,
+     * never only into the file under {@code logs/aicompanion}.
+     */
+    public static void say(String trace, String event, String text, Object... fields) {
+        Object[] all = java.util.Arrays.copyOf(fields, fields.length + 2);
+        all[fields.length] = "line";
+        all[fields.length + 1] = text;
+        event(trace, event, all);
+        // INFO, not DEBUG: these are the decisions the player has to be able to read in latest.log, and latest.log keeps
+        // INFO and above (the console shows DEBUG, the file does not).
+        AICompanionMod.LOGGER.info("[{}] {}", event, text);
+    }
+
     public static void failure(String trace, String stage, Throwable error) {
         Throwable cause = error;
         while (cause.getCause() != null && cause.getCause() != cause) cause = cause.getCause();
@@ -117,9 +132,12 @@ public final class CompanionDiagnostics {
         }
     }
 
-    /** Bounded drain when a server stops; keep the writer reusable for the next world. */
+    /**
+     * Bounded drain when a server stops; keep the writer reusable for the next world. Ten seconds, not two: a full suite queues
+     * thousands of rows, and a test that reads the journal straight after a search saw an empty file and read it as «no line».
+     */
     public static void flush() {
-        try { WRITER.submit(() -> { }).get(2, TimeUnit.SECONDS); }
+        try { WRITER.submit(() -> { }).get(10, TimeUnit.SECONDS); }
         catch (Exception ignored) { }
     }
 }

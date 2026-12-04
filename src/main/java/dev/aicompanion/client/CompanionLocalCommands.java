@@ -27,11 +27,13 @@ public final class CompanionLocalCommands {
         return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled());
     }
 
+    /** The same, with the death places the chat screen was offered: a «где я умирал» answer and a route to one of them. */
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
         String death = deathCommand(text, companionName, shownDeaths);
         return death == null ? route(text, companionName) : death;
     }
 
+    /** «Да, веди» after his offer to lead to a death place: the route, the refusal, or null when the phrase is about something else. */
     public static String deathGuideAnswer(String text, String companionName, GlobalPos offered) {
         return CompanionDeathCommands.answer(withoutAddress(text.toLowerCase(java.util.Locale.ROOT), companionName), offered);
     }
@@ -174,9 +176,18 @@ public final class CompanionLocalCommands {
         String compost = CompanionWorkCommands.compost(text, companionName);
         if (compost != null) return compost;
         if (CompanionWorkCommands.breakTarget(text, companionName)) return CompanionBlockOrder.COMMAND;
-        // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
+        // «Все такие блоки добудь что видишь», «все заборы сломай»: every block of the kind in his search box, a count the
+        // server resolves against the world — before the single order, which would read «все заборы» as one thing named.
+        String all = CompanionWorkCommands.allItems(text, companionName, names);
+        if (all != null) return all;
+        // «Сломай печку и отдай мне»: a single block by its exact name, before the item order that would read it as an obtain.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
+        // «Добудь тыкву», «сорви блок тыквы», «принеси 2 тыквы», «сломай вишнёвый забор»: any thing the game's own registry names, by the same obtain
+        // path the ore and obsidian take. After the orders above, so «добудь обсидиан» keeps its ten and «принеси воды» its
+        // hand-over; before the places, so «принеси мне тыкву» is no walk to a marker.
+        String item = CompanionWorkCommands.itemOrder(text, companionName, names);
+        if (item != null) return item;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);

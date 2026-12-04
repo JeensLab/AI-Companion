@@ -61,6 +61,14 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(shortLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Включено: свои реплики не длиннее 15 слов и без цифр, вдали от игрока он пишет их в чат без голоса. Выключено: как раньше, длинные реплики звучат только рядом."))).build());
+        // The way up to a block no walk reaches (PATH7): the switch of the player, so the column is not raised where he does not want it.
+        addRenderableWidget(Button.builder(buildWayLabel(), b -> {
+            OpenRouterConfig.BUILD_WAY.set(!OpenRouterConfig.BUILD_WAY.get()); OpenRouterConfig.BUILD_WAY.save();
+            b.setMessage(buildWayLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Блок над ним, до которого не дойти: поднимается к нему на своей земле, потом забирает её обратно. Выключено: такой блок он не достаёт."))).build());
+        // The distance the search works in lives on the settings screen's own row, typed there: this screen keeps no second
+        // editor of it, so a number like 40 or 100 is reachable and one setting has one field.
         numberRow(left, "Пауза между своими репликами, %", OpenRouterConfig.MURMUR_INTERVAL_PERCENT,
                 "Насколько редко он заговаривает сам: 100% как задумано, 200% вдвое реже, 50% вдвое чаще.", CompanionPreferences::sync);
         addRenderableWidget(Button.builder(guardLabel(), b -> {
@@ -143,11 +151,6 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(lavaBridgeLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Лава в один-два блока на пути к тебе или к работе: кладёт в неё булыжник, землю или незерак из сумки и проходит; мостик остаётся. Блоков мало — просит пару. Выключено: лава для него непроходима, как раньше."))).build());
-        addRenderableWidget(Button.builder(digThroughLabel(), b -> {
-            OpenRouterConfig.DIG_THROUGH.set(!OpenRouterConfig.DIG_THROUGH.get()); OpenRouterConfig.DIG_THROUGH.save();
-            b.setMessage(digThroughLabel()); CompanionPreferences.sync();
-        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
-                "Стена из земли, песка или камня на пути к тебе или к работе: если обход хотя бы вдвое длиннее, пробивает проход (камень — киркой из сумки). Построенное руками не ломает и не копает рядом с дверью, кроватью и стеклом. Выключено: только обходит, как раньше."))).build());
         addRenderableWidget(Button.builder(pickUpLabel(), b -> {
             OpenRouterConfig.PICK_UP_NEARBY.set(!OpenRouterConfig.PICK_UP_NEARBY.get()); OpenRouterConfig.PICK_UP_NEARBY.save();
             b.setMessage(pickUpLabel()); CompanionPreferences.sync();
@@ -223,25 +226,25 @@ final class CompanionBehaviorScreen extends Screen {
         return Component.literal("Приглашения на рыбалку: " + (OpenRouterConfig.FISHING_INVITATIONS.get() ? "вкл." : "выкл."));
     }
     private Component jokesLabel() { return Component.literal("Анекдоты: " + (OpenRouterConfig.JOKES.get() ? "вкл." : "выкл.")); }
+    private static Component buildWayLabel() { return Component.literal("Строить себе путь: " + (OpenRouterConfig.BUILD_WAY.get() ? "вкл." : "выкл.")); }
     private Component shortLabel() { return Component.literal("Короткие реплики (до 15 слов): " + (OpenRouterConfig.SHORT_MURMURS.get() ? "вкл." : "выкл.")); }
     private Component guardLabel() { return Component.literal("Охрана: цель ближе к игроку: " + (OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get() ? "вкл." : "выкл.")); }
     private Component containersLabel() { return Component.literal("Бочки, шалкеры, печи и другие контейнеры: " + (OpenRouterConfig.OTHER_CONTAINERS.get() ? "вкл." : "выкл.")); }
     private static Component rightToolLabel() { return Component.literal("Олег выбирает инструмент под блок: " + (OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get() ? "вкл." : "выкл.")); }
     private static Component replantLabel() { return Component.literal("Саженцы на месте срубленных деревьев: " + (OpenRouterConfig.REPLANT_SAPLINGS.get() ? "вкл." : "выкл.")); }
-    private static Component boatCrossingLabel() { return Component.literal("Самостоятельная переправа: " + (OpenRouterConfig.BOAT_CROSSING.get() ? "вкл." : "выкл.")); }
     private static Component boatClutchLabel() { return Component.literal("Лодка при падении: " + (OpenRouterConfig.BOAT_CLUTCH.get() ? "вкл." : "выкл.")); }
-    private static Component gateLabel() { return Component.literal("Калитки по пути: " + (OpenRouterConfig.FENCE_GATES.get() ? "вкл." : "выкл.")); }
-    private static Component columnDescentLabel() { return Component.literal("Слезает со столба: " + (OpenRouterConfig.COLUMN_DESCENT.get() ? "вкл." : "выкл.")); }
-    private static Component ownShieldLabel() { return Component.literal("Свой щит в левой руке: " + (OpenRouterConfig.OWN_SHIELD.get() ? "вкл." : "выкл.")); }
+    private static Component boatCrossingLabel() { return Component.literal("Самостоятельная переправа: " + (OpenRouterConfig.BOAT_CROSSING.get() ? "вкл." : "выкл.")); }
     private static Component extinguishLabel() { return Component.literal("Тушится сам: " + (OpenRouterConfig.SELF_EXTINGUISH.get() ? "вкл." : "выкл.")); }
+    private static Component ownShieldLabel() { return Component.literal("Свой щит в левой руке: " + (OpenRouterConfig.OWN_SHIELD.get() ? "вкл." : "выкл.")); }
+    private static Component columnDescentLabel() { return Component.literal("Слезает со столба: " + (OpenRouterConfig.COLUMN_DESCENT.get() ? "вкл." : "выкл.")); }
+    private static Component gateLabel() { return Component.literal("Калитки по пути: " + (OpenRouterConfig.FENCE_GATES.get() ? "вкл." : "выкл.")); }
     private static Component lavaBridgeLabel() { return Component.literal("Мостик через лаву: " + (OpenRouterConfig.LAVA_BRIDGE.get() ? "вкл." : "выкл.")); }
-    private static Component digThroughLabel() { return Component.literal("Пробивать проход: " + (OpenRouterConfig.DIG_THROUGH.get() ? "вкл." : "выкл.")); }
     private static Component creeperWallLabel() { return Component.literal("Стенка от крипера: " + (OpenRouterConfig.CREEPER_WALL.get() ? "вкл." : "выкл.")); }
     private static Component highGroundLabel() { return Component.literal("Столбик против толпы зомби: " + (OpenRouterConfig.HIGH_GROUND.get() ? "вкл." : "выкл.")); }
+    private static Component caveExitLabel() { return Component.literal("Выход из пещеры: " + (OpenRouterConfig.CAVE_EXIT.get() ? "вкл." : "выкл.")); }
     private static Component deathPlacesLabel() {
         return Component.literal("Места смерти игрока: " + (OpenRouterConfig.PLAYER_DEATH_PLACES.get() ? "вкл." : "выкл."));
     }
-    private static Component caveExitLabel() { return Component.literal("Выход из пещеры: " + (OpenRouterConfig.CAVE_EXIT.get() ? "вкл." : "выкл.")); }
     private static Component landscapeLabel() { return Component.literal("Понимание ландшафта: " + (OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get() ? "вкл." : "выкл.")); }
     private static Component campfireLabel() { return Component.literal("Олег играет у костра: " + (OpenRouterConfig.PLAYS_BY_THE_FIRE.get() ? "вкл." : "выкл.")); }
     private static Component urgentLabel() { return Component.literal("Срочный приказ откладывает работу: " + (OpenRouterConfig.URGENT_ORDER.get() ? "вкл." : "выкл.")); }

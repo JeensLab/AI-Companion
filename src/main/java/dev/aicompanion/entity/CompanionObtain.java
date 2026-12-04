@@ -82,12 +82,22 @@ public final class CompanionObtain {
     private final Trip trip;
     /** Whether a stack he carries is his to use now: what he carries for the player (a sort) is not. */
     private final java.util.function.Predicate<ItemStack> his;
+    /** What the world about him really gives of an item by the one reach answer (CompanionReach); null where it is not about blocks. */
+    private final java.util.function.Function<Item, CompanionReach.Available> reachable;
+    /** Why no block of an item is come at: its distance, «5 блоков вверх и 3 вбок» (the refusal names the real reason). */
+    private final java.util.function.Function<Item, String> whyNot;
     /**
      * What of the item lies on the ground about him as far as it is his to take: how many his hand reaches, and whether any lie
      * further off in his sight. Null when the ground about him is not known: only what he carries counts then.
      */
     private final java.util.function.Function<Item, CompanionObsidian.Loose> loose;
     private final Map<Item, CompanionObsidian.Loose> loosened = new HashMap<>();
+    /** The distance of the nearest block of the item that he sees but no way reaches: said in the refusal, never an ore's name. */
+    private String near;
+    /** The name of the item that distance is of: a refusal that names a distance names the block it saw. */
+    private String nearItem;
+    /** The item the player asked for, by its name: a chain's refusal names it, not the ore or the log it fell back to. */
+    private String ordered;
     /** A step of the chain is Nether-only and is fetched through the portal; and why the trip cannot be made (no portal, no chunk loading: said instead of any other refusal). */
     private boolean viaNether;
     private String errandRefusal;
@@ -104,8 +114,10 @@ public final class CompanionObtain {
     private static final double SPARE = 1.25;
 
     private CompanionObtain(ServerLevel level, List<ItemStack> carried, boolean bench, java.util.function.Predicate<Item> grows, java.util.function.Predicate<Item> roams, Trip trip,
-                            java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
-        this.level = level; this.carried = carried; this.bench = bench; this.grows = grows; this.roams = roams; this.trip = trip; this.his = his; this.loose = loose;
+                            java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionReach.Available> reachable,
+                            java.util.function.Function<Item, String> whyNot, java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
+        this.level = level; this.carried = carried; this.bench = bench; this.grows = grows; this.roams = roams; this.trip = trip; this.his = his;
+        this.reachable = reachable; this.whyNot = whyNot; this.loose = loose;
         blade = carried.stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         for (ItemStack stack : carried) if (!stack.isEmpty()) bag.merge(key(stack.getItem()), stack.getCount(), Integer::sum);
     }
@@ -137,27 +149,90 @@ public final class CompanionObtain {
      */
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, item -> CompanionObsidian.Loose.NONE);
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, null, null, item -> CompanionObsidian.Loose.NONE);
     }
 
     /**
-     * {@code loose}: what of the item lies on the ground about him within his hand, and whether any lie further off in his sight — a
-     * bucket of lava or water dropped beside him is a source for the obsidian as much as one in his bag.
+     * {@code reachable}: what the world about him really gives of an item by the one reach answer (CompanionReach) — how many
+     * it yields and the soil a column still asks, or null where the answer is not about blocks. An order for more than is there
+     * promises only what is: ten obsidian from one block above him is one (PATH7).
      */
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                            java.util.function.Function<Item, CompanionReach.Available> reachable) {
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, null, item -> CompanionObsidian.Loose.NONE);
+    }
+
+    /** {@code whyNot}: why no block of the item is come at — its distance, said as the real reason of a refusal. */
+    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
+                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot) {
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, item -> CompanionObsidian.Loose.NONE);
+    }
+
+    /** The whole answer: the blocks the way reaches and the soil they ask, the reason a block is not come at, and what lies on the ground. */
+    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
+                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
                             java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
         boolean[] viaNether = {false};
-        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, loose), level, trip, viaNether[0]);
+        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose), level, trip, viaNether[0]);
     }
 
     private static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
+                                java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
                                 java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
-        CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, loose);
+        CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose);
+        planner.ordered = planner.name(item);
+        // What lies about him of this very item is taken by the one geometry way before anything is made of it — a planks
+        // block, a lapis block, a pumpkin in the air, a stripped block as it lies: the same rule for every block, no names
+        // (PATH7, #105). It comes before a chain of his own skills: what is already in the world is no work to make.
+        // This is the one place the choice «take it or craft it» is made, and the world makes it, never the phrase: a fence,
+        // a stair, a slab, wool and glass that stand about him are gathered, and only what is nowhere in the search box is
+        // crafted below. The word «блок» is no part of it — it only asks for the block of a thing — and a bare kind («забор»)
+        // reaches here as the member of the kind that stands (CompanionServerPlanPort#memberOf), so neither a species nor
+        // the measure word decides what is done. The count asked is no part of it either: a block that stands is taken though
+        // the order asks for more than stands, and the promise is what the world gives (PATH7) — the chain of another
+        // material is never asked for what already stands (the owner, 27.11: five cherry fences about him, planks in the bag,
+        // «добудь вишнёвый забор» went gather_wood → craft sixteen and said «Доступного дерева больше не нашёл»).
+        // Obsidian keeps its own work, which also cools lava and takes the water back, but its blocks are counted by that answer.
+        CompanionReach.Available lying = null;
+        if (reachable != null) {
+            if (item == Items.OBSIDIAN) CompanionWaySearch.skipped("", item, "обсидиан — своя работа (mine_obsidian), её блоки считает тот же поиск");
+            else if (CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(item).toString())) CompanionWaySearch.skipped("", item, "листва — своё дело листвы (CompanionLeaves)");
+            // A field crop is the farm's own: the ripe ones about him are reaped and sown again, never gathered as a block (a
+            // carrot crop is a carrot, but the farm knows the field — the picking would mine a young one and leave no seed).
+            else if (CompanionCrops.Kind.yielding(item) != null) CompanionWaySearch.skipped("", item, "грядка — своё дело поля (harvest_crops)");
+            else lying = reachable.apply(item);
+        }
+        planner.noteSeen(item, lying);
+        // The bag is the answer only when no block of the item stands about him (the owner, 28.11: gold from the blocks of
+        // before met an order whose planned gold block still stood on his staircase, and a second «добудь калитку» answered
+        // «готово» over the gate on the map). A block that stands is planned even when the bag already holds the count; the
+        // count asked is met from the bag only where the world has no block of it at all.
+        if ((lying == null || !lying.some()) && carried(carried, item) >= count) return new Plan(List.of(), null);
+        // A block that makes the item (a lapis block for nine lapis) is no block OF the item: its own break gives the block, not
+        // the item, so the chain gathers the block and crafts it (produce's storage step below). A block that IS the item, or
+        // drops it, is taken as it lies.
+        boolean asItself = !CompanionPickable.identity(level, item).isEmpty();
+        boolean blockItself = asItself || !CompanionPickable.sources(level, item).isEmpty();
+        // A block that IS the item gives one of it per block, so the blocks that stand are the whole promise: they are taken
+        // up to the count asked, and the promise is what stands (CompanionServerPlanPort) — the recipe of another material is
+        // never asked for the part the world cannot give. A block that only DROPS the item (a snow layer, an ore) may give
+        // more per block than the search's least count, so there the gather takes the whole count and reports what it got
+        // («Собрал 1 из 3», as the chain's own pick does).
+        if (lying != null && lying.some() && blockItself && (asItself || lying.count() >= count)) {
+            // What the order still lacks is taken: the blocks that stand, less what the bag already holds, but never none —
+            // a block that stands is taken even where the bag meets a count that was not said (the owner, 28.11).
+            int taken = asItself ? Math.min(Math.max(1, count - carried(carried, item)), lying.count()) : count;
+            if (lying.soil() > 0) planner.addSplit("gather_dirt", "", lying.soil(), 64);
+            if (!planner.gather(item, id.toString(), taken, 0)) return new Plan(List.of(), planner.why);
+            return new Plan(List.copyOf(merged(planner.steps)), null);
+        }
         // Logs the player asked for by name are that species, wherever the plan goes on; inside a chain wood stays a family (key).
         var species = CompanionWoodKind.of(id.toString());
         if (species != null && plainLog(id.getPath())) {
@@ -183,8 +258,11 @@ public final class CompanionObtain {
         if (!ok && planner.errandRefusal != null) return new Plan(List.of(), planner.errandRefusal);
         if (!ok) {
             String reason = planner.why == null ? "Не знаю, как добыть «" + name(item) + "»." : planner.why;
-            // «Красную краску» he looked for in every flower that gives it: all of them are named, not the first.
-            return new Plan(List.of(), planner.absent.isEmpty() || reason.startsWith(ABSENT) ? reason : reason + " " + ABSENT + ": " + String.join(", ", planner.absent) + ".");
+            // «Красную краску» he looked for in every flower that gives it: all of them are named, not the first. A reason that
+            // already named the distance of a block SAW it: the list of what is not about is not added to it («вижу, но не
+            // достать: 21 блок вверх» and «Рядом не вижу» in one sentence contradict each other, the judge).
+            return new Plan(List.of(), planner.absent.isEmpty() || reason.startsWith(ABSENT) || planner.near != null ? reason
+                    : reason + " " + ABSENT + ": " + String.join(", ", planner.absent) + ".");
         }
         if (planner.steps.size() > MAX_STEPS) return new Plan(List.of(), "Для «" + name(item) + "» слишком длинная цепочка дел. Давай по частям.");
         viaNether[0] = planner.viaNether;
@@ -295,7 +373,25 @@ public final class CompanionObtain {
             case "minecraft:obsidian" -> {
                 String refusal = CompanionObsidian.refusal(level, carried);
                 if (refusal != null) return refuse(refusal);
-                if (grows != null && about(Items.OBSIDIAN)) return add("mine_obsidian", key, count);
+                CompanionReach.Available found = reachable == null ? null : reachable.apply(Items.OBSIDIAN);
+                noteSeen(Items.OBSIDIAN, found);
+                if (found != null && found.some()) {
+                    // Only what the world really gives is promised: a portal frame's ten from one block above him is one (PATH7).
+                    int promised = Math.min(count, found.count());
+                    // A column or a bridge for it stands on soil he does not carry: the plan digs that soil first.
+                    if (found.soil() > 0) addSplit("gather_dirt", "", found.soil(), 64);
+                    // A promise that counts on cooled lava or on his own lava bucket needs the water for it in the plan.
+                    if (found.water() && !need("minecraft:water_bucket", 1, depth + 1)) return false;
+                    return add("mine_obsidian", key, promised);
+                }
+                // A block of obsidian lies about even where the way search reached none: the work asks the way again (another foot
+                // may do, a floor across the gap), and only when no block is there at all is lava looked for — never «ни обсидиана,
+                // ни лавы» over a block of obsidian in sight (the owner, 25.11). The promise is what the way reached, or the one
+                // block in sight when it reached none; with no way answer asked here, the whole count is promised as before.
+                if (grows != null && about(Items.OBSIDIAN)) return add("mine_obsidian", key, found == null ? count : Math.min(count, 1));
+                // A bucket of lava or water lying on the ground about him is a source as much as one in his bag: within his hand
+                // it is taken up when the work starts (CompanionObsidian.begin), further off within his sight it is walked to and
+                // taken up as the work goes (CompanionObsidian.fetchLoose), so the plan counts it too.
                 CompanionObsidian.Loose lavaLying = lying(Items.LAVA_BUCKET), waterLying = lying(Items.WATER_BUCKET);
                 boolean lavaAbout = grows != null && about(Items.LAVA_BUCKET);
                 int buckets = bag.getOrDefault("minecraft:lava_bucket", 0) + lavaLying.reach() + lavaLying.fetch();
@@ -362,6 +458,24 @@ public final class CompanionObtain {
             default -> { }
         }
         Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(key));
+        // A block that makes the item lies about him or is already in his bag: the game's own recipe of one block — a lapis
+        // block is nine lapis, an iron block nine ingots — so the block is taken and crafted instead of an ore dug for or a
+        // furnace lit (PATH7: «лазурит» beside a lapis block hanging in the air, and «поищу руду» was said instead). The blocks
+        // are the one search's answer, never a list of names; what he already carries is made into it without digging.
+        Storage storage = storage(item);
+        if (storage != null) {
+            int blocks = ceil(count, storage.yield());
+            int have = carried(carried, storage.block());
+            if (have >= 1) {
+                if (need(key(storage.block()), Math.min(blocks, have), depth)) return add("craft_item", key(item), count);
+            } else if (reachable != null) {
+                CompanionReach.Available lying = reachable.apply(storage.block());
+                if (lying != null && lying.some()) {
+                    if (lying.soil() > 0) addSplit("gather_dirt", "", lying.soil(), 64);
+                    if (gather(storage.block(), key(storage.block()), blocks, depth)) return add("craft_item", key(item), count);
+                }
+            }
+        }
         // A stripped log inside a chain (a hanging sign takes six of its species): stripped of logs chopped by name.
         var grown = CompanionChores.unstripped(item);
         if (grown != null) { int lacking = count - carried(carried, item); return lacking <= 0 || strip(key, grown.asItem(), lacking, depth); }
@@ -372,7 +486,15 @@ public final class CompanionObtain {
         if (CompanionPickable.stone(level, item)) return stone(item, key, count, depth);
         if (viaPortal(item)) return nether(item, count, depth);
         for (CompanionOre.Kind ore : CompanionOre.Kind.values())
-            if (ore.drop == item) return addSplit("mine_ore", "minecraft:" + ore.key() + "_ore", ceil(count, perOre(ore)), CompanionWork.MAX_ORE);
+            if (ore.drop == item) {
+                // No ore of it about, and the block the player asked for is seen but no way reaches it: the refusal names that
+                // block's distance, never the ore's name («золотой блок вижу в 21 блоке вверх, но пути нет, а руды рядом нет»).
+                // about(item) is the ore's own scan too (CompanionBag's grows): an iron block seen far off is no reason to
+                // refuse the ore that lies beside him, and with no ore about the seen block's distance is the refusal.
+                if (grows != null && !about(item) && near != null && ordered != null)
+                    return refuse("«" + ordered + "» вижу — " + near + ", но пути к нему нет, а руды для него рядом тоже нет.");
+                return addSplit("mine_ore", "minecraft:" + ore.key() + "_ore", ceil(count, perOre(ore)), CompanionWork.MAX_ORE);
+            }
         CompanionGame.Kind game = animalFor(item);
         if (game != null) return addSplit("hunt_animals", "minecraft:" + game.key, perAnimal(item, count), CompanionWork.MAX_GAME);
         // A furnace makes it (ingots, cooked meat, charcoal, glass, smooth stone): its raw material first.
@@ -402,8 +524,19 @@ public final class CompanionObtain {
         // A coral block is mined for the dead one: any pickaxe of his, else a wooden one. Snow gives snowballs to a shovel only: the same.
         // What only Silk Touch gives (a coral, its fan, a live coral block) is picked only with a tool that carries it; none is
         // made for it (silk is an enchantment, not a craft), so the chain refuses before the walk when he carries none.
-        if (picked(item)) {
+        // How the world gives it is the one reach answer (CompanionReach): walked to, across, up a column of his soil or from
+        // under his feet — and only as much as those blocks really yield (PATH7: a pumpkin hanging ten blocks above).
+        CompanionReach.Available found = reachable == null || CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(item).toString())
+                ? null : reachable.apply(item);
+        noteSeen(item, found);
+        if (found == null ? picked(item) : found.some()) {
             if (silked(item) && !carriesSilk(item)) return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
+            if (found != null && found.soil() > 0) {
+                // A column for it stands on soil he does not carry: the plan digs that soil first, as a crown's is dug.
+                addSplit("gather_dirt", "", found.soil(), 64);
+            }
+            // The gather takes the order as it is said: what the blocks really bring is counted by the gather itself, which
+            // reports how far it got («Собрал 1 из 3»), not by a promise of blocks (a layer of snow brings three snowballs).
             return gather(item, key, count, depth);
         }
         // A monster drops it (string, a bone, gunpowder): fought for, if one is about.
@@ -418,6 +551,21 @@ public final class CompanionObtain {
         if (!CompanionPickable.sources(level, item).isEmpty()) { absent.add(name(item)); return refuse(ABSENT + ", где взять «" + name(item) + "»: отведи меня туда, где это есть."); }
         if (!prey.isEmpty()) { absent.add(name(item) + " (" + String.join(", ", prey) + ")"); return refuse(ABSENT + ", с кого добыть «" + name(item) + "» (" + String.join(", ", prey) + ")."); }
         return refuse("Не знаю, где взять «" + name(item) + "»: копать, охотиться, плавить и крафтить его я не умею" + (why == null ? "." : ". " + why));
+    }
+
+    /** A block that makes the item by the game's own recipe: the block and how much of the item one of it makes. */
+    private record Storage(Item block, int yield) { }
+
+    /**
+     * The block a recipe of one block makes this item of, or null: a storage block of the item's own material — a lapis block
+     * for nine lapis, an iron block for nine ingots, a wool block for four string. The game's own shapeless recipe of a single
+     * block, never a list of names, and the same table the one search asks (CompanionPickable.storage).
+     */
+    private Storage storage(Item item) {
+        List<CompanionPickable.Source> blocks = CompanionPickable.storage(level, item);
+        if (blocks.isEmpty()) return null;
+        CompanionPickable.Source source = blocks.getFirst();
+        return new Storage(source.block().asItem(), source.yield());
     }
 
     /** gather_block with the tool the block wants: his shears, pickaxe or shovel, else one made by the whole chain first. */
@@ -695,7 +843,25 @@ public final class CompanionObtain {
         for (int left = count; left > 0; left -= most) steps.add(new Step(type, item, Math.min(most, left)));
         return true;
     }
-    private boolean refuse(String reason) { if (why == null) why = reason; return false; }
+    private boolean refuse(String reason) {
+        if (why != null) return false;
+        // A refusal that can name the distance SAW the block: it says «вижу, но не достать: 21 блок вверх и 12 вбок», never
+        // «Рядом не вижу» and a distance in one line (the judge read both in one sentence).
+        why = near == null || reason.contains(near) ? reason
+                : reason.contains(ABSENT) ? "«" + nearItem + "» вижу, но не достать: " + near + "."
+                : reason + " Ближайший — " + near + ".";
+        return false;
+    }
+
+    /**
+     * The item's own blocks are about him, yet no way reaches one: its distance is kept for the refusal, so a chain of his
+     * skills that names an ore or a log says the real reason instead — «блок вижу в 20 блоках вверх, но пути к нему нет».
+     */
+    private void noteSeen(Item item, CompanionReach.Available answer) {
+        if (near != null || answer == null || answer.some() || whyNot == null) return;
+        String distance = whyNot.apply(item);
+        if (distance != null && !distance.isBlank()) { near = distance; nearItem = name(item); }
+    }
     private int cost() {
         int cost = 0;
         for (Step step : steps) cost += switch (step.type()) { case "craft_item" -> 1; case "smelt_items" -> 2; default -> 3; };

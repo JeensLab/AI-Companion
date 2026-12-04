@@ -20,6 +20,15 @@ public final class CompanionPlanRequirements {
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
+        return apply(request, decoded, dev.aicompanion.client.CompanionClientNames.names());
+    }
+
+    /** The same, by the names the game shows for its items (or a stand-in for the language in a test). */
+    public static CompanionReply apply(String request, CompanionReply decoded, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        // The same order is the engine's own work, never only a sentence (owner, 27.11).
+        decoded = obtainAfterWords(request, decoded, names);
+        // An order still answered with words only says so in the log, after the step it could have got is looked for (owner, 24.11).
+        orderWithoutStep("", request, decoded, names);
         // A long goal is the whole plan: the wording of the request adds no step beside it.
         if (decoded.actions().stream().anyMatch(step -> step.type().equals("pursue_goal"))) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
@@ -100,6 +109,77 @@ public final class CompanionPlanRequirements {
     }
 
     private static final String TOOL = ".*_(pickaxe|axe|shovel|sword|hoe|helmet|chestplate|leggings|boots)";
+
+    /**
+     * An order the model answered with words only: one line says so and why, in the game log as well as the journal, so a
+     * live report of «сказал и не сделал» is read instead of guessed (owner, 24.11: «добудь тыкву» got «Ага сейчас сорву»
+     * and no work at all — nothing in the log said which way the order went). The order is a verb of work, whatever the thing
+     * after it is: the noun list of {@link OpenRouterClient#requiresAction} is no list of the world's items, which is why the
+     * pumpkin order was no action at all. {@code item} is what the game's own registry names in the phrase (the player's
+     * language on the client): a named thing with no step is the model's answer to an order it could have planned, and a
+     * phrase it cannot name is a name only the model can pick. A talk (no order verb) is no line: silence is right there.
+     */
+    public static void orderWithoutStep(String trace, String request, CompanionReply decoded) {
+        orderWithoutStep(trace, request, decoded, dev.aicompanion.client.CompanionClientNames.names());
+    }
+
+    public static void orderWithoutStep(String trace, String request, CompanionReply decoded,
+                                        java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        if (!decoded.actions().isEmpty()) return;
+        String text = request == null ? "" : request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        if (!text.matches("(?sU).*\\b((?:до|да)будь|накопай|выкопай|сорви|нарви|принеси|набери|достань|собери|скрафти|сделай|поставь|возьми|сложи|переплавь|построй|подбери|убери)\\b.*")) return;
+        // A question that only asks something keeps its words: «Как думаешь, что лучше построить?» is no failed order.
+        if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return;
+        String item = dev.aicompanion.entity.CompanionItemLookup.itemFor(request, names);
+        String why = item == null ? "имени нет в игре — решает модель" : "предмет назван, а шага нет";
+        dev.aicompanion.CompanionDiagnostics.say(trace, "order_no_step", "«" + request + "»: шага нет — " + why
+                        + (decoded.text() == null || decoded.text().isBlank() ? "" : ", сказано: «" + decoded.text() + "»"),
+                "order", request, "reply", decoded.text() == null ? "" : decoded.text(), "item", item == null ? "" : item, "why", why);
+    }
+
+    /**
+     * A reply in words to an order for a thing is the engine's own work, never only a sentence (owner, 27.11: «Тыкву добуду —
+     * за ней далеко идти не придётся» left nothing done at all). The thing is the one the player named, or — when the game's
+     * own names cannot answer the player's word («тухлое мясо») — the one the model's reply itself names («свинину»); the
+     * count is the one the player said. Only a taking order is turned: «сделай» is the craft, and its plain phrases are local
+     * already; a talk, a question and an order the model did plan are left as they are.
+     */
+    static CompanionReply obtainAfterWords(String request, CompanionReply decoded, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
+        if (!decoded.actions().isEmpty() || request == null) return decoded;
+        String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|набери|достань|собери|принеси|притащи)\\b.*")) return decoded;
+        // A question that only asks something keeps its words, as for the line above.
+        if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;
+        // A plain order of one thing is the router's own answer, with its hand-over for «принеси»; the phrase the router
+        // cannot take («и вернись», an unknown word) is read for the thing it names.
+        String command = CompanionWorkCommands.itemOrder(request, "", names);
+        if (command != null && command.startsWith("companion work obtain_item ")) {
+            List<PlannedAction> steps = CompanionLocalCommands.actions(command);
+            return stepFromWords(decoded, request, steps);
+        }
+        String item = dev.aicompanion.entity.CompanionItemLookup.itemFor(thingOf(text), names);
+        if (item == null) item = dev.aicompanion.entity.CompanionItemLookup.itemFor(decoded.text(), names);
+        if (item == null) return decoded;
+        var said = CompanionNumbers.parse(text);
+        int count = said.count() > 0 ? Math.min(64, said.count()) : 1;
+        List<PlannedAction> steps = new ArrayList<>();
+        steps.add(new PlannedAction("obtain_item", 0, count, item));
+        if (text.matches("(?sU).*\\b(принеси|притащи|дай)\\b.*")) steps.add(new PlannedAction("give_items", 0, count, item));
+        return stepFromWords(decoded, request, steps);
+    }
+
+    /** The reply with the engine's own step, and a line in the journal saying which step the words became. */
+    private static CompanionReply stepFromWords(CompanionReply decoded, String request, List<PlannedAction> steps) {
+        dev.aicompanion.CompanionDiagnostics.say("", "order_words_step",
+                "«" + request + "»: шаг взят из слов — " + steps, "order", request, "steps", steps);
+        return new CompanionReply(decoded.text(), List.copyOf(steps), decoded.repeat());
+    }
+
+    /** The words of the request after its order verb and its number: «добудь 2 тыквы и вернись» names «тыквы и вернись». */
+    private static String thingOf(String text) {
+        String rest = CompanionNumbers.parse(text).rest();
+        return rest.replaceFirst("^(?U)(?:(?:до|да)будь(?:ка)?|раздобудь(?:ка)?|сломай(?:ка)?|разбей|ломай|выломай|накопай|выкопай|собери|сорви|нарви|набери|принеси|притащи|дай|достань|поищи|найди)(?: мне| нам| себе)?\\s*", "");
+    }
 
     /**
      * Game log 22.10: «сделай себе и мне каменное оружие и инструменты» became one set for Oleg plus an unasked
@@ -206,7 +286,14 @@ public final class CompanionPlanRequirements {
 
     /** Steps that carry no count of their own, so a number in the request can only mean the gathering. */
     private static final java.util.Set<String> COUNTLESS = java.util.Set.of("set_home", "follow", "come", "wait", "store_items", "sort_chests", "stop", "protect", "stop_protect", "remember_place", "go_to_place", "survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "campfire_song");
-    static final int DEFAULT_ORE = 4;
+    /**
+     * The number an ore order without one carries: sixteen, the most one order holds (MAX_ORE). It is the wish the router's own
+     * command, the model's step and the spoken count all read from here (CompanionWorkCommands, CompanionPlanCodec, spokenQuantity),
+     * and it is no promise: the work cuts it down to what the world really gives before it says anything (CompanionWork.startWork,
+     * CompanionOreMining) — so «добудь золота» over three blocks is three, and over twenty is sixteen (the owner, 27.11: the four
+     * of the old wish promised less than he could see).
+     */
+    static final int DEFAULT_ORE = dev.aicompanion.entity.CompanionWork.MAX_ORE;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;
@@ -214,7 +301,7 @@ public final class CompanionPlanRequirements {
     /**
      * Game log 22.10: «добудь пять руды», «добудь 20», «сколько сможешь», «добывай бесконечно» — every time the model sent a
      * single block, and Oleg said «готово». The amount the player said is the amount: digits or words, «сколько сможешь» is
-     * the most one order allows, no number for ore is four. Only a plan with one kind of gathering is touched.
+     * the most one order allows, no number for ore is sixteen. Only a plan with one kind of gathering is touched.
      */
     /**
      * A fresh villager's goods are fixed for good by the first trade: the model's consent stands only when the player's own words
