@@ -99,6 +99,21 @@ public final class CompanionInstantLineTests {
         });
     }
 
+    /** A diamond at the bottom of a lava pool within his look around: nobody sees through lava, and mine_ore would say «не вижу», so he has no line for it either. */
+    @GameTest(template = "tall_tree", batch = "instant_hidden", timeoutTicks = 100)
+    public static void noLineOnADiamondSeenOnlyThroughLava(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.DIAMOND_ORE);
+        for (var side : new BlockPos[]{new BlockPos(20, 1, 16), new BlockPos(19, 1, 15), new BlockPos(19, 1, 17)}) h.setBlock(side, Blocks.STONE);
+        for (var pool : new BlockPos[]{new BlockPos(18, 1, 16), new BlockPos(18, 2, 16), new BlockPos(19, 2, 16)}) h.setBlock(pool, Blocks.LAVA);
+        readyToTalk(h, c, null);
+        c.tickCount = 398;
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 0, "Saw a diamond through lava: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "instant_diamond", timeoutTicks = 200)
     public static void firstDiamondIsSaidOnceAndRememberedInTheWorld(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
