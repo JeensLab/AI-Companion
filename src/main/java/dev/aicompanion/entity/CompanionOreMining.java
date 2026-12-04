@@ -110,7 +110,7 @@ final class CompanionOreMining {
         if (w.job == CompanionWork.Job.ORE && w.goalOre == null) {
             w.goalOre = w.ore; w.goalOreWanted = w.oreWanted; w.goalOreMined = w.oreMined; w.goalOreDropsBefore = w.oreDropsBefore; w.goalOreExit = w.oreExit;
         }
-        w.ore = CompanionOre.Kind.IRON; w.oreWanted = missing; w.oreMined = w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0;
+        w.ore = CompanionOre.Kind.IRON; w.oreWanted = missing; w.oreMined = w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = w.oreLookedAt = 0;
         w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreTunnel.clear(); w.oreExit = null;
         w.oreDropsBefore = w.items.countCarried(Items.RAW_IRON);
         w.ironPrep = true; w.phase = CompanionWork.Phase.ORE_PICK; w.resetTarget();
@@ -145,15 +145,20 @@ final class CompanionOreMining {
                 lackedPlugs.clear(); lackedSpringPlugs.clear(); wayWater.clear(); overLava.clear(); lavaFalls.clear();
             }
             if (!w.oreSearch.scan(level)) { w.owner.workStatus("Ищу «" + w.ore.oreName + "» в пределах " + w.oreSearch.radius() + " блоков."); return; }
-            w.oreCandidates = new ArrayList<>(w.oreSearch.results(level)); w.oreCandidates.removeIf(pos -> !w.owner.errand.within(pos)); w.oreFound = w.oreCandidates.size();
+            w.oreCandidates = new ArrayList<>(w.oreSearch.results(level)); w.oreCandidates.removeIf(pos -> !w.owner.errand.within(pos)); w.oreFound = Math.max(w.oreFound, w.oreCandidates.size());
         }
         if (!w.oreTunnel.isEmpty()) { digOreTunnel(level); return; }
         if (w.target == null) {
             w.target = nextOre(level);
             if (w.target == null) {
                 if (w.oreChoosing) { w.owner.workStatus("Ищу подход к «" + w.ore.oreName + "»."); return; }
-                // What he mined may have opened more of the vein (review of ticket 01): one more look round after each look that took some.
-                if (w.oreMined > w.oreLookedAt && w.oreMined < w.oreWanted) { w.oreLookedAt = w.oreMined; w.oreSearch = null; w.oreCandidates = null; return; }
+                // What he mined may have opened more of the vein (review of ticket 01): one more look round after each look that took some. The
+                // reasons met so far (a spring, lava with no plug) stay for the end report, and so does the count of ore he saw.
+                if (w.oreMined > w.oreLookedAt && w.oreMined < w.oreWanted) {
+                    w.oreLookedAt = w.oreMined; w.oreCandidates = null;
+                    w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
+                    return;
+                }
                 w.oreDone = true; climbOutOfOre(level); return;
             }
             if (!w.oreTunnel.isEmpty()) return;
