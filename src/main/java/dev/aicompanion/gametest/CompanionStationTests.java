@@ -147,6 +147,43 @@ public final class CompanionStationTests {
         });
     }
 
+    /**
+     * The player's bench 18 blocks off, inside the trip a bench is walked to, never seen by him before: he walks to it, no bench of his
+     * own beside himself (issue #268, stream 29.11: a new bench set down «под себя» with the player's one in sight).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aBenchWithinTheTripIsWalkedToThoughNeverSeen(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = setup(h, new BlockPos(2, 1, 2));
+        h.setBlock(new BlockPos(2, 1, 20), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 7)); companion.setItem(1, new ItemStack(Items.STICK, 2));
+        CompanionActionResult started = CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:wooden_pickaxe", 1);
+        h.assertTrue(started.success(), "Craft order refused: " + started.message());
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.WOODEN_PICKAXE) == 1, companion.getLastTaskResult());
+            h.assertTrue(blocks(h, Blocks.CRAFTING_TABLE) == 1 && count(companion, Items.OAK_PLANKS) == 7 - 3,
+                    "A bench of his own was set down: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** The same for a recipe outside the known chains, crafted straight from the bag: a door is made at the player's bench 18 blocks off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDoorIsMadeAtTheBenchWithinTheTrip(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = setup(h, new BlockPos(2, 1, 2));
+        h.setBlock(new BlockPos(2, 1, 20), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 10));
+        CompanionActionResult started = CompanionEvents.executeAction(owner(h, companion), "craft_item", "minecraft:oak_door", 3);
+        h.assertTrue(started.success(), "Craft order refused: " + started.message());
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.OAK_DOOR) == 3, companion.getLastTaskResult());
+            h.assertTrue(blocks(h, Blocks.CRAFTING_TABLE) == 1 && count(companion, Items.OAK_PLANKS) == 4,
+                    "A bench of his own was set down: " + companion.getStoredItemsSummary());
+        });
+    }
+
     /** Four stone make four stairs only at a stonecutter (the bench wants six): he walks to the one eight blocks away. */
     @GameTest(template = "tall_tree", timeoutTicks = 800)
     public static void stonecutterAFewStepsAwayCutsStairsOneForOne(GameTestHelper h) {
