@@ -263,8 +263,9 @@ final class CompanionChests {
         BlockPos center = w.owner.blockPosition();
         for (BlockPos pos : blockEntitiesNear(level)) {
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
-            // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»).
-            if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) continue;
+            // A deed of his own takes nothing from the player's chests (the player: «не трогает мои сундуки»); putting away, a player's
+            // chest is one more home, but only for what it already holds (homeOf), never the dump for the rest.
+            if (w.owner.ownPlacesOnly() && (!w.owner.leashAllows(pos) || !w.owner.placedByMe(pos) && w.job != CompanionWork.Job.STORE)) continue;
             if (containerAt(level, pos) != null) found.add(pos.immutable());
         }
         // The chest Oleg already uses is "ours": fill it before any other one nearby.
@@ -304,7 +305,7 @@ final class CompanionChests {
 
     /**
      * Where a stack goes: the nearest chest that already holds its group (issue 32), else the old order (his own chest, then the nearest
-     * with room). Null when no chest has room for it. {@code affinity[0]} tells which of the two it was.
+     * with room; in a deed of his own, only his own). Null when no chest has room for it. {@code affinity[0]} tells which of the two it was.
      */
     private BlockPos homeOf(ItemStack stack, LinkedHashMap<BlockPos, Container> usable, boolean[] affinity) {
         BlockPos center = storeCenter(), best = null;
@@ -315,7 +316,8 @@ final class CompanionChests {
         }
         if (best != null) { affinity[0] = true; return best; }
         affinity[0] = false;
-        for (var entry : usable.entrySet()) if (hasRoomFor(entry.getValue(), stack)) return entry.getKey();
+        for (var entry : usable.entrySet())
+            if (hasRoomFor(entry.getValue(), stack) && !(w.owner.ownPlacesOnly() && !w.owner.placedByMe(entry.getKey()))) return entry.getKey();
         return null;
     }
 

@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionSortGroups;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -227,8 +228,8 @@ public final class CompanionAutonomyTests {
     }
 
     /**
-     * The player's log hut and his chest by him: the bag almost full, he puts the surplus in a chest of his own (not the
-     * player's), then chops for wood — not the hut. Persistent leaves on a log the player set are left alone too.
+     * The player's log hut and his chests by him: the bag almost full, he puts his stone with the player's stone and the rest in
+     * a chest of his own (the diamond chest is not his dump), then chops for wood — not the hut. Persistent leaves on a log the player set are left alone too.
      */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 12)
     public static void thePlayersHutAndChestAreLeftAlone(GameTestHelper h) {
@@ -239,7 +240,7 @@ public final class CompanionAutonomyTests {
         h.setBlock(playerChest, Blocks.CHEST);
         var chest = (ChestBlockEntity) h.getBlockEntity(playerChest);
         chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
-        // Protective: a player's chest that already holds stone (the group of the surplus) is no more his to fill (issue 32, store by group).
+        // A player's chest that already holds stone takes his surplus stone (issue 32, store by group; #268: no chest of his own for it).
         BlockPos stoneChestPos = a.cell(48, a.ground(48, 38), 38);
         h.setBlock(stoneChestPos, Blocks.CHEST);
         var stoneChest = (ChestBlockEntity) h.getBlockEntity(stoneChestPos);
@@ -251,12 +252,17 @@ public final class CompanionAutonomyTests {
         a.script
                 .order("Будь самостоятельным")
                 .waitUntil("the surplus put away", () -> freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS && !a.oleg.autonomy().running(), 20 * 60 * 5)
-                .check("in a chest of his own, not the player's", () -> {
+                .check("stone with the player's stone, the rest in his own chest, the diamond chest untouched", () -> {
                     a.expect(chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 3, "The player's chest changed: " + chest.getItem(0));
                     for (int slot = 1; slot < chest.getContainerSize(); slot++) a.expect(chest.getItem(slot).isEmpty(), "Put into the player's chest: " + chest.getItem(slot));
-                    a.expect(stoneChest.getItem(0).is(Items.COBBLESTONE) && stoneChest.getItem(0).getCount() == 5, "The player's stone chest changed: " + stoneChest.getItem(0));
-                    for (int slot = 1; slot < stoneChest.getContainerSize(); slot++) a.expect(stoneChest.getItem(slot).isEmpty(), "Put into the player's stone chest: " + stoneChest.getItem(slot));
-                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
+                    var stoneGroup = CompanionSortGroups.of(new ItemStack(Items.COBBLESTONE));
+                    int cobble = 0;
+                    for (int slot = 0; slot < stoneChest.getContainerSize(); slot++) {
+                        ItemStack in = stoneChest.getItem(slot);
+                        a.expect(in.isEmpty() || CompanionSortGroups.of(in) == stoneGroup, "Not of the stone group in the player's stone chest: " + in);
+                        if (in.is(Items.COBBLESTONE)) cobble += in.getCount();
+                    }
+                    a.expect(cobble > 5, "His surplus stone not put with the player's stone: " + cobble);                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
                     a.expect(stone(a) >= CompanionAutonomy.STONE_STOCK, "Kept stone not kept: " + stone(a));
                 })
                 .waitUntil("wood chopped", () -> logs(a) >= 16 && !a.oleg.autonomy().running(), 20 * 60 * 5)
