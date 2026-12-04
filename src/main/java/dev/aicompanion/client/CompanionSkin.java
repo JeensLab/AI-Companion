@@ -10,11 +10,11 @@ import dev.aicompanion.CompanionExpression;
 
 /** Player geometry with explicit UV islands for the generated atlas. The original PNG is
  * preserved; rectangles avoid transparent margins instead of assuming a 64-pixel skin. */
-final class CompanionSkin {
+public final class CompanionSkin {
     private final ModelPart root;
     private final Face face;
     private CompanionSkin(ModelPart root, Face face) { this.root = root; this.face = face; }
-    ModelPart root() { return root; }
+    public ModelPart root() { return root; }
     private static final float SIZE = 1254;
     private record Rect(float x, float y, float right, float bottom) { }
     private static Rect r(float x,float y,float right,float bottom) { return new Rect(x,y,right,bottom); }
@@ -23,7 +23,7 @@ final class CompanionSkin {
     private static final Rect[] ARM = {r(952,405,1051,500),r(952,718,1051,775),r(863,505,947,775),r(952,505,1051,775),r(1056,505,1128,775),r(1133,505,1202,775)};
     private static final Rect[] LEG = {r(136,407,226,500),r(136,713,226,774),r(52,505,131,774),r(136,505,226,774),r(232,505,294,774),r(299,505,361,774)};
 
-    static CompanionSkin bake(ModelPart vanilla) {
+    public static CompanionSkin bake(ModelPart vanilla) {
         Map<String,ModelPart> children = new HashMap<>();
         Face face = new Face();
         add(children,vanilla,"head",face);
@@ -39,7 +39,7 @@ final class CompanionSkin {
         ModelPart part=new ModelPart(cube==null?List.of():List.of(cube),Map.of());
         var pose=vanilla.getChild(name).storePose(); part.setInitialPose(pose); part.loadPose(pose); children.put(name,part);
     }
-    void animate(CompanionExpression expression, float mouth, float age) {
+    public void animate(CompanionExpression expression, float mouth, float age) {
         face.expression = expression;
         face.mouth = mouth;
         float phase = age % 137;

@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionMarkerBoard;
 import dev.aicompanion.entity.CompanionMarkerNames;
+import dev.aicompanion.client.settings.CompanionMenuPage;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -15,15 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 /** The named places the player asked the companion to remember: the switch, the list, renaming, deleting and coordinates. */
-public final class CompanionMarkersScreen extends Screen {
+public final class CompanionMarkersScreen extends CompanionMenuPage {
     private static final int ROW = 20;
-    /** The column every widget of this screen shares: the list, the fields and the footer sit inside it. */
-    private static final int PANEL = 320;
-    /** The first control row, under the title. */
-    private static final int TOP = 32;
-    /** The distance between control rows: a field and the gap under it, so nothing of one row reaches the next. */
-    private static final int PITCH = 26;
-    private final Screen parent;
     private EditBox name, x, y, z;
     private final List<Button> rowButtons = new ArrayList<>();
     private List<CompanionMarkerBoard.Place> places = List.of();
@@ -35,52 +29,45 @@ public final class CompanionMarkersScreen extends Screen {
     private boolean refreshQueued;
 
     public CompanionMarkersScreen(Screen parent) {
-        super(Component.literal("Метки на карте"));
-        this.parent = parent;
-    }
-
-    private static Component onOff() {
-        return Component.literal("Метки на карте: " + (OpenRouterConfig.MARKERS.get() ? "вкл." : "выкл."));
+        super(parent, "Метки на карте");
     }
 
     @Override protected void init() {
-        int left = this.width / 2 - PANEL / 2, top = TOP;
+        super.init();
+        boolean compact = frame.height() < 185;
+        int controlHeight = compact ? 16 : 20;
+        int pitch = controlHeight + 2;
+        int left = frame.cardsX(), top = frame.cardsTop();
+        int w = frame.cardsWidth(), addWidth = Math.min(110, w / 2), half = (w - 4) / 2;
         rowButtons.clear();
-        addRenderableWidget(Button.builder(onOff(), b -> {
-            OpenRouterConfig.MARKERS.set(!OpenRouterConfig.MARKERS.get());
-            OpenRouterConfig.MARKERS.save();
-            b.setMessage(onOff());
-            CompanionPreferences.sync();
-        }).bounds(left, top, PANEL, 20).tooltip(Tooltip.create(Component.literal(
-                "Выключено: Олег не узнаёт названия меток и не ходит к ним; список здесь остаётся и включается обратно."))).build());
-        name = new EditBox(this.font, left, top + PITCH, 200, 20, Component.literal("Название"));
+        configToggle(left, top, frame.cardsWidth(), controlHeight, "Метки на карте",
+                "Выключено: Олег не узнаёт названия меток и не ходит к ним; список здесь остаётся и включается обратно.",
+                OpenRouterConfig.MARKERS, CompanionPreferences::sync);
+        name = new EditBox(this.font, left, top + pitch, w - addWidth - 4, controlHeight, Component.literal("Название"));
         name.setHint(Component.literal("Название метки, до 24 символов").withStyle(net.minecraft.ChatFormatting.GRAY));
         name.setMaxLength(24);
         addRenderableWidget(name);
-        addRenderableWidget(Button.builder(Component.literal("Добавить здесь"), b -> addHere())
-                .bounds(left + 210, top + PITCH, 110, 20).tooltip(Tooltip.create(Component.literal(
-                        "Запомнить место, где стоит игрок, под названием из поля слева."))).build());
-        x = coordinate(left, top + PITCH * 2, "X", "Координата X метки.");
-        y = coordinate(left + 92, top + PITCH * 2, "Y", "Высота метки.");
-        z = coordinate(left + 184, top + PITCH * 2, "Z", "Координата Z метки.");
-        addRenderableWidget(Button.builder(Component.literal("Сохранить"), b -> saveSelected())
-                .bounds(left, top + PITCH * 3, 150, 20).tooltip(Tooltip.create(Component.literal(
-                        "Применить новое название и координаты к выбранной метке. Координаты ограничены границей мира и высотой постройки."))).build());
-        addRenderableWidget(Button.builder(Component.literal("Удалить выбранную"), b -> deleteSelected())
-                .bounds(left + 170, top + PITCH * 3, 150, 20).build());
+        card(left + w - addWidth, top + pitch, addWidth, controlHeight, "Добавить здесь",
+                "Запомнить место, где стоит игрок, под названием из поля слева.", -1, this::addHere);
+        x = coordinate(left, top + pitch * 2, controlHeight, "X", "Координата X метки.");
+        y = coordinate(left + (w + 4) / 3, top + pitch * 2, controlHeight, "Y", "Высота метки.");
+        z = coordinate(left + 2 * ((w + 4) / 3), top + pitch * 2, controlHeight, "Z", "Координата Z метки.");
+        card(left, top + pitch * 3, half, controlHeight, "Сохранить",
+                "Применить новое название и координаты к выбранной метке. Координаты ограничены границей мира и высотой постройки.", -1, this::saveSelected);
+        card(left + half + 4, top + pitch * 3, w - half - 4, controlHeight, "Удалить выбранную",
+                "Удалить выбранную метку.", -1, this::deleteSelected);
         // The heading, the notice line and the list follow the controls; the list stops above the footer button.
-        listTop = top + 132;
-        listBottom = Math.max(listTop + ROW, this.height - 34);
-        addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
-                .bounds(this.width / 2 - 50, this.height - 28, 100, 20).build());
+        listTop = top + 4 * pitch + (compact ? 19 : 23);
+        listBottom = frame.listBottom();
+        addBackButton();
         refresh();
         // A resize clears every widget and the read may find the same list, so the rows are rebuilt from it here;
         // otherwise the markers stay without their «Изменить»/«Удалить» buttons.
         rebuildRows();
     }
 
-    private EditBox coordinate(int x, int y, String hint, String description) {
-        EditBox field = new EditBox(this.font, x, y, 80, 20, Component.literal(hint));
+    private EditBox coordinate(int x, int y, int height, String hint, String description) {
+        EditBox field = new EditBox(this.font, x, y, (frame.cardsWidth() - 8) / 3, height, Component.literal(hint));
         field.setHint(Component.literal(hint).withStyle(net.minecraft.ChatFormatting.GRAY));
         field.setFilter(value -> value.matches("-?\\d{0,9}"));
         field.setTooltip(Tooltip.create(Component.literal(description)));
@@ -129,16 +116,14 @@ public final class CompanionMarkersScreen extends Screen {
         rowButtons.clear();
         // The window may have grown since the last scroll: the offset follows the room the list has now.
         offset = Math.clamp(offset, 0, Math.max(0, places.size() - capacity()));
-        int left = this.width / 2 - PANEL / 2;
+        int left = frame.cardsX();
         for (int index = offset; index < Math.min(places.size(), offset + capacity()); index++) {
             CompanionMarkerBoard.Place place = places.get(index);
             int row = listTop + (index - offset) * ROW;
-            Button edit = addRenderableWidget(Button.builder(Component.literal("Изменить"), b -> select(place))
-                    .bounds(left + 180, row + 2, 70, 16).build());
-            edit.setTooltip(Tooltip.create(Component.literal("Взять название и координаты этой метки в поля выше.")));
-            Button forget = addRenderableWidget(Button.builder(Component.literal("Удалить"), b -> forget(place.id()))
-                    .bounds(left + 254, row + 2, 60, 16).build());
-            forget.setTooltip(Tooltip.create(Component.literal("Забыть эту метку; соседние остаются.")));
+            Button edit = card(left + frame.cardsWidth() - 126, row + 2, 65, 16, "Изменить",
+                    "Взять название и координаты этой метки в поля выше.", -1, () -> select(place));
+            Button forget = card(left + frame.cardsWidth() - 58, row + 2, 58, 16, "Удалить",
+                    "Забыть эту метку; соседние остаются.", -1, () -> forget(place.id()));
             rowButtons.add(edit);
             rowButtons.add(forget);
         }
@@ -219,20 +204,19 @@ public final class CompanionMarkersScreen extends Screen {
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 16, 0xFFFFFF);
-        int left = this.width / 2 - PANEL / 2;
-        graphics.drawString(this.font, "Места, которые он помнит", left, listTop - 26, 0xC6CFDC);
-        if (places.size() > capacity()) graphics.drawString(this.font, "↕ колёсико", left + 250, listTop - 26, 0x8595AC);
+        int left = frame.cardsX();
+        graphics.drawString(this.font, "Места, которые он помнит", left, listTop - 20, 0xC6CFDC);
+        if (places.size() > capacity()) graphics.drawString(this.font, "↕ колёсико", left + frame.cardsWidth() - 64, listTop - 20, 0x8595AC);
         // The last answer has a line of its own above the list, so it never covers a marker row.
-        if (!notice.isEmpty()) graphics.drawString(this.font, this.font.plainSubstrByWidth(notice, PANEL - 8), left, listTop - 12, 0xA6B4C6);
-        graphics.enableScissor(left, listTop, left + PANEL, listBottom);
+        if (!notice.isEmpty()) graphics.drawString(this.font, this.font.plainSubstrByWidth(notice, frame.cardsWidth() - 8), left, listTop - 10, 0xA6B4C6);
+        graphics.enableScissor(left, listTop, left + frame.cardsWidth(), listBottom);
         if (places.isEmpty() && notice.isEmpty()) graphics.drawString(this.font,
-                this.font.plainSubstrByWidth("Пока меток нет: скажи «запомни это место, дача» или добавь здесь.", PANEL - 8),
+                this.font.plainSubstrByWidth("Пока меток нет: скажи «запомни это место, дача» или добавь здесь.", frame.cardsWidth() - 8),
                 left + 4, listTop + 5, 0xA6B4C6);
         for (int index = offset; index < Math.min(places.size(), offset + capacity()); index++) {
             CompanionMarkerBoard.Place place = places.get(index);
             String label = (place.id().equals(selected) ? "▶ " : "") + place.name() + " — " + place.world() + " " + place.x() + ", " + place.y() + ", " + place.z();
-            graphics.drawString(this.font, this.font.plainSubstrByWidth(label, 172), left + 4, listTop + (index - offset) * ROW + 6, 0xF1F5FA);
+            graphics.drawString(this.font, this.font.plainSubstrByWidth(label, frame.cardsWidth() - 132), left + 4, listTop + (index - offset) * ROW + 6, 0xF1F5FA);
         }
         graphics.disableScissor();
     }
@@ -242,9 +226,9 @@ public final class CompanionMarkersScreen extends Screen {
      * event goes on to the screen below instead of being swallowed.
      */
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        int left = this.width / 2 - PANEL / 2;
+        int left = frame.cardsX();
         int maximum = Math.max(0, places.size() - capacity());
-        if (x < left || x >= left + PANEL || y < listTop || y > listBottom || maximum == 0) return super.mouseScrolled(x, y, dx, dy);
+        if (x < left || x >= left + frame.cardsWidth() || y < listTop || y > listBottom || maximum == 0) return super.mouseScrolled(x, y, dx, dy);
         int next = Math.clamp(offset + (dy > 0 ? -1 : 1), 0, maximum);
         if (next == offset) return super.mouseScrolled(x, y, dx, dy);
         offset = next;
@@ -252,5 +236,4 @@ public final class CompanionMarkersScreen extends Screen {
         return true;
     }
 
-    @Override public void onClose() { this.minecraft.setScreen(parent); }
 }
