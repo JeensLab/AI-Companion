@@ -86,12 +86,26 @@ final class CompanionAgendaTrip {
 
     static boolean ended(Goal goal) { return goal.trip.contains(WHY); }
 
+    /** The whole count of a plan of mine_ore steps of one ore (the codec cuts a large order by 16), up to a trip's most; 0 for any other plan. */
+    static int oneOre(List<PlannedAction> plan) {
+        if (plan.isEmpty() || !plan.stream().allMatch(step -> "mine_ore".equals(step.type()) && step.item().equals(plan.getFirst().item()))) return 0;
+        int all = plan.stream().mapToInt(PlannedAction::count).sum();
+        return all <= NORM_MAX ? all : 0;
+    }
+
+    /** The norm of the trip that is the owner's goal now; {@code step}, the step's own count, for any other step. */
+    static int norm(CompanionEntity c, int step) {
+        Goal goal = c.getServer() == null || c.getOwnerId() == null ? null : CompanionAgenda.goal(c.getServer(), c.getOwnerId());
+        return goal != null && trip(goal.playbook()) ? goal.book().tier() : step;
+    }
+
     /** The trip is over: why, and the ore he carries now, which is what goes to the player (what he had before the trip too). */
     static void end(CompanionAgendaData data, Goal goal, CompanionEntity c, String why) {
         goal.trip.putString(WHY, why);
         CompoundTag gains = new CompoundTag();
+        CompanionFacts facts = CompanionFacts.of(c);
         for (CompanionOre.Kind kind : CompanionOre.Kind.values()) {
-            int carried = CompanionFacts.of(c).carried(kind.drop);
+            int carried = items(kind).stream().mapToInt(facts::carried).sum();
             if (carried > 0) gains.putInt(kind.key(), carried);
         }
         goal.trip.put(GAINS, gains);
@@ -103,8 +117,18 @@ final class CompanionAgendaTrip {
     static List<Item> ores(Goal goal) {
         List<Item> items = new ArrayList<>();
         CompanionOre.Kind ordered = kind(goal.playbook());
-        if (ordered != null) items.add(ordered.drop);
-        for (CompanionOre.Kind kind : CompanionOre.Kind.values()) if (kind != ordered) items.add(kind.drop);
+        if (ordered != null) items.addAll(items(ordered));
+        for (CompanionOre.Kind kind : CompanionOre.Kind.values()) if (kind != ordered) items.addAll(items(kind));
+        return items;
+    }
+
+    /** What an ore block of the kind leaves in the bag: its drop, or the block itself under Silk Touch. */
+    static List<Item> items(CompanionOre.Kind kind) {
+        List<Item> items = new ArrayList<>(List.of(kind.drop));
+        for (var block : BuiltInRegistries.BLOCK.getTagOrEmpty(kind.blocks)) {
+            Item item = block.value().asItem();
+            if (item != Items.AIR && !items.contains(item)) items.add(item);
+        }
         return items;
     }
 
@@ -137,14 +161,20 @@ final class CompanionAgendaTrip {
         return true;
     }
 
+    /** A game day has passed since the trip began: it is over now. True when that ended it. */
+    static boolean dayOver(CompanionAgendaData data, Goal goal, CompanionEntity c) {
+        if (!trip(goal.playbook()) || ended(goal) || !goal.trip.contains(SINCE) || c.level().getGameTime() - goal.trip.getLong(SINCE) < CompanionShaftPlan.FLOOR_TICKS) return false;
+        end(data, goal, c, CompanionExpeditionTrip.DAY);
+        return true;
+    }
+
     /**
      * The boundary of a trip's steps once it is over (or its day is): the ore goes to the player; with none, he climbs out of the mine and the goal ends.
      * False while the trip goes on: the milestone's mine step is the next one.
      */
     static boolean reconcile(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, CompanionFacts facts) {
         if (!trip(goal.playbook())) return false;
-        if (!ended(goal) && goal.trip.contains(SINCE) && c.level().getGameTime() - goal.trip.getLong(SINCE) >= CompanionShaftPlan.FLOOR_TICKS)
-            end(data, goal, c, CompanionExpeditionTrip.DAY);
+        dayOver(data, goal, c);
         if (!ended(goal)) return false;
         if (CompanionAgendaDiamonds.dueCount(goal, c) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c); return true; }
         if (facts.belowMine() && goal.counter(UP)[0] == 0) {
@@ -158,15 +188,15 @@ final class CompanionAgendaTrip {
     }
 
     /**
-     * The end of a trip, said: the ore he gave away and how (all the ore of the bag, what he had before the trip too, so it is not called the trip's
+     * The end of a trip, said: the ore he gave away, or carried out of the mine (all the ore of the bag, what he had before the trip too, so it is not called the trip's
      * own), why the trip ended.
      */
     static String done(Goal goal) {
         Map<CompanionOre.Kind, Integer> gains = new EnumMap<>(CompanionOre.Kind.class);
         CompoundTag saved = goal.trip.getCompound(GAINS);
         for (CompanionOre.Kind kind : CompanionOre.Kind.values()) gains.put(kind, saved.getInt(kind.key()));
-        String way = goal.delivery();
-        String prefix = CompanionAgendaDiamonds.HAND.equals(way) ? "Отдал тебе: " : CompanionAgendaDiamonds.CHEST.equals(way) ? "Положил в сундук дома: " : "Держу для тебя: ";
+        // Only the hands had it all; with the chest or the meeting part may have gone by hand before, and with none he may hold nothing now (a death).
+        String prefix = CompanionAgendaDiamonds.HAND.equals(goal.delivery()) ? "Отдал тебе: " : "Нёс из шахты: ";
         return CompanionExpeditionTrip.gains(gains, kind(goal.playbook()), prefix) + " Ушёл из шахты: " + goal.trip.getString(WHY);
     }
 
@@ -177,9 +207,6 @@ final class CompanionAgendaTrip {
      */
     static List<PlannedAction> kit(Goal goal, CompanionEntity c, CompanionFacts facts, List<PlannedAction> plan) {
         if (!trip(goal.playbook())) return plan;
-        // Each mine step goes for what the trip still lacks of its norm, not for the whole of it again.
-        int lack = Math.max(1, goal.book().tier() - goal.trip.getInt(BROUGHT));
-        plan = plan.stream().map(step -> "dig_for_diamonds".equals(step.type()) ? new PlannedAction(step.type(), 0, lack, step.item(), step.slot()) : step).toList();
         if (facts.belowMine() || !(c.level() instanceof ServerLevel level)) return plan;
         var home = c.places.home();
         Map<Item, Integer> chests = home == null ? Map.of() : homeChests(level, home.pos());
@@ -202,6 +229,17 @@ final class CompanionAgendaTrip {
         if (kit.isEmpty()) return plan;
         kit.addAll(plan);
         return kit;
+    }
+
+    /**
+     * Each mine step of a trip goes for what the trip still lacks of its norm, not for the whole of it again: with the kit, at night, or as it is. ponytail:
+     * what a step brought is known only in memory while it runs, a reload mid-step forgets that step's part (the next one goes for it again; nothing is
+     * lost or given twice). Upgrade: count it from the bag.
+     */
+    static List<PlannedAction> rest(Goal goal, List<PlannedAction> plan) {
+        if (!trip(goal.playbook())) return plan;
+        int lack = Math.max(1, goal.book().tier() - goal.trip.getInt(BROUGHT));
+        return plan.stream().map(step -> "dig_for_diamonds".equals(step.type()) ? new PlannedAction(step.type(), 0, lack, step.item(), step.slot()) : step).toList();
     }
 
     private static void take(List<PlannedAction> kit, Map<Item, Integer> chests, Item item, int lack) {

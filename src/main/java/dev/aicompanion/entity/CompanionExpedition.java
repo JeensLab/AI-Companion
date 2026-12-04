@@ -262,8 +262,8 @@ final class CompanionExpedition {
         if (home != null) { goHome(Ending.HOME, home); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
-        // Not on the climb out with a trip's coal: it is the player's, not torches.
-        if (plan == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level);
+        // Not on the climb out with a trip's coal, nor on a trip's climb home: it is the player's, not torches.
+        if (plan == null && homeEnding == null && !SURFACE.equals(w.requestedItem)) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
             if (trip.on) { goHome(Ending.HOME, CompanionExpeditionClimb.NO_TORCHES); return; }
             if (climbForLight()) {
@@ -433,7 +433,7 @@ final class CompanionExpedition {
         stage = Stage.BRANCH;
         floor.enter(owner.blockPosition());
         // Ore seen on an earlier trip with no pickaxe for it is the first thing the floor gives, once a pickaxe of his takes it (spec 7).
-        BlockPos known = w.mine.unbroken.next((ServerLevel) owner.level(), owner.blockPosition(), CompanionShaftPlan.MAX_TUNNEL_CELLS, pos -> dig.hasTool(owner.level().getBlockState(pos)));
+        BlockPos known = ore.known((ServerLevel) owner.level(), owner.blockPosition(), CompanionShaftPlan.MAX_TUNNEL_CELLS);
         if (known != null) ore.aim((ServerLevel) owner.level(), known);
         holdStep(begun + CompanionShaftPlan.FLOOR_TICKS - owner.level().getGameTime());
         w.deadline = Math.max(w.deadline, stepEnd + CAVE_RESERVE + 40);
@@ -748,7 +748,9 @@ final class CompanionExpedition {
     private void leave(Ending other, String why) { if (trip.on) goHome(Ending.HOME, why); else end(other, why); }
 
     private void goHome(Ending ending, String why) {
-        if (homeEnding == null && underground() && !noWayUp()) {
+        // Already on the way home (the day ran out on the stairs): the trip ends for the reason it went home, not the later one.
+        if (homeEnding != null) { end(homeEnding, homeWhy); return; }
+        if (underground() && !noWayUp()) {
             climb.begin(why.isEmpty() ? "Набрал, сколько нужно." : why, owner.blockPosition());
             if (climb.walking()) { homeEnding = ending; homeWhy = why; dropPlan(); climbTime(); stage = Stage.CLIMB; return; }
             climb.reset();

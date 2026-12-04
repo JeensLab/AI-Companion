@@ -271,7 +271,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             }
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
-            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
+            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan);
             CompanionActionResult result;
             try {
                 result = goal

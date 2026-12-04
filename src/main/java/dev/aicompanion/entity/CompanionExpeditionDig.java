@@ -133,6 +133,8 @@ final class CompanionExpeditionDig {
         broken++;
         lastBroken = pos.immutable();
         if (ore) minedOre.add(lastBroken);
+        // A trip counts every ore block the mine breaks, the ore on the way and in the cells of the stairs and tunnels too.
+        if (ore && w.expedition.active()) w.expedition.trip.broke(CompanionOre.Kind.ofBlock(state));
         // Ore falls at once: a save or quit mid-column must not lose a diamond. Only sealing blocks wait, for the pickup reason above.
         if (ore) {
             owner.dropHarvest(lastBroken, drops);

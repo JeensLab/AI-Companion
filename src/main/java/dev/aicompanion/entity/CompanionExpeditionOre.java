@@ -79,10 +79,20 @@ final class CompanionExpeditionOre {
         seenUnbroken.clear();
     }
 
-    /** Ore remembered from an earlier trip, still open and dry: walked to and mined before anything else. False when it is no target now. */
+    /** Ore that may be walked to and mined now: open, dry, and not under one of his steps (its stair would hang over a hole, as find() leaves such ore). */
+    boolean aimable(ServerLevel level, BlockPos pos) {
+        return !skipped.contains(pos) && exposed(level, pos) && !CompanionOre.liquidNear(level, pos) && !w.mine.carriesStand(pos);
+    }
+
+    /** The nearest ore remembered from an earlier trip that a pickaxe of his takes now and that is {@link #aimable}, within {@code range}; null when none. */
+    BlockPos known(ServerLevel level, BlockPos from, int range) {
+        // One under a step of his stairs (remembered before that was checked) must not hold back the rest.
+        return w.mine.unbroken.next(level, from, range, pos -> dig.hasTool(level.getBlockState(pos)) && aimable(level, pos));
+    }
+
+    /** Ore remembered from an earlier trip, {@link #aimable}: walked to and mined before anything else. False when it is no target now. */
     boolean aim(ServerLevel level, BlockPos pos) {
-        // Not under one of his steps: its stair would hang over a hole (as find() leaves such ore).
-        if (target != null || skipped.contains(pos) || !exposed(level, pos) || CompanionOre.liquidNear(level, pos) || w.mine.carriesStand(pos)) return false;
+        if (target != null || !aimable(level, pos)) return false;
         target = pos;
         walking = true;
         ticks = 0;
@@ -113,12 +123,11 @@ final class CompanionExpeditionOre {
             if (reach != 1) return Result.WORKING;
         }
         boolean ordered = kind.is(level.getBlockState(target));
-        CompanionOre.Kind broken = CompanionOre.Kind.ofBlock(level.getBlockState(target));
         CompanionExpeditionDig.Status dug = dig.dig(level, target, true);
         switch (dug) {
             case WORKING -> { }
             case DONE -> {
-                dig.flush(); w.mine.unbroken.forget(target); w.expedition.trip.broke(broken);
+                dig.flush(); w.mine.unbroken.forget(target);
                 target = null; walking = false; tookOrdered = ordered; return Result.DONE;
             }
             case FULL -> {
@@ -151,10 +160,10 @@ final class CompanionExpeditionOre {
         if (!exposed(level, pos)) return "closed";
         if (CompanionOre.liquidNear(level, pos)) return "liquid";
         if (!allowed.test(pos)) return "outside";
+        if (w.mine.carriesStand(pos)) return "under a step";
         if (!dig.hasTool(level.getBlockState(pos))) return "no tool";
         if (mode == Mode.NEAR) {
             double distance = eye.distanceToSqr(pos.getCenter());
-            if (w.mine.carriesStand(pos)) return "under a step";
             if (underFeet(feet, pos) && !floorHolds(level, pos)) return "under feet";
             if (distance > CompanionSeal.REACH * CompanionSeal.REACH) return "out of reach";
             if (!CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
@@ -185,7 +194,8 @@ final class CompanionExpeditionOre {
             BlockState state = level.getBlockState(pos);
             boolean ordered = kind.is(state);
             if (!ordered && !(coal && state.is(BlockTags.COAL_ORES)) && !(all && CompanionOre.Kind.ofBlock(state) != null)) continue;
-            if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
+            // Ore under a step of his stairs is left in any mode, and not remembered for a later trip either.
+            if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
             if (!dig.hasTool(state)) { if (ordered || all) missed.add(pos.immutable()); continue; }
             // Ore on the way that only the iron pickaxe takes leaves its wear to the ordered ore and the rock.
             if (!ordered && dig.toolFor(state) == Items.IRON_PICKAXE && !dig.spareIron()) continue;

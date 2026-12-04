@@ -103,6 +103,29 @@ public final class CompanionOreTests {
         });
     }
 
+    /** The player's lone «добудь 2 железа» with the only iron in sight beside lava and nothing to plug it (the owner 04.12): the trip to the mine, with why. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void anOrderForOreInSightHeCannotTakeBecomesATripToTheMine(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(20, 1, 16);
+        h.setBlock(ore, Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(21, 1, 16), Blocks.LAVA);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(player, "mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.status() == CompanionActionResult.Status.ACCEPTED && result.message().contains("лава")
+                    && result.message().contains("Пошёл в шахту за железом"), "Result: " + (result == null ? report(companion) : result.message()));
+            var goal = dev.aicompanion.entity.CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.playbook().equals("mine:iron") && goal.tier() == 2 && h.getBlockState(ore).is(Blocks.IRON_ORE),
+                    "No trip goal, or the ore dug: " + (goal == null ? "none" : goal.playbook() + " " + goal.tier()));
+            dev.aicompanion.entity.CompanionAgenda.cancel(player, companion);
+        });
+    }
+
     /**
      * Iron buried in the ground, no cave, in sight over a thin peephole to its top face (one he cannot walk, running over the heads of his
      * steps): a player's tunnel, stairs down and then straight, never a shaft. The stone of the tunnel is picked up too, and Oleg walks back

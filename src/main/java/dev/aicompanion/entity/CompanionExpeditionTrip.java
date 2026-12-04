@@ -64,7 +64,7 @@ final class CompanionExpeditionTrip {
 
     /** The trip's report: all it brings, why it went home, what it saw and could not take. {@code norm}: the trip ended with the ore it was for. */
     String report(boolean norm, String why, CompanionOre.Kind ordered, Map<CompanionOre.Kind, Integer> unbroken) {
-        return gains(gains(), any ? null : ordered, "Добыл за поход: ") + " Ушёл из шахты: " + (norm ? "набрал, сколько нужно (" + w.requestedCount + ")." : why) + unbroken(unbroken);
+        return gains(gains(), any ? null : ordered, "Добыл за поход: ") + " Ушёл из шахты: " + (norm ? "набрал, сколько нужно (" + CompanionAgendaTrip.norm(w.owner, w.requestedCount) + ")." : why) + unbroken(unbroken);
     }
 
     /** {@code prefix} and «железа 8, ещё угля 12 и редстоуна 5.» — the ordered ore first; {@code ordered} null for any ore. */

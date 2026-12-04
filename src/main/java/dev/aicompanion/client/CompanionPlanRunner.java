@@ -262,6 +262,9 @@ public final class CompanionPlanRunner {
             CompanionActionResult result = attempt.result();
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;
+            // The later steps of one large ore order (the codec cuts it by 16) go with the mine trip this one became: the player's goal, or the rest in the mine.
+            if (!inObtain && "mine_ore".equals(action.type()) && (result.status() == Status.ACCEPTED || "ore_rest_in_the_mine".equals(verdict.reason())))
+                verdict = oreSteps(run, index, action, verdict);
             List<PlannedAction> layout = inObtain ? List.copyOf(run.plan.subList(index, Math.min(run.obtainEnd, run.plan.size()))) : List.of();
             CompanionDiagnostics.event(port.trace(), "step_result", "step", number, "action", action, "success", result.success(),
                     "continuePlan", verdict.decision() == Decision.CONTINUE, "decision", verdict.decision(), "reason", verdict.reason(),
@@ -519,6 +522,15 @@ public final class CompanionPlanRunner {
         return port.state(action).thenCompose(state -> !state.busy() || seconds <= 0 || port.cancelled()
                 ? CompletableFuture.completedFuture(state)
                 : port.pause(1).thenCompose(unused -> idle(port, action, seconds - 1)));
+    }
+
+    /** Takes the steps of the same ore right after {@code index} out of the plan, up to a trip's most (64); a trip for the rest goes for them too. */
+    private static Verdict oreSteps(Run run, int index, PlannedAction action, Verdict verdict) {
+        int count = verdict.decision() == Decision.RETRY ? verdict.retry().count() : action.count(), taken = 0;
+        while (index + 1 < run.plan.size() && "mine_ore".equals(run.plan.get(index + 1).type()) && run.plan.get(index + 1).item().equals(action.item())
+                && count + taken + run.plan.get(index + 1).count() <= 64) taken += run.plan.remove(index + 1).count();
+        if (taken == 0 || verdict.decision() != Decision.RETRY) return verdict;
+        return new Verdict(Decision.RETRY, new PlannedAction(verdict.retry().type(), 0, count + taken, verdict.retry().item()), verdict.reason());
     }
 
     private static String retryNote(Verdict verdict) {

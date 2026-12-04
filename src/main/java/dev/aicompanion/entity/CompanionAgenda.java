@@ -82,7 +82,7 @@ public final class CompanionAgenda {
     public static final Set<String> MODES = Set.of("follow", "wait", "come", "walk_heading", "protect", "stop_protect", "stop", "wander", "enter_portal", "campfire_song");
     private static final Map<UUID, Integer> LEASES = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> REQUESTS = new ConcurrentHashMap<>();
-    private static final Map<UUID, Integer> STEPS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> STEPS = new ConcurrentHashMap<>(), ORE = new ConcurrentHashMap<>();
     private static final Map<UUID, Run> RUNS = new HashMap<>();
 
     /** A run of one milestone's plan, bound to the companion entity that started it: another entity means a death or a reload. */
@@ -170,14 +170,21 @@ public final class CompanionAgenda {
     }
 
     /** The queue's port, on the server thread right before it dispatches a step: the class of the whole request. */
-    public static void request(UUID owner, List<String> types) {
+    public static void request(UUID owner, List<PlannedAction> plan) {
+        List<String> types = plan.stream().map(PlannedAction::type).toList();
         Boolean holds = holds(types);
         if (holds == null) REQUESTS.remove(owner); else REQUESTS.put(owner, holds);
-        if (types.isEmpty()) STEPS.remove(owner); else STEPS.put(owner, types.size());
+        // The codec cuts a large ore order into steps of 16: those steps are one order, its norm their whole count.
+        int ore = CompanionAgendaTrip.oneOre(plan);
+        if (types.isEmpty()) STEPS.remove(owner); else STEPS.put(owner, ore > 0 ? 1 : types.size());
+        if (ore > 0) ORE.put(owner, ore); else ORE.remove(owner);
     }
 
-    /** The order now dispatched is the player's whole request (a plan of one step, or an order with no plan at all): nothing waits for its end. */
-    static boolean loneOrder(UUID owner) { return STEPS.getOrDefault(owner, 1) <= 1; }
+    /**
+     * The norm of a trip the ore order now dispatched may turn into: {@code count}, or the whole count of the steps it was cut into; 0 when the order is
+     * a step of a longer request, which goes on after it.
+     */
+    static int loneNorm(UUID owner, int count) { return STEPS.getOrDefault(owner, 1) > 1 ? 0 : ORE.getOrDefault(owner, count); }
 
     /** True: only modes; false: some real work; null: nothing that touches the goal. */
     static Boolean holds(List<String> types) {
@@ -379,7 +386,7 @@ public final class CompanionAgenda {
     /** The world closes: runs end without an outcome (a neutral end), and nothing of this world leaks into the next. */
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
-        RUNS.clear(); LEASES.clear(); REQUESTS.clear(); STEPS.clear();
+        RUNS.clear(); LEASES.clear(); REQUESTS.clear(); STEPS.clear(); ORE.clear();
     }
 
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
@@ -418,6 +425,8 @@ public final class CompanionAgenda {
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
         if (goal.state == State.ACTIVE && c.level() == player.level()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
+        // A trip's day ends it while its mine step is under way too (a reload starts that step's own day again): he climbs and hands over.
+        if (run != null && CompanionAgendaTrip.dayOver(data, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
         if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }
@@ -503,6 +512,7 @@ public final class CompanionAgenda {
         if (pick.kind() == Kind.EXPEDITION && goal.mineAsIs) {
             plan = night != null ? night.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList() : List.of(plan.getLast());
         }
+        plan = CompanionAgendaTrip.rest(goal, plan);
         if (!goal.mineAsIs) plan = CompanionAgendaTrip.kit(goal, c, facts, plan);
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
@@ -630,7 +640,8 @@ public final class CompanionAgenda {
             return;
         }
         // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
-        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironBeyondReach(outcome.report())) {
+        // With the mine off there is no way down: the step fails as any other (the descent would be skipped and the step repeat to the cap).
+        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && c.diamondMine() && CompanionAgendaWaits.ironBeyondReach(outcome.report())) {
             goal.descendForOre = true; counter[1] = 0;
             return;
         }

@@ -148,6 +148,39 @@ public final class CompanionMineTripGoalTests {
         });
     }
 
+    /** «Домой» while the trip is held («за мной» first): it does not end the trip, it is the ordinary walk home; the goal stays held. */
+    @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = 200)
+    public static void homeWhileTheTripIsHeldDoesNotEndIt(GameTestHelper h) {
+        CompanionDiamondGoalTests.mountain(h, false);
+        CompanionEntity c = h.spawn(dev.aicompanion.AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        Rig r = bind(h, c, 3);
+        BlockPos foot = carveMine(h, c, 0).getLast();
+        c.teleportTo(foot.getX() + 0.5, foot.getY(), foot.getZ() + 0.5);
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "pursue_goal", "mine_trip", 1).status() == CompanionActionResult.Status.ACCEPTED, "Trip not taken");
+        CompanionEvents.executeAction(r.p(), "follow", "", 1);
+        h.assertTrue(state(h, r) == CompanionAgenda.State.HELD, "Not held: " + state(h, r));
+        CompanionActionResult home = CompanionEvents.executeAction(r.p(), "go_to_place", "дом", 1);
+        h.assertTrue(!home.message().contains("поднимусь из шахты") && goal(h, r).tripReport().isEmpty() && state(h, r) == CompanionAgenda.State.HELD,
+                "«Домой» ended a held trip: " + home.message() + " | " + goal(h, r).tripReport());
+        CompanionAgenda.cancel(r.p(), c);
+        h.succeed();
+    }
+
+    /** A gear_up goal with no iron in sight and the mine switched off: no trip down, and its iron step stops as a failure, not after every attempt. */
+    @GameTest(template = "marathon_cave", batch = "mine_trip_goal", timeoutTicks = 2400)
+    public static void aGoalsIronStepWithTheMineOffDoesNotGoDown(GameTestHelper h) {
+        Rig r = CompanionDiamondGoalTests.rig(h, false, supplies(64, 4));
+        r.c().setDiamondMine(false);
+        CompanionActionResult accepted = CompanionEvents.executeAction(r.p(), "pursue_goal", "gear_up", 1);
+        h.assertTrue(accepted.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + accepted.message());
+        h.onEachTick(() -> h.assertTrue(r.c().expeditionStage().isEmpty(), "Went down the mine with it off | " + report(h, r)));
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED && !goal(h, r).reason().contains("попытки исчерпаны"), "Goal: " + state(h, r) + " | " + report(h, r));
+            r.c().setDiamondMine(true);
+        });
+    }
+
     /** «Сходи в шахту» is the trip for any ore; its id is in the catalog the model may name; a trip for one ore takes 8 when none is said, emeralds have none. */
     @GameTest(template = "empty", batch = "mine_trip_goal")
     public static void theTripIsAPhraseAGoalAndACatalogEntry(GameTestHelper h) {

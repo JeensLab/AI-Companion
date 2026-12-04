@@ -87,8 +87,9 @@ final class CompanionAgendaDiamonds {
     /** What the end of the goal says about where the diamonds are, when they are not in the player's hands. */
     static String where(Goal goal) {
         String way = goal.delivery();
-        // A trip's end says where the ore went itself (CompanionAgendaTrip.done); only when it is given is added.
-        if (CompanionAgendaTrip.trip(goal.playbook())) return MEETING.equals(way) ? " Отдам, когда будешь рядом." : "";
+        // A trip's end says what it carried (CompanionAgendaTrip.done); where the part not handed over is, is added.
+        if (CompanionAgendaTrip.trip(goal.playbook()))
+            return CHEST.equals(way) ? " Что не отдал в руки, положил в сундук дома." : MEETING.equals(way) ? " Что не отдал, держу у себя — отдам, когда будешь рядом." : "";
         return CHEST.equals(way) ? " Алмазы лежат в сундуке дома." : MEETING.equals(way) ? " Алмазы у меня, отдам, когда будешь рядом." : "";
     }
 
