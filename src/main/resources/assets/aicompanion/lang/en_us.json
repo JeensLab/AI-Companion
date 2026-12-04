@@ -30,6 +30,7 @@
   "config.aicompanion.speech_provider": "Speech provider",
   "config.aicompanion.elevenlabs_api_key": "ElevenLabs API key",
   "config.aicompanion.elevenlabs_voice_id": "ElevenLabs voice ID",
+  "config.aicompanion.chat_input_history": "Chat input history",
   "config.aicompanion.long_term_memory": "Long-term memory",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.short_murmurs": "Short idle remarks",

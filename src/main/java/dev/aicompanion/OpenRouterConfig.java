@@ -276,6 +276,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.landscape_understanding")
             .define("landscapeUnderstanding", true);
 
+    public static final ModConfigSpec.BooleanValue CHAT_INPUT_HISTORY = BUILDER
+            .comment("Recall messages sent in the companion chat with Up and Down. Off: new messages are not recorded and recall is disabled.")
+            .translation("config.aicompanion.chat_input_history")
+            .define("chatInputHistory", true);
+
     public static final ModConfigSpec.BooleanValue LONG_TERM_MEMORY = BUILDER
             .comment("Let the companion remember facts, promises and recent talk between sessions, adapt his character and raise topics of his own. Stored in the world save.")
             .translation("config.aicompanion.long_term_memory")
