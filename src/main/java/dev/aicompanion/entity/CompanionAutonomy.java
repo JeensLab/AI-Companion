@@ -281,16 +281,16 @@ public final class CompanionAutonomy {
     /** A session of small jobs, with tools and deliveries between batches. No unbounded gathering to fill every chest. */
     private Deed choose(ServerLevel level) {
         long now = level.getGameTime();
-        boolean wood = reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
-        boolean stone = reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
+        boolean wood = stocked(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
+        boolean stone = stocked(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
         boolean store = available(Deed.STORE, now) && CompanionWork.surplusCount(owner) > 0;
         if (store && freeSlots() <= BAG_FREE_SLOTS) return Deed.STORE;
         // An explicit delivery can empty the working bag. Use his own stored supplies before looking for another tree.
         if (logs() < 4 && reserve(ItemTags.LOGS) > logs() && available(Deed.TAKE_WOOD, now)) return Deed.TAKE_WOOD;
         if (stone() < 8 && reserve(ItemTags.STONE_TOOL_MATERIALS) > stone() && available(Deed.TAKE_STONE, now)) return Deed.TAKE_STONE;
         if (wood && logs() < WOOD_STOCK) return Deed.WOOD;
-        boolean coal = available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
-        boolean iron = available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
+        boolean coal = available(Deed.COAL, now) && stocked(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
+        boolean iron = available(Deed.IRON, now) && stocked(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
         if (!hasPickaxe() && (stone || coal || iron) && available(Deed.PICK, now)) return Deed.PICK;
         if (available(Deed.COOK, now) && rawMeat() > 0 && !owner.batches().smelting(level, CompanionAutonomy::isMeat)
                 && (stone() >= CompanionCraftCosts.stoneCost("minecraft:furnace") || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.COOK;
@@ -303,7 +303,7 @@ public final class CompanionAutonomy {
         if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
         if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && owner.equipment.ownShieldOn && logs() >= 2 && hasIronPickaxe() && !carriesShield()
                 && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
-        if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
+        if (available(Deed.HUNT, now) && stocked(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
         if (stone && hasPickaxe() && stone() < STONE_STOCK) return Deed.STONE;
@@ -348,6 +348,23 @@ public final class CompanionAutonomy {
         for (BlockPos pos : owner.placedByMe("minecraft:chest")) {
             if (Math.hypot(pos.getX() - center().getX(), pos.getZ() - center().getZ()) > LEASH
                     || !owner.level().hasChunkAt(pos) || !(owner.level().getBlockEntity(pos) instanceof ChestBlockEntity chest)) continue;
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) if (matches.test(chest.getItem(slot))) count += chest.getItem(slot).getCount();
+        }
+        return count;
+    }
+    private int stocked(net.minecraft.tags.TagKey<net.minecraft.world.item.Item> kind) {
+        return stocked(stack -> stack.is(kind));
+    }
+    /**
+     * Whether more is worth gathering: his reserve and the player's chests by him too. He puts his stone with the player's stone (#268),
+     * so counting only his own would gather on until the player's chest is full; what lies there is still never taken (reserve, TAKE_*).
+     */
+    private int stocked(java.util.function.Predicate<ItemStack> matches) {
+        int count = reserve(matches);
+        if (!(owner.level() instanceof ServerLevel level)) return count;
+        for (BlockPos pos : CompanionContainers.blockEntitiesNear(level, center(), LEASH)) {
+            // Each half of a double chest on its own, as reserve reads his: the joined container would count it twice.
+            if (owner.placedByMe(pos) || !(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) continue;
             for (int slot = 0; slot < chest.getContainerSize(); slot++) if (matches.test(chest.getItem(slot))) count += chest.getItem(slot).getCount();
         }
         return count;
@@ -420,8 +437,8 @@ public final class CompanionAutonomy {
             case IRON -> 4;
             case HUNT -> 6;
             case FISH -> 3;
-            case WOOD -> Math.max(1, Math.min(WOOD_BATCH, WOOD_RESERVE - reserve(ItemTags.LOGS)));
-            case STONE -> Math.max(1, Math.min(STONE_BATCH, STONE_RESERVE - reserve(ItemTags.STONE_TOOL_MATERIALS)));
+            case WOOD -> Math.max(1, Math.min(WOOD_BATCH, WOOD_RESERVE - stocked(ItemTags.LOGS)));
+            case STONE -> Math.max(1, Math.min(STONE_BATCH, STONE_RESERVE - stocked(ItemTags.STONE_TOOL_MATERIALS)));
             case COOK, SMELT_IRON -> CompanionWork.ALL_CARRIED;
         };
         String item = forcedItem != null ? forcedItem : switch (next) {

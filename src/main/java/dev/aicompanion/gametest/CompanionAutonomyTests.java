@@ -122,6 +122,40 @@ public final class CompanionAutonomyTests {
         finish(a, "autonomy-after-walk");
     }
 
+    /**
+     * The player's chest by him holds a full reserve of stone and logs: on his own he gathers neither, though his bag and chests have
+     * none. He feeds that chest his stone (#268), so counting only his own would gather on until it is full. Nothing is taken from it.
+     */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void thePlayersFullChestIsNotFilledOnAndOn(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos stockPos = a.cell(50, a.ground(50, 38), 38);
+        h.setBlock(stockPos, Blocks.CHEST);
+        var stock = (ChestBlockEntity) h.getBlockEntity(stockPos);
+        for (int slot = 0; slot < CompanionAutonomy.STONE_RESERVE / 64; slot++) stock.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 0; slot < CompanionAutonomy.WOOD_RESERVE / 64; slot++) stock.setItem(CompanionAutonomy.STONE_RESERVE / 64 + slot, new ItemStack(Items.OAK_LOG, 64));
+        // Coal, iron and meat in stock too: mining ore would bring stone up from its tunnel, and that is no stone gathering.
+        int next = (CompanionAutonomy.STONE_RESERVE + CompanionAutonomy.WOOD_RESERVE) / 64;
+        stock.setItem(next, new ItemStack(Items.COAL, CompanionAutonomy.COAL_RESERVE));
+        stock.setItem(next + 1, new ItemStack(Items.RAW_IRON, CompanionAutonomy.IRON_RESERVE));
+        stock.setItem(next + 2, new ItemStack(Items.BEEF, CompanionAutonomy.FOOD_RESERVE));
+        int stoneBefore = a.oleg.planProgress("gather_stone"), logsBefore = a.oleg.planProgress("gather_wood");
+        a.script
+                .order("Будь самостоятельным")
+                .pause(20 * 180)
+                .check("neither stone nor wood gathered, the player's chest as it was", () -> {
+                    a.expect(a.oleg.planProgress("gather_stone") == stoneBefore, "Gathered stone over the player's stock: " + a.oleg.planProgress("gather_stone"));
+                    a.expect(a.oleg.planProgress("gather_wood") == logsBefore, "Gathered wood over the player's stock: " + a.oleg.planProgress("gather_wood"));
+                    int cobble = 0, logs = 0;
+                    for (int slot = 0; slot < stock.getContainerSize(); slot++) {
+                        if (stock.getItem(slot).is(Items.COBBLESTONE)) cobble += stock.getItem(slot).getCount();
+                        if (stock.getItem(slot).is(Items.OAK_LOG)) logs += stock.getItem(slot).getCount();
+                    }
+                    a.expect(cobble == CompanionAutonomy.STONE_RESERVE && logs == CompanionAutonomy.WOOD_RESERVE, "The player's chest changed: " + cobble + " stone, " + logs + " logs");
+                });
+        finish(a, "autonomy-players-stock");
+    }
+
     /** Off (as by default): three minutes by the player, he only keeps near. */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
     public static void offHeOnlyKeepsNear(GameTestHelper h) {
@@ -262,7 +296,15 @@ public final class CompanionAutonomyTests {
                         a.expect(in.isEmpty() || CompanionSortGroups.of(in) == stoneGroup, "Not of the stone group in the player's stone chest: " + in);
                         if (in.is(Items.COBBLESTONE)) cobble += in.getCount();
                     }
-                    a.expect(cobble > 5, "His surplus stone not put with the player's stone: " + cobble);                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
+                    a.expect(cobble > 5, "His surplus stone not put with the player's stone: " + cobble);
+                    // Dirt, gravel and sand are of the stone group («камень и земля»); the flint is not, and goes into a chest of his own.
+                    int ownFlint = 0;
+                    for (BlockPos pos : BlockPos.betweenClosed(playerChest.offset(-16, -4, -16), playerChest.offset(16, 4, 16))) {
+                        if (pos.equals(playerChest) || pos.equals(stoneChestPos) || !(h.getLevel().getBlockEntity(h.absolutePos(pos)) instanceof ChestBlockEntity own)) continue;
+                        for (int slot = 0; slot < own.getContainerSize(); slot++) if (own.getItem(slot).is(Items.FLINT)) ownFlint += own.getItem(slot).getCount();
+                    }
+                    a.expect(ownFlint > 0, "No flint in a chest of his own");
+                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
                     a.expect(stone(a) >= CompanionAutonomy.STONE_STOCK, "Kept stone not kept: " + stone(a));
                 })
                 .waitUntil("wood chopped", () -> logs(a) >= 16 && !a.oleg.autonomy().running(), 20 * 60 * 5)

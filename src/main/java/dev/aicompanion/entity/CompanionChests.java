@@ -111,7 +111,8 @@ final class CompanionChests {
         w.owner.animateAction(3, w.target, ItemStack.EMPTY);
         w.transferred += transfer(chest, level, w.target);
         chest.setChanged();
-        w.rememberedChest = w.target.immutable();
+        // The player's chest he put his stone in on his own is no chest «of ours»: a later «сложи всё» would fill it with anything.
+        if (!w.owner.ownPlacesOnly() || w.owner.placedByMe(w.target)) w.rememberedChest = w.target.immutable();
         w.owner.rememberObserved(w.target);
         w.owner.storageStatus(w.storageForAi());
         w.triedChests.add(w.target);
