@@ -48,9 +48,11 @@ final class CompanionFurnaceReader {
         if (gone > 0) {
             int theirs = Math.min(gone, lot.outputBefore);
             lot.outputBefore -= theirs;
-            // One made and taken between two readings was never seen in the output: the raw material used up counts it.
-            int used = Math.max(0, lot.count - left(recipe, oven)) * recipe.result().getCount();
-            lot.tookOut = Math.max(lot.tookOut + gone - theirs, used - product(recipe, lot, oven));
+            // One made and taken between two readings was never seen in the output: the raw material used up counts it, one at most,
+            // so raw material the player took from the top slot at the same time is not counted as smelt (Opus review).
+            int seen = lot.tookOut + gone - theirs, per = recipe.result().getCount();
+            int used = Math.max(0, lot.count - left(recipe, oven)) * per;
+            lot.tookOut = Math.max(seen, Math.min(used - product(recipe, lot, oven), seen + per));
         }
         int ready = (product(recipe, lot, oven) + lot.tookOut) / recipe.result().getCount();
         if (ready > lot.ready) { lot.ready = ready; lot.progressTick = level.getGameTime(); }
