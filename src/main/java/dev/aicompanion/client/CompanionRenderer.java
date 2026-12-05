@@ -131,7 +131,11 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
 
     @Override
     public ResourceLocation getTextureLocation(CompanionEntity entity) {
-        return TEXTURES[entity.expression().ordinal()];
+        return texture(entity.expression());
+    }
+
+    public static ResourceLocation texture(dev.aicompanion.CompanionExpression expression) {
+        return TEXTURES[expression.ordinal()];
     }
 
     /** His name, but only outside a GUI: the menu preview draws the name itself, above the model. */

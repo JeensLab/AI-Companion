@@ -9,7 +9,7 @@ import dev.aicompanion.CompanionFishingInvitation;
 import dev.aicompanion.entity.CompanionFishing;
 
 /** Nearby comments. Background requests cannot execute actions or interrupt a conversation. */
-final class CompanionAmbientClient {
+public final class CompanionAmbientClient {
     private static Object world;
     private static UUID companion;
     private static final CompanionConversation conversation = new CompanionConversation();
@@ -165,7 +165,7 @@ final class CompanionAmbientClient {
     }
     static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
 
-    static void resetFishingInvitations() { fishing.reset(); fishingSpeaker = null; }
+    public static void resetFishingInvitations() { fishing.reset(); fishingSpeaker = null; }
 
     static CompanionFishingInvitation.Answer fishingAnswer(String text) {
         var client = Minecraft.getInstance();
