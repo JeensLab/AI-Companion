@@ -211,6 +211,28 @@ public final class CompanionBreathTests {
         });
     }
 
+    /**
+     * A flooded hall five deep under a flat ceiling, the way up to air twelve blocks off: he swims along under the ceiling in time, not sinking
+     * from the top row on each level step and climbing back (the review of ticket 121: the float held off for level steps too).
+     */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void underAFlatCeilingOverDeepWaterHeSwimsTheTopRowToAir(GameTestHelper h) {
+        box(h, 0, 0, 12, 24, 0, 20, Blocks.BEDROCK);
+        box(h, 0, 1, 12, 24, 11, 20, Blocks.STONE);
+        box(h, 3, 2, 14, 18, 6, 18, Blocks.WATER);
+        box(h, 18, 7, 16, 18, 7, 16, Blocks.WATER);
+        box(h, 17, 8, 15, 19, 9, 17, Blocks.AIR);
+        CompanionEntity c = oleg(h, 6, 18);
+        c.setFollowing(false);
+        var watch = new Watch(h, c);
+        h.runAfterDelay(5, () -> c.setAirSupply(140));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 5 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: alive " + c.isAlive() + " air " + c.getAirSupply() + " at " + c.position());
+            h.assertTrue(watch.health >= c.getMaxHealth() - DROWNED_AT_MOST, "Drowned: health down to " + watch.health + ", air down to " + watch.air);
+        });
+    }
+
     /** The flooded tunnel from x 7 to 25 shut at both ends, stone all round (the nearest air he sees is the chamber behind the wall), this over the water. */
     private static void sealedTunnel(GameTestHelper h, Block ceiling) {
         box(h, 0, 1, 3, 30, 13, 29, Blocks.STONE);
