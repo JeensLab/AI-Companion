@@ -52,7 +52,7 @@ public final class CompanionMineFightTests {
     private static final int BLOW_GAP = 20, ANSWER_TICKS = 40, ANSWERS = 2, DROP_STEP = 12, UNARMED_TICKS = 100, MEAL_WINDOW = 40, BREAD = 8, PILLAR_AT = 6, PILLAR_HEIGHT = 5, TALL_CHAMBER = 9, HANGING_TICKS = 200, ARROW_EVERY = 60;
 
     /** The creeper's fuse count, held at nought by the test: a fuse lit and never burning, as one that sees him only at the top of each bob. */
-    private static final java.lang.reflect.Field SWELL;
+    static final java.lang.reflect.Field SWELL;
     static {
         try { SWELL = Creeper.class.getDeclaredField("swell"); SWELL.setAccessible(true); } catch (NoSuchFieldException e) { throw new ExceptionInInitializerError(e); }
     }

@@ -124,7 +124,7 @@ final class CompanionCreeperGuard {
     private List<BlockPos> cells = List.of();
     private BlockPos stand;
     private Vec3 flee, house;
-    private Creeper watched, fuseOf, runOf, walledOff;
+    private Creeper watched, fuseOf, runOf;
     /** The creepers he opened his block on to fight: his way is not shut on them again while they live. */
     private List<Creeper> fought = List.of();
     private String shown = "";
@@ -270,15 +270,18 @@ final class CompanionCreeperGuard {
     /**
      * His wall stands: behind it, no step out and no second wall, while a fuse burns near; with none for a while (the creeper's sight of him is
      * cut, so its hiss goes out, or it is dead or gone) the wall is taken down and its blocks picked up. A creeper still there then is the guard's
-     * again as before. A fuse lit in his sight by another creeper is on his own side of the wall (run b2f-s1031b/descent: two came up from the
-     * open side of the cave while he held, dead at full health): from that one he runs as from any.
+     * again as before. A fuse lit in his sight is on his own side of the wall, whoever lit it (run b2f-s1031b/descent: two came up from the
+     * open side of the cave while he held, dead at full health; series r4 20261031 lava: the one walled out walked round the pillar of the wall
+     * in an open cave, dead at full health): from that one he runs as from any.
      */
     private void tickWall(ServerLevel level, long now) {
         Creeper loose = seen(level);
-        if (loose != null && loose != walledOff && burns(loose)) {
+        if (loose != null && burns(loose)) {
             quietSince = now;
             wall.rest();
             lookAtFuse(loose, now);
+            // A run of its own: the stall of the run that raised the wall is no reason to raise another before a step is tried.
+            runGap = -1;
             retreat(level, loose);
             return;
         }
@@ -500,7 +503,6 @@ final class CompanionCreeperGuard {
     /** The wall between him and the creeper is set (the first block of it at least); from now on he holds behind it ({@link #tickWall}). */
     private boolean wallUp(ServerLevel level, Creeper creeper) {
         if (!owner.creeperWallOn || !wall.raise(level, creeper)) return false;
-        walledOff = creeper;
         quietSince = level.getGameTime();
         mention("wall", creeper, null);
         return true;

@@ -459,6 +459,47 @@ public final class CompanionCreeperGuardTests {
         });
     }
 
+    /**
+     * Series r4 20261031 lava (74cac3f6): five creepers in an open cave, a wall of his against one, held behind it «retreat_held» at full
+     * health, and a creeper two and a half blocks off on his side blew: dead. A wall of one pillar is no cover from a creeper that walks round
+     * it. The same room, the wall up against the first one, and that same creeper then two blocks off on the open side with its fuse lit
+     * afresh: he does not stand behind the wall for its blast.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theWalledOutCreeperComeRoundTheWallIsNotHeldThrough(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        for (int x = -ROOM; x <= ROOM; x++) for (int z = -ROOM; z <= ROOM; z++) for (int up = 0; up < ROOM_HEIGHT; up++) h.getLevel().setBlock(cell(h, x, up, z), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int up = 0; up < 2; up++) h.getLevel().setBlock(cell(h, 3, up, 0), Blocks.STONE.defaultBlockState(), 2 | 16);
+        place(c, cell(h, 0, 0));
+        double speed = c.getAttribute(Attributes.MOVEMENT_SPEED).getBaseValue();
+        c.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW);
+        Creeper creeper = creeper(h, cell(h, 2, 0));
+        creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        creeper.ignite();
+        long begun = h.getTick();
+        boolean[] round = {false};
+        h.onEachTick(() -> {
+            String trace = " | creeper " + (creeper.isAlive() ? "fuse " + String.format("%.2f", creeper.getSwelling(0)) + (round[0] ? " round the wall" : "") : "gone")
+                    + ", he at " + c.position() + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(h.getTick() - begun < 2 * BLAST_TICKS, "The creeper never blew" + trace);
+            if (!round[0]) {
+                if (count(c, Items.COBBLESTONE) == BAG_OF_COBBLESTONE) return;
+                // The wall stands: the creeper is round it on the open side, its fuse burning from the start again.
+                c.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
+                BlockPos open = cell(h, -2, 0);
+                creeper.teleportTo(open.getX() + .5, open.getY(), open.getZ() + .5);
+                try { CompanionMineFightTests.SWELL.setInt(creeper, 0); } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+                round[0] = true;
+                return;
+            }
+            if (creeper.isAlive()) return;
+            h.assertTrue(c.getHealth() > UNHURT, "The blast of the creeper round his wall cost him " + (c.getMaxHealth() - c.getHealth()) + trace);
+            h.succeed();
+        });
+    }
+
     /** The tunnel goes on behind him and the player stands twelve blocks deeper in it: a wall would shut him in. He is stuck, the creeper lit. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void setsNoWallWithThePlayerDeeperInTheTunnelBehindHim(GameTestHelper h) {
