@@ -2,7 +2,10 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
 final class CompanionSwimming {
@@ -195,6 +198,8 @@ final class CompanionSwimming {
      */
     static final class SwimmingMoveControl extends net.minecraft.world.entity.ai.control.MoveControl {
         final CompanionEntity c;
+        private boolean steeringOnVine;
+
         SwimmingMoveControl(CompanionEntity c) { super(c); this.c = c; }
         /**
          * On a ladder the game's control hops whenever his feet are below the top of the ladder's block (it has a collision shape: a
@@ -204,13 +209,36 @@ final class CompanionSwimming {
         private void climb() {
             operation = Operation.WAIT;
             double dx = wantedX - c.getX(), dz = wantedZ - c.getZ();
-            if (dx * dx + dz * dz < 2.5e-7) { c.setZza(0); return; }
-            c.setYRot(rotlerp(c.getYRot(), (float)(net.minecraft.util.Mth.atan2(dz, dx) * 57.2957763671875) - 90, 90));
-            c.setSpeed((float)(speedModifier * c.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)));
+            double distanceSqr = dx * dx + dz * dz;
+            if (distanceSqr < MIN_SPEED_SQR) { c.setZza(0); return; }
+            c.setSpeed((float)(speedModifier * c.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+            if (c.getInBlockState().is(Blocks.VINE)) {
+                steerOnVine(dx, dz, distanceSqr);
+                return;
+            }
+            c.setYRot(rotlerp(c.getYRot(), (float)(Mth.atan2(dz, dx) * 57.2957763671875) - 90, 90F));
             c.setZza(1);
         }
 
+        private void steerOnVine(double dx, double dz, double distanceSqr) {
+            // Ease toward the centre on a vertical climb. Step off at walking speed without turning until clear.
+            if (Mth.floor(wantedX) != c.getBlockX() || Mth.floor(wantedZ) != c.getBlockZ()) {
+                double distance = Math.sqrt(distanceSqr);
+                dx /= distance;
+                dz /= distance;
+            }
+            float yaw = c.getYRot() * Mth.DEG_TO_RAD;
+            float sin = Mth.sin(yaw), cos = Mth.cos(yaw);
+            c.setXxa((float)(dx * cos + dz * sin));
+            c.setZza((float)(dz * cos - dx * sin));
+            steeringOnVine = true;
+        }
+
         @Override public void tick() {
+            if (steeringOnVine) {
+                c.setXxa(0);
+                steeringOnVine = false;
+            }
             if (operation == Operation.JUMPING && (c.isInWater() || c.isInLava()) && !c.onGround()) operation = c.getNavigation().isDone() ? Operation.WAIT : Operation.MOVE_TO;
             if (c.onClimbable() && operation != Operation.WAIT) { climb(); return; }
             // A shut gate in his cell is a step to the game's control (its 1.5-high shape is no door and no fence): open it first.

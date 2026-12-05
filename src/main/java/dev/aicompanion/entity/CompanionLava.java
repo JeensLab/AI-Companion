@@ -26,12 +26,12 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * What lava does, as a player sees it: a lake, a hardened flow or a still fall stands (it has no fluid tick scheduled) and is
- * walked along like a wall; lava that is running now, fire and magma are danger. One judgement for walking, for his things after a
- * death and for mining, where lava that would run into an opened cell is plugged with a block from his bag. No state: it asks the world.
+ * What lava does, as a player sees it: a lake stands and is walked along like a wall; a flow or a fall, even one that has stopped
+ * changing, lava that is running now, fire and magma are danger. One judgement for walking, for his things after a death and for
+ * mining, where lava that would run into an opened cell is plugged with a block from his bag. No state: it asks the world.
  */
 final class CompanionLava {
-    /** The game's malus of a cell by fire or lava (8) makes a step 5 times as dear; by lava that stands, a step costs 1.5 times. */
+    /** The game's malus of a cell by fire or lava (8) makes a step 5 times as dear; by a lake that stands, a step costs 1.5 times. */
     static final float SETTLED_MALUS = 1;
 
     /** What he plugs lava with, cheapest first. Never sand or gravel (they fall through lava), never tools or valuables. */
@@ -56,8 +56,10 @@ final class CompanionLava {
     /** Lava (source or flow) in this cell: the one liquid he keeps away from at work; water he swims in. */
     static boolean at(Level level, BlockPos pos) { return level.getFluidState(pos).is(FluidTags.LAVA); }
 
-    static boolean settled(Level level, BlockPos pos) {
-        return level.getFluidState(pos).is(FluidTags.LAVA) && !spreading(level, pos);
+    /** A lake: lava source that is not changing. A flow or a fall that has stopped changing is no lake: it is still running lava. */
+    static boolean lake(Level level, BlockPos pos) {
+        FluidState fluid = level.getFluidState(pos);
+        return fluid.is(FluidTags.LAVA) && fluid.isSource() && !level.getFluidTicks().hasScheduledTick(pos, fluid.getType());
     }
 
     /**
@@ -235,13 +237,14 @@ final class CompanionLava {
 
     /**
      * True if the game's «fire near» of this cell (its 3x3x3 neighbourhood) comes from lava that stands and nothing else.
-     * {@code typeOf} is the game's own judgement of a block (the evaluator's, which alone may call it).
+     * {@code typeOf} is the game's own judgement of a block (the evaluator's, which alone may call it). Only a lake stands for a way:
+     * by a flow or a fall the step keeps the game's price (5 times), so his way goes round it where it can.
      */
     static boolean onlySettledLavaNear(Level level, int x, int y, int z, Function<BlockPos, PathType> typeOf) {
         boolean lava = false;
         for (BlockPos pos : BlockPos.betweenClosed(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1)) {
             if (!level.isLoaded(pos)) continue; // never loads a chunk at the edge of the loaded world
-            if (settled(level, pos)) { lava = true; continue; }
+            if (lake(level, pos)) { lava = true; continue; }
             PathType type = typeOf.apply(pos);
             if (type == PathType.DAMAGE_FIRE || type == PathType.LAVA) return false;
         }

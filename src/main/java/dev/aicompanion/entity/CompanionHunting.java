@@ -21,14 +21,23 @@ final class CompanionHunting {
             if (w.huntDead.contains(id)) continue;
             var entity = level.getEntity(id);
             if (entity == null) { unavailable = true; continue; }
-            if (entity instanceof net.minecraft.world.entity.Mob monster && monster.isAlive()) remaining.add(monster);
-            else w.huntDead.add(id);
+            if (!(entity instanceof net.minecraft.world.entity.Mob monster) || !monster.isAlive()) w.huntDead.add(id);
+            // An enderman teleports away in rain or sun: not chased past the order's place (no leash otherwise, review 03.12).
+            else if (monster.distanceToSqr(w.placementAnchor.getCenter()) > 32 * 32) unavailable = true;
+            else remaining.add(monster);
+        }
+        if (w.huntTargets.isEmpty()) {
+            // Not «закончил»: nothing was fought (stream 29.11, endermen stood by untouched).
+            boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(w.placementAnchor).inflate(18),
+                    mob -> mob.isAlive() && (mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)).isEmpty();
+            w.finish(true, "Монстров рядом не нашёл." + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.
-            w.finish(!unavailable, unavailable ? "Часть целей исчезла или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
+            w.finish(!unavailable, unavailable ? "Часть целей исчезла, ушла далеко или выгрузилась. Их гибель не подтверждаю. Моих добивающих ударов: " + w.huntKills + "."
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
+        if (retreat(level, remaining)) return;
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
         // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out.
         var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob)).min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
@@ -38,6 +47,50 @@ final class CompanionHunting {
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
         if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
+
+    /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
+    private static final float RETREAT_BELOW = 10, FIGHT_AGAIN = 16;
+    /** Out of the fight to eat: no goal may hand him a target meanwhile (CompanionEntity.setTarget). Cleared when a hunt begins. */
+    boolean retreating;
+
+    /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
+    boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+
+    /**
+     * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
+     * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
+     */
+    private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
+        var c = w.owner;
+        if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
+        if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
+            if (retreating && c.getHealth() > RETREAT_BELOW) { retreating = false; return false; }
+            retreating = false; c.setTarget(null);
+            w.finish(false, "Меня сильно побили, отступаю: есть нечего. Убил: " + w.huntKills + ".");
+            return true;
+        }
+        if (c.getHealth() >= FIGHT_AGAIN) { retreating = false; return false; }
+        if (!retreating) stepTo = null;
+        retreating = true;
+        c.setTarget(null);
+        w.orderProgressTime = level.getGameTime();
+        c.workStatus("Отступаю подлечиться, потом вернусь. Осталось целей: " + remaining.size() + ".");
+        // Who is on him is answered where he stands, not chased (review 03.12: an enderman teleports after him, and eating alone loses to it).
+        var onHim = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, c.getBoundingBox().inflate(4),
+                mob -> mob.isAlive() && mob.getTarget() == c && c.fairTarget(mob, true)).stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (onHim != null) { c.getLookControl().setLookAt(onHim); c.combat.strike(onHim); }
+        var from = onHim != null ? onHim : remaining.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (stepTo != null && c.blockPosition().closerThan(stepTo, 2)) stepTo = null;
+        if (stepTo == null && from != null && from.distanceToSqr(c) < 10 * 10) {
+            var away = net.minecraft.world.entity.ai.util.LandRandomPos.getPosAway(c, 12, 5, from.position());
+            if (away != null) stepTo = BlockPos.containing(away);
+        }
+        if (stepTo != null && w.route.follow(stepTo, 1, true) != CompanionTravel.Step.WALKING) { stepTo = null; c.travel().reset(); }
+        return true;
+    }
+
+    /** Where he steps back to; a new spot only when this one is reached or out of the way. */
+    private BlockPos stepTo;
 
     /**
      * hunt_animals, like a player: the nearest grown animal on foot, chased and hit with the best weapon; the meat, leather,
