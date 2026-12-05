@@ -85,15 +85,21 @@ final class CompanionExpeditionStock {
         return false;
     }
 
-    /** The next cell of a niche beside the stand: feet then head, the nearer side first, deeper along the same side. */
+    /**
+     * The next cell of a niche beside the stand: feet then head, the nearer side first, deeper along the same side. A cell that may not be
+     * cut ends that side's niche, not the search: at a breach the air of the cave is often beside one side only, and a search that stopped
+     * there left the other side untried and the cave with nothing to seal it (runs fin3-s7/void and fin3-s7/water stopped on such caves).
+     */
     private BlockPos nextCell(ServerLevel level, BlockPos stand, List<Direction> sides) {
+        sides:
         for (Direction side : sides) {
             for (int depth = 1; depth <= NICHE_DEPTH; depth++) {
                 BlockPos feet = stand.relative(side, depth);
                 for (BlockPos cell : List.of(feet, feet.above())) {
                     if (dug.contains(cell)) continue;
                     if (CompanionShaftPlan.open(level, cell)) break;
-                    return diggable(level, stand, cell) ? cell : null;
+                    if (diggable(level, stand, cell)) return cell;
+                    continue sides;
                 }
             }
         }
