@@ -240,6 +240,7 @@ public final class CompanionMineWorldProbe {
         observe(server, goal, depth);
         if (finished) return;
         if (companion.level() instanceof ServerLevel level) creepers.watch(level, companion, ticks);
+        creepers.blows(companion);
         // Near the surface an owner hovering in the air makes the companion dig stairs up to him, so he stands level there.
         // With the diamonds in his bag a real player waits on the surface for them, as in «ко мне»; a stand-in floating in the rock above is reachable by nobody.
         if (!parked && count(Items.DIAMOND) >= REQUESTED_DIAMONDS) { parked = true; player.teleportTo(entrance.getX() + 0.5, entrance.getY(), entrance.getZ() + 0.5); }
