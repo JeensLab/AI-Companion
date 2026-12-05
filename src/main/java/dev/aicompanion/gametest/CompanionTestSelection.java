@@ -44,10 +44,14 @@ public final class CompanionTestSelection {
         List<TestFunction> pool = pool(tests);
         List<TestFunction> selected = shard(pool, System.getProperty("aicompanion.gameTests.shard", ""));
         if (selected.isEmpty()) throw new IllegalStateException("The game test selection is empty");
-        tests.retainAll(selected);
-        cleanAfterEveryBatch(selected);
-        LOGGER.info("Game test selection: pool={} selected={} pool-required={} selected-required={}",
-                pool.size(), selected.size(), required(pool), required(selected));
+        int repeat = repeat();
+        List<TestFunction> run = repeat(selected, repeat);
+        // Rebuild the list instead of retainAll: the copies are new TestFunctions the server has never seen.
+        tests.clear();
+        tests.addAll(run);
+        cleanAfterEveryBatch(run);
+        LOGGER.info("Game test selection: pool={} selected={} pool-required={} selected-required={} repeat={}",
+                pool.size(), selected.size(), required(pool), required(run), repeat);
         // Raw System.out is the path ad-hoc diagnostics take; a garbled sentinel means the log encoding is broken, not the data.
         System.out.println("ENCODING_SENTINEL \u041E\u043B\u0435\u0433");
     }
@@ -99,6 +103,31 @@ public final class CompanionTestSelection {
 
     private static long required(List<TestFunction> tests) {
         return tests.stream().filter(TestFunction::required).count();
+    }
+
+    /** How many copies of every selected test to run: a flaky scene shows itself on the copy that fails. */
+    private static int repeat() {
+        String raw = System.getProperty("aicompanion.gameTests.repeat", "1").trim();
+        if (raw.isEmpty()) return 1;
+        try {
+            int repeat = Integer.parseInt(raw);
+            if (repeat < 1 || repeat > 64) throw new IllegalArgumentException("-PgameTestRepeat must be 1..64: " + raw);
+            return repeat;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("-PgameTestRepeat must be a number 1..64: " + raw);
+        }
+    }
+
+    private static List<TestFunction> repeat(List<TestFunction> tests, int repeat) {
+        if (repeat == 1) return tests;
+        List<TestFunction> copies = new ArrayList<>(tests.size() * repeat);
+        // Each copy gets its own batch: batches run one at a time, so the copies cannot disturb each other.
+        for (TestFunction test : tests)
+            for (int copy = 1; copy <= repeat; copy++)
+                copies.add(new TestFunction(test.batchName() + "#" + copy, test.testName() + "#" + copy, test.structureName(),
+                        test.rotation(), test.maxTicks(), test.setupTicks(), test.required(), test.manualOnly(),
+                        test.maxAttempts(), test.requiredSuccesses(), test.skyAccess(), test.function()));
+        return copies;
     }
 
     private static Set<String> methods(String property, Set<String> known) {
