@@ -78,7 +78,9 @@ final class CompanionCombat {
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
-        if (crit.strike(target) && target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        if (!crit.strike(target)) return;
+        if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        CompanionSweep.after(c, target);
     }
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
