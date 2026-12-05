@@ -269,7 +269,7 @@ public final class OpenRouterConfig {
 
     /** Whether a lit creeper he cannot run from under rock is walled out with two blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue CREEPER_WALL = BUILDER
-            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards. Off: he strikes the creeper as before.")
+            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards; in his mine he shuts the stairs the same way. Off: no blocks against a creeper, he strikes it as before.")
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
 
