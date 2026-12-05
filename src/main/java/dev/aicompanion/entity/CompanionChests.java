@@ -267,7 +267,8 @@ final class CompanionChests {
         List<BlockPos> found = new ArrayList<>();
         BlockPos center = w.owner.blockPosition();
         for (BlockPos pos : blockEntitiesNear(level)) {
-            if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos) || awayFromHome(pos)) continue;
+            if (awayFromHome(pos)) continue;
+            if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
             // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»).
             if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) continue;
             if (containerAt(level, pos) != null) found.add(pos.immutable());
