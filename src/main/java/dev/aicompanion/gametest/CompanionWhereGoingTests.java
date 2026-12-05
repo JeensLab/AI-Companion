@@ -225,6 +225,43 @@ public final class CompanionWhereGoingTests {
         h.succeed();
     }
 
+    /**
+     * DONOW: «что ты делаешь?» says what he does now — standing, at work, with the guitar — and never «Сохранённого заказа на кирки
+     * пока нет»; «как там кирки?» still asks after the pickaxe order. «Куда идёшь?» by the guitar names it too.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void whatAreYouDoingSaysWhatHeDoes(GameTestHelper h) {
+        for (String phrase : List.of("что ты делаешь?", "Олег, чем ты занят?", "что ты сейчас делаешь"))
+            h.assertTrue("companion goal status now".equals(CompanionLocalCommands.route(phrase, "Олег", List.of(), false)),
+                    "«" + phrase + "» went to " + CompanionLocalCommands.route(phrase, "Олег", List.of(), false));
+        h.assertTrue("companion goal status".equals(CompanionLocalCommands.route("как там кирки?", "Олег", List.of(), false)), "«как там кирки?» changed");
+        var action = CompanionLocalCommands.action("companion goal status now");
+        h.assertTrue("goal_status".equals(action.type()) && "now".equals(action.item()), "The question's step: " + action);
+        h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion goal status now"), "The question drops the plans in the queue");
+        arena(h);
+        CompanionEntity c = spawn(h, 8, 8);
+        ServerPlayer owner = player(h, c);
+        String idle = CompanionEvents.executeAction(owner, "goal_status", "now", 1).message();
+        h.assertTrue(!idle.contains("кирк") && !idle.isBlank(), "Standing: " + idle);
+        h.assertTrue(CompanionEvents.executeAction(owner, "goal_status", "", 1).message().contains("кирки"), "«как там кирки?» lost the order's answer");
+        BlockPos stone = h.absolutePos(new BlockPos(30, 1, 12));
+        for (BlockPos pos : BlockPos.betweenClosed(stone, stone.offset(1, 1, 1))) h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        c.setSearchRadius(40);
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_stone", "", 4).success(), "The order was refused");
+        String working = CompanionEvents.executeAction(owner, "goal_status", "now", 1).message();
+        h.assertTrue(working.startsWith("Сейчас делаю ") && !working.contains("кирк"), "At work: " + working);
+        h.assertTrue(CompanionEvents.executeAction(owner, "wait", "", 1).success(), "The stop was refused");
+        h.assertTrue(CompanionEvents.executeAction(owner, "campfire_song", "", 1).success() && c.campfire().active(), "The guitar was refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(c.campfirePose() == dev.aicompanion.entity.CompanionCampfire.PLAYING, "Not playing yet");
+            String now = CompanionEvents.executeAction(owner, "goal_status", "now", 1).message();
+            h.assertTrue(now.contains("гитар"), "With the guitar: " + now);
+            String where = ask(h, c);
+            h.assertTrue(where.startsWith("Никуда") && where.contains("гитар"), "«Куда идёшь?» with the guitar: " + where);
+        });
+    }
+
     private static void assertDistance(GameTestHelper h, String said, CompanionEntity c, BlockPos to, int atLeast) {
         Matcher number = DISTANCE.matcher(said);
         h.assertTrue(number.find(), "No distance: " + said);

@@ -13,6 +13,8 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionWhereGoing {
     /** The plan-step name of the local command «companion where_going»; the model never asks it. */
     public static final String ACTION = "where_going";
+    /** The item of «companion goal status now»: «что ты делаешь?», answered by {@link #now} when no order of his is going. */
+    public static final String NOW = "now";
     /** A far walk whose goal is closer than this is no walk: it is only not reset yet. */
     private static final double ARRIVED = 4;
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
@@ -68,10 +70,28 @@ public final class CompanionWhereGoing {
         return "Иду, точного места не знаю: сейчас " + doing(work) + ".";
     }
 
+    /** «Что ты делаешь?»: what he does this moment, by the same facts as the walk's answer; nothing is made up or started. */
+    static String now(CompanionEntity c, ServerPlayer player) {
+        if (c.isSleeping()) return "Сплю.";
+        LivingEntity enemy = c.getTarget() != null && c.getTarget().isAlive() ? c.getTarget() : null;
+        if (enemy != null) return "Дерусь с «" + enemy.getName().getString() + "».";
+        if (c.work.isActive() && c.work.job != null) return "Сейчас " + doing(c.work) + ".";
+        if (c.campfire().active()) return "Играю на гитаре.";
+        if (c.gatheringLogs) return "Рублю дерево.";
+        if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
+        if (c.deathTrip.active()) return "Иду за своими вещами.";
+        if (c.loot.hasPending()) return "Собираю выпавшие вещи.";
+        if (c.protecting) return "Охраняю тебя.";
+        if (c.roaming) return "Гуляю, осматриваюсь.";
+        if (c.following) return c.distanceTo(player) > NEAR ? "Иду к тебе." : "Ничем особенным, держусь рядом с тобой.";
+        return "Ничем, стою жду.";
+    }
+
     /** Not walking: «Никуда», and the honest reason he is where he is. */
     private static String standing(CompanionEntity c, ServerPlayer player, LivingEntity enemy, boolean working) {
         if (enemy != null) return "Никуда, дерусь с «" + enemy.getName().getString() + "».";
         if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
+        if (c.campfire().active()) return "Никуда, играю на гитаре.";
         if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
         if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";
         if (c.distanceTo(player) > NEAR) return "Никуда, стою здесь, " + (int) Math.round(c.distanceTo(player)) + " " + CompanionCourse.blocksWord((int) Math.round(c.distanceTo(player))) + " от тебя.";

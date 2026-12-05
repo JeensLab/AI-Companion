@@ -456,7 +456,10 @@ public final class CompanionEvents {
             case "goal_defer" -> CompanionAgenda.defer(player, companion);
             case "goal_status" -> {
                 CompanionActionResult status = CompanionAgenda.status(player, companion);
-                yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
+                if (status != null) yield status;
+                // «Что ты делаешь?» with no pickaxe order going is what he does now, not «заказа на кирки нет» (DONOW).
+                yield CompanionActionResult.ok(CompanionWhereGoing.NOW.equals(item) && !companion.goals().outstanding()
+                        ? CompanionWhereGoing.now(companion, player) : companion.goals().status());
             }
             case "craft_item" -> {
                 CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
