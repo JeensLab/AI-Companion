@@ -54,6 +54,31 @@ public final class CompanionFurnaceTests {
         });
     }
 
+    /**
+     * Six ingots out of twelve are taken from the furnace by the player halfway (task 101): the rest smelts to the end, it is no
+     * stuck furnace, and the outcome says part was taken from it. Before, progress was read only from a growing output.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3400)
+    public static void productTakenHalfwayIsNoStuckFurnace(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        BlockPos furnace = new BlockPos(20, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 12)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", 12).success(), "Smelt order not accepted");
+        boolean[] took = {false};
+        h.onEachTick(() -> {
+            if (took[0] || container(h, furnace).getItem(2).getCount() < 6) return;
+            container(h, furnace).setItem(2, ItemStack.EMPTY);
+            took[0] = true;
+        });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(took[0], "The player never took the ingots");
+            h.assertTrue(!said.contains("перестала плавить") && said.contains("забрали из печи") && said.contains("Переплавил 12 из 12"), "Outcome: " + said);
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 6 && count(companion, Items.RAW_IRON) == 0, "Not smelt to the end: " + companion.getStoredItemsSummary());
+        });
+    }
+
     /** No furnace anywhere: one is made from real cobblestone at the bench, set down, and fed with planks. The product was named. */
     @GameTest(template = "tall_tree", timeoutTicks = 1400)
     public static void withoutFurnaceOwnIsMadeFromStoneAndPlanksBurn(GameTestHelper h) {

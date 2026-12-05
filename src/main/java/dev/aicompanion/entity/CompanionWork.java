@@ -290,6 +290,8 @@ public final class CompanionWork {
         final BlockPos pos;
         final boolean placed;
         int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses;
+        /** Product of ours taken from the output by someone else while it cooked: smelt all the same (CompanionFurnaceReader.watch). */
+        int tookOut;
         net.minecraft.world.item.Item fuelPut;
         boolean loaded, emptied, gaveUp, stuck, stalled;
         long progressTick;
