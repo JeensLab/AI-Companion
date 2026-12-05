@@ -117,6 +117,34 @@ public final class CompanionCaveTests {
         }));
     }
 
+    /**
+     * A dark chamber with a shaft up to the sky, a ravine deep under his entrance: the air open above is no outside there but a cave
+     * (Oleg 05.12; seed 20261031 died in such a ravine, left open). He plugs the breach without setting foot in it and digs on to the diamond.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aRavineOpenToTheSkyIsSealedLikeACave(GameTestHelper h) {
+        Set<BlockPos> cave = build(h, true, false, false);
+        for (int y = DIAMOND_FEET + 3; y <= GROUND; y++) for (int x = CHAMBER_X0; x <= CHAMBER_X0 + 1; x++) for (int z = CHAMBER_Z0; z <= CHAMBER_Z0 + 1; z++) {
+            BlockPos cell = new BlockPos(x, y, z);
+            cave.add(cell);
+            h.setBlock(cell, Blocks.AIR);
+        }
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        Watch w = new Watch();
+        h.onEachTick(() -> {
+            if (w.settled) return;
+            watch(h, c, w);
+            h.assertTrue(c.isAlive(), "Died at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            enteredThe(h, c, cave, w);
+        });
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time. " + summary(h, c, w, cave) + " | " + report(c)));
+        h.onEachTick(() -> settle(h, c, id, w, cave, problems -> {
+            if (count(c, Items.DIAMOND) < 1) problems.add("no diamond: he did not dig on");
+            if (w.insideTicks > 0) problems.add("stood in the cave for " + w.insideTicks + " ticks, first at " + w.firstInside.toShortString());
+        }));
+    }
+
     /** Coal taken in the cave for torches is not told as diamonds: what he says he took there counts the diamond ore only. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void coalTakenInTheCaveIsNotToldAsDiamonds(GameTestHelper h) {
@@ -337,7 +365,8 @@ public final class CompanionCaveTests {
             BlockPos at = queue.poll();
             for (Direction side : Direction.values()) {
                 BlockPos next = at.relative(side);
-                if (!isOpen(h, next) || !seen.add(next)) continue;
+                // Over the ground is the open sky a ravine's cave reaches, not his mine.
+                if (next.getY() > GROUND || !isOpen(h, next) || !seen.add(next)) continue;
                 if (!cave.contains(next)) return next;
                 queue.add(next);
             }

@@ -120,11 +120,12 @@ final class CompanionCaveSense {
 
     /**
      * A cave bigger than its walk ({@link Cave#truncated}) is never safe: the mobs, drops and water past the cells walked are not in the facts
-     * (runs tbr4, tbr5 of 314159/void-4: such a cave judged safe, creepers and zombies from beyond its walked part, dead in it).
+     * (runs tbr4, tbr5 of 314159/void-4: such a cave judged safe, creepers and zombies from beyond its walked part, dead in it). Nor is one
+     * open to the sky, a ravine: what falls or walks into it from above is not in the facts either.
      */
     static Danger judge(Cave cave, Facts f) {
         if (f.seals() == 0 || threatened(f)) return Danger.VERY_DANGEROUS;
-        if (cave.truncated() || f.hostiles() > 0 || cave.lava() || cave.drop() > DROP_DANGEROUS || f.health() <= HEALTH_WARY || f.torches() < TORCHES_MIN) return Danger.DANGEROUS;
+        if (cave.truncated() || cave.surface() || f.hostiles() > 0 || cave.lava() || cave.drop() > DROP_DANGEROUS || f.health() <= HEALTH_WARY || f.torches() < TORCHES_MIN) return Danger.DANGEROUS;
         return Danger.SAFE;
     }
 

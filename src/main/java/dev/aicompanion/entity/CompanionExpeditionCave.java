@@ -26,6 +26,8 @@ final class CompanionExpeditionCave {
 
     private static final int EXPLORE_RANGE = 16, EXPLORE_TICKS = 20 * 120, SPACING = 5, SETTLE = 30, PIT_TRIES = 60, SEAL_PATIENCE = 200, WATCH_EVERY = 10, LOOK_EVERY = 5, NOTES = 6;
     private static final double ARRIVED = 2.5, CONTACT_SQR = 9;
+    /** How far under his entrance a breach into air open to the sky still opens onto the outside: the slope the first stairs go down. */
+    private static final int OUTSIDE_DEPTH = 6;
 
     private final CompanionWork w;
     private final CompanionEntity owner;
@@ -201,7 +203,7 @@ final class CompanionExpeditionCave {
         }
         if (mouth.isEmpty()) return false;
         CompanionCaveSense.Cave found = CompanionCaveSense.fill(level, at, mouth, own);
-        if (found.surface()) return false;
+        if (found.surface() && outside(at)) return false;
         cave = found;
         touch = mine;
         stocked = resealing = false;
@@ -210,6 +212,16 @@ final class CompanionExpeditionCave {
         if (facts.seals() == 0) { stocked = true; phase = Phase.STOCK; return true; }
         judged(facts);
         return true;
+    }
+
+    /**
+     * Air open to the sky is the outside only by his entrance: deeper down a ravine or a hall open above is a cave like any other, its side
+     * plugged and never entered (Oleg 05.12; seed 20261031: the stairs cut into such a ravine, left unplugged, and the zombies and creepers
+     * of its floor killed him there).
+     */
+    private boolean outside(BlockPos at) {
+        BlockPos top = w.mine.origin() != null ? w.mine.origin() : w.mine.entrance();
+        return top == null || at.getY() >= top.getY() - OUTSIDE_DEPTH;
     }
 
     private void judged(CompanionCaveSense.Facts facts) {
