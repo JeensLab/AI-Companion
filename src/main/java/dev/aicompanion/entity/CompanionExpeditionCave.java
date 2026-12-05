@@ -314,13 +314,18 @@ final class CompanionExpeditionCave {
         }
     }
 
-    /** The nearest place in range not yet looked from, which he can walk back up from. */
+    /**
+     * The nearest place in range not yet looked from, which he can walk back up from. Never deeper than a safe drop below his tunnel: the
+     * cave is looked over from its own level, as its drop at the breach is judged (run tbr4 of 314159/void-4: a place thirteen blocks down
+     * took him over a fall into the water of a cave full of creepers, dead there).
+     */
     private BlockPos nextWaypoint(ServerLevel level) {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos cell : cave.air()) {
             double distance = owner.distanceToSqr(Vec3.atBottomCenterOf(cell));
             if (distance >= bestDistance || cell.distSqr(cave.breach()) > EXPLORE_RANGE * EXPLORE_RANGE || unreachable.contains(cell)) continue;
+            if (cell.getY() < home.getY() - CompanionCaveSense.DROP_DANGEROUS) continue;
             if (!CompanionMiningNavigation.standable(owner, cell) || seen(cell)) continue;
             if (!CompanionMiningNavigation.canWalkBackUp(owner, cell, home.getY())) { unreachable.add(cell); continue; }
             best = cell;
@@ -346,9 +351,10 @@ final class CompanionExpeditionCave {
         switch (w.route.legs(home, ARRIVED)) {
             case WALKING -> { }
             case NEAR -> {
-                // The legs end within two blocks of home, which can still be the first cell of the cave: the last steps are his own.
+                // The legs end within two blocks of home, which can still be the first cell of the cave: the last steps are his own, round a
+                // corner when the straight push meets rock (most returns that failed in the series stopped here, two blocks from home).
                 if (!onCaveSide((ServerLevel) owner.level())) sealing();
-                else if (dig.walkTo(home)) sealing();
+                else if (dig.reach(home)) sealing();
                 else if (dig.walkStuck()) failure = "Не смог вернуться из пещеры в свой тоннель.";
             }
             case FAILED -> failure = "Не смог вернуться из пещеры в свой тоннель.";
