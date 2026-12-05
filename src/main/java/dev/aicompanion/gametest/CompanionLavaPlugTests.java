@@ -63,6 +63,8 @@ public final class CompanionLavaPlugTests {
         CompanionEntity c = wallArena(h);
         BlockPos ore = new BlockPos(23, 1, 16), over = new BlockPos(21, 3, 16);
         h.setBlock(ore, Blocks.IRON_ORE);
+        // He stands where he was put till the order: a stroll in the settling ticks takes his eyes off the one-high peephole.
+        c.setFollowing(false);
         CompanionOreSight.peep(h, c, ore);
         box(h, 21, 3, 11, 25, 3, 21, Blocks.LAVA);
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 6));

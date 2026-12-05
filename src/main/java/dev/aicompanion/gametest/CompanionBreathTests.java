@@ -209,18 +209,20 @@ public final class CompanionBreathTests {
         box(h, 0, 0, 14, 40, 0, 18, Blocks.BEDROCK);
         box(h, 0, 1, 14, 40, 7, 18, Blocks.STONE);
         // The ore is within sight (16 blocks) over the water: the passage is shorter than it was when the whole rock was searched.
+        // He looks from the far end of chamber A, where the water running in from the passage stays shallow and he stands: at its
+        // mouth he floats, his eyes bob up to the passage ceiling, and its first block hides the ore at the top of a bob.
         box(h, 1, 2, 16, 6, 5, 16, Blocks.AIR);
         box(h, 7, 2, 16, 14, 3, 16, Blocks.WATER);
-        box(h, 15, 2, 16, 20, 5, 16, Blocks.AIR);
-        h.setBlock(new BlockPos(21, 2, 16), Blocks.IRON_ORE);
-        CompanionEntity c = oleg(h, 6, 2);
+        box(h, 15, 2, 16, 16, 5, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(17, 2, 16), Blocks.IRON_ORE);
+        CompanionEntity c = oleg(h, 2, 1);
         c.setSearchRadius(32);
         c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
         var watch = new Watch(h, c);
         h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 10 && !c.isWorking() && !c.isGatheringTask(), "Still working: " + c.getLastTaskResult() + " at " + h.relativePos(c.blockPosition()).toShortString());
-            boolean mined = !h.getBlockState(new BlockPos(21, 2, 16)).is(Blocks.IRON_ORE);
+            boolean mined = !h.getBlockState(new BlockPos(17, 2, 16)).is(Blocks.IRON_ORE);
             h.assertTrue(mined && c.didLastTaskSucceed() || !mined && !c.didLastTaskSucceed() && c.getLastTaskResult().contains("безопасного хода"), "Neither the ore nor an honest refusal: " + c.getLastTaskResult());
             h.assertTrue(watch.health >= c.getMaxHealth(), "Drowned: health down to " + watch.health + ", air down to " + watch.air);
         });
