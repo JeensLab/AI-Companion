@@ -68,6 +68,16 @@ final class CompanionBreath {
     /** Going up for air and breathing: no dive holds him under meanwhile (CompanionSwimming, CompanionMobDrops.watch). */
     boolean active() { return active; }
 
+    /**
+     * The next cell of his way is not over him: the float must let him sink to it or swim level. Under a flooded ceiling the way to
+     * air went down a row and along it, the float held him up against the rock and he drowned on a mine trip by his own plugged
+     * stairs (ticket 121); straight up, or with no way, the float takes him as before.
+     */
+    boolean sinks() {
+        int at = way.indexOf(c.blockPosition());
+        return at >= 0 && way.size() > at + 1 && way.get(at + 1).getY() <= c.getBlockY();
+    }
+
     void tick() {
         // In the air: the stroke is over, the rest is waiting for the lungs to fill.
         if (!eyesInWater()) { c.getNavigation().stop(); return; }

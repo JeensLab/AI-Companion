@@ -190,6 +190,27 @@ public final class CompanionBreathTests {
         });
     }
 
+    /**
+     * Series t120l 314159 void (ac263b2a): the water under his stairs, drowned there in 1000 ticks of «Выныриваю подышать». The cells
+     * round it as the world had them after (drown_314159, from x 127, y 52, z -3): a flooded cave under a stone ceiling, his stairs a step
+     * off it with the plugs he set between, the open lake six blocks west. He breathes before the water has cost him more than a blow or two.
+     */
+    @GameTest(template = "drown_314159", timeoutTicks = 600)
+    public static void underTheCeilingByHisPluggedStairsHeFindsAir(GameTestHelper h) {
+        CompanionEntity c = oleg(h, 10, 10);
+        BlockPos at = h.absolutePos(new BlockPos(10, 6, 8));
+        c.teleportTo(at.getX() + .3, at.getY() + .2, at.getZ() + .65);
+        c.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
+        c.setItem(1, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 14));
+        var watch = new Watch(h, c);
+        h.runAfterDelay(5, () -> c.setAirSupply(80));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 5 && !c.isEyeInFluid(FluidTags.WATER) && c.getAirSupply() >= c.getMaxAirSupply(),
+                    "Not breathing: alive " + c.isAlive() + " air " + c.getAirSupply() + " health " + c.getHealth() + " at " + c.position());
+            h.assertTrue(watch.health >= c.getMaxHealth() - DROWNED_AT_MOST, "Drowned: health down to " + watch.health + ", air down to " + watch.air);
+        });
+    }
+
     /** The flooded tunnel from x 7 to 25 shut at both ends, stone all round (the nearest air he sees is the chamber behind the wall), this over the water. */
     private static void sealedTunnel(GameTestHelper h, Block ceiling) {
         box(h, 0, 1, 3, 30, 13, 29, Blocks.STONE);
