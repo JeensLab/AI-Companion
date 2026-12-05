@@ -114,19 +114,48 @@ public final class CompanionPlanRecoveryTests {
      */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aCancelledTripForTheRestOfAnOrderKeepsItsLaterPart(GameTestHelper h) {
-        var iron = new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore");
-        var part = new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore");
-        var smelt = new PlannedAction("smelt_items", 0, 20, "minecraft:raw_iron");
         var port = new ScriptedPort();
-        port.add(CompanionActionResult.failed("Добыл 10 из 16." + CompanionPlanRunner.oreRestNote(6)), true, 10);
-        port.add(CompanionActionResult.cancelled("План отменён."), true, 0);
-        var future = CompanionPlanRunner.run(List.of(iron, part, smelt), port);
+        var future = tripForTheRest(port, CompanionActionResult.cancelled("План отменён."), IRON_4, SMELT_20);
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone(), "Runner did not finish");
             Outcome outcome = future.join();
             h.assertTrue(port.calls.equals(List.of("mine_ore:16", "dig_for_diamonds:10")), "Calls: " + port.calls);
-            h.assertTrue(outcome.cancelled() && outcome.rest().equals(List.of(iron, part, smelt)), "Rest: " + outcome.rest());
+            h.assertTrue(outcome.cancelled() && outcome.rest().equals(List.of(new PlannedAction("mine_ore", 0, 6, "minecraft:iron_ore"), IRON_4, SMELT_20)),
+                    "The rest must be the 6 still missing and the later part, not the whole first part again: " + outcome.rest());
         });
+    }
+
+    /** The same without a smelt: the plan is one step once the part of 4 went into the trip, and a cancel still keeps both. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCancelledTripForTheRestOfATwoPartOrderKeepsBothParts(GameTestHelper h) {
+        var future = tripForTheRest(new ScriptedPort(), CompanionActionResult.cancelled("План отменён."), IRON_4);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Runner did not finish");
+            Outcome outcome = future.join();
+            h.assertTrue(outcome.cancelled() && outcome.rest().equals(List.of(new PlannedAction("mine_ore", 0, 6, "minecraft:iron_ore"), IRON_4)), "Rest: " + outcome.rest());
+        });
+    }
+
+    /** A trip for the rest that failed names the later part it took along among the steps not done, before the smelt. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aFailedTripForTheRestNamesItsLaterPartAsNotDone(GameTestHelper h) {
+        var future = tripForTheRest(new ScriptedPort(), CompanionActionResult.failed("Шахту залило."), IRON_4, SMELT_20);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Runner did not finish");
+            Outcome outcome = future.join();
+            h.assertTrue(outcome.skipped().equals(List.of(IRON_4, SMELT_20)) && outcome.report().endsWith(CompanionDialogue.SKIPPED_PREFIX
+                    + CompanionDialogue.describeAll(List.of(IRON_4, SMELT_20))), outcome.skipped() + " " + outcome.report());
+        });
+    }
+
+    private static final PlannedAction IRON_4 = new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"), SMELT_20 = new PlannedAction("smelt_items", 0, 20, "minecraft:raw_iron");
+    /** «Добудь 20 железа» as 16 and 4, and {@code later}: the 16 sees 10 and goes to the mine for the rest, and that trip ends with {@code trip}. */
+    private static CompletableFuture<Outcome> tripForTheRest(ScriptedPort port, CompanionActionResult trip, PlannedAction... later) {
+        port.add(CompanionActionResult.failed("Добыл 10 из 16." + CompanionPlanRunner.oreRestNote(6)), true, 10);
+        port.add(trip, true, 0);
+        var plan = new ArrayList<>(List.of(new PlannedAction("mine_ore", 0, 16, "minecraft:iron_ore")));
+        plan.addAll(List.of(later));
+        return CompanionPlanRunner.run(plan, port);
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)

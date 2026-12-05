@@ -335,6 +335,8 @@ public final class CompanionPlanRunner {
                     // A smelt the cancel found loaded is collected by the rest, not smelted again.
                     boolean loaded = result.status() == Status.PARKED && result.evidence() != null;
                     if (cancelledStop) keepRest(run, loaded ? index + 1 : index, loaded ? result.evidence().workId() : run.pending == null ? 0 : batchOf(run.pending.parked));
+                    // A trip for the rest that failed did not get the later parts of the order it took along: they are named among the steps not done.
+                    else if (run.mergedAt == index) { run.plan.addAll(index + 1, run.merged); run.merged = List.of(); run.mergedAt = -1; }
                     // A failed step that ran ahead must not drop the batch: it is collected first and the stop line stays the last one.
                     CompletableFuture<Boolean> settled = run.pending != null && !cancelledStop && !port.cancelled()
                             ? settle(run, true) : CompletableFuture.completedFuture(true);
@@ -361,7 +363,8 @@ public final class CompanionPlanRunner {
      * collected first, by its batch number, which the companion turns into its product or drops when it is gone.
      */
     private static void keepRest(Run run, int from, long batch) {
-        if (run.rest != null || run.plan.size() < 2 && run.obtain == null && !run.fromRest) return;
+        // The later parts of an ore order its trip took out of the plan count: [iron 16, iron 4] is one step then, and still two parts to keep.
+        if (run.rest != null || run.plan.size() + run.merged.size() < 2 && run.obtain == null && !run.fromRest) return;
         List<PlannedAction> rest = new ArrayList<>();
         if (batch > 0) rest.add(new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch)));
         int start = Math.min(from, run.plan.size());
@@ -372,8 +375,17 @@ public final class CompanionPlanRunner {
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
         // The interrupted step as it ran: a retry asks only for what is left of it.
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
-        // The later steps of its ore it took into its trip come back after it: the rest of the order is not lost with the trip.
-        else if (run.mergedAt == start && !tail.isEmpty()) tail.addAll(1, run.merged);
+        else if (!tail.isEmpty() && (run.mergedAt == start || run.runningAt == start && "mine_ore".equals(tail.getFirst().type()))) {
+            List<PlannedAction> merged = run.mergedAt == start ? run.merged : List.of();
+            // A trip for the rest of an ore order: its step is the ore still missing (the trip's count less the later parts it took), not the whole step again.
+            if (run.runningAt == start && "dig_for_diamonds".equals(run.running.type())) {
+                PlannedAction first = tail.getFirst();
+                int missing = run.running.count() - merged.stream().mapToInt(PlannedAction::count).sum();
+                tail.set(0, new PlannedAction(first.type(), first.seconds(), missing, first.item(), first.slot(), first.location()));
+            }
+            // The later steps of its ore it took into its trip come back after it: the rest of the order is not lost with the trip.
+            tail.addAll(1, merged);
+        }
         rest.addAll(tail);
         run.rest = List.copyOf(rest);
     }
