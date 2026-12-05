@@ -401,7 +401,8 @@ final class CompanionOreMining {
     private boolean safeOreSwing(ServerLevel level, BlockPos pos) {
         if (blockedOreCell(level, pos)) { unreachable(w.target); rejectOre(); return false; }
         if (CompanionLighting.supportsLight(level, pos)) { blockOreCell(level, pos, "path_light"); return false; }
-        if (!w.owner.autonomy().running() && !w.owner.autonomy().protectsReturn()) return true;
+        // A tunnel he came down by is his way up whoever gave the order: its steps are left in a player's or a goal's order too.
+        if (w.oreExit == null && !w.owner.autonomy().running() && !w.owner.autonomy().protectsReturn()) return true;
         if (CompanionMiningNavigation.supportsLivingEntity(w.owner, pos)) {
             w.breaking.reset();
             if (level.getGameTime() - w.lastProgressTick > 160) { blockOreCell(level, pos, "occupied_support"); return false; }
@@ -420,6 +421,8 @@ final class CompanionOreMining {
         return true;
     }
     private boolean blockedOreCell(ServerLevel level, BlockPos pos) {
+        // The floor of a step of his own mine is no cell for a tunnel: dug out, it leaves the way up with a hole.
+        if (w.mine.carriesStand(pos)) return true;
         BlockState blocked = w.oreBlockedCells.get(pos);
         if (blocked == null) return false;
         if (blocked.equals(level.getBlockState(pos))) return true;
@@ -528,6 +531,8 @@ final class CompanionOreMining {
         BlockPos exit = exitCell();
         w.route.legsEnd(exit == null || w.owner.getY() >= exit.getY() - .5); w.route.abandon();
         int gained = Math.max(0, w.items.countCarried(w.ore.drop) - w.oreDropsBefore);
+        // Whether the surface has coal for torches is kept with the mine: out of light below, he climbs for coal only where some was found.
+        if (w.ore == CompanionOre.Kind.COAL && CompanionExpeditionRecord.underSky(w.owner.level(), w.owner.blockPosition().above())) w.mine.coalAbove(gained > 0);
         String got = "«" + w.ore.oreName + "»: в сумке прибавилось " + gained + " «" + CompanionWork.itemName(w.ore.drop) + "».";
         String below = exit != null && w.owner.getY() < exit.getY() - .5
                 ? " Наверх пока не выбрался: стою на " + w.owner.blockPosition().toShortString() + "." : "";

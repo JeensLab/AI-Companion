@@ -295,9 +295,27 @@ public final class CompanionShaftPlan {
             if (!level.hasChunkAt(under)) return Hazard.BLOCKED;
             BlockState state = level.getBlockState(under);
             if (state.isFaceSturdy(level, under, Direction.UP)) continue;
-            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) ? Hazard.floor(under) : Hazard.BLOCKED;
+            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) && !overChasm(level, under) ? Hazard.floor(under) : Hazard.BLOCKED;
         }
         return Hazard.OK;
+    }
+
+    /**
+     * Open cells under a floor to lay beyond which it is a bridge over a chasm: a fall from the step past them takes three quarters of his
+     * health. The hall under the start of 20261031/descent, thirteen deep, is crossed; the ravine of 24 there is not.
+     */
+    static final int CHASM = 16;
+
+    /**
+     * A floor to lay over a chasm is no step: one block wide, a slip off it is the fall (run e54-s20261031/descent: stairs down a ravine
+     * open to the sky, a floor laid under each step, a fall of 24 blocks). A hollow a fall into which he lives through is still crossed.
+     */
+    private static boolean overChasm(ServerLevel level, BlockPos floor) {
+        for (int k = 1; k <= CHASM; k++) {
+            BlockPos below = floor.below(k);
+            if (!level.hasChunkAt(below) || !open(level, below)) return false;
+        }
+        return true;
     }
 
     public static Hazard assessStep(ServerLevel level, BlockPos stand, Direction d, Set<BlockPos> own) {
