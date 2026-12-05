@@ -26,6 +26,8 @@ final class CompanionMineWorldCreepers {
     private final Set<Integer> seen = new HashSet<>(), swelling = new HashSet<>();
     private float health = -1;
     private boolean swinging;
+    /** The blows already written, as victim id and the victim's tick of the hurt: a blow is seen for a tick or two, written once. */
+    private final Set<Long> struck = new HashSet<>();
 
     void watch(ServerLevel level, CompanionEntity oleg, int tick) {
         if (tick % EVERY != 0) return;
@@ -73,11 +75,14 @@ final class CompanionMineWorldCreepers {
             CompanionDiagnostics.event("probe", "companion_swing", "entity", oleg.getUUID(), "tick", level.getGameTime(),
                     "health", oleg.getHealth(), "hand", oleg.getMainHandItem().getItem().toString(), "stage", oleg.expeditionStage(),
                     "target", oleg.getTarget() == null ? "none" : oleg.getTarget().getType().getDescriptionId(),
-                    "targetDistance", oleg.getTarget() == null ? -1 : oleg.distanceTo(oleg.getTarget()));
+                    "targetDistance", oleg.getTarget() == null ? -1 : oleg.distanceTo(oleg.getTarget()),
+                    "targetHealth", oleg.getTarget() == null ? -1 : oleg.getTarget().getHealth());
         }
         swinging = oleg.swinging;
         for (Mob mob : level.getEntitiesOfClass(Mob.class, oleg.getBoundingBox().inflate(RADIUS), m -> m instanceof Enemy)) {
-            if (mob.hurtTime != mob.hurtDuration || mob.getLastHurtByMob() != oleg) continue;
+            // hurtTime alone misses the blows of a tick in which the victim ticked before this look; the hurt tick is kept instead.
+            if (mob.getLastHurtByMob() != oleg || mob.tickCount - mob.getLastHurtByMobTimestamp() > 2) continue;
+            if (!struck.add(((long) mob.getId() << 32) | mob.getLastHurtByMobTimestamp())) continue;
             CompanionDiagnostics.event("probe", "companion_strike", "entity", oleg.getUUID(), "tick", level.getGameTime(),
                     "victim", mob.getType().getDescriptionId(), "victimId", mob.getId(), "victimHealth", mob.getHealth(), "alive", mob.isAlive(),
                     "distance", oleg.distanceTo(mob), "health", oleg.getHealth(), "hand", oleg.getMainHandItem().getItem().toString(),
