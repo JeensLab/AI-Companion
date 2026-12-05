@@ -691,16 +691,17 @@ public final class CompanionChatScreen extends Screen {
         return captured;
     }
 
-    /** «Иди к озеру» with no such marker, or a name two markers fit: one honest question, no model request and no walk. */
+    /**
+     * «Иди к озеру» with no such marker, or a name two markers fit: one honest question, no model request and no walk. The
+     * router asks it where its place grammar stands, so an order it read first runs instead (task 93).
+     */
     private static boolean clarifyPlace(String action, String text, String trace) {
-        if (CompanionDeathCommands.isCommand(action)) return false;
-        // One snapshot: the names and the switch are read together, never a new list with the old switch.
-        var known = CompanionMarkerView.snapshot();
-        var place = CompanionPlaceSpeech.parse(text, companionName(), known.names(), known.enabled());
-        if (place.question() == null) return false;
-        CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "place_" + place.kind().name().toLowerCase(java.util.Locale.ROOT));
-        OpenRouterClient.recordLocalExchange(text, place.question());
-        addVoiceReply(place.question(), trace, "clarification");
+        if (action == null || !action.startsWith(CompanionLocalCommands.PLACE_QUESTION)) return false;
+        String asked = action.substring(CompanionLocalCommands.PLACE_QUESTION.length());
+        String question = asked.substring(asked.indexOf(' ') + 1);
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "place_" + asked.substring(0, asked.indexOf(' ')));
+        OpenRouterClient.recordLocalExchange(text, question);
+        addVoiceReply(question, trace, "clarification");
         return true;
     }
 
