@@ -93,7 +93,7 @@ final class CompanionExtinguish extends Goal {
     }
 
     /** Room for his body and a floor under it, nothing there that burns or hurts him (a fire, a campfire, magma). */
-    private static boolean standable(ServerLevel level, BlockPos cell) {
+    static boolean standable(ServerLevel level, BlockPos cell) {
         if (CompanionFootwork.hurts(level.getBlockState(cell)) || level.getBlockState(cell.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) return false;
         return level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() && level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()
                 && !level.getBlockState(cell.below()).getCollisionShape(level, cell.below()).isEmpty() && level.getFluidState(cell).isEmpty();

@@ -477,6 +477,8 @@ final class CompanionWaterBucket {
     static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
         goals.addGoal(1, new FetchGoal(c));
         goals.addGoal(1, new CompanionExtinguish(c));
+        // Out of the sight of a shooter he cannot reach: beside the run out of the fire, over the fight (CompanionCover).
+        goals.addGoal(1, new CompanionCover(c));
     }
 
     /**
