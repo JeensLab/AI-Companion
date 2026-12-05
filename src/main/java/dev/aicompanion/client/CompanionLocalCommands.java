@@ -11,6 +11,8 @@ import java.util.List;
  */
 public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
+    /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
+    public static final String PLACE_QUESTION = "companion place ask ";
     /** Token positions of "companion work <type> <count> [item] [location [cell]]"; the item, the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
@@ -196,8 +198,12 @@ public final class CompanionLocalCommands {
                     : place.kind() == CompanionPlaceSpeech.Kind.GUARD ? "guard" : "carry";
             return "companion place " + verb + " " + place.name();
         }
+        // An unknown or ambiguous name is asked about here, in this order: an order read above («вернись к цели», «веди на
+        // восток 70 блоков», «отвези меня на другой берег») runs and is never turned into a marker question (task 93).
+        if (place.question() != null)
+            return PLACE_QUESTION + place.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + place.question();
         // Only when the place parse had nothing to say: a request with steps («иди к озеру, потом домой») stays the model's,
-        // an unknown or ambiguous name is the chat screen's question, and a digit is no reason to leave the places.
+        // and a digit is no reason to leave the places.
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";

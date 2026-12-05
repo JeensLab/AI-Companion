@@ -451,6 +451,9 @@ public final class CompanionCourseTests {
                 {"отведи меня к крепости края", "companion work walk_heading 0 stronghold"},
                 {"брось око", "companion work walk_heading 0 stronghold"},
                 {"кинь око края", "companion work walk_heading 0 stronghold"},
+                {"веди на восток 70 блоков", "companion work walk_heading 70 east"},
+                {"веди на восток", "companion work walk_heading 0 east"},
+                {"пошли в сторону севера", "companion work walk_heading 0 north"},
                 {"стоп", "companion stop"}};
         for (String[] pair : said) {
             String routed = CompanionLocalCommands.route(pair[0], "Олег");
