@@ -464,7 +464,7 @@ final class CompanionCreeperGuard {
      */
     private void retreat(ServerLevel level, Creeper creeper) {
         if (finishes(creeper)) { finish(creeper); return; }
-        Vec3 step = escape.step(level, threats(level), creeper, wall.way(level));
+        Vec3 step = escape.step(level, threats(level), creeper, () -> wall.way(level));
         if (step != null && !escape.holding() && stalled(creeper) && !byTheHouse() && wallUp(level, creeper)) return;
         if (step != null) {
             mention(escape.holding() ? "hold" : "path", creeper, escape.goal());
@@ -666,6 +666,8 @@ final class CompanionCreeperGuard {
      * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
      */
     private void strikeBack() {
+        // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
+        if (owner.level() instanceof ServerLevel level && threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
                 || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.leavesAlone(foe) || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
         owner.selectWeaponForCombat();

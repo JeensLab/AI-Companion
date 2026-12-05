@@ -70,7 +70,16 @@ public final class CompanionMineK14Tests {
      * stairs, not down into the pit.
      */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
-    public static void fuseEscapeDoesNotDropOffHisWayDeeper(GameTestHelper h) {
+    public static void fuseEscapeDoesNotDropOffHisWayDeeper(GameTestHelper h) { notDeeper(h, 10.5); }
+
+    /**
+     * The same, on the very edge of the pit, his centre over it: the footing of his own cell is the floor of the pit, which is no floor of
+     * his (review of the rule: the floor looked for under his centre was three blocks down, and the pit was no deeper than that).
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void fuseEscapeDoesNotDropOffHisWayFromTheEdge(GameTestHelper h) { notDeeper(h, 8.8); }
+
+    private static void notDeeper(GameTestHelper h, double at) {
         for (int x = 0; x <= 20; x++) for (int z = 0; z <= 14; z++) for (int y = 0; y <= 12; y++) {
             h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y <= 10 ? Blocks.STONE : Blocks.AIR);
         }
@@ -78,12 +87,14 @@ public final class CompanionMineK14Tests {
         for (int x = 3; x <= 8; x++) for (int z = 8; z <= 12; z++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         List<BlockPos> way = new java.util.ArrayList<>();
         for (int k = 4; k >= 1; k--) {
-            for (int y = 3 + k; y <= 5 + k; y++) h.setBlock(new BlockPos(10, y, 10 - k), Blocks.AIR);
-            way.add(h.absolutePos(new BlockPos(10, 3 + k, 10 - k)));
+            for (int y = 3 + k; y <= 5 + k; y++) h.setBlock(new BlockPos(9, y, 10 - k), Blocks.AIR);
+            way.add(h.absolutePos(new BlockPos(9, 3 + k, 10 - k)));
         }
+        way.add(h.absolutePos(new BlockPos(9, 3, 10)));
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new net.minecraft.world.phys.Vec3(at, 3, 10.5));
+        // Standing, as he is by the time a fuse is lit (a body just spawned has not yet touched the ground).
+        c.setOnGround(true);
         BlockPos start = h.absolutePos(new BlockPos(10, 3, 10));
-        way.add(start);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, 3, 10);
         Creeper creeper = h.spawn(EntityType.CREEPER, 13, 3, 10);
         creeper.setNoAi(true);
 

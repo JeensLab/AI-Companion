@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The way out of a lit fuse, over the floor as it is: a breadth-first walk over the cells he can stand on (four neighbours, a rise of one
@@ -70,9 +71,9 @@ final class CompanionFuseEscape {
      * The point to push him to now: the next cell of the way, built again every few ticks and where he has left it; where he stands when he is
      * out of the fuse's sight already; null when there is no way.
      */
-    Vec3 step(ServerLevel level, List<Creeper> threats, Creeper judged, List<BlockPos> way) {
+    Vec3 step(ServerLevel level, List<Creeper> threats, Creeper judged, Supplier<List<BlockPos>> way) {
         long now = level.getGameTime();
-        if (now - builtAt >= REPLAN_TICKS || derailed() || arrived()) { build(level, threats, judged, way); builtAt = now; }
+        if (now - builtAt >= REPLAN_TICKS || derailed() || arrived()) { build(level, threats, judged, way.get()); builtAt = now; }
         if (holding) return owner.position();
         if (path.isEmpty()) return null;
         while (index < path.size() - 1 && reached(path.get(index))) index++;
@@ -101,9 +102,13 @@ final class CompanionFuseEscape {
     private void build(ServerLevel level, List<Creeper> threats, Creeper judged, List<BlockPos> way) {
         BlockPos start = owner.blockPosition();
         Set<BlockPos> own = new HashSet<>(way);
-        // The level he stands at: in a jump or a bob his feet are a cell over it, and every cell of a flat floor would be deeper.
+        // The level he stands at: in a jump his feet are a cell over it, and every cell of a flat floor would be deeper. On the ground it is
+        // his own cell, whatever the footing of its centre (a ledge's edge, a slab, water); in the air with no floor found below, his own too.
         BlockPos floor = start;
-        for (int i = 0; i < MAX_DROP && !CompanionExpeditionLedge.stands(owner, level, floor.getX() + .5, floor.getY(), floor.getZ() + .5); i++) floor = floor.below();
+        for (int i = 1; i <= MAX_DROP && !owner.onGround(); i++) {
+            BlockPos below = start.below(i);
+            if (CompanionExpeditionLedge.stands(owner, level, below.getX() + .5, below.getY(), below.getZ() + .5)) { floor = below; break; }
+        }
         double[] floors = new double[threats.size()];
         for (int i = 0; i < floors.length; i++) {
             floors[i] = Math.max(MIN_CLEAR, Math.min(owner.position().distanceTo(threats.get(i).position()), CompanionCreeperGuard.SAFE_GAP) - TOLERANCE);
