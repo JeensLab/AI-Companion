@@ -8,6 +8,7 @@ import dev.aicompanion.entity.CompanionMilestones;
 import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -54,7 +55,14 @@ public final class CompanionShieldTests {
 
     private CompanionShieldTests() { }
 
-    @AfterBatch(batch = BATCH) public static void afterShield(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    private static long shieldClock;
+
+    /**
+     * The day, as when this batch runs alone: the clock runs on through the whole run, and at dusk the preparation goes down with the least
+     * of the kit (CompanionMilestones#nightKit), leaving the shield for the morning.
+     */
+    @BeforeBatch(batch = BATCH) public static void dayForShield(ServerLevel level) { shieldClock = level.getDayTime(); level.setDayTime(0); }
+    @AfterBatch(batch = BATCH) public static void afterShield(ServerLevel level) { level.setDayTime(shieldClock); CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /** The fuse is lit two blocks off, the shield is in the left hand: he does not run, the blast does not hurt him and the shield pays for it. */
     @GameTest(template = "marathon_cave", batch = BATCH, timeoutTicks = TIMEOUT)
