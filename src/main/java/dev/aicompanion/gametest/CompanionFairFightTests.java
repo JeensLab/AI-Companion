@@ -174,6 +174,29 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** CREEP, hurt mid-fight: the creeper he went for at 14 health is let go at 11, the zombie fought, and the order says why the creeper is left. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void huntLetsGoOfACreeperOnceHurt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        companion.setHealth(14);
+        var creeper = h.spawn(EntityType.CREEPER, 19, 1, 16); creeper.setNoAi(true); creeper.setInvulnerable(true);
+        var zombie = h.spawn(EntityType.ZOMBIE, 24, 1, 16); zombie.setNoAi(true);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        boolean[] hurt = {false};
+        int[] heldSince = {-1};
+        h.onEachTick(() -> {
+            if (!hurt[0] && companion.getTarget() == creeper) { companion.setHealth(11); hurt[0] = true; heldSince[0] = (int) h.getTick(); }
+            if (hurt[0] && companion.getTarget() == creeper && companion.getHealth() <= 12)
+                h.assertTrue(h.getTick() - heldSince[0] < 5, "Still after the creeper at " + companion.getHealth() + " health");
+        });
+        h.succeedWhen(() -> {
+            String said = companion.getLastTaskResult();
+            h.assertTrue(hurt[0], "The creeper was never his target at 14 health");
+            h.assertTrue(!companion.isWorking() && !zombie.isAlive() && said.contains("Остался крипер"), "Zombie alive " + zombie.isAlive() + ": " + said);
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void huntWithNoTargetSaysSoNotDone(GameTestHelper h) {
         CompanionEntity companion = setup(h);

@@ -38,14 +38,18 @@ final class CompanionHunting {
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
         if (retreat(level, remaining)) return;
+        // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out. A creeper he is not fit to fight now
+        // (CompanionCombat.fightsCreeper) is left: the guard leads him off it (CREEP); with a meal in the bag he eats and goes back to it.
+        var fightable = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob) && w.owner.combat.fightsCreeper(mob)).toList();
+        boolean creeper = fightable.isEmpty() && remaining.stream().anyMatch(mob -> mob instanceof net.minecraft.world.entity.monster.Creeper);
+        if (creeper && w.owner.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && CompanionEating.hasMeal(w.owner)) {
+            w.owner.workStatus("Сначала поем: с таким здоровьем к криперу не подхожу.");
+            return;
+        }
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
-        // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out.
-        // A creeper he would not fight now (CompanionCombat.fightsCreeper) is left: the guard leads him off it (CREEP).
-        var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob) && w.owner.combat.fightsCreeper(mob))
-                .min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        var target = fightable.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (target == null) {
-            boolean creeper = remaining.stream().anyMatch(mob -> mob instanceof net.minecraft.world.entity.monster.Creeper);
-            w.finish(false, (creeper ? "Остался крипер: сейчас мне его не одолеть — взорвётся рядом, к нему не подхожу."
+            w.finish(false, (creeper ? "Остался крипер: здоровья мало, подойду — взорвётся рядом. Не трогаю его."
                     : "Остались чешуйницы у лавы: ударю — выпустят её на пол.") + " Убил: " + w.huntKills + ".");
             return;
         }

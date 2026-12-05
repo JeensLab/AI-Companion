@@ -156,8 +156,14 @@ final class CompanionCreeperGuard {
     boolean shielding() { return shield.holding(); }
 
     /** True when a creeper is fought: healthy, with a way out of its blast, and not after a run of retreats with no blow landed. */
-    boolean fights() {
-        if (owner.getHealth() <= FIGHT_HEALTH || !room) return false;
+    boolean fights() { return room && willing(); }
+
+    /**
+     * Healthy and not after a run of retreats with no blow landed: a creeper is his to fight. The way out of its blast is looked for when
+     * one comes near ({@link #canStart}), so a hunt or a guard order picks it by this, not by a way out probed for another creeper.
+     */
+    boolean willing() {
+        if (owner.getHealth() <= FIGHT_HEALTH) return false;
         if (retreats > 0 && owner.level().getGameTime() - lastRetreat > FORGET_TICKS) retreats = 0;
         return retreats < GIVE_UP;
     }
@@ -165,6 +171,8 @@ final class CompanionCreeperGuard {
     boolean canStart() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive()) return false;
         if (wall.standing()) return true;
+        // A creeper he is not fit to fight (hurt mid-fight) is let go: the melee goal would lead him back to it after every run (CREEP).
+        if (owner.getTarget() instanceof Creeper held && !willing()) owner.setTarget(null);
         long now = level.getGameTime();
         if (now < nextLook) return false;
         nextLook = now + (fights() ? FIGHT_LOOK_EVERY : LOOK_EVERY);
