@@ -724,7 +724,7 @@ public final class CompanionWork {
         if (caveExit != null) { caveExit.pause(); caveExit = null; }
         if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
         if (rowing != null) { rowing.cancel(); rowing = null; }
-        lots.clear(); heading = null; chests.kind = null; chests.cell = "auto";
+        lots.clear(); heading = null; chests.resetTarget();
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();

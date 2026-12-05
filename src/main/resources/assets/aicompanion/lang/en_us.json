@@ -33,6 +33,8 @@
   "config.aicompanion.chat_input_history": "Chat input history",
   "config.aicompanion.long_term_memory": "Long-term memory",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
+  "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
   "config.aicompanion.murmur_interval_percent": "Pause between remarks, %",
   "config.aicompanion.boat_ride": "Ride in the player's boat",

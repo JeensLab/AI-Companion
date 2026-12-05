@@ -54,8 +54,8 @@ public final class CompanionScreenLayoutTests {
         }
         h.assertTrue(CompanionSwitchLayout.perPage(240) == 4
                         && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 11
-                        && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240, 10) == 2,
-                "854×480 no longer has ten full pages and two rows on the last page");
+                        && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240, 10) == 4,
+                "854×480 no longer has eleven full pages of four rows");
         h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");
         int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;
         h.assertTrue(CompanionSwitchLayout.firstRow(rows, 240, CompanionSwitchLayout.pages(rows, 240)) == 0,

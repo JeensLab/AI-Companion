@@ -24,6 +24,7 @@ final class CompanionBehaviorScreen extends Screen {
                 "В чате Олега ↑ и ↓ листают отправленные сообщения. Выключено: стрелки не вызывают историю, новые сообщения в неё не попадают."))).build());
         addRenderableWidget(Button.builder(speechLabel(), b -> {
             OpenRouterConfig.AUTONOMOUS_SPEECH.set(!OpenRouterConfig.AUTONOMOUS_SPEECH.get()); OpenRouterConfig.AUTONOMOUS_SPEECH.save();
+            CompanionActivityClient.reset();
             b.setMessage(speechLabel()); CompanionPreferences.sync();
         }).bounds(left, top, 300, 20).build());
         addRenderableWidget(Button.builder(chunksLabel(), b -> {
@@ -222,13 +223,23 @@ final class CompanionBehaviorScreen extends Screen {
                 "Следующий анекдот — не раньше чем через столько минут и не позже чем через вдвое больше.", () -> {});
         addRenderableWidget(Button.builder(Component.literal("Свои анекдоты: файл и перезагрузка"), b -> minecraft.setScreen(new CompanionJokeScreen(this)))
                 .bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
+        addRenderableWidget(Button.builder(activityOffersLabel(), b -> {
+            OpenRouterConfig.ACTIVITY_OFFERS.set(!OpenRouterConfig.ACTIVITY_OFFERS.get());
+            OpenRouterConfig.ACTIVITY_OFFERS.save();
+            CompanionActivityClient.reset();
+            b.setMessage(activityOffersLabel());
+            CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Вкл. — Олег предлагает доступные дела и ждёт твоего согласия. Выкл. — перестаёт их предлагать."))).build());
+        numberRow(left, Component.translatable("config.aicompanion.activity_offer_minutes").getString(), OpenRouterConfig.ACTIVITY_OFFER_MINUTES,
+                "Минуты активной игры между предложениями дел.", CompanionActivityClient::reset);
         addRenderableWidget(Button.builder(fishingInvitationsLabel(), b -> {
             OpenRouterConfig.FISHING_INVITATIONS.set(!OpenRouterConfig.FISHING_INVITATIONS.get());
             OpenRouterConfig.FISHING_INVITATIONS.save();
             CompanionAmbientClient.resetFishingInvitations();
             b.setMessage(fishingInvitationsLabel());
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).build());
-        numberRow(left, "Пауза между приглашениями, мин.", OpenRouterConfig.FISHING_INVITE_MINUTES,
+        numberRow(left, "Пауза между приглашениями на рыбалку, мин.", OpenRouterConfig.FISHING_INVITE_MINUTES,
                 "Следующее приглашение на рыбалку — не раньше чем через столько минут и не позже чем через вдвое больше.",
                 CompanionAmbientClient::resetFishingInvitations);
         numberRow(left, "Сам рыбачит, мин., 0 — выкл.", OpenRouterConfig.FISHING_LEISURE_MINUTES,
@@ -242,6 +253,9 @@ final class CompanionBehaviorScreen extends Screen {
     }
     private static Component fishingInvitationsLabel() {
         return Component.literal("Приглашения на рыбалку: " + (OpenRouterConfig.FISHING_INVITATIONS.get() ? "вкл." : "выкл."));
+    }
+    private static Component activityOffersLabel() {
+        return Component.translatable("config.aicompanion.activity_offers").append(": ").append(Component.translatable(OpenRouterConfig.ACTIVITY_OFFERS.get() ? "options.on" : "options.off"));
     }
     private Component jokesLabel() { return Component.literal("Анекдоты: " + (OpenRouterConfig.JOKES.get() ? "вкл." : "выкл.")); }
     private Component shortLabel() { return Component.literal("Короткие реплики (до 15 слов): " + (OpenRouterConfig.SHORT_MURMURS.get() ? "вкл." : "выкл.")); }
