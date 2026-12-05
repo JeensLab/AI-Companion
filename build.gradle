@@ -104,6 +104,8 @@ neoForge {
             systemProperty 'aicompanion.gameTests.classes', providers.gradleProperty('gameTestClasses').orElse('').get()
             systemProperty 'aicompanion.gameTests.methods', providers.gradleProperty('gameTestMethods').orElse('').get()
             systemProperty 'aicompanion.gameTests.skipMethods', providers.gradleProperty('gameTestSkipMethods').orElse('').get()
+            // Copies of every selected test, for a flaky scene: -PgameTestRepeat=16 runs each one sixteen times.
+            systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
         }
 
         // The everyday gate: every test except the three long endurance arenas, split across processes. See scripts/verify-fast.ps1.
@@ -115,6 +117,7 @@ neoForge {
                 jvmArgument '-Xmx3G'
                 systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
                 systemProperty 'aicompanion.gameTests.skipMethods', 'twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads'
+                systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
                 systemProperty 'aicompanion.gameTests.shard', "$shard/$gameTestShards".toString()
                 disableIdeRun()
             }
