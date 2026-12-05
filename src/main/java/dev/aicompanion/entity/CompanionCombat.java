@@ -198,12 +198,12 @@ final class CompanionCombat {
     }
 
     /**
-     * An enderman or a (zombified) piglin set on neither him nor the owner: no danger to put his deed off for, as he would not fight it
-     * either (PEACE). A spider, neutral to {@link #fairTarget}, stays a danger: by night it turns on the player as soon as it sees him.
+     * An enderman or a zombified piglin angry at nobody and set on neither him nor the owner: no danger to put his deed off for, as he
+     * would not fight it either (PEACE). A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
      */
     boolean calm(LivingEntity entity) {
-        return (entity instanceof net.minecraft.world.entity.NeutralMob || entity instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin)
-                && !provokes(entity);
+        return (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
+                && ((net.minecraft.world.entity.NeutralMob) entity).getPersistentAngerTarget() == null && !provokes(entity);
     }
 
     /**
