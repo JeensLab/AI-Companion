@@ -23,7 +23,7 @@ import static dev.aicompanion.client.settings.CompanionSettingsLayout.OUTER_BUTT
 
 final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
     private static final SystemToast.SystemToastId FILE_STATUS = new SystemToast.SystemToastId();
-    private Button save, load;
+    private Button exportButton, importButton;
     private boolean choosing;
 
     CompanionAdvancedSettingsScreen(Screen parent) {
@@ -38,12 +38,13 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
                     section.title(), section.hint(), i, () -> minecraft.setScreen(CompanionSettingsPage.section(this, section)));
         }
         int h = OUTER_BUTTON_HEIGHT, y = frame.backY(), right = frame.x() + frame.width();
-        int saveWidth = font.width("Сохранить") + 15, loadWidth = font.width("Загрузить") + 15;
-        int loadX = right - loadWidth, saveX = loadX - GAP - saveWidth;
-        card(frame.split(), y, Math.min(65, saveX - GAP - frame.split()), h, "Назад", "", -1, this::onClose);
-        save = card(saveX, y, saveWidth, h, "Сохранить", "Сохранить настройки и клавиши Олега в JSON. API-ключи останутся на этом компьютере.", -1, () -> choose(true));
-        load = card(loadX, y, loadWidth, h, "Загрузить", "Загрузить настройки и клавиши Олега из файла JSON.", -1, () -> choose(false));
-        save.active = load.active = !choosing;
+        String exportLabel = "Экспорт", importLabel = "Импорт";
+        int exportWidth = font.width(exportLabel) + 15, importWidth = font.width(importLabel) + 15;
+        int importX = right - importWidth, exportX = importX - GAP - exportWidth;
+        card(frame.split(), y, Math.min(65, exportX - GAP - frame.split()), h, "Назад", "", -1, this::onClose);
+        exportButton = card(exportX, y, exportWidth, h, exportLabel, "Создать JSON-файл с копией настроек и клавиш Олега. API-ключи останутся на этом компьютере.", -1, () -> choose(true));
+        importButton = card(importX, y, importWidth, h, importLabel, "Применить настройки и клавиши Олега из JSON-файла.", -1, () -> choose(false));
+        exportButton.active = importButton.active = !choosing;
     }
 
     private record Selection(Path path, JsonObject settings) {}
@@ -51,17 +52,17 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
     private void choose(boolean exporting) {
         if (choosing) return;
         choosing = true;
-        save.active = load.active = false;
+        exportButton.active = importButton.active = false;
         var client = minecraft;
         JsonObject snapshot = exporting ? CompanionSettingsFile.snapshot(client.options) : null;
         Path folder = client.gameDirectory.toPath().toAbsolutePath().normalize();
         CompletableFuture.supplyAsync(() -> selectFile(folder, snapshot), Util.ioPool()).whenCompleteAsync((file, failure) -> {
             choosing = false;
-            save.active = load.active = true;
+            exportButton.active = importButton.active = true;
             if (failure != null) {
-                report(exporting ? "Не удалось сохранить настройки" : "Не удалось прочитать файл настроек");
+                report(exporting ? "Не удалось экспортировать настройки" : "Не удалось прочитать файл настроек");
             } else if (file != null && client.screen == this) {
-                if (exporting) report("Настройки сохранены", file.path.getFileName().toString());
+                if (exporting) report("Настройки экспортированы", file.path.getFileName().toString());
                 else loadFile(file);
             }
         }, client);
@@ -72,8 +73,8 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
             var filters = stack.pointers(stack.UTF8("*.json"));
             String defaultPath = folder.resolve("oleg-settings.json").toString();
             String selected = snapshot != null
-                    ? TinyFileDialogs.tinyfd_saveFileDialog("Сохранить настройки Олега", defaultPath, filters, "JSON (*.json)")
-                    : TinyFileDialogs.tinyfd_openFileDialog("Загрузить настройки Олега", defaultPath, filters, "JSON (*.json)", false);
+                    ? TinyFileDialogs.tinyfd_saveFileDialog("Экспорт настроек Олега", defaultPath, filters, "JSON (*.json)")
+                    : TinyFileDialogs.tinyfd_openFileDialog("Импорт настроек Олега", defaultPath, filters, "JSON (*.json)", false);
             if (selected == null) return null;
             Path path = Path.of(selected);
             if (snapshot == null) return new Selection(path, CompanionSettingsFile.read(path));
@@ -101,7 +102,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
             }
             CompanionAmbientClient.resetFishingInvitations();
             CompanionPreferences.sync();
-            report("Настройки загружены", file.path.getFileName().toString());
+            report("Настройки импортированы", file.path.getFileName().toString());
         };
         if (prepared.newServer() == null) {
             apply.run();
@@ -110,7 +111,7 @@ final class CompanionAdvancedSettingsScreen extends CompanionMenuPage {
                 minecraft.setScreen(this);
                 if (ok) apply.run();
             }, Component.literal("Сменить сервер модели?"), Component.literal("Сервер из файла: " + prepared.newServer()
-                    + ". При обращении к нему мод может использовать сохранённый API-ключ. Загрузить настройки?")));
+                    + ". При обращении к нему мод может использовать сохранённый API-ключ. Импортировать настройки?")));
         }
     }
 
