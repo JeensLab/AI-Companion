@@ -206,7 +206,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 успешной загрузки зависимостей; при отсутствии кеша начните с обычного `build`.
 
 Выборочные скрипты передают выбор свойствами Gradle (`gameTestClasses`,
-`gameTestMethods`, `gameTestSkipMethods`, `gameTestDirectory`), его применяет
+`gameTestMethods`, `gameTestSkipMethods`, `gameTestDirectory`, `gameTestRepeat`), его применяет
 `gametest/CompanionTestSelection`; исходники они не меняют. Исключение —
 `verify-memory-live.ps1`: он создаёт временные структуры в `src/main/resources`
 и удаляет их в `finally`; после принудительного прерывания проверьте `git status`.
