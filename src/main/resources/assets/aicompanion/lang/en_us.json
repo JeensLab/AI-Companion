@@ -33,6 +33,7 @@
   "config.aicompanion.long_term_memory": "Long-term memory",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.short_murmurs": "Short idle remarks",
+  "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
   "config.aicompanion.murmur_interval_percent": "Pause between remarks, %",
   "config.aicompanion.boat_ride": "Ride in the player's boat",
   "config.aicompanion.boat_crossing": "Boat crossing on his own",

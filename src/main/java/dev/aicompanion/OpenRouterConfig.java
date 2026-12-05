@@ -16,6 +16,11 @@ public final class OpenRouterConfig {
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);
     public static final ModConfigSpec.BooleanValue AUTONOMOUS_SPEECH = BUILDER.define("autonomousSpeech", true);
+    /** Idea KRPEW (#105): a message in the normal Minecraft chat that names him goes into his own chat. */
+    public static final ModConfigSpec.BooleanValue LISTEN_NORMAL_CHAT = BUILDER
+            .comment("Listen to the normal Minecraft chat: a message that names the companion goes into his own chat and is answered as an address to him. Off: the normal chat is not heard.")
+            .translation("config.aicompanion.listen_normal_chat")
+            .define("listenNormalChat", true);
     public static final ModConfigSpec.BooleanValue FISHING_INVITATIONS = BUILDER
             .comment("Let Oleg invite the player to fish in quiet moments near water.")
             .define("fishingInvitations", true);

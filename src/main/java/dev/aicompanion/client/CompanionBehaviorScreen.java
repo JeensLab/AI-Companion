@@ -20,6 +20,11 @@ final class CompanionBehaviorScreen extends Screen {
             OpenRouterConfig.AUTONOMOUS_SPEECH.set(!OpenRouterConfig.AUTONOMOUS_SPEECH.get()); OpenRouterConfig.AUTONOMOUS_SPEECH.save();
             b.setMessage(speechLabel()); CompanionPreferences.sync();
         }).bounds(left, top, 300, 20).build());
+        addRenderableWidget(Button.builder(normalChatLabel(), b -> {
+            OpenRouterConfig.LISTEN_NORMAL_CHAT.set(!OpenRouterConfig.LISTEN_NORMAL_CHAT.get()); OpenRouterConfig.LISTEN_NORMAL_CHAT.save();
+            b.setMessage(normalChatLabel());
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Сообщение в обычном чате Minecraft, в котором есть его имя, попадает в его чат и он отвечает на него как на обращение. Выключено: обычный чат он не слушает."))).build());
         addRenderableWidget(Button.builder(chunksLabel(), b -> {
             OpenRouterConfig.CHUNK_LOADING.set(!OpenRouterConfig.CHUNK_LOADING.get()); OpenRouterConfig.CHUNK_LOADING.save();
             b.setMessage(chunksLabel()); CompanionPreferences.sync();
@@ -255,6 +260,7 @@ final class CompanionBehaviorScreen extends Screen {
     private Component pickUpLabel() { return Component.literal("Подбирать лежащее рядом: " + (OpenRouterConfig.PICK_UP_NEARBY.get() ? "вкл." : "выкл.")); }
     private Component markersLabel() { return Component.literal("Метки на карте: " + (OpenRouterConfig.MARKERS.get() ? "вкл." : "выкл.")); }
     private Component speechLabel() { return Component.literal("Самостоятельные реплики: " + (OpenRouterConfig.AUTONOMOUS_SPEECH.get() ? "вкл." : "выкл.")); }
+    private static Component normalChatLabel() { return Component.literal("Слушать обычный чат: " + (OpenRouterConfig.LISTEN_NORMAL_CHAT.get() ? "вкл." : "выкл.")); }
     private Component chunksLabel() { return Component.literal("Работа вдали от игрока: " + (OpenRouterConfig.CHUNK_LOADING.get() ? "вкл." : "выкл.")); }
     private Component markerLabel() { return Component.literal("Контур Олега и метка вдали (клавиша G): " + (OpenRouterConfig.COMPANION_MARKER.get() ? "вкл." : "выкл.")); }
     private static net.neoforged.neoforge.common.ModConfigSpec.BooleanValue localVoiceSetting() {

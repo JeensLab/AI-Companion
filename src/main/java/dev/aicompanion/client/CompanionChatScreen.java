@@ -62,12 +62,26 @@ public final class CompanionChatScreen extends Screen {
     private void sendMessage() {
         String text = input.getValue().trim();
         if (text.isEmpty()) return;
+        input.setValue("");
+        scrollOffset = 0;
+        processPlayerMessage(text);
+    }
+
+    /**
+     * A line the player wrote in the normal Minecraft chat that addressed him (idea KRPEW, #105): the same pipeline
+     * as a line typed in his own chat, without the input field.
+     */
+    static void fromNormalChat(String text) {
+        if (text == null || text.isBlank()) return;
+        processPlayerMessage(text);
+    }
+
+    private static void processPlayerMessage(String text) {
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "player_message", "source", "text", "text", text);
         CompanionAmbientClient.playerMessage(text);
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
-        input.setValue("");
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
         if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
         if (trySampleOrder(text, trace, sampleInHand())) return;
@@ -960,12 +974,11 @@ public final class CompanionChatScreen extends Screen {
     /** When the chat last said the bag note of a stopped sorting. */
     private static long bagNoteAt;
 
-    private void addLine(Component line) {
+    private static void addLine(Component line) {
         appendHistory(line);
-        scrollOffset = 0;
     }
 
-    private void replaceThinkingLine(Component replacement) {
+    private static void replaceThinkingLine(Component replacement) {
         dropThinkingLine();
         addLine(replacement);
     }

@@ -1,0 +1,58 @@
+package dev.aicompanion;
+
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Whether a line of the normal Minecraft chat addresses the companion by his name (idea KRPEW, #105).
+ * <p>
+ * Pure and testable without a client: the name is matched as a whole word, case-insensitively, with punctuation
+ * allowed around it, and — for a name that ends in a consonant — in its Russian case forms («Олега», «Олегу»,
+ * «Олегом», «Олеге»). A name inside another word («Олегович») is not an address. The «Слушать обычный чат» switch is a
+ * separate flag: with it off nothing is forwarded whatever the text says.
+ */
+public final class CompanionChatAddress {
+    /** The case endings a Russian consonant-ending name takes; «Олегович» is not one of them. */
+    private static final String ENDINGS = "а|я|у|ю|ом|ем|е|и";
+    /** A name is a whole word: no letter or digit right before or after it. */
+    private static final String BEFORE = "(?<![\\p{L}\\p{Nd}])";
+    private static final String AFTER = "(?![\\p{L}\\p{Nd}])";
+
+    private CompanionChatAddress() { }
+
+    /** Whether {@code message} contains {@code name} as a whole word, in any case and with punctuation around it. */
+    public static boolean addresses(String message, String name) {
+        if (message == null || name == null) return false;
+        String who = normalize(name).strip();
+        if (who.isEmpty()) return false;
+        return Pattern.compile(BEFORE + forms(who) + AFTER).matcher(normalize(message)).find();
+    }
+
+    /** Whether the listener forwards this line: the switch must be on and the line must address him. */
+    public static boolean shouldForward(String message, String name, boolean listen) {
+        return listen && addresses(message, name);
+    }
+
+    /**
+     * The name and the case forms a Russian speaker would use: the plain name always, and the endings of its
+     * declension when the name ends in a consonant, in «а»/«я» (the final vowel is replaced) or in «й» («Андрей» —
+     * «Андрея»). Any other ending is the plain name only, so a one-letter name is never a bare vowel.
+     */
+    private static String forms(String name) {
+        if (name.length() == 1) return Pattern.quote(name);
+        char last = name.charAt(name.length() - 1);
+        String stem = name.substring(0, name.length() - 1);
+        if (last == 'й') return Pattern.quote(stem) + "(?:й|я|ю|ем|е)";
+        if (last == 'а' || last == 'я') return Pattern.quote(stem) + "(?:а|я|е|у|ю|ой|ей|и)";
+        if (Character.isLetter(last) && !isVowel(last)) return Pattern.quote(name) + "(?:а|я|у|ю|ом|ем|е|и)?";
+        return Pattern.quote(name);
+    }
+
+    private static String normalize(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('ё', 'е');
+    }
+
+    private static boolean isVowel(char letter) {
+        return "аеиоуыэюяё".indexOf(Character.toLowerCase(letter)) >= 0;
+    }
+}
