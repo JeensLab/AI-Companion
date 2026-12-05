@@ -61,13 +61,13 @@ public final class CompanionPlaceMarkerTests {
         String longest = "а".repeat(CompanionMarkerNames.MAX);
         h.assertTrue(("companion place remember " + longest).equals(CompanionLocalCommands.route("запомни это " + longest, "Олег", markers, true)),
                 "24 characters: " + CompanionLocalCommands.route("запомни это " + longest, "Олег", markers, true));
-        h.assertTrue(CompanionLocalCommands.route("запомни это " + longest + "а", "Олег", markers, true) == null,
+        h.assertTrue(asks(CompanionLocalCommands.route("запомни это " + longest + "а", "Олег", markers, true)),
                 "25 characters were taken");
         // An empty name is not a marker: one honest question, no command.
         var empty = CompanionPlaceSpeech.parse("запомни это место", "Олег", markers, true);
         h.assertTrue(empty.kind() == CompanionPlaceSpeech.Kind.EMPTY_NAME, "An empty name: " + empty.kind());
         h.assertTrue(empty.question() != null && empty.question().contains("Как назвать"), "No honest question: " + empty.question());
-        h.assertTrue(CompanionLocalCommands.route("запомни это место", "Олег", markers, true) == null, "An empty name became a command");
+        h.assertTrue(asks(CompanionLocalCommands.route("запомни это место", "Олег", markers, true)), "An empty name became a command");
         // The home phrases keep their meaning, and the work grammar is checked before markers.
         h.assertTrue("companion work set_home 1 resources".equals(CompanionLocalCommands.route("запомни это место как дом", "Олег", markers, true)),
                 "The home phrase was taken as a marker: " + CompanionLocalCommands.route("запомни это место как дом", "Олег", markers, true));
@@ -308,7 +308,7 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(speech.kind() == CompanionPlaceSpeech.Kind.UNKNOWN, "Unknown forget name: " + speech.kind());
         h.assertTrue(speech.question() != null && speech.question().contains("«дача»"), "The known names are not listed: " + speech.question());
         h.assertTrue(speech.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + speech.question());
-        h.assertTrue(CompanionLocalCommands.route("забудь озеро", "Олег", List.of("дача"), true) == null, "An unknown name became a command");
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь озеро", "Олег", List.of("дача"), true)), "An unknown name became a command");
         h.assertTrue(store.all(c.getOwnerId()).size() == 1, "An unknown name forgot the marker: " + store.all(c.getOwnerId()));
         // «Забудь остров» with the two islands he saved: no name fits, and the one question lists them both.
         var islands = CompanionPlaceSpeech.parse("забудь остров", "Олег", List.of("второй остров", "островок"), true);
@@ -329,7 +329,7 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(speech.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS, "Similar markers: " + speech.kind());
         h.assertTrue(speech.question().contains("«колодец»") && speech.question().contains("«колодцы»"), "Both not named: " + speech.question());
         h.assertTrue(speech.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + speech.question());
-        h.assertTrue(CompanionLocalCommands.route("забудь колодец", "Олег", List.of("колодец", "колодцы"), true) == null,
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь колодец", "Олег", List.of("колодец", "колодцы"), true)),
                 "An ambiguous name became a command");
         h.assertTrue(store.all(c.getOwnerId()).size() == 2, "An ambiguous name forgot a marker: " + store.all(c.getOwnerId()));
         h.succeed();
@@ -368,7 +368,7 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(home.kind() == CompanionPlaceSpeech.Kind.HOME, "«забудь дом» without a marker: " + home.kind());
         h.assertTrue(home.question() != null && home.question().contains("дом") && home.question().chars().filter(ch -> ch == '?').count() == 0,
                 "The home is not said as it is: " + home.question());
-        h.assertTrue(CompanionLocalCommands.route("забудь дом", "Олег", List.of("дача"), true) == null, "The home word became a command");
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь дом", "Олег", List.of("дача"), true)), "The home word became a command");
         h.assertTrue(store.all(c.getOwnerId()).size() == 1, "The home word forgot a marker: " + store.all(c.getOwnerId()));
         // A marker named «дом» is a marker: that word takes it off the list, and the neighbour stays.
         store.add(c.getOwnerId(), "дом", h.getLevel().dimension(), c.blockPosition().offset(2, 0, 0), 2);
@@ -455,10 +455,10 @@ public final class CompanionPlaceMarkerTests {
         // One place that several markers fit still asks once.
         var one = CompanionPlaceSpeech.parse("иди к колодцу", "Олег", List.of("колодец", "колодцы"), true);
         h.assertTrue(one.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS, "One place with two markers: " + one.kind());
-        h.assertTrue(CompanionLocalCommands.route("иди к колодцу", "Олег", List.of("колодец", "колодцы"), true) == null, "An ambiguous place walked");
+        h.assertTrue(asks(CompanionLocalCommands.route("иди к колодцу", "Олег", List.of("колодец", "колодцы"), true)), "An ambiguous place walked");
         // «Иди к острову» with the two islands saved is still one question and no walk.
         var island = CompanionPlaceSpeech.parse("иди к острову", "Олег", two, true);
-        h.assertTrue(island.question() != null && CompanionLocalCommands.route("иди к острову", "Олег", two, true) == null,
+        h.assertTrue(island.question() != null && asks(CompanionLocalCommands.route("иди к острову", "Олег", two, true)),
                 "The island word walked without asking: " + island.kind());
         // A single name with a return trip stays local.
         h.assertTrue("companion place go дача".equals(CompanionLocalCommands.route("иди к даче и обратно", "Олег", List.of("дача"), true)),
@@ -542,7 +542,7 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(speech.kind() == CompanionPlaceSpeech.Kind.COORDINATES, "A coordinate triple was taken: " + speech.kind());
         h.assertTrue(speech.question() != null && speech.question().contains("координаты"), "No honest question: " + speech.question());
         h.assertTrue(speech.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + speech.question());
-        h.assertTrue(CompanionLocalCommands.route("запомни это место, 100, 64, 200", "Олег", List.of(), true) == null,
+        h.assertTrue(asks(CompanionLocalCommands.route("запомни это место, 100, 64, 200", "Олег", List.of(), true)),
                 "The coordinate triple became a command");
         CompanionEntity c = spawn(h);
         ServerPlayer owner = player(h, c);
@@ -554,6 +554,11 @@ public final class CompanionPlaceMarkerTests {
 
     // ---- one honest question, never a guess ----
 
+    /** The router's own question about a name: no command, no walk, and no request to the model. */
+    private static boolean asks(String routed) {
+        return routed != null && routed.startsWith(CompanionLocalCommands.PLACE_QUESTION);
+    }
+
     /** An unknown name: exactly one question with the known names, and no trip. */
     @GameTest(template = "empty")
     public static void anUnknownNameAsksOnceAndStartsNoTrip(GameTestHelper h) {
@@ -562,8 +567,9 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(result.question() != null && result.question().contains("«дача»") && result.question().contains("«колодец»"),
                 "The known names are not listed: " + result.question());
         h.assertTrue(result.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + result.question());
-        h.assertTrue(CompanionLocalCommands.route("иди к озеру", "Олег", List.of("дача", "колодец"), true) == null,
-                "An unknown name started a trip");
+        String asked = CompanionLocalCommands.route("иди к озеру", "Олег", List.of("дача", "колодец"), true);
+        h.assertTrue((CompanionLocalCommands.PLACE_QUESTION + "unknown " + result.question()).equals(asked),
+                "An unknown name is not the router's question: " + asked);
         // No markers at all: he says so and tells how to make one.
         var none = CompanionPlaceSpeech.parse("иди к озеру", "Олег", List.of(), true);
         h.assertTrue(none.kind() == CompanionPlaceSpeech.Kind.UNKNOWN && none.question().contains("Меток пока нет"),
@@ -578,8 +584,66 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(result.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS, "Similar markers: " + result.kind());
         h.assertTrue(result.question().contains("«колодец»") && result.question().contains("«колодцы»"), "Both not named: " + result.question());
         h.assertTrue(result.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + result.question());
-        h.assertTrue(CompanionLocalCommands.route("иди к колодцу", "Олег", List.of("колодец", "колодцы"), true) == null,
-                "An ambiguous name started a trip");
+        String asked = CompanionLocalCommands.route("иди к колодцу", "Олег", List.of("колодец", "колодцы"), true);
+        h.assertTrue((CompanionLocalCommands.PLACE_QUESTION + "ambiguous " + result.question()).equals(asked),
+                "An ambiguous name is not the router's question: " + asked);
+        h.succeed();
+    }
+
+    /**
+     * Task 93: the chat asks about a marker only when the router reached its place grammar. An order read before it runs:
+     * «веди на восток 70 блоков» answered «Меток пока нет…», and so did «вернись к цели» and «отвези меня на другой берег».
+     */
+    @GameTest(template = "empty")
+    public static void anOrderReadBeforeThePlacesIsNoMarkerQuestion(GameTestHelper h) {
+        String[][] said = {
+                {"веди на восток 70 блоков", "companion work walk_heading 70 east"},
+                {"Олег, веди на северо-восток", "companion work walk_heading 0 northeast"},
+                {"вернись к цели", "companion goal resume"},
+                {"иди в кровать", "companion sleep"},
+                {"отвези меня на другой берег", "companion work row_boat 1 ride:look"}};
+        for (String[] pair : said) {
+            String routed = CompanionLocalCommands.route(pair[0], "Олег", List.of(), true);
+            h.assertTrue(pair[1].equals(routed), "«" + pair[0] + "» routed as " + routed);
+        }
+        // Two markers fit two words of the tail: the heading was read first all the same.
+        String both = CompanionLocalCommands.route("веди на восток пока не найдем деревню", "Олег", List.of("восток", "деревня"), true);
+        h.assertTrue("companion work walk_heading 0 east:village".equals(both), "With markers «восток», «деревня»: " + both);
+        h.succeed();
+    }
+
+    /**
+     * Tasks 112, 113: a side of the world the heading did not take («иди на север и добудь дерево») and a ride for the player
+     * («отвези меня к озеру») with no marker of that name are the model's, never a question about a marker «север» or «озеру».
+     */
+    @GameTest(template = "empty")
+    public static void aSideOfTheWorldOrARideIsNoMarkerQuestion(GameTestHelper h) {
+        List<String> toModel = List.of("иди на север и добудь дерево", "иди на север, жди там", "Олег, сходи на юго-запад и принеси угля",
+                "Олег, ИДИ НА СЕВЕР, ЖДИ ТАМ", "иди в сторону юга и добудь дерево", "иди в сторону севера, жди там",
+                "отвези меня на север", "отвези меня к озеру", "отвези нас к пещере", "отвези меня к озеру, жди там",
+                "отвези меня на север, стой там", "отвези пожалуйста меня к озеру", "отвезите меня к озеру");
+        for (String said : toModel) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of(), true);
+            h.assertTrue(routed == null, "«" + said + "» routed as " + routed);
+        }
+        // With the markers switched off, and with markers named «север» and «дача», it is the model's all the same: no bare
+        // stay, no bag carried to the «дача» for a ride.
+        for (String said : List.of("иди на север, жди там", "отвези меня к озеру, жди там")) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of(), false);
+            h.assertTrue(routed == null, "Markers off: «" + said + "» routed as " + routed);
+        }
+        for (String said : List.of("иди на север, жди там", "отвези нас к даче", "отвези меня на дачу")) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of("север", "дача"), true);
+            h.assertTrue(routed == null, "With markers: «" + said + "» routed as " + routed);
+        }
+        // «Забудь север» is a word about the list: it is still answered from it.
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь север", "Олег", List.of("дача"), true)), "«забудь север» is no question");
+        // A marker of that name still takes the ride, and an unknown place and things to carry are still asked about.
+        String ride = CompanionLocalCommands.route("отвези меня к озеру", "Олег", List.of("озеро"), true);
+        h.assertTrue(ride != null && ride.startsWith("companion work row_boat 1 ride:marker:"), "A ride to the marker: " + ride);
+        h.assertTrue(asks(CompanionLocalCommands.route("иди к озеру", "Олег", List.of(), true)), "«иди к озеру» is no question");
+        h.assertTrue(asks(CompanionLocalCommands.route("отнеси ресы к озеру", "Олег", List.of(), true)), "«отнеси ресы к озеру» is no question");
+        h.assertTrue(asks(CompanionLocalCommands.route("иди к северной ферме", "Олег", List.of(), true)), "A marker name is not a side");
         h.succeed();
     }
 
