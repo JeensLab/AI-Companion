@@ -142,9 +142,11 @@ public final class CompanionLocalCommands {
         };
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
         if (normalized.matches("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
-        // «Что ты делаешь?» is about this moment: a long goal or a pickaxe order if there is one, what he does otherwise (DONOW).
-        if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят)\\b.*")) return "companion goal status now";
-        if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет (?:работа|заказ))\\b.*")) return "companion goal status";
+        // «Что ты делаешь?» is this moment, asked of the server past the task queue like «куда идёшь?»: queued, it waited for the
+        // very work it asks about (DONOW). «Как там кирки?» stays the pickaxe order's.
+        if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как идет работа)\\b.*"))
+            return "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW;
+        if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return "companion goal status";
         if (CompanionGoalCommands.pickaxesForTwo(normalized)) return "companion goal pickaxes";
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
         if (campfireSong(normalized, companionName)) return "companion campfire" + tuneMood(normalized);
@@ -278,7 +280,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place ")) return placeAction(command);
         String[] parts = command.split(" ");
         return switch (parts[1]) {
-            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1, parts.length > 3 ? parts[3] : "");
+            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1);
             case "equip" -> new PlannedAction("equip_item", 0, 1, parts[2], parts[3]);
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);
@@ -453,7 +455,7 @@ public final class CompanionLocalCommands {
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
         if (command.startsWith("companion pet_reply ")) return false;
         // The mode of his own deeds is no order to drop the plans the player gave.
-        if (command.startsWith("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
+        if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat")) return false;
@@ -462,7 +464,7 @@ public final class CompanionLocalCommands {
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.
-        if (command.equals("companion where_going")) return false;
+        if (command.startsWith("companion where_going")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 || command.equals("companion work build_portal 1 new");

@@ -923,7 +923,10 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Куда идёшь?»: asked of the server, which alone knows his walk; the question and the answer are kept in the model's history like the other local answers. */
     private static boolean answerWhereGoing(String action, String text, String trace) {
-        if (!("companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION).equals(action)) return false;
+        String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
+        // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
+        if (action == null || !action.equals(asked) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
+        String item = action.substring(asked.length()).strip();
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
@@ -933,7 +936,7 @@ public final class CompanionChatScreen extends Screen {
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null) return;
-            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, dev.aicompanion.entity.CompanionWhereGoing.ACTION, "", 1);
+            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, dev.aicompanion.entity.CompanionWhereGoing.ACTION, item, 1);
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());

@@ -349,7 +349,7 @@ public final class CompanionEvents {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
-        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player);
+        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) {
             if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
@@ -456,10 +456,7 @@ public final class CompanionEvents {
             case "goal_defer" -> CompanionAgenda.defer(player, companion);
             case "goal_status" -> {
                 CompanionActionResult status = CompanionAgenda.status(player, companion);
-                if (status != null) yield status;
-                // «Что ты делаешь?» with no pickaxe order going is what he does now, not «заказа на кирки нет» (DONOW).
-                yield CompanionActionResult.ok(CompanionWhereGoing.NOW.equals(item) && !companion.goals().outstanding()
-                        ? CompanionWhereGoing.now(companion, player) : companion.goals().status());
+                yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
             }
             case "craft_item" -> {
                 CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
