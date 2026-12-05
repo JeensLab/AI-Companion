@@ -435,6 +435,8 @@ public final class CompanionEvents {
         // The guitar goes away for an order of the player; naming the home, asking about a goal or the bag, or asking for the music again leave it.
         boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
                 && companion.campfire().playerOrder(action);
+        // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
+        if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
         // A meal is no task of its own: the work he is on keeps its journal trace.
