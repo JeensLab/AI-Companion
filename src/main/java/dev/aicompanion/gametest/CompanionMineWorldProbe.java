@@ -239,7 +239,7 @@ public final class CompanionMineWorldProbe {
         journal.maxDepth = Math.max(journal.maxDepth, depth);
         observe(server, goal, depth);
         if (finished) return;
-        if (companion.level() instanceof ServerLevel level) creepers.watch(level, companion, ticks);
+        if (companion.level() instanceof ServerLevel level) { creepers.watch(level, companion, ticks); creepers.strikes(level, companion); }
         creepers.blows(companion);
         // Near the surface an owner hovering in the air makes the companion dig stairs up to him, so he stands level there.
         // With the diamonds in his bag a real player waits on the surface for them, as in «ко мне»; a stand-in floating in the rock above is reachable by nobody.

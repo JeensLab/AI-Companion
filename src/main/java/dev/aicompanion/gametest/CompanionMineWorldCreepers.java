@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.phys.Vec3;
 
@@ -23,6 +25,7 @@ final class CompanionMineWorldCreepers {
 
     private final Set<Integer> seen = new HashSet<>(), swelling = new HashSet<>();
     private float health = -1;
+    private boolean swinging;
 
     void watch(ServerLevel level, CompanionEntity oleg, int tick) {
         if (tick % EVERY != 0) return;
@@ -58,6 +61,28 @@ final class CompanionMineWorldCreepers {
                     "target", oleg.getTarget() == null ? "none" : oleg.getTarget().getType().getDescriptionId());
         }
         health = now;
+    }
+
+    /**
+     * His own side of a fight, as "companion_strike": each swing he starts (with his target) and each hostile within the radius that
+     * has just been hurt by him (landed, its health after). Without these a death read from "companion_hurt" says nothing of whether he
+     * fought back.
+     */
+    void strikes(ServerLevel level, CompanionEntity oleg) {
+        if (oleg.swinging && !swinging) {
+            CompanionDiagnostics.event("probe", "companion_swing", "entity", oleg.getUUID(), "tick", level.getGameTime(),
+                    "health", oleg.getHealth(), "hand", oleg.getMainHandItem().getItem().toString(), "stage", oleg.expeditionStage(),
+                    "target", oleg.getTarget() == null ? "none" : oleg.getTarget().getType().getDescriptionId(),
+                    "targetDistance", oleg.getTarget() == null ? -1 : oleg.distanceTo(oleg.getTarget()));
+        }
+        swinging = oleg.swinging;
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, oleg.getBoundingBox().inflate(RADIUS), m -> m instanceof Enemy)) {
+            if (mob.hurtTime != mob.hurtDuration || mob.getLastHurtByMob() != oleg) continue;
+            CompanionDiagnostics.event("probe", "companion_strike", "entity", oleg.getUUID(), "tick", level.getGameTime(),
+                    "victim", mob.getType().getDescriptionId(), "victimId", mob.getId(), "victimHealth", mob.getHealth(), "alive", mob.isAlive(),
+                    "distance", oleg.distanceTo(mob), "health", oleg.getHealth(), "hand", oleg.getMainHandItem().getItem().toString(),
+                    "stage", oleg.expeditionStage(), "position", oleg.blockPosition());
+        }
     }
 
     private static void record(String event, CompanionEntity oleg, Creeper creeper, int tick) {
