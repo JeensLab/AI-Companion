@@ -272,7 +272,7 @@ public final class CompanionAutonomy {
                 || player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < COMBAT_TICKS)) return "player_fighting";
         for (LivingEntity around : nearby ? List.of(player, owner) : List.of(owner))
             if (!level.getEntitiesOfClass(LivingEntity.class, around.getBoundingBox().inflate(THREAT_RANGE),
-                    mob -> mob instanceof Enemy && mob.isAlive() && mob.distanceToSqr(around) <= THREAT_RANGE * THREAT_RANGE
+                    mob -> mob instanceof Enemy && mob.isAlive() && !owner.combat.calm(mob) && mob.distanceToSqr(around) <= THREAT_RANGE * THREAT_RANGE
                             && around.hasLineOfSight(mob) && (mob.distanceToSqr(around) <= 7 * 7
                             || mob instanceof net.minecraft.world.entity.Mob hostile && (hostile.getTarget() == owner || hostile.getTarget() == player))).isEmpty()) return "monsters";
         return null;
