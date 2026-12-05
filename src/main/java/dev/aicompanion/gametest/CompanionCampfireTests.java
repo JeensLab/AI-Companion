@@ -452,6 +452,32 @@ public final class CompanionCampfireTests {
         h.succeed();
     }
 
+    /** The switch turned off while he plays on insistence: the monster still near ends the evening, as without insistence. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void theInsistSwitchTurnedOffEndsTheInsistedEvening(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
+        husk.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0] || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            off[0] = true;
+            c.campfire().setPlaysOnInsist(false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(off[0], "Never sat down and played: pose " + c.campfirePose() + ", ended " + c.campfire().ended());
+            h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()),
+                    "Played on with the switch off: active " + c.campfire().active() + ", ended " + c.campfire().ended());
+            husk.discard();
+        });
+    }
+
     /**
      * Playing on the player's insistence, a blow on the player still comes first: the guitar goes away. A phantom: without a bow
      * he does not take it on, so nothing but the blow itself can end the music.

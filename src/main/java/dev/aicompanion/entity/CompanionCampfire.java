@@ -82,7 +82,11 @@ public final class CompanionCampfire {
 
     CompanionCampfire(CompanionEntity c) { this.c = c; }
 
-    public void setPlaysOnInsist(boolean on) { playsOnInsist = on; }
+    public void setPlaysOnInsist(boolean on) {
+        playsOnInsist = on;
+        // Turned off in the middle of an insisted evening: monsters near end it again, as «Олег играет у костра» off ends any.
+        if (!on) insisted = false;
+    }
 
     public boolean active() { return spot != null; }
     /** The fire of the evening, or null (none, or he plays without one). */
