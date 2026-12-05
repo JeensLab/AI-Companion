@@ -13,7 +13,7 @@ OpenRouter отвечает за свободный диалог и предло
 цель в `CompanionGoals` поддерживает конкретный сценарий каменных кирок
 для компаньона и игрока. Долгие цели ведёт `CompanionAgenda`, но только из
 закрытого каталога `CompanionPlaybooks` (`gear_up`, `prepare_nether`,
-`defeat_ender_dragon`); это не универсальный планировщик: модель выбирает id
+`defeat_ender_dragon`, `find_diamonds`); это не универсальный планировщик: модель выбирает id
 из каталога и не сочиняет этапы, а умения, которых у Олега ещё нет, он называет честно.
 
 Закреплённый стек указан в `gradle.properties` и `build.gradle`:
@@ -83,6 +83,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Бой с драконом: кристаллы на колоннах, полёт стрелы навесом | `entity/CompanionEndCrystals.java`, `entity/CompanionArrowFlight.java`; тесты `gametest/CompanionEndCrystalTests.java` |
 | Долговременная цель и подтверждение выдачи | `entity/CompanionGoals.java`, `CompanionActionResult.java` |
 | Долгая цель (броня, Незер, дракон): каталог, этапы, состояние, экран | `entity/CompanionAgenda.java` (движок, раз в секунду), `CompanionPlaybooks.java` (каталог), `CompanionMilestones.java` и `CompanionFacts.java` (этапы по фактам), `CompanionAgendaData.java` (сохранение `aicompanion_agenda`), `CompanionAgendaView.java` (экран и строка «Долгая цель» для модели); действие `pursue_goal` — `client/CompanionPlanCodec.java`; фразы «отмени цель», «отложи цель» — `client/CompanionLocalCommands.java`; экран — `client/CompanionTasksScreen.java`, `entity/CompanionTaskBoard.java`; тесты `gametest/CompanionAgendaTests.java`, `CompanionAgendaModelTests.java`, `CompanionAgendaBoardTests.java` |
+| Алмазная шахта (`find_diamonds`, шаг `dig_for_diamonds`; `item` — руда похода, без него алмазы): лестница до этажа руды (16 / −16 / −58), коридор 2×2 с ветками 1×2, вся видимая руда (заказанная первой), пещеры, отступление, свои чанки | `entity/CompanionExpedition.java` (стадии шага) и `CompanionExpedition*.java` (копание, ходьба, подъём, руда, пещера, отступление; этаж — `CompanionExpeditionBranch.java`), `CompanionShaftPlan.java` (клетки лестницы, коридора и веток, высоты этажей), `CompanionMineSite.java` (запись шахты в NBT; ветки — `CompanionMineBranches.java`), `CompanionCaveSense.java` (оценка опасности), `CompanionSeal.java` (заделка), `CompanionChunkTicket.java` (загрузка своих чанков); этап `EXPEDITION` — `CompanionMilestones.java`; фразы — `client/CompanionWorkCommands.java`; выключатель «Шахта за алмазами» — `OpenRouterConfig.DIAMOND_MINE`, `client/CompanionBehaviorScreen.java`, `client/CompanionPreferences.java`, отказ — `CompanionAgenda.accept`; тесты `gametest/CompanionDiamond*Tests.java`, `CompanionExpedition*Tests.java`, `CompanionCave*Tests.java`, `CompanionRetreatTests.java`, `CompanionMineFoundationTests.java`, `CompanionMineBranchTests.java` (этаж) |
 | Проводник из пещеры (`find_cave_exit`) | `entity/CompanionCaveTrail.java` хранит путь совместного спуска, `CompanionCaveExit.java` ведёт игрока, `CompanionCaveStairs.java` прорубает проходимые ступени. Сценарии развилки, обвала, воды и отмены находятся в `gametest/CompanionCaveExitTests.java`. |
 | Навигация и выход из сложного рельефа | `entity/CompanionTravel.java`, `CompanionMiningNavigation.java`, `CompanionRecovery.java`, `CompanionPillar.java` |
 | Лестница вверх к игроку, когда пути к нему нет (отдача вещей, «иди ко мне»); основа алмазной шахты: геометрия, запись в NBT, заделка | `entity/CompanionClimbToPlayer.java` (ступени вверх), `CompanionComeBack.java` («иди ко мне»), `CompanionExpeditionStairsUp.java` и `CompanionExpeditionDig.java` (ступень и копание), `CompanionShaftPlan.java` (клетки), `CompanionMineSite.java` (запись шахты в NBT, пустая у игрока без шахты), `CompanionSeal.java` (заделка); тесты `gametest/CompanionClimbToPlayerTests.java`, `CompanionMineFoundationTests.java`, `CompanionMineTemporaryTests.java` (общая арена — `CompanionMineArena.java`) |
@@ -149,6 +150,9 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Лестница к игроку и основа шахты | `./gradlew runGameTestServer -PgameTestClasses=CompanionClimbToPlayerTests,CompanionMineFoundationTests,CompanionMineTemporaryTests` (на Windows — `.\gradlew.bat ...`) |
 | Долгая цель: движок, этапы, фразы, строка для модели, доска задач | `.\scripts\verify-agenda.ps1 -Repetitions 1` (`CompanionAgendaTests`, `CompanionAgendaModelTests`, `CompanionAgendaBoardTests`; по умолчанию 3 повтора; нужны загруженные зависимости: Gradle идёт с `--offline`) |
 | Долгая цель при настоящем перезапуске сервера | `.\scripts\verify-agenda-restart.ps1`: этапы prepare, resume, verify; каталог `build/diagnostics/` скрипт создаёт сам |
+| Алмазная шахта и цель `find_diamonds` | `.\scripts\verify-diamond-mine.ps1` (всегда `CompanionDiamondMineTests`; `-Classes CompanionCaveTests,...` добавляет классы, `-Repetitions N` повторы, останавливается на первом красном; временно переписывает эти файлы, запускать последовательно; журналы `build/diagnostics/diamond-targeted-N.txt` в UTF-16) |
+| Шахта при настоящем перезапуске сервера | `.\scripts\verify-mine-restart.ps1`: этапы prepare (шаг прерван под землёй), resume (та же шахта, алмаз, без дублей), verify |
+| Шахта в обычном мире: вход, пустота, лава, вода, мобы, отступление, перезапуск | `.\scripts\verify-mine-world.ps1` (около 6 минут, итог в `build/diagnostics/mine-world-*-summary.json`; сценарии `-Scenarios a,b`; мир меняется от запуска к запуску, один зелёный или красный прогон ничего не доказывает; сервер, не завершившийся через 60 с после записи итога, снимается, строка получает `[server hung on stop, killed]`, а такой `restart/prepare` считается ERROR) |
 | Партия плавки при настоящем перезапуске сервера | `.\scripts\verify-furnace-restart.ps1` после создания `build/diagnostics/` |
 | Самостоятельные реплики, свои темы Олега и соответствующая обработка команд | `.\scripts\verify-banter-tools.ps1 -Repetitions 1` |
 | Тихая работа, речь и восстановление поручений | `.\scripts\verify-quiet-work.ps1` |
@@ -212,6 +216,9 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 и удаляет их в `finally`; после принудительного прерывания проверьте `git status`.
 Сервер GameTest не ждёт тиков, поэтому повышение тикрейта прогон не ускоряет:
 время определяет загрузка CPU.
+Свет считается отдельным потоком, а тики идут без пауз, поэтому `gametest/CompanionTestLight`
+в конце каждого тика ждёт этот поток: иначе камень, только что поставленный фикстурой, сотни
+тиков «видит небо» (`canSeeSky`, `dark()`), и исход теста зависит от загрузки пакета.
 
 Символ U+FFFD («�») в журнале GameTest — дефект кодировки, не данных: дочерняя JVM
 получает `-Dstdout.encoding=UTF-8` из `configureEach` в `build.gradle`, а скрипты

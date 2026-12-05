@@ -557,6 +557,8 @@ public final class CompanionObsidianTests {
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.WATER_BUCKET));
         c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
+        // The mine off: the bucket's iron for another try is not fetched by a trip to the mine (task 103), the order ends here.
+        c.setDiamondMine(false);
         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":1}]");
         BlockPos[] poured = new BlockPos[1];
         h.succeedWhen(() -> {

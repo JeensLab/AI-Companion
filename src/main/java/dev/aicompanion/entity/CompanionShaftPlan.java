@@ -20,12 +20,18 @@ import java.util.function.Predicate;
 
 /**
  * Geometry of a player's diamond mine: one straight diagonal staircase, a forced 90 degree turn only where the way is blocked,
- * and 2x2 tunnels at diamond depth. The cell methods are pure; the entrance chooser and the hazard classifier read the world.
+ * and on the floor of the ore a 2x2 corridor with 1x2 branches. The cell methods are pure; the entrance chooser and the hazard classifier read the world.
  * Cells are named by the stand they are dug from: a stand is the feet cell, a column is feet, feet+1, feet+2.
  */
 public final class CompanionShaftPlan {
     public static final int FEET_ABOVE_BOTTOM = 6, DEEPEST_FEET_Y = -58;
     public static final int MAX_TUNNEL_CELLS = 64;
+    /**
+     * The longest a trip of the mine runs on the server: a game day on the floor from its start (spec p. 9), the creeper guard's time given
+     * back, and a last minute for a cave he is in. The client waits for it, and for the retreat after it.
+     */
+    public static final int FLOOR_TICKS = 24000, GUARD_RESERVE_TICKS = 20 * 120, CAVE_RESERVE_TICKS = 20 * 60,
+            TRIP_TICKS = FLOOR_TICKS + GUARD_RESERVE_TICKS + CAVE_RESERVE_TICKS;
     /** Eye height of a standing companion above his feet cell's floor, for judging reach from a stand he is not on yet. */
     private static final double EYE = 1.62;
     private static final int WATER_AROUND = 6, SURFACE_SCAN_UP = 8, SURFACE_SCAN_DOWN = 24;
@@ -59,6 +65,28 @@ public final class CompanionShaftPlan {
 
     /** Feet height of the tunnel floor: six above the world bottom, never deeper than the diamond layer at -58. */
     public static int targetFeetY(int minBuildHeight) { return Math.max(minBuildHeight + FEET_ABOVE_BOTTOM, DEEPEST_FEET_Y); }
+
+    /** The floors of the mine by feet height: iron, copper and coal at 16, gold and lapis at -16, diamonds and redstone (and the rest) at the deepest. */
+    public static final int UPPER_FLOOR_Y = 16, MIDDLE_FLOOR_Y = -16;
+
+    /** Feet height of the floor where this ore is looked for, never below {@link #targetFeetY}. */
+    public static int floorFeetY(CompanionOre.Kind kind, int minBuildHeight) {
+        int deepest = targetFeetY(minBuildHeight);
+        return switch (kind) {
+            case COAL, IRON, COPPER -> Math.max(UPPER_FLOOR_Y, deepest);
+            case GOLD, LAPIS -> Math.max(MIDDLE_FLOOR_Y, deepest);
+            case DIAMOND, REDSTONE, EMERALD, QUARTZ -> deepest;
+        };
+    }
+
+    /** A branch goes off the corridor on both sides at every third corridor cell (two of stone between branches), this many cells long. */
+    public static final int BRANCH_EVERY = 3, BRANCH_CELLS = 16;
+
+    /** The corridor cell a branch slot starts at: slots 0 and 1 at the third cell, 2 and 3 at the sixth, and so on. */
+    public static int branchAt(int slot) { return BRANCH_EVERY * (slot / 2 + 1); }
+
+    /** The side a branch slot goes to off a corridor: even slots to the left, odd ones to the right. */
+    public static Direction branchSide(Direction corridor, int slot) { return slot % 2 == 0 ? left(corridor) : right(corridor); }
 
     public static Direction left(Direction d) { return d.getCounterClockWise(); }
 
@@ -102,17 +130,30 @@ public final class CompanionShaftPlan {
 
     public static BlockPos landing(BlockPos stand, Direction turn) { return stand.relative(turn); }
 
-    /** The four cells opened per advance of a 2x2 tunnel: lane 0 on the stand line, lane 1 on its right; feet then head, lane 0 first. */
+    /**
+     * The four cells opened per advance of a 2x2 corridor: lane 0 on the stand line, lane 1 on its right; feet then head, lane 0 first.
+     * Two wide, not one: the fight, the creeper wall, the retreat and the caves of the mine (#256) are built and tested on this corridor;
+     * the branches off it are one wide ({@link #branchCells}).
+     */
     public static List<BlockPos> tunnelCells(BlockPos stand, Direction t) {
         BlockPos lane0 = stand.relative(t), lane1 = lane0.relative(right(t));
         return List.of(lane0, lane0.above(), lane1, lane1.above());
     }
 
-    /** The floor cells under the two lanes of a tunnel advance. */
+    /** The floor cells under the two lanes of a corridor advance. */
     public static List<BlockPos> tunnelFloor(BlockPos stand, Direction t) {
         BlockPos lane0 = stand.relative(t);
         return List.of(lane0.below(), lane0.relative(right(t)).below());
     }
+
+    /** The two cells opened per advance of a 1x2 branch: feet, then head. */
+    public static List<BlockPos> branchCells(BlockPos stand, Direction t) {
+        BlockPos ahead = stand.relative(t);
+        return List.of(ahead, ahead.above());
+    }
+
+    /** The floor cell under a branch advance. */
+    public static List<BlockPos> branchFloor(BlockPos stand, Direction t) { return List.of(stand.relative(t).below()); }
 
     /** Nothing to break and nobody to burn: an open cell has no collision shape and no fluid. */
     public static boolean open(ServerLevel level, BlockPos pos) {
@@ -131,18 +172,54 @@ public final class CompanionShaftPlan {
      * no building or chest beside it and no water around; the direction is the first of the four whose first three columns
      * are free of liquid and crafted blocks, so the stair does not start towards a lake or a house. Null when none fits.
      */
-    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int radius) {
-        for (int r = 0; r <= radius; r += 2) {
+    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int radius) { return chooseEntrance(level, from, 0, radius, Set.of()); }
+
+    /**
+     * The ring round the home a mine's entrance is looked for in (spec 12). A new mine keeps out of the coarse columns of an old one ({@link #keepOut}),
+     * so its entrance is at least {@link #NEW_MINE_AWAY} blocks off every cell of the old, and its way down, {@link #KEPT_RUN} blocks along its direction,
+     * does not cross them either.
+     */
+    public static final int HOME_NEAR = 8, HOME_FAR = 24, NEW_MINE_AWAY = 8, KEPT_RUN = 128;
+    /**
+     * The most columns one search looks round for buildings, water and a way down (125 and up to 845 block reads each): all of the search round him
+     * (12 blocks every 2: 13 by 13), as in #256, and the ring round the home, of some 600, no dearer than that. The nearest columns are looked at
+     * first. ponytail: a home by a lake can find no spot in its ring and the mine begins near him. Upgrade: spread the search over ticks.
+     */
+    static final int FULL_CHECKS = 13 * 13;
+
+    /** As above, in the ring from {@code near} to {@code radius} blocks off {@code from}, out of the coarse columns {@code keep} (see {@link #keepOut}). */
+    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int near, int radius, Set<Long> keep) {
+        int checks = 0;
+        for (int r = near; r <= radius; r += 2) {
             for (int dx = -r; dx <= r; dx += 2) for (int dz = -r; dz <= r; dz += 2) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
                 BlockPos column = from.offset(dx, 0, dz);
-                if (!level.hasChunkAt(column)) continue;
+                if (keep.contains(coarse(column)) || !level.hasChunkAt(column)) continue;
                 BlockPos feet = topOpenCell(level, column);
-                Entrance entrance = feet == null ? null : entranceAt(level, feet);
-                if (entrance != null) return entrance;
+                if (feet == null || !groundSolid(level, feet) || !columnOpen(level, feet) || !stepOut(level, feet)) continue;
+                if (++checks > FULL_CHECKS) return null;
+                if (nearBuilding(level, feet) || waterNear(level, feet)) continue;
+                for (Direction d : Direction.Plane.HORIZONTAL) if (directionFree(level, feet, d) && runClear(feet, d, keep)) return new Entrance(feet, d);
             }
         }
         return null;
+    }
+
+    /** The column of 8 by 8 blocks a cell is in, as one key. */
+    static long coarse(BlockPos pos) { return BlockPos.asLong(pos.getX() >> 3, 0, pos.getZ() >> 3); }
+
+    /** The coarse columns of {@code cells} and the eight round each: what a new mine keeps out of, 8 to 16 blocks off the old one's cells. */
+    public static Set<Long> keepOut(java.util.Collection<BlockPos> cells) {
+        Set<Long> keep = new java.util.HashSet<>();
+        for (BlockPos cell : cells) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) keep.add(BlockPos.asLong((cell.getX() >> 3) + dx, 0, (cell.getZ() >> 3) + dz));
+        return keep;
+    }
+
+    /** The straight way down from {@code feet} along {@code d} stays out of {@code keep} for {@link #KEPT_RUN} blocks (stairs that turn are not foreseen). */
+    private static boolean runClear(BlockPos feet, Direction d, Set<Long> keep) {
+        if (keep.isEmpty()) return true;
+        for (int k = 4; k <= KEPT_RUN; k += 4) if (keep.contains(coarse(feet.relative(d, k)))) return false;
+        return true;
     }
 
     public record Entrance(BlockPos feet, Direction direction) { }
@@ -154,12 +231,6 @@ public final class CompanionShaftPlan {
             if (level.isOutsideBuildHeight(feet.below()) || !level.hasChunkAt(feet)) return null;
             if (!open(level, feet.below())) return open(level, feet) ? feet : null;
         }
-        return null;
-    }
-
-    private static Entrance entranceAt(ServerLevel level, BlockPos feet) {
-        if (!groundSolid(level, feet) || !columnOpen(level, feet) || !stepOut(level, feet) || nearBuilding(level, feet) || waterNear(level, feet)) return null;
-        for (Direction d : Direction.Plane.HORIZONTAL) if (directionFree(level, feet, d)) return new Entrance(feet, d);
         return null;
     }
 
@@ -295,9 +366,27 @@ public final class CompanionShaftPlan {
             if (!level.hasChunkAt(under)) return Hazard.BLOCKED;
             BlockState state = level.getBlockState(under);
             if (state.isFaceSturdy(level, under, Direction.UP)) continue;
-            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) ? Hazard.floor(under) : Hazard.BLOCKED;
+            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) && !overChasm(level, under) ? Hazard.floor(under) : Hazard.BLOCKED;
         }
         return Hazard.OK;
+    }
+
+    /**
+     * Open cells under a floor to lay beyond which it is a bridge over a chasm: a fall from the step past them takes three quarters of his
+     * health. The hall under the start of 20261031/descent, thirteen deep, is crossed; the ravine of 24 there is not.
+     */
+    static final int CHASM = 16;
+
+    /**
+     * A floor to lay over a chasm is no step: one block wide, a slip off it is the fall (run e54-s20261031/descent: stairs down a ravine
+     * open to the sky, a floor laid under each step, a fall of 24 blocks). A hollow a fall into which he lives through is still crossed.
+     */
+    private static boolean overChasm(ServerLevel level, BlockPos floor) {
+        for (int k = 1; k <= CHASM; k++) {
+            BlockPos below = floor.below(k);
+            if (!level.hasChunkAt(below) || !open(level, below)) return false;
+        }
+        return true;
     }
 
     public static Hazard assessStep(ServerLevel level, BlockPos stand, Direction d, Set<BlockPos> own) {

@@ -37,6 +37,8 @@ public final class CompanionSingleRouteTests {
     public static void oreBeyondOneSearchIsWalkedToInLegs(GameTestHelper h) {
         BlockPos ore = labyrinth(h); h.setBlock(ore, Blocks.IRON_ORE);
         CompanionEntity c = spawn(h, 4, 2, 4);
+        // The ore is seen through a slit in the bedrock, one block high (no way through it, nothing to dig): the walk is still the corridor's.
+        CompanionOreSight.peep(h, c, ore);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {

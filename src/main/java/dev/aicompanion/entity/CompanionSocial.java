@@ -115,21 +115,21 @@ final class CompanionSocial {
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
-        if (owner.tickCount % 100 == 0) {
+        if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
             BlockPos feet = owner.blockPosition();
-            net.minecraft.world.level.block.state.BlockState ore = null;
+            java.util.List<BlockPos> diamonds = new java.util.ArrayList<>(), common = new java.util.ArrayList<>();
             for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, -2, -4), feet.offset(4, 2, 4))) {
                 if (!owner.level().hasChunkAt(pos)) continue;
                 var state = owner.level().getBlockState(pos);
-                // A diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
-                if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES) && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
-                    if (line(CompanionInstantLines.Event.DIAMOND)) ore = null;
-                    break;
-                }
-                if (ore == null && (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE))
-                        && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) ore = state;
+                if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES)) diamonds.add(pos.immutable());
+                else if (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE)) common.add(pos.immutable());
             }
-            if (ore != null) observe("ore", "Видна руда: " + ore.getBlock().getName().getString() + ". Я её пока не добывал.");
+            // One look, the nearest first: a diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
+            var look = new CompanionOre.Look(level, owner.getEyePosition());
+            if (look.nearest(diamonds) == null || !line(CompanionInstantLines.Event.DIAMOND)) {
+                BlockPos ore = look.nearest(common);
+                if (ore != null) observe("ore", "Видна руда: " + level.getBlockState(ore).getBlock().getName().getString() + ". Я её пока не добывал.");
+            }
         }
         var player = owner.getOwnerPlayer();
         if (player != null && owner.distanceToSqr(player) < 12 * 12 && owner.tickCount >= CompanionConversation.MIN_GAP) {

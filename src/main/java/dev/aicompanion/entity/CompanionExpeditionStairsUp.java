@@ -204,6 +204,14 @@ final class CompanionExpeditionStairsUp {
         return cells;
     }
 
+    /** The cell is shut by something other than water: the same look with the water round it left out, lava still shuts it. */
+    private boolean shutByBlock(ServerLevel level, BlockPos cell) {
+        Set<BlockPos> liquid = new HashSet<>();
+        for (BlockPos pos : BlockPos.betweenClosed(cell.offset(-1, -1, -1), cell.offset(1, 1, 1))) if (level.getFluidState(pos).is(FluidTags.WATER)) liquid.add(pos.immutable());
+        CompanionShaftPlan.Avoid dry = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, liquid);
+        return CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), dry, laying == null ? null : laying.cell).kind() == CompanionShaftPlan.Kind.BLOCKED;
+    }
+
     private List<Direction> order(BlockPos here) {
         int dx = goal.getX() - here.getX(), dz = goal.getZ() - here.getZ();
         List<Direction> order = new ArrayList<>(4);
@@ -211,6 +219,9 @@ final class CompanionExpeditionStairsUp {
         else if (dz != 0) order.add(dz > 0 ? Direction.SOUTH : Direction.NORTH);
         if (dir != null && !order.contains(dir)) order.add(dir);
         for (Direction d : Direction.Plane.HORIZONTAL) if (!order.contains(d)) order.add(d);
+        // The short staircase winds: with the side toward its goal shut (his old stairs straight over the pit), the side that keeps nearest to the goal
+        // comes next, not the run on away from it, which came back over his own steps and laid its floors into them.
+        if (keepsStairs) order.sort(java.util.Comparator.comparingDouble(d -> here.relative(d).atY(goal.getY()).distSqr(goal)));
         return order;
     }
 
@@ -221,8 +232,8 @@ final class CompanionExpeditionStairsUp {
         if (kept.contains(cell)) return giveUp(level, "protected");
         CompanionShaftPlan.Avoid wading = new CompanionShaftPlan.Avoid(Set.of(), (stand, d) -> false, c -> false, waded(level, from));
         CompanionShaftPlan.Hazard flowed = CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), wading, laying == null ? null : laying.cell);
-        // A block put into the cell by a player since it was planned (a chest, planks) shuts this side.
-        if (flowed.kind() == CompanionShaftPlan.Kind.BLOCKED) return giveUp(level, "blocked");
+        // A block put into the cell by a player since it was planned (a chest, planks) shuts this side; in his mine water he cannot seal is for the wading, not a block (a climb to the player gives the side up either way).
+        if (flowed.kind() == CompanionShaftPlan.Kind.BLOCKED && (!w.expedition.active() || shutByBlock(level, cell))) return giveUp(level, "blocked");
         if (flowed.kind() == CompanionShaftPlan.Kind.SEAL) {
             CompanionSeal.Result placed = CompanionSeal.place(owner, flowed.cell());
             if (placed.placed()) { w.mine.sealed(flowed.cell()); seals++; return Result.WORKING; }
@@ -264,7 +275,6 @@ final class CompanionExpeditionStairsUp {
 
     void reset() {
         // The stone held back mid-column falls where it was cut: a climb that ends or is begun again leaves none in the record.
-        // M2: when the expedition reuses this class, a reset must not drop the stone of another column it is still cutting.
         dig.flush();
         kept = Set.of();
         refused.clear();

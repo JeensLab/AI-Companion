@@ -243,6 +243,8 @@ public final class CompanionObtainTests {
     @GameTest(template = "tall_tree", timeoutTicks = 3600)
     public static void aPartMissingDoesNotDropTheRestOfThePlan(GameTestHelper h) {
         CompanionEntity companion = craftArena(h);
+        // The mine off: the iron of the bucket stays missing, not fetched by a trip to the mine for the rest (task 103).
+        companion.setDiamondMine(false);
         var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:shears\",\"count\":1},"
                 + "{\"action\":\"obtain_item\",\"item\":\"minecraft:bucket\",\"count\":1},"
                 + "{\"action\":\"equip_item\",\"item\":\"minecraft:shears\",\"slot\":\"mainhand\"},"

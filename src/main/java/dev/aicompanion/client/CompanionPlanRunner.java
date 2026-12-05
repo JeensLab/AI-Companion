@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Runs a validated plan step by step. A failed step is repeated at most once, only on server
@@ -29,9 +31,11 @@ public final class CompanionPlanRunner {
     private static final int NO_GAIN_LIMIT = 2;
     /** Steps run for one obtain_item, replans included: twice the longest chain the planner gives (CompanionObtain.MAX_STEPS). */
     public static final int MAX_OBTAIN_STEPS = 32;
+    /** What a wood search says when it found no log (status NO_TREE): the goal reads it from the plan's report. */
+    public static final String NO_TREE = "Не нашёл доступного дерева";
     /** Orders that the server rejects while another work order is still active. */
     public static final Set<String> WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "compost_meal", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> GATHER = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone");
     /** Steps that may run while a parked batch cooks, unless they produce its input (CompanionParkHold decides that). */
@@ -86,6 +90,21 @@ public final class CompanionPlanRunner {
 
     private CompanionPlanRunner() { }
 
+    /**
+     * A player's ore order that took the ore in sight and not all it was asked for ends with this note (task 103, the owner 04.12): the plan
+     * fetches the rest from his mine, and its later steps (the smelt) run after that trip.
+     */
+    public static String oreRestNote(int rest) { return " За остальными (" + rest + ") схожу в шахту."; }
+
+    private static final Pattern ORE_REST = Pattern.compile(" За остальными \\((\\d+)\\) схожу в шахту\\.");
+
+    /** The trip to the mine for the rest of a short ore order, or null when the step says nothing of the kind. */
+    static PlannedAction oreRest(PlannedAction action, CompanionActionResult result) {
+        if (!"mine_ore".equals(action.type()) || result.success()) return null;
+        Matcher rest = ORE_REST.matcher(result.message());
+        return rest.find() ? new PlannedAction("dig_for_diamonds", 0, Integer.parseInt(rest.group(1)), action.item()) : null;
+    }
+
     /** {@link #WORK}, and fish: a rod's work is such an order too. */
     private static boolean isWork(String type) { return WORK.contains(type) || "fish".equals(type) || "break_block".equals(type) || "open_end_portal".equals(type); }
 
@@ -95,6 +114,8 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
+        PlannedAction toMine = retried ? null : oreRest(action, result);
+        if (toMine != null) return new Verdict(Decision.RETRY, toMine, "ore_rest_in_the_mine");
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
@@ -241,6 +262,9 @@ public final class CompanionPlanRunner {
             CompanionActionResult result = attempt.result();
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;
+            // The later steps of one large ore order (the codec cuts it by 16) go with the mine trip this one became: the player's goal, or the rest in the mine.
+            if (!inObtain && "mine_ore".equals(action.type()) && (result.status() == Status.ACCEPTED || "ore_rest_in_the_mine".equals(verdict.reason())))
+                verdict = oreSteps(run, index, action, verdict);
             List<PlannedAction> layout = inObtain ? List.copyOf(run.plan.subList(index, Math.min(run.obtainEnd, run.plan.size()))) : List.of();
             CompanionDiagnostics.event(port.trace(), "step_result", "step", number, "action", action, "success", result.success(),
                     "continuePlan", verdict.decision() == Decision.CONTINUE, "decision", verdict.decision(), "reason", verdict.reason(),
@@ -311,6 +335,8 @@ public final class CompanionPlanRunner {
                     // A smelt the cancel found loaded is collected by the rest, not smelted again.
                     boolean loaded = result.status() == Status.PARKED && result.evidence() != null;
                     if (cancelledStop) keepRest(run, loaded ? index + 1 : index, loaded ? result.evidence().workId() : run.pending == null ? 0 : batchOf(run.pending.parked));
+                    // A trip for the rest that failed did not get the later parts of the order it took along: they are named among the steps not done.
+                    else if (run.mergedAt == index) { run.plan.addAll(index + 1, run.merged); run.merged = List.of(); run.mergedAt = -1; }
                     // A failed step that ran ahead must not drop the batch: it is collected first and the stop line stays the last one.
                     CompletableFuture<Boolean> settled = run.pending != null && !cancelledStop && !port.cancelled()
                             ? settle(run, true) : CompletableFuture.completedFuture(true);
@@ -337,7 +363,8 @@ public final class CompanionPlanRunner {
      * collected first, by its batch number, which the companion turns into its product or drops when it is gone.
      */
     private static void keepRest(Run run, int from, long batch) {
-        if (run.rest != null || run.plan.size() < 2 && run.obtain == null && !run.fromRest) return;
+        // The later parts of an ore order its trip took out of the plan count: [iron 16, iron 4] is one step then, and still two parts to keep.
+        if (run.rest != null || run.plan.size() + run.merged.size() < 2 && run.obtain == null && !run.fromRest) return;
         List<PlannedAction> rest = new ArrayList<>();
         if (batch > 0) rest.add(new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch)));
         int start = Math.min(from, run.plan.size());
@@ -348,6 +375,17 @@ public final class CompanionPlanRunner {
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
         // The interrupted step as it ran: a retry asks only for what is left of it.
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        else if (!tail.isEmpty() && (run.mergedAt == start || run.runningAt == start && "mine_ore".equals(tail.getFirst().type()))) {
+            List<PlannedAction> merged = run.mergedAt == start ? run.merged : List.of();
+            // A trip for the rest of an ore order: its step is the ore still missing (the trip's count less the later parts it took), not the whole step again.
+            if (run.runningAt == start && "dig_for_diamonds".equals(run.running.type())) {
+                PlannedAction first = tail.getFirst();
+                int missing = run.running.count() - merged.stream().mapToInt(PlannedAction::count).sum();
+                tail.set(0, new PlannedAction(first.type(), first.seconds(), missing, first.item(), first.slot(), first.location()));
+            }
+            // The later steps of its ore it took into its trip come back after it: the rest of the order is not lost with the trip.
+            tail.addAll(1, merged);
+        }
         rest.addAll(tail);
         run.rest = List.copyOf(rest);
     }
@@ -451,8 +489,8 @@ public final class CompanionPlanRunner {
     }
 
     /**
-     * The running obtain_item is given up: its unfinished steps and the later steps of the plan that name the same item are dropped
-     * (reported as not done), the rest of the plan goes on. With nothing left to run it is the old whole-plan stop.
+     * The running obtain_item is given up: its unfinished steps, the later steps of the plan that name the same item and the later
+     * dig_for_diamonds steps are dropped (reported as not done), the rest of the plan goes on. With nothing left to run it is the old whole-plan stop.
      */
     private static CompletableFuture<Integer> giveUpObtain(Run run, int index, String reason) {
         PlannedAction obtain = run.obtain;
@@ -467,7 +505,8 @@ public final class CompanionPlanRunner {
         }
         List<PlannedAction> same = new ArrayList<>();
         for (int i = run.plan.size() - 1; i >= from; i--)
-            if (obtain.item() != null && obtain.item().equals(run.plan.get(i).item())) same.addFirst(run.plan.remove(i));
+            // A mine step after a part of the kit that could not be got is not begun: the goal decides with the bag as it is.
+            if (obtain.item() != null && obtain.item().equals(run.plan.get(i).item()) || "dig_for_diamonds".equals(run.plan.get(i).type())) same.addFirst(run.plan.remove(i));
         // The portal waiting for what this obtain was to get goes too, whatever its own item says (CompanionPortalBuild).
         if (run.builtAfter != null && !run.builtAfter.item().equals(run.builtFor) && obtain.item() != null && obtain.item().equals(run.builtFor)) {
             int at = run.plan.subList(from, run.plan.size()).indexOf(run.builtAfter);
@@ -499,8 +538,23 @@ public final class CompanionPlanRunner {
                 : port.pause(1).thenCompose(unused -> idle(port, action, seconds - 1)));
     }
 
+    /** Takes the steps of the same ore right after {@code index} out of the plan, up to a trip's most (64); a trip for the rest goes for them too. */
+    private static Verdict oreSteps(Run run, int index, PlannedAction action, Verdict verdict) {
+        int count = verdict.decision() == Decision.RETRY ? verdict.retry().count() : action.count(), taken = 0;
+        List<PlannedAction> merged = new ArrayList<>();
+        while (index + 1 < run.plan.size() && "mine_ore".equals(run.plan.get(index + 1).type()) && run.plan.get(index + 1).item().equals(action.item())
+                && count + taken + run.plan.get(index + 1).count() <= 64) {
+            merged.add(run.plan.remove(index + 1));
+            taken += merged.getLast().count();
+        }
+        if (taken > 0) { run.merged = List.copyOf(merged); run.mergedAt = index; }
+        if (taken == 0 || verdict.decision() != Decision.RETRY) return verdict;
+        return new Verdict(Decision.RETRY, new PlannedAction(verdict.retry().type(), 0, count + taken, verdict.retry().item()), verdict.reason());
+    }
+
     private static String retryNote(Verdict verdict) {
         return "companion_busy".equals(verdict.reason()) ? "дождался конца предыдущей работы и начал снова."
+                : "ore_rest_in_the_mine".equals(verdict.reason()) ? "руды на виду не хватило, иду за остальными " + verdict.retry().count() + " в шахту."
                 : "не успел вовремя, добираю оставшиеся " + verdict.retry().count() + ".";
     }
 
@@ -544,6 +598,9 @@ public final class CompanionPlanRunner {
         /** The step that runs now and its index; a retry differs from the plan's own step. */
         PlannedAction running;
         int runningAt = -1;
+        /** The later steps of one ore order taken out of the plan into the trip of the step at {@code mergedAt}, for the rest of a cancel. */
+        List<PlannedAction> merged = List.of();
+        int mergedAt = -1;
         /** What a cancel left of the plan; null until one did. The batch a settle was collecting, for that rest. */
         List<PlannedAction> rest;
         long settling;

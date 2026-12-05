@@ -5,8 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,12 +24,13 @@ import java.util.Set;
  * still open. Saved under {@link #KEY}; a save without the key has no mine.
  */
 public final class CompanionMineSite {
-    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", NO_COAL_KEY = "MineNoCoalAbove";
+    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", KIT_KEY = "MineKitBenches", NO_COAL_KEY = "MineNoCoalAbove", HOME_KEY = "MineHome";
     /** How long after a step that opened nothing the next one still finds the restarts of that step spent. */
     public static final int RESTARTS_CARRIED = 20 * 120;
     /** The ways of getting on from a stop that came again: the stairs anew from the spot, then the way up. Past them the stop is final until he stands elsewhere. */
     public static final int STOP_WAYS = 2;
-    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
+    static final int MAX_TUNNELS = 16, MAX_BRANCHES = 2 * (CompanionShaftPlan.MAX_TUNNEL_CELLS / CompanionShaftPlan.BRANCH_EVERY);
+    private static final int MAX_STANDS = 512, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
 
     /** Squared distance within which he counts as standing at a stand; the expedition's own measure of "the same spot". */
     static final int NEAR_STAND = 12;
@@ -40,10 +39,21 @@ public final class CompanionMineSite {
 
     private record Move(BlockPos stand, Direction direction) { }
 
-    /** One tunnel from the stair foot: its direction and how many advances (of four cells) are open. */
-    public record Tunnel(Direction direction, int length) { }
+    /**
+     * One corridor from the stair foot: its direction, how many advances (of four cells, two lanes) are open, and the branches off it in the order of their
+     * slots ({@link CompanionShaftPlan#branchAt}), each its length and whether it was closed short ({@link CompanionMineBranches}).
+     */
+    public record Tunnel(Direction direction, int length, List<Integer> branches) {
+        public Tunnel { branches = List.copyOf(branches); }
+
+        public Tunnel(Direction direction, int length) { this(direction, length, List.of()); }
+    }
 
     private BlockPos entrance;
+    private final CompanionMineFloors worked = new CompanionMineFloors();
+    /** Ore seen with no pickaxe for it, kept over the trips and over a mine forgotten. */
+    final CompanionMineUnbroken unbroken = new CompanionMineUnbroken();
+    public List<BlockPos> rememberedOre() { return unbroken.ores().stream().map(CompanionMineUnbroken.Ore::pos).toList(); }
     private Direction stairDirection = Direction.NORTH;
     private final List<BlockPos> stands = new ArrayList<>();
     private final List<Tunnel> tunnels = new ArrayList<>();
@@ -85,6 +95,11 @@ public final class CompanionMineSite {
      * a bench does not cut the staircase below it. Kept apart from {@link #seals}: a seal must cut the staircase, a temporary block must not.
      */
     private final Set<BlockPos> temporary = new LinkedHashSet<>();
+    /**
+     * Benches the diamond goal set down for its kit (the pickaxe made before the way down). Apart from the mine record, like {@link #held}: the
+     * kit is made before the mine exists, and a clear must not forget it. A bench of the house or one set down on a player's order is never here.
+     */
+    private final Set<BlockPos> kitBenches = new LinkedHashSet<>();
     /** Sealing blocks held back mid-column. They are not part of the mine record: they outlive {@link #clear} and are saved apart, so a quit loses none. */
     private final List<Held> held = new ArrayList<>();
     private boolean loadedHeld;
@@ -93,6 +108,12 @@ public final class CompanionMineSite {
      * Kept apart from the record (the mine may not exist yet when the kit is gathered) and saved apart; a save from before it loads as unknown.
      */
     private boolean noCoalAbove;
+    /**
+     * The record of his mine by the home, put aside while he digs a temporary one far from it (the owner 05.12: farther than {@link
+     * CompanionExpeditionEntrance#HOME_REACH}); null when there is none. Outlives {@link #clear}, saved apart under {@link #HOME_KEY}; put aside and
+     * back by {@link CompanionMineHome}.
+     */
+    CompoundTag home;
 
     /** Drops of one broken cell, kept until the column is done. */
     public record Held(BlockPos pos, List<ItemStack> drops) { }
@@ -124,6 +145,22 @@ public final class CompanionMineSite {
 
     /** Whether the last look for coal on the surface found any. */
     public void coalAbove(boolean found) { noCoalAbove = !found; }
+
+    /**
+     * The mine is forgotten for a new one at {@code entranceFeet} (spec 12: its stairs no longer lead down), but its air {@code ownAir} (what he dug,
+     * its cells, the stairs as they were before a check cut them) stays his own, as a restart keeps it ({@link #dug}, the floors he left): what he
+     * dug is never taken for a cave, nor dug for again.
+     */
+    public void startAnew(BlockPos entranceFeet, Direction stair, Set<BlockPos> ownAir) {
+        if (entrance != null) worked.keep(foot(), tunnels);
+        List<CompanionMineFloors.Floor> left = worked.floors();
+        start(entranceFeet, stair);
+        worked.addAll(left);
+        for (BlockPos cell : ownAir) if (!worked.holds(cell)) remember(dug, cell, MAX_DUG);
+    }
+
+    /** The entrance of the mine by the home put aside, or null. */
+    public BlockPos homeAside() { return home == null ? null : BlockPos.of(home.getLong("Entrance")); }
 
     public void start(BlockPos entranceFeet, Direction stair) {
         clear();
@@ -162,7 +199,10 @@ public final class CompanionMineSite {
         long stepAt = lastStepAt;
         BlockPos stop = stopAt;
         int ending = stopEnding, repeats = stopRepeats;
+        if (entrance != null) worked.keep(foot(), tunnels);
+        List<CompanionMineFloors.Floor> left = worked.floors();
         start(here, stair);
+        worked.addAll(left);
         stopAt = stop;
         stopEnding = ending;
         stopRepeats = repeats;
@@ -174,7 +214,7 @@ public final class CompanionMineSite {
         originSides.addAll(sides);
         if (here.equals(surface)) originSides.add(stair);
         above.addAll(up);
-        for (BlockPos cell : ownAir) remember(dug, cell, MAX_DUG);
+        for (BlockPos cell : ownAir) if (!worked.holds(cell)) remember(dug, cell, MAX_DUG);
         caves.addAll(kept);
         seals.addAll(laid);
         temporary.addAll(standing);
@@ -200,9 +240,15 @@ public final class CompanionMineSite {
             }
             before = stand;
         }
-        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) {
-            for (int k = 1; k <= tunnel.length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(mine.foot().relative(tunnel.direction(), k - 1), tunnel.direction()));
-        }
+        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) cells.addAll(tunnelAir(mine.foot(), tunnel));
+        return cells;
+    }
+
+    /** The open cells of a corridor (both lanes) and of its branches. */
+    private static Set<BlockPos> tunnelAir(BlockPos foot, Tunnel tunnel) {
+        Set<BlockPos> cells = new HashSet<>();
+        for (int k = 1; k <= tunnel.length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(foot.relative(tunnel.direction(), k - 1), tunnel.direction()));
+        for (BlockPos feet : CompanionMineBranches.feet(foot, tunnel)) { cells.add(feet); cells.add(feet.above()); }
         return cells;
     }
 
@@ -213,14 +259,11 @@ public final class CompanionMineSite {
         return cells;
     }
 
-    /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
+    /** The last tunnel's cells from its end (its last branch first, see {@link CompanionMineBranches#wayOut}), then the stands from the foot up, then the entrance. */
     static List<BlockPos> wayUp(CompanionMineSite mine) {
         List<BlockPos> cells = new ArrayList<>();
         List<CompanionMineSite.Tunnel> tunnels = mine.tunnels();
-        if (!tunnels.isEmpty()) {
-            CompanionMineSite.Tunnel last = tunnels.get(tunnels.size() - 1);
-            for (int k = last.length(); k >= 1; k--) cells.add(mine.foot().relative(last.direction(), k));
-        }
+        if (!tunnels.isEmpty()) cells.addAll(CompanionMineBranches.wayOut(mine.foot(), tunnels.get(tunnels.size() - 1)));
         List<BlockPos> stands = mine.stands();
         for (int i = stands.size() - 1; i >= 0; i--) cells.add(stands.get(i));
         cells.add(mine.entrance());
@@ -269,6 +312,9 @@ public final class CompanionMineSite {
         if (from > 0 && from < above.size() && above.get(from - 1).equals(above.get(from))) above.remove(from);
     }
 
+    /** A cell of a corridor or branch of a floor he left (a base moved on, stairs gone deeper, a foot backed away from): his own air. */
+    public boolean worked(BlockPos pos) { return worked.holds(pos); }
+
     /** The air of the records the restarts replaced; empty in a save from before it was kept. */
     public Set<BlockPos> dug() { return Collections.unmodifiableSet(dug); }
 
@@ -288,6 +334,7 @@ public final class CompanionMineSite {
         buried = false;
         stands.clear();
         tunnels.clear();
+        worked.clear();
         seals.clear();
         temporary.clear();
         refused.clear();
@@ -309,6 +356,9 @@ public final class CompanionMineSite {
 
     public void reached(BlockPos stand) {
         if (entrance == null || stands.size() >= MAX_STANDS || stand.equals(foot())) return;
+        // The stairs go on below a floor: its corridors stay his air, but no longer hang on the foot.
+        worked.keep(foot(), tunnels);
+        tunnels.clear();
         stands.add(stand.immutable());
         opened++;
     }
@@ -316,6 +366,7 @@ public final class CompanionMineSite {
     /** Back to the first {@code count} stands; tunnels hang on the foot, so they go with it. */
     public void truncate(int count) {
         if (count >= stands.size()) return;
+        worked.keep(foot(), tunnels);
         stands.subList(Math.max(0, count), stands.size()).clear();
         tunnels.clear();
     }
@@ -328,6 +379,8 @@ public final class CompanionMineSite {
         if (entrance == null || length < 1 || stands.size() + length > MAX_STANDS) return false;
         BlockPos foot = foot();
         for (int k = 1; k <= length; k++) stands.add(foot.relative(direction, k).immutable());
+        // The corridors and branches left behind stay his own air: the cave sense must not take them for caves.
+        worked.keep(foot, tunnels);
         tunnels.clear();
         opened++;
         return true;
@@ -335,15 +388,11 @@ public final class CompanionMineSite {
 
     public List<Tunnel> tunnels() { return Collections.unmodifiableList(tunnels); }
 
-    /** The foot or the head of a cell of a tunnel off the stairs' foot. */
+    /** The foot or the head of a cell of a tunnel (or of a branch of it) off the stairs' foot. */
     boolean inTunnel(BlockPos pos) {
         BlockPos foot = foot();
-        for (Tunnel tunnel : tunnels) {
-            for (int k = 0; k <= tunnel.length(); k++) {
-                BlockPos cell = foot.relative(tunnel.direction(), k);
-                if (pos.equals(cell) || pos.equals(cell.above())) return true;
-            }
-        }
+        if (!tunnels.isEmpty() && (pos.equals(foot) || pos.equals(foot.above()))) return true;
+        for (Tunnel tunnel : tunnels) for (BlockPos cell : CompanionMineBranches.feet(foot, tunnel)) if (pos.equals(cell) || pos.equals(cell.above())) return true;
         return false;
     }
 
@@ -353,7 +402,8 @@ public final class CompanionMineSite {
      */
     boolean nearTunnel(BlockPos pos, int distSqr) {
         BlockPos foot = foot();
-        for (Tunnel tunnel : tunnels) for (int k = 0; k <= tunnel.length(); k++) if (foot.relative(tunnel.direction(), k).distSqr(pos) <= distSqr) return true;
+        if (!tunnels.isEmpty() && foot.distSqr(pos) <= distSqr) return true;
+        for (Tunnel tunnel : tunnels) for (BlockPos cell : CompanionMineBranches.feet(foot, tunnel)) if (cell.distSqr(pos) <= distSqr) return true;
         return false;
     }
 
@@ -365,17 +415,48 @@ public final class CompanionMineSite {
         if (tunnels.isEmpty()) return false;
         Tunnel last = tunnels.get(tunnels.size() - 1);
         if (last.length() >= MAX_TUNNEL_LENGTH) return false;
-        tunnels.set(tunnels.size() - 1, new Tunnel(last.direction(), last.length() + 1));
+        tunnels.set(tunnels.size() - 1, new Tunnel(last.direction(), last.length() + 1, last.branches()));
         opened++;
         return true;
     }
+
+    /** The next branch slot of the last corridor is begun, with no cell open yet. False with no corridor, or every slot used. */
+    public boolean openBranch() {
+        if (tunnels.isEmpty() || tunnels.get(tunnels.size() - 1).branches().size() >= MAX_BRANCHES) return false;
+        Tunnel last = tunnels.get(tunnels.size() - 1);
+        List<Integer> branches = new ArrayList<>(last.branches());
+        branches.add(0);
+        tunnels.set(tunnels.size() - 1, new Tunnel(last.direction(), last.length(), branches));
+        return true;
+    }
+
+    /** One more advance of the last branch of the last corridor ({@code by} 1), or that branch is closed short ({@code by} {@link CompanionMineBranches#CLOSED}). */
+    private boolean changeBranch(int by) {
+        if (tunnels.isEmpty() || tunnels.get(tunnels.size() - 1).branches().isEmpty()) return false;
+        Tunnel last = tunnels.get(tunnels.size() - 1);
+        List<Integer> branches = new ArrayList<>(last.branches());
+        int entry = branches.get(branches.size() - 1);
+        if (CompanionMineBranches.finished(entry)) return false;
+        branches.set(branches.size() - 1, entry + by);
+        tunnels.set(tunnels.size() - 1, new Tunnel(last.direction(), last.length(), branches));
+        // The first cell of a branch to the right is the corridor's second lane, opened with the corridor.
+        if (by == 1 && !(entry == 0 && CompanionShaftPlan.branchSide(last.direction(), branches.size() - 1) == CompanionShaftPlan.right(last.direction()))) opened++;
+        return true;
+    }
+
+    public boolean extendBranch() { return changeBranch(1); }
+
+    public boolean closeBranch() { return changeBranch(CompanionMineBranches.CLOSED); }
 
     /** Never goes down, even on a restart or cut-back, so it tells a step that dug from one that did not. */
     public int openedTotal() { return opened; }
 
     public int opened() {
         int total = stands.size();
-        for (Tunnel tunnel : tunnels) total += tunnel.length();
+        for (Tunnel tunnel : tunnels) {
+            total += tunnel.length();
+            for (int entry : tunnel.branches()) total += CompanionMineBranches.length(entry);
+        }
         return total;
     }
 
@@ -389,7 +470,11 @@ public final class CompanionMineSite {
 
     public void temporary(BlockPos cell) { if (entrance != null) remember(temporary, cell.immutable(), MAX_TEMPORARY); }
 
-    public void taken(BlockPos cell) { temporary.remove(cell); }
+    public void taken(BlockPos cell) { temporary.remove(cell); kitBenches.remove(cell); }
+
+    public Set<BlockPos> kitBenches() { return Collections.unmodifiableSet(kitBenches); }
+
+    public void kitBench(BlockPos cell) { remember(kitBenches, cell.immutable(), MAX_KIT_BENCHES); }
 
     /** Remembers that this step failed for a reason that will not change by itself, so a repeat attempt takes another move. */
     public void refuse(BlockPos stand, Direction direction) {
@@ -514,6 +599,8 @@ public final class CompanionMineSite {
         // The floor under a step is no cell to open either: a landing or a tunnel dug through it would drop the stairs below.
         Set<BlockPos> shut = new HashSet<>(forbidden);
         for (BlockPos stand : own) shut.add(stand.below());
+        // The way up a restart under the ground kept is his stairs too (run r3c4/void: new stairs cut back under it took a floor out of it).
+        for (BlockPos cell : above) shut.add(cell.below());
         return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned);
     }
 
@@ -598,9 +685,14 @@ public final class CompanionMineSite {
     public void save(CompoundTag tag) {
         tag.remove(KEY);
         tag.remove(HELD_KEY);
-        saveHeld(tag);
+        CompanionMineHeldNbt.save(tag, held);
+        tag.remove(KIT_KEY);
+        if (!kitBenches.isEmpty()) tag.putLongArray(KIT_KEY, kitBenches.stream().mapToLong(BlockPos::asLong).toArray());
         tag.remove(NO_COAL_KEY);
         if (noCoalAbove) tag.putBoolean(NO_COAL_KEY, true);
+        unbroken.save(tag);
+        tag.remove(HOME_KEY);
+        if (home != null) tag.put(HOME_KEY, home.copy());
         if (entrance == null) return;
         CompoundTag mine = new CompoundTag();
         mine.putLong("Entrance", entrance.asLong());
@@ -638,60 +730,20 @@ public final class CompanionMineSite {
             }
             mine.put("Refused", moves);
         }
-        ListTag list = new ListTag();
-        for (Tunnel tunnel : tunnels) {
-            CompoundTag entry = new CompoundTag();
-            entry.putByte("Direction", (byte) tunnel.direction().get2DDataValue());
-            entry.putInt("Length", tunnel.length());
-            list.add(entry);
-        }
-        mine.put("Tunnels", list);
+        mine.put("Tunnels", CompanionMineFloors.saveTunnels(tunnels));
+        worked.save(mine);
         tag.put(KEY, mine);
-    }
-
-    private void saveHeld(CompoundTag tag) {
-        if (held.isEmpty()) return;
-        ListTag list = new ListTag();
-        for (Held drop : held) {
-            CompoundTag entry = new CompoundTag();
-            entry.putLong("Pos", drop.pos().asLong());
-            ListTag stacks = new ListTag();
-            for (ItemStack stack : drop.drops()) {
-                CompoundTag item = new CompoundTag();
-                item.putString("Item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-                item.putInt("Count", stack.getCount());
-                stacks.add(item);
-            }
-            entry.put("Drops", stacks);
-            list.add(entry);
-        }
-        tag.put(HELD_KEY, list);
-    }
-
-    private void loadHeld(CompoundTag tag) {
-        held.clear();
-        ListTag list = tag.getList(HELD_KEY, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size() && held.size() < MAX_HELD; i++) {
-            CompoundTag entry = list.getCompound(i);
-            if (!entry.contains("Pos", Tag.TAG_LONG)) continue;
-            List<ItemStack> drops = new ArrayList<>();
-            ListTag stacks = entry.getList("Drops", Tag.TAG_COMPOUND);
-            for (int j = 0; j < stacks.size(); j++) {
-                CompoundTag item = stacks.getCompound(j);
-                ResourceLocation id = ResourceLocation.tryParse(item.getString("Item"));
-                int count = Math.max(0, Math.min(64, item.getInt("Count")));
-                if (id == null || count == 0) continue;
-                BuiltInRegistries.ITEM.getOptional(id).ifPresent(found -> drops.add(new ItemStack(found, count)));
-            }
-            if (!drops.isEmpty()) held.add(new Held(BlockPos.of(entry.getLong("Pos")), drops));
-        }
-        loadedHeld = !held.isEmpty();
     }
 
     public void load(CompoundTag tag) {
         clear();
-        loadHeld(tag);
+        CompanionMineHeldNbt.load(tag, held, MAX_HELD);
+        loadedHeld = !held.isEmpty();
+        home = tag.contains(HOME_KEY, Tag.TAG_COMPOUND) && tag.getCompound(HOME_KEY).contains("Entrance", Tag.TAG_LONG) ? tag.getCompound(HOME_KEY).copy() : null;
+        kitBenches.clear();
+        for (long packed : tag.getLongArray(KIT_KEY)) if (kitBenches.size() < MAX_KIT_BENCHES) kitBenches.add(BlockPos.of(packed));
         noCoalAbove = tag.getBoolean(NO_COAL_KEY);
+        unbroken.load(tag);
         if (!tag.contains(KEY, Tag.TAG_COMPOUND)) return;
         CompoundTag mine = tag.getCompound(KEY);
         if (!mine.contains("Entrance", Tag.TAG_LONG)) return;
@@ -723,10 +775,7 @@ public final class CompanionMineSite {
             CompoundTag entry = moves.getCompound(i);
             if (entry.contains("Stand", Tag.TAG_LONG)) refused.add(new Move(BlockPos.of(entry.getLong("Stand")), Direction.from2DDataValue(entry.getByte("Direction"))));
         }
-        ListTag list = mine.getList("Tunnels", Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size() && tunnels.size() < MAX_TUNNELS; i++) {
-            CompoundTag entry = list.getCompound(i);
-            tunnels.add(new Tunnel(Direction.from2DDataValue(entry.getByte("Direction")), Math.max(0, Math.min(MAX_TUNNEL_LENGTH, entry.getInt("Length")))));
-        }
+        tunnels.addAll(CompanionMineFloors.loadTunnels(mine));
+        worked.load(mine);
     }
 }

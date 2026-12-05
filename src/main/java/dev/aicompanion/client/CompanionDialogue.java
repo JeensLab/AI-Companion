@@ -271,6 +271,8 @@ public final class CompanionDialogue {
             case "campfire_song" -> "сыграть на гитаре";
             case "pursue_goal" -> {
                 var book = dev.aicompanion.entity.CompanionPlaybooks.of(action.item(), action.count());
+                if (book != null && "find_diamonds".equals(book.id())) yield "сходить в шахту за алмазами (" + book.tier() + ")";
+                if (book != null && "mine_trip".equals(book.id())) yield "сходить в шахту за рудой";
                 yield "взяться за долгую цель" + (book == null ? "" : ": " + book.title());
             }
             case "goal_pickaxes" -> "сделать каменные кирки для вас обоих";
