@@ -289,33 +289,6 @@ public final class CompanionObsidianTests {
     }
 
     /**
-     * One obsidian lies about, a bucket of lava in his bag and no water at all: he mines the block that lies and then names the water
-     * for the second — not the lava he is holding. Before this he said «Накопал 1 из 2: лава рядом кончилась.» over a bag with a
-     * bucket of lava in it, and the player went for lava he already had.
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void withHisLavaBucketAndNoWaterHeNamesTheWater(GameTestHelper h) {
-        ground(h);
-        h.setBlock(new BlockPos(12, GROUND + 1, 16), Blocks.OBSIDIAN);
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-        c.setItem(1, new ItemStack(Items.LAVA_BUCKET));
-        // Obsidian lies about, so the plan asks for no water: the second block would be his own, and that is where the water is missed.
-        var plan = c.obtainPlan(OBSIDIAN, 2);
-        h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))), "Not the two asked for: " + plan);
-        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
-        h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
-            String report = future.join().report();
-            h.assertTrue(report.contains("Нет ведра воды — нечем залить лаву."), "The water is not named: " + report);
-            h.assertTrue(!report.contains("Не нашёл лавы") && !report.contains("лава рядом кончилась"),
-                    "The lava he holds is said to be missing: " + report);
-            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 1 && count(c, Items.BUCKET) == 0,
-                    "His lava was spent: " + c.getStoredItemsSummary() + ", " + report);
-        });
-    }
-
-    /**
      * A bag with no room for the bucket the plan counted (20.11): a bucket of lava lies within his hand, «добудь 1 обсидиан»
      * counts it, but begin stores nothing. He says the bag is full and the bucket stays lying where it was dropped — never
      * «Не нашёл лавы рядом» over a bucket at his feet — and no bucket is lost or doubled.
@@ -660,33 +633,6 @@ public final class CompanionObsidianTests {
     }
 
     /**
-     * «Добудь 2 обсидиана» with one bucket of lava and one of water and nothing about to mine or cool: he makes the one block his
-     * buckets give, and the rest is planned again with no lava left — said truthfully, the obsidian he holds and the lava his buckets
-     * spent. Before this the reused refusal said «Рядом нечего копать: ни обсидиана, ни лавы» over a bag that already had one.
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400)
-    public static void afterHisOwnBucketsMadeWhatTheyCouldHeSaysWhatIsMissing(GameTestHelper h) {
-        ground(h);
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
-        c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
-        String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
-        var plan = CompanionLocalCommands.actions(route);
-        h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
-        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
-        h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
-            String report = future.join().report();
-            h.assertTrue(report.contains("Обсидиана у меня 1, а лавы рядом и в вёдрах больше нет"),
-                    "He does not say what he made and what is missing: " + report);
-            h.assertTrue(!report.contains("Рядом нечего копать"), "The old line over a bag that had one: " + report);
-            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 0 && count(c, Items.BUCKET) == 1
-                    && count(c, Items.WATER_BUCKET) == 1, "His buckets are lost or doubled: " + c.getStoredItemsSummary() + ", " + report);
-        });
-    }
-
-    /**
      * The player's own case (20.11, world test3): four buckets dropped on the ground at his feet, two of water and two of lava, no
      * lava and no water anywhere about. «добудь 2 обсидиана» is no refusal — a bucket lying within his hand is a source as much as
      * one in his bag. He takes it up when the work starts, and the buckets come out of the make as they went in: his water back in
@@ -964,7 +910,80 @@ public final class CompanionObsidianTests {
     }
 
     /**
-     * Free-standing obsidian beside the site is taken first: the player's building is protected while other obsidian exists, and the
+     * The owner's own scene, 02.12 (world test3): two portals in his base, neither lit — one put out by a lava bucket on its
+     * centre, one with a frame block missing — and «добудь 12 обсидиана» was refused «Рядом нечего копать: ни обсидиана, ни
+     * лавы» over the 26 blocks of those frames. A frame that holds no portal is no portal: its obsidian is what the order
+     * names, and he takes it.
+     */
+     @GameTest(template = "tall_tree", timeoutTicks = 8000, batch = CompanionPortalBuildTests.PORTALS)
+     public static void theFramesOfPortalsThatAreNotLitAreTheObsidianHeTakes(GameTestHelper h) {
+         ground(h);
+         CompanionEntity c = spawn(h);
+         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
+         List<BlockPos> frame = new ArrayList<>();
+         // A whole frame, never lit: a portal put out, its obsidian still standing.
+         for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(x, y, 21));
+             }
+         // And one with a block of its frame missing: no whole frame at all, so no portal either.
+         for (int z = 8; z <= 11; z++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((z == 8 || z == 11) != (y == GROUND + 1 || y == GROUND + 5) && !(z == 10 && y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(13, y, z), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(13, y, z));
+             }
+         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+         h.assertTrue(frame.size() == 19, "Not nineteen blocks of the two frames: " + frame.size());
+         var plan = c.obtainPlan(OBSIDIAN, 12);
+         h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 12))),
+                 "The obsidian of his own unlit frames is not the order: " + plan);
+         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":12}]");
+         h.succeedWhen(() -> {
+             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+             String report = future.join().report();
+             h.assertTrue(!report.contains("Рядом нечего копать"), "He said there was nothing to dig over his own frames: " + report);
+             h.assertTrue(count(c, Items.OBSIDIAN) == 12, "Not twelve obsidian from the frames: " + count(c, Items.OBSIDIAN) + ", " + report);
+             long left = frame.stream().filter(pos -> h.getBlockState(pos).is(Blocks.OBSIDIAN)).count();
+             h.assertTrue(left == frame.size() - 12, "Not twelve frame blocks taken: " + left + " of " + frame.size() + " left, " + report);
+         });
+     }
+
+     /**
+      * A lit portal is a portal: its frame is not obsidian lying about while any other block of it is. With nothing else about
+      * at all the nearest block of the lit frame is taken and the order says so — a player breaks his own lit frame only when
+      * there is no other obsidian to be had.
+      */
+     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = CompanionPortalBuildTests.PORTALS)
+     public static void aLitPortalsFrameIsTakenOnlyWhenNothingElseIsAboutAndSaysSo(GameTestHelper h) {
+         ground(h);
+         CompanionEntity c = spawn(h);
+         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
+         List<BlockPos> frame = new ArrayList<>();
+         for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+             if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
+                 placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
+                 frame.add(new BlockPos(x, y, 21));
+             }
+         h.setBlock(new BlockPos(9, GROUND + 2, 21), Blocks.FIRE);
+         h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(10, GROUND + 4, 21));
+         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+         var plan = c.obtainPlan(OBSIDIAN, 2);
+         h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))),
+                 "The lit portal's own frame is not the order when nothing else is: " + plan);
+         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+         h.succeedWhen(() -> {
+             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+             String report = future.join().report();
+             h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian from the lit frame: " + count(c, Items.OBSIDIAN) + ", " + report);
+             long left = frame.stream().filter(pos -> h.getBlockState(pos).is(Blocks.OBSIDIAN)).count();
+             h.assertTrue(left == frame.size() - 2, "Not two frame blocks taken: " + left + " of " + frame.size() + " left, " + report);
+             h.assertTrue(report.contains("рамк"), "He did not say the frame was broken: " + report);
+             CompanionPortalBuildTests.putOut(h);
+         });
+     }
+
+     /** Free-standing obsidian beside the site is taken first: the player's building is protected while other obsidian exists, and the
      * two blocks he set down inside it are left standing. The site here reaches sixteen blocks around its chest, so the free blocks
      * lie outside it and still within his search radius.
      */
@@ -994,9 +1013,11 @@ public final class CompanionObsidianTests {
     /**
      * The player's own case (20.11, world test3, one lava bucket): «сделай 2 обсидиана» with one bucket of lava and one of water
      * lying on the ground beside him in his own yard — a chest set down there makes it a site of the player's — and no lava in the
-     * world. One bucket of lava makes one block, so the plan promises the one and the order makes it — and the line about it is the
-     * honest one. Before this he picked both buckets up and said «Негде вылить лаву: рядом нет ямки, где она не растечётся.» over
-     * open ground, and made nothing: the site of his own yard was taken for no hole at all.
+     * world. One bucket of lava makes one block, so the plan promises the one and the order makes it — «Накопал обсидиана: 1.»
+     * — and the buckets lie there, counted as the source they are. Before this he picked both buckets up and said «Негде вылить
+     * лаву: рядом нет ямки, где она не растечётся.» over open ground, and made nothing: the site of his own yard was taken for no
+     * hole at all. The rest of the order is not planned again and named as missing: the promise was the one block, and it was
+     * made (PATH7; the older wording said «Обсидиана у меня 1, а лавы рядом и в вёдрах больше нет»).
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void oneLavaBucketOnTheGroundMakesTheOneBlockItCanAndSaysSo(GameTestHelper h) {
@@ -1017,8 +1038,9 @@ public final class CompanionObsidianTests {
             h.assertTrue(count(c, Items.OBSIDIAN) == 1, "Not the one obsidian his lava can make: " + count(c, Items.OBSIDIAN) + ", " + report);
             h.assertTrue(!report.contains("Негде вылить лаву"), "He says there is no hole over open ground: " + report);
             h.assertTrue(!report.contains("не дотянуться") && !report.contains("Не нашёл лавы"), "He says a bucket beside him is missing: " + report);
-            h.assertTrue(report.contains("Обсидиана у меня 1, а лавы рядом и в вёдрах больше нет"),
-                    "He does not say what he made and what is missing: " + report);
+            h.assertTrue(report.contains("Накопал обсидиана: 1."), "He does not say what he made: " + report);
+            h.assertTrue(!report.contains("Рядом нечего копать") && !report.contains("Обсидиана у меня 1, а лавы рядом и в вёдрах больше нет"),
+                    "The old line over the block his buckets made: " + report);
             h.assertTrue(count(c, Items.LAVA_BUCKET) == 0 && count(c, Items.BUCKET) == 1 && count(c, Items.WATER_BUCKET) == 1,
                     "His buckets are lost or doubled: " + c.getStoredItemsSummary() + ", " + report);
         });
@@ -1139,6 +1161,99 @@ public final class CompanionObsidianTests {
     }
 
     /**
+     * The merge's fix commit: the drop of the dig lies in the hole the lava is poured into, and poured over it the lava burns
+     * it — and that drop is what fills the hole back. The lava must wait while the drop is still there, so the pickup takes it
+     * first; the order then makes its obsidian and the floor is whole again. The journal proves the order of the two events:
+     * the drop in his bag before the lava goes in.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theLavaWaitsForTheDropOfTheDigBeforeItIsPoured(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        plankRoom(h, c, new BlockPos(12, GROUND + 1, 12));
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
+        int planksBefore = count(c, Items.OAK_PLANKS);
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(
+                "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":1}]"));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(),
+                "gametest-obsidian-lava-wait", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "Not one obsidian: " + count(c, Items.OBSIDIAN) + ", " + report);
+            for (int x = 4; x <= 16; x++) for (int z = 10; z <= 22; z++)
+                h.assertBlockPresent(Blocks.OAK_PLANKS, new BlockPos(x, GROUND, z));
+            h.assertTrue(count(c, Items.OAK_PLANKS) == planksBefore,
+                    "A plank was gained or lost: " + count(c, Items.OAK_PLANKS) + " of " + planksBefore + ", " + report);
+            int picked = -1, poured = -1;
+            for (var row : journalRows(c)) {
+                String event = row.get("event").getAsString();
+                if (event.equals("item_picked_up") && row.get("item").getAsString().equals("minecraft:oak_planks"))
+                    picked = row.get("sequence").getAsInt();
+                if (event.equals("obsidian_lava_poured")) poured = row.get("sequence").getAsInt();
+            }
+            h.assertTrue(picked >= 0, "The drop of the dig was never picked up: " + report);
+            h.assertTrue(poured >= 0, "The lava was never poured: " + report);
+            h.assertTrue(picked < poured, "The lava was poured before the drop of the dig was taken out of the hole: picked at "
+                    + picked + ", poured at " + poured + ", " + report);
+        });
+    }
+
+    /**
+     * The hole is filled back only once the drop in it is taken: a drop the pickup never gets (aimed at the player, no room in
+     * the bag) must not hold the order open for ever. A netherite scrap with the game's never-expiring pickup delay lies in the
+     * hole cell; the order must still end within the bound and leave the hole as it is — no block buried under the drop.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aDropLeftInTheHoleDoesNotHoldTheOrderOpenForEver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        plankRoom(h, c, new BlockPos(12, GROUND + 1, 12));
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
+        int planksBefore = count(c, Items.OAK_PLANKS);
+        BlockPos[] hole = {null};
+        long[] stuckAt = {0};
+        h.onEachTick(() -> {
+            if (hole[0] != null) return;
+            for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(c.blockPosition()).inflate(4)))
+                if (drop.isAlive() && drop.getItem().is(Items.OBSIDIAN)) {
+                    hole[0] = drop.blockPosition().immutable();
+                    var stuck = new net.minecraft.world.entity.item.ItemEntity(h.getLevel(), drop.getX(), drop.getY(), drop.getZ(),
+                            new ItemStack(Items.NETHERITE_SCRAP));
+                    // 32767 is the game's own "never picked up" delay.
+                    stuck.setPickUpDelay(32767);
+                    h.getLevel().addFreshEntity(stuck);
+                    stuckAt[0] = h.getLevel().getGameTime();
+                    return;
+                }
+        });
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(
+                "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":1}]"));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(),
+                "gametest-obsidian-hole-bound", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(),
+                    "A drop in the hole held the order open: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "Not one obsidian: " + count(c, Items.OBSIDIAN) + ", " + report);
+            h.assertTrue(hole[0] != null, "The make never mined an obsidian to leave a hole: " + report);
+            h.assertTrue(h.getLevel().getBlockState(h.absolutePos(hole[0])).isAir(),
+                    "The hole was filled over the drop: " + h.getLevel().getBlockState(h.absolutePos(hole[0])) + ", " + report);
+            long waited = h.getLevel().getGameTime() - stuckAt[0];
+            h.assertTrue(waited <= 260, "The order waited " + waited + " ticks for the drop in the hole, past the bound (stuck at "
+                    + stuckAt[0] + ", now " + h.getLevel().getGameTime() + "): " + report);
+            h.assertTrue(count(c, Items.OAK_PLANKS) == planksBefore + 1,
+                    "The plank the dig gave was not kept when the hole stayed: " + count(c, Items.OAK_PLANKS) + " of "
+                            + (planksBefore + 1) + ", " + report);
+        });
+    }
+
+    /**
      * The same house: no plank of the floor ignites or burns while the block is made. Lava in a plank hole can set the planks
      * around it alight for the tick it stands there; his water must go over it before that tick ends. No fire is allowed anywhere
      * in the room at any tick, and after the make every floor cell must be the very block it was before.
@@ -1169,6 +1284,347 @@ public final class CompanionObsidianTests {
                         "The floor at " + floor.getKey().toShortString() + " is not what it was: "
                                 + h.getLevel().getBlockState(h.absolutePos(floor.getKey())) + ", was " + floor.getValue());
         });
+    }
+
+    /**
+     * The live bug of #105 (PATH7): an obsidian ten blocks above his feet, nothing under it, so no stand cell reaches it.
+     * With a diamond pickaxe and soil in his bag, «Олег, добудь обсидиан»: he builds a column of his own soil up to the block,
+     * mines it from the top, and comes down with every block of the column back in the bag — the ground left as it was.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 5000)
+    public static void obsidianTenAboveHisFeetIsMinedFromAColumnOfHisOwnSoil(GameTestHelper h) {
+        ground(h);
+        BlockPos obsidian = new BlockPos(12, GROUND + 11, 16);
+        h.setBlock(obsidian, Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 20));
+        double groundY = c.getY();
+        int[] supports = {0};
+        double[] highest = {0};
+        h.onEachTick(() -> { supports[0] = Math.max(supports[0], c.getTemporarySupportCount()); highest[0] = Math.max(highest[0], c.getY()); });
+        String command = CompanionLocalCommands.route("Олег, добудь обсидиан", "Олег");
+        h.assertTrue(command != null, "«Олег, добудь обсидиан» went to the model");
+        var plan = CompanionLocalCommands.actions(command);
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-way", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "Not the obsidian above him: " + count(c, Items.OBSIDIAN) + ", " + report);
+            h.assertBlockPresent(Blocks.AIR, obsidian);
+            h.assertTrue(supports[0] >= 7, "He never built up to it: supports " + supports[0] + ", highest y " + highest[0] + ", " + report);
+            h.assertTrue(highest[0] > groundY + 5, "He never stood above the ground: highest y " + highest[0] + ", " + report);
+            h.assertTrue(c.onGround() && Math.abs(c.getY() - groundY) < 0.6, "He did not come back down: y " + c.getY() + ", " + report);
+            h.assertTrue(c.getTemporarySupportCount() == 0, "The column is still standing: " + c.getTemporarySupportCount());
+            h.assertTrue(dirtAboveGround(h) == 0, "A block of his column was left standing");
+            h.assertTrue(count(c, Items.DIRT) == 20, "The soil of his column was lost: " + count(c, Items.DIRT));
+            h.assertBlockPresent(Blocks.GRASS_BLOCK, new BlockPos(12, GROUND, 16));
+        });
+    }
+    /**
+     * The live report of PATH7: «добудь обсидиан» without his name and «олег добудь обсидиан» are the same order of ten
+     * (a portal frame), and one obsidian hangs ten blocks above each of two identical scenes. The phrasing must not decide
+     * the outcome: both promise only what is there — one block — mine it, come down, take the drop and end with
+     * «Накопал обсидиана: 1.» instead of refusing for the nine blocks that are not.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 8000)
+    public static void thePhraseWithAndWithoutHisNameGivesTheSameOutcome(GameTestHelper h) {
+        ground(h);
+        BlockPos bareBlock = new BlockPos(8, GROUND + 11, 8);
+        BlockPos namedBlock = new BlockPos(24, GROUND + 11, 24);
+        h.setBlock(bareBlock, Blocks.OBSIDIAN);
+        h.setBlock(namedBlock, Blocks.OBSIDIAN);
+        CompanionEntity bare = spawnAt(h, 6, 8);
+        CompanionEntity named = spawnAt(h, 22, 24);
+        for (CompanionEntity c : List.of(bare, named)) {
+            c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+            c.setItem(1, new ItemStack(Items.DIRT, 20));
+        }
+        String bareCommand = CompanionLocalCommands.route("добудь обсидиан", "Олег");
+        String namedCommand = CompanionLocalCommands.route("Олег, добудь обсидиан", "Олег");
+        h.assertTrue(bareCommand != null && namedCommand != null, "A phrase went to the model: " + bareCommand + " / " + namedCommand);
+        h.assertTrue(bareCommand.equals(namedCommand), "The phrasing decides the command: " + bareCommand + " / " + namedCommand);
+        var bareFuture = CompanionPlanRunner.run(CompanionLocalCommands.actions(bareCommand),
+                new CompanionServerPlanPort(h.getLevel().getServer(), bare.getOwnerId(), "gametest-obsidian-bare", () -> false));
+        var namedFuture = CompanionPlanRunner.run(CompanionLocalCommands.actions(namedCommand),
+                new CompanionServerPlanPort(h.getLevel().getServer(), named.getOwnerId(), "gametest-obsidian-named", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(bareFuture.isDone() && namedFuture.isDone() && !bareFuture.isCompletedExceptionally() && !namedFuture.isCompletedExceptionally(),
+                    "A plan still running: " + bare.getLastTaskResult() + " / " + named.getLastTaskResult());
+            String bareReport = bareFuture.join().report(), namedReport = namedFuture.join().report();
+            h.assertTrue(bareReport.equals(namedReport), "The phrasing changed the outcome:\n" + bareReport + "\n---\n" + namedReport);
+            h.assertTrue(bareReport.contains("Накопал обсидиана: 1"), "Not the one block that was there: " + bareReport);
+            h.assertTrue(!bareReport.contains("Не нашёл лавы") && !bareReport.contains("Полторы минуты"), "A wrong end: " + bareReport);
+            h.assertTrue(count(bare, Items.OBSIDIAN) == 1 && count(named, Items.OBSIDIAN) == 1,
+                    "The drop is not in the bag: " + count(bare, Items.OBSIDIAN) + " / " + count(named, Items.OBSIDIAN) + ", " + bareReport);
+            h.assertBlockPresent(Blocks.AIR, bareBlock);
+            h.assertBlockPresent(Blocks.AIR, namedBlock);
+            h.assertTrue(bare.getTemporarySupportCount() == 0 && named.getTemporarySupportCount() == 0,
+                    "A column stands: " + bare.getTemporarySupportCount() + " / " + named.getTemporarySupportCount());
+            h.assertTrue(count(bare, Items.DIRT) == 20 && count(named, Items.DIRT) == 20,
+                    "The soil of a column was lost: " + count(bare, Items.DIRT) + " / " + count(named, Items.DIRT));
+            h.assertTrue(dirtAboveGround(h) == 0, "A block of a column was left standing");
+            h.assertBlockPresent(Blocks.GRASS_BLOCK, new BlockPos(8, GROUND, 8));
+            h.assertBlockPresent(Blocks.GRASS_BLOCK, new BlockPos(24, GROUND, 24));
+        });
+    }
+    /**
+     * The live order of PATH7, with the owner's own correction (26.11): mine, the drop comes to rest on the top of the column he
+     * stands on and is taken there, then he steps down dismantling the column behind him, then done. Standing on his own column
+     * while the drop lies below is not progress, and the watchdog must not close the order for it: no «Полторы минуты» and no
+     * «Не нашёл лавы» for the nine blocks that were never there.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 5000)
+    public static void obsidianAboveIsTakenFromHisColumnThenItComesDown(GameTestHelper h) {
+        ground(h);
+        BlockPos obsidian = new BlockPos(12, GROUND + 11, 16);
+        h.setBlock(obsidian, Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 20));
+        long[] minedAt = {-1}, downAt = {-1}, bagAt = {-1}, doneAt = {-1}; int[] supportsAtBag = {-1}, most = {0};
+        String command = CompanionLocalCommands.route("добудь обсидиан", "Олег");
+        h.assertTrue(command != null, "«добудь обсидиан» went to the model");
+        var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-order", () -> false));
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], c.getTemporarySupportCount());
+            if (minedAt[0] < 0 && h.getBlockState(obsidian).is(Blocks.AIR)) minedAt[0] = h.getTick();
+            if (minedAt[0] >= 0 && downAt[0] < 0 && c.getTemporarySupportCount() < most[0]) downAt[0] = h.getTick();
+            if (bagAt[0] < 0 && count(c, Items.OBSIDIAN) > 0) { bagAt[0] = h.getTick(); supportsAtBag[0] = c.getTemporarySupportCount(); }
+            if (doneAt[0] < 0 && future.isDone()) doneAt[0] = h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(most[0] >= 7, "He never built up to it: supports " + most[0] + ", " + report);
+            h.assertTrue(minedAt[0] >= 0, "The obsidian above him was never mined: " + report);
+            h.assertTrue(bagAt[0] > minedAt[0], "The drop was not taken after mining: mined " + minedAt[0] + ", bag " + bagAt[0] + ", " + report);
+            // The drop rests on the top of his own column, at his feet: it is taken there, and only then the column comes down.
+            h.assertTrue(supportsAtBag[0] > 0, "He took the drop only after the column came down: " + supportsAtBag[0] + ", " + report);
+            h.assertTrue(downAt[0] > bagAt[0], "The column came down before the drop was taken: bag " + bagAt[0] + ", down " + downAt[0] + ", " + report);
+            h.assertTrue(doneAt[0] >= bagAt[0], "The order ended before the drop was in the bag: " + report);
+            h.assertTrue(report.contains("Накопал обсидиана: 1"), "Not an honest count: " + report);
+            h.assertTrue(!report.contains("Полторы минуты") && !report.contains("Не нашёл лавы"), "A wrong end: " + report);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "The drop is not in the bag: " + count(c, Items.OBSIDIAN) + ", " + report);
+            h.assertTrue(c.getTemporarySupportCount() == 0 && dirtAboveGround(h) == 0, "A block of the column was left standing");
+            h.assertTrue(count(c, Items.DIRT) == 20, "The soil of the column was lost: " + count(c, Items.DIRT));
+        });
+    }
+    /**
+     * An obsidian two blocks up on a stone ledge beside him, its drop resting on the ledge: a walk reaches a stand cell, so no
+     * column is built and none of his soil is spent.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void obsidianHeCanWalkToIsNotBuiltUpTo(GameTestHelper h) {
+        ground(h);
+        BlockPos ledge = new BlockPos(12, GROUND + 1, 16);
+        BlockPos obsidian = ledge.above();
+        h.setBlock(ledge, Blocks.STONE);
+        h.setBlock(obsidian, Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 20));
+        int[] supports = {0};
+        h.onEachTick(() -> supports[0] = Math.max(supports[0], c.getTemporarySupportCount()));
+        String command = CompanionLocalCommands.route("Олег, добудь обсидиан", "Олег");
+        h.assertTrue(command != null, "«Олег, добудь обсидиан» went to the model");
+        var plan = CompanionLocalCommands.actions(command);
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-walkable", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1, "Not the obsidian he could walk to: " + count(c, Items.OBSIDIAN) + ", " + report);
+            h.assertBlockPresent(Blocks.AIR, obsidian);
+            h.assertTrue(supports[0] == 0, "A column was built to a block the walk reached: " + supports[0]);
+            h.assertTrue(dirtAboveGround(h) == 0, "A block of his column was left standing");
+            h.assertTrue(count(c, Items.DIRT) == 20, "The soil was spent on a reachable block: " + count(c, Items.DIRT));
+        });
+    }
+    /** The switch off: the same obsidian above him is left, no column is raised and none of his soil is spent. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void withTheWaySwitchedOffTheObsidianAboveIsLeft(GameTestHelper h) {
+        ground(h);
+        BlockPos obsidian = new BlockPos(12, GROUND + 11, 16);
+        h.setBlock(obsidian, Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setBuildWay(false);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.DIRT, 20));
+        int[] supports = {0};
+        h.onEachTick(() -> supports[0] = Math.max(supports[0], c.getTemporarySupportCount()));
+        String command = CompanionLocalCommands.route("Олег, добудь обсидиан", "Олег");
+        h.assertTrue(command != null, "«Олег, добудь обсидиан» went to the model");
+        var plan = CompanionLocalCommands.actions(command);
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-way-off", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.OBSIDIAN) == 0, "The obsidian above was taken with the switch off: " + count(c, Items.OBSIDIAN));
+            h.assertBlockPresent(Blocks.OBSIDIAN, obsidian);
+            h.assertTrue(supports[0] == 0, "A column was built with the switch off: " + supports[0]);
+            h.assertTrue(count(c, Items.DIRT) == 20, "The soil was spent with the switch off: " + count(c, Items.DIRT));
+        });
+    }
+    /**
+     * One obsidian lies about, a bucket of lava in his bag and no water at all: the order for two promises only the block that
+     * lies — the bucket cannot be used without water — so he mines it, ends with «Накопал обсидиана: 1.» and his lava bucket
+     * stays in the bag, never spent on a block that was not promised (PATH7: an order promises only what is there).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oneObsidianAndALavaBucketWithoutWaterPromisesOnlyTheBlock(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(12, GROUND + 1, 16), Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.LAVA_BUCKET));
+        // Obsidian lies about, so the plan asks for no water and promises only that one block.
+        var plan = c.obtainPlan(OBSIDIAN, 2);
+        h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 1))), "Not the one that lies: " + plan);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Накопал обсидиана: 1."), "Not an honest count: " + report);
+            h.assertTrue(!report.contains("Нет ведра воды") && !report.contains("Не нашёл лавы") && !report.contains("лава рядом кончилась"),
+                    "A block that was never promised is said to be missing: " + report);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 1 && count(c, Items.BUCKET) == 0,
+                    "His lava was spent: " + c.getStoredItemsSummary() + ", " + report);
+        });
+    }
+    /**
+     * «Добудь 2 обсидиана» with one bucket of lava and one of water and nothing about to mine or cool: the buckets make one
+     * block, so the order promises one, makes it and ends with «Накопал обсидиана: 1.» — his lava spent, the empty bucket and
+     * his water back — never «не выполнено» for the second block that nothing could give.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void anOrderForTwoWithOneLavaBucketPromisesOneAndMakesIt(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
+        String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
+        var plan = CompanionLocalCommands.actions(route);
+        h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Накопал обсидиана: 1."), "Not the one block his buckets make: " + report);
+            h.assertTrue(!report.contains("Рядом нечего копать") && !report.contains("Полторы минуты"), "A wrong end: " + report);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 0 && count(c, Items.BUCKET) == 1
+                    && count(c, Items.WATER_BUCKET) == 1, "His buckets are lost or doubled: " + c.getStoredItemsSummary() + ", " + report);
+        });
+    }
+    /**
+     * The obsidian the player set down himself is the order's target: the two blocks he set down on his site, lying apart by the
+     * chest of his, are mined for «добудь 2 обсидиана», while the lava pond on his site is still his — no water is poured over it
+     * and his bucket comes back untouched (PATH7: «do not break the player's build» keeps the soil a way lays and the lava of his
+     * pond, never the block the order named). A wall of three and more touching is his building and keeps it (#208), so the
+     * blocks here lie apart as his lone ones do.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void obsidianThePlayerSetDownIsMinedForHisOrder(GameTestHelper h) {
+        ground(h);
+        List<BlockPos> pond = lava(h, 18, 15, 3, 1);
+        CompanionEntity c = spawn(h);
+        // A chest of his on the surface makes it a building of his (CompanionPlayerBuilds.HOME_SCORE), the two blocks lie in it.
+        placedByPlayer(h, c, new BlockPos(16, GROUND + 1, 22), Blocks.CHEST);
+        List<BlockPos> wall = List.of(new BlockPos(14, GROUND + 1, 20), new BlockPos(16, GROUND + 1, 20));
+        for (BlockPos cell : wall) placedByPlayer(h, c, cell, Blocks.OBSIDIAN);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian from the blocks he set down: " + count(c, Items.OBSIDIAN) + ", " + report);
+            h.assertTrue(!report.contains("Рядом нечего копать"), "He refused over obsidian of his own: " + report);
+            for (BlockPos cell : wall) h.assertBlockPresent(Blocks.AIR, cell);
+            // The lava of his pond is his still: no water poured over it, his bucket in the bag.
+            for (BlockPos cell : pond) h.assertBlockPresent(Blocks.LAVA, cell);
+            h.assertTrue(count(c, Items.WATER_BUCKET) == 1, "He poured his water over the pond: " + report);
+        });
+    }
+
+    /**
+     * One obsidian lies about, a bucket of lava in his bag and no water at all: «добудь 2 обсидиана» promises only the block that
+     * lies — his lava makes no second without water — so he mines it and the order is what the world gave: «Накопал обсидиана: 1.»
+     * and his lava bucket still in the bag, never spent on a block that was not promised (PATH7: an order promises only what is
+     * there; the old wording named the water for the second block, and the plan promised two over one block and one bucket).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void withHisLavaBucketAndNoWaterTheBlockThatLiesIsTheWholeOrder(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(12, GROUND + 1, 16), Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.LAVA_BUCKET));
+        var plan = c.obtainPlan(OBSIDIAN, 2);
+        h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 1))), "Not the one block that lies: " + plan);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Накопал обсидиана: 1."), "Not the one block he mined: " + report);
+            h.assertTrue(!report.contains("Нет ведра воды") && !report.contains("Не нашёл лавы") && !report.contains("лава рядом кончилась"),
+                    "A block that was never promised is said to be missing: " + report);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 1 && count(c, Items.BUCKET) == 0,
+                    "His lava was spent: " + c.getStoredItemsSummary() + ", " + report);
+        });
+    }
+
+    /**
+     * «Добудь 2 обсидиана» with one bucket of lava and one of water and nothing about to mine or cool: the buckets make one
+     * block, so the order promises one and makes it — «Накопал обсидиана: 1.» — his lava spent, the empty bucket and his water
+     * back. The order is what the buckets gave, never «не выполнено» for a second block nothing could give (the old wording
+     * planned the rest again and said «Обсидиана у меня 1, а лавы рядом и вёдрах больше нет»).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void afterHisOwnBucketsMadeWhatTheyCouldTheOrderIsTheOneBlockTheyGave(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(2, new ItemStack(Items.LAVA_BUCKET));
+        String route = CompanionLocalCommands.route("Олег, добудь 2 обсидиана", "Олег");
+        var plan = CompanionLocalCommands.actions(route);
+        h.assertTrue(plan != null && plan.size() == 1, "The phrase is not one step: " + route + " -> " + plan);
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-buckets", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Накопал обсидиана: 1."), "He does not say what he made: " + report);
+            h.assertTrue(!report.contains("Рядом нечего копать") && !report.contains("Обсидиана у меня 1, а лавы рядом и в вёдрах больше нет"),
+                    "The old line over the block his buckets made: " + report);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 1 && count(c, Items.LAVA_BUCKET) == 0 && count(c, Items.BUCKET) == 1
+                    && count(c, Items.WATER_BUCKET) == 1, "His buckets are lost or doubled: " + c.getStoredItemsSummary() + ", " + report);
+        });
+    }
+
+    /** The soil of a column above the ground of the test: what a column of his leaves behind if it is not taken back. */
+    private static int dirtAboveGround(GameTestHelper h) {
+        int count = 0;
+        for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) for (int y = GROUND + 1; y <= GROUND + 12; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.DIRT)) count++;
+        return count;
+    }
+
+    /** The same companion of a scene of its own, at this cell, with a player of its own beside it (two scenes in one test). */
+    private static CompanionEntity spawnAt(GameTestHelper h, int x, int z) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
+        bind(h, c, x - 2, z);
+        c.setSearchRadius(16);
+        return c;
+    }
+
+    private static void bind(GameTestHelper h, CompanionEntity c, int playerX, int playerZ) {
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(playerX, GROUND + 1, playerZ));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
     }
 
     /**
@@ -1215,6 +1671,25 @@ public final class CompanionObsidianTests {
     /** His water buckets gone, as a fall or the player would take them mid-make. */
     private static void takeWaterAway(CompanionEntity c) {
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.WATER_BUCKET)) c.setItem(slot, ItemStack.EMPTY);
+    }
+
+    /** The journal rows of this companion's trace, parsed so a test can compare the order of two events. */
+    private static List<com.google.gson.JsonObject> journalRows(CompanionEntity c) {
+        dev.aicompanion.CompanionDiagnostics.flush();
+        var directory = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
+        List<com.google.gson.JsonObject> rows = new ArrayList<>();
+        // The files a long run may have rolled it into, then the latest one.
+        for (String name : List.of("companion-3.jsonl", "companion-2.jsonl", "companion-1.jsonl", "companion-latest.jsonl")) {
+            java.nio.file.Path file = directory.resolve(name);
+            if (!java.nio.file.Files.exists(file)) continue;
+            try {
+                for (String line : java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                    var row = JsonParser.parseString(line).getAsJsonObject();
+                    if (row.has("trace") && row.get("trace").getAsString().equals(c.diagnosticTrace())) rows.add(row);
+                }
+            } catch (java.io.IOException | com.google.gson.JsonParseException ignored) { }
+        }
+        return rows;
     }
 
     /** The take-back order as the diagnostics keep it: his water scooped into its bucket before the lava of the pour went back. */
