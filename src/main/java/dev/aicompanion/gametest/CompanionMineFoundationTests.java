@@ -79,6 +79,27 @@ public final class CompanionMineFoundationTests {
         h.succeed();
     }
 
+    /** A step that lacks only its floor lays it over a hollow, but not over a chasm (run e54-s20261031/descent fell 24 blocks off such a floor). */
+    @GameTest(batch = "mine_core", template = "marathon_cave")
+    public static void aFloorIsLaidOverAGapButNotOverAChasm(GameTestHelper h) {
+        ground(h);
+        var level = h.getLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(10, TOP - 2, SIZE / 2)); // sixteen cells of stone under the next floor
+        for (BlockPos cell : CompanionShaftPlan.column(stand)) level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        BlockPos floor = CompanionShaftPlan.nextStand(stand, Direction.EAST).below();
+        for (BlockPos cell : CompanionShaftPlan.advanceCells(stand, Direction.EAST)) level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        level.setBlock(floor, Blocks.AIR.defaultBlockState(), 2 | 16);
+        var gap = CompanionShaftPlan.assessStep(level, stand, Direction.EAST, Set.of(), CompanionShaftPlan.Avoid.NONE);
+        h.assertTrue(gap.kind() == Kind.FLOOR && floor.equals(gap.cell()), "A floor over a gap of one: " + gap);
+        for (int k = 1; k <= 9; k++) level.setBlock(floor.below(k), Blocks.AIR.defaultBlockState(), 2 | 16);
+        var hollow = CompanionShaftPlan.assessStep(level, stand, Direction.EAST, Set.of(), CompanionShaftPlan.Avoid.NONE);
+        h.assertTrue(hollow.kind() == Kind.FLOOR, "A floor over a hollow of ten: " + hollow);
+        for (int k = 10; k <= 13; k++) level.setBlock(floor.below(k), Blocks.AIR.defaultBlockState(), 2 | 16);
+        var chasm = CompanionShaftPlan.assessStep(level, stand, Direction.EAST, Set.of(), CompanionShaftPlan.Avoid.NONE);
+        h.assertTrue(chasm.kind() == Kind.BLOCKED, "A floor over a chasm: " + chasm);
+        h.succeed();
+    }
+
     /** East is blocked by hidden water and so is the left; the turn takes the free right side, and none when both are blocked. */
     @GameTest(batch = "mine_core", template = "marathon_cave")
     public static void forcedTurnTakesTheFreePerpendicularSide(GameTestHelper h) {
