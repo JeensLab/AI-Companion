@@ -831,6 +831,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setFenceGates(boolean on) { fenceGatesOn = on; }
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
+    public void setCritJump(boolean on) { combat.crit.on = on; }
     public void setLavaBridge(boolean on) { lavaBridgeOn = on; }
     public void setDigThrough(boolean on) { digThroughOn = on; }
     public void setExtinguish(boolean on) { waterBucket.extinguishOn = on; }

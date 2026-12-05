@@ -58,8 +58,8 @@ final class CompanionHighGround extends Goal {
      * him, as a player does (a zombie that jumps at the column does not reach him there), else two, where a jump may land a blow now and then.
      */
     private static final int CROWD = 3, HURT_CROWD = 2, TALL = 3, LOW = 2;
-    /** At this health or below he is wounded and two of them are a crowd. */
-    private static final float WARY_HEALTH = 13;
+    /** At this health or below he is wounded and two of them are a crowd (for the crit's jump too, CompanionCrit). */
+    static final float WARY_HEALTH = 13;
     /** A mob that struck him on the column from this much above its foot stands where it reaches him: a ledge beside it, a spider up its side. */
     private static final double REACHES_FROM = .9;
     /** How far from the middle of the top block he lets a blow move him before he steps back to it, and the pace of that step. */
@@ -67,7 +67,8 @@ final class CompanionHighGround extends Goal {
     /** How far from the middle of the column he leans to look down its side: to the edge of its top block. */
     private static final double LEAN = .5;
     /** How far he counts them, and how near one presses on him so that his blow must throw it back before a block goes under his feet. */
-    private static final double LOOKOUT = 10, TOUCH_SQR = 1.5 * 1.5;
+    static final double LOOKOUT = 10;
+    private static final double TOUCH_SQR = 1.5 * 1.5;
     /**
      * How near more than one of them leaves no time for a column where he stands: a zombie walks some three cells while a column of
      * three goes up, and the second of them is on him before it is.
@@ -376,7 +377,7 @@ final class CompanionHighGround extends Goal {
         if (nearest != null && c.distanceToSqr(nearest) < TOUCH_SQR && c.combat.swingReady() && c.onGround()) {
             c.selectWeaponForCombat();
             c.getLookControl().setLookAt(nearest);
-            c.combat.strike(nearest);
+            c.combat.strike(nearest, c.getSensing().hasLineOfSight(nearest), false);
         }
         CompanionPillar.Outcome outcome = c.temporaryPillar.tickUp(height);
         if (outcome == CompanionPillar.Outcome.FAILED) { retryAt = c.tickCount + RETRY_TICKS; over = true; }
@@ -403,7 +404,7 @@ final class CompanionHighGround extends Goal {
         c.setTarget(nearest);
         c.getLookControl().setLookAt(nearest);
         // Seen over the edge of the column or not, it is one of those about him: the blow does not ask his eyes from the middle of the column again.
-        c.combat.strike(nearest, true);
+        c.combat.strike(nearest, true, false);
         if (c.isWithinMeleeAttackRange(nearest)) idle = 0;
         else if (++idle > PATIENCE) { retryAt = c.tickCount + AFTER_PATIENCE; over = idledOut = true; }
     }

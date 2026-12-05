@@ -170,7 +170,7 @@ final class CompanionFootwork {
     }
 
     /** Nothing about the cell (his footprint and the cells round it) burns, pricks or poisons him: no lava under, beside or in it, no fire, magma, berry bush, wither rose, powder snow or cactus. */
-    private static boolean harmless(ServerLevel level, BlockPos feet) {
+    static boolean harmless(ServerLevel level, BlockPos feet) {
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             for (int dy = -1; dy <= 1; dy++) if (level.getFluidState(feet.offset(dx, dy, dz)).is(FluidTags.LAVA)) return false;
             if (level.getBlockState(feet.offset(dx, -1, dz)).is(Blocks.MAGMA_BLOCK)) return false;
