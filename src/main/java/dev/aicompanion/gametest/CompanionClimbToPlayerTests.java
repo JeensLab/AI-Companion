@@ -447,7 +447,11 @@ public final class CompanionClimbToPlayerTests {
         noStairsInTheOpen(h, new BlockPos(CENTER + 4, GROUND + 12, CENTER));
     }
 
-    /** Oleg on level ground, the player at {@code spot} out of reach above: the hand-over ends with no block laid in the air round him. */
+    /**
+     * Oleg on level ground, the player at {@code spot} out of reach above: the hand-over ends with no stair and no bridge laid in the air round him.
+     * A torch lit in the dark is no stair: the path light is another deed, and the suite's own rule for a box that must stay untouched is the same
+     * (see {@link #givesNothingAndChangesNothing}) — the climb's promise is no stairs, no bridge, no wall dug, not no light.
+     */
     private static void noStairsInTheOpen(GameTestHelper h, BlockPos spot) {
         CompanionEntity c = rig(h);
         c.setFollowing(false);
@@ -460,7 +464,9 @@ public final class CompanionClimbToPlayerTests {
             CompanionActionResult result = ended(h, c, id);
             for (int x = CENTER - 3; x <= CENTER + 8; x++) for (int z = CENTER - 3; z <= CENTER + 3; z++) for (int y = GROUND + 1; y <= GROUND + 13; y++) {
                 boolean pillar = x == CENTER + 6 && z == CENTER && y <= GROUND + 8 && spot.getY() == GROUND + 9;
-                h.assertTrue(pillar || h.getBlockState(new BlockPos(x, y, z)).isAir(), "A block laid in the open at " + x + "," + y + "," + z + "; he said «" + result.message() + "» | " + report(c));
+                var state = h.getBlockState(new BlockPos(x, y, z));
+                boolean torch = state.is(Blocks.TORCH) || state.is(Blocks.WALL_TORCH);
+                h.assertTrue(pillar || torch || state.isAir(), "A stair or bridge laid in the open at " + x + "," + y + "," + z + " (" + state + "); he said «" + result.message() + "» | " + report(c));
             }
         });
     }
