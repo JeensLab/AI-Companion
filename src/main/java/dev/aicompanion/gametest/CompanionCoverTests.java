@@ -34,22 +34,7 @@ public final class CompanionCoverTests {
      */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void shotByWhatHeCannotReachHeGoesBehindAWall(GameTestHelper h) {
-        for (int x = 0; x < 24; x++) for (int z = 0; z < 24; z++) for (int y = 0; y <= GROUND + 10; y++) {
-            boolean border = x == 0 || x == 23 || z == 0 || z == 23;
-            h.setBlock(new BlockPos(x, y, z), y <= GROUND || border && y <= GROUND + 4 ? Blocks.BEDROCK : Blocks.AIR);
-        }
-        for (int x = 6; x <= 10; x++) for (int y = GROUND + 1; y <= GROUND + 4; y++) h.setBlock(new BlockPos(x, y, 6), Blocks.STONE);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, GROUND + 1, 8);
-        var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(14, GROUND + 1, 16));
-        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
-        c.setOwnerId(owner.getUUID());
-        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
-        CompanionEvents.getOwnedCompanion(owner);
-        CompanionEvents.executeAction(owner, "wait", "", 1);
-        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
-        c.setItem(0, new ItemStack(Items.BREAD, 8));
-        c.setHealth(10);
+        CompanionEntity c = arena(h);
         Blaze blaze = h.spawn(EntityType.BLAZE, 8, GROUND + 7, 14);
         blaze.setNoAi(true);
         blaze.setNoGravity(true);
@@ -70,6 +55,44 @@ public final class CompanionCoverTests {
             if (tick >= 280) h.fail("Never went out of the blaze's sight: at " + c.blockPosition().toShortString() + ", health " + c.getHealth()
                     + ", target " + c.getTarget() + ", hidden since " + hiddenSince[0]);
         });
+    }
+
+    /**
+     * A skeleton on his own floor shoots him: his way leads to it, so he goes and strikes it, not behind the wall (Opus review: a way
+     * search not finished in its tick read as «no way» and sent him from a skeleton he could reach).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void shotByWhatHeCanReachHeFightsIt(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        var skeleton = h.spawn(EntityType.SKELETON, 8, GROUND + 1, 15);
+        skeleton.setNoAi(true);
+        h.runAtTickTime(2, () -> c.hurt(h.getLevel().damageSources().arrow(
+                new net.minecraft.world.entity.projectile.Arrow(h.getLevel(), skeleton, new ItemStack(Items.ARROW), null), skeleton), 1));
+        h.onEachTick(() -> {
+            h.assertTrue(c.getZ() >= h.absoluteVec(new Vec3(0, 0, 7)).z, "He went behind the wall from a skeleton he can reach: " + c.blockPosition().toShortString());
+            if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+        });
+    }
+
+    /** A floor walled about, a wall four high across it, he stands before it with a sword, bread and ten health; the player waits away. */
+    private static CompanionEntity arena(GameTestHelper h) {
+        for (int x = 0; x < 24; x++) for (int z = 0; z < 24; z++) for (int y = 0; y <= GROUND + 10; y++) {
+            boolean border = x == 0 || x == 23 || z == 0 || z == 23;
+            h.setBlock(new BlockPos(x, y, z), y <= GROUND || border && y <= GROUND + 4 ? Blocks.BEDROCK : Blocks.AIR);
+        }
+        for (int x = 6; x <= 10; x++) for (int y = GROUND + 1; y <= GROUND + 4; y++) h.setBlock(new BlockPos(x, y, 6), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, GROUND + 1, 8);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(14, GROUND + 1, 16));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        CompanionEvents.executeAction(owner, "wait", "", 1);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        c.setItem(0, new ItemStack(Items.BREAD, 8));
+        c.setHealth(10);
+        return c;
     }
 
     /** Whether the shooter's eyes see his: blocks in between hide him. */
