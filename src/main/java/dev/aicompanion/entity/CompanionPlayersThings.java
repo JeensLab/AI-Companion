@@ -18,6 +18,7 @@ import java.util.UUID;
  * What fell out of the dead player, picked up so it does not despawn. Kept apart from his bag, so nothing of it is eaten, worn,
  * spent or stored, and nothing is marked on the items: once the player is beside him again it is tossed at the player's feet
  * as a gift only the player can take. Saved with him and dropped where he dies, like his own things.
+ * The mined diamonds of his goal that could not be handed over in time are kept the same way (CompanionAgendaDiamonds).
  */
 public final class CompanionPlayersThings {
     /** On a drop of the dead player (LivingDropsEvent): his to keep for the player, not loot of Oleg's. */
@@ -34,8 +35,11 @@ public final class CompanionPlayersThings {
     CompanionPlayersThings(CompanionEntity c) { this.c = c; }
 
     /** Takes what fits of the stack; the rest stays in it, on the floor. */
-    public void keep(ItemStack stack) {
-        if (held.isEmpty()) c.autonomySay("Подобрал твои вещи, отдам, когда подойдёшь.", false);
+    public void keep(ItemStack stack) { keep(stack, "Подобрал твои вещи, отдам, когда подойдёшь."); }
+
+    /** {@code said}: what he says over the first thing kept; null where the one who keeps it says it himself (the diamonds of his goal, CompanionAgendaDiamonds). */
+    void keep(ItemStack stack, String said) {
+        if (held.isEmpty() && said != null) c.autonomySay(said, false);
         for (ItemStack kept : held) {
             if (!ItemStack.isSameItemSameComponents(kept, stack)) continue;
             int move = Math.min(stack.getCount(), kept.getMaxStackSize() - kept.getCount());

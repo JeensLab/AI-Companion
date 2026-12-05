@@ -75,6 +75,7 @@ public final class CompanionPreferences {
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
+                companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
