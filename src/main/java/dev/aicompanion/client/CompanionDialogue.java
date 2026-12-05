@@ -92,12 +92,9 @@ public final class CompanionDialogue {
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
-            case "campfire_song" -> switch (actions.getFirst().item()) {
-                // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
-                // own name: a line promised here would be the very lie this used to tell («сыграю другую» over the same recording).
-                case "saddest", "sadder", "happier", "happiest", "next", "vanilla", "calm", "cheerful" -> "";
-                default -> "Сейчас сыграю.";
-            };
+            // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
+            // «сыграю другую» over the same recording.
+            case "campfire_song" -> "";
             case "set_home" -> "Запомнил, наш дом здесь.";
             case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
             case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";

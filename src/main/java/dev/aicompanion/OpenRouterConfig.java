@@ -220,6 +220,11 @@ public final class OpenRouterConfig {
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
             .translation("config.aicompanion.plays_by_the_fire")
             .define("playsByTheFire", true);
+    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
+            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .translation("config.aicompanion.guitar_on_insist")
+            .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue REPLANT_SAPLINGS = BUILDER
             .comment("Put a sapling of the same wood from his bag on the stump of a tree he felled (a dark oak only from four). Off: the stumps stay bare.")
