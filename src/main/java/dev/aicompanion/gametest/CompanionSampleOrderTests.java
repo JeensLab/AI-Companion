@@ -381,6 +381,33 @@ public final class CompanionSampleOrderTests {
                 }).thenSucceed();
     }
 
+    /**
+     * Two coal ores in a row in a wall, he on the far side from the player: the back one, nearer the player, is open only to the player's
+     * side, hidden from him behind the front one when the search starts. Mined, the front one opens it to him: hidden ore is looked at again
+     * by the next look, so both are brought.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1400)
+    public static void oreHiddenBehindTheFirstIsSeenOnceTheFirstIsMined(GameTestHelper h) {
+        Scene scene = scene(h);
+        for (int x = 19; x <= 21; x++) for (int y = 3; y <= 5; y++) for (int z = 10; z <= 18; z++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        BlockPos front = new BlockPos(19, 3, 14), back = new BlockPos(20, 3, 14);
+        h.setBlock(front, Blocks.COAL_ORE); h.setBlock(back, Blocks.COAL_ORE);
+        h.setBlock(new BlockPos(19, 4, 14), Blocks.AIR); h.setBlock(new BlockPos(21, 3, 14), Blocks.AIR);
+        BlockPos stand = h.absolutePos(new BlockPos(16, 3, 14));
+        scene.companion.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        scene.companion.setFollowing(false);
+        scene.companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var order = run(h, scene, Items.COAL, 2, new AtomicBoolean());
+        h.onEachTick(() -> {
+            long question = scene.companion.sampleCraftQuestion();
+            if (question != 0) CompanionEvents.answerSampleCraft(scene.player, scene.companion.getUUID(), question, false);
+        });
+        h.succeedWhen(() -> {
+            verifyDelivery(h, scene, order, Items.COAL, 2, 2);
+            h.assertTrue(h.getBlockState(front).isAir() && h.getBlockState(back).isAir(), "Not both ores mined: " + h.getBlockState(front) + " " + h.getBlockState(back));
+        });
+    }
+
     private record Scene(CompanionEntity companion, ServerPlayer player) { }
     private record Order(PlannedAction sample, CompletableFuture<CompanionPlanRunner.Outcome> result) { }
 

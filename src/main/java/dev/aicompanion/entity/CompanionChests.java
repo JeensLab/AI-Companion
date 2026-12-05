@@ -24,6 +24,10 @@ final class CompanionChests {
 
     /** The block id a store or take order named («в бочку»); null for an order that names none, which means the chests. */
     String kind;
+    /** The place a store order of the diamond goal names (CompanionAgendaDiamonds): only the chests of the home, which is {@link #homePos}. */
+    static final String HOME = "home";
+    boolean homeOnly;
+    BlockPos homePos;
     /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
     String cell = "auto";
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
@@ -69,6 +73,7 @@ final class CompanionChests {
             w.resetApproach();
             if (w.target == null) {
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
+                if (homeOnly) { w.finish(w.transferred > 0, "В сундуках дома нет места для этих вещей."); return; }
                 if (w.newChests >= 1) { w.finish(false, "Сложил " + w.transferred + " предметов, но оставшиеся вещи не помещаются. Они остались в сумке."); return; }
                 if (w.trip.toStation("minecraft:chest")) return;
                 if (!hasChestItem()) {
@@ -262,6 +267,7 @@ final class CompanionChests {
         List<BlockPos> found = new ArrayList<>();
         BlockPos center = w.owner.blockPosition();
         for (BlockPos pos : blockEntitiesNear(level)) {
+            if (awayFromHome(pos)) continue;
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
             // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»).
             if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) continue;
@@ -340,7 +346,7 @@ final class CompanionChests {
         if (pos.distSqr(w.owner.blockPosition()) > radius * radius) return null;
         if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) return null;
         // An order inside the house uses only its interior, as usableChests does.
-        if (w.insideHouse && !w.house.inside(pos)) return null;
+        if (w.insideHouse && !w.house.inside(pos) || awayFromHome(pos)) return null;
         Container chest = containerAt(level, pos);
         if (chest == null) {
             // What he set down is gone or is no container this order may use: the next order goes the old way.
@@ -349,6 +355,9 @@ final class CompanionChests {
         }
         return takesSomething(chest) ? pos : null;
     }
+
+    /** A store order of the diamond goal leaves every chest that is not of the home alone, however near. */
+    private boolean awayFromHome(BlockPos pos) { return homeOnly && pos.distSqr(homePos) > CompanionHomeTrip.HOME_RADIUS * CompanionHomeTrip.HOME_RADIUS; }
 
     /** Whether a store order would put anything of his bag into this chest now (the reserves counted down). */
     private boolean takesSomething(Container chest) {

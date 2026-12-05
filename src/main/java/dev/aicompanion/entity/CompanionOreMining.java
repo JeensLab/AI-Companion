@@ -37,6 +37,8 @@ final class CompanionOreMining {
     private Boolean noWalkHome;
     private long homeWork = -1;
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
+    /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
+    static final String NOT_SEEN = "Не вижу рядом руды";
 
     CompanionOreMining(CompanionWork w) { this.w = w; }
 
@@ -139,7 +141,7 @@ final class CompanionOreMining {
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.oreCandidates == null) {
             if (w.oreSearch == null) {
-                w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner.getSearchRadius(), w.ore);
+                w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
                 lackedPlugs.clear(); lackedSpringPlugs.clear(); wayWater.clear(); overLava.clear(); lavaFalls.clear();
             }
             if (!w.oreSearch.scan(level)) { w.owner.workStatus("Ищу «" + w.ore.oreName + "» в пределах " + w.oreSearch.radius() + " блоков."); return; }
@@ -209,10 +211,8 @@ final class CompanionOreMining {
         if (walk != null && !walk.found()) walk = null;
         if (walk != null && !safeOreApproach(walk.path())) { w.oreOffFoot.add(walk.block()); walk = null; }
         int budget = 2;
-        java.util.Map<BlockPos, Double> keys = new java.util.HashMap<>();
-        for (BlockPos candidate : sorted) keys.put(candidate, oreDigKey(candidate));
-        for (BlockPos candidate : sorted.stream().sorted(Comparator.comparingDouble(keys::get)).toList()) {
-            if (walk != null && keys.get(candidate) >= walk.length()) break;
+        for (BlockPos candidate : sorted) {
+            if (walk != null && Math.sqrt(w.owner.distanceToSqr(candidate.getCenter())) >= walk.length()) break;
             if (w.oreNoTunnel.contains(candidate)) continue;
             if (budget-- <= 0) { w.oreChoosing = true; return null; }
             if (!w.oreOffFoot.contains(candidate) && (walk == null || !group.contains(candidate))) {
@@ -264,15 +264,6 @@ final class CompanionOreMining {
         if (route == null || !route.canReach() || route.getEndNode() == null) return false;
         return !w.owner.autonomy().running() || w.oreExit == null
                 || CompanionMiningNavigation.canWalkBackUp(w.owner, route.getEndNode().asBlockPos(), w.oreExit.getY());
-    }
-    /** Straight distance, and a hidden ore costs the digging to it: the order in which tunnels are worth a look. */
-    private double oreDigKey(BlockPos pos) {
-        return Math.sqrt(w.owner.distanceToSqr(pos.getCenter())) + (exposedOre(pos) ? 0 : 6);
-    }
-    private boolean exposedOre(BlockPos pos) {
-        for (Direction side : Direction.values())
-            if (w.owner.level().getBlockState(pos.relative(side)).getCollisionShape(w.owner.level(), pos.relative(side)).isEmpty()) return true;
-        return false;
     }
     private BlockPos chosenOre(BlockPos candidate, Path route) {
         w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear();
@@ -401,7 +392,8 @@ final class CompanionOreMining {
     private boolean safeOreSwing(ServerLevel level, BlockPos pos) {
         if (blockedOreCell(level, pos)) { unreachable(w.target); rejectOre(); return false; }
         if (CompanionLighting.supportsLight(level, pos)) { blockOreCell(level, pos, "path_light"); return false; }
-        if (!w.owner.autonomy().running() && !w.owner.autonomy().protectsReturn()) return true;
+        // A tunnel he came down by is his way up whoever gave the order: its steps are left in a player's or a goal's order too.
+        if (w.oreExit == null && !w.owner.autonomy().running() && !w.owner.autonomy().protectsReturn()) return true;
         if (CompanionMiningNavigation.supportsLivingEntity(w.owner, pos)) {
             w.breaking.reset();
             if (level.getGameTime() - w.lastProgressTick > 160) { blockOreCell(level, pos, "occupied_support"); return false; }
@@ -420,6 +412,8 @@ final class CompanionOreMining {
         return true;
     }
     private boolean blockedOreCell(ServerLevel level, BlockPos pos) {
+        // The floor of a step of his own mine is no cell for a tunnel: dug out, it leaves the way up with a hole.
+        if (w.mine.carriesStand(pos)) return true;
         BlockState blocked = w.oreBlockedCells.get(pos);
         if (blocked == null) return false;
         if (blocked.equals(level.getBlockState(pos))) return true;
@@ -528,6 +522,8 @@ final class CompanionOreMining {
         BlockPos exit = exitCell();
         w.route.legsEnd(exit == null || w.owner.getY() >= exit.getY() - .5); w.route.abandon();
         int gained = Math.max(0, w.items.countCarried(w.ore.drop) - w.oreDropsBefore);
+        // Whether the surface has coal for torches is kept with the mine: out of light below, he climbs for coal only where some was found.
+        if (w.ore == CompanionOre.Kind.COAL && CompanionExpeditionRecord.underSky(w.owner.level(), w.owner.blockPosition().above())) w.mine.coalAbove(gained > 0);
         String got = "«" + w.ore.oreName + "»: в сумке прибавилось " + gained + " «" + CompanionWork.itemName(w.ore.drop) + "».";
         String below = exit != null && w.owner.getY() < exit.getY() - .5
                 ? " Наверх пока не выбрался: стою на " + w.owner.blockPosition().toShortString() + "." : "";
@@ -544,7 +540,7 @@ final class CompanionOreMining {
         int radius = w.oreSearch == null ? w.owner.getSearchRadius() : w.oreSearch.radius(), depth = w.oreSearch == null ? CompanionOre.MAX_DROP : w.oreSearch.depth();
         String why = lost ? " Выпавшее не достал: оно осталось там, где мне его не взять."
                 : w.ironPrep && w.oreMined >= w.oreWanted ? " Руда выпала целыми блоками: кирка с «Шёлковым касанием» не даёт сырого железа."
-                : w.oreFound == 0 ? " Руды «" + w.ore.oreName + "» не нашёл в пределах " + radius + " блоков и до " + depth + " блоков вниз."
+                : w.oreFound == 0 ? " " + NOT_SEEN + " «" + w.ore.oreName + "»: в пределах " + radius + " блоков и до " + depth + " блоков вниз ни одной на виду, а в породе наугад не ищу."
                 : " Больше доступной руды «" + w.ore.oreName + "» рядом нет.";
         if (standing(overLava) > 0) why += " " + CompanionWorkItems.blocks(standing(overLava)) + " руды над лавой — не трогал, добыча сгорит.";
         if (standing(lavaFalls) > 0) why += " У " + CompanionWorkItems.blocks(standing(lavaFalls)) + " рядом лавопад — пробкой его не остановить, не трогал.";
