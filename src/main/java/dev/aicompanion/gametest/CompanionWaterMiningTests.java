@@ -88,20 +88,29 @@ public final class CompanionWaterMiningTests {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < SURFACE; y++)
             h.setBlock(new BlockPos(x, y, z), y == 0 || x == 0 || x == 31 || z == 0 || z == 31 ? Blocks.BEDROCK
                     : y <= 3 ? Blocks.STONE : y == SURFACE - 1 ? Blocks.GRASS_BLOCK : Blocks.DIRT);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, SURFACE, 16);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 18, SURFACE, 15); // beside the stairs' column: a line down it would cut their first floor
         bind(h, c, 13, SURFACE, 13);
         BlockPos ore = new BlockPos(16, 3, 23); h.setBlock(ore, Blocks.IRON_ORE);
         h.setBlock(new BlockPos(16, 3, 22), Blocks.WATER);
         h.setBlock(new BlockPos(17, 3, 21), Blocks.WATER);
         h.setBlock(new BlockPos(15, 3, 21), Blocks.WATER);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        // The ore is seen from above, down a thin peephole through the dirt (not one he can walk), so the stairs are still dug.
+        var cut = CompanionOreSight.peep(h, c, ore, Direction.UP);
+        // The pocket beside the ore is the only water he can stand in: only his own stairs take him there.
+        boolean[] waded = {false};
+        h.onEachTick(() -> waded[0] |= c.isInWater());
         h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
             idle(h, c);
             h.assertTrue(c.didLastTaskSucceed() && count(c, Items.RAW_IRON) == 1, report(c));
             h.assertTrue(!h.getBlockState(ore).is(Blocks.IRON_ORE), "Ore still there");
+            Integer stand = CompanionOreSight.firstStandY(h, c);
+            h.assertTrue(stand != null && stand >= SURFACE - 1, "His stairs began in a pit: stand at " + stand + CompanionOreSight.cells(h, cut, new BlockPos(10, 1, 14), new BlockPos(22, SURFACE - 1, 26)));
+            int own = CompanionOreSight.dug(h, cut, new BlockPos(1, 1, 1), new BlockPos(30, SURFACE - 1, 30));
+            h.assertTrue(waded[0] && own >= 5, "Not down his own stairs into the water: waded " + waded[0] + ", " + own + " cells dug of his own");
             h.assertTrue(c.isAlive() && c.getHealth() >= c.getMaxHealth(), "Hurt: " + c.getHealth());
-            h.assertTrue(c.getY() >= h.absolutePos(new BlockPos(0, SURFACE, 0)).getY() - .01, "Did not climb back out: " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(c.getY() >= h.absolutePos(new BlockPos(0, SURFACE, 0)).getY() - .01, "Did not climb back out: " + h.relativePos(c.blockPosition()).toShortString() + CompanionOreSight.cells(h, cut, new BlockPos(10, 1, 14), new BlockPos(22, SURFACE - 1, 26)));
         });
     }
 
@@ -423,29 +432,36 @@ public final class CompanionWaterMiningTests {
     }
 
     /**
-     * Review 4: a closed spring over the next step of his stairs touches two cells of his own way. It is a spring all the same: plugged when
-     * the cell beside it is opened, the ore taken, the water kept out of the stairs.
+     * Review 4: a closed spring in the wall of his stairs touches a cell of his own way (the ore is in sight over a thin peephole, which he
+     * widens into stairs, steeper than the peephole). It is a spring all the same: plugged when the cell beside it is opened, the ore taken,
+     * the water kept out of the stairs.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
-    public static void aSpringInTheCeilingOfHisStairsIsPluggedAndTheOreTaken(GameTestHelper h) {
+    public static void aSpringInTheWallOfHisStairsIsPluggedAndTheOreTaken(GameTestHelper h) {
         clear(h);
         box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
         box(h, 0, 1, 0, 31, 12, 31, Blocks.STONE);
-        BlockPos ore = new BlockPos(16, 7, 26), spring = new BlockPos(16, 11, 24);
+        // Bedrock either side of his column under the top layer: the stairs run down that column, under the line of sight and past the spring.
+        box(h, 0, 1, 0, 15, 11, 31, Blocks.BEDROCK); box(h, 17, 1, 0, 31, 11, 31, Blocks.BEDROCK);
+        BlockPos ore = new BlockPos(16, 7, 26), spring = new BlockPos(17, 8, 21);
         h.setBlock(ore, Blocks.IRON_ORE); h.setBlock(spring, Blocks.WATER);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 13, 13);
         bind(h, c, 13, 13, 11);
         c.setFollowing(false);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 16));
+        // The ore is seen over a thin peephole to its top face, through the rock over the heads of his steps (not one he can walk): the stairs are still dug.
+        var cut = CompanionOreSight.peep(h, c, ore, Direction.UP);
         h.runAfterDelay(20, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 22 && !c.isGatheringTask() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
             h.assertTrue(c.didLastTaskSucceed() && count(c, Items.RAW_IRON) == 1, report(c) + " " + c.getLastTaskResult());
-            h.assertTrue(h.getBlockState(spring).is(Blocks.COBBLESTONE), "The spring in the ceiling was not plugged: " + h.getBlockState(spring));
+            h.assertTrue(h.getBlockState(spring).is(Blocks.COBBLESTONE), "The spring in the wall was not plugged: " + h.getBlockState(spring) + CompanionOreSight.cells(h, cut, new BlockPos(12, 1, 12), new BlockPos(20, 12, 28)));
             int wet = 0;
             for (int z = 19; z <= 26; z++) for (int y = 7; y <= 12; y++) if (!h.getLevel().getFluidState(h.absolutePos(new BlockPos(16, y, z))).isEmpty()) wet++;
             h.assertTrue(wet == 0, wet + " wet cells on the stairs");
+            int own = CompanionOreSight.dug(h, cut, new BlockPos(1, 1, 1), new BlockPos(30, 12, 30));
+            h.assertTrue(own >= 6, "Only " + own + " cells dug of his own: not his stairs");
         });
     }
 
@@ -462,12 +478,12 @@ public final class CompanionWaterMiningTests {
         h.setBlock(first, Blocks.IRON_ORE); h.setBlock(first.above(), Blocks.AIR); h.setBlock(new BlockPos(21, 1, 16), Blocks.WATER);
         for (BlockPos dry : new BlockPos[]{new BlockPos(6, 1, 10), new BlockPos(6, 1, 22), new BlockPos(9, 1, 6), new BlockPos(9, 1, 26), new BlockPos(4, 1, 16)})
             h.setBlock(dry, Blocks.IRON_ORE);
-        box(h, 12, 1, 18, 14, 3, 20, Blocks.BEDROCK);
-        h.setBlock(new BlockPos(13, 2, 19), Blocks.AIR);
+        box(h, 26, 1, 24, 28, 3, 26, Blocks.BEDROCK);
+        h.setBlock(new BlockPos(27, 2, 25), Blocks.AIR);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         bind(h, c, 13, 1, 13);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        Vec3 in = h.absoluteVec(new Vec3(13.5, 2.0, 19.5));
+        Vec3 in = h.absoluteVec(new Vec3(27.5, 2.0, 25.5));
         ItemEntity stuck = new ItemEntity(h.getLevel(), in.x, in.y, in.z, new ItemStack(Items.COBBLESTONE));
         stuck.getPersistentData().putUUID("aicompanion:harvester", c.getUUID());
         stuck.setDeltaMovement(Vec3.ZERO);
@@ -515,9 +531,10 @@ public final class CompanionWaterMiningTests {
     }
 
     /**
-     * Game 30.10: iron in the stone at the edge of an underground lake (the lake is shut in, no way into it on foot). The one way to it
-     * (the cell beside it on the dry side is bedrock) runs along the water: a cell dug there would let the lake in. The way is not dug,
-     * the lake stays, the iron stands, the dry iron far from the lake is taken and the reason is «не нашёл безопасного хода».
+     * Game 30.10: iron in the stone at the edge of an underground lake (the lake is shut in, no way into it on foot), both irons in sight
+     * over thin peepholes. The one way to the wet one (the cell beside it on the dry side is bedrock) runs along the water: a cell dug there
+     * would let the lake in. The way is not dug, the lake stays, the iron stands, the dry iron far from the lake is taken and the reason is
+     * «не нашёл безопасного хода».
      */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
     public static void anOreAtALakeWithTheWayAlongTheWaterIsLeftAndTheDryOreIsTaken(GameTestHelper h) {
@@ -530,6 +547,11 @@ public final class CompanionWaterMiningTests {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 12, SURFACE, 16);
         bind(h, c, 12, SURFACE, 12);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        // The bedrock beside the wet ore stays; the wet ore is seen from above, down a line cut through the rock over it. The cell over the lake's
+        // edge there is bedrock, so that the lake does not run into the peephole by itself.
+        h.setBlock(new BlockPos(20, 3, 16), Blocks.BEDROCK);
+        var cut = CompanionOreSight.peep(h, c, dry, Direction.UP);
+        CompanionOreSight.peep(h, c, wet, Direction.UP);
         boolean[] wetWay = {false};
         h.onEachTick(() -> {
             for (int x = 17; x <= 19; x++) for (int y = 2; y <= 5; y++) for (int z = 10; z <= 22; z++) wetWay[0] |= !h.getLevel().getFluidState(h.absolutePos(new BlockPos(x, y, z))).isEmpty();
@@ -541,6 +563,9 @@ public final class CompanionWaterMiningTests {
             h.assertTrue(h.getBlockState(wet).is(Blocks.IRON_ORE) && !h.getBlockState(dry).is(Blocks.IRON_ORE) && count(c, Items.RAW_IRON) == 1, "Not the dry ore alone: " + report(c));
             h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("не нашёл безопасного хода"), "Not the no-safe-way reason: " + report(c));
             h.assertTrue(c.getHealth() >= c.getMaxHealth(), "Hurt: " + c.getHealth());
+            int own = CompanionOreSight.dug(h, cut, new BlockPos(1, 1, 1), new BlockPos(11, SURFACE - 1, 30));
+            // The line opens half the cells of his three steps to the dry ore; he digs a lid, two cells and the ore.
+            h.assertTrue(own >= 4, "Only " + own + " cells dug of his own to the dry ore: not his stairs:" + CompanionOreSight.cells(h, cut, new BlockPos(2, 1, 12), new BlockPos(13, SURFACE - 1, 20)));
         });
     }
 
@@ -564,7 +589,7 @@ public final class CompanionWaterMiningTests {
     }
 
     /**
-     * Review 5, finding 1b: nothing to plug with, one iron behind eight cells of stone (the digging gives cobblestone), the other at a
+     * Review 5, finding 1b: nothing to plug with, one iron in sight over a thin peephole, eight cells of stone away (the digging gives cobblestone), the other at a
      * closed spring. The spring is judged when its ore is opened, not when the ore is picked: the cobblestone of the way plugs it, both are taken.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
@@ -577,6 +602,7 @@ public final class CompanionWaterMiningTests {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 14, 1, 16);
         bind(h, c, 10, 1, 16);
         c.setFollowing(false);
+        CompanionOreSight.peep(h, c, buried); CompanionOreSight.peep(h, c, byWater);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted"));
         h.succeedWhen(() -> {
@@ -632,30 +658,36 @@ public final class CompanionWaterMiningTests {
     }
 
     /**
-     * Review 6, finding 1: iron buried beside a pond one deep in the grass. The shortest stairs start from a stand in the pond, which
-     * would run down them; he digs from the dry bank instead, as main does, and no water gets into his way.
+     * Review 6, finding 1: iron buried beside a pond one deep in the grass, in sight over a thin peephole. The shortest stairs start from a stand
+     * in the pond (14,5,17), which would run down them; he digs from the dry bank instead, as main does, and no water gets into his way. (The
+     * pond lies beside the line of sight, the row z=17 next to its z=16, with no face on a cell the peephole cut: a cut under the water would
+     * be filled by it.)
      */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
     public static void anOreBesideAShallowPondIsDugFromTheDryBank(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < SURFACE; y++)
             h.setBlock(new BlockPos(x, y, z), y == 0 || x == 0 || x == 31 || z == 0 || z == 31 ? Blocks.BEDROCK
                     : y <= 3 ? Blocks.STONE : y == SURFACE - 1 ? Blocks.GRASS_BLOCK : Blocks.DIRT);
-        box(h, 6, SURFACE - 1, 10, 14, SURFACE - 1, 22, Blocks.WATER);
+        box(h, 11, SURFACE - 1, 17, 14, SURFACE - 1, 22, Blocks.WATER);
         BlockPos ore = new BlockPos(18, 2, 16);
         h.setBlock(ore, Blocks.IRON_ORE);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 3, SURFACE, 16);
         bind(h, c, 2, SURFACE, 14);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var cut = CompanionOreSight.peep(h, c, ore);
         boolean[] wetWay = {false};
         h.onEachTick(() -> {
-            for (int x = 5; x <= 20; x++) for (int y = 1; y <= SURFACE - 1; y++) for (int z = 9; z <= 23; z++)
-                if (!(x >= 6 && x <= 14 && y == SURFACE - 1 && z >= 10 && z <= 22)) wetWay[0] |= !h.getLevel().getFluidState(h.absolutePos(new BlockPos(x, y, z))).isEmpty();
+            for (int x = 5; x <= 20; x++) for (int y = 1; y <= SURFACE - 1; y++) for (int z = 9; z <= 30; z++)
+                if (!(x >= 11 && x <= 14 && y == SURFACE - 1 && z >= 17 && z <= 22)) wetWay[0] |= !h.getLevel().getFluidState(h.absolutePos(new BlockPos(x, y, z))).isEmpty();
         });
         h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 12 && !c.isGatheringTask() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
             h.assertTrue(!wetWay[0], "The pond ran into his way: " + report(c));
             h.assertTrue(c.didLastTaskSucceed() && count(c, Items.RAW_IRON) == 1, "No iron: " + report(c) + " " + c.getLastTaskResult());
+            // The 24 cells of the pond are open water, not his.
+            int own = CompanionOreSight.dug(h, cut, new BlockPos(1, 1, 1), new BlockPos(30, SURFACE - 1, 30)) - 24;
+            h.assertTrue(own >= 5, "Only " + own + " cells dug of his own (the pond left out): not his stairs" + CompanionOreSight.cells(h, cut, new BlockPos(6, 1, 12), new BlockPos(20, SURFACE - 1, 23)));
         });
     }
 

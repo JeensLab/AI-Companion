@@ -274,22 +274,21 @@ public final class CompanionPolygonTests {
     }
 
     /**
-     * Solid stone with a one-wide cave two high: from the start room east along z=4, south along x=14, west along z=14 to a dead
+     * Solid bedrock with a one-wide cave two high: from the start room east along z=4, south along x=14, west along z=14 to a dead
      * end, where iron ore sits in the end wall (ten blocks from the start by the straight line: inside the search of the order). He is ordered to mine one iron ore.
      */
     private static void cave(GameTestHelper h, int variant, boolean mirror, int startX, int startZ) {
         Grid g = new Grid(h, mirror);
         g.box(0, 0, 0, 31, HEIGHT - 1, 31, Blocks.AIR);
-        g.box(0, 0, 0, 31, 7, 31, Blocks.STONE);
-        g.box(0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
-        g.box(0, 0, 0, 0, 7, 31, Blocks.BEDROCK); g.box(31, 0, 0, 31, 7, 31, Blocks.BEDROCK);
-        g.box(0, 0, 0, 31, 7, 0, Blocks.BEDROCK); g.box(0, 0, 31, 31, 7, 31, Blocks.BEDROCK);
+        // Bedrock round the cave, not stone: the ore is seen through a one-block-high slit (below), and stone would be dug through it as a short cut.
+        g.box(0, 0, 0, 31, 7, 31, Blocks.BEDROCK);
         g.box(3, 2, 3, 5, 3, 5, Blocks.AIR);
         g.box(6, 2, 4, 14, 3, 4, Blocks.AIR);
         g.box(14, 2, 5, 14, 3, 14, Blocks.AIR);
         g.box(7, 2, 14, 13, 3, 14, Blocks.AIR);
         g.box(6, 2, 14, 6, 2, 14, Blocks.IRON_ORE);
         CompanionEntity c = spawn(g, startX, 2, startZ, 3, 2, 3);
+        CompanionOreSight.peep(h, c, g.at(6, 2, 14));
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         double straight = Math.max(0, Math.sqrt(sq(6 - startX) + sq(14 - startZ)) - 3);
         measure(h, "cave", variant, 3600, c, straight, () -> count(c, Items.RAW_IRON) >= 1,

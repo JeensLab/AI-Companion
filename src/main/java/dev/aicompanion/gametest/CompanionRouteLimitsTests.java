@@ -98,6 +98,8 @@ public final class CompanionRouteLimitsTests {
         CompanionSingleRouteTests.box(h, 4, 2, 12, 13, 3, 12, Blocks.AIR);
         CompanionSingleRouteTests.box(h, 5, 2, 13, 13, 3, 13, Blocks.IRON_ORE);
         CompanionEntity c = CompanionSingleRouteTests.spawn(h, 4, 2, 4);
+        // The vein is seen through a slit in the bedrock, one block high (no way through it, nothing to dig): the walk is still the detour.
+        CompanionOreSight.peep(h, c, new BlockPos(5, 3, 13));
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {

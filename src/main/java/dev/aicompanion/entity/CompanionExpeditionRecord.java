@@ -57,6 +57,13 @@ public final class CompanionExpeditionRecord {
         return !tree && (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty());
     }
 
+    /** The move under way is refused so that the next order takes another one instead of walking into the same trouble. */
+    static void rememberMove(CompanionMineSite mine, Direction tunnel, CompanionExpeditionStep plan, BlockPos stand, Direction dir) {
+        if (tunnel != null) mine.refuse(mine.foot(), tunnel);
+        else if (plan != null) mine.refuse(plan.from, plan.turn);
+        else if (stand != null && dir != null) mine.refuse(stand, dir);
+    }
+
     /**
      * Every tunnel off the foot is done: the base moves along the longest one, up to two cells short of its end, and the tunnels
      * are forgotten. {@code atFoot}: he stands at the foot, not at the end of the last tunnel. Null when no tunnel is long
@@ -263,12 +270,5 @@ public final class CompanionExpeditionRecord {
     }
 
     /** Standing in one of the dug tunnels, away from the stairs: the route's last stand leads on into it. */
-    static boolean atTunnel(CompanionMineSite mine, BlockPos here) {
-        for (CompanionMineSite.Tunnel t : mine.tunnels()) {
-            for (int k = 0; k <= t.length(); k++) {
-                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return true;
-            }
-        }
-        return false;
-    }
+    static boolean atTunnel(CompanionMineSite mine, BlockPos here) { return mine.nearTunnel(here, CompanionMineSite.NEAR_STAND); }
 }

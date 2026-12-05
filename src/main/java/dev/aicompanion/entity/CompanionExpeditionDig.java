@@ -39,6 +39,10 @@ final class CompanionExpeditionDig {
     private static final double CENTRED = .35, RESTING = .1;
     /** A creeper this close to a block of his own is waited out before the block comes out: opened, it would be at his side before the block could be set again. */
     private static final double CREEPER_CLEAR = 3;
+    /** How long he waits at his block for a creeper beyond it to walk off before he opens it and fights. */
+    private static final int CREEPER_PATIENCE = 300;
+    private BlockPos waitAt;
+    private long waitSince;
 
     private final CompanionWork w;
     private final CompanionEntity owner;
@@ -56,6 +60,8 @@ final class CompanionExpeditionDig {
     BlockPos lastBroken;
     /** Ore cells he mined himself: the hole one leaves is his, not a cave. */
     final Set<BlockPos> minedOre = new HashSet<>();
+    /** The niches he cut for stone this step ({@link CompanionExpeditionStock}, which also clears them): his own air as well. */
+    final Set<BlockPos> ownAir = new HashSet<>();
     /** Cells walked into so far: the same for walking. */
     int walked;
     /** The last NO_TOOL was for an ore (it needs a better pickaxe), not for rock (it needs a stone pickaxe). */
@@ -134,10 +140,13 @@ final class CompanionExpeditionDig {
         }
         List<ItemStack> kept = new ArrayList<>(), spare = new ArrayList<>();
         int room = SEAL_RESERVE - CompanionSeal.available(owner) - w.mine.heldCount();
+        int toolRoom = CompanionExpeditionSupply.STONE_RESERVE - CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS);
         for (ItemStack stack : drops) {
-            if (CompanionSeal.seals(stack) && room > 0 && w.items.canStore(List.of(stack))) {
+            boolean forTools = w.expedition.active() && stack.is(ItemTags.STONE_TOOL_MATERIALS) && toolRoom > 0;
+            if ((forTools || CompanionSeal.seals(stack) && room > 0) && w.items.canStore(List.of(stack))) {
                 kept.add(stack);
                 room -= stack.getCount();
+                toolRoom -= stack.getCount();
             } else spare.add(stack);
         }
         if (!kept.isEmpty()) w.mine.hold(pos, kept);
@@ -223,7 +232,7 @@ final class CompanionExpeditionDig {
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
     /** Rock and soil with stone pickaxes, an iron one with wear to spare once no stone pickaxe could be made; ore with the cheapest pickaxe that gets its drop. */
-    private Item toolFor(BlockState state) {
+    Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
         Item best = null;
         int least = Integer.MAX_VALUE;
@@ -243,9 +252,11 @@ final class CompanionExpeditionDig {
     }
 
     /**
-     * The wear the iron pickaxe keeps from the rock: what the climb or a diamond in sight set, else {@link #SPARE_DURABILITY} for ore.
+     * The wear the iron pickaxe keeps from the rock: what the climb or a diamond in sight set, else {@link #SPARE_DURABILITY} for ore and, out of a pit whose
+     * way up begins across a gap, the staircase the climb cuts up from it. Run mobs of seed 20261031 (21.11): the tunnel took the iron pickaxe down to the wear
+     * for ore, and the staircase up from the pit, 55 blocks under the surface, wore it out at height 38 with no wood to make another.
      */
-    private int reserve() { return ironReserve == KEPT ? SPARE_DURABILITY : ironReserve; }
+    private int reserve() { return ironReserve == KEPT ? SPARE_DURABILITY + CompanionExpeditionClimb.cutWear(w.mine) : ironReserve; }
 
     /** A diamond or netherite pickaxe with wear left: it digs rock when there is no stone pickaxe, and no iron is kept for ore that it can take instead. */
     Item hardPickaxe() {
@@ -258,11 +269,12 @@ final class CompanionExpeditionDig {
     boolean spareIron() { return ironLeft(reserve()); }
 
     /**
-     * Pickaxes he can still dig his way up with: those in the bag (stone, diamond, netherite, iron with any wear).
+     * Pickaxes he can still dig his way up with: those in the bag (stone, diamond, netherite, iron with any wear, or out of a pit only with the wear of
+     * the staircase cut up from it) and the stone ones the bag's materials make.
      */
     int pickaxesLeft() {
-        int left = count(Items.STONE_PICKAXE);
-        if (ironLeft(0)) left++;
+        int left = count(Items.STONE_PICKAXE) + CompanionExpeditionSupply.craftable(w);
+        if (ironLeft(CompanionExpeditionClimb.cutWear(w.mine))) left++;
         if (hardPickaxe() != null) left++;
         return left;
     }
@@ -278,20 +290,15 @@ final class CompanionExpeditionDig {
         return false;
     }
 
-    /** A diamond ore with an open face within {@code radius} of his feet: one he has seen, as the ore search sees it, not through the rock. */
-    boolean diamondInSight(ServerLevel level, int radius) {
+    /** Ore of the kind within {@code radius} of his feet that he sees, as the ore search sees it: not through the rock or lava. */
+    boolean oreInSight(ServerLevel level, CompanionOre.Kind kind, int radius) {
         BlockPos feet = owner.blockPosition();
-        net.minecraft.world.phys.Vec3 eye = owner.getEyePosition();
+        List<BlockPos> ores = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
-            for (Direction side : Direction.values()) {
-                if (CompanionShaftPlan.open(level, pos.relative(side))) {
-                    if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
-                    break;
-                }
-            }
+            if (level.hasChunkAt(pos) && kind.is(level.getBlockState(pos))) ores.add(pos.immutable());
         }
-        return false;
+        // Seen as a player sees it (CompanionOre#visible): not through lava, not round a corner.
+        return new CompanionOre.Look(level, owner.getEyePosition()).nearest(ores) != null;
     }
 
     /** The rock is dug with the iron pickaxe down to {@code reserve} wear left, for what only it can still do (a diamond, a plug of his own on the way out). */
@@ -369,12 +376,20 @@ final class CompanionExpeditionDig {
         }
         if (shut == null || owner.getEyePosition().distanceTo(shut.getCenter()) > CompanionSeal.REACH) return false;
         if (!mine.temporary().contains(shut) && !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), shut)) return false;
-        if (!level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class, new net.minecraft.world.phys.AABB(shut).inflate(CREEPER_CLEAR),
-                creeper -> creeper.isAlive() && !creeper.isNoAi()).isEmpty()) {
-            owner.workStatus("Жду, пока крипер за моим блоком отойдёт.");
-            owner.getNavigation().stop();
-            return true;
-        }
+        long now = level.getGameTime();
+        List<net.minecraft.world.entity.monster.Creeper> waiting = level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class,
+                new net.minecraft.world.phys.AABB(shut).inflate(CREEPER_CLEAR), creeper -> creeper.isAlive() && !creeper.isNoAi());
+        if (!waiting.isEmpty()) {
+            if (!shut.equals(waitAt)) { waitAt = shut.immutable(); waitSince = now; }
+            // A creeper in a pocket of his tunnel has nowhere to go (run b2f-s1031b/restart: waited until the work gave up): after a while the
+            // block comes out and the creeper is fought, the guard not shutting the way on it again.
+            if (now - waitSince < CREEPER_PATIENCE) {
+                owner.workStatus("Жду, пока крипер за моим блоком отойдёт.");
+                owner.getNavigation().stop();
+                return true;
+            }
+            owner.creeperGuard.leaveOpen(waiting);
+        } else waitAt = null;
         CompanionHandOver.Taking taking = w.handOver.takeUp(level, shut, "Убираю свой блок с лестницы.");
         return switch (taking) {
             case WORKING -> true;

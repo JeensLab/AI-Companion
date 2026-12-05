@@ -63,6 +63,7 @@ public final class CompanionLavaPlugTests {
         CompanionEntity c = wallArena(h);
         BlockPos ore = new BlockPos(23, 1, 16), over = new BlockPos(21, 3, 16);
         h.setBlock(ore, Blocks.IRON_ORE);
+        CompanionOreSight.peep(h, c, ore);
         box(h, 21, 3, 11, 25, 3, 21, Blocks.LAVA);
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 6));
         Watch watch = watch(h, c, ore, over);
@@ -166,23 +167,32 @@ public final class CompanionLavaPlugTests {
     }
 
     /**
-     * A closed lava fall in the rock (a spring on top, its foot on the stone floor); his tunnel to iron runs past it. Lava at the
-     * foot stands on stone, so it would be an inflow, but a plug there only lifts the spill: the fall above gets a floor and spreads
-     * into the open cell beside it. A fall is not plugged: the ore is left, the report says «лавопад».
+     * A closed lava fall in the rock (a spring on top, its foot on the stone floor); his tunnel to iron in sight over a thin peephole runs past
+     * it. Lava at the foot stands on stone, so it would be an inflow, but a plug there only lifts the spill: the fall above gets a floor and
+     * spreads into the open cell beside it. A fall is not plugged: the ore is left, the report says «лавопад».
      */
     @GameTest(template = "large_search", timeoutTicks = 2600)
-    public static void aLavaFallFootBesideTheTunnelIsNotOpenedAndNamed(GameTestHelper h) {
+    public static void aLavaFallFootBesideTheTunnelIsNotOpenedAndNamed(GameTestHelper h) { lavaFallBesideTheWay(h, true); }
+
+    /** The same rock and fall with the iron deep in the rock, out of sight: no tunnel is dug past the fall, no plug is spent, he says he does not see the ore. */
+    @GameTest(template = "large_search", timeoutTicks = 2600)
+    public static void aLavaFallBesideIronDeepInTheRockIsNeverApproachedAndTheIronNotFound(GameTestHelper h) { lavaFallBesideTheWay(h, false); }
+
+    private static void lavaFallBesideTheWay(GameTestHelper h, boolean inSight) {
         box(h, 0, 0, 0, 31, 12, 31, Blocks.AIR);
         box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
         box(h, 0, 1, 0, 31, 1, 31, Blocks.STONE);
-        // The rock fills the arena east of x 17 from wall to wall: the only way to the ore is a tunnel from the cave in the west.
-        box(h, 18, 2, 0, 31, 11, 31, Blocks.STONE);
+        // Bedrock fills the arena east of x 17 from wall to wall but for one row of stone two high along the fall: the only way to the ore is a
+        // tunnel down that row from the cave in the west, beside the fall.
+        box(h, 18, 2, 0, 31, 11, 31, Blocks.BEDROCK);
+        box(h, 18, 2, 16, 26, 3, 16, Blocks.STONE);
         box(h, 0, 2, 0, 17, 11, 0, Blocks.BEDROCK); box(h, 0, 2, 31, 17, 11, 31, Blocks.BEDROCK); box(h, 0, 2, 0, 0, 11, 31, Blocks.BEDROCK);
         box(h, 24, 2, 17, 24, 9, 17, Blocks.AIR);
         h.setBlock(new BlockPos(24, 10, 17), Blocks.LAVA);
         BlockPos ore = new BlockPos(27, 2, 16);
         h.setBlock(ore, Blocks.IRON_ORE);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 14, 2, 16);
+        // North of the row of the ore when the ore is in sight: the line of sight is cut through the rock at a slant, and does not touch the cell beside the fall.
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 14, 2, inSight ? 12 : 16);
         bindAt(h, c, 12, 2, 12);
         // Following, he strolls round Oleg for the 400 ticks before the order and may stand beyond the 16 blocks of the search from the ore.
         c.setFollowing(false);
@@ -196,14 +206,23 @@ public final class CompanionLavaPlugTests {
             burnt[0] |= c.isOnFire() || c.isInLava();
             if (done[0] < 0 && h.getTick() > 410 && (idle(c) || !c.isAlive())) done[0] = h.getTick();
         });
-        h.runAfterDelay(400, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
+        h.runAfterDelay(400, () -> {
+            if (inSight) CompanionOreSight.peep(h, c, ore);
+            h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
+        });
         h.succeedWhen(() -> {
             h.assertTrue(fixture[0], "Fixture: lava in the tunnel row before the order");
             h.assertTrue(done[0] > 0 && h.getTick() > done[0] + SETTLE, "Still working: " + report(c));
             h.assertTrue(!inTunnel[0] && !burnt[0] && c.isAlive() && c.getHealth() >= c.getMaxHealth(), "Lava came into his tunnel=" + inTunnel[0] + " burnt=" + burnt[0] + " " + report(c));
-            // Either he went round the fall by a tunnel of his own (the ore taken, dry), or he left the ore and said why.
-            h.assertTrue(!h.getBlockState(ore).is(Blocks.IRON_ORE) || c.getLastTaskResult().contains("лавопад") && count(c, Items.COBBLESTONE) == 3,
-                    "The ore stands and the fall is not named, or a plug was spent: " + report(c));
+            if (!inSight) {
+                h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) && c.getLastTaskResult().contains("Не вижу рядом руды") && count(c, Items.COBBLESTONE) == 3,
+                        "The ore is not left standing with the refusal, or a plug was spent: " + report(c));
+                return;
+            }
+            // The one way runs beside the fall: the fall rule stops him there, the ore stands, no plug is spent, the cells beside the fall stay shut.
+            h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) && c.getLastTaskResult().contains("лавопад") && count(c, Items.COBBLESTONE) == 3,
+                    "The ore was taken, the fall is not named, or a plug was spent: " + report(c));
+            h.assertTrue(!h.getBlockState(new BlockPos(24, 2, 16)).isAir() && !h.getBlockState(new BlockPos(24, 3, 16)).isAir(), "The cell beside the fall was opened: " + report(c));
         });
     }
 

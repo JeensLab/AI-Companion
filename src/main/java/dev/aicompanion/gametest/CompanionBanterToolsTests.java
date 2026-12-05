@@ -127,6 +127,7 @@ public final class CompanionBanterToolsTests {
     @GameTest(template="tall_tree",timeoutTicks=900)
     public static void spareIronAndDiamondsAreNotMadeIntoAShovelWhileMining(GameTestHelper h) {
         var c=coalWall(h,Items.STONE_PICKAXE);for(int z=14;z<=18;z++)for(int y=1;y<=3;y++)h.setBlock(new BlockPos(19,y,z),Blocks.DIRT);
+        CompanionOreSight.peep(h,c,new BlockPos(20,1,16));
         c.setItem(0,new ItemStack(Items.IRON_INGOT,2));c.setItem(1,new ItemStack(Items.DIAMOND,1));c.setItem(2,new ItemStack(Items.STICK,2));
         c.setItem(3,new ItemStack(Items.WOODEN_SHOVEL));
         c.startWork("mine_ore","coal",1);
@@ -223,10 +224,13 @@ public final class CompanionBanterToolsTests {
         var c=spawn(h,6);bench(h,c,new BlockPos(14,6,16));
         h.setBlock(new BlockPos(16,3,23),Blocks.COAL_ORE);
         c.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.WOODEN_PICKAXE));
+        var cut=CompanionOreSight.peep(h,c,new BlockPos(16,3,23),net.minecraft.core.Direction.UP);
         c.setItem(0,new ItemStack(Items.COBBLESTONE,4));c.setItem(1,new ItemStack(Items.STICK,4));
         boolean[] used={false};h.onEachTick(()->{var hand=c.getMainHandItem();used[0]|=hand.is(Items.STONE_SHOVEL)&&hand.getDamageValue()>0;});
         c.startWork("mine_ore","coal",1);
-        h.succeedWhen(()->{done(h,c);h.assertTrue(c.didLastTaskSucceed()&&count(c,Items.COAL)>0&&used[0],"No shovel in real dirt tunnel: "+c.getLastTaskResult());h.assertTrue(count(c,Items.WOODEN_PICKAXE)==1,"Original pickaxe lost");});
+        h.succeedWhen(()->{done(h,c);h.assertTrue(c.didLastTaskSucceed()&&count(c,Items.COAL)>0&&used[0],"No shovel in real dirt tunnel: "+c.getLastTaskResult());h.assertTrue(count(c,Items.WOODEN_PICKAXE)==1,"Original pickaxe lost");
+            Integer stand=CompanionOreSight.firstStandY(h,c);h.assertTrue(stand!=null&&stand>=5,"His stairs began in a pit: stand at "+stand+CompanionOreSight.cells(h,cut,new BlockPos(10,1,14),new BlockPos(22,5,26)));
+            int dirt=CompanionOreSight.dug(h,cut,new BlockPos(1,4,1),new BlockPos(30,5,30));h.assertTrue(dirt>=2,"Only "+dirt+" cells of dirt dug of his own (the line opens the rest of the steps in the dirt): no tunnel through it:"+CompanionOreSight.cells(h,cut,new BlockPos(10,1,14),new BlockPos(22,5,26)));});
     }
     @GameTest(template="tall_tree",timeoutTicks=4000)
     public static void autonomousBuriedVeinUsesShovelAndClimbsBack(GameTestHelper h) {
@@ -235,6 +239,7 @@ public final class CompanionBanterToolsTests {
         var c=spawn(h,6);bench(h,c,new BlockPos(14,6,16));
         for(int x=15;x<=17;x++)for(int z=22;z<=24;z++)h.setBlock(new BlockPos(x,3,z),Blocks.COAL_ORE);
         c.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.WOODEN_PICKAXE));
+        var cut=CompanionOreSight.peep(h,c,new BlockPos(16,3,22),net.minecraft.core.Direction.UP);
         c.setItem(0,new ItemStack(Items.OAK_LOG,16));c.setItem(1,new ItemStack(Items.COBBLESTONE,32));
         c.setItem(2,new ItemStack(Items.COOKED_BEEF,32));
         boolean[] used={false}, descended={false};
@@ -246,6 +251,8 @@ public final class CompanionBanterToolsTests {
         h.succeedWhen(()->{
             h.assertTrue(count(c,Items.COAL)>=8&&!c.isWorking()&&c.getY()>=h.absolutePos(new BlockPos(0,6,0)).getY()-.1,"Autonomous tunnel unfinished: "+c.getActivityForAi()+" "+c.getLastTaskResult());
             h.assertTrue(used[0]&&descended[0],"No actual descent or shovel use");
+            // His stairs, short of the vein (z 22..24): walked down the peephole, he would have dug two cells there.
+            int stairs=CompanionOreSight.dug(h,cut,new BlockPos(1,1,1),new BlockPos(30,5,21));h.assertTrue(stairs>=4,"Only "+stairs+" cells of his own stairs");
             c.autonomy().setEnabled(false);c.setFollowing(false);
         });
     }
@@ -262,7 +269,11 @@ public final class CompanionBanterToolsTests {
         h.assertTrue(c.getMainHandItem().isEmpty(),"Dirt still dug with pickaxe");h.succeed();
     }
     @GameTest(template="tall_tree",timeoutTicks=60)
-    public static void sharedReturnStairIsRejectedBeforeAnySwingAcrossSeveralOreTargets(GameTestHelper h) throws Exception {
+    public static void sharedReturnStairIsRejectedBeforeAnySwingAcrossSeveralOreTargets(GameTestHelper h) throws Exception { sharedReturnStairProbe(h,true); }
+    /** The same stair, in an order of a player or a goal (no autonomy about): a tunnel he came down by is his way up whoever gave the order. */
+    @GameTest(template="tall_tree",timeoutTicks=60)
+    public static void sharedReturnStairIsRejectedInAnOrderOutsideTheAutonomyToo(GameTestHelper h) throws Exception { sharedReturnStairProbe(h,false); }
+    private static void sharedReturnStairProbe(GameTestHelper h,boolean autonomy) throws Exception {
         for(int x=8;x<=24;x++)for(int z=8;z<=24;z++)for(int y=0;y<6;y++)h.setBlock(new BlockPos(x,y,z),Blocks.BEDROCK);
         for(int x=16;x<=21;x++) {
             int feet=x-15;
@@ -270,7 +281,7 @@ public final class CompanionBanterToolsTests {
             if(x>16)h.setBlock(new BlockPos(x,feet-1,16),Blocks.STONE);
         }
         var c=spawn(h,1); c.setNoAi(true);c.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.STONE_PICKAXE));
-        c.startWork("mine_ore","coal",4);set(c.autonomy(),"starting",true);
+        c.startWork("mine_ore","coal",4);if(autonomy)set(c.autonomy(),"starting",true);
         Object work=field(c,"work");set(work,"oreExit",h.absolutePos(new BlockPos(21,6,16)));
         BlockPos stair=h.absolutePos(new BlockPos(17,1,16));
         Object oreMining=field(work,"oreMining");
