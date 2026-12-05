@@ -13,12 +13,14 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The way out of a lit fuse, over the floor as it is: a breadth-first walk over the cells he can stand on (four neighbours, a rise of one
- * block, a drop of up to three, which hurts nothing) to a dozen steps, that never goes towards a creeper nor past the one he runs from or one that is lit. The cell it ends at is the one the
+ * block, a drop of up to three, which hurts nothing; in his mine no drop off his own way, {@link #deeper}) to a dozen steps, that never goes towards a creeper nor past the one he runs from or one that is lit. The cell it ends at is the one the
  * fuse cannot see (a fuse goes out without a line of sight, and a blast does not reach round a corner), then the farthest from the nearest
  * creeper up to the gap beyond which the fuse goes out anyway, then the nearest to walk to.
  */
@@ -58,8 +60,8 @@ final class CompanionFuseEscape {
     int length() { return path.size() - index; }
 
     /** Builds the way now, out of this creeper's blast; its length, or -1 where he has none. */
-    int plan(ServerLevel level, List<Creeper> threats, Creeper judged) {
-        build(level, threats, judged);
+    int plan(ServerLevel level, List<Creeper> threats, Creeper judged, List<BlockPos> way) {
+        build(level, threats, judged, way);
         builtAt = level.getGameTime();
         return holding ? 0 : path.isEmpty() ? -1 : path.size();
     }
@@ -68,9 +70,9 @@ final class CompanionFuseEscape {
      * The point to push him to now: the next cell of the way, built again every few ticks and where he has left it; where he stands when he is
      * out of the fuse's sight already; null when there is no way.
      */
-    Vec3 step(ServerLevel level, List<Creeper> threats, Creeper judged) {
+    Vec3 step(ServerLevel level, List<Creeper> threats, Creeper judged, List<BlockPos> way) {
         long now = level.getGameTime();
-        if (now - builtAt >= REPLAN_TICKS || derailed() || arrived()) { build(level, threats, judged); builtAt = now; }
+        if (now - builtAt >= REPLAN_TICKS || derailed() || arrived()) { build(level, threats, judged, way); builtAt = now; }
         if (holding) return owner.position();
         if (path.isEmpty()) return null;
         while (index < path.size() - 1 && reached(path.get(index))) index++;
@@ -96,8 +98,12 @@ final class CompanionFuseEscape {
         }
     }
 
-    private void build(ServerLevel level, List<Creeper> threats, Creeper judged) {
+    private void build(ServerLevel level, List<Creeper> threats, Creeper judged, List<BlockPos> way) {
         BlockPos start = owner.blockPosition();
+        Set<BlockPos> own = new HashSet<>(way);
+        // The level he stands at: in a jump or a bob his feet are a cell over it, and every cell of a flat floor would be deeper.
+        BlockPos floor = start;
+        for (int i = 0; i < MAX_DROP && !CompanionExpeditionLedge.stands(owner, level, floor.getX() + .5, floor.getY(), floor.getZ() + .5); i++) floor = floor.below();
         double[] floors = new double[threats.size()];
         for (int i = 0; i < floors.length; i++) {
             floors[i] = Math.max(MIN_CLEAR, Math.min(owner.position().distanceTo(threats.get(i).position()), CompanionCreeperGuard.SAFE_GAP) - TOLERANCE);
@@ -118,7 +124,10 @@ final class CompanionFuseEscape {
             for (Direction side : SIDES) {
                 BlockPos next = move(level, cell, side);
                 Vec3 foot = next == null ? null : Vec3.atBottomCenterOf(next);
-                if (next == null || steps.containsKey(next) || !keepsOff(foot, threats, floors) || past(owner.position(), foot, sided)) continue;
+                // Of two ways as short to a cell, the one through the cell farther from the creepers: the first step of a way to the side
+                // need not close on one behind him that the end of it is far from.
+                if (next != null && steps.containsKey(next) && steps.get(next) == taken + 1 && nearest(cell, threats) > nearest(from.get(next), threats)) from.put(next, cell);
+                if (next == null || steps.containsKey(next) || !keepsOff(foot, threats, floors) || past(owner.position(), foot, sided) || deeper(own, floor, next)) continue;
                 from.put(next, cell);
                 steps.put(next, taken + 1);
                 queue.add(next);
@@ -126,12 +135,12 @@ final class CompanionFuseEscape {
                 if (score.beats(bestScore)) { best = next; bestScore = score; }
             }
         }
-        List<BlockPos> way = new ArrayList<>();
-        for (BlockPos cell = best; !cell.equals(start); cell = from.get(cell)) way.add(cell);
-        Collections.reverse(way);
-        path = List.copyOf(way);
+        List<BlockPos> cells = new ArrayList<>();
+        for (BlockPos cell = best; !cell.equals(start); cell = from.get(cell)) cells.add(cell);
+        Collections.reverse(cells);
+        path = List.copyOf(cells);
         index = 0;
-        holding = way.isEmpty() && !bestScore.exposed();
+        holding = cells.isEmpty() && !bestScore.exposed();
         clears = !bestScore.exposed() || bestScore.gap() >= CompanionCreeperGuard.SAFE_GAP;
     }
 
@@ -149,6 +158,19 @@ final class CompanionFuseEscape {
             if (room) return to;
         }
         return null;
+    }
+
+    /**
+     * On his way in the mine a cell lower than he stands, off that way, is not run to: each run from a fuse that drops him a ledge leads him
+     * deeper into the cave, where more creepers are (series t120g 20261031 mobs: six of them, a ledge lower each run, five fuses round him at
+     * once). Level and up he goes anywhere; down only along his own stairs. Off the mine (no way) a drop is a way like any other.
+     */
+    private static boolean deeper(Set<BlockPos> own, BlockPos floor, BlockPos next) { return !own.isEmpty() && next.getY() < floor.getY() && !own.contains(next); }
+
+    private static double nearest(BlockPos cell, List<Creeper> threats) {
+        double nearest = Double.MAX_VALUE;
+        for (Creeper creeper : threats) nearest = Math.min(nearest, Vec3.atBottomCenterOf(cell).distanceTo(creeper.position()));
+        return nearest;
     }
 
     private static boolean keepsOff(Vec3 point, List<Creeper> threats, double[] floors) {
