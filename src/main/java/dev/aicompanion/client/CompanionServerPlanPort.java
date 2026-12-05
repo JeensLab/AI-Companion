@@ -32,9 +32,10 @@ import java.util.stream.Collectors;
 /** Executes plan steps on the server thread and waits for the result of their own workId. Shared by the client and GameTests. */
 public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     public static final int WORK_LIMIT_SECONDS = 660;
+    private static final int DIG_RETREAT_SECONDS = 360;
     public static final int GATHER_LIMIT_SECONDS = 185;
     private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
     /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
@@ -65,8 +66,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private boolean began;
     /** A long goal's own steps (CompanionAgenda): his own work, not orders of the player, and its smelts park as his own batches. */
     private final boolean goal;
-    /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
+    /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. at: the step it runs. */
     private volatile List<PlannedAction> plan = List.of();
+    private volatile int at;
 
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         this(server, playerId, trace, cancelled, (plan, index) -> { });
@@ -100,7 +102,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Whether a step of this kind is waited for by its own work id (the plan must not report it before the walk ends). */
     public static boolean tracksWork(String action) { return TRACKED_WORK.contains(action) || "fish".equals(action) || "break_block".equals(action) || "open_end_portal".equals(action) || "sleep".equals(action); }
 
-    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
+    @Override public void progress(java.util.List<PlannedAction> plan, int index) { at = index; this.plan = List.copyOf(plan); progress.accept(plan, index); }
 
     /** Ordered on the same server executor as dispatch, restricted to this request's own work ID. */
     public void cancelWork() {
@@ -270,14 +272,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             }
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
-            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
+            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan, at);
             CompanionActionResult result;
             try {
                 result = goal
                         ? CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location())
                         : CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
-                if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
+                if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of(), 0);
             }
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (dispatched && "wait".equals(action.type()) && companion != null) companion.autonomy().clearHalt(before != null && stoppedBefore);
@@ -429,6 +431,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
+        // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
+        // The trip's longest time on the server (a game day on the floor, the guard's time given back, a cave's last minute), then the retreat.
+        if ("dig_for_diamonds".equals(action.type())) return dev.aicompanion.entity.CompanionShaftPlan.TRIP_TICKS / 20 + DIG_RETREAT_SECONDS;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.
         if ("collect_smelt".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * 64 + 120 + 180;
         // A walk until «стоп» ends on the server by its own bound (CompanionCourse.LIMIT_SECONDS).

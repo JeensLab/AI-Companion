@@ -57,6 +57,28 @@ public final class CompanionExpeditionRecord {
         return !tree && (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty());
     }
 
+    /** The deepest floor his stairs have reached: a trip for any ore works it (spec 1); with no stairs yet, the first floor (16). */
+    static CompanionOre.Kind deepestFloor(CompanionMineSite mine, int minBuild) {
+        int foot = mine.stands().isEmpty() ? Integer.MAX_VALUE : mine.stands().getLast().getY();
+        for (CompanionOre.Kind kind : List.of(CompanionOre.Kind.DIAMOND, CompanionOre.Kind.GOLD)) if (foot <= CompanionShaftPlan.floorFeetY(kind, minBuild)) return kind;
+        return CompanionOre.Kind.IRON;
+    }
+
+    /** The direction of the last way down: the last move of the route, the stairs' own while there is none (moved out of {@link CompanionExpedition}). */
+    static Direction facing(List<BlockPos> route, CompanionMineSite mine) {
+        if (route.size() < 2) return mine.stairDirection();
+        BlockPos before = route.get(route.size() - 2), last = route.get(route.size() - 1);
+        if (before.getX() == last.getX() && before.getZ() == last.getZ()) return mine.stairDirection();
+        return Direction.getNearest(last.getX() - before.getX(), 0, last.getZ() - before.getZ());
+    }
+
+    /** The move under way is refused so that the next order takes another one instead of walking into the same trouble. */
+    static void rememberMove(CompanionMineSite mine, Direction tunnel, CompanionExpeditionStep plan, BlockPos stand, Direction dir) {
+        if (tunnel != null) mine.refuse(mine.foot(), tunnel);
+        else if (plan != null) mine.refuse(plan.from, plan.turn);
+        else if (stand != null && dir != null) mine.refuse(stand, dir);
+    }
+
     /**
      * Every tunnel off the foot is done: the base moves along the longest one, up to two cells short of its end, and the tunnels
      * are forgotten. {@code atFoot}: he stands at the foot, not at the end of the last tunnel. Null when no tunnel is long
@@ -196,6 +218,14 @@ public final class CompanionExpeditionRecord {
         return sideOf(level, mine, here, MAX_RESTARTS, false);
     }
 
+    /** The side of new stairs at a surface entrance: its own, or at the first entrance of the mine the first side not tried from it and not blocked. */
+    static Direction surfaceSide(ServerLevel level, CompanionMineSite mine, CompanionShaftPlan.Entrance entrance) {
+        if (!entrance.feet().equals(mine.origin())) return entrance.direction();
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            if (!mine.originTried(d) && CompanionShaftPlan.assessStep(level, entrance.feet(), d, mine.seals(), mine.avoid()).kind() != CompanionShaftPlan.Kind.BLOCKED) return d;
+        return entrance.direction();
+    }
+
     /**
      * The side of the entrance on the surface that stairs were not begun to yet, for a mine with no side left under the ground: the
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
@@ -263,12 +293,5 @@ public final class CompanionExpeditionRecord {
     }
 
     /** Standing in one of the dug tunnels, away from the stairs: the route's last stand leads on into it. */
-    static boolean atTunnel(CompanionMineSite mine, BlockPos here) {
-        for (CompanionMineSite.Tunnel t : mine.tunnels()) {
-            for (int k = 0; k <= t.length(); k++) {
-                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return true;
-            }
-        }
-        return false;
-    }
+    static boolean atTunnel(CompanionMineSite mine, BlockPos here) { return mine.nearTunnel(here, CompanionMineSite.NEAR_STAND); }
 }

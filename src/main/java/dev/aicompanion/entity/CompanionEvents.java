@@ -503,7 +503,9 @@ public final class CompanionEvents {
             // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
-            case "go_to_place" -> companion.goToPlace(item);
+            // «Домой» down in the mine on a trip: the trip is over, he climbs and hands over (CompanionAgendaTrip), not a walk home through the rock.
+            case "go_to_place" -> !autonomousDispatch && !goalDispatch && CompanionMarkerNames.isHome(item) && CompanionAgendaTrip.calledHome(player.server, player.getUUID(), companion, "ты позвал домой.")
+                    ? CompanionActionResult.ok("Иду: поднимусь из шахты и отдам добытое.") : companion.goToPlace(item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
@@ -539,10 +541,16 @@ public final class CompanionEvents {
             // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).
             case "collect_smelt" -> item.matches("\\d+") ? companion.startWork("collect_smelt", item, 1)
                     : java.util.Objects.requireNonNullElse(companion.parked.collectOrphan(false, item.trim()), CompanionActionResult.failed("В печах нет моей плавки."));
-            case "mine_ore" -> companion.startWork("mine_ore", item, count);
+            case "mine_ore" -> {
+                CompanionActionResult started = companion.startWork("mine_ore", item, count);
+                companion.work.oreByPlayer = started.success() && !goalDispatch && !autonomousDispatch;
+                companion.work.oreMining.lone = CompanionAgenda.loneNorm(player.getUUID(), count);
+                yield started;
+            }
             case "hunt_animals" -> companion.startWork("hunt_animals", item, count);
+            case "dig_for_diamonds" -> companion.startWork(action, item, count);
             // «Подбери»: what lies on the ground, taken by walking to it; nothing near falls back to the usual work.
-            case "pick_up" -> companion.pickUpNearby(item, count);
+            case "pick_up" -> CompanionPickUp.start(companion, item, count);
             case "farm_crops", "harvest_crops", "use_bone_meal" -> companion.startWork(action, item, count);
             case "verify_item" -> companion.carriedCheck(item, count);
             // «Сломай печку [и отдай мне]»: the block standing nearest to the player; the slot says whether it is then given (CompanionBreakBlock).

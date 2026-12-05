@@ -428,6 +428,18 @@ public final class CompanionWorkCommands {
             int count = amount(said.count(), 2, CompanionPlanCodec.FLINT_STEP, 4);
             return count >= 1 && count <= CompanionPlanCodec.FLINT_STEP ? new PlannedAction("gather_loose", 0, count, CompanionPlanCodec.FLINT) : null;
         }
+        // Diamonds lie deep: unless the player says «рядом», the order is the long find_diamonds goal, not a search of the nearby ore.
+        if (bare.matches("^(?:(?:(?:до|да)будь(?:ка)?|накопай|наковыряй|выкопай|наколи|найди|поищи|ищи)(?: мне| нам| себе)?\\s+алмаз(?:а|ов|ы)?(?:\\s+(?:руды|руда|руду))?"
+                + "|сходи(?: в шахту)? за алмазами|(?:копай|выкопай|накопай|прокопай) шахту до алмазов)$")) {
+            // «0 алмазов» is the model's, as «0 рыб» is; «алмаз» in the singular, with no number said, is one.
+            boolean single = bare.matches(".*\\sалмаз(?:\\s+(?:руды|руда|руду))?");
+            int count = zero ? 0 : single && said.count() == 0 ? 1
+                    : amount(said.count(), dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT, dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX, 8);
+            return count >= 1 && count <= dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX ? new PlannedAction("pursue_goal", 0, count, "find_diamonds") : null;
+        }
+        // «Сходи в шахту»: a trip to his own mine for any ore he sees, brought to the player (task 103).
+        if (bare.matches("^(?:сходи|сходим|иди|пойди|ступай|спустись|спускайся|отправляйся)(?: мне| нам)?\\s+в шахту(?:\\s+за рудой)?$"))
+            return new PlannedAction("pursue_goal", 0, 1, "mine_trip");
         // «Добудь листву», «собери листву», «набери листья», «добудь листья» (decided 17.11): the leaves of the tree nearest him,
         // whatever species grows there, never its trunk. The species is resolved where the world is known (CompanionLeaves).
         var leaves = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|собери|набери|нарви)(?: мне| нам| себе)?\\s+(листв\\p{L}*|листь\\p{L}*|листьев)"
