@@ -434,6 +434,24 @@ public final class CompanionCampfireTests {
         });
     }
 
+    /** The switch «Гитара по настоянию» off: asked again within the minute, he still refuses while the monster stands near. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 200)
+    public static void withTheInsistSwitchOffAskingAgainIsRefusedToo(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        c.campfire().setPlaysOnInsist(false);
+        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
+        husk.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a monster by the fire: " + refused.message());
+        var again = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(!again.success() && !c.campfire().active(), "Played on insistence with the switch off: " + again.message());
+        husk.discard();
+        h.succeed();
+    }
+
     /**
      * Playing on the player's insistence, a blow on the player still comes first: the guitar goes away. A phantom: without a bow
      * he does not take it on, so nothing but the blow itself can end the music.

@@ -77,8 +77,12 @@ public final class CompanionCampfire {
     // then only a blow or a monster he takes on ends it, not one merely standing near.
     private long refusedAt = -1;
     private boolean insisted;
+    // The player's switch «Гитара по настоянию»: off, asking again is refused like the first time while monsters are near.
+    private boolean playsOnInsist = true;
 
     CompanionCampfire(CompanionEntity c) { this.c = c; }
+
+    public void setPlaysOnInsist(boolean on) { playsOnInsist = on; }
 
     public boolean active() { return spot != null; }
     /** The fire of the evening, or null (none, or he plays without one). */
@@ -135,7 +139,7 @@ public final class CompanionCampfire {
                     missing ? missingMood(mood) : whatStarts(mood, started, tracks)));
             return c.placement.recordActionResult(CompanionActionResult.ok(missing ? missingMood(mood) : whatStarts(mood)));
         }
-        boolean insists = refusedAt >= 0 && level.getGameTime() - refusedAt <= INSIST_TICKS;
+        boolean insists = playsOnInsist && refusedAt >= 0 && level.getGameTime() - refusedAt <= INSIST_TICKS;
         if (c.getTarget() != null || !insists && danger(level, player.blockPosition())) {
             refusedAt = level.getGameTime();
             return c.placement.recordActionResult(CompanionActionResult.blocked("Тут неспокойно, монстры рядом. Сыграю, когда отобьёмся."));
