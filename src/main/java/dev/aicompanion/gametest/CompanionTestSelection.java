@@ -121,12 +121,19 @@ public final class CompanionTestSelection {
     private static List<TestFunction> repeat(List<TestFunction> tests, int repeat) {
         if (repeat == 1) return tests;
         List<TestFunction> copies = new ArrayList<>(tests.size() * repeat);
+        // The hooks are looked up by batch name: a copy's batch takes its batch's own (a night batch sets the night).
+        Map<String, Consumer<ServerLevel>> before = ObfuscationReflectionHelper.getPrivateValue(GameTestRegistry.class, null, "BEFORE_BATCH_FUNCTIONS");
+        Map<String, Consumer<ServerLevel>> after = ObfuscationReflectionHelper.getPrivateValue(GameTestRegistry.class, null, "AFTER_BATCH_FUNCTIONS");
         // Each copy gets its own batch: batches run one at a time, so the copies cannot disturb each other.
         for (TestFunction test : tests)
-            for (int copy = 1; copy <= repeat; copy++)
-                copies.add(new TestFunction(test.batchName() + "#" + copy, test.testName() + "#" + copy, test.structureName(),
+            for (int copy = 1; copy <= repeat; copy++) {
+                String batch = test.batchName() + "#" + copy;
+                if (before.containsKey(test.batchName())) before.put(batch, before.get(test.batchName()));
+                if (after.containsKey(test.batchName())) after.put(batch, after.get(test.batchName()));
+                copies.add(new TestFunction(batch, test.testName() + "#" + copy, test.structureName(),
                         test.rotation(), test.maxTicks(), test.setupTicks(), test.required(), test.manualOnly(),
                         test.maxAttempts(), test.requiredSuccesses(), test.skyAccess(), test.function()));
+            }
         return copies;
     }
 
