@@ -11,7 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** Connects the server's suggestions with the next text or transcribed answer in the same world. */
-final class CompanionActivityClient {
+public final class CompanionActivityClient {
     private static final CompanionActivityOfferSession session = new CompanionActivityOfferSession();
     private static CompanionActivityOffers.Kind last;
     private static Offer offered;
@@ -23,7 +23,7 @@ final class CompanionActivityClient {
 
     static boolean enabled() { return OpenRouterConfig.ACTIVITY_OFFERS.get() && OpenRouterConfig.AUTONOMOUS_SPEECH.get(); }
 
-    static void reset() {
+    public static void reset() {
         session.reset();
         last = null;
         offered = null;

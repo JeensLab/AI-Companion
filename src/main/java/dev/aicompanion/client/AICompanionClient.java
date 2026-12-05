@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.settings.CompanionSettingsScreen;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -43,6 +44,9 @@ public final class AICompanionClient {
             GLFW.GLFW_KEY_C,
             "key.categories.aicompanion"
     );
+    public static Component chatKeyName() { return OPEN_CHAT.getTranslatedKeyMessage(); }
+    public static boolean hasChatKey() { return !OPEN_CHAT.isUnbound(); }
+
     private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
             "key.aicompanion.push_to_talk",
             KeyConflictContext.IN_GAME,
@@ -50,6 +54,8 @@ public final class AICompanionClient {
             GLFW.GLFW_KEY_V,
             "key.categories.aicompanion"
     );
+    public static Component microphoneKeyName() { return PUSH_TO_TALK.getTranslatedKeyMessage(); }
+
     private static final KeyMapping TOGGLE_MARKER = new KeyMapping(
             "key.aicompanion.toggle_marker",
             KeyConflictContext.IN_GAME,
@@ -196,7 +202,7 @@ public final class AICompanionClient {
             if (listener == SpeechListener.NONE) {
                 minecraft.gui.setOverlayMessage(Component.literal(viaOpenRouter
                         ? "Чтобы говорить голосом, нужен ключ API OpenRouter (поле «Адрес сервера модели» пустое) или ключ " + provider.displayName()
-                        : "Добавь ключ " + provider.displayName() + " в настройках мода: микрофон через OpenRouter выключен в «Поведении»"), false);
+                        : "Добавь ключ " + provider.displayName() + " в настройках мода: микрофон через OpenRouter выключен в разделе «Голос и микрофон»"), false);
             } else {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
