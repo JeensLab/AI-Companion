@@ -23,7 +23,10 @@ final class CompanionPlacement {
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {
-        if (!(c.level() instanceof ServerLevel serverLevel) || hasCraftingTableNearby() || !c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK)) return false;
+        if (!(c.level() instanceof ServerLevel serverLevel) || hasCraftingTableNearby()) return false;
+        // A fresh look as far as the work's trip to a bench: the player's bench 18 blocks off, or set down a moment ago, is walked to (#268).
+        c.places.lookAgainForTables();
+        if (c.knownCraftingTables().stream().noneMatch(pos -> pos.distSqr(c.blockPosition()) <= CompanionWork.BENCH_TRIP * CompanionWork.BENCH_TRIP)) return false;
         // At a stonecutter in reach its recipes count here and at the bench alike: stairs are cut here, not made from six at the bench.
         boolean cutter = inReach(Blocks.STONECUTTER) != null;
         var atBench = CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, true, cutter);
