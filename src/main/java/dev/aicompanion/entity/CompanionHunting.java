@@ -40,8 +40,15 @@ final class CompanionHunting {
         if (retreat(level, remaining)) return;
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
         // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out.
-        var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob)).min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
-        if (target == null) { w.finish(false, "Остались чешуйницы у лавы: ударю — выпустят её на пол. Убил: " + w.huntKills + "."); return; }
+        // A creeper he would not fight now (CompanionCombat.fightsCreeper) is left: the guard leads him off it (CREEP).
+        var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob) && w.owner.combat.fightsCreeper(mob))
+                .min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        if (target == null) {
+            boolean creeper = remaining.stream().anyMatch(mob -> mob instanceof net.minecraft.world.entity.monster.Creeper);
+            w.finish(false, (creeper ? "Остался крипер: сейчас мне его не одолеть — взорвётся рядом, к нему не подхожу."
+                    : "Остались чешуйницы у лавы: ударю — выпустят её на пол.") + " Убил: " + w.huntKills + ".");
+            return;
+        }
         w.owner.selectWeaponForCombat(); w.owner.setTarget(target); w.owner.movementIntent(target.blockPosition());
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
