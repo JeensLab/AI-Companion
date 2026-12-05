@@ -49,6 +49,17 @@ public final class CompanionSweepTests {
         firstBlow(h, c, target, 6, beside, 1, spared);
     }
 
+    /** «Олег бьёт мечом с размахом» off: the same crowd, and the zombie beside the target takes nothing. */
+    @GameTest(template = "empty", timeoutTicks = TICKS + 20)
+    public static void switchedOffTheSwordStrikesTheTargetAlone(GameTestHelper h) {
+        CompanionEntity c = armed(h, new ItemStack(Items.IRON_SWORD));
+        c.setSwordSweep(false);
+        Zombie target = dummy(h, EntityType.ZOMBIE, MIDDLE + 2, MIDDLE);
+        Zombie beside = dummy(h, EntityType.ZOMBIE, MIDDLE + 2, MIDDLE + 1);
+        dummy(h, EntityType.ZOMBIE, MIDDLE - 2, MIDDLE);
+        firstBlow(h, c, target, 6, beside, 0, List.of());
+    }
+
     /** Sweeping Edge I on his sword: the sweep is 1 + 0.5 × 6 = 4, as a player's. */
     @GameTest(template = "empty", timeoutTicks = TICKS + 20)
     public static void sweepingEdgeAddsToTheSweep(GameTestHelper h) {

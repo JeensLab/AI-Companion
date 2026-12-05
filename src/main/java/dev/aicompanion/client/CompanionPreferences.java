@@ -77,6 +77,7 @@ public final class CompanionPreferences {
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
+                companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());

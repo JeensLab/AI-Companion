@@ -112,6 +112,11 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(critJumpLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Дерётся вплотную с одним-двумя — подпрыгивает перед ударом и бьёт в падении: крит, как у игрока, урон оружия ×1,5 и искры. Не прыгает на толпу из трёх, у крипера, у обрыва и лавы, в воде и под низким потолком. Выключено: не прыгает ради крита (удар в случайном падении — крит, как у игрока)."))).build());
+        addRenderableWidget(Button.builder(swordSweepLabel(), b -> {
+            OpenRouterConfig.SWORD_SWEEP.set(!OpenRouterConfig.SWORD_SWEEP.get()); OpenRouterConfig.SWORD_SWEEP.save();
+            b.setMessage(swordSweepLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Удар мечом с земли задевает и врагов рядом с целью, как размах у игрока: 1 + доля «Разящего клинка» от урона меча, с отбросом. Только тех, с кем он и так дерётся: игрока, жителей, питомцев, животных, нейтральных мобов и криперов — нет. Выключено: меч бьёт только цель."))).build());
         addRenderableWidget(Button.builder(campfireLabel(), b -> {
             OpenRouterConfig.PLAYS_BY_THE_FIRE.set(!OpenRouterConfig.PLAYS_BY_THE_FIRE.get()); OpenRouterConfig.PLAYS_BY_THE_FIRE.save();
             b.setMessage(campfireLabel()); CompanionPreferences.sync();
@@ -242,6 +247,7 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component boatClutchLabel() { return Component.literal("Лодка при падении: " + (OpenRouterConfig.BOAT_CLUTCH.get() ? "вкл." : "выкл.")); }
     private static Component gateLabel() { return Component.literal("Калитки по пути: " + (OpenRouterConfig.FENCE_GATES.get() ? "вкл." : "выкл.")); }
     private static Component critJumpLabel() { return Component.literal("Олег бьёт критами (прыжок): " + (OpenRouterConfig.CRIT_JUMP.get() ? "вкл." : "выкл.")); }
+    private static Component swordSweepLabel() { return Component.literal("Олег бьёт мечом с размахом: " + (OpenRouterConfig.SWORD_SWEEP.get() ? "вкл." : "выкл.")); }
     private static Component columnDescentLabel() { return Component.literal("Слезает со столба: " + (OpenRouterConfig.COLUMN_DESCENT.get() ? "вкл." : "выкл.")); }
     private static Component ownShieldLabel() { return Component.literal("Свой щит в левой руке: " + (OpenRouterConfig.OWN_SHIELD.get() ? "вкл." : "выкл.")); }
     private static Component extinguishLabel() { return Component.literal("Тушится сам: " + (OpenRouterConfig.SELF_EXTINGUISH.get() ? "вкл." : "выкл.")); }

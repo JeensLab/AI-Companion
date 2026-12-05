@@ -20,6 +20,8 @@ final class CompanionCombat {
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
     final CompanionCrit crit;
+    /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
+    boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
@@ -80,7 +82,7 @@ final class CompanionCombat {
         c.swing(InteractionHand.MAIN_HAND);
         if (!crit.strike(target)) return;
         if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
-        CompanionSweep.after(c, target);
+        if (sweep) CompanionSweep.after(c, target);
     }
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
