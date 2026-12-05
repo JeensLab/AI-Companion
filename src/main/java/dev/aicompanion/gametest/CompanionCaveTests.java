@@ -50,6 +50,8 @@ public final class CompanionCaveTests {
     private static final int SIZE = 48, CENTER = 24, GROUND = 21, DEEPSLATE_TOP = 8, DIAMOND_FEET = 2, TIMEOUT = 12000, EXPIRE_AFTER_BREACH = 1;
     private static final int CHAMBER_X0 = 26, CHAMBER_X1 = 30, CHAMBER_Z0 = 3, CHAMBER_Z1 = 7, CORRIDOR_END = 44, CORRIDOR_Z = 7;
     private static final int STRIP_Z = 1, STRIP_X0 = 22, STRIP_X1 = 25, EXPLORE_RANGE = 16;
+    /** A hall east of the chamber: some 1700 cells within twenty blocks of the breach, more than the 1500 a cave's walk takes in. */
+    private static final int HALL_X1 = 44, HALL_Z1 = 14, HALL_TOP = 9;
     private static final BlockPos BREACH_FEET = new BlockPos(25, DIAMOND_FEET, 3), BREACH_HEAD = BREACH_FEET.above();
     private static final BlockPos CAVE_DIAMOND = new BlockPos(29, DIAMOND_FEET - 1, 6);
 
@@ -83,6 +85,35 @@ public final class CompanionCaveTests {
         h.onEachTick(() -> settle(h, c, id, w, cave, problems -> {
             if (count(c, Items.DIAMOND) < 1) problems.add("the diamond in the cave was not taken");
             if (w.farthest != BREACH_FEET) problems.add("walked " + w.farthest.toShortString() + " in the cave, farther than " + EXPLORE_RANGE + " from the breach");
+        }));
+    }
+
+    /**
+     * A lit cave with no mob in it, but bigger than the walk that judges a cave: what is past the walked part (mobs, drops, water) is not
+     * in the facts, so it is no safe cave to look over (runs tbr4, tbr5 of 314159/void-4: dead in such a cave). He seals the breach without
+     * setting foot in it and digs on to the diamond in the tunnel.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCaveTooBigToJudgeIsSealedNotLookedOver(GameTestHelper h) {
+        Set<BlockPos> cave = build(h, true, false, true);
+        for (int x = CHAMBER_X0; x <= HALL_X1; x++) for (int z = CHAMBER_Z0; z <= HALL_Z1; z++) for (int y = DIAMOND_FEET; y <= HALL_TOP; y++) {
+            BlockPos cell = new BlockPos(x, y, z);
+            if (cave.add(cell)) h.setBlock(cell, Blocks.AIR);
+        }
+        for (int x = CHAMBER_X0 + 2; x <= HALL_X1; x += 6) for (int z = CHAMBER_Z0 + 2; z <= HALL_Z1; z += 6) h.setBlock(new BlockPos(x, HALL_TOP + 1, z), Blocks.GLOWSTONE);
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        Watch w = new Watch();
+        h.onEachTick(() -> {
+            if (w.settled) return;
+            watch(h, c, w);
+            h.assertTrue(c.isAlive(), "Died at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            enteredThe(h, c, cave, w);
+        });
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time. " + summary(h, c, w, cave) + " | " + report(c)));
+        h.onEachTick(() -> settle(h, c, id, w, cave, problems -> {
+            if (count(c, Items.DIAMOND) < 1) problems.add("no diamond: he did not dig on");
+            if (w.insideTicks > 0) problems.add("stood in the cave for " + w.insideTicks + " ticks, first at " + w.firstInside.toShortString());
         }));
     }
 
