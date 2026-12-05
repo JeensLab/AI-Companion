@@ -40,6 +40,28 @@ public final class CompanionMemoryTests {
             + "{\"kind\":\"promise\",\"text\":\"Обещал показать шахту\"}],\"call_me\":\"Роб\"}";
     private static final String CUT_OFF = "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\\\"memories\\\":[\"}}]}";
 
+    /**
+     * #264: «пошли на юг?» went to the model; while it answered, «сыграй на гитаре» was taken by a local command. The answer stands
+     * after its own question, the local order after it: a later «давай» is read against the guitar, not the walk.
+     */
+    @GameTest(template="empty")
+    public static void aLateReplyStandsAfterItsQuestionNotAfterALocalOrder(GameTestHelper h) throws ReflectiveOperationException {
+        OpenRouterClient.resetSession();
+        long begun = OpenRouterClient.generation();
+        OpenRouterClient.recordPlayerOrder("пошли на юг?");
+        var field = OpenRouterClient.class.getDeclaredField("HISTORY"); field.setAccessible(true);
+        @SuppressWarnings("unchecked") var history = (java.util.List<com.google.gson.JsonObject>) field.get(null);
+        com.google.gson.JsonObject question;
+        synchronized (history) { question = history.getLast(); }
+        OpenRouterClient.recordPlayerOrder("сыграй на гитаре");
+        h.assertTrue(OpenRouterClient.recordReply(begun, question, "Потопали!"), "The reply was refused");
+        var said = OpenRouterClient.historySnapshot().stream().filter(m -> !"system".equals(m.get("role").getAsString()))
+                .map(m -> m.get("content").getAsString()).toList();
+        OpenRouterClient.resetSession();
+        h.assertTrue(said.equals(java.util.List.of("пошли на юг?", "Потопали!", "сыграй на гитаре")), "Order of the talk: " + said);
+        h.succeed();
+    }
+
     @GameTest(template="empty")
     public static void historyIsClearedOnLogoutAndLateRepliesAreDropped(GameTestHelper h) {
         OpenRouterClient.resetSession();

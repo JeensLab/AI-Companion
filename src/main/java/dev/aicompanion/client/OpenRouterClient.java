@@ -234,11 +234,19 @@ public final class OpenRouterClient {
     }
 
     /** Adds the answer to a request begun in {@code requestGeneration}; false when the session was reset since. */
-    public static boolean recordReply(long requestGeneration, String text) {
+    public static boolean recordReply(long requestGeneration, String text) { return recordReply(requestGeneration, null, text); }
+
+    /**
+     * The answer goes right after its own question: a local order given while it was on the way («сыграй на гитаре» after «пошли?»)
+     * stays after it, so a later «давай» is not read as agreeing to the older offer (#264).
+     */
+    public static boolean recordReply(long requestGeneration, JsonObject question, String text) {
         synchronized (HISTORY) {
             if (requestGeneration != generation) return false;
+            int at = HISTORY.size();
+            for (int i = 0; question != null && i < HISTORY.size(); i++) if (HISTORY.get(i) == question) { at = i + 1; break; }
             // A reply cut to nothing (CompanionDecency) is not kept: some providers refuse an empty assistant message.
-            if (text != null && !text.isBlank()) HISTORY.add(message("assistant", text));
+            if (text != null && !text.isBlank()) HISTORY.add(at, message("assistant", text));
             trimHistory();
             return true;
         }
@@ -387,7 +395,7 @@ public final class OpenRouterClient {
                 return honest;
             });
         }).thenApply(reply -> {
-            if (!recordReply(requestGeneration, reply.boatOrder() ? null : reply.text())) {
+            if (!recordReply(requestGeneration, userMessage, reply.boatOrder() ? null : reply.text())) {
                 throw new java.util.concurrent.CancellationException("Сессия закончилась до ответа модели.");
             }
             return reply;
