@@ -257,15 +257,18 @@ final class CompanionChests {
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
             // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
-            String shut = kind != null ? null : unreachable != null ? "в сундуке у " + at(unreachable) + ": не получается подойти"
-                    : lidShut != null ? "в сундуке у " + at(lidShut) + ": его не открыть, сверху блок" : null;
+            // A lid shut when it was looked at may be free now (the block taken away, the cat gone, the chest opened since): asked again.
+            if (lidShut != null) { Container still = CompanionContainers.shutChest(level, lidShut); if (still == null || !containsRequested(still)) lidShut = null; }
+            BlockPos rest = kind != null ? null : unreachable != null ? unreachable : lidShut;
+            String why = rest == null ? null : rest == unreachable ? "к нему не получается подойти"
+                    : level.getBlockState(rest.above()).isRedstoneConductor(level, rest.above()) ? "его не открыть: сверху блок" : "его не открыть: крышку что-то держит";
             if (w.transferred == 0 && unreachable != null) {
                 w.finish(false, "Не могу достать вещи " + from() + " " + at(unreachable) + ": не получается подойти."); return;
             }
-            if (w.transferred == 0 && shut != null) { w.finish(false, "Не могу достать вещи: они " + shut + "."); return; }
+            if (w.transferred == 0 && rest != null) { w.finish(false, "Не могу достать вещи из сундука у " + at(rest) + ", " + why + "."); return; }
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
-            w.finish(done, taken + ". " + (done || shut == null ? nothingLeft : "Остальное " + shut + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            w.finish(done, taken + ". " + (done || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
