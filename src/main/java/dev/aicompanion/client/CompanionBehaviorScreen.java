@@ -112,6 +112,11 @@ final class CompanionBehaviorScreen extends Screen {
             b.setMessage(campfireLabel()); CompanionPreferences.sync();
         }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
                 "Олег сам садится с гитарой у костра, где ты постоял полминуты, и играет по просьбе «сыграй». Выключено: гитары нет, «сыграй» так и отвечает."))).build());
+        addRenderableWidget(Button.builder(insistLabel(), b -> {
+            OpenRouterConfig.GUITAR_ON_INSIST.set(!OpenRouterConfig.GUITAR_ON_INSIST.get()); OpenRouterConfig.GUITAR_ON_INSIST.save();
+            b.setMessage(insistLabel()); CompanionPreferences.sync();
+        }).bounds(left, top, ROW_WIDTH, ROW_HEIGHT).tooltip(Tooltip.create(Component.literal(
+                "Олег ответил «тут неспокойно», а ты в течение минуты попросил сыграть ещё раз — играет, хоть монстры рядом; удар по нему или по тебе прерывает. Выключено: пока монстры рядом, не играет, сколько ни проси."))).build());
 
         addRenderableWidget(Button.builder(replantLabel(), b -> {
             OpenRouterConfig.REPLANT_SAPLINGS.set(!OpenRouterConfig.REPLANT_SAPLINGS.get()); OpenRouterConfig.REPLANT_SAPLINGS.save();
@@ -244,6 +249,7 @@ final class CompanionBehaviorScreen extends Screen {
     private static Component caveExitLabel() { return Component.literal("Выход из пещеры: " + (OpenRouterConfig.CAVE_EXIT.get() ? "вкл." : "выкл.")); }
     private static Component landscapeLabel() { return Component.literal("Понимание ландшафта: " + (OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get() ? "вкл." : "выкл.")); }
     private static Component campfireLabel() { return Component.literal("Олег играет у костра: " + (OpenRouterConfig.PLAYS_BY_THE_FIRE.get() ? "вкл." : "выкл.")); }
+    private static Component insistLabel() { return Component.literal("Гитара по настоянию, хоть монстры рядом: " + (OpenRouterConfig.GUITAR_ON_INSIST.get() ? "вкл." : "выкл.")); }
     private static Component urgentLabel() { return Component.literal("Срочный приказ откладывает работу: " + (OpenRouterConfig.URGENT_ORDER.get() ? "вкл." : "выкл.")); }
     private static Component boatRideLabel() { return Component.literal("Лодка с игроком: " + (OpenRouterConfig.BOAT_RIDE.get() ? "вкл." : "выкл.")); }
     private static Component autonomyLabel(boolean on) {
