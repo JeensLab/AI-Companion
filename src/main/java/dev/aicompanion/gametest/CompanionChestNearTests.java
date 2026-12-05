@@ -61,6 +61,46 @@ public final class CompanionChestNearTests {
         });
     }
 
+    /**
+     * Five of the eight loaves in a chest he opens, three in one with a block over its lid (no one opens it): he says he took five
+     * of eight and why the rest stayed, naming that chest, not «нужных вещей нет» (task 90).
+     */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_lid")
+    public static void theRestUnderABlockedLidIsToldAsSuch(GameTestHelper h) {
+        CompanionEntity c = partly(h, () -> h.setBlock(REST.above(), Blocks.STONE));
+        h.succeedWhen(() -> told(h, c, "сверху блок"));
+    }
+
+    /** The same with the rest in a chest walled in: the way to it is named as the reason. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_near_rest_walled")
+    public static void theRestInAChestHeCannotComeUpToIsToldAsSuch(GameTestHelper h) {
+        CompanionEntity c = partly(h, () -> {
+            for (int dx = -1; dx <= 1; dx++) for (int dy = 0; dy <= 2; dy++) for (int dz = -1; dz <= 1; dz++)
+                if (dx != 0 || dz != 0) h.setBlock(REST.offset(dx, dy, dz), Blocks.STONE);
+        });
+        h.succeedWhen(() -> told(h, c, "не получается подойти"));
+    }
+
+    private static final BlockPos REST = new BlockPos(12, 1, 15);
+
+    private static CompanionEntity partly(GameTestHelper h, Runnable shut) {
+        CompanionEntity[] c = new CompanionEntity[1];
+        order(h, CHEST, () -> {
+            h.setBlock(REST, Blocks.CHEST);
+            ((Container) h.getBlockEntity(REST)).setItem(0, new ItemStack(Items.BREAD, 3));
+            shut.run();
+        }, c, "minecraft:bread", 8);
+        return c[0];
+    }
+
+    private static void told(GameTestHelper h, CompanionEntity c, String why) {
+        String said = c.getLastTaskResult();
+        h.assertTrue(!c.isGatheringTask(), "still working");
+        BlockPos rest = h.absolutePos(REST);
+        h.assertTrue(said.contains("Забрал 5 из 8") && said.contains(why) && said.contains(rest.getX() + ", " + rest.getY() + ", " + rest.getZ())
+                && !said.contains("нужных вещей нет"), "Not told where the rest is and why: " + said);
+    }
+
     private static void taken(GameTestHelper h, Container chest) {
         h.assertTrue(chest.getItem(3).isEmpty(), "Bread left in the chest");
     }
@@ -73,6 +113,10 @@ public final class CompanionChestNearTests {
 
     /** Bread in the chest two blocks from the player; he starts four blocks off, so he has to come up to it. */
     private static Container order(GameTestHelper h, BlockPos chestPos, Runnable scene, CompanionEntity[] companion) {
+        return order(h, chestPos, scene, companion, "all", 64);
+    }
+
+    private static Container order(GameTestHelper h, BlockPos chestPos, Runnable scene, CompanionEntity[] companion, String item, int count) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         scene.run();
         h.setBlock(chestPos, Blocks.CHEST);
@@ -86,7 +130,7 @@ public final class CompanionChestNearTests {
         c.setOwnerId(player.getUUID());
         player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(player);
-        h.assertTrue(c.startWork("take_items", "all", 64, "near_player").success(), "Take order not accepted: " + c.getLastTaskResult());
+        h.assertTrue(c.startWork("take_items", item, count, "near_player").success(), "Take order not accepted: " + c.getLastTaskResult());
         return chest;
     }
 }

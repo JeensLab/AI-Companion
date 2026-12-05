@@ -33,6 +33,8 @@ final class CompanionChests {
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
     BlockPos unreachable;
     private BlockPos homeChest;
+    /** A chest with what was asked that has a block over its lid, null while there is none: named in the outcome too (task 90). */
+    BlockPos lidShut;
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
@@ -254,12 +256,16 @@ final class CompanionChests {
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
+            // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
+            String shut = kind != null ? null : unreachable != null ? "в сундуке у " + at(unreachable) + ": не получается подойти"
+                    : lidShut != null ? "в сундуке у " + at(lidShut) + ": его не открыть, сверху блок" : null;
             if (w.transferred == 0 && unreachable != null) {
-                w.finish(false, "Не могу достать вещи " + from() + " (" + unreachable.getX() + ", " + unreachable.getY() + ", " + unreachable.getZ() + "): не получается подойти."); return;
+                w.finish(false, "Не могу достать вещи " + from() + " " + at(unreachable) + ": не получается подойти."); return;
             }
+            if (w.transferred == 0 && shut != null) { w.finish(false, "Не могу достать вещи: они " + shut + "."); return; }
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
-            w.finish(w.transferred > 0 && (whatever || w.transferred >= w.requestedCount),
-                    taken + ". " + nothingLeft + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
+            w.finish(done, taken + ". " + (done || shut == null ? nothingLeft : "Остальное " + shut + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -304,6 +310,10 @@ final class CompanionChests {
             // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»).
             if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) continue;
             if (containerAt(level, pos) != null) found.add(pos.immutable());
+            else if (kind == null && lidShut == null && w.job != CompanionWork.Job.STORE) {
+                Container shut = CompanionContainers.shutChest(level, pos);
+                if (shut != null && containsRequested(shut)) lidShut = pos.immutable();
+            }
         }
         // The chest Oleg already uses is "ours": fill it before any other one nearby.
         found.sort(Comparator.comparing((BlockPos pos) -> !pos.equals(w.rememberedChest)).thenComparingDouble(pos -> pos.distSqr(center)));
@@ -446,6 +456,8 @@ final class CompanionChests {
         Container named = CompanionContainers.containerAt(level, pos, kind);
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;
     }
+
+    private static String at(BlockPos pos) { return "(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")"; }
 
     private String into() { return CompanionContainers.into(kind); }
 

@@ -91,6 +91,13 @@ public final class CompanionContainers {
         return state.getBlock() instanceof ChestBlock chest ? ChestBlock.getContainer(chest, state, level, pos, false) : null;
     }
 
+    /** A chest with something over its lid (a block, a cat): nobody opens it, the player neither. Its contents, else null. */
+    static Container shutChest(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || chestAt(level, pos) != null) return null;
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof ChestBlock chest ? ChestBlock.getContainer(chest, state, level, pos, true) : null;
+    }
+
     /**
      * «Сундуки рядом» for the model's snapshot: the chests and barrels within his chest search radius (at most 32), nearest first, a double
      * chest once (game 15.11: «сундука у нас нет» with a chest 4 blocks away). Where they stand, not what is inside: the client does not know
