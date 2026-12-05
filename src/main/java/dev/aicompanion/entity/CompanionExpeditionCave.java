@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -204,7 +205,7 @@ final class CompanionExpeditionCave {
         if (mouth.isEmpty()) return false;
         CompanionCaveSense.Cave found = CompanionCaveSense.fill(level, at, mouth, own);
         if (found.surface() && outside(at)) return false;
-        cave = found;
+        cave = found.surface() ? belowTheOutside(found) : found;
         touch = mine;
         stocked = resealing = false;
         CompanionCaveSense.Facts facts = CompanionCaveSense.sense(w, level, cave, false);
@@ -220,8 +221,16 @@ final class CompanionExpeditionCave {
      * of its floor killed him there).
      */
     private boolean outside(BlockPos at) {
-        BlockPos top = w.mine.origin() != null ? w.mine.origin() : w.mine.entrance();
+        // The stairs' own top: a restart on open ground (a slope below the first entrance) begins new stairs there, under the ground the surface one is kept.
+        BlockPos top = w.mine.buried() || w.mine.entrance() == null ? w.mine.origin() : w.mine.entrance();
         return top == null || at.getY() >= top.getY() - OUTSIDE_DEPTH;
+    }
+
+    /** Such a cave without its air by the surface: the outside there, his entrance's among it, is neither plugged nor shunned. */
+    private CompanionCaveSense.Cave belowTheOutside(CompanionCaveSense.Cave found) {
+        Set<BlockPos> air = new LinkedHashSet<>();
+        for (BlockPos cell : found.air()) if (!outside(cell) || found.mouth().contains(cell)) air.add(cell);
+        return new CompanionCaveSense.Cave(found.breach(), found.mouth(), air, found.truncated(), found.surface(), found.lava(), found.drop());
     }
 
     private void judged(CompanionCaveSense.Facts facts) {

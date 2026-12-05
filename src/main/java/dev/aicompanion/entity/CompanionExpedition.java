@@ -287,7 +287,7 @@ final class CompanionExpedition {
         }
         // No block to plug with, no stone to cut round him and no stairs to back up (a fight took him into the cave, the mine began again
         // there): new stairs from the surface, in whole rock, instead of a stop (runs fin3-s7/void, e54-s7/water stopped so, again and again).
-        if (bareHanded && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
+        if (bareHanded && why.equals(CompanionExpeditionDanger.CAVE_DANGER) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
         w.mine.retreated();
         holdStep(CLIMB_TICKS + CompanionExpeditionRetreat.REST_TICKS);
         retreat.begin(why, fight.hounded(level));
