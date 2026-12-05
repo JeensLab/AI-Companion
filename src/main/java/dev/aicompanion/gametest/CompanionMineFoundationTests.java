@@ -84,7 +84,7 @@ public final class CompanionMineFoundationTests {
     public static void aFloorIsLaidOverAGapButNotOverAChasm(GameTestHelper h) {
         ground(h);
         var level = h.getLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(10, TOP - 2, SIZE / 2)); // sixteen cells of stone under the next floor
+        BlockPos stand = h.absolutePos(new BlockPos(10, TOP - 1, SIZE / 2)); // seventeen cells of stone under the next floor
         for (BlockPos cell : CompanionShaftPlan.column(stand)) level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
         BlockPos floor = CompanionShaftPlan.nextStand(stand, Direction.EAST).below();
         for (BlockPos cell : CompanionShaftPlan.advanceCells(stand, Direction.EAST)) level.setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
@@ -94,7 +94,7 @@ public final class CompanionMineFoundationTests {
         for (int k = 1; k <= 9; k++) level.setBlock(floor.below(k), Blocks.AIR.defaultBlockState(), 2 | 16);
         var hollow = CompanionShaftPlan.assessStep(level, stand, Direction.EAST, Set.of(), CompanionShaftPlan.Avoid.NONE);
         h.assertTrue(hollow.kind() == Kind.FLOOR, "A floor over a hollow of ten: " + hollow);
-        for (int k = 10; k <= 13; k++) level.setBlock(floor.below(k), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int k = 10; k <= 17; k++) level.setBlock(floor.below(k), Blocks.AIR.defaultBlockState(), 2 | 16);
         var chasm = CompanionShaftPlan.assessStep(level, stand, Direction.EAST, Set.of(), CompanionShaftPlan.Avoid.NONE);
         h.assertTrue(chasm.kind() == Kind.BLOCKED, "A floor over a chasm: " + chasm);
         h.succeed();

@@ -300,8 +300,11 @@ public final class CompanionShaftPlan {
         return Hazard.OK;
     }
 
-    /** Open cells under a floor to lay beyond which it is a bridge over a chasm: a fall from the step past them takes more than half his health. */
-    static final int CHASM = 12;
+    /**
+     * Open cells under a floor to lay beyond which it is a bridge over a chasm: a fall from the step past them takes three quarters of his
+     * health. The hall under the start of 20261031/descent, thirteen deep, is crossed; the ravine of 24 there is not.
+     */
+    static final int CHASM = 16;
 
     /**
      * A floor to lay over a chasm is no step: one block wide, a slip off it is the fall (run e54-s20261031/descent: stairs down a ravine
