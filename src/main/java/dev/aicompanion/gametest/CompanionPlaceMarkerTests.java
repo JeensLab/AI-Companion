@@ -618,11 +618,26 @@ public final class CompanionPlaceMarkerTests {
      */
     @GameTest(template = "empty")
     public static void aSideOfTheWorldOrARideIsNoMarkerQuestion(GameTestHelper h) {
-        for (String said : List.of("иди на север и добудь дерево", "иди на север, жди там", "Олег, сходи на юго-запад и принеси угля",
-                "отвези меня на север", "отвези меня к озеру", "отвези нас к пещере")) {
+        List<String> toModel = List.of("иди на север и добудь дерево", "иди на север, жди там", "Олег, сходи на юго-запад и принеси угля",
+                "Олег, ИДИ НА СЕВЕР, ЖДИ ТАМ", "иди в сторону юга и добудь дерево", "иди в сторону севера, жди там",
+                "отвези меня на север", "отвези меня к озеру", "отвези нас к пещере", "отвези меня к озеру, жди там",
+                "отвези меня на север, стой там", "отвези пожалуйста меня к озеру", "отвезите меня к озеру");
+        for (String said : toModel) {
             String routed = CompanionLocalCommands.route(said, "Олег", List.of(), true);
             h.assertTrue(routed == null, "«" + said + "» routed as " + routed);
         }
+        // With the markers switched off, and with markers named «север» and «дача», it is the model's all the same: no bare
+        // stay, no bag carried to the «дача» for a ride.
+        for (String said : List.of("иди на север, жди там", "отвези меня к озеру, жди там")) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of(), false);
+            h.assertTrue(routed == null, "Markers off: «" + said + "» routed as " + routed);
+        }
+        for (String said : List.of("иди на север, жди там", "отвези нас к даче", "отвези меня на дачу")) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of("север", "дача"), true);
+            h.assertTrue(routed == null, "With markers: «" + said + "» routed as " + routed);
+        }
+        // «Забудь север» is a word about the list: it is still answered from it.
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь север", "Олег", List.of("дача"), true)), "«забудь север» is no question");
         // A marker of that name still takes the ride, and an unknown place and things to carry are still asked about.
         String ride = CompanionLocalCommands.route("отвези меня к озеру", "Олег", List.of("озеро"), true);
         h.assertTrue(ride != null && ride.startsWith("companion work row_boat 1 ride:marker:"), "A ride to the marker: " + ride);

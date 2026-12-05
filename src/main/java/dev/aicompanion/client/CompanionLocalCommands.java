@@ -187,6 +187,8 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
+        if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -200,13 +202,10 @@ public final class CompanionLocalCommands {
         }
         // An unknown or ambiguous name is asked about here, in this order: an order read above («вернись к цели», «веди на
         // восток 70 блоков», «отвези меня на другой берег») runs and is never turned into a marker question (task 93).
-        // A side of the world is no marker: what the heading did not take («иди на север и добудь дерево», «иди на север, жди
-        // там») is the model's, and not «стой» below (task 112).
-        if (place.kind() == CompanionPlaceSpeech.Kind.UNKNOWN && CompanionPlaceSpeech.side(place.name())) return null;
         if (place.question() != null)
             return PLACE_QUESTION + place.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + place.question();
-        // Only when the place parse had nothing to say: a request with steps («иди к озеру, потом домой») stays the model's,
-        // and a digit is no reason to leave the places.
+        // Only when the place parse had nothing to say: a request with steps stays the model's, and a digit is no reason to
+        // leave the places.
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";
