@@ -108,6 +108,8 @@ final class CompanionCreeperGuard {
     private static final int[] RING_RADII = {5, 9};
     /** How far the search for a way to a spot may go. */
     private static final float REACH_RANGE = 24;
+    /** A blow this recent from a foe in his reach means it is on him ({@link #strikeBack}): a zombie's blows come twenty ticks apart. */
+    private static final int CAUGHT_TICKS = 20;
 
     private final CompanionEntity owner;
     private boolean active, finished, noBlock, fighting, shielded, dashing, leading, mayStrike, room = true;
@@ -296,6 +298,7 @@ final class CompanionCreeperGuard {
     void tick() {
         if (!(owner.level() instanceof ServerLevel level)) return;
         long now = level.getGameTime();
+        if (!shielded) strikeBack();
         if (wall.standing()) { tickWall(level, now); return; }
         Creeper creeper = seen(level);
         lookAtFuse(creeper, now);
@@ -653,6 +656,20 @@ final class CompanionCreeperGuard {
     static void faceTowards(CompanionEntity owner, Vec3 spot) {
         float yaw = (float) (Mth.atan2(spot.z - owner.getZ(), spot.x - owner.getX()) * 180 / Math.PI) - 90;
         if (Math.abs(Mth.wrapDegrees(yaw - owner.getYRot())) > TURN_AT) owner.setYRot(yaw);
+    }
+
+    /**
+     * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
+     * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
+     * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
+     */
+    private void strikeBack() {
+        if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
+                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.leavesAlone(foe) || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
+        owner.selectWeaponForCombat();
+        owner.combat.swung();
+        owner.swing(InteractionHand.MAIN_HAND);
+        event("struck_back", null, -1, "foe", foe.getType().toShortString(), "landed", owner.doHurtTarget(foe));
     }
 
     /** A blow of his landed on a creeper, the melee goal's or his own: the retreats behind it were a fight, not a flight. */
