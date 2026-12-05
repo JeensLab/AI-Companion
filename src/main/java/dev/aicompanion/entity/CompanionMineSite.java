@@ -5,8 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,7 +24,7 @@ import java.util.Set;
  * still open. Saved under {@link #KEY}; a save without the key has no mine.
  */
 public final class CompanionMineSite {
-    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", KIT_KEY = "MineKitBenches", NO_COAL_KEY = "MineNoCoalAbove";
+    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", KIT_KEY = "MineKitBenches", NO_COAL_KEY = "MineNoCoalAbove", HOME_KEY = "MineHome";
     /** How long after a step that opened nothing the next one still finds the restarts of that step spent. */
     public static final int RESTARTS_CARRIED = 20 * 120;
     /** The ways of getting on from a stop that came again: the stairs anew from the spot, then the way up. Past them the stop is final until he stands elsewhere. */
@@ -110,6 +108,12 @@ public final class CompanionMineSite {
      * Kept apart from the record (the mine may not exist yet when the kit is gathered) and saved apart; a save from before it loads as unknown.
      */
     private boolean noCoalAbove;
+    /**
+     * The record of his mine by the home, put aside while he digs a temporary one far from it (the owner 05.12: farther than {@link
+     * CompanionExpeditionEntrance#HOME_REACH}); null when there is none. Outlives {@link #clear}, saved apart under {@link #HOME_KEY}; put aside and
+     * back by {@link CompanionMineHome}.
+     */
+    CompoundTag home;
 
     /** Drops of one broken cell, kept until the column is done. */
     public record Held(BlockPos pos, List<ItemStack> drops) { }
@@ -141,6 +145,22 @@ public final class CompanionMineSite {
 
     /** Whether the last look for coal on the surface found any. */
     public void coalAbove(boolean found) { noCoalAbove = !found; }
+
+    /**
+     * The mine is forgotten for a new one at {@code entranceFeet} (spec 12: its stairs no longer lead down), but its air {@code ownAir} (what he dug,
+     * its cells, the stairs as they were before a check cut them) stays his own, as a restart keeps it ({@link #dug}, the floors he left): what he
+     * dug is never taken for a cave, nor dug for again.
+     */
+    public void startAnew(BlockPos entranceFeet, Direction stair, Set<BlockPos> ownAir) {
+        if (entrance != null) worked.keep(foot(), tunnels);
+        List<CompanionMineFloors.Floor> left = worked.floors();
+        start(entranceFeet, stair);
+        worked.addAll(left);
+        for (BlockPos cell : ownAir) if (!worked.holds(cell)) remember(dug, cell, MAX_DUG);
+    }
+
+    /** The entrance of the mine by the home put aside, or null. */
+    public BlockPos homeAside() { return home == null ? null : BlockPos.of(home.getLong("Entrance")); }
 
     public void start(BlockPos entranceFeet, Direction stair) {
         clear();
@@ -665,12 +685,14 @@ public final class CompanionMineSite {
     public void save(CompoundTag tag) {
         tag.remove(KEY);
         tag.remove(HELD_KEY);
-        saveHeld(tag);
+        CompanionMineHeldNbt.save(tag, held);
         tag.remove(KIT_KEY);
         if (!kitBenches.isEmpty()) tag.putLongArray(KIT_KEY, kitBenches.stream().mapToLong(BlockPos::asLong).toArray());
         tag.remove(NO_COAL_KEY);
         if (noCoalAbove) tag.putBoolean(NO_COAL_KEY, true);
         unbroken.save(tag);
+        tag.remove(HOME_KEY);
+        if (home != null) tag.put(HOME_KEY, home.copy());
         if (entrance == null) return;
         CompoundTag mine = new CompoundTag();
         mine.putLong("Entrance", entrance.asLong());
@@ -713,48 +735,11 @@ public final class CompanionMineSite {
         tag.put(KEY, mine);
     }
 
-    private void saveHeld(CompoundTag tag) {
-        if (held.isEmpty()) return;
-        ListTag list = new ListTag();
-        for (Held drop : held) {
-            CompoundTag entry = new CompoundTag();
-            entry.putLong("Pos", drop.pos().asLong());
-            ListTag stacks = new ListTag();
-            for (ItemStack stack : drop.drops()) {
-                CompoundTag item = new CompoundTag();
-                item.putString("Item", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-                item.putInt("Count", stack.getCount());
-                stacks.add(item);
-            }
-            entry.put("Drops", stacks);
-            list.add(entry);
-        }
-        tag.put(HELD_KEY, list);
-    }
-
-    private void loadHeld(CompoundTag tag) {
-        held.clear();
-        ListTag list = tag.getList(HELD_KEY, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size() && held.size() < MAX_HELD; i++) {
-            CompoundTag entry = list.getCompound(i);
-            if (!entry.contains("Pos", Tag.TAG_LONG)) continue;
-            List<ItemStack> drops = new ArrayList<>();
-            ListTag stacks = entry.getList("Drops", Tag.TAG_COMPOUND);
-            for (int j = 0; j < stacks.size(); j++) {
-                CompoundTag item = stacks.getCompound(j);
-                ResourceLocation id = ResourceLocation.tryParse(item.getString("Item"));
-                int count = Math.max(0, Math.min(64, item.getInt("Count")));
-                if (id == null || count == 0) continue;
-                BuiltInRegistries.ITEM.getOptional(id).ifPresent(found -> drops.add(new ItemStack(found, count)));
-            }
-            if (!drops.isEmpty()) held.add(new Held(BlockPos.of(entry.getLong("Pos")), drops));
-        }
-        loadedHeld = !held.isEmpty();
-    }
-
     public void load(CompoundTag tag) {
         clear();
-        loadHeld(tag);
+        CompanionMineHeldNbt.load(tag, held, MAX_HELD);
+        loadedHeld = !held.isEmpty();
+        home = tag.contains(HOME_KEY, Tag.TAG_COMPOUND) && tag.getCompound(HOME_KEY).contains("Entrance", Tag.TAG_LONG) ? tag.getCompound(HOME_KEY).copy() : null;
         kitBenches.clear();
         for (long packed : tag.getLongArray(KIT_KEY)) if (kitBenches.size() < MAX_KIT_BENCHES) kitBenches.add(BlockPos.of(packed));
         noCoalAbove = tag.getBoolean(NO_COAL_KEY);

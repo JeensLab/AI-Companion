@@ -57,6 +57,12 @@ public final class CompanionExpeditionRecord {
         return !tree && (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty());
     }
 
+    /** The ore of an order: it names it («iron»); a dig for diamonds, or for the way up, names none; a trip for any ore works the {@link #deepestFloor}. */
+    static CompanionOre.Kind orderKind(boolean any, CompanionMineSite mine, String item, int minBuild) {
+        CompanionOre.Kind named = any ? deepestFloor(mine, minBuild) : CompanionOre.Kind.of(item);
+        return named == null ? CompanionOre.Kind.DIAMOND : named;
+    }
+
     /** The deepest floor his stairs have reached: a trip for any ore works it (spec 1); with no stairs yet, the first floor (16). */
     static CompanionOre.Kind deepestFloor(CompanionMineSite mine, int minBuild) {
         int foot = mine.stands().isEmpty() ? Integer.MAX_VALUE : mine.stands().getLast().getY();

@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -54,6 +56,33 @@ public final class CompanionAgendaTripTests {
         h.succeed();
     }
 
+    /**
+     * A mine saved by #256 (spec «Совместимость»: no worked floors, corridors with no branches; its stairs went down to the diamonds) loads as one
+     * floor at -58: its foot is there, a trip for any ore works it, and its corridor is there to go on with.
+     */
+    @GameTest(template = "empty")
+    public static void aMineSavedBeforeTheFloorsIsTheDiamondFloor(GameTestHelper h) {
+        BlockPos entrance = new BlockPos(0, 64, 0);
+        List<BlockPos> stairs = CompanionShaftPlan.stands(entrance, Direction.EAST, 64 - CompanionShaftPlan.DEEPEST_FEET_Y);
+        CompoundTag mine = new CompoundTag(), corridor = new CompoundTag(), tag = new CompoundTag();
+        mine.putLong("Entrance", entrance.asLong());
+        mine.putByte("Direction", (byte) Direction.EAST.get2DDataValue());
+        mine.putLongArray("Stands", stairs.subList(1, stairs.size()).stream().mapToLong(BlockPos::asLong).toArray());
+        mine.putLongArray("Seals", new long[0]);
+        corridor.putByte("Direction", (byte) Direction.NORTH.get2DDataValue());
+        corridor.putInt("Length", 8);
+        ListTag tunnels = new ListTag();
+        tunnels.add(corridor);
+        mine.put("Tunnels", tunnels);
+        tag.put(CompanionMineSite.KEY, mine);
+        CompanionMineSite site = new CompanionMineSite();
+        site.load(tag);
+        h.assertTrue(site.foot().getY() == CompanionShaftPlan.DEEPEST_FEET_Y && site.stands().size() == stairs.size() - 1, "The foot of the old mine: " + site.foot().toShortString());
+        h.assertTrue(CompanionExpeditionRecord.deepestFloor(site, h.getLevel().getMinBuildHeight()) == CompanionOre.Kind.DIAMOND, "The old mine is not the diamond floor");
+        h.assertTrue(site.tunnels().equals(List.of(new CompanionMineSite.Tunnel(Direction.NORTH, 8))), "The old corridor: " + site.tunnels());
+        h.succeed();
+    }
+
     /** Ore remembered under the floor of his stairs' entrance is no target, and the remembered ore beyond it is still the next one, though farther. */
     @GameTest(template = "empty")
     public static void oreUnderHisStairsDoesNotHoldBackTheOtherRememberedOre(GameTestHelper h) {
@@ -68,6 +97,49 @@ public final class CompanionAgendaTripTests {
         c.work.mine.unbroken.remember(beyond, CompanionOre.Kind.IRON);
         BlockPos next = new CompanionExpeditionOre(c.work, new CompanionExpeditionDig(c.work)).known(h.getLevel(), c.blockPosition(), 16);
         h.assertTrue(beyond.equals(next), "The next remembered ore: " + next + ", not " + beyond);
+        h.succeed();
+    }
+
+    /**
+     * The mine by the home serves within {@link CompanionExpeditionEntrance#HOME_REACH} of its entrance (the owner 05.12): farther, on the surface or
+     * under it, its record is put aside for a temporary mine near him and kept through a save; nearer than {@link CompanionExpeditionEntrance#HOME_BACK},
+     * it is his mine again, stairs and all.
+     */
+    @GameTest(template = "empty")
+    public static void farFromTheMineByTheHomeATemporaryOneIsDugAndTheHomeOneKept(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
+        BlockPos here = c.blockPosition(), atHome = here.offset(CompanionExpeditionEntrance.HOME_REACH + 40, 0, 0), stand = atHome.north().below(), near = here.offset(10, 0, 0);
+        c.places.nameHome(atHome.offset(CompanionShaftPlan.HOME_NEAR, 0, 0));
+        CompanionMineSite mine = c.work.mine;
+        mine.start(atHome, Direction.NORTH);
+        mine.reached(stand);
+        CompanionExpeditionEntrance entrances = new CompanionExpeditionEntrance(c.work);
+        h.assertTrue(!entrances.homeOrAway(atHome.offset(-CompanionExpeditionEntrance.HOME_REACH, 0, 0)) && atHome.equals(mine.entrance()) && mine.homeAside() == null, "Put aside within reach of the home mine");
+        h.assertTrue(entrances.homeOrAway(here.below(20)) && !mine.exists() && atHome.equals(mine.homeAside()), "The home mine is not put aside from a cave " + (CompanionExpeditionEntrance.HOME_REACH + 40) + " blocks off it");
+        mine.start(near, Direction.EAST);
+        CompoundTag tag = new CompoundTag();
+        mine.save(tag);
+        CompanionMineSite loaded = new CompanionMineSite();
+        loaded.load(tag);
+        h.assertTrue(near.equals(loaded.entrance()) && atHome.equals(loaded.homeAside()), "Not both mines after a save: " + loaded.entrance() + ", home " + loaded.homeAside());
+        h.assertTrue(!entrances.homeOrAway(atHome.offset(-CompanionExpeditionEntrance.HOME_BACK, 0, 0)) && near.equals(mine.entrance()), "The home mine is back at the edge of its reach");
+        h.assertTrue(entrances.homeOrAway(atHome.offset(1 - CompanionExpeditionEntrance.HOME_BACK, 0, 0)) && atHome.equals(mine.entrance()) && mine.stands().equals(List.of(stand)) && mine.homeAside() == null, "The home mine is not back: " + mine.entrance() + ", stands " + mine.stands());
+        h.succeed();
+    }
+
+    /** Deep down his stairs and along them past {@link CompanionExpeditionEntrance#HOME_REACH} from the entrance, he is in the mine by the home: it stays his. */
+    @GameTest(template = "empty")
+    public static void deepInTheMineByTheHomeFarFromItsEntranceItStaysHis(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
+        BlockPos entrance = c.blockPosition().offset(8, 0, 0);
+        List<BlockPos> stairs = CompanionShaftPlan.stands(entrance, Direction.EAST, CompanionExpeditionEntrance.HOME_REACH + 20);
+        c.places.nameHome(c.blockPosition());
+        CompanionMineSite mine = c.work.mine;
+        mine.start(entrance, Direction.EAST);
+        for (BlockPos stand : stairs.subList(1, stairs.size())) mine.reached(stand);
+        CompanionExpeditionEntrance entrances = new CompanionExpeditionEntrance(c.work);
+        h.assertTrue(!entrances.homeOrAway(stairs.getLast().north(3)) && entrance.equals(mine.entrance()) && mine.homeAside() == null, "The mine he stands in was put aside");
+        h.assertTrue(entrances.homeOrAway(entrance.offset(-CompanionExpeditionEntrance.HOME_REACH - 1, 0, 0)) && mine.homeAside() != null, "Not put aside past its reach on the other side");
         h.succeed();
     }
 }

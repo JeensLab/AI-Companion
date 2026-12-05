@@ -143,7 +143,8 @@ public final class CompanionMineBranchTests {
 
     /**
      * An iron order in ground below its floor (16 is above this arena) works a floor where he stands, with no stairs. A diamond order then takes
-     * the stairs down from that foot: the iron corridors are left as his own air and no longer hang on the foot of the deeper mine.
+     * the stairs down from that foot (spec 2: one staircase, the next floor goes on below the last): the same entrance, the stairs of the iron floor
+     * kept, and the iron corridors are left as his own air and no longer hang on the foot of the deeper mine.
      */
     @GameTest(batch = "mine_branch", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
     public static void diamondsUnderAnIronFloorLeaveItsCorridorsBehind(GameTestHelper h) {
@@ -153,18 +154,24 @@ public final class CompanionMineBranchTests {
         BlockPos here = c.blockPosition();
         for (Direction d : Direction.Plane.HORIZONTAL) h.getLevel().setBlock(here.relative(d, CompanionShaftPlan.branchAt(0) + 1).relative(CompanionShaftPlan.branchSide(d, 0), IRON_AT), Blocks.IRON_ORE.defaultBlockState(), 2 | 16);
         h.assertTrue(c.startWork("dig_for_diamonds", "iron", 1).success(), "Mine for iron not accepted: " + c.getLastTaskResult());
-        BlockPos[] ironCell = new BlockPos[1];
+        BlockPos[] ironCell = new BlockPos[1], entrance = new BlockPos[1];
+        List<List<BlockPos>> ironStairs = new java.util.ArrayList<>();
         h.onEachTick(() -> {
             if (ironCell[0] != null || c.isWorking()) return;
             List<CompanionMineSite.Tunnel> tunnels = c.mineSite().tunnels();
             h.assertTrue(count(c, Items.RAW_IRON) >= 1 && !tunnels.isEmpty() && c.mineSite().stands().size() <= 1, "The iron floor is not where he stood: " + tunnels + " | " + report(c));
             ironCell[0] = c.mineSite().foot().relative(tunnels.get(0).direction());
+            entrance[0] = c.mineSite().entrance();
+            ironStairs.add(List.copyOf(c.mineSite().stands()));
             h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Mine for diamonds not accepted: " + c.getLastTaskResult());
         });
         h.succeedWhen(() -> {
             h.assertTrue(ironCell[0] != null && !c.isWorking() && count(c, Items.DIAMOND) >= 1, "No diamond yet | " + report(c));
             BlockPos foot = c.mineSite().foot();
             h.assertTrue(foot.getY() < ironCell[0].getY() && c.mineSite().worked(ironCell[0]), "The iron corridor at " + ironCell[0].toShortString() + " is not left behind | " + report(c));
+            List<BlockPos> stands = c.mineSite().stands(), before = ironStairs.getFirst();
+            h.assertTrue(c.mineSite().entrance().equals(entrance[0]) && stands.size() > before.size() && stands.subList(0, before.size()).equals(before),
+                    "The diamond stairs are not the iron ones gone on: entrance " + c.mineSite().entrance().toShortString() + " (was " + entrance[0].toShortString() + "), stands " + before.size() + " -> " + stands.size());
             for (CompanionMineSite.Tunnel t : c.mineSite().tunnels()) h.assertTrue(!CompanionMineBranches.feet(foot, t).contains(ironCell[0]), "An iron corridor hangs on the deep foot: " + t);
         });
     }

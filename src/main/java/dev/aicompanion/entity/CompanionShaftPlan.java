@@ -172,18 +172,54 @@ public final class CompanionShaftPlan {
      * no building or chest beside it and no water around; the direction is the first of the four whose first three columns
      * are free of liquid and crafted blocks, so the stair does not start towards a lake or a house. Null when none fits.
      */
-    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int radius) {
-        for (int r = 0; r <= radius; r += 2) {
+    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int radius) { return chooseEntrance(level, from, 0, radius, Set.of()); }
+
+    /**
+     * The ring round the home a mine's entrance is looked for in (spec 12). A new mine keeps out of the coarse columns of an old one ({@link #keepOut}),
+     * so its entrance is at least {@link #NEW_MINE_AWAY} blocks off every cell of the old, and its way down, {@link #KEPT_RUN} blocks along its direction,
+     * does not cross them either.
+     */
+    public static final int HOME_NEAR = 8, HOME_FAR = 24, NEW_MINE_AWAY = 8, KEPT_RUN = 128;
+    /**
+     * The most columns one search looks round for buildings, water and a way down (125 and up to 845 block reads each): all of the search round him
+     * (12 blocks every 2: 13 by 13), as in #256, and the ring round the home, of some 600, no dearer than that. The nearest columns are looked at
+     * first. ponytail: a home by a lake can find no spot in its ring and the mine begins near him. Upgrade: spread the search over ticks.
+     */
+    static final int FULL_CHECKS = 13 * 13;
+
+    /** As above, in the ring from {@code near} to {@code radius} blocks off {@code from}, out of the coarse columns {@code keep} (see {@link #keepOut}). */
+    public static Entrance chooseEntrance(ServerLevel level, BlockPos from, int near, int radius, Set<Long> keep) {
+        int checks = 0;
+        for (int r = near; r <= radius; r += 2) {
             for (int dx = -r; dx <= r; dx += 2) for (int dz = -r; dz <= r; dz += 2) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
                 BlockPos column = from.offset(dx, 0, dz);
-                if (!level.hasChunkAt(column)) continue;
+                if (keep.contains(coarse(column)) || !level.hasChunkAt(column)) continue;
                 BlockPos feet = topOpenCell(level, column);
-                Entrance entrance = feet == null ? null : entranceAt(level, feet);
-                if (entrance != null) return entrance;
+                if (feet == null || !groundSolid(level, feet) || !columnOpen(level, feet) || !stepOut(level, feet)) continue;
+                if (++checks > FULL_CHECKS) return null;
+                if (nearBuilding(level, feet) || waterNear(level, feet)) continue;
+                for (Direction d : Direction.Plane.HORIZONTAL) if (directionFree(level, feet, d) && runClear(feet, d, keep)) return new Entrance(feet, d);
             }
         }
         return null;
+    }
+
+    /** The column of 8 by 8 blocks a cell is in, as one key. */
+    static long coarse(BlockPos pos) { return BlockPos.asLong(pos.getX() >> 3, 0, pos.getZ() >> 3); }
+
+    /** The coarse columns of {@code cells} and the eight round each: what a new mine keeps out of, 8 to 16 blocks off the old one's cells. */
+    public static Set<Long> keepOut(java.util.Collection<BlockPos> cells) {
+        Set<Long> keep = new java.util.HashSet<>();
+        for (BlockPos cell : cells) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) keep.add(BlockPos.asLong((cell.getX() >> 3) + dx, 0, (cell.getZ() >> 3) + dz));
+        return keep;
+    }
+
+    /** The straight way down from {@code feet} along {@code d} stays out of {@code keep} for {@link #KEPT_RUN} blocks (stairs that turn are not foreseen). */
+    private static boolean runClear(BlockPos feet, Direction d, Set<Long> keep) {
+        if (keep.isEmpty()) return true;
+        for (int k = 4; k <= KEPT_RUN; k += 4) if (keep.contains(coarse(feet.relative(d, k)))) return false;
+        return true;
     }
 
     public record Entrance(BlockPos feet, Direction direction) { }
@@ -195,12 +231,6 @@ public final class CompanionShaftPlan {
             if (level.isOutsideBuildHeight(feet.below()) || !level.hasChunkAt(feet)) return null;
             if (!open(level, feet.below())) return open(level, feet) ? feet : null;
         }
-        return null;
-    }
-
-    private static Entrance entranceAt(ServerLevel level, BlockPos feet) {
-        if (!groundSolid(level, feet) || !columnOpen(level, feet) || !stepOut(level, feet) || nearBuilding(level, feet) || waterNear(level, feet)) return null;
-        for (Direction d : Direction.Plane.HORIZONTAL) if (directionFree(level, feet, d)) return new Entrance(feet, d);
         return null;
     }
 

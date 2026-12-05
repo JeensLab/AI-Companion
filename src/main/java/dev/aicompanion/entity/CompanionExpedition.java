@@ -24,14 +24,12 @@ final class CompanionExpedition {
     private static final int CAVE_RESERVE = CompanionShaftPlan.CAVE_RESERVE_TICKS;
     /** The most time the creeper guard may add to one step: a creeper that never leaves cannot hold the step open for ever. */
     private static final int GUARD_RESERVE = CompanionShaftPlan.GUARD_RESERVE_TICKS;
-    private static final int STEP_TICKS = 20 * 540, NEAR_RADIUS = 12, LIGHT_CLIMB_RETRY = 600;
+    private static final int STEP_TICKS = 20 * 540, LIGHT_CLIMB_RETRY = 600;
     private static final int SOFT_RETRIES = 3, WALK_RETRY = 40, OWN_STEPS = 4, MAX_TURNS = 8, FAR_ENTRANCE = 64, CLIMB_TICKS = 20 * 120, MAX_FRESH = 2;
     /** Liquid under the way down: this many stands back up, a level way this long off to the side, at most this many times a step. */
     private static final int WATER_RISE = 4, DRIFT = 16, MAX_DRIFTS = 3;
     /** Within this many blocks of the entrance he walks down his own stairs from it instead of searching a route to their far bottom. */
     private static final int NEAR_ENTRANCE = 16;
-    /** Afloat in a pool under a cliff, the surface lies above the reach of the entrance search from his height: it is looked for this much higher, up to the limit. */
-    private static final int POOL_RISE = 8, MAX_POOL_RISE = 32;
     static final double ENTRANCE_NEAR = 1.0;
     private static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
     /** The item of an order that is only the way up his own stairs, for a goal whose step needs the surface (wood) while he is deep in the mine. */
@@ -56,9 +54,11 @@ final class CompanionExpedition {
     private final CompanionExpeditionEnd finish;
     private final CompanionExpeditionBranch floor;
     private final CompanionExpeditionNoTool noTool;
+    private final CompanionExpeditionEntrance entrances;
     final CompanionExpeditionFight fight;
     final CompanionExpeditionTrip trip;
-    private List<BlockPos> route = List.of();
+    /** The stairs as the record had them (the entrance first) when the step could not judge them ({@link CompanionExpeditionEntrance#judged}); empty when it could. */
+    private List<BlockPos> route = List.of(), unjudged = List.of();
     private CompanionExpeditionStep plan;
     private Stage stage = Stage.LOCATE;
     private boolean active, hadStone, unheld, joining, towardOrigin, surfaceOnly, wetTurn;
@@ -105,6 +105,7 @@ final class CompanionExpedition {
         this.finish = new CompanionExpeditionEnd(w);
         this.trip = new CompanionExpeditionTrip(w);
         this.noTool = new CompanionExpeditionNoTool(w, dig, supply);
+        this.entrances = new CompanionExpeditionEntrance(w);
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
@@ -170,10 +171,7 @@ final class CompanionExpedition {
         stepEnd = begun + (trip.on ? CompanionShaftPlan.FLOOR_TICKS : STEP_TICKS);
         credited = 0;
         w.deadline = stepEnd + CAVE_RESERVE + 40;
-        // The order names its ore («iron», «minecraft:raw_gold»); a dig for diamonds, or for the way up, names none; a trip for any ore works the deepest floor.
-        CompanionOre.Kind named = trip.any ? CompanionExpeditionRecord.deepestFloor(w.mine, level.getMinBuildHeight()) : CompanionOre.Kind.of(w.requestedItem);
-        kind = named == null ? CompanionOre.Kind.DIAMOND : named;
-        ore.kind = kind;
+        aim(level);
         startOre = w.items.countCarried(kind.drop);
         hadStone = w.items.countCarried(Items.STONE_PICKAXE) > 0;
         w.mine.newStep(level.getGameTime());
@@ -187,6 +185,9 @@ final class CompanionExpedition {
             owner.workStatus("Поднимаюсь по своей лестнице на поверхность: под землёй дерева нет.");
         } else changeWay(level);
     }
+
+    /** The ore of the order, for the mine as it is now ({@link CompanionExpeditionRecord#orderKind}). */
+    private void aim(ServerLevel level) { ore.kind = kind = CompanionExpeditionRecord.orderKind(trip.any, w.mine, w.requestedItem, level.getMinBuildHeight()); }
 
     /**
      * The same stop came again: not the chain of the last order once more, but the next way of getting on. First the stairs anew from the spot, the
@@ -211,6 +212,7 @@ final class CompanionExpedition {
         lead.clear();
         CompanionChunkTicket.release(owner);
         active = hadStone = unheld = joining = joinedBelow = towardOrigin = surfaceOnly = wetTurn = false;
+        unjudged = List.of();
         floor.reset();
         ore.reset();
         cave.reset();
@@ -355,7 +357,10 @@ final class CompanionExpedition {
         joining = joinedBelow = false;
         String bare = noTool.bareHanded(level, here, hadStone);
         if (bare != null) { end(Ending.SUPPLIES, bare); return; }
+        if (entrances.homeOrAway(here)) aim(level);
         if (mine.exists()) {
+            if (entrances.renew(level, here, unjudged)) { aim(level); route = List.of(mine.entrance()); routeIndex = -1; stage = Stage.CHECK_NEAR; return; }
+            unjudged = mine.buried() || entrances.judged(level, here) ? List.of() : CompanionExpeditionEntrance.stairs(mine);
             mine.verify(level, here);
             int shunned = mine.firstShunned();
             if (shunned >= 0) { sealCell = mine.stands().get(shunned).above(); mine.forbid(sealCell); mine.truncate(shunned); }
@@ -370,18 +375,17 @@ final class CompanionExpedition {
             boolean nearEntrance = here.distSqr(mine.entrance()) <= NEAR_ENTRANCE * NEAR_ENTRANCE;
             if (routeIndex < 0 && !nearEntrance && !mine.stands().isEmpty() && here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above())) { joining = joinedBelow = true; stage = Stage.CHECK_NEAR; return; }
             if (routeIndex < 0 && onSurface) { stage = Stage.CHECK_NEAR; return; }
-            if (routeIndex >= 0 || here.distSqr(mine.entrance()) <= FAR_ENTRANCE * FAR_ENTRANCE) { stage = Stage.CHECK_NEAR; return; }
+            if (routeIndex >= 0 || here.distSqr(mine.entrance()) <= FAR_ENTRANCE * FAR_ENTRANCE || entrances.atHome(mine)) { stage = Stage.CHECK_NEAR; return; }
         }
         // Far from the entrance and under the ground with no stairs around: a new mine starts from where he stands, as the surface is no place to choose from.
         // A buried record is no reason to start again while he stands on the surface: only under the ground is the pit the place to go on from.
         if (mine.exists() && (mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above()) || here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above()))) { restartHere("Я под землёй, а своей лестницы рядом нет."); return; }
-        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, NEAR_RADIUS);
-        // Afloat in a pool at the foot of a cliff (a water-filled pit), the surface is out of the search's reach from his height: higher up, the walk or the way he cuts out of the water gets him there.
-        for (int up = POOL_RISE; entrance == null && owner.isInWater() && up <= MAX_POOL_RISE; up += POOL_RISE) entrance = CompanionShaftPlan.chooseEntrance(level, here.above(up), NEAR_RADIUS);
+        CompanionShaftPlan.Entrance entrance = entrances.choose(level, here, CompanionExpeditionEntrance.NEAR_RADIUS, java.util.Set.of());
         // No spot for a new entrance here (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
         if (entrance == null && mine.exists()) { stage = Stage.CHECK_NEAR; return; }
-        if (entrance == null) { end(Ending.BLOCKED, "Рядом нет места для входа в шахту: нужна твёрдая земля без построек и воды."); return; }
+        if (entrance == null) { end(Ending.BLOCKED, CompanionExpeditionEntrance.noSpot(level, here)); return; }
         mine.start(entrance.feet(), entrance.direction());
+        aim(level);
         route = List.of(entrance.feet());
         routeIndex = -1;
         stage = Stage.CHECK_NEAR;
@@ -421,6 +425,7 @@ final class CompanionExpedition {
             else if (walk == CompanionTravel.Step.FAILED) walkAgain = level.getGameTime() + WALK_RETRY;
             return;
         }
+        if (!unjudged.isEmpty() && !joining && route.get(routeIndex).equals(w.mine.entrance())) { stage = Stage.LOCATE; return; }
         if (routeIndex + 1 < route.size()) {
             if (route.get(routeIndex + 1).equals(w.mine.plug())) { plugOut.takeOut(level, hadStone); return; }
             if (dig.reach(route.get(routeIndex + 1))) routeIndex++;
@@ -584,7 +589,7 @@ final class CompanionExpedition {
         // Open ground below the entrance is the surface too, as the climb that brought him there counts it.
         if (fresh >= MAX_FRESH || mine.origin() == null || here.getY() < mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH
                 && !CompanionExpeditionClimb.surface(level, mine, CompanionExpeditionRecord.standingCell(level, owner))) return false;
-        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, NEAR_RADIUS);
+        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, CompanionExpeditionEntrance.NEAR_RADIUS);
         if (entrance == null) return false;
         fresh++;
         restartAt(level, entrance.feet(), CompanionExpeditionRecord.surfaceSide(level, mine, entrance), -1);
