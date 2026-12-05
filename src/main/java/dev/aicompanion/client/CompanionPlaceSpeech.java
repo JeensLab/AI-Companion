@@ -59,6 +59,9 @@ public final class CompanionPlaceSpeech {
     private static final Pattern CARRY = Pattern.compile("(?U)^(?:отнеси|отнесите|отнести|занеси|занесите|занести|унеси|унесите|унести"
             + "|перенеси|перенесите|перенести|отвези|отвезите|отвезти|снеси|снесите|снести|доставь|доставьте|доставить)\\b"
             + "(?:\\s+\\p{L}+){0,4}?\\s+(?:в|во|к|ко|до|на)\\s+(.+)$");
+    /** «Отвези меня», «отвези нас»: the player rides along, nothing is carried. */
+    private static final Pattern RIDE = Pattern.compile("(?U)^(?:отвези|отвезите|отвезти)\\s+(?:меня|нас)\\b");
+    private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
     /** Words that point at a person, not at a place: «охраняй меня», «иди ко мне», «веди меня ко мне» name no marker. */
     private static final Set<String> PEOPLE = Set.of("меня", "нас", "себя", "его", "нее", "ее", "их", "вас", "тебя",
             "мне", "нам", "себе", "ему", "ей", "им", "вам", "тебе");
@@ -185,8 +188,16 @@ public final class CompanionPlaceSpeech {
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
         if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        // «Отвези меня к озеру» with no such marker is a ride for the player, not things to carry: the model's (task 113).
+        if (kind == Kind.CARRY && RIDE.matcher(said).find()) return Result.none();
         return new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
     }
+
+    /**
+     * «Север», «на юго-запад»: a side of the world, not a marker's name. The router hands it to the model when the heading
+     * grammar did not take the phrase («иди на север и добудь дерево»), so «…, жди там» never becomes a bare stay (task 112).
+     */
+    static boolean side(String target) { return SIDE.matcher(target.strip().toLowerCase(Locale.ROOT)).find(); }
 
     /** A marker with «крепость» in its name: «веди к крепости» is about the markers then, not the eye of ender's walk. */
     static boolean fortress(String marker) { return marker.toLowerCase(Locale.ROOT).contains("крепост"); }

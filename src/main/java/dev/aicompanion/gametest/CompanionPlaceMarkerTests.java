@@ -612,6 +612,26 @@ public final class CompanionPlaceMarkerTests {
         h.succeed();
     }
 
+    /**
+     * Tasks 112, 113: a side of the world the heading did not take («иди на север и добудь дерево») and a ride for the player
+     * («отвези меня к озеру») with no marker of that name are the model's, never a question about a marker «север» or «озеру».
+     */
+    @GameTest(template = "empty")
+    public static void aSideOfTheWorldOrARideIsNoMarkerQuestion(GameTestHelper h) {
+        for (String said : List.of("иди на север и добудь дерево", "иди на север, жди там", "Олег, сходи на юго-запад и принеси угля",
+                "отвези меня на север", "отвези меня к озеру", "отвези нас к пещере")) {
+            String routed = CompanionLocalCommands.route(said, "Олег", List.of(), true);
+            h.assertTrue(routed == null, "«" + said + "» routed as " + routed);
+        }
+        // A marker of that name still takes the ride, and an unknown place and things to carry are still asked about.
+        String ride = CompanionLocalCommands.route("отвези меня к озеру", "Олег", List.of("озеро"), true);
+        h.assertTrue(ride != null && ride.startsWith("companion work row_boat 1 ride:marker:"), "A ride to the marker: " + ride);
+        h.assertTrue(asks(CompanionLocalCommands.route("иди к озеру", "Олег", List.of(), true)), "«иди к озеру» is no question");
+        h.assertTrue(asks(CompanionLocalCommands.route("отнеси ресы к озеру", "Олег", List.of(), true)), "«отнеси ресы к озеру» is no question");
+        h.assertTrue(asks(CompanionLocalCommands.route("иди к северной ферме", "Олег", List.of(), true)), "A marker name is not a side");
+        h.succeed();
+    }
+
     /** At run time too: an unknown or ambiguous name is answered honestly, and no work order starts. */
     @GameTest(template = "empty")
     public static void theServerAnswersAnUnknownNameHonestly(GameTestHelper h) {

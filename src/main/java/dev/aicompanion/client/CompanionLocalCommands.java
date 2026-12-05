@@ -200,6 +200,9 @@ public final class CompanionLocalCommands {
         }
         // An unknown or ambiguous name is asked about here, in this order: an order read above («вернись к цели», «веди на
         // восток 70 блоков», «отвези меня на другой берег») runs and is never turned into a marker question (task 93).
+        // A side of the world is no marker: what the heading did not take («иди на север и добудь дерево», «иди на север, жди
+        // там») is the model's, and not «стой» below (task 112).
+        if (place.kind() == CompanionPlaceSpeech.Kind.UNKNOWN && CompanionPlaceSpeech.side(place.name())) return null;
         if (place.question() != null)
             return PLACE_QUESTION + place.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + place.question();
         // Only when the place parse had nothing to say: a request with steps («иди к озеру, потом домой») stays the model's,
