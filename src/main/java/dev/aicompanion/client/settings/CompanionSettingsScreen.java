@@ -16,6 +16,8 @@ public final class CompanionSettingsScreen extends CompanionMenuPage {
 
     @Override protected void init() {
         super.init();
+        addRenderableWidget(new CompanionOutfitButton(frame.x() + CompanionSettingsLayout.GAP, frame.cardsTop(),
+                withPressReaction(CompanionOutfitButton::choose)));
         int x = frame.cardsX(), w = frame.cardsWidth();
         int wLeft = frame.startCardWidth();
         int rightX = x + wLeft + CompanionSettingsLayout.GAP, wRight = x + w - rightX;

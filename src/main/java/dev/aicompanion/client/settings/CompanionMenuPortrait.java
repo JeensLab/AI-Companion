@@ -3,6 +3,7 @@ package dev.aicompanion.client.settings;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.math.Axis;
 import dev.aicompanion.CompanionExpression;
+import dev.aicompanion.client.CompanionOutfit;
 import dev.aicompanion.client.CompanionRenderer;
 import dev.aicompanion.client.CompanionSkin;
 import net.minecraft.Util;
@@ -56,6 +57,10 @@ final class CompanionMenuPortrait {
         var texture = CompanionRenderer.texture(expression);
         var buffer = g.bufferSource().getBuffer(RenderType.entityCutoutNoCull(texture));
         portrait.root().render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        if (CompanionOutfit.active()) {
+            var clothes = g.bufferSource().getBuffer(RenderType.entityTranslucent(CompanionOutfit.TEXTURE));
+            portrait.renderOutfit(pose, clothes, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
+        }
         g.flush();
         Lighting.setupFor3DItems();
         pose.popPose();
