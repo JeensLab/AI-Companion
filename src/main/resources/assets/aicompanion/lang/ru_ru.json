@@ -30,6 +30,7 @@
   "config.aicompanion.speech_provider": "Голосовой сервис",
   "config.aicompanion.elevenlabs_api_key": "Ключ ElevenLabs",
   "config.aicompanion.elevenlabs_voice_id": "ID голоса ElevenLabs",
+  "config.aicompanion.chat_input_history": "История ввода в чате",
   "config.aicompanion.long_term_memory": "Долговременная память",
   "config.aicompanion.landscape_understanding": "Понимание ландшафта",
   "config.aicompanion.short_murmurs": "Короткие самостоятельные реплики",

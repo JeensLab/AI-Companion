@@ -17,7 +17,7 @@ import java.util.Set;
 
 /**
  * Review of PR #158: at 854×480 (427×240 at GUI scale 2) the behaviour screen pages its switches four rows at a time —
- * seven pages for the current rows — while 1920×1080 (960×540) keeps two. Paging is deliberate, and no switch
+ * eleven pages for the current rows — while 1920×1080 (960×540) keeps three. Paging is deliberate, and no switch
  * may become unreachable on the smaller screen. The model settings have their own screen behind the first row of
  * «Поведение»: its switch, fields and reference block must not overlap and must stay reachable at every GUI size too.
  * No client is needed: the geometry is pure arithmetic.
@@ -28,7 +28,7 @@ public final class CompanionScreenLayoutTests {
     @GameTest(template = "empty")
     public static void everySwitchStaysReachableAtASmallGui(GameTestHelper h) {
         // The switches the screen adds today, and counts above and below it: the layout must cover any of them.
-        for (int rows : new int[]{CompanionSwitchLayout.BEHAVIOUR_ROWS, 1, 45}) {
+        for (int rows : new int[]{CompanionSwitchLayout.BEHAVIOUR_ROWS, 1, 52}) {
             for (int height : new int[]{240, 540}) {
                 int perPage = CompanionSwitchLayout.perPage(height), pages = CompanionSwitchLayout.pages(rows, height);
                 List<Integer> seen = new ArrayList<>();
@@ -52,8 +52,10 @@ public final class CompanionScreenLayoutTests {
                         "Not every switch is reachable at height " + height + " with " + rows + " rows: " + seen);
             }
         }
-        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4 && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 10,
-                "854×480 no longer pages four rows at a time");
+        h.assertTrue(CompanionSwitchLayout.perPage(240) == 4
+                        && CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240) == 11
+                        && CompanionSwitchLayout.rowsOnPage(CompanionSwitchLayout.BEHAVIOUR_ROWS, 240, 10) == 2,
+                "854×480 no longer has ten full pages and two rows on the last page");
         h.assertTrue(CompanionSwitchLayout.pages(CompanionSwitchLayout.BEHAVIOUR_ROWS, 540) == 3, "1920×1080 no longer keeps three pages");
         int rows = CompanionSwitchLayout.BEHAVIOUR_ROWS;
         h.assertTrue(CompanionSwitchLayout.firstRow(rows, 240, CompanionSwitchLayout.pages(rows, 240)) == 0,
