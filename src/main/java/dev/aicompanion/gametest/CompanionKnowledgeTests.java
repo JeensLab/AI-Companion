@@ -7,8 +7,10 @@ import dev.aicompanion.client.OpenRouterClient;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.SharedConstants;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -60,13 +62,21 @@ public final class CompanionKnowledgeTests {
 
     @GameTest(template = "empty")
     public static void promptAndHelpNameTheRunningVersionAndBanNewerMechanics(GameTestHelper h) {
+        // Built from the running game, not from a literal, so a build for another release fails here.
+        SharedConstants.tryDetectVersion();
+        String minecraft = SharedConstants.getCurrentVersion().getName();
+        String neoforge = FMLLoader.versionInfo().neoForgeVersion();
+        h.assertTrue(minecraft.equals(GameVersion.minecraft()), "GameVersion reports " + GameVersion.minecraft() + ", game reports " + minecraft);
+        h.assertTrue(neoforge.equals(GameVersion.neoforge()), "GameVersion reports NeoForge " + GameVersion.neoforge() + ", loader reports " + neoforge);
         String prompt = OpenRouterClient.buildSystemPrompt(OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша", Map.of()), true, "лучший друг");
-        h.assertTrue(prompt.contains("Minecraft " + GameVersion.VERSION), "System prompt does not name the game version");
+        h.assertTrue(prompt.contains("Игра — Minecraft " + minecraft + " (NeoForge " + neoforge + "), и это единственная версия"),
+                "System prompt does not name the running game version");
         h.assertTrue(prompt.contains("более новых версий"), "System prompt does not ban advice from newer versions");
         // «Что нового в майнкрафте?» pulls no article, so the version must reach the model from the prompt alone.
         h.assertTrue(CompanionKnowledge.match("Что нового в майнкрафте?").isEmpty(), "Small talk pulled an article");
         String help = CompanionKnowledge.contextFor(CompanionKnowledge.match("Как убить эндер-дракона?"));
-        h.assertTrue(help.contains("Minecraft " + GameVersion.VERSION), "Help block does not name the game version");
+        h.assertTrue(help.contains("[Справка по Minecraft " + minecraft + " (NeoForge " + neoforge + ")"),
+                "Help block does not name the running game version");
         h.assertTrue(help.contains("более новых версий"), "Help block does not ban advice from newer versions");
         h.succeed();
     }
