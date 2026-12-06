@@ -46,8 +46,8 @@ import java.util.WeakHashMap;
 final class CompanionCreeperGuard {
     /** How near a creeper in sight is a reason to act: its fuse starts at three blocks and a blast kills from full health inside about 2.5. */
     static final double NEAR = 9;
-    /** A foe within reach, or just pushed out of it by his blow (a zombie lands 3.4 to 3.7 blocks off). */
-    private static final double ON_HIM = 5;
+    /** A foe within reach, or just pushed out of it by his blow (a zombie lands 3.4 to 3.7 blocks off, 5.03 after a crit from his jump, CompanionCrit). */
+    private static final double ON_HIM = 6;
     private static final int LOOK_EVERY = 5, FIGHT_LOOK_EVERY = 2, PLAN_EVERY = 10, EPISODE_TICKS = 20 * 12, CALM_TICKS = 20, PLACE_TRIES = 20;
     private static final int FLEE_CELLS = 6, FLEE_RANGE = 12, FLEE_HEIGHT = 6;
     /** A step away from an unlit creeper keeps this near the player, when he is within the second range (else he is off on his own work). */
