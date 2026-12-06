@@ -2,8 +2,11 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionKnowledge;
+import dev.aicompanion.client.GameVersion;
+import dev.aicompanion.client.OpenRouterClient;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -52,6 +55,19 @@ public final class CompanionKnowledgeTests {
             String body = a.body().toLowerCase(Locale.ROOT);
             h.assertTrue(!body.contains("по памяти") && !body.contains("не подтвержд"), "Unverified line in " + a.name());
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void promptAndHelpNameTheRunningVersionAndBanNewerMechanics(GameTestHelper h) {
+        String prompt = OpenRouterClient.buildSystemPrompt(OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша", Map.of()), true, "лучший друг");
+        h.assertTrue(prompt.contains("Minecraft " + GameVersion.VERSION), "System prompt does not name the game version");
+        h.assertTrue(prompt.contains("более новых версий"), "System prompt does not ban advice from newer versions");
+        // «Что нового в майнкрафте?» pulls no article, so the version must reach the model from the prompt alone.
+        h.assertTrue(CompanionKnowledge.match("Что нового в майнкрафте?").isEmpty(), "Small talk pulled an article");
+        String help = CompanionKnowledge.contextFor(CompanionKnowledge.match("Как убить эндер-дракона?"));
+        h.assertTrue(help.contains("Minecraft " + GameVersion.VERSION), "Help block does not name the game version");
+        h.assertTrue(help.contains("более новых версий"), "Help block does not ban advice from newer versions");
         h.succeed();
     }
 
