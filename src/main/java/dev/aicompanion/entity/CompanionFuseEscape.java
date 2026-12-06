@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -23,10 +24,11 @@ import java.util.function.Supplier;
  * The way out of a lit fuse, over the floor as it is: a breadth-first walk over the cells he can stand on (four neighbours, a rise of one
  * block, a drop of up to three, which hurts nothing; in his mine no drop off his own way, {@link #deeper}) to a dozen steps, that never goes towards a creeper nor past the one he runs from or one that is lit. The cell it ends at is the one the
  * fuse cannot see (a fuse goes out without a line of sight, and a blast does not reach round a corner), then the farthest from the nearest
- * creeper up to the gap beyond which the fuse goes out anyway, then the nearest to walk to.
+ * creeper up to the gap beyond which the fuse goes out anyway, then the nearest to walk to. No cell of it is on the brink of a deep fall ({@link #brink}).
  */
 final class CompanionFuseEscape {
-    private static final int DEPTH = 12, REPLAN_TICKS = 5, MAX_DROP = 3;
+    /** {@link #brink}: open cells under the feet level past the end before a fall counts; a fall of four or five costs a heart at most. */
+    private static final int DEPTH = 12, REPLAN_TICKS = 5, MAX_DROP = 3, BRINK_FALL = 6;
     private static final long NEVER = Long.MIN_VALUE / 2;
     /** How much nearer to a creeper than he is now a cell may be (a corner is rounded on a cell not much farther), and how near to one never. */
     private static final double TOLERANCE = 1, MIN_CLEAR = 1, REACHED = .6, DERAILED = 2.5;
@@ -166,12 +168,19 @@ final class CompanionFuseEscape {
     }
 
     /**
-     * Past this cell, the way he runs into it, a fall deeper than {@link #MAX_DROP}: the rush does not stop on the cell's edge (run void-5 of
-     * seed 20261031, series t129a: down a spit a ledge at a time, over its tip and thirty-five blocks into the pit).
+     * Past this cell, the way he runs into it, a fall of {@link #BRINK_FALL} or more, or lava: the rush does not stop on the cell's edge
+     * (run void-5 of seed 20261031, series t129a: down a spit a ledge at a time, over its tip and thirty-five blocks into the pit). Any cell of
+     * the way, not the end alone: run down ledges, the rush carries him a cell or two past the end (the end alone failed the test 0/4). A corner
+     * over such a drop is lost with it; the wall or the blow stays, a fall is worse. Water ends the fall; a column out of the loaded world is
+     * taken for a fall.
      */
     private static boolean brink(ServerLevel level, BlockPos to, Direction side) {
         BlockPos beyond = to.relative(side);
-        for (int down = 0; down <= MAX_DROP + 1; down++) if (!CompanionShaftPlan.open(level, beyond.below(down))) return false;
+        for (int down = 0; down <= BRINK_FALL; down++) {
+            BlockPos cell = beyond.below(down);
+            if (!level.hasChunkAt(cell) || level.getFluidState(cell).is(FluidTags.LAVA)) return true;
+            if (!CompanionShaftPlan.open(level, cell)) return false;
+        }
         return true;
     }
 
