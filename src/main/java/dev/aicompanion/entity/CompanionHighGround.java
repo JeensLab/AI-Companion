@@ -119,6 +119,9 @@ final class CompanionHighGround extends Goal {
         if (!c.highGroundOn || c.tickCount % COUNT_EVERY != 0 || c.inventoryViewers != 0 || !c.onGround() || c.temporaryPillar.isRecovering() || !(c.level() instanceof ServerLevel level)) return false;
         if (c.temporaryPillar.leftStanding()) { settle(); return false; }
         // With no blade in his mine he walks away from a monster (CompanionCombat.StepOffGoal): a column would only hold him among them.
+        // On the retreat up his own stairs the climb is the answer to a crowd: a column on a step went up to the roof, came down again and
+        // left him among them (ticket 122). At the entrance, out of the stairs, it stands as anywhere.
+        if (c.work.expedition.retreating() && c.work.expedition.fight.onHisStairs()) return false;
         if (c.tickCount < retryAt || c.temporaryPillar.isActive() || CompanionGuardWatch.watching(c) || c.combat.unarmedOnTask() || shotAt(level)) return false;
         int after = 0, touching = 0, close = 0;
         List<Monster> foes = about(c, level);

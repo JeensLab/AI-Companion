@@ -66,7 +66,7 @@ final class CompanionExpeditionFight {
             // The one that has caught him is the one to strike back, and the melee goal strikes its target only: a skeleton out of his reach
             // whose arrow came last would else stay his target, not fought on the retreat, with a zombie on his way up striking at will.
             LivingEntity by = owner.getLastHurtByMob();
-            if (caught() && by != owner.getTarget() && isFoe(by)) owner.setTarget(by);
+            if (caught() && !crowded() && by != owner.getTarget() && isFoe(by)) owner.setTarget(by);
             return false;
         }
         retreatSince = -1;
@@ -209,7 +209,7 @@ final class CompanionExpeditionFight {
         if (foe == null) return false;
         if (letGo(foe)) return true;
         if (below(foe) || noWayTo(foe)) return true;
-        if (retreating) return !owner.isWithinMeleeAttackRange(foe) || w.expedition.fleeing() && wounded() && outrun(foe) && !caught();
+        if (retreating) return !owner.isWithinMeleeAttackRange(foe) || crowded() || w.expedition.fleeing() && wounded() && outrun(foe) && !caught();
         // The climb to the surface is no retreat and none follows it: a foe in his reach while blows keep landing there is struck where he stands.
         return fleeable() && !(w.expedition.climbing() && owner.isWithinMeleeAttackRange(foe) && pressed());
     }
@@ -221,6 +221,22 @@ final class CompanionExpeditionFight {
      * blows taken and none dealt.
      */
     private boolean caught() { return retreatSince >= 0 && owner.getLastHurtByMobTimestamp() > retreatSince && pressed(); }
+
+    /**
+     * More than one foe within his reach: on the retreat he climbs on, not strikes back where he stands. Every blow of a crowd made him
+     * {@link #caught}, and he stood on one step under all of them (run t120o 20261031/mobs: four zombies and a skeleton killed at full
+     * pace, dead on the step). Up his own stairs they follow one by one, and the one that reaches him alone is struck back. Not while
+     * one of them stands over him, on his way up: the climb cannot pass it, and a blow unanswered is the old death (run ct68).
+     */
+    private boolean crowded() {
+        int near = 0;
+        for (Monster foe : onHim()) {
+            if (!owner.isWithinMeleeAttackRange(foe)) continue;
+            if (foe.getY() > owner.getY() + .5) return false;
+            near++;
+        }
+        return near > 1;
+    }
 
     /** A hostile mob within his reach, not one that shoots, struck him less than {@link #CAUGHT_TICKS} ago. */
     private boolean pressed() {
@@ -291,7 +307,12 @@ final class CompanionExpeditionFight {
 
     /** His own way up under him, not at the entrance already, the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {
-        if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
+        return !(foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe)) && onHisStairs();
+    }
+
+    /** On his own way up, not at the entrance already. */
+    boolean onHisStairs() {
+        if (!w.mine.exists()) return false;
         List<BlockPos> way = CompanionMineSite.wayUp(w.mine);
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
         return at >= 0 && at < way.size() - 1;
