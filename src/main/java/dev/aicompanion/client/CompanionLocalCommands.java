@@ -142,6 +142,9 @@ public final class CompanionLocalCommands {
         };
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
         if (normalized.matches("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
+        // A work question is answered here only as the whole phrase: «что ты делаешь, когда я сплю?» and «как там кирки,
+        // которые ты делал?» ask more than his work, and the model answers them.
+        if (asksMoreThanHisWork(normalized, companionName)) return null;
         if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как там (?:наши )?кирки|как идет (?:работа|заказ))\\b.*")) return "companion goal status";
         if (CompanionGoalCommands.pickaxesForTwo(normalized)) return "companion goal pickaxes";
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
@@ -206,7 +209,10 @@ public final class CompanionLocalCommands {
             return PLACE_QUESTION + place.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + place.question();
         // Only when the place parse had nothing to say: a request with steps stays the model's, and a digit is no reason to
         // leave the places.
-        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")) return null;
+        // …and a condition («когда закончишь», «если сможешь») waits for something: the order would run now and the
+        // condition be lost, so the model plans both.
+        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
+                || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
@@ -507,5 +513,23 @@ public final class CompanionLocalCommands {
         return !actions.isEmpty() && (java.util.List.of("stop", "come", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
                 || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
+    }
+
+    /** The words of the work questions answered here: «что ты делаешь», «чем занят», «как там кирки», «как идёт работа». */
+    private static final String WORK_QUESTION = "(?:что\\s+ты\\s+(?:сейчас\\s+)?делаешь|чем\\s+ты\\s+(?:сейчас\\s+)?занят"
+            + "|как\\s+там\\s+(?:наши\\s+)?кирки|как\\s+идет\\s+(?:работа|заказ))";
+
+    /**
+     * True when the phrase asks a work question and says more than it («что ты делаешь, когда я сплю?», «как там кирки,
+     * которые ты делал?»): only the question itself, with the address and a polite word around it, is answered here.
+     */
+    private static boolean asksMoreThanHisWork(String normalized, String companionName) {
+        if (!normalized.matches("(?sU).*\\b" + WORK_QUESTION + "\\b.*")) return false;
+        String rest = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .replaceFirst("^(?:(?:а|ну|давай|пожалуйста|слушай|эй)[\\s,]+)*", "")
+                .replaceAll("(?sU)[\\s,.!?]+$", "")
+                .replaceFirst("(?sU)[\\s,]+(?:пожалуйста|плиз)$", "")
+                .replaceAll("(?sU)[\\s,.!?]+$", "");
+        return !rest.matches("(?sU)" + WORK_QUESTION);
     }
 }
