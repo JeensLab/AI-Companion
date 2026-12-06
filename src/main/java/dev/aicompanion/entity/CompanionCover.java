@@ -34,20 +34,30 @@ final class CompanionCover extends Goal {
     private static final int HOLD = 100, RUN = 100;
     /** How long a shooter found out of reach is believed to stay so (ticks). */
     private static final int BEYOND = 40;
+    /** The standable cells about him whose sight lines are cast at most (open ground has hundreds, none hidden), and the busy answers retried at once. */
+    private static final int CAST_CELLS = 160, RETRIES = 3;
 
     private final CompanionEntity c;
-    private long lookedAt = Long.MIN_VALUE / 2, begun;
+    private final CompanionExtinguish extinguish;
+    private long lookedAt = Long.MIN_VALUE / 2, begun, nextCheck;
+    private int retries, retryHurt;
     /** The tick of the last shot of the shooter that hit him: he holds the cover by these, not by any hurt. */
     private int shotAt, hurtSeen;
     private Path path;
     private LivingEntity shooter;
     /** The shooter last found out of his reach, and till when that is believed. */
     private LivingEntity beyond;
+    private BlockPos beyondAt;
     private long beyondUntil;
+    /** The hidden cells last found, kept while the shooter's block and his own are the same (a scan is 17x5x17 cells and sight lines). */
+    private Set<BlockPos> cached = Set.of();
+    private LivingEntity cachedFor;
+    private BlockPos cachedShooterAt, cachedAt;
+    private long cachedUntil;
     private BlockPos end;
     private long until;
 
-    CompanionCover(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
+    CompanionCover(CompanionEntity c, CompanionExtinguish extinguish) { this.c = c; this.extinguish = extinguish; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !canSearch()) return false;
@@ -63,8 +73,9 @@ final class CompanionCover extends Goal {
         int busy = c.work.route.busyAnswers();
         path = c.work.route.toCells(cells);
         // A search not finished in its tick goes on in the next one: asked again then, not after the pause.
-        if (path == null && c.work.route.busyAnswers() != busy) lookedAt = now - AGAIN;
+        if (path == null && c.work.route.busyAnswers() != busy) retrySoon(now);
         if (path == null) return false;
+        retries = 0;
         shooter = from;
         return true;
     }
@@ -75,11 +86,26 @@ final class CompanionCover extends Goal {
         // Goals are asked every second tick: a blow is told by its tick changing, not by being a tick or two old (it was missed half the time).
         if (c.lastHurtTick != hurtSeen) {
             hurtSeen = c.lastHurtTick;
-            if (shooter(c.getLastDamageSource()) == null) return false;
-            shotAt = hurtSeen;
+            DamageSource source = c.getLastDamageSource();
+            // Fire, poison, a fall, lava have no one behind them: they neither give the cover up nor hold it. Only a blow of a mob does.
+            if (source != null && source.getDirectEntity() != null) {
+                LivingEntity from = shooter(source);
+                if (from == null) {
+                    if (source.getDirectEntity() instanceof LivingEntity) return false;
+                } else {
+                    shotAt = hurtSeen;
+                    // Hit again in the cover, or by another mob: the cells hidden from the first are not hidden from this one, a way is looked for anew.
+                    if (from != shooter || c.blockPosition().distSqr(end) <= 2) return false;
+                }
+            }
         }
-        // Come within his reach, the shooter is fought; asked once a second, not every tick.
-        if (c.tickCount % 20 == 0 && reaches(shooter)) return false;
+        // Come within his reach, the shooter is fought; and on fire with water to run to, the run is the extinguish goal's (equal rank, it cannot
+        // interrupt this one). Asked once a second by the game clock: goals are asked every second tick, a tick modulo is missed for half the ids.
+        long now = c.level().getGameTime();
+        if (now >= nextCheck) {
+            nextCheck = now + 20;
+            if (reaches(shooter) || c.level() instanceof ServerLevel level && extinguish.wouldRun(level)) return false;
+        }
         // On the way he goes on while he is shot at; in the cover he waits a while after the last shot.
         return c.tickCount - shotAt < HOLD;
     }
@@ -91,6 +117,7 @@ final class CompanionCover extends Goal {
         shotAt = hurtSeen = c.lastHurtTick;
         begun = c.level().getGameTime();
         until = c.level().getGameTime() + RUN + HOLD;
+        nextCheck = begun + 20;
         c.work.route.walk(path);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "cover_run", "at", c.blockPosition().toShortString(),
                 "to", end.toShortString(), "shooter", shooter.getType().toShortString(), "health", c.getHealth());
@@ -107,6 +134,14 @@ final class CompanionCover extends Goal {
         shooter = null;
         // The time in the cover is not the order's: its deadline moves by it, as for the creeper guard.
         c.work.credit(c.level().getGameTime() - begun);
+        // A way is looked for anew no sooner than the pause after.
+        lookedAt = c.level().getGameTime();
+    }
+
+    /** A busy answer is asked again in the next tick, but only a few times for one hit: not every goal tick for the rest of the fight. */
+    private void retrySoon(long now) {
+        if (retryHurt != c.lastHurtTick) { retryHurt = c.lastHurtTick; retries = 0; }
+        lookedAt = ++retries <= RETRIES ? now - AGAIN : now;
     }
 
     /** The game gives no way to a mob in the air (PathNavigation.canUpdatePath): a blow that knocks him up shuts the search for a few ticks. */
@@ -124,7 +159,7 @@ final class CompanionCover extends Goal {
         int busy = c.work.route.busyAnswers();
         if (reaches(from)) return true;
         if (c.work.route.busyAnswers() == busy) return false;
-        lookedAt = c.level().getGameTime() - AGAIN;
+        retrySoon(c.level().getGameTime());
         return true;
     }
 
@@ -132,29 +167,38 @@ final class CompanionCover extends Goal {
     private boolean reaches(LivingEntity from) {
         if (c.archery.wouldShoot(from) || c.isWithinMeleeAttackRange(from)) return true;
         long now = c.level().getGameTime();
-        if (from == beyond && now < beyondUntil) return false;
+        if (from == beyond && now < beyondUntil && from.blockPosition().equals(beyondAt)) return false;
         // Knocked up by the very arrow, he is in the air and no way can be searched: that is no "cannot reach", and is not remembered as one.
         if (!canSearch()) return false;
         int busy = c.work.route.busyAnswers();
         if (c.work.route.toCells(Set.of(from.blockPosition()), 1) != null) return true;
         // Found out of reach: a search to a foe in the air is a long one, and it is not run again for a while.
-        if (c.work.route.busyAnswers() == busy) { beyond = from; beyondUntil = now + BEYOND; }
+        if (c.work.route.busyAnswers() == busy) { beyond = from; beyondAt = from.blockPosition(); beyondUntil = now + BEYOND; }
         return false;
     }
 
     /** Standable cells about him that the shooter's eyes do not see even with his body's width, the nearest first. */
     private Set<BlockPos> hidden(ServerLevel level, LivingEntity from) {
+        BlockPos at = c.blockPosition(), shooterAt = from.blockPosition();
+        long now = level.getGameTime();
+        if (from == cachedFor && now < cachedUntil && shooterAt.equals(cachedShooterAt) && at.equals(cachedAt)) return cached;
+        cached = scan(level, from, at);
+        cachedFor = from; cachedShooterAt = shooterAt; cachedAt = at; cachedUntil = now + BEYOND;
+        return cached;
+    }
+
+    private Set<BlockPos> scan(ServerLevel level, LivingEntity from, BlockPos at) {
         List<BlockPos> standable = new ArrayList<>();
-        BlockPos at = c.blockPosition();
         for (BlockPos cell : BlockPos.betweenClosed(at.offset(-ACROSS, -UPDOWN, -ACROSS), at.offset(ACROSS, UPDOWN, ACROSS)))
             if (CompanionExtinguish.standable(level, cell)) standable.add(cell.immutable());
         standable.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         Vec3 eyes = from.getEyePosition();
         double eyeHeight = c.getEyeHeight(), half = c.getBbWidth() / 2;
         Set<BlockPos> cells = new HashSet<>();
-        // The nearest first and no farther than CELLS: the sight lines of the far ones are not cast.
+        // The nearest first, CELLS found at most and CAST_CELLS looked at: the sight lines of the far ones are not cast.
+        int looked = 0;
         for (BlockPos cell : standable) {
-            if (cells.size() >= CELLS) break;
+            if (cells.size() >= CELLS || ++looked > CAST_CELLS) break;
             if (hiddenIn(level, eyes, from, cell, eyeHeight, half)) cells.add(cell);
         }
         return cells;

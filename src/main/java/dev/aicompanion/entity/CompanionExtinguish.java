@@ -42,10 +42,21 @@ final class CompanionExtinguish extends Goal {
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
+        path = plan(level);
+        return path != null;
+    }
+
+    /** Whether a run to the water would be taken now, for the goal of equal rank that waits in a cover (CompanionCover yields to it). */
+    boolean wouldRun(ServerLevel level) {
+        return c.waterBucket.extinguishOn && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level) && plan(level) != null;
+    }
+
+    /** The way out of the fire, if he gets there before the fire is out of itself. */
+    private Path plan(ServerLevel level) {
         Set<BlockPos> cells = cellsOut(level);
-        if (cells.isEmpty()) return false;
-        path = c.work.route.toCells(cells);
-        return path != null && path.getNodeCount() * STEP < c.getRemainingFireTicks();
+        if (cells.isEmpty()) return null;
+        Path way = c.work.route.toCells(cells);
+        return way != null && way.getNodeCount() * STEP < c.getRemainingFireTicks() ? way : null;
     }
 
     @Override public boolean canContinueToUse() {
