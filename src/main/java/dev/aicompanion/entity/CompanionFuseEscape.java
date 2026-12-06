@@ -156,13 +156,23 @@ final class CompanionFuseEscape {
     private BlockPos move(ServerLevel level, BlockPos cell, Direction side) {
         for (int rise : LEVELS) {
             BlockPos to = cell.relative(side).above(rise);
-            if (!CompanionExpeditionLedge.stands(owner, level, to.getX() + .5, to.getY(), to.getZ() + .5) || CompanionLavaExit.beside(level, to)) continue;
+            if (!CompanionExpeditionLedge.stands(owner, level, to.getX() + .5, to.getY(), to.getZ() + .5) || CompanionLavaExit.beside(level, to) || brink(level, to, side)) continue;
             if (rise > 0 && !CompanionShaftPlan.open(level, cell.above(2))) continue;
             boolean room = true;
             for (int y = to.getY() + 2; y <= cell.getY() + 1 && room; y++) room = CompanionShaftPlan.open(level, new BlockPos(to.getX(), y, to.getZ()));
             if (room) return to;
         }
         return null;
+    }
+
+    /**
+     * Past this cell, the way he runs into it, a fall deeper than {@link #MAX_DROP}: the rush does not stop on the cell's edge (run void-5 of
+     * seed 20261031, series t129a: down a spit a ledge at a time, over its tip and thirty-five blocks into the pit).
+     */
+    private static boolean brink(ServerLevel level, BlockPos to, Direction side) {
+        BlockPos beyond = to.relative(side);
+        for (int down = 0; down <= MAX_DROP + 1; down++) if (!CompanionShaftPlan.open(level, beyond.below(down))) return false;
+        return true;
     }
 
     /**
