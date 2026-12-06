@@ -59,7 +59,7 @@ public final class CompanionCoverTests {
 
     /**
      * A skeleton on his own floor shoots him: his way leads to it, so he goes and strikes it, not behind the wall (Opus review: a way
-     * search not finished in its tick read as «no way» and sent him from a skeleton he could reach).
+     * search not finished in its tick read as "no way" and sent him from a skeleton he could reach).
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void shotByWhatHeCanReachHeFightsIt(GameTestHelper h) {

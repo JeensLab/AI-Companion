@@ -38,7 +38,7 @@ final class CompanionCover extends Goal {
     private final CompanionEntity c;
     private long lookedAt = Long.MIN_VALUE / 2, begun;
     /** The tick of the last shot of the shooter that hit him: he holds the cover by these, not by any hurt. */
-    private int shotAt;
+    private int shotAt, hurtSeen;
     private Path path;
     private LivingEntity shooter;
     /** The shooter last found out of his reach, and till when that is believed. */
@@ -50,7 +50,7 @@ final class CompanionCover extends Goal {
     CompanionCover(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
     @Override public boolean canUse() {
-        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater()) return false;
+        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !canSearch()) return false;
         long now = level.getGameTime();
         if (c.tickCount - c.lastHurtTick > HIT_FRESH || now - lookedAt < AGAIN) return false;
         LivingEntity from = shooter(c.getLastDamageSource());
@@ -72,9 +72,11 @@ final class CompanionCover extends Goal {
     @Override public boolean canContinueToUse() {
         if (shooter == null || !shooter.isAlive() || c.level().getGameTime() >= until) return false;
         // A blow of something at his side (a zombie that came after him) is the melee goal's: the cover gives way at once.
-        if (c.tickCount - c.lastHurtTick < 2) {
+        // Goals are asked every second tick: a blow is told by its tick changing, not by being a tick or two old (it was missed half the time).
+        if (c.lastHurtTick != hurtSeen) {
+            hurtSeen = c.lastHurtTick;
             if (shooter(c.getLastDamageSource()) == null) return false;
-            shotAt = c.lastHurtTick;
+            shotAt = hurtSeen;
         }
         // Come within his reach, the shooter is fought; asked once a second, not every tick.
         if (c.tickCount % 20 == 0 && reaches(shooter)) return false;
@@ -86,7 +88,7 @@ final class CompanionCover extends Goal {
 
     @Override public void start() {
         end = path.getTarget();
-        shotAt = c.lastHurtTick;
+        shotAt = hurtSeen = c.lastHurtTick;
         begun = c.level().getGameTime();
         until = c.level().getGameTime() + RUN + HOLD;
         c.work.route.walk(path);
@@ -106,6 +108,9 @@ final class CompanionCover extends Goal {
         // The time in the cover is not the order's: its deadline moves by it, as for the creeper guard.
         c.work.credit(c.level().getGameTime() - begun);
     }
+
+    /** The game gives no way to a mob in the air (PathNavigation.canUpdatePath): a blow that knocks him up shuts the search for a few ticks. */
+    private boolean canSearch() { return c.onGround() || c.onClimbable() || c.isInWaterOrBubble() || c.isInLava(); }
 
     /** The mob that shot him: a projectile's owner, not the player's (a stray arrow of the player is forgiven, CompanionFairFightTests). */
     private LivingEntity shooter(DamageSource source) {
@@ -128,6 +133,8 @@ final class CompanionCover extends Goal {
         if (c.archery.wouldShoot(from) || c.isWithinMeleeAttackRange(from)) return true;
         long now = c.level().getGameTime();
         if (from == beyond && now < beyondUntil) return false;
+        // Knocked up by the very arrow, he is in the air and no way can be searched: that is no "cannot reach", and is not remembered as one.
+        if (!canSearch()) return false;
         int busy = c.work.route.busyAnswers();
         if (c.work.route.toCells(Set.of(from.blockPosition()), 1) != null) return true;
         // Found out of reach: a search to a foe in the air is a long one, and it is not run again for a while.
@@ -135,19 +142,34 @@ final class CompanionCover extends Goal {
         return false;
     }
 
-    /** Standable cells about him that the shooter's eyes do not see, the nearest first. */
+    /** Standable cells about him that the shooter's eyes do not see even with his body's width, the nearest first. */
     private Set<BlockPos> hidden(ServerLevel level, LivingEntity from) {
-        List<BlockPos> cells = new ArrayList<>();
+        List<BlockPos> standable = new ArrayList<>();
         BlockPos at = c.blockPosition();
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-ACROSS, -UPDOWN, -ACROSS), at.offset(ACROSS, UPDOWN, ACROSS)))
+            if (CompanionExtinguish.standable(level, cell)) standable.add(cell.immutable());
+        standable.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         Vec3 eyes = from.getEyePosition();
-        double eyeHeight = c.getEyeHeight();
-        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-ACROSS, -UPDOWN, -ACROSS), at.offset(ACROSS, UPDOWN, ACROSS))) {
-            if (!CompanionExtinguish.standable(level, cell)) continue;
-            Vec3 his = new Vec3(cell.getX() + .5, cell.getY() + eyeHeight, cell.getZ() + .5);
-            if (level.clip(new ClipContext(eyes, his, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, from)).getType() == HitResult.Type.MISS) continue;
-            cells.add(cell.immutable());
+        double eyeHeight = c.getEyeHeight(), half = c.getBbWidth() / 2;
+        Set<BlockPos> cells = new HashSet<>();
+        // The nearest first and no farther than CELLS: the sight lines of the far ones are not cast.
+        for (BlockPos cell : standable) {
+            if (cells.size() >= CELLS) break;
+            if (hiddenIn(level, eyes, from, cell, eyeHeight, half)) cells.add(cell);
         }
-        cells.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
-        return new HashSet<>(cells.subList(0, Math.min(CELLS, cells.size())));
+        return cells;
+    }
+
+    /**
+     * Not the cell's centre alone: by the corner of a wall the centre is hidden and the shoulder is not, and he stands wherever in the
+     * cell the walk ends (a blaze's fireball found him on a cell like that, CompanionCoverTests).
+     */
+    private boolean hiddenIn(ServerLevel level, Vec3 eyes, LivingEntity from, BlockPos cell, double eyeHeight, double half) {
+        for (int i = 0; i < 5; i++) {
+            Vec3 his = new Vec3(cell.getX() + .5 + (i == 4 ? 0 : (i & 1) == 0 ? -half : half), cell.getY() + eyeHeight,
+                    cell.getZ() + .5 + (i == 4 ? 0 : (i & 2) == 0 ? -half : half));
+            if (level.clip(new ClipContext(eyes, his, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, from)).getType() == HitResult.Type.MISS) return false;
+        }
+        return true;
     }
 }
