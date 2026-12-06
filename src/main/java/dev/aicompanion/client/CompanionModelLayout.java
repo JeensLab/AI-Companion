@@ -7,8 +7,8 @@ package dev.aicompanion.client;
  * «Назад» and none overlaps another at any of them.
  */
 public final class CompanionModelLayout {
-    public static final int ROW_WIDTH = 300, ROW_HEIGHT = 20, FIELD_HEIGHT = 20, COLUMN_GAP = 20, LINE = 12;
-    public static final int BACK_HEIGHT = 20, LABEL_HEIGHT = 9, HINT_LINES = 2;
+    public static final int ROW_WIDTH = 300, ROW_HEIGHT = 20, FIELD_HEIGHT = 20, COLUMN_GAP = 20, LINE = 10;
+    public static final int LABEL_HEIGHT = 9, HINT_LINES = 2;
     /**
      * The reference block the screen draws, one entry per row the layout keeps for it: «Справка», the answer limit per
      * attempt, both answer budgets, the empty field and a rejected value. Its length is the number of rows reserved.
@@ -24,8 +24,8 @@ public final class CompanionModelLayout {
 
     private CompanionModelLayout() { }
 
-    /** The content column: a margin on both sides, never wider than the row and the two fields need. */
-    public static int contentWidth(int width) { return Math.max(200, Math.min(340, width - 40)); }
+    /** The content column uses the available pane width, up to the width needed by the fields. */
+    public static int contentWidth(int width) { return Math.min(width, 340); }
 
     /** The x of the content column. */
     public static int left(int width) { return (width - contentWidth(width)) / 2; }
@@ -39,8 +39,8 @@ public final class CompanionModelLayout {
     /** The width of one sampling column: the two columns and the gap between them fill the content column. */
     public static int columnWidth(int width) { return (contentWidth(width) - COLUMN_GAP) / 2; }
 
-    /** The y of the thinking switch: the first row under the title. */
-    public static int thinkingY(int height) { return Math.max(30, height / 2 - 130); }
+    /** The y of the thinking switch: the first row inside the settings pane. */
+    public static int thinkingY(int height) { return Math.max(12, height / 2 - 130); }
 
     /** The y of the field labels: under the switch and above the fields. */
     public static int labelsY(int height) { return thinkingY(height) + 28; }
@@ -53,10 +53,4 @@ public final class CompanionModelLayout {
 
     /** The y of the first line of the reference block, under the hint's two rows. */
     public static int referenceTop(int height) { return hintY(height) + HINT_LINES * LINE + 2; }
-
-    /** The y of «Назад». */
-    public static int backY(int height) { return height - 35; }
-
-    /** The lowest y the reference block may reach: above «Назад» and its margin. */
-    public static int referenceBottom(int height) { return backY(height) - 15; }
 }

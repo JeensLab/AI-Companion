@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
  * model instead of walking only its first leg.
  */
 public final class CompanionPlaceSpeech {
-    public enum Kind { NONE, REMEMBER, GO, GUARD, CARRY, FORGET, FORGET_ALL, UNKNOWN, AMBIGUOUS, HOME, EMPTY_NAME, TOO_LONG, COORDINATES }
+    /** {@code MODEL}: a ride for the player or a side of the world — the model's, read by no rule after the places. */
+    public enum Kind { NONE, REMEMBER, GO, GUARD, CARRY, FORGET, FORGET_ALL, UNKNOWN, AMBIGUOUS, HOME, EMPTY_NAME, TOO_LONG, COORDINATES, MODEL }
 
     /** kind: what the phrase means; name: the marker it names (for a forget of several, the phrase as said, which the
      * store resolves to every marker it means); question: the one honest question or line, or null; leftover: what the
@@ -59,6 +60,10 @@ public final class CompanionPlaceSpeech {
     private static final Pattern CARRY = Pattern.compile("(?U)^(?:отнеси|отнесите|отнести|занеси|занесите|занести|унеси|унесите|унести"
             + "|перенеси|перенесите|перенести|отвези|отвезите|отвезти|снеси|снесите|снести|доставь|доставьте|доставить)\\b"
             + "(?:\\s+\\p{L}+){0,4}?\\s+(?:в|во|к|ко|до|на)\\s+(.+)$");
+    /** «Отвези меня», «отвези нас»: the player rides along, nothing is carried. */
+    private static final Pattern RIDE = Pattern.compile("(?U)^(?:отвези|отвезите|отвезти)(?:\\s+\\p{L}+){0,2}?\\s+(?:меня|нас)\\b");
+    /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
+    private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
     /** Words that point at a person, not at a place: «охраняй меня», «иди ко мне», «веди меня ко мне» name no marker. */
     private static final Set<String> PEOPLE = Set.of("меня", "нас", "себя", "его", "нее", "ее", "их", "вас", "тебя",
             "мне", "нам", "себе", "ему", "ей", "им", "вам", "тебе");
@@ -92,6 +97,16 @@ public final class CompanionPlaceSpeech {
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);
         if (home.matches()) return new Result(Kind.GO, HOME_NAME, null, CompanionMarkerNames.clean(home.group(1)));
+        // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
+        // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди
+        // там» never becomes a bare stay. With a marker of the name the boat ride is the heading grammar's, read before.
+        if (RIDE.matcher(said).find()) return new Result(Kind.MODEL, "", null);
+        for (Pattern order : List.of(CARRY, GUARD, GO)) {
+            var m = order.matcher(said);
+            if (!m.matches()) continue;
+            if (SIDE.matcher(m.group(1).strip()).find()) return new Result(Kind.MODEL, "", null);
+            break;
+        }
         if (!enabled) return Result.none();
         var remembered = REMEMBER.matcher(said);
         if (remembered.matches()) return remember(remembered.group(1));

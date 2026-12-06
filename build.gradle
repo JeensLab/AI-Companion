@@ -37,6 +37,21 @@ base {
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// Check the compiled config and menu without starting Minecraft or packaging the check in the mod.
+sourceSets.create('settingsMenuCheck') {
+    java.srcDir 'src/test/settings-menu'
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+}
+def checkSettingsMenu = tasks.register('checkSettingsMenu', JavaExec) {
+    group = 'verification'
+    description = 'Reports companion config keys missing from the settings menu.'
+    classpath = sourceSets.settingsMenuCheck.runtimeClasspath
+    mainClass = 'dev.aicompanion.client.settings.SettingsMenuCoverage'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn checkSettingsMenu }
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -104,6 +119,8 @@ neoForge {
             systemProperty 'aicompanion.gameTests.classes', providers.gradleProperty('gameTestClasses').orElse('').get()
             systemProperty 'aicompanion.gameTests.methods', providers.gradleProperty('gameTestMethods').orElse('').get()
             systemProperty 'aicompanion.gameTests.skipMethods', providers.gradleProperty('gameTestSkipMethods').orElse('').get()
+            // Copies of every selected test, for a flaky scene: -PgameTestRepeat=16 runs each one sixteen times.
+            systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
         }
 
         // The everyday gate: every test except the three long endurance arenas, split across processes. See scripts/verify-fast.ps1.
@@ -115,6 +132,7 @@ neoForge {
                 jvmArgument '-Xmx3G'
                 systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
                 systemProperty 'aicompanion.gameTests.skipMethods', 'twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads'
+                systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
                 systemProperty 'aicompanion.gameTests.shard', "$shard/$gameTestShards".toString()
                 disableIdeRun()
             }
@@ -134,6 +152,24 @@ neoForge {
             gameDirectory = project.file(providers.gradleProperty('agendaRestartDirectory').orElse('run/agenda-restart'))
             programArgument '--nogui'
             systemProperty 'aicompanion.agendaRestartStage', providers.gradleProperty('agendaRestartStage').orElse('disabled').get()
+        }
+
+        // Separate, disposable dedicated world used only by the diamond-mine process-restart probe.
+        mineRestartServer {
+            server()
+            gameDirectory = project.file(providers.gradleProperty('mineRestartDirectory').orElse('run/mine-restart'))
+            programArgument '--nogui'
+            systemProperty 'aicompanion.mineRestartStage', providers.gradleProperty('mineRestartStage').orElse('disabled').get()
+        }
+
+        // Separate, disposable generated overworld used only by the diamond-mine acceptance harness (scan, then one run per scenario).
+        mineWorldServer {
+            server()
+            gameDirectory = project.file(providers.gradleProperty('mineWorldDirectory').orElse('run/mine-world'))
+            programArgument '--nogui'
+            systemProperty 'aicompanion.mineWorldStage', providers.gradleProperty('mineWorldStage').orElse('disabled').get()
+            systemProperty 'aicompanion.mineWorldScenario', providers.gradleProperty('mineWorldScenario').orElse('descent').get()
+            systemProperty 'aicompanion.mineWorldNight', providers.gradleProperty('mineWorldNight').orElse('false').get()
         }
 
         // Separate, disposable dedicated world used only by the furnace-batch process-restart probe.
