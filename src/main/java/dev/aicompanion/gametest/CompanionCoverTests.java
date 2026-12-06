@@ -107,13 +107,17 @@ public final class CompanionCoverTests {
         blaze.setNoAi(true);
         blaze.setNoGravity(true);
         h.runAtTickTime(2, () -> c.hurt(h.getLevel().damageSources().fireball(new SmallFireball(h.getLevel(), blaze, Vec3.ZERO), blaze), 1));
+        boolean[] covered = {false};
         h.runAtTickTime(20, () -> {
+            h.assertTrue(covered[0], "The cover never began, the scene proves nothing about letting it go");
             Vec3 floor = h.absoluteVec(new Vec3(8.5, GROUND + 1, 3.5));
             blaze.teleportTo(floor.x, floor.y, floor.z);
         });
         h.onEachTick(() -> {
+            if (h.getTick() < 20 && covering(c)) covered[0] = true;
             if (blaze.getHealth() < blaze.getMaxHealth()) {
                 h.assertTrue(h.getTick() < 95, "Struck only when the hold was over, not when the blaze came within reach: " + h.getTick());
+                h.assertTrue(!covering(c), "The cover still held when the blaze was struck");
                 h.succeed();
             }
             if (h.getTick() >= 190) h.fail("He never struck the blaze at his feet: at " + c.blockPosition().toShortString() + ", target " + c.getTarget());
@@ -135,6 +139,109 @@ public final class CompanionCoverTests {
             h.assertTrue(c.getZ() >= h.absoluteVec(new Vec3(0, 0, 7)).z, "He went behind the wall from a skeleton he can reach: " + c.blockPosition().toShortString());
             if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
         });
+    }
+
+    /**
+     * The shot is followed at once by a fire (a fireball sets the floor and him alight, and the fire's hurt replaces the game's last damage
+     * source ten ticks after, before the way to the cover is found when the searches are busy): no one is behind the last damage then. He
+     * goes to the cover all the same, by the shooter noted when the shot hit. The scene: the fire's hurt lands in the very tick of the shot.
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void theFireAfterTheShotDoesNotLoseTheShooter(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        Blaze blaze = h.spawn(EntityType.BLAZE, 8, GROUND + 7, 14);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        int[] hiddenSince = {-1};
+        h.runAtTickTime(2, () -> {
+            c.hurt(h.getLevel().damageSources().fireball(new SmallFireball(h.getLevel(), blaze, Vec3.ZERO), blaze), 1);
+            c.igniteForSeconds(5);
+            c.hurt(h.getLevel().damageSources().inFire(), 2);
+            h.assertTrue(c.getLastDamageSource() != null && c.getLastDamageSource().getEntity() == null && c.getLastDamageSource().getDirectEntity() == null,
+                    "The last damage is not the fire's, the scene proves nothing: " + c.getLastDamageSource());
+        });
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (sees(h, blaze, c)) hiddenSince[0] = -1;
+            else if (hiddenSince[0] < 0) hiddenSince[0] = (int) tick;
+            if (hiddenSince[0] >= 0 && tick - hiddenSince[0] >= 40) {
+                h.assertTrue(c.isAlive(), "Dead");
+                h.succeed();
+            }
+            if (tick >= 280) h.fail("Burning from the shot, he never went out of the blaze's sight: at " + c.blockPosition().toShortString()
+                    + ", fire " + c.getRemainingFireTicks() + ", hidden since " + hiddenSince[0]);
+        });
+    }
+
+    /**
+     * Two blazes on two sides of a wall, a roof of stone to the side hides him from both. Each shoots when it sees him, in turns, its fireball
+     * flying at him (and knocking him back from it). Hiding from the last shooter only, he went back and forth between the cells behind the
+     * wall, each seen by the other blaze (Opus review): he must go under the roof at the second hit, and be hit no more than once after it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void shotByTwoBlazesHeHidesFromBothAndStays(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        // The wall is three wide: round its end it is a few steps from the cells behind it on one side to the cells behind it on the other, and the
+        // roof, hiding from both blazes, is a few more steps from either.
+        for (int y = GROUND + 1; y <= GROUND + 4; y++) { h.setBlock(new BlockPos(6, y, 6), Blocks.AIR); h.setBlock(new BlockPos(10, y, 6), Blocks.AIR); }
+        for (int x = 12; x <= 16; x++) for (int z = 5; z <= 8; z++) h.setBlock(new BlockPos(x, GROUND + 3, z), Blocks.STONE);
+        Blaze[] blazes = {h.spawn(EntityType.BLAZE, 8, GROUND + 7, 14), h.spawn(EntityType.BLAZE, 8, GROUND + 7, 1)};
+        for (Blaze blaze : blazes) { blaze.setNoAi(true); blaze.setNoGravity(true); }
+        int[] hiddenSince = {-1}, hits = {0}, lastShot = {-100};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            boolean seen = sees(h, blazes[0], c) || sees(h, blazes[1], c);
+            if (seen) hiddenSince[0] = -1;
+            else if (hiddenSince[0] < 0) hiddenSince[0] = (int) tick;
+            if (tick >= 2 && tick - lastShot[0] >= 20) {
+                // In turns: the one whose turn it is, if it sees him, else the other.
+                for (int i = 0; i < 2; i++) {
+                    Blaze blaze = blazes[(hits[0] + i) % 2];
+                    if (!sees(h, blaze, c)) continue;
+                    c.hurt(h.getLevel().damageSources().fireball(new SmallFireball(h.getLevel(), blaze, c.getEyePosition().subtract(blaze.getEyePosition())), blaze), 1);
+                    hits[0]++;
+                    lastShot[0] = (int) tick;
+                    break;
+                }
+            }
+            if (hiddenSince[0] >= 0 && tick - hiddenSince[0] >= 60) {
+                h.assertTrue(c.isAlive(), "Dead");
+                h.assertTrue(hits[0] <= 3, "Hidden from both in the end, but hit " + hits[0] + " times on the way");
+                h.succeed();
+            }
+            if (tick >= 280) h.fail("Shuttling between the blazes: at " + c.blockPosition().toShortString() + ", hit " + hits[0] + " times, hidden since "
+                    + hiddenSince[0]);
+        });
+    }
+
+    /** A blaze hangs just over his head, three blocks over his eyes: out of the blade's reach, and it shoots him. Cover, not a swing at the air. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void shotByABlazeJustOverHisHeadHeGoesBehindAWall(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        Blaze blaze = h.spawn(EntityType.BLAZE, 8.5f, GROUND + 5.7f, 8.5f);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        h.runAtTickTime(1, () -> h.assertTrue(!c.isWithinMeleeAttackRange(blaze), "The blaze is within his reach, the scene proves nothing"));
+        boolean[] covered = {false};
+        int[] hiddenSince = {-1};
+        h.runAtTickTime(2, () -> c.hurt(h.getLevel().damageSources().fireball(new SmallFireball(h.getLevel(), blaze, Vec3.ZERO), blaze), 1));
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (covering(c)) covered[0] = true;
+            if (sees(h, blaze, c)) hiddenSince[0] = -1;
+            else if (hiddenSince[0] < 0) hiddenSince[0] = (int) tick;
+            if (hiddenSince[0] >= 0 && tick - hiddenSince[0] >= 40) {
+                h.assertTrue(covered[0], "Hidden, but not by the cover");
+                h.succeed();
+            }
+            if (tick >= 280) h.fail("He never went out of sight of the blaze over his head: at " + c.blockPosition().toShortString() + ", covered " + covered[0]);
+        });
+    }
+
+    /** Whether his cover goal is running. */
+    private static boolean covering(CompanionEntity c) {
+        for (var goal : c.goalSelector.getAvailableGoals()) if (goal.isRunning() && goal.getGoal().getClass().getSimpleName().equals("CompanionCover")) return true;
+        return false;
     }
 
     /** A floor walled about, a wall four high across it, he stands before it with a sword, bread and ten health; the player waits away. */
