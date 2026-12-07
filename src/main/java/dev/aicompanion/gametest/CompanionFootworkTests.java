@@ -32,7 +32,7 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFootworkTests {
-    private static final int SIZE = 32, MIDDLE = 16, FAR_FOE = 12, DROP_REACH = 10, PICKUP_UNDER_WAY = 8, KILL_TICKS = 600, FIGHT_TICKS = 100, HOLD_TICKS = 100, HELD_TICKS = 20;
+    private static final int SIZE = 32, MIDDLE = 16, FAR_FOE = 12, DROP_REACH = 10, PICKUP_UNDER_WAY = 8, KILL_TICKS = 600, FIGHT_TICKS = 100, HOLD_TICKS = 100, HELD_TICKS = 20, ASLEEP_OFF = 5;
     private static final float HALF = 10, WOUNDED = 6, NEAR_HEALTH = 3;
     private static final double REACHED = 3, CLOSER = 2, WEAK_BLOW = 1;
 
@@ -102,7 +102,8 @@ public final class CompanionFootworkTests {
         c.setHealth(WOUNDED);
         Zombie far = zombie(h, MIDDLE + FAR_FOE);
         far.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
-        Zombie near = zombie(h, MIDDLE - 2);
+        // Out of the reach of his own defense of the player while it sleeps (more than four blocks from him, six from the player): not struck before it wakes.
+        Zombie near = zombie(h, MIDDLE, MIDDLE + ASLEEP_OFF);
         near.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         near.setHealth(NEAR_HEALTH);
         near.setNoAi(true);
@@ -114,7 +115,10 @@ public final class CompanionFootworkTests {
             // The near one wakes a second after the far one is his target, the goal that chose it holding it by then.
             if (c.getTarget() != far) held[0] = -1;
             else if (held[0] < 0) held[0] = h.getTick();
-            if (near.isNoAi() && held[0] >= 0 && h.getTick() - held[0] >= HELD_TICKS) near.setNoAi(false);
+            if (near.isNoAi() && held[0] >= 0 && h.getTick() - held[0] >= HELD_TICKS) {
+                h.assertTrue(near.isAlive() && near.getHealth() == NEAR_HEALTH, "SETUP: the near zombie was struck before it woke");
+                near.setNoAi(false);
+            }
             h.assertTrue(!near.isNoAi() || h.getTick() - begun < FIGHT_TICKS, "SETUP: the far zombie's blow did not make it his target");
             if (far.getTarget() == null) far.setTarget(c);
             if (near.isAlive() && !near.isNoAi() && near.getTarget() == null) near.setTarget(c);
@@ -263,8 +267,10 @@ public final class CompanionFootworkTests {
     }
 
     /** A zombie that does not burn in the daylight of the test world. */
-    private static Zombie zombie(GameTestHelper h, int x) {
-        Zombie zombie = h.spawn(EntityType.ZOMBIE, x, 1, MIDDLE);
+    private static Zombie zombie(GameTestHelper h, int x) { return zombie(h, x, MIDDLE); }
+
+    private static Zombie zombie(GameTestHelper h, int x, int z) {
+        Zombie zombie = h.spawn(EntityType.ZOMBIE, x, 1, z);
         zombie.setPersistenceRequired();
         zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
         return zombie;

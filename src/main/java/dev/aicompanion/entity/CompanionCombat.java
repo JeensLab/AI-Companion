@@ -13,6 +13,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ProjectileWeaponItem;
 
 import java.util.EnumSet;
 
@@ -37,9 +38,11 @@ final class CompanionCombat {
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
             // Held back from his target, he takes the foe in his reach instead: the switch in tick() (footwork.nearer) runs only while this goal does,
-            // and the target goals keep the one they chose (the far zombie that struck him first, the player's attacker) while it lives.
+            // and the target goals keep the one they chose (the far zombie that struck him first) while it lives. The guard's pick and the
+            // player's attacker are not swapped, as in tick(): the guard would pick its own again at once, every other tick.
             if (c.combat.holdsBack(target)) {
-                target = c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                boolean kept = c.combat.guardWatch.holds(target) || target == c.combat.defended;
+                target = !kept && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
                 if (target == null) return false;
                 c.setTarget(target);
             }
@@ -78,11 +81,12 @@ final class CompanionCombat {
      * Wounded, anywhere but on a mine trip, he does not walk to a monster of the blade or the fist out of his reach, the player's guard too:
      * he strikes the one that reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket
      * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
-     * rules. A shooter is still met (standing, he would be shot where he stands), game is still hunted, the bow is not held back.
+     * rules. A shooter (a bow or a crossbow in hand, as CompanionFootwork tells them) is still met: standing, he would be shot where he
+     * stands. Game is still hunted, the bow is not held back.
      */
     boolean holdsBack(LivingEntity target) {
-        return hostile(target) && !(target instanceof RangedAttackMob) && !c.work.expedition.active() && !c.isWithinMeleeAttackRange(target)
-                && c.work.expedition.fight.wounded();
+        return target instanceof Monster && !(target instanceof RangedAttackMob && target.getMainHandItem().getItem() instanceof ProjectileWeaponItem)
+                && !c.work.expedition.active() && !c.isWithinMeleeAttackRange(target) && c.work.expedition.fight.wounded();
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
