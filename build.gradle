@@ -129,7 +129,8 @@ neoForge {
                 type = "gameTestServer"
                 gameDirectory = project.file("run/shard-$shard")
                 // A quarter of the pool fits in this; the fixed ceiling keeps a shard from dying on a small host's default.
-                jvmArgument '-Xmx3G'
+                // -PgameTestShardHeap=6G (or ORG_GRADLE_PROJECT_gameTestShardHeap) raises it for a heavier half or a full run.
+                jvmArgument "-Xmx${providers.gradleProperty('gameTestShardHeap').orElse('3G').get()}"
                 systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
                 systemProperty 'aicompanion.gameTests.skipMethods', 'twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads'
                 systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
