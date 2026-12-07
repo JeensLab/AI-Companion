@@ -157,4 +157,36 @@ public final class CompanionGatherStallTests {
             h.assertTrue(!result.success() && result.status() != CompanionActionResult.Status.NO_TREE, "Said «no tree» with trees in reach: " + result);
         });
     }
+
+    /**
+     * Mine world void-5 of seed 20261031 (series full256b, ticket 129), the cells from x 38, y 46, z -30 as the world had them: a pit, its
+     * floor at y 50 to 53, the trees up on the rim twenty blocks higher, and a waterfall down the pit's wall from a spring at y 68, open to
+     * the pit on its sides. Sent for wood from the floor, the far tree's legs swam him up the fall, the flow put him out of its side over
+     * the pit, and he fell: 15 deaths in one run. On his way to wood no fall hurts him, and the order ends.
+     */
+    @GameTest(template = "pit_wood_20261031", timeoutTicks = 1700)
+    public static void woodFromAPitDoesNotSwimUpTheFallOverIt(GameTestHelper h) {
+        CompanionEntity c = spawn(h, 14, 7, 9);
+        c.setFollowing(false);
+        // A goal's search for wood reaches past his own sixteen blocks (CompanionLogSearch.GOAL_RADIUS): the trees on the rim are 17 off.
+        c.setSearchRadius(48);
+        c.setItem(0, new net.minecraft.world.item.ItemStack(Items.STONE_AXE));
+        var started = c.startWork("gather_wood", "", 1);
+        h.assertTrue(started.success(), "Order not accepted: " + started.message());
+        int[] falls = {0};
+        String[] where = {""};
+        float[] health = {c.getHealth()};
+        h.onEachTick(() -> {
+            // A fall into water deep enough is no fall (the ravine of CompanionCourseTests): the damage it took is the measure.
+            var hurt = c.getLastDamageSource();
+            if (hurt != null && hurt.is(net.minecraft.world.damagesource.DamageTypes.FALL) && c.getHealth() < health[0]) { falls[0]++; where[0] += " " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString(); }
+            health[0] = c.getHealth();
+            if (h.getTick() == 1600) {
+                h.assertTrue(falls[0] == 0, "Hurt by a fall " + falls[0] + " times, at" + where[0] + ": " + c.getLastTaskResult());
+                // Wood or an honest answer, not an order still going round the pit.
+                h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering at tick 1600: " + c.getLastTaskResult());
+                h.succeed();
+            }
+        });
+    }
 }

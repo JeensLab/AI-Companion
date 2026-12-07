@@ -191,6 +191,50 @@ final class CompanionSwimming {
     }
 
     /**
+     * Swimming up falling water, like a player steering to stay in it: the flow pushed him off its side, and a waterfall in the open
+     * put him out over a drop (mine world void-5 of seed 20261031, ticket 129: ten blocks onto the floor of a pit, three deaths a run;
+     * the float lifts him up it with no route at all). Held over the middle of his cell while nothing steers him sideways out of it.
+     */
+    void holdInFall() {
+        if (!c.isInWater() || c.isInLava()) return;
+        BlockPos at = c.blockPosition();
+        var water = c.level().getFluidState(at);
+        if (!water.is(FluidTags.WATER) || water.isSource() || !water.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING)) return;
+        var path = c.getNavigation().getPath();
+        if (path != null && !path.isDone() && !sameColumn(path.getNextNodePos(), at)) return;
+        var control = c.getMoveControl();
+        if (control.hasWanted() && !sameColumn(BlockPos.containing(control.getWantedX(), at.getY(), control.getWantedZ()), at)) return;
+        if (!overADrop(at)) return;
+        var v = c.getDeltaMovement();
+        c.setDeltaMovement((at.getX() + .5 - c.getX()) * HOLD, v.y, (at.getZ() + .5 - c.getZ()) * HOLD);
+    }
+
+    /**
+     * A side of the cell open over more than a safe fall: air or the next falling water of a curtain down to a floor or a pool. Put
+     * out onto a ledge a step away he is out of the fall, as he should be (the shaft tests of CompanionSwimTests).
+     */
+    private boolean overADrop(BlockPos at) {
+        var level = c.level();
+        var pos = new BlockPos.MutableBlockPos();
+        for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            int depth = 0;
+            pos.set(at.getX() + d.getStepX(), at.getY(), at.getZ() + d.getStepZ());
+            while (depth <= CompanionMoves.LAND_DROP + 1) {
+                var state = level.getBlockState(pos);
+                if (state.getFluidState().isSource() || !state.getCollisionShape(level, pos).isEmpty()) break;
+                depth++;
+                pos.move(0, -1, 0);
+            }
+            if (depth > CompanionMoves.LAND_DROP + 1) return true;
+        }
+        return false;
+    }
+    /** A fifth of the way back to the middle a tick: the flow's push (0.014 a tick) never builds up. */
+    private static final double HOLD = .2;
+
+    private static boolean sameColumn(BlockPos a, BlockPos b) { return a.getX() == b.getX() && a.getZ() == b.getZ(); }
+
+    /**
      * The game's movement control «jumps» at a point higher than a step and then holds the stroke forward, deaf to the route,
      * until the feet touch ground — in deep water never (marathon 23.10, «берег»: at the island's bank he swam straight on past
      * it, through «стой», forty blocks into the corner). In the water the jump is a stroke up and over at once: the next tick he

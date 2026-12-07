@@ -1081,6 +1081,22 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private int stuckTicks;
 
     /**
+     * Like a player holding Shift, in water while nothing leads him: the drift of a swim or a current does not carry him off a ledge
+     * with more than a safe fall under it (mine world void-5 of seed 20261031, ticket 129: up a waterfall onto a ledge, the route ended
+     * there, and the push of the water put him over the pit, five blocks). A route's drop, a blow's knockback and a step off his column
+     * on dry land (CompanionTreeDescentTests) move him as before.
+     */
+    @Override
+    protected Vec3 maybeBackOffFromEdge(Vec3 vec, net.minecraft.world.entity.MoverType mover) {
+        if (mover != net.minecraft.world.entity.MoverType.SELF || vec.y > 0 || !onGround() || !isInWater() || hurtTime > 0 || vec.x == 0 && vec.z == 0
+                // The move control has already run this tick and dropped its wanted point: its stroke is what says someone steers him.
+                || !getNavigation().isDone() || zza != 0 || xxa != 0 || isPassenger()) return vec;
+        AABB moved = getBoundingBox().move(vec.x, 0, vec.z);
+        return level().noCollision(this, new AABB(moved.minX, moved.minY - CompanionMoves.LAND_DROP - 1, moved.minZ, moved.maxX, moved.minY, moved.maxZ))
+                ? new Vec3(0, vec.y, 0) : vec;
+    }
+
+    /**
      * A body inside blocks — a wall, a tree, a hole a block fell into — gets out instead of standing there and
      * suffocating (the owner asked for this, 31.10). A dropped item only gets a nudge along one axis, which leaves a
      * tall body's feet stuck, so here the way out is looked for over the whole box, and upwards he jumps.
@@ -1229,6 +1245,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         waterFill.tick();
         swimming.stroke();
         swimming.climbOutOfWater();
+        swimming.holdInFall();
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).

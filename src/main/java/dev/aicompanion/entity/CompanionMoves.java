@@ -285,8 +285,21 @@ final class CompanionMoves {
             if (type == PathType.OPEN && eval.climbableAt(x, i, z) && y - i <= LAND_DROP) return eval.mark(x, i, z, PathType.OPEN, 0);
             if (type == PathType.OPEN) continue;
             float malus = eval.malusAt(type, x, i, z);
-            return malus < 0 || (y - i > LAND_DROP && type != PathType.WATER) || type == PathType.WALKABLE && filled(x, i, z) ? null : eval.mark(x, i, z, type, malus);
+            return malus < 0 || (y - i > LAND_DROP && !(type == PathType.WATER && catches(x, i, z))) || type == PathType.WALKABLE && filled(x, i, z) ? null : eval.mark(x, i, z, type, malus);
         }
         return null;
+    }
+
+    /**
+     * Water to fall into from higher than a safe fall: water or a wall on each side of it. He drifts on the way down, and a cell of
+     * water beside a dry floor is missed onto the stone (mine world void-5 of seed 20261031, ticket 129: twelve blocks for the film on
+     * the floor of a pit, landed a third of a block off it).
+     */
+    private boolean catches(int x, int y, int z) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            PathType side = eval.typeAt(x + d.getStepX(), y, z + d.getStepZ());
+            if (side != PathType.WATER && side != PathType.BLOCKED) return false;
+        }
+        return true;
     }
 }
