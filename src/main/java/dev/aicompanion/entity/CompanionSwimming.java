@@ -239,17 +239,37 @@ final class CompanionSwimming {
     /**
      * Like a player holding Shift, in water while nothing leads him: the drift of a swim or a current does not carry him off a ledge
      * with more than a safe fall under it (ticket 129: up a waterfall onto a ledge, the route ended there, and the push of the water
-     * put him over the pit, five blocks). Before the move control's tick, so its wanted point is still there to say he is steered; a
-     * route's drop, a blow's knockback and a step off his column on dry land (CompanionTreeDescentTests) move him as before.
+     * put him over the pit, five blocks). Afloat, the same once the step takes him out of the water: at the lip of that waterfall the
+     * stream carried him off it when the search for a way to the trees gave up (five blocks again). Just out of the water on its bank
+     * the drift is still the water's, so a few ticks more (there it put him out of a thin water on a ledge right at its edge). Before the
+     * move control's tick, so its wanted point is still there to say he is steered; a route's drop, a blow's knockback and a step off
+     * his column on dry land (CompanionTreeDescentTests) move him as before.
      */
     private void holdOnLedge() {
-        if (!c.isInWater() || !c.onGround() || c.hurtTime > 0 || c.isPassenger() || !c.getNavigation().isDone() || c.getMoveControl().hasWanted()) return;
+        if (c.isInWater()) wetUntil = c.tickCount + DRIFT_TICKS;
+        else if (!c.onGround() || c.tickCount > wetUntil) return;
+        if (c.hurtTime > 0 || c.isPassenger() || !c.getNavigation().isDone() || c.getMoveControl().hasWanted()) return;
         var v = c.getDeltaMovement();
         if (v.x == 0 && v.z == 0) return;
         var moved = c.getBoundingBox().move(v.x, 0, v.z);
+        if (!c.onGround() && wet(moved)) return;
         if (c.level().noCollision(c, new net.minecraft.world.phys.AABB(moved.minX, moved.minY - CompanionMoves.LAND_DROP - 1, moved.minZ, moved.maxX, moved.minY, moved.maxZ)))
             c.setDeltaMovement(0, v.y, 0);
     }
+
+    /** The box in water as the game counts it (Entity.updateFluidHeightAndDoFluidPushing): a cell of water with its surface above the box's bottom. */
+    private boolean wet(net.minecraft.world.phys.AABB box) {
+        box = box.deflate(1.0E-3);
+        for (BlockPos p : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+            var water = c.level().getFluidState(p);
+            if (water.is(FluidTags.WATER) && p.getY() + water.getHeight(c.level(), p) >= box.minY) return true;
+        }
+        return false;
+    }
+
+    /** Out of the water, the ground's friction ends his drift within this many ticks. */
+    private static final int DRIFT_TICKS = 10;
+    private int wetUntil;
 
     /** A fifth of the way back to the middle a tick: the flow's push (0.014 a tick) never builds up. */
     private static final double HOLD = .2;

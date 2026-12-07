@@ -176,15 +176,17 @@ public final class CompanionGatherStallTests {
         int[] falls = {0};
         String[] where = {""};
         float[] health = {c.getHealth()};
+        boolean[] ended = {false};
         h.onEachTick(() -> {
             // A fall into water deep enough is no fall (the ravine of CompanionCourseTests): the damage it took is the measure.
             var hurt = c.getLastDamageSource();
             if (hurt != null && hurt.is(net.minecraft.world.damagesource.DamageTypes.FALL) && c.getHealth() < health[0]) { falls[0]++; where[0] += " " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString(); }
             health[0] = c.getHealth();
+            if (!c.isWorking() && !c.isGatheringTask()) ended[0] = true;
             if (h.getTick() == 1600) {
                 h.assertTrue(falls[0] == 0, "Hurt by a fall " + falls[0] + " times, at" + where[0] + ": " + c.getLastTaskResult());
-                // Wood or an honest answer, not an order still going round the pit.
-                h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still gathering at tick 1600: " + c.getLastTaskResult());
+                // Wood or an honest answer, not an order still going round the pit; once ended, he may pick up his digging's drops.
+                h.assertTrue(ended[0], "Still gathering at tick 1600: " + c.getLastTaskResult());
                 h.succeed();
             }
         });
