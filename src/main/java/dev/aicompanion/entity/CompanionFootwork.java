@@ -127,6 +127,15 @@ final class CompanionFootwork {
 
     boolean onHim(ServerLevel level) { return near(level, ON_HIM); }
 
+    /** The nearest foe within his reach, for a wounded man held back from a target out of it (CompanionCombat.holdsBack); null when none. */
+    Monster inReach(ServerLevel level) {
+        Monster best = null;
+        for (Monster foe : foes(level, ON_HIM + 1)) {
+            if (owner.isWithinMeleeAttackRange(foe) && !owner.combat.leavesAlone(foe) && (best == null || owner.distanceToSqr(foe) < owner.distanceToSqr(best))) best = foe;
+        }
+        return best;
+    }
+
     /** A hostile mob he may fight is within this many blocks of him. */
     boolean near(ServerLevel level, double range) {
         for (Monster foe : foes(level, range)) if (owner.distanceToSqr(foe) < range * range) return true;

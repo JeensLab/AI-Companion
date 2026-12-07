@@ -248,7 +248,8 @@ public final class CompanionMineRetreatFightTests {
     /**
      * Ticket 123: the crowd of {@link #aCrowdOnHimOnTheStairsIsLeftUpTheStairsNotFoughtWhereHeStands} past the retreat. The trip ended at the
      * top of his stairs, and the melee took him back down them after a zombie at one to four health (six runs of six; let go on, two
-     * runs of six died there). Once the trip is over and zombies are still alive, wounded he does not go down past his first step, for {@link #AFTER_TICKS}.
+     * runs of six died there). Once the trip is over, with zombies still alive and four health (set as the trip ends: it ends at one to ten),
+     * he does not go down past his first step, for {@link #AFTER_TICKS}.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void outOfHisStairsAfterTheRetreatHeDoesNotGoBackDownToTheCrowd(GameTestHelper h) {
@@ -269,11 +270,15 @@ public final class CompanionMineRetreatFightTests {
             h.assertTrue(c.isAlive(), "Died" + trace);
             went[0] |= !c.expeditionStage().isEmpty();
             if (ended[0] < 0) {
-                if (went[0] && c.expeditionStage().isEmpty()) ended[0] = h.getTick();
+                if (went[0] && c.expeditionStage().isEmpty()) {
+                    ended[0] = h.getTick();
+                    h.assertTrue(alive > 0, "SETUP: no zombie lived to the end of the trip" + trace);
+                    if (c.getHealth() > LOW) c.setHealth(LOW);
+                }
                 h.assertTrue(h.getTick() - begun < KILL_TICKS, "The trip did not end in time" + trace);
                 return;
             }
-            h.assertFalse(alive > 0 && c.getHealth() <= RETREAT_HEALTH && c.getBlockY() < stairs.get(1).getY(), "Wounded, he went back down his stairs to the crowd" + trace);
+            h.assertFalse(alive > 0 && c.getBlockY() < stairs.get(1).getY(), "Wounded, he went back down his stairs to the crowd" + trace);
             if (h.getTick() - ended[0] >= AFTER_TICKS) h.succeed();
         });
     }

@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.player.Player;
 
@@ -35,7 +36,14 @@ final class CompanionCombat {
         /** A foe already in reach is met this tick, not at vanilla's next once-a-second check: every tick of delay is a blow taken. At range the bow has him, when he has one (CompanionArchery). */
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
-            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.holdsBack(target) || c.combat.leavesAlone(target)) return false;
+            // Held back from his target, he takes the foe in his reach instead: the switch in tick() (footwork.nearer) runs only while this goal does,
+            // and the target goals keep the one they chose (the far zombie that struck him first, the player's attacker) while it lives.
+            if (c.combat.holdsBack(target)) {
+                target = c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                if (target == null) return false;
+                c.setTarget(target);
+            }
+            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
@@ -67,12 +75,14 @@ final class CompanionCombat {
     }
 
     /**
-     * Wounded, anywhere but on a mine trip, he does not walk to a foe out of his reach, the player's guard too: he strikes the one that
-     * reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket 123: up his stairs from a
-     * crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight rules; the bow is not held back.
+     * Wounded, anywhere but on a mine trip, he does not walk to a monster of the blade or the fist out of his reach, the player's guard too:
+     * he strikes the one that reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket
+     * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
+     * rules. A shooter is still met (standing, he would be shot where he stands), game is still hunted, the bow is not held back.
      */
     boolean holdsBack(LivingEntity target) {
-        return target != null && !c.work.expedition.active() && !c.isWithinMeleeAttackRange(target) && c.work.expedition.fight.wounded();
+        return hostile(target) && !(target instanceof RangedAttackMob) && !c.work.expedition.active() && !c.isWithinMeleeAttackRange(target)
+                && c.work.expedition.fight.wounded();
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
