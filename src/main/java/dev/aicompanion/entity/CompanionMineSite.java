@@ -26,12 +26,12 @@ import java.util.Set;
  * still open. Saved under {@link #KEY}; a save without the key has no mine.
  */
 public final class CompanionMineSite {
-    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", NO_COAL_KEY = "MineNoCoalAbove";
+    public static final String KEY = "MineSite", HELD_KEY = "MineHeld", KIT_KEY = "MineKitBenches", NO_COAL_KEY = "MineNoCoalAbove";
     /** How long after a step that opened nothing the next one still finds the restarts of that step spent. */
     public static final int RESTARTS_CARRIED = 20 * 120;
     /** The ways of getting on from a stop that came again: the stairs anew from the spot, then the way up. Past them the stop is final until he stands elsewhere. */
     public static final int STOP_WAYS = 2;
-    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
+    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
 
     /** Squared distance within which he counts as standing at a stand; the expedition's own measure of "the same spot". */
     static final int NEAR_STAND = 12;
@@ -85,6 +85,11 @@ public final class CompanionMineSite {
      * a bench does not cut the staircase below it. Kept apart from {@link #seals}: a seal must cut the staircase, a temporary block must not.
      */
     private final Set<BlockPos> temporary = new LinkedHashSet<>();
+    /**
+     * Benches the diamond goal set down for its kit (the pickaxe made before the way down). Apart from the mine record, like {@link #held}: the
+     * kit is made before the mine exists, and a clear must not forget it. A bench of the house or one set down on a player's order is never here.
+     */
+    private final Set<BlockPos> kitBenches = new LinkedHashSet<>();
     /** Sealing blocks held back mid-column. They are not part of the mine record: they outlive {@link #clear} and are saved apart, so a quit loses none. */
     private final List<Held> held = new ArrayList<>();
     private boolean loadedHeld;
@@ -389,7 +394,11 @@ public final class CompanionMineSite {
 
     public void temporary(BlockPos cell) { if (entrance != null) remember(temporary, cell.immutable(), MAX_TEMPORARY); }
 
-    public void taken(BlockPos cell) { temporary.remove(cell); }
+    public void taken(BlockPos cell) { temporary.remove(cell); kitBenches.remove(cell); }
+
+    public Set<BlockPos> kitBenches() { return Collections.unmodifiableSet(kitBenches); }
+
+    public void kitBench(BlockPos cell) { remember(kitBenches, cell.immutable(), MAX_KIT_BENCHES); }
 
     /** Remembers that this step failed for a reason that will not change by itself, so a repeat attempt takes another move. */
     public void refuse(BlockPos stand, Direction direction) {
@@ -514,6 +523,8 @@ public final class CompanionMineSite {
         // The floor under a step is no cell to open either: a landing or a tunnel dug through it would drop the stairs below.
         Set<BlockPos> shut = new HashSet<>(forbidden);
         for (BlockPos stand : own) shut.add(stand.below());
+        // The way up a restart under the ground kept is his stairs too (run r3c4/void: new stairs cut back under it took a floor out of it).
+        for (BlockPos cell : above) shut.add(cell.below());
         return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned);
     }
 
@@ -599,6 +610,8 @@ public final class CompanionMineSite {
         tag.remove(KEY);
         tag.remove(HELD_KEY);
         saveHeld(tag);
+        tag.remove(KIT_KEY);
+        if (!kitBenches.isEmpty()) tag.putLongArray(KIT_KEY, kitBenches.stream().mapToLong(BlockPos::asLong).toArray());
         tag.remove(NO_COAL_KEY);
         if (noCoalAbove) tag.putBoolean(NO_COAL_KEY, true);
         if (entrance == null) return;
@@ -691,6 +704,8 @@ public final class CompanionMineSite {
     public void load(CompoundTag tag) {
         clear();
         loadHeld(tag);
+        kitBenches.clear();
+        for (long packed : tag.getLongArray(KIT_KEY)) if (kitBenches.size() < MAX_KIT_BENCHES) kitBenches.add(BlockPos.of(packed));
         noCoalAbove = tag.getBoolean(NO_COAL_KEY);
         if (!tag.contains(KEY, Tag.TAG_COMPOUND)) return;
         CompoundTag mine = tag.getCompound(KEY);

@@ -1,0 +1,17 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "aicompanion:font/settings_title_m.png",
+      "ascent": 7,
+      "height": 8,
+      "chars": [
+        "m"
+      ]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

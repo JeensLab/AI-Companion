@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMusicLibrary;
 import dev.aicompanion.entity.CompanionPickUp;
@@ -30,6 +31,7 @@ import java.util.List;
 public final class CompanionChatScreen extends Screen {
     private static final int MAX_HISTORY_LINES = 200;
     private static final List<Component> conversation = new ArrayList<>();
+    private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
     private static DiscussedDeaths discussedDeaths;
@@ -39,6 +41,7 @@ public final class CompanionChatScreen extends Screen {
 
     public CompanionChatScreen() {
         super(Component.literal(companionName()));
+        INPUT_HISTORY.resetNavigation();
         if (conversation.isEmpty()) conversation.add(Component.literal(companionName() + ": Привет!").withStyle(ChatFormatting.AQUA));
     }
 
@@ -49,19 +52,22 @@ public final class CompanionChatScreen extends Screen {
         int panelWidth = Math.min(420, this.width - 32);
         int left = (this.width - panelWidth) / 2;
         int inputY = this.height - 42;
+        String previousInput = input == null ? "" : input.getValue();
         CompanionNavigation.tabs(this, "Чат", left, 31, panelWidth, this::addRenderableWidget);
         input = addRenderableWidget(new EditBox(this.font, left, inputY, panelWidth - 86, 20,
                 Component.literal("Напиши сообщение...")));
         input.setMaxLength(1000);
+        input.setValue(previousInput);
         addRenderableWidget(Button.builder(Component.literal("Отправить"), button -> sendMessage())
                 .bounds(left + panelWidth - 80, inputY, 80, 20)
                 .build());
-        input.setFocused(true);
+        setInitialFocus(input);
     }
 
     private void sendMessage() {
         String text = input.getValue().trim();
         if (text.isEmpty()) return;
+        INPUT_HISTORY.record(text, OpenRouterConfig.CHAT_INPUT_HISTORY.get());
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "player_message", "source", "text", "text", text);
         CompanionAmbientClient.playerMessage(text);
@@ -70,6 +76,7 @@ public final class CompanionChatScreen extends Screen {
         input.setValue("");
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
         if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
+        if (CompanionActivityClient.answer(text, trace)) return;
         if (trySampleOrder(text, trace, sampleInHand())) return;
         String action = companionAction(text);
         long deathTurn = deathConversationTurn;
@@ -403,8 +410,18 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static void runLocalActions(List<PlannedAction> actions, String trace) {
+        runLocalActions(actions, null, trace);
+    }
+
+    static void runActivity(Offer offer, String trace) {
+        runLocalActions(offer.steps(), offer, trace);
+    }
+
+    private static void runLocalActions(List<PlannedAction> actions, Offer offer, String trace) {
         long generation = CompanionActionExecutor.currentPlanGeneration();
-        CompanionActionExecutor.execute(actions, generation, trace).whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
+        var execution = offer == null ? CompanionActionExecutor.execute(actions, generation, trace)
+                : CompanionActionExecutor.executeActivity(offer, generation, trace);
+        execution.whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
             if (generation == CompanionActionExecutor.currentPlanGeneration()) finishActions(actions, report, error, true, trace);
         }));
     }
@@ -478,7 +495,7 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
-    public static void processVoiceInBackground(java.util.concurrent.CompletableFuture<String> transcript) {
+    static void processVoiceInBackground(java.util.concurrent.CompletableFuture<String> transcript, long heardActivity) {
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "speech_transcription_pending");
         CompanionAmbientClient.transcriptionStarted();
@@ -520,6 +537,10 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
+                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(), text)) {
+                    current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
+                    return;
+                }
                 sendVoiceMessage(text, trace, sample, craftQuestion, aimed, heardPlanGeneration, heardContext);
             }
         }));
@@ -602,6 +623,7 @@ public final class CompanionChatScreen extends Screen {
                 && (answersDeathOffer(text, heardContext) || answersDeathOffer(text, discussedDeaths))) return;
         CompanionAmbientClient.playerMessage(text);
         if (trySampleCraftReply(text, trace, craftQuestion)) return;
+        if (CompanionActivityClient.answer(text, trace)) return;
         if (trySampleOrder(text, trace, sample)) return;
         String action = companionAction(text);
         long deathTurn = deathConversationTurn;
@@ -691,16 +713,17 @@ public final class CompanionChatScreen extends Screen {
         return captured;
     }
 
-    /** «Иди к озеру» with no such marker, or a name two markers fit: one honest question, no model request and no walk. */
+    /**
+     * «Иди к озеру» with no such marker, or a name two markers fit: one honest question, no model request and no walk. The
+     * router asks it where its place grammar stands, so an order it read first runs instead (task 93).
+     */
     private static boolean clarifyPlace(String action, String text, String trace) {
-        if (CompanionDeathCommands.isCommand(action)) return false;
-        // One snapshot: the names and the switch are read together, never a new list with the old switch.
-        var known = CompanionMarkerView.snapshot();
-        var place = CompanionPlaceSpeech.parse(text, companionName(), known.names(), known.enabled());
-        if (place.question() == null) return false;
-        CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "place_" + place.kind().name().toLowerCase(java.util.Locale.ROOT));
-        OpenRouterClient.recordLocalExchange(text, place.question());
-        addVoiceReply(place.question(), trace, "clarification");
+        if (action == null || !action.startsWith(CompanionLocalCommands.PLACE_QUESTION)) return false;
+        String asked = action.substring(CompanionLocalCommands.PLACE_QUESTION.length());
+        String question = asked.substring(asked.indexOf(' ') + 1);
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "place_" + asked.substring(0, asked.indexOf(' ')));
+        OpenRouterClient.recordLocalExchange(text, question);
+        addVoiceReply(question, trace, "clarification");
         return true;
     }
 
@@ -733,7 +756,8 @@ public final class CompanionChatScreen extends Screen {
         }
         CompanionMemoryFlow.companionSaid(source, text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", source, "text", text);
-        if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source) || "instant".equals(source))
+        if ("activity_offer".equals(source)) CompanionAmbientClient.activityOffered(text);
+        else if ("autonomous".equals(source) || "topic".equals(source) || "joke".equals(source) || "instant".equals(source))
             CompanionAmbientClient.initiativeDelivered(text);
         else CompanionAmbientClient.replyDelivered(text);
         Minecraft minecraft = Minecraft.getInstance();
@@ -751,6 +775,17 @@ public final class CompanionChatScreen extends Screen {
         String text = "Внимание, анекдот. " + story;
         OpenRouterClient.recordSpokenLine(text);
         addVoiceReply(text, trace, "joke", true);
+    }
+
+    static void activityOffer(String text, boolean voiced) {
+        // The local reply handler owns consent for this question.
+        addVoiceReply(text, CompanionDiagnostics.newTrace(), "activity_offer", voiced);
+    }
+
+    static void declineActivity(String trace) {
+        String text = "Хорошо, оставим это на другой раз.";
+        OpenRouterClient.recordSpokenLine(text);
+        addVoiceReply(text, trace, "activity_declined");
     }
 
     public static void autonomousReply(String text) {
@@ -782,6 +817,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
     static void warning(String text, String trace) {
+        CompanionActivityClient.superseded();
         OpenRouterClient.recordSpokenLine(text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", "warning", "text", text);
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
@@ -911,7 +947,7 @@ public final class CompanionChatScreen extends Screen {
     private static boolean answerAbilities(String action, String text, String trace) {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
-                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get());
+                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
@@ -1035,6 +1071,15 @@ public final class CompanionChatScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
+        }
+        if (input != null && input.isFocused() && (keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN)) {
+            String current = input.getValue();
+            String recalled = INPUT_HISTORY.navigate(current, keyCode == GLFW.GLFW_KEY_UP ? -1 : 1,
+                    OpenRouterConfig.CHAT_INPUT_HISTORY.get());
+            if (recalled != null) {
+                if (!recalled.equals(current)) input.setValue(recalled);
+                return true;
+            }
         }
         if (input != null && input.keyPressed(keyCode, scanCode, modifiers)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);

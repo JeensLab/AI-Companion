@@ -4,6 +4,7 @@ import dev.aicompanion.client.CompanionPlanRunner.Attempt;
 import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionCourse;
 import dev.aicompanion.entity.CompanionEntity;
@@ -33,9 +34,10 @@ import java.util.stream.Collectors;
 /** Executes plan steps on the server thread and waits for the result of their own workId. Shared by the client and GameTests. */
 public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     public static final int WORK_LIMIT_SECONDS = 660;
+    private static final int DIG_RETREAT_SECONDS = 360;
     public static final int GATHER_LIMIT_SECONDS = 185;
     private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "come", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
     /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
@@ -50,6 +52,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress;
     private final CompanionTaskQueue.Task task;
     private final CompanionParkLink link;
+    private final Offer offer;
     private long ownedWorkId;
     /** The work of a goal's collection that stands by its furnace to the end instead of parking again. Server thread only. */
     private long standByWork;
@@ -81,18 +84,25 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** With a queue task the plan's long smelt parks: it gives the slot to other requests and takes it back when the batch is ready. */
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
             java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link) {
-        this(server, playerId, trace, cancelled, progress, task, link, false);
+        this(server, playerId, trace, cancelled, progress, task, link, null);
+    }
+
+    CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
+            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task,
+            CompanionParkLink link, Offer offer) {
+        this(server, playerId, trace, cancelled, progress, task, link, false, offer);
     }
 
     private CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled,
-            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link, boolean goal) {
+            java.util.function.BiConsumer<java.util.List<PlannedAction>, Integer> progress, CompanionTaskQueue.Task task, CompanionParkLink link,
+            boolean goal, Offer offer) {
         this.server = server; this.playerId = playerId; this.trace = trace; this.cancelled = cancelled;
-        this.progress = progress; this.task = task; this.link = link; this.goal = goal;
+        this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
     /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
     public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
-        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true);
+        return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
     }
 
     /** The work this port started last; the goal stops it on an interrupt only while it is still the active one. */
@@ -274,9 +284,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
             CompanionActionResult result;
             try {
-                result = goal
-                        ? CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location())
-                        : CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
+                else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }
@@ -550,6 +560,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
+        // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
+        if ("dig_for_diamonds".equals(action.type())) return WORK_LIMIT_SECONDS + DIG_RETREAT_SECONDS;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.
         if ("collect_smelt".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * 64 + 120 + 180;
         // A walk until «стоп» ends on the server by its own bound (CompanionCourse.LIMIT_SECONDS).
@@ -688,7 +700,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** The first move of a player's request: a long goal's step stops now, not only at the first order, which can come after a busy poll or a pause. */
     private void begin(ServerPlayer player) {
-        if (began || goal || plan.isEmpty()) return;
+        if (began || goal || offer != null || plan.isEmpty()) return;
         began = true;
         if (cancelled()) return;
         CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);

@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
@@ -14,6 +15,7 @@ public final class CompanionActionExecutor {
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
+    static boolean hasPendingRequests() { return link.busy(); }
     public static boolean cancelTask(long id) { return link.cancel(id); }
     public static boolean setPriority(long id, int priority) { return link.priority(id, priority); }
 
@@ -50,6 +52,14 @@ public final class CompanionActionExecutor {
         return link.submit(actions, trace, () -> generation != planGeneration.get());
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
+
+    static synchronized CompletableFuture<String> executeActivity(Offer offer, long generation, String trace) {
+        if (generation != planGeneration.get() || link.busy())
+            return CompletableFuture.completedFuture("План остановлен: уже есть другое поручение.");
+        var client = Minecraft.getInstance();
+        link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
+        return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
+    }
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static synchronized void cancelPendingPlans(String trace, String reason) {
         if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();

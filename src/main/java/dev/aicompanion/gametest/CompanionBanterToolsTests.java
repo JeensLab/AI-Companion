@@ -262,7 +262,11 @@ public final class CompanionBanterToolsTests {
         h.assertTrue(c.getMainHandItem().isEmpty(),"Dirt still dug with pickaxe");h.succeed();
     }
     @GameTest(template="tall_tree",timeoutTicks=60)
-    public static void sharedReturnStairIsRejectedBeforeAnySwingAcrossSeveralOreTargets(GameTestHelper h) throws Exception {
+    public static void sharedReturnStairIsRejectedBeforeAnySwingAcrossSeveralOreTargets(GameTestHelper h) throws Exception { sharedReturnStairProbe(h,true); }
+    /** The same stair, in an order of a player or a goal (no autonomy about): a tunnel he came down by is his way up whoever gave the order. */
+    @GameTest(template="tall_tree",timeoutTicks=60)
+    public static void sharedReturnStairIsRejectedInAnOrderOutsideTheAutonomyToo(GameTestHelper h) throws Exception { sharedReturnStairProbe(h,false); }
+    private static void sharedReturnStairProbe(GameTestHelper h,boolean autonomy) throws Exception {
         for(int x=8;x<=24;x++)for(int z=8;z<=24;z++)for(int y=0;y<6;y++)h.setBlock(new BlockPos(x,y,z),Blocks.BEDROCK);
         for(int x=16;x<=21;x++) {
             int feet=x-15;
@@ -270,7 +274,7 @@ public final class CompanionBanterToolsTests {
             if(x>16)h.setBlock(new BlockPos(x,feet-1,16),Blocks.STONE);
         }
         var c=spawn(h,1); c.setNoAi(true);c.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.STONE_PICKAXE));
-        c.startWork("mine_ore","coal",4);set(c.autonomy(),"starting",true);
+        c.startWork("mine_ore","coal",4);if(autonomy)set(c.autonomy(),"starting",true);
         Object work=field(c,"work");set(work,"oreExit",h.absolutePos(new BlockPos(21,6,16)));
         BlockPos stair=h.absolutePos(new BlockPos(17,1,16));
         Object oreMining=field(work,"oreMining");
