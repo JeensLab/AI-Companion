@@ -26,7 +26,7 @@ import net.minecraft.world.entity.player.Player;
  * mine's record.
  */
 final class CompanionClimbToPlayer {
-    private static final int MAX_STEPS = 48, RECHECK_TICKS = 40, ABOVE = 3, LIP_REACH = 64, SUPPORT = 64;
+    private static final int MAX_STEPS = 48, RECHECK_TICKS = 40, ABOVE = 3, LIP_REACH = 64, SUPPORT = 64, RIM = 6, DROP = 3;
     /**
      * The most cells a pit or a chamber may hold: more is ground that leads on. Counted, not a reach round him: the ravines of seed 7 (21.11)
      * held some sixty cells, six wide and fifteen long, and a reach of six took them for open ground. An arena of the GameTests holds some two thousand.
@@ -57,7 +57,7 @@ final class CompanionClimbToPlayer {
      * Begins the climb where the walk has no way, or has failed with the player well above him: farther off than the search sees
      * («no way» is told only within one and a half follow ranges) a pit is a failed walk, never a proven lack of one.
      */
-    boolean startWhenStuck(Player player, boolean noWay) { return (noWay || higher(player) || inPit()) && start(player); }
+    boolean startWhenStuck(Player player, boolean noWay) { return (noWay || higher(player) || inPit()) && start(player, noWay); }
 
     private boolean higher(Player player) { return player.getBlockY() >= w.owner.getBlockY() + ABOVE; }
 
@@ -69,8 +69,8 @@ final class CompanionClimbToPlayer {
      * False: the order goes on to its own ending (a roofed place with the player no higher, a yard behind a wall: no way, said as it is). Seed 7, run restart: with the diamond he came up into a hole five deep, the player at the entrance far off and a block
      * lower, and the hand-over ended «Не смог к тебе подойти» until the goal said «не получилось отдать алмазы».
      */
-    private boolean start(Player player) {
-        if (task == w.taskId || !realPit(player)) return false;
+    private boolean start(Player player, boolean noWay) {
+        if (task == w.taskId || !realPit(player, noWay)) return false;
         // A dig of its own for each climb: the counters of the last one (walk and cell patience, the way round) must not carry over.
         var dig = new CompanionExpeditionDig(w);
         // This climb is the way out itself: only the wear for ore is kept, none for a staircase out of a pit.
@@ -115,39 +115,47 @@ final class CompanionClimbToPlayer {
     }
 
     /** At the bottom of a pit under the sky: no way out of it but up, not even a drop of any depth (a ledge, a mesa or a roof is none). */
-    private boolean inPit() { return rim((ServerLevel) w.owner.level(), w.owner.blockPosition(), true, false) >= 0; }
+    private boolean inPit() { return rim((ServerLevel) w.owner.level(), w.owner.blockPosition(), true, false, false) >= 0; }
 
     /**
      * A pit the stairs are cut out of: he is at the bottom of an open one under the sky (its walls at least {@link #ABOVE} high, or the player at least
      * that much higher), or walled in under a roof with the player at least that much higher. Never in a place of a player's making (a house, a yard
      * with a door, a chest, planks, slabs, glass): there the wall is his, and a level yard or a room beside him is no pit.
+     * Under a roof with {@code noWay} proven, caves of any size wall him in: the route search found no way through them to the player (run void of
+     * seed 7, 01.12: his tunnel ran on into caves, a mineshaft and a dungeon of hundreds of cells, and the hand-over ended «Не могу к тебе пройти»).
      */
-    private boolean realPit(Player player) {
+    private boolean realPit(Player player, boolean noWay) {
         var level = (ServerLevel) w.owner.level();
         BlockPos at = w.owner.blockPosition();
-        int open = rim(level, at, true, true);
+        int open = rim(level, at, true, true, false);
         if (open >= 0 && (open >= ABOVE || higher(player))) return true;
-        return higher(player) && rim(level, at, false, true) >= 0;
+        return higher(player) && rim(level, at, false, true, noWay && !CompanionExpeditionRecord.underSky(level, at)) >= 0;
     }
 
     /**
      * -1 when the walk from {@code at} leads out of {@link #BASIN} cells, however deep a drop it takes ({@link #FALL}: a ledge, a mesa or a roof is no
      * pit), or with {@code strict} touches a block of a player's making; else the height of the lowest wall it meets above {@code at} (0 when it meets
      * none: a cave under a skylight is no pit). With {@code sky} only under the sky (a cell under a roof is no way out), else anywhere (a hole with
-     * a roof over it is walled in too).
+     * a roof over it is walled in too). With {@code caves} a walk past {@link #BASIN} cells is a cave system round him, not a way out: it stops
+     * there, and a block of a player's making counts only within {@link #RIM} of him (far off in caves that big it is a dungeon's chest or a
+     * mineshaft's fence, not his house); in a closed place of fewer cells it counts anywhere, as without.
      */
-    private static int rim(ServerLevel level, BlockPos at, boolean sky, boolean strict) {
+    private static int rim(ServerLevel level, BlockPos at, boolean sky, boolean strict, boolean caves) {
         // The sky over a column is looked at once for the whole walk: the cells of one column are asked for in turn.
         Map<Long, Integer> ceilings = new HashMap<>();
         if (sky && !CompanionExpeditionRecord.underSky(level, at, ceilings)) return -1;
         ArrayDeque<BlockPos> next = new ArrayDeque<>(Set.of(at));
         Set<BlockPos> seen = new HashSet<>(next);
         int walked = 0, rim = Integer.MAX_VALUE;
+        boolean builtFar = false;
         while (!next.isEmpty()) {
             BlockPos cell = next.poll();
-            if (strict && CompanionShaftPlan.builtAround(level, cell)) return -1;
+            if (strict && CompanionShaftPlan.builtAround(level, cell)) {
+                if (!caves || Math.abs(cell.getX() - at.getX()) <= RIM && Math.abs(cell.getZ() - at.getZ()) <= RIM) return -1;
+                builtFar = true;
+            }
             for (Direction d : Direction.Plane.HORIZONTAL) {
-                BlockPos side = cell.relative(d), feet = feetIn(level, side);
+                BlockPos side = cell.relative(d), feet = feetIn(level, side, FALL);
                 if (feet == null) {
                     int height = 0;
                     while (height < LIP_REACH && !CompanionShaftPlan.open(level, side.above(height))) height++;
@@ -155,18 +163,43 @@ final class CompanionClimbToPlayer {
                     continue;
                 }
                 if (!seen.add(feet) || sky && !CompanionExpeditionRecord.underSky(level, feet, ceilings)) continue;
-                if (++walked > BASIN) return -1;
+                if (++walked > BASIN) {
+                    if (!caves) return -1;
+                    return rim == Integer.MAX_VALUE ? 0 : Math.max(rim, 0);
+                }
                 next.add(feet);
             }
         }
+        if (builtFar) return -1;
         return rim == Integer.MAX_VALUE ? 0 : Math.max(rim, 0);
     }
 
-    /** Where the feet go walking into {@code cell}: a block up, level, or down onto the first floor (no deeper than {@link #FALL}); null for a wall. */
-    private static BlockPos feetIn(ServerLevel level, BlockPos cell) {
+    /**
+     * No walk under the sky leads more than {@link #RIM} cells away from {@code at}: the slot of a staircase or a hole, not a spot beside a trunk, a
+     * wall or a cliff, where the ground goes on round them. A walk steps a block up or drops down to {@link #DROP}, never with its feet below
+     * {@code lowest}; a cell under a roof (a tunnel, an overhang) is no way out. The mine's climb asks it of the place it comes out at.
+     */
+    static boolean walledIn(ServerLevel level, BlockPos at, int lowest) {
+        if (!CompanionExpeditionRecord.underSky(level, at)) return false;
+        ArrayDeque<BlockPos> next = new ArrayDeque<>(Set.of(at));
+        Set<BlockPos> seen = new HashSet<>(next);
+        while (!next.isEmpty()) {
+            BlockPos cell = next.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos feet = feetIn(level, cell.relative(d), DROP);
+                if (feet == null || feet.getY() < lowest || !seen.add(feet) || !CompanionExpeditionRecord.underSky(level, feet)) continue;
+                if (Math.abs(feet.getX() - at.getX()) > RIM || Math.abs(feet.getZ() - at.getZ()) > RIM) return false;
+                next.add(feet);
+            }
+        }
+        return true;
+    }
+
+    /** Where the feet go walking into {@code cell}: a block up, level, or down onto the first floor (no deeper than {@code drop}); null for a wall. */
+    private static BlockPos feetIn(ServerLevel level, BlockPos cell, int drop) {
         if (!CompanionShaftPlan.open(level, cell)) return CompanionShaftPlan.open(level, cell.above()) && CompanionShaftPlan.open(level, cell.above(2)) ? cell.above() : null;
         if (!CompanionShaftPlan.open(level, cell.above())) return null;
-        for (int down = 0; down <= FALL && cell.getY() - down > level.getMinBuildHeight(); down++) if (!CompanionShaftPlan.open(level, cell.below(down + 1))) return cell.below(down);
+        for (int down = 0; down <= drop && cell.getY() - down > level.getMinBuildHeight(); down++) if (!CompanionShaftPlan.open(level, cell.below(down + 1))) return cell.below(down);
         return null;
     }
 
@@ -184,7 +217,7 @@ final class CompanionClimbToPlayer {
         // Out is under the sky where the walk leads on: a step of his stairs under the rock of the pit's wall is still in it (run water of seed 7, 21.11).
         if (w.owner.onGround() && !w.owner.blockPosition().equals(lastCheck)) {
             lastCheck = w.owner.blockPosition();
-            if (CompanionExpeditionRecord.underSky(level, lastCheck) && rim(level, lastCheck, true, false) < 0) return over();
+            if (CompanionExpeditionRecord.underSky(level, lastCheck) && rim(level, lastCheck, true, false, false) < 0) return over();
         }
         stairs.aim(goal(player));
         stairs.keep(support(level, player));

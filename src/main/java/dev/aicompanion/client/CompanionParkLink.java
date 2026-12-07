@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionParkHold.Parked;
+import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
@@ -67,6 +68,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void bind(MinecraftServer server, UUID playerId) { binding = new Binding(server, playerId); }
 
     public boolean contains(List<PlannedAction> actions) { return queue.contains(actions); }
+    boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public boolean cancel(long id) { return queue.cancel(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
@@ -82,19 +84,27 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
+        return submit(actions, trace, stale, null);
+    }
+
+    public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
+        return submit(offer.steps(), trace, stale, offer);
+    }
+
+    private CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer) {
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
                 return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
             long started = System.nanoTime();
             CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
-                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this);
+                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer);
             task.onCancel(port::cancelWork);
             task.onUrgent(port::markDeferToken);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
                 // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
                 // The token is read on the server, behind the urgent mark's and the cancel's own reads there.
-                if (task.urgent() && !outcome.rest().isEmpty()) {
+                if (offer == null && task.urgent() && !outcome.rest().isEmpty()) {
                     MinecraftServer server = bound.server();
                     // Queued, never run in place: a plan cut between two steps ends on the server thread, where execute() would run
                     // this before the cancel's own server check and the token would turn the rest away.

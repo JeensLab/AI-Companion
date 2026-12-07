@@ -444,4 +444,86 @@ public final class CompanionPickUp {
         var location = ResourceLocation.tryParse(id.contains(":") ? id : "minecraft:" + id);
         return location == null ? null : BuiltInRegistries.ITEM.getOptional(location).orElse(null);
     }
+
+    /**
+     * «Подбери <X>»: what of that meaning lies on the ground around him is walked to and taken by the game's own pickup,
+     * in water and at another height too. Nothing of it near: the honest answer names what does lie around, and only
+     * then does he take up the usual work (a hunt for meat, a dig for stone and the like). With the setting off he
+     * skips the ground and goes straight to that work.
+     */
+    static CompanionActionResult start(CompanionEntity c, String item, int count) {
+        Meaning meaning = of(item);
+        if (meaning == null) return CompanionActionResult.failed("Не понял, что подобрать: «" + item + "».");
+        if (count < 1 || count > 64) return CompanionActionResult.failed("За раз подбираю от 1 до 64 предметов.");
+        if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для подбора нужен загруженный мир.");
+        boolean fallback = meaning.fallbackAction() != null;
+        // The order says how much: «подбери 8 брёвен» falls back on 8, the route's 64 («no number») keeps the meaning's own amount.
+        int wanted = count < ALL_AT_ONCE ? count : meaning.fallbackCount();
+        if (!c.pickUpNearby() && fallback) return c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
+        var found = find(level, c.blockPosition(), c.pickUpRadius(), meaning, count, c.getOwnerId());
+        var room = new ArrayList<ItemEntity>();
+        for (ItemEntity drop : found) if (c.canStoreDrops(List.of(drop.getItem().copyWithCount(1)))) room.add(drop);
+        if (!room.isEmpty()) {
+            CompanionActionResult started = c.startWork("pick_up_nearby", item, count);
+            if (started.success()) c.loot.claim(room);
+            return started;
+        }
+        if (!found.isEmpty()) {
+            // Matching drops lie there, but none of them fits: the bag is full, not the ground empty.
+            return CompanionActionResult.failed("Лежит рядом: " + meaning.name() + " (" + total(found) + "), но сумка полна.");
+        }
+        String honest = "Рядом нет " + meaning.genitive() + ". " + lying(level, c.blockPosition(), c.pickUpRadius(), c.getOwnerId());
+        if (!fallback) return CompanionActionResult.failed(honest);
+        CompanionActionResult taken = c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
+        if (!taken.success()) return CompanionActionResult.failed(honest);
+        // The fallback is the rest of this order, not a refusal of it: the workId is kept so the plan waits for that work,
+        // the honest answer stays in the report, and the following steps of the plan still run.
+        long workId = c.activeWorkId();
+        if (workId <= 0) return CompanionActionResult.failed(honest);
+        return c.recordActionResult(CompanionActionResult.accepted(honest + " " + meaning.fallbackNote())
+                .withEvidence(new CompanionActionResult.Evidence(workId, meaning.fallbackAction(), meaning.fallbackItem(),
+                        wanted, null, null, null)));
+    }
+
+    /**
+     * pick_up_nearby: the drops of the named meaning were claimed and he walks to them like a player, the game's own
+     * pickup taking them. The order ends when the bag gained what was asked or when nothing is left to walk to.
+     */
+    static void tick(CompanionWork w, ServerLevel level) {
+        int gained = carried(w) - w.pickUpBefore;
+        if (!w.owner.hasPendingLoot()) {
+            int left = left(w, level);
+            if (gained == 0 && left == 0) {
+                w.finish(false, "Не смог подобрать " + w.pickUp.accusative() + ".");
+                return;
+            }
+            if (left == 0) {
+                w.finish(true, "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.).");
+                return;
+            }
+            // What is left lying is counted, never hidden behind a bare «не смог подобрать»: the pieces are still there,
+            // and the next «подбери» takes them (game 08.11: three pieces in the water, one taken, «Не смог подобрать»).
+            String report = gained > 0 ? "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.)" : "Не достал " + w.pickUp.accusative();
+            w.finish(gained > 0 && gained >= w.requestedCount, report + ", осталось " + left + " шт.");
+            return;
+        }
+        if (level.getGameTime() - w.pickUpSince > ORDER_TICKS) {
+            w.finish(false, "Не успел подобрать " + w.pickUp.accusative() + ".");
+            return;
+        }
+        w.owner.workStatus("Подбираю " + w.pickUp.accusative() + ".");
+    }
+
+    /** What of the meaning still lies within the scan radius: the honest count of what the order left behind. */
+    private static int left(CompanionWork w, ServerLevel level) {
+        return total(find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), w.pickUp, ALL_AT_ONCE, w.owner.getOwnerId()));
+    }
+
+    /** What the bag holds of the meaning he went for, for the order's own report; the player's own things kept apart count too. */
+    static int carried(CompanionWork w) {
+        int count = 0;
+        for (ItemStack stack : w.items.carriedItems()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        for (ItemStack stack : w.owner.playersThings.held()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        return count;
+    }
 }
