@@ -275,6 +275,8 @@ final class CompanionExpeditionFight {
      * the climb began at five health and the next blow ended it); a bare zombie's three leave the lone-foe level as it is.
      */
     boolean wounded() {
+        // No limit is above the wary level: a sound man's melee (CompanionCombat.holdsBack, every tick) asks for no search of the mobs about.
+        if (owner.getHealth() > CompanionCaveSense.HEALTH_WARY) return false;
         List<Monster> on = onHim();
         double limit = on.isEmpty() ? CompanionCaveSense.HEALTH_VERY : Math.min(LONE_FOE + PER_EXTRA_FOE * (on.size() - 1), CompanionCaveSense.HEALTH_WARY);
         for (Monster foe : on) {

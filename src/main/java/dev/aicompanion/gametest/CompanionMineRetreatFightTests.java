@@ -37,7 +37,7 @@ import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 public final class CompanionMineRetreatFightTests {
     private static final int ANSWER_TICKS = 40, ANSWERS = 2, BEYOND_THE_FOOT = 2, STUB_HEIGHT = 4, FIRST_ZOMBIE = 6, SECOND_ZOMBIE = 12;
     private static final float RETREAT_HEALTH = 8, ONE_BLOW = 4;
-    private static final int KILL_TICKS = 1200, FROM_STEP = 10, CLIMB = 8, CLIMB_TICKS = 300, LEAVE_TICKS = 60, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, ACT_TICKS = 60;
+    private static final int KILL_TICKS = 1200, AFTER_TICKS = 1200, FROM_STEP = 10, CLIMB = 8, CLIMB_TICKS = 300, LEAVE_TICKS = 60, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, ACT_TICKS = 60;
     /** A zombie on him and five health: the wound that sends him off (CompanionExpeditionFight.wounded). */
     private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13;
     /** A zombie's blow with nothing in its hand. */
@@ -231,13 +231,7 @@ public final class CompanionMineRetreatFightTests {
         mountain(h, false);
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
-        BlockPos stand = stairs.get(FROM_STEP);
-        place(c, stand);
-        for (int k = 1; k <= 2; k++) for (int dy = 0; dy < 2; dy++) h.getLevel().setBlock(stand.east(k).above(dy), Blocks.AIR.defaultBlockState(), 2 | 16);
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
-        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
-        c.setHealth(CROWD_HEALTH);
-        List<Zombie> zombies = List.of(zombie(h, stairs.get(FROM_STEP + 2)), zombie(h, stairs.get(FROM_STEP + 3)), zombie(h, stand.east(1)), zombie(h, stand.east(2)));
+        List<Zombie> zombies = crowdOnHisStairs(h, c, stairs);
         start(h, c, 1);
         long begun = h.getTick();
         h.onEachTick(() -> {
@@ -249,5 +243,49 @@ public final class CompanionMineRetreatFightTests {
             if (alive == 0 || c.getBlockY() >= stairs.get(0).getY()) h.succeed();
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "Neither out of his stairs nor done with them in time" + trace);
         });
+    }
+
+    /**
+     * Ticket 123: the crowd of {@link #aCrowdOnHimOnTheStairsIsLeftUpTheStairsNotFoughtWhereHeStands} past the retreat. The trip ended at the
+     * top of his stairs, and the melee took him back down them after a zombie at one to four health (six runs of six; let go on, two
+     * runs of six died there). Once the trip is over and zombies are still alive, wounded he does not go down past his first step, for {@link #AFTER_TICKS}.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void outOfHisStairsAfterTheRetreatHeDoesNotGoBackDownToTheCrowd(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        List<Zombie> zombies = crowdOnHisStairs(h, c, stairs);
+        start(h, c, 1);
+        long begun = h.getTick();
+        long[] ended = {-1};
+        boolean[] went = {false};
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            long alive = zombies.stream().filter(Zombie::isAlive).count();
+            String trace = " | zombies alive " + alive + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth()
+                    + ", stage " + c.expeditionStage() + ", target " + (c.getTarget() == null ? "none" : c.getTarget().getType().toShortString())
+                    + ", since the end " + (ended[0] < 0 ? "-" : h.getTick() - ended[0]) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            went[0] |= !c.expeditionStage().isEmpty();
+            if (ended[0] < 0) {
+                if (went[0] && c.expeditionStage().isEmpty()) ended[0] = h.getTick();
+                h.assertTrue(h.getTick() - begun < KILL_TICKS, "The trip did not end in time" + trace);
+                return;
+            }
+            h.assertFalse(alive > 0 && c.getHealth() <= RETREAT_HEALTH && c.getBlockY() < stairs.get(1).getY(), "Wounded, he went back down his stairs to the crowd" + trace);
+            if (h.getTick() - ended[0] >= AFTER_TICKS) h.succeed();
+        });
+    }
+
+    /** Four zombies on him on his own stairs (two down them, two in a pocket beside his step) at thirteen health, no bread, a stone sword in his hand. */
+    private static List<Zombie> crowdOnHisStairs(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {
+        BlockPos stand = stairs.get(FROM_STEP);
+        place(c, stand);
+        for (int k = 1; k <= 2; k++) for (int dy = 0; dy < 2; dy++) h.getLevel().setBlock(stand.east(k).above(dy), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.setHealth(CROWD_HEALTH);
+        return List.of(zombie(h, stairs.get(FROM_STEP + 2)), zombie(h, stairs.get(FROM_STEP + 3)), zombie(h, stand.east(1)), zombie(h, stand.east(2)));
     }
 }

@@ -35,11 +35,11 @@ final class CompanionCombat {
         /** A foe already in reach is met this tick, not at vanilla's next once-a-second check: every tick of delay is a blow taken. At range the bow has him, when he has one (CompanionArchery). */
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
-            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
+            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.holdsBack(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -64,6 +64,15 @@ final class CompanionCombat {
         }
         /** The goal is stopped every other tick only, and it swings every tick: no blow the tick he is to step out. */
         @Override protected void checkAndPerformAttack(LivingEntity target) { if (!c.work.hunting.retreats()) c.combat.strike(target); }
+    }
+
+    /**
+     * Wounded, anywhere but on a mine trip, he does not walk to a foe out of his reach, the player's guard too: he strikes the one that
+     * reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket 123: up his stairs from a
+     * crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight rules; the bow is not held back.
+     */
+    boolean holdsBack(LivingEntity target) {
+        return target != null && !c.work.expedition.active() && !c.isWithinMeleeAttackRange(target) && c.work.expedition.fight.wounded();
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
