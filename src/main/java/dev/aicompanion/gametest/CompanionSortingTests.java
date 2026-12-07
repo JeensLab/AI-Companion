@@ -224,15 +224,11 @@ public final class CompanionSortingTests {
         });
     }
 
-    /** Protective: passes since ticket 01. A double chest is one chest of the set (54 cells, its right half is not taken again); sorted together with a single one. */
+    /** Protective: passes since ticket 01. A double chest is one chest of the set (54 cells, its right half is not taken again); sorted together with a single one. The answer counts it as two chests (BG266). */
     @GameTest(template = "tall_tree", timeoutTicks = 4000)
     public static void doubleChestIsOneChestOfFiftyFourCells(GameTestHelper helper) {
         CompanionEntity companion = setup(helper); bagOf(companion);
-        var facing = net.minecraft.core.Direction.NORTH;
-        BlockPos left = new BlockPos(9, 1, 13);
-        helper.setBlock(left, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing).setValue(ChestBlock.TYPE, ChestType.LEFT));
-        helper.setBlock(new BlockPos(10, 1, 13), Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing).setValue(ChestBlock.TYPE, ChestType.RIGHT));
-        Container big = ChestBlock.getContainer((ChestBlock)Blocks.CHEST, helper.getBlockState(left), helper.getLevel(), helper.absolutePos(left), true);
+        Container big = doubleChest(helper, 9, 13);
         Container single = chest(helper, 14);
         helper.assertTrue(big != null && big.getContainerSize() == 54, "Not a double chest");
         for (int slot = 0; slot < 30; slot++) big.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
@@ -242,10 +238,76 @@ public final class CompanionSortingTests {
         companion.startWork("sort_chests", "", 1);
         helper.succeedWhen(() -> {
             helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
-            helper.assertTrue(companion.getLastTaskResult().startsWith("Разложил по 2 сундукам"), companion.getLastTaskResult());
+            helper.assertTrue(companion.getLastTaskResult().startsWith("Разложил по 3 сундукам"), companion.getLastTaskResult());
             helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled");
             helper.assertTrue(groups(big).equals(EnumSet.of(Group.STONE)) && count(big, Items.COBBLESTONE) == 1927, "The big chest is not for stone alone: " + groups(big));
             helper.assertTrue(groups(single).equals(EnumSet.of(Group.WOOD, Group.FOOD)) && inOrder(big) && inOrder(single), "The single chest: " + describe(single));
+        });
+    }
+
+    /** BG266: two double chests are four chests to the player; the answer says four places, not two containers. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void twoDoubleChestsAreFourPlacesInTheAnswer(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion);
+        Container a = doubleChest(helper, 9, 13), b = doubleChest(helper, 9, 15);
+        helper.assertTrue(a != null && a.getContainerSize() == 54 && b != null && b.getContainerSize() == 54, "Not two double chests");
+        for (int slot = 0; slot < 20; slot++) a.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 20; slot < 30; slot++) a.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        a.setItem(30, new ItemStack(Items.BREAD, 5));
+        for (int slot = 0; slot < 20; slot++) b.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        for (int slot = 20; slot < 30; slot++) b.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        b.setItem(30, new ItemStack(Items.IRON_ORE, 5));
+        Container[] chests = {a, b}; Map<Item, Integer> before = totals(companion, chests);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled: " + totals(companion, chests) + " vs " + before);
+            helper.assertTrue(companion.getLastTaskResult().startsWith("Разложил по 4 сундукам"), "Two double chests are not four places: " + companion.getLastTaskResult());
+            for (Container chest : chests) helper.assertTrue(!groups(chest).isEmpty(), "A chest of the set stayed empty: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** BG266: a double chest among three chests is two places: the answer says four, not three containers. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void doubleChestAmongThreeChestsIsFourPlacesInTheAnswer(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion);
+        Container big = doubleChest(helper, 9, 13);
+        Container singleA = chest(helper, 12), singleB = chest(helper, 15);
+        helper.assertTrue(big != null && big.getContainerSize() == 54, "Not a double chest");
+        for (int slot = 0; slot < 20; slot++) big.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 20; slot < 25; slot++) big.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        for (int slot = 0; slot < 15; slot++) singleA.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        singleA.setItem(15, new ItemStack(Items.BREAD, 5));
+        for (int slot = 0; slot < 10; slot++) singleB.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        singleB.setItem(10, new ItemStack(Items.IRON_ORE, 5));
+        Container[] chests = {big, singleA, singleB}; Map<Item, Integer> before = totals(companion, chests);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled: " + totals(companion, chests) + " vs " + before);
+            helper.assertTrue(companion.getLastTaskResult().startsWith("Разложил по 4 сундукам"), "The double chest is counted as one container: " + companion.getLastTaskResult());
+            for (Container chest : chests) helper.assertTrue(!groups(chest).isEmpty(), "A chest of the set stayed empty: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** BG266: a single chest and a barrel are one place each: two singles and a barrel are three places, not four. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void singlesAndBarrelsCountOnePlaceEach(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion);
+        Container a = chest(helper, 9), b = chest(helper, 12);
+        helper.setBlock(new BlockPos(15, 1, 13), Blocks.BARREL);
+        Container barrel = (Container)helper.getBlockEntity(new BlockPos(15, 1, 13));
+        a.setItem(0, new ItemStack(Items.COBBLESTONE, 10)); a.setItem(1, new ItemStack(Items.OAK_LOG, 5));
+        b.setItem(0, new ItemStack(Items.OAK_LOG, 10)); b.setItem(1, new ItemStack(Items.BREAD, 5));
+        barrel.setItem(0, new ItemStack(Items.BREAD, 5)); barrel.setItem(1, new ItemStack(Items.IRON_ORE, 5));
+        Container[] chests = {a, b, barrel}; Map<Item, Integer> before = totals(companion, chests);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled: " + totals(companion, chests) + " vs " + before);
+            String said = companion.getLastTaskResult();
+            helper.assertTrue(said.startsWith("Разложил по 3 хранилищам"), "A single chest or a barrel was counted as more than one place: " + said);
+            helper.assertTrue(!said.contains("сундук"), "A barrel in the set was called a chest: " + said);
         });
     }
 
@@ -530,5 +592,13 @@ public final class CompanionSortingTests {
         player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID()); CompanionEvents.getOwnedCompanion(player); return companion;
     }
     static Container chest(GameTestHelper helper, int x) { BlockPos pos = new BlockPos(x, 1, 13); helper.setBlock(pos, Blocks.CHEST); return (Container)helper.getBlockEntity(pos); }
+    /** A double chest facing north, its left half at (x, 1, z) and the right one beside it; its 54 cells as one container. */
+    static Container doubleChest(GameTestHelper helper, int x, int z) {
+        var facing = net.minecraft.core.Direction.NORTH;
+        BlockPos left = new BlockPos(x, 1, z);
+        helper.setBlock(left, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing).setValue(ChestBlock.TYPE, ChestType.LEFT));
+        helper.setBlock(new BlockPos(x + 1, 1, z), Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing).setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        return ChestBlock.getContainer((ChestBlock)Blocks.CHEST, helper.getBlockState(left), helper.getLevel(), helper.absolutePos(left), true);
+    }
     static int count(Container bag, Item item) { int count = 0; for (int slot = 0; slot < bag.getContainerSize(); slot++) if (bag.getItem(slot).is(item)) count += bag.getItem(slot).getCount(); return count; }
 }
