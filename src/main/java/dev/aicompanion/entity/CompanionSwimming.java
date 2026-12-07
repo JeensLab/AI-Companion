@@ -146,12 +146,19 @@ final class CompanionSwimming {
         return true;
     }
 
+    /** Out of the water at a bank, and kept from being carried off a drop by it (ticket 129). Every tick, after the stroke. */
+    void climbOutOfWater() {
+        climbOut();
+        holdInFall();
+        holdOnLedge();
+    }
+
     /**
      * At a bank a block over the water, like a player: hold the jump while pressing against it, until out (marathon 23.10,
      * «берег»: the game's float stops pushing once the head is out, the lift of the water reached half a block short of the bank,
      * and he bobbed at the island's edge for minutes). Only while the route really goes up onto that bank.
      */
-    void climbOutOfWater() {
+    private void climbOut() {
         if (c.isInWater()) c.lastInWaterTick = c.tickCount;
         // In the water, or just lifted out of it at the bank by the water's own push (a few ticks ago).
         if (c.tickCount - c.lastInWaterTick > 3) return;
@@ -195,7 +202,7 @@ final class CompanionSwimming {
      * put him out over a drop (mine world void-5 of seed 20261031, ticket 129: ten blocks onto the floor of a pit, three deaths a run;
      * the float lifts him up it with no route at all). Held over the middle of his cell while nothing steers him sideways out of it.
      */
-    void holdInFall() {
+    private void holdInFall() {
         if (!c.isInWater() || c.isInLava()) return;
         BlockPos at = c.blockPosition();
         var water = c.level().getFluidState(at);
@@ -229,6 +236,21 @@ final class CompanionSwimming {
         }
         return false;
     }
+    /**
+     * Like a player holding Shift, in water while nothing leads him: the drift of a swim or a current does not carry him off a ledge
+     * with more than a safe fall under it (ticket 129: up a waterfall onto a ledge, the route ended there, and the push of the water
+     * put him over the pit, five blocks). Before the move control's tick, so its wanted point is still there to say he is steered; a
+     * route's drop, a blow's knockback and a step off his column on dry land (CompanionTreeDescentTests) move him as before.
+     */
+    private void holdOnLedge() {
+        if (!c.isInWater() || !c.onGround() || c.hurtTime > 0 || c.isPassenger() || !c.getNavigation().isDone() || c.getMoveControl().hasWanted()) return;
+        var v = c.getDeltaMovement();
+        if (v.x == 0 && v.z == 0) return;
+        var moved = c.getBoundingBox().move(v.x, 0, v.z);
+        if (c.level().noCollision(c, new net.minecraft.world.phys.AABB(moved.minX, moved.minY - CompanionMoves.LAND_DROP - 1, moved.minZ, moved.maxX, moved.minY, moved.maxZ)))
+            c.setDeltaMovement(0, v.y, 0);
+    }
+
     /** A fifth of the way back to the middle a tick: the flow's push (0.014 a tick) never builds up. */
     private static final double HOLD = .2;
 
