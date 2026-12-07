@@ -541,8 +541,9 @@ public final class CompanionEvents {
                     : java.util.Objects.requireNonNullElse(companion.parked.collectOrphan(false, item.trim()), CompanionActionResult.failed("В печах нет моей плавки."));
             case "mine_ore" -> companion.startWork("mine_ore", item, count);
             case "hunt_animals" -> companion.startWork("hunt_animals", item, count);
+            case "dig_for_diamonds" -> companion.startWork(action, item, count);
             // «Подбери»: what lies on the ground, taken by walking to it; nothing near falls back to the usual work.
-            case "pick_up" -> companion.pickUpNearby(item, count);
+            case "pick_up" -> CompanionPickUp.start(companion, item, count);
             case "farm_crops", "harvest_crops", "use_bone_meal" -> companion.startWork(action, item, count);
             case "verify_item" -> companion.carriedCheck(item, count);
             // «Сломай печку [и отдай мне]»: the block standing nearest to the player; the slot says whether it is then given (CompanionBreakBlock).

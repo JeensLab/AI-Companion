@@ -16,6 +16,14 @@ public final class OpenRouterConfig {
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);
     public static final ModConfigSpec.BooleanValue AUTONOMOUS_SPEECH = BUILDER.define("autonomousSpeech", true);
+    public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
+            .comment("Let Oleg suggest available work and start it after the player agrees.")
+            .translation("config.aicompanion.activity_offers")
+            .define("activityOffers", true);
+    public static final ModConfigSpec.IntValue ACTIVITY_OFFER_MINUTES = BUILDER
+            .comment("Minimum active minutes between Oleg's offers of work.")
+            .translation("config.aicompanion.activity_offer_minutes")
+            .defineInRange("activityOfferMinutes", 10, 1, 60);
     public static final ModConfigSpec.BooleanValue FISHING_INVITATIONS = BUILDER
             .comment("Let Oleg invite the player to fish in quiet moments near water.")
             .define("fishingInvitations", true);
@@ -215,11 +223,26 @@ public final class OpenRouterConfig {
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
             .translation("config.aicompanion.column_descent")
             .define("columnDescent", true);
+    /** Whether he jumps before a blow at one or two foes to strike in the fall, a player's crit. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRIT_JUMP = BUILDER
+            .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: no jump for it (a blow that happens to fall is still a crit, as a player's).")
+            .translation("config.aicompanion.crit_jump")
+            .define("critJump", true);
+    /** Whether his sword blow from the ground also takes the foes beside the target, a player's sweep. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SWORD_SWEEP = BUILDER
+            .comment("A sword blow from the ground also strikes the foes beside the target, as a player's sweep: 1 + the sweeping ratio x the weapon's damage, with knockback. Only foes he fights anyway, never the player, villagers, pets, animals, neutral mobs or creepers. Off: his sword strikes the target alone.")
+            .translation("config.aicompanion.sword_sweep")
+            .define("swordSweep", true);
     /** Whether he plays his guitar by the fire at all: on his own by a fire the player lingers at, and on «сыграй». On by default. */
     public static final ModConfigSpec.BooleanValue PLAYS_BY_THE_FIRE = BUILDER
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
             .translation("config.aicompanion.plays_by_the_fire")
             .define("playsByTheFire", true);
+    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
+            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .translation("config.aicompanion.guitar_on_insist")
+            .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue REPLANT_SAPLINGS = BUILDER
             .comment("Put a sapling of the same wood from his bag on the stump of a tree he felled (a dark oak only from four). Off: the stumps stay bare.")
@@ -246,7 +269,7 @@ public final class OpenRouterConfig {
 
     /** Whether a lit creeper he cannot run from under rock is walled out with two blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue CREEPER_WALL = BUILDER
-            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards. Off: he strikes the creeper as before.")
+            .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards; in his mine he shuts the stairs the same way. Off: no blocks against a creeper, he strikes it as before.")
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
 
@@ -276,6 +299,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.landscape_understanding")
             .define("landscapeUnderstanding", true);
 
+    public static final ModConfigSpec.BooleanValue CHAT_INPUT_HISTORY = BUILDER
+            .comment("Recall messages sent in the companion chat with Up and Down. Off: new messages are not recorded and recall is disabled.")
+            .translation("config.aicompanion.chat_input_history")
+            .define("chatInputHistory", true);
+
     public static final ModConfigSpec.BooleanValue LONG_TERM_MEMORY = BUILDER
             .comment("Let the companion remember facts, promises and recent talk between sessions, adapt his character and raise topics of his own. Stored in the world save.")
             .translation("config.aicompanion.long_term_memory")
@@ -300,6 +328,12 @@ public final class OpenRouterConfig {
             .comment("How far around the companion the ground is scanned for «подбери», in blocks.")
             .translation("config.aicompanion.pick_up_radius")
             .defineInRange("pickUpRadius", 16, 4, 32);
+
+    /** Whether he takes the long goal of a diamond mine («добудь алмазы»). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DIAMOND_MINE = BUILDER
+            .comment("Take the long goal of a diamond mine: dig down, search the tunnels and bring the diamonds back. Off: he says the mine is switched off.")
+            .translation("config.aicompanion.diamond_mine")
+            .define("diamondMine", true);
 
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
