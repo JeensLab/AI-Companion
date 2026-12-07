@@ -34,6 +34,26 @@ public final class CompanionChatAddress {
     }
 
     /**
+     * The words the player typed, not the line the client shows: the chat event carries the signed content
+     * («Олег, принеси воды») and the message decorated by the chat type («&lt;Player123&gt; Олег, принеси воды»).
+     * The signed content is the player's own text and is used whenever it is there; the decorated line is only the
+     * fallback, with its leading «&lt;name&gt; » cut off, so a work order at the start is still read as one and does
+     * not go to the model. Cutting the prefix also keeps a nickname that holds the companion's name («&lt;Олег&gt;
+     * привет») from being an address of its own.
+     */
+    public static String ownWords(String signedContent, String decorated, String senderName) {
+        if (signedContent != null && !signedContent.isBlank()) return signedContent;
+        if (decorated == null) return "";
+        String text = decorated.strip();
+        String prefix = senderName == null ? "" : "<" + senderName.strip() + ">";
+        if (prefix.length() > 2 && text.regionMatches(true, 0, prefix, 0, prefix.length())) {
+            return text.substring(prefix.length()).strip();
+        }
+        // The shown name may be a team's or a server's: cut any leading «<word>» of the chat decoration.
+        return text.replaceFirst("^<[^<>\\s]{1,32}>\\s?", "").strip();
+    }
+
+    /**
      * The name and the case forms a Russian speaker would use: the plain name always, and the endings of its
      * declension when the name ends in a consonant, in «а»/«я» (the final vowel is replaced) or in «й» («Андрей» —
      * «Андрея»). Any other ending is the plain name only, so a one-letter name is never a bare vowel.

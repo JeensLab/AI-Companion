@@ -27,7 +27,11 @@ public final class CompanionChatListener {
         if (!(event instanceof ClientChatReceivedEvent.Player chat)) return;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || !chat.getSender().equals(minecraft.player.getUUID())) return;
-        String text = chat.getMessage().getString();
+        // The event's message is the chat line decorated by the chat type («<Player123> Олег, принеси воды»); the
+        // signed content is what the player typed, so a work order at the start stays a local command, not the model's.
+        var message = chat.getPlayerChatMessage();
+        String text = CompanionChatAddress.ownWords(message == null ? null : message.signedContent(),
+                chat.getMessage().getString(), minecraft.player.getGameProfile().getName());
         String name = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         if (!CompanionChatAddress.shouldForward(text, name, OpenRouterConfig.LISTEN_NORMAL_CHAT.get())) return;
         CompanionChatScreen.fromNormalChat(text);
