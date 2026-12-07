@@ -100,9 +100,13 @@ final class CompanionPlaces {
         if (owner.level().isClientSide || owner.level().getGameTime() < nextDiscovery) return;
         nextDiscovery = owner.level().getGameTime() + 100;
         BlockPos center = owner.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-16, -6, -16), center.offset(16, 6, 16)))
+        // As far as a bench is walked to: one inside the trip but outside the look was never known, and he set down his own (#268).
+        int r = CompanionWork.BENCH_TRIP;
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-r, -6, -r), center.offset(r, 6, r)))
             if (owner.level().hasChunkAt(pos) && owner.level().getBlockState(pos).is(Blocks.CRAFTING_TABLE)) remember(pos, false);
     }
+    /** A new order looks round at once: a bench the player set down a moment ago is not left for the look five seconds on. */
+    void lookAgainForTables() { nextDiscovery = 0; }
     /** Chests and furnaces of the home as seen from there: seen, never «set down by him», so the player's stay the player's. */
     void discoverHome() {
         Home home = home();

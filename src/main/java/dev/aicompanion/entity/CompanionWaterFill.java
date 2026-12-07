@@ -50,12 +50,14 @@ final class CompanionWaterFill {
     private static final int DEPTH = 32, DEPTH_ASIDE = 8;
     /** The nearest cells of water walked to, the most of one body of water looked at (a sea), and the walks and looks one fill may take. */
     private static final int CELLS = 32, BODY = 4096, LEGS = 8;
+    private static final int WELL_RADIUS = 6;
 
     private final CompanionEntity c;
     /** The order: buckets to fill, buckets filled, whose it is for the journal, whether any living water was seen. */
     private int wanted, filled;
     private String why = "order";
     private boolean sawWater;
+    private BlockPos orderAnchor;
     /**
      * The way to water: the body of water aimed at and the cells to stand at for it (null: look again), the walk on it, the walks
      * and looks so far, and the water passed over because there was no way to it (a pond in a closed cave).
@@ -85,7 +87,7 @@ final class CompanionWaterFill {
     CompanionActionResult begin(int count, boolean goal) {
         String refusal = refusal(c.level());
         if (refusal != null) return CompanionActionResult.failed(refusal);
-        wanted = count; filled = 0; why = goal ? "goal" : "order"; sawWater = false;
+        wanted = count; filled = 0; why = goal ? "goal" : "order"; sawWater = false; orderAnchor = null;
         reset();
         return null;
     }
@@ -98,7 +100,7 @@ final class CompanionWaterFill {
         String done = filled == 0 ? "" : " Набрал воды в " + filled + " из " + wanted + ".";
         if (!carries(Items.BUCKET)) { end(false, filled == 0 ? "Нет пустого ведра." : "Пустые вёдра кончились: набрал воды в " + filled + " из " + wanted + "."); return; }
         if (!CompanionWaterBucket.roomToScoop(c)) { end(false, FULL_BAG + done); return; }
-        BlockPos cell = inReach(level);
+        BlockPos cell = inReach(level, orderAnchor);
         if (cell != null) {
             if (scoop(level, cell, why)) { filled++; reset(); }
             return;
@@ -108,10 +110,19 @@ final class CompanionWaterFill {
 
     private void end(boolean success, String message) { reset(); c.work.finish(success, message); }
 
+    void limitOrderTo(BlockPos anchor) { orderAnchor = anchor; }
+
+    boolean fetchingForItself() { return aside; }
+
+    boolean canOffer(ServerLevel level, BlockPos well) {
+        return refusal(level) == null && !c.waterBucket.hasPools() && CompanionWaterBucket.roomToScoop(c)
+                && !living(level, well, WELL_RADIUS, WELL_RADIUS, Set.of()).aimed().isEmpty();
+    }
+
     /** Every server tick: by himself, what his hand reaches he fills without a step aside (standing and after «стой» too). */
     void tick() {
         if (!(c.level() instanceof ServerLevel level) || c.tickCount % (aside ? 1 : 10) != 0 || !wantsWater(level)) return;
-        BlockPos cell = inReach(level);
+        BlockPos cell = inReach(level, null);
         if (cell != null) scoop(level, cell, "reflex");
     }
 
@@ -141,7 +152,8 @@ final class CompanionWaterFill {
         if (stands == null) {
             if (++legs > LEGS) return false;
             // By himself the water is looked for about where he set off: a walk that ended short does not carry the sixteen blocks on.
-            Water water = living(level, aside ? asideFrom : c.blockPosition(), radius, depth, passed);
+            Water water = !aside && orderAnchor != null ? living(level, orderAnchor, WELL_RADIUS, WELL_RADIUS, passed)
+                    : living(level, aside ? asideFrom : c.blockPosition(), radius, depth, passed);
             sawWater |= !water.body().isEmpty();
             if (water.body().isEmpty()) return false;
             body = water.body();
@@ -257,11 +269,12 @@ final class CompanionWaterFill {
     }
 
     /** The nearest living water his hand reaches from where he is, or null. */
-    private BlockPos inReach(ServerLevel level) {
+    private BlockPos inReach(ServerLevel level, BlockPos anchor) {
         Vec3 eyes = c.getEyePosition();
         BlockPos best = null;
         double bestDistance = REACH * REACH;
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(eyes).offset(-5, -5, -5), BlockPos.containing(eyes).offset(5, 5, 5))) {
+            if (anchor != null && pos.distSqr(anchor) > WELL_RADIUS * WELL_RADIUS) continue;
             double distance = eyes.distanceToSqr(Vec3.atCenterOf(pos));
             if (distance <= bestDistance && level.getBlockState(pos).is(Blocks.WATER) && open(level, pos) && seen(c, level, eyes, pos, REACH)) {
                 best = pos.immutable(); bestDistance = distance;
@@ -306,7 +319,7 @@ final class CompanionWaterFill {
             fill.nextLook = now + LOOK;
             // A step aside from here came to nothing (a pond behind a fence): not again until he is elsewhere or some minutes have passed.
             if (fill.failedAt != null && now - fill.failedTime < RETRY && c.blockPosition().closerThan(fill.failedAt, ASIDE)) return false;
-            if (fill.inReach(level) != null) return false;
+            if (fill.inReach(level, null) != null) return false;
             fill.reset();
             Water water = living(level, c.blockPosition(), ASIDE, DEPTH_ASIDE, fill.passed);
             if (water.body().isEmpty()) return false;

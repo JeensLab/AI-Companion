@@ -10,11 +10,23 @@ import dev.aicompanion.CompanionExpression;
 
 /** Player geometry with explicit UV islands for the generated atlas. The original PNG is
  * preserved; rectangles avoid transparent margins instead of assuming a 64-pixel skin. */
-final class CompanionSkin {
+public final class CompanionSkin {
     private final ModelPart root;
     private final Face face;
-    private CompanionSkin(ModelPart root, Face face) { this.root = root; this.face = face; }
-    ModelPart root() { return root; }
+    private final List<OutfitPart> outfitParts;
+    private record OutfitPart(ModelPart original, ModelPart classic, ModelPart outer) {}
+
+    private CompanionSkin(ModelPart root, Face face, ModelPart vanilla) {
+        this.root = root;
+        this.face = face;
+        outfitParts = List.of(outfitPart(vanilla, "body", "jacket"),
+                outfitPart(vanilla, "right_arm", "right_sleeve"), outfitPart(vanilla, "left_arm", "left_sleeve"),
+                outfitPart(vanilla, "right_leg", "right_pants"), outfitPart(vanilla, "left_leg", "left_pants"));
+    }
+    private OutfitPart outfitPart(ModelPart vanilla, String part, String outer) {
+        return new OutfitPart(root.getChild(part), vanilla.getChild(part), vanilla.getChild(outer));
+    }
+    public ModelPart root() { return root; }
     private static final float SIZE = 1254;
     private record Rect(float x, float y, float right, float bottom) { }
     private static Rect r(float x,float y,float right,float bottom) { return new Rect(x,y,right,bottom); }
@@ -23,7 +35,7 @@ final class CompanionSkin {
     private static final Rect[] ARM = {r(952,405,1051,500),r(952,718,1051,775),r(863,505,947,775),r(952,505,1051,775),r(1056,505,1128,775),r(1133,505,1202,775)};
     private static final Rect[] LEG = {r(136,407,226,500),r(136,713,226,774),r(52,505,131,774),r(136,505,226,774),r(232,505,294,774),r(299,505,361,774)};
 
-    static CompanionSkin bake(ModelPart vanilla) {
+    public static CompanionSkin bake(ModelPart vanilla) {
         Map<String,ModelPart> children = new HashMap<>();
         Face face = new Face();
         add(children,vanilla,"head",face);
@@ -33,17 +45,38 @@ final class CompanionSkin {
         add(children,vanilla,"right_leg",new Cube(-2,0,-2,4,12,4,LEG));
         add(children,vanilla,"left_leg",new Cube(-2,0,-2,4,12,4,LEG));
         for(String name:List.of("hat","ear","cloak","left_sleeve","right_sleeve","left_pants","right_pants","jacket")) add(children,vanilla,name,null);
-        return new CompanionSkin(new ModelPart(List.of(),children),face);
+        return new CompanionSkin(new ModelPart(List.of(),children),face,vanilla);
     }
     private static void add(Map<String,ModelPart> children,ModelPart vanilla,String name,Cube cube) {
         ModelPart part=new ModelPart(cube==null?List.of():List.of(cube),Map.of());
         var pose=vanilla.getChild(name).storePose(); part.setInitialPose(pose); part.loadPose(pose); children.put(name,part);
     }
-    void animate(CompanionExpression expression, float mouth, float age) {
+    public void animate(CompanionExpression expression, float mouth, float age) {
+        boolean dressed = CompanionOutfit.active();
+        for (var part : outfitParts) part.original.skipDraw = dressed;
         face.expression = expression;
         face.mouth = mouth;
         float phase = age % 137;
         face.blink = phase < 5 ? (float)Math.sin(phase * Math.PI / 5) : 0;
+    }
+
+    /** Both renderers draw these five limbs with the local outfit and the original animated pose. */
+    public void renderOutfit(PoseStack pose, VertexConsumer buffer, int light, int overlay, int color) {
+        for (var part : outfitParts) {
+            if (CompanionOutfit.usesOlegAtlas()) {
+                part.original.skipDraw = false;
+                try {
+                    part.original.render(pose, buffer, light, overlay, color);
+                } finally {
+                    part.original.skipDraw = true;
+                }
+            } else {
+                part.classic.copyFrom(part.original);
+                part.outer.copyFrom(part.original);
+                part.classic.render(pose, buffer, light, overlay, color);
+                part.outer.render(pose, buffer, light, overlay, color);
+            }
+        }
     }
     private static class Cube extends ModelPart.Cube {
         private final Vector3f[] points;
