@@ -97,9 +97,16 @@ public final class CompanionFootworkTests {
      * far target gives way to the one in his reach. That one dead, he still does not walk to the far one.
      */
     @GameTest(template = "empty", timeoutTicks = KILL_TICKS + HOLD_TICKS + 40)
-    public static void woundedHeStrikesTheZombieOnHimAndDoesNotWalkToTheFarOne(GameTestHelper h) {
+    public static void woundedHeStrikesTheZombieOnHimAndDoesNotWalkToTheFarOne(GameTestHelper h) { strikesTheOneOnHim(h, false); }
+
+    /** The same with the far zombie the player's attacker, his target by the player's defense: that goal held it, and the zombie on him struck unanswered. */
+    @GameTest(template = "empty", timeoutTicks = KILL_TICKS + HOLD_TICKS + 40)
+    public static void woundedHeStrikesTheZombieOnHimNotThePlayersAttackerFarOff(GameTestHelper h) { strikesTheOneOnHim(h, true); }
+
+    private static void strikesTheOneOnHim(GameTestHelper h, boolean atThePlayer) {
         CompanionEntity c = armed(h);
-        c.setHealth(WOUNDED);
+        // Five health either way (the far one's blow takes one): with a weak zombie on him that is still a wound (CompanionExpeditionFight.wounded).
+        c.setHealth(atThePlayer ? WOUNDED - 1 : WOUNDED);
         Zombie far = zombie(h, MIDDLE + FAR_FOE);
         far.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         // Out of the reach of his own defense of the player while it sleeps (more than four blocks from him, six from the player): not struck before it wakes.
@@ -111,7 +118,11 @@ public final class CompanionFootworkTests {
         long begun = h.getTick();
         long[] dead = {-1}, held = {-1};
         h.onEachTick(() -> {
-            if (h.getTick() == begun + 1) h.assertTrue(c.hurt(h.getLevel().damageSources().mobAttack(far), 1), "SETUP: the far zombie's blow did not land");
+            // The player, just in the world, takes no blow yet: the far one is made his attacker as the defense reads it.
+            if (h.getTick() == begun + 1 && atThePlayer) h.getLevel().getPlayerByUUID(c.getOwnerId()).setLastHurtByMob(far);
+            else if (h.getTick() == begun + 1) h.assertTrue(c.hurt(h.getLevel().damageSources().mobAttack(far), 1), "SETUP: the far zombie's blow did not land");
+            // Kept wounded: healed past the wound, he goes for the far one by right (once at ten health, a run in twenty).
+            if (h.getTick() > begun + 1 && c.getHealth() > WOUNDED - 1) c.setHealth(WOUNDED - 1);
             // The near one wakes a second after the far one is his target, the goal that chose it holding it by then.
             if (c.getTarget() != far) held[0] = -1;
             else if (held[0] < 0) held[0] = h.getTick();

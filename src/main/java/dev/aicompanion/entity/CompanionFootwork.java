@@ -7,6 +7,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Monster;
@@ -127,11 +128,16 @@ final class CompanionFootwork {
 
     boolean onHim(ServerLevel level) { return near(level, ON_HIM); }
 
-    /** The nearest foe within his reach, for a wounded man held back from a target out of it (CompanionCombat.holdsBack); null when none. */
-    Monster inReach(ServerLevel level) {
-        Monster best = null;
-        for (Monster foe : foes(level, ON_HIM + 1)) {
-            if (owner.isWithinMeleeAttackRange(foe) && !owner.combat.leavesAlone(foe) && (best == null || owner.distanceToSqr(foe) < owner.distanceToSqr(best))) best = foe;
+    /**
+     * The nearest hostile mob within his reach, for a wounded man held back from a target out of it (CompanionCombat.holdsBack); null when
+     * none. A hoglin too, and a skeleton that shoots him from there; a creeper is the guard's.
+     */
+    LivingEntity inReach(ServerLevel level) {
+        LivingEntity best = null;
+        for (Mob foe : level.getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(ON_HIM + 1), foe -> CompanionCombat.hostile(foe) && foe.isAlive() && !foe.isNoAi()
+                && !(foe instanceof Creeper) && owner.isWithinMeleeAttackRange(foe) && owner.combat.fairTarget(foe, owner.combat.provokes(foe))
+                && !owner.work.expedition.shuns(foe) && !owner.combat.leavesAlone(foe) && owner.hasLineOfSight(foe))) {
+            if (best == null || owner.distanceToSqr(foe) < owner.distanceToSqr(best)) best = foe;
         }
         return best;
     }
