@@ -43,6 +43,9 @@ import java.util.Set;
 public final class CompanionObtain {
     /** One step of the chain: an allowlisted action, its item and count. */
     public record Step(String type, String item, int count) { }
+    public static final String CRAFT_SUPPLIES = "craft_supplies";
+    private CompanionChests chests;
+    private Map<Item, Integer> woodSupplies;
     /**
      * What the world gives the plan about the Nether: the lit portal he can walk to from here (null: none within reach), and whether he is
      * in the Nether on the errand now, and whether chunk loading would hold him there (CompanionChunks: his own switch and the player's).
@@ -147,17 +150,24 @@ public final class CompanionObtain {
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
                             java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, loose, null);
+    }
+
+    static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
+                     java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                     java.util.function.Function<Item, CompanionObsidian.Loose> loose, CompanionChests chests) {
         boolean[] viaNether = {false};
-        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, loose), level, trip, viaNether[0]);
+        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, loose, chests), level, trip, viaNether[0]);
     }
 
     private static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
-                                java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
+                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, CompanionChests chests) {
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
         CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, loose);
+        planner.chests = chests;
         // Logs the player asked for by name are that species, wherever the plan goes on; inside a chain wood stays a family (key).
         var species = CompanionWoodKind.of(id.toString());
         if (species != null && plainLog(id.getPath())) {
@@ -264,8 +274,29 @@ public final class CompanionObtain {
         if (have >= count) { bag.put(key, have - count); return true; }
         bag.put(key, 0);
         int missing = count - have;
+        if (chests != null && depth > 0 && (key.equals(LOGS) || key.equals(PLANKS) || key.equals("minecraft:stick"))
+                && !active.isEmpty()) {
+            missing = fromChests(key, missing);
+            if (missing == 0) return true;
+        }
         if (depth > MAX_DEPTH || !active.add(key)) return refuse("Цепочка для «" + label(key) + "» слишком запутанная.");
         try { return produce(key, missing, depth); } finally { active.remove(key); }
+    }
+
+    /** Count only withdrawals in this recipe branch. A rejected alternative restores the step list. */
+    private int fromChests(String family, int missing) {
+        if (woodSupplies == null) woodSupplies = chests.woodSupplies(level);
+        for (var entry : woodSupplies.entrySet()) {
+            if (!key(entry.getKey()).equals(family)) continue;
+            String id = BuiltInRegistries.ITEM.getKey(entry.getKey()).toString();
+            int promised = steps.stream().filter(s -> s.type().equals("take_items") && s.item().equals(id)).mapToInt(Step::count).sum();
+            int take = Math.min(missing, entry.getValue() - promised);
+            if (take <= 0) continue;
+            addSplit("take_items", id, take, 64);
+            missing -= take;
+            if (missing == 0) break;
+        }
+        return missing;
     }
 
     /** Gets {@code count} of the key into the bag and takes it straight out again (it is used by the caller). */

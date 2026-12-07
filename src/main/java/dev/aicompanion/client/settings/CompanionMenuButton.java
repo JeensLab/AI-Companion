@@ -62,11 +62,6 @@ final class CompanionMenuButton extends Button {
         return value.isEmpty() ? message : message.append(", ").append(value);
     }
 
-    static void drawSurface(GuiGraphics g, int x, int y, int w, int h, boolean focus) {
-        g.fill(x, y, x + w, y + h, focus ? ACCENT : LINE);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, focus ? HOVERED_SURFACE : SURFACE);
-    }
-
     @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         drawSurface(g, x, y, w, h, active && isHoveredOrFocused());

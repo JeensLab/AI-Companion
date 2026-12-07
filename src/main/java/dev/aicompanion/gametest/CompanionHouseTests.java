@@ -478,15 +478,22 @@ public final class CompanionHouseTests {
         Map<Item, Integer> bag = placeReference(helper, GABLED_HOUSE_TEMPLATE);
         fill(companion, bag);
         companion.setItem(companion.getContainerSize() - 1, new ItemStack(Items.DIRT, DIRT));
-        boolean[] stoodOnDirt = {false};
-        helper.onEachTick(() -> { if (helper.getTick() % 5 == 0 && countBlocks(helper, Blocks.DIRT) > 0) stoodOnDirt[0] = true; });
+        int[] columns = {0};
+        boolean[] standing = {false};
+        helper.onEachTick(() -> {
+            if (helper.getTick() % 5 != 0) return;
+            boolean hasDirt = countBlocks(helper, Blocks.DIRT) > 0;
+            if (hasDirt && !standing[0]) columns[0]++;
+            standing[0] = hasDirt;
+        });
         helper.assertTrue(companion.startWork("build_house", GABLED_HOUSE, 1).success(), "Template house work rejected");
         shortDeadline(helper, companion);
         helper.succeedWhen(() -> {
             done(helper, companion);
             helper.assertTrue(companion.didLastTaskSucceed() && companion.getLastTaskResult().contains(GABLED_HOUSE), companion.getLastTaskResult());
             assertLooksLikeReference(helper, templateBase(companion));
-            helper.assertTrue(stoodOnDirt[0], "The roof was reached without any scaffolding");
+            helper.assertTrue(columns[0] > 0, "The roof was reached without any scaffolding");
+            helper.assertTrue(columns[0] <= 3, "Repeated climbs for single roof blocks: " + columns[0]);
             helper.assertTrue(countBlocks(helper, Blocks.DIRT) == 0, "Scaffolding dirt is left in the world");
             helper.assertTrue(count(companion, Items.DIRT) == DIRT, "The dirt did not come back to the bag: " + count(companion, Items.DIRT));
             for (Item item : bag.keySet()) helper.assertTrue(count(companion, item) == 0, "Bag still holds " + item);

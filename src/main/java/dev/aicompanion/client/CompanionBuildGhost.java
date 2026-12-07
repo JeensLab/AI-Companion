@@ -9,10 +9,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.client.settings.CompanionMenuStyle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -28,6 +31,9 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 import java.util.HashMap;
 import java.util.List;
@@ -35,10 +41,18 @@ import java.util.Map;
 
 /**
  * The see-through building, the way Litematica shows a schematic: the block models baked once into a vertex buffer relative to the
- * building's corner and drawn every frame with the translucent block shader at reduced opacity. Moving the ghost only moves where the
+ * building's corner and drawn every frame with the block cutout shader at reduced opacity. Moving the ghost only moves where the
  * buffer is drawn; a turn bakes it again. Client only. Ported in idea from the ghost of PR #6 (0r1k).
  */
 final class CompanionBuildGhost {
+    // Transparent pixels of torch and door models must not claim depth in the first pass.
+    private static final RenderType GHOST = RenderType.create("aicompanion_build_ghost",
+            DefaultVertexFormat.BLOCK, VertexFormat.Mode.QUADS, 1536, RenderType.CompositeState.builder()
+                    .setShaderState(RenderStateShard.RENDERTYPE_CUTOUT_SHADER)
+                    .setTextureState(RenderStateShard.BLOCK_SHEET)
+                    .setLightmapState(RenderStateShard.LIGHTMAP)
+                    .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                    .createCompositeState(false));
     private static final Direction[] SIDES = Direction.values();
     private VertexBuffer buffer;
     private boolean empty = true;
@@ -111,36 +125,80 @@ final class CompanionBuildGhost {
                     .setUv(uv[corner][0], uv[corner][1]).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(face[12], face[13], face[14]);
     }
 
-    /** At AFTER_TRANSLUCENT_BLOCKS, with the camera rotation of the level and the corner of where the ghost stands now. */
-    void draw(RenderLevelStageEvent event, BlockPos at, float alpha) {
+    /** Blend the nearest cutout surface into the finished world at the current building corner. */
+    void draw(RenderLevelStageEvent event, BlockPos at, int transparency) {
         if (buffer == null || empty) return;
         Vec3 camera = event.getCamera().getPosition();
-        RenderType type = RenderType.translucent();
-        type.setupRenderState();
-        RenderSystem.setShaderColor(1F, 1F, 1F, alpha);
+        GHOST.setupRenderState();
         var shader = RenderSystem.getShader();
-        if (shader != null) {
+        try {
+            if (shader == null) return;
+            // At exactly 0.1, interpolation can round some pixels below the cutout threshold and stripe the walls.
+            float alpha = Math.max(.1001F, (100 - transparency) / 100F);
+            RenderSystem.setShaderColor(1F, 1F, 1F, alpha);
             shader.setDefaultUniforms(VertexFormat.Mode.QUADS, event.getModelViewMatrix(), event.getProjectionMatrix(), Minecraft.getInstance().getWindow());
             if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set((float) (at.getX() - camera.x), (float) (at.getY() - camera.y), (float) (at.getZ() - camera.z));
             shader.apply();
             buffer.bind();
+            // Cull back faces, find the nearest visible texel, then blend that surface only.
+            // The same shader in both passes preserves cutouts in the doors, windows and stairs.
+            RenderSystem.enableCull();
+            RenderSystem.depthMask(true);
+            RenderSystem.colorMask(false, false, false, false);
             buffer.draw();
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthFunc(GL11.GL_EQUAL);
+            buffer.draw();
+        } finally {
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
             VertexBuffer.unbind();
-            if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0F, 0F, 0F);
-            shader.clear();
+            if (shader != null) {
+                if (shader.CHUNK_OFFSET != null) shader.CHUNK_OFFSET.set(0F, 0F, 0F);
+                shader.clear();
+            }
+            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+            GHOST.clearRenderState();
         }
-        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
-        type.clearRenderState();
     }
 
-    /** The footprint's box as lines: it shows where the building ends when the ghost is hard to see. */
-    static void outline(RenderLevelStageEvent event, BlockPos corner, int sizeX, int sizeY, int sizeZ) {
+    /** Draw the full model at menu or paper scale with the current projection. */
+    void thumbnail(Matrix4f model, int light) {
+        if (buffer == null || empty) return;
+        RenderType type = RenderType.cutout();
+        type.setupRenderState();
+        try {
+            var shader = RenderSystem.getShader();
+            if (shader == null) return;
+            buffer.bind();
+            // Override UV2 only on the bound thumbnail VAO. Its cached vertices are also used by full-bright menu icons.
+            int uv = DefaultVertexFormat.BLOCK.getElements().indexOf(VertexFormatElement.UV2);
+            if (light != LightTexture.FULL_BRIGHT) {
+                GL20.glDisableVertexAttribArray(uv);
+                GL30.glVertexAttribI2i(uv, LightTexture.block(light) << 4, LightTexture.sky(light) << 4);
+            }
+            try {
+                buffer.drawWithShader(model, RenderSystem.getProjectionMatrix(), shader);
+            } finally {
+                if (light != LightTexture.FULL_BRIGHT) GL20.glEnableVertexAttribArray(uv);
+            }
+        } finally {
+            VertexBuffer.unbind();
+            type.clearRenderState();
+        }
+    }
+
+    /** Draw the footprint just above the top face of the ground block. */
+    static void outline(RenderLevelStageEvent event, BlockPos corner, int sizeX, int sizeZ) {
         Vec3 camera = event.getCamera().getPosition();
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         PoseStack pose = new PoseStack();
         pose.translate(-camera.x, -camera.y, -camera.z);
-        AABB area = new AABB(corner.getX(), corner.getY(), corner.getZ(), corner.getX() + sizeX, corner.getY() + sizeY, corner.getZ() + sizeZ).inflate(.01);
-        LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), area, .35F, .9F, 1F, 1F);
+        double y = corner.getY() + 1.01;
+        AABB area = new AABB(corner.getX(), y, corner.getZ(), corner.getX() + sizeX, y, corner.getZ() + sizeZ);
+        int color = CompanionMenuStyle.ACCENT;
+        LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), area,
+                (color >> 16 & 255) / 255F, (color >> 8 & 255) / 255F, (color & 255) / 255F, 1F);
         buffers.endBatch(RenderType.lines());
     }
 

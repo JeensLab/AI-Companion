@@ -30,6 +30,17 @@ public final class CompanionScreenLayoutTests {
         for (String refused : new String[]{"93", "3", "33", "-5", "3.5", "abc", "", " 16", "16 ", "+16", "99999999999", "１６"}) {
             h.assertTrue(CompanionNumberInput.parse(refused, radius).isEmpty(), "A wrong radius is kept: «" + refused + "»");
         }
+        var chests = OpenRouterConfig.BUILD_CHEST_RADIUS;
+        h.assertTrue(chests.getDefault() == 64 && CompanionNumberInput.parse("1", chests).isPresent()
+                        && CompanionNumberInput.parse("128", chests).isPresent() && CompanionNumberInput.parse("0", chests).isEmpty()
+                        && CompanionNumberInput.parse("129", chests).isEmpty(), "Invalid construction chest radius bounds or default");
+        var preview = OpenRouterConfig.BUILD_PREVIEW_TRANSPARENCY;
+        var ghost = OpenRouterConfig.BUILD_GHOST_TRANSPARENCY;
+        h.assertTrue(preview.getDefault() == 50 && ghost.getDefault() == 68, "Default ghost visibility changed");
+        for (var setting : java.util.List.of(preview, ghost)) {
+            h.assertTrue(CompanionNumberInput.parse("0", setting).isPresent() && CompanionNumberInput.parse("90", setting).isPresent()
+                    && CompanionNumberInput.parse("91", setting).isEmpty(), "Ghost transparency must keep the model visible");
+        }
         // Zero switches his own fishing off, so it stays in that setting's range.
         h.assertTrue(CompanionNumberInput.parse("0", OpenRouterConfig.FISHING_LEISURE_MINUTES).getAsInt() == 0,
                 "Zero no longer switches his own fishing off");

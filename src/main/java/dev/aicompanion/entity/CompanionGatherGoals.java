@@ -408,7 +408,7 @@ final class CompanionGatherGoals {
                     BlockPos seed = findNearestLog();
                     if (seed == null) return null;
                     collectConnectedLogs(seed);
-                    if (!CompanionBuildings.builtLogs((ServerLevel) c.level(), currentTreeLogs)
+                    if (!CompanionBuildings.builtLogs((ServerLevel) c.level(), c, currentTreeLogs)
                             && !(c.ownPlacesOnly() && CompanionBuildings.decorated((ServerLevel) c.level(), currentTreeLogs))) break;
                     dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "building_logs_skipped", "entity", c.getUUID(), "seed", seed, "logs", currentTreeLogs.size());
                     builtLogs.addAll(currentTreeLogs); currentTreeLogs.clear();

@@ -1,6 +1,7 @@
 package dev.aicompanion;
 
 import dev.aicompanion.client.SpeechProvider;
+import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.entity.CompanionPet;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -328,6 +329,32 @@ public final class OpenRouterConfig {
             .comment("How far around the companion the ground is scanned for «подбери», in blocks.")
             .translation("config.aicompanion.pick_up_radius")
             .defineInRange("pickUpRadius", 16, 4, 32);
+
+    // The block cutout shader discards fragments below 0.1 alpha, so keep the ghost visible at the upper limit.
+    public static final ModConfigSpec.IntValue BUILD_PREVIEW_TRANSPARENCY = BUILDER
+            .comment("Building preview transparency while choosing a location, in percent.")
+            .translation("config.aicompanion.build_preview_transparency")
+            .defineInRange("buildPreviewTransparency", 50, 0, 90);
+    public static final ModConfigSpec.IntValue BUILD_GHOST_TRANSPARENCY = BUILDER
+            .comment("Transparency of unfinished blocks after confirming a site, in percent.")
+            .translation("config.aicompanion.build_ghost_transparency")
+            .defineInRange("buildGhostTransparency", 68, 0, 90);
+
+    public static final ModConfigSpec.BooleanValue BUILD_SITE_CHEST = BUILDER
+            .comment("Use the site chest, then nearby ordinary chests for missing building supplies. Off: hide the site chest and preserve its contents.")
+            .translation("config.aicompanion.build_site_chest")
+            .define("buildSiteChest", true);
+
+    public static final ModConfigSpec.IntValue BUILD_CHEST_RADIUS = BUILDER
+            .comment("Search loaded ordinary chests within this many blocks of the construction site centre.")
+            .translation("config.aicompanion.build_chest_radius")
+            .defineInRange("buildChestRadius", CompanionBuildPlans.DEFAULT_CHEST_RADIUS,
+                    CompanionBuildPlans.MIN_CHEST_RADIUS, CompanionBuildPlans.MAX_CHEST_RADIUS);
+
+    public static final ModConfigSpec.BooleanValue BUILD_PLAYER_BLOCKS = BUILDER
+            .comment("Accept the owner's blocks in confirmed blueprints, even when the material differs. Off: require the planned blocks.")
+            .translation("config.aicompanion.build_player_blocks")
+            .define("buildPlayerBlocks", true);
 
     /** Whether he takes the long goal of a diamond mine («добудь алмазы»). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DIAMOND_MINE = BUILDER

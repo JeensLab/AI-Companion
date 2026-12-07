@@ -180,7 +180,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
                 info("Чат — разговор с Олегом и прямые команды.");
                 info("Задачи — очередь поручений, отмена и отчёты.");
                 info("Инвентарь — правый клик по Олегу рядом с вами.");
-                info("Постройки — выбор постройки из экрана задач.");
+                info("Постройки — клавиша " + AICompanionClient.buildingsKeyName().getString() + " или кнопка в задачах.");
             }
         }
         list.clampScrollAmount();

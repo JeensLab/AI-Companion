@@ -8,8 +8,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
@@ -17,6 +19,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 final class CompanionChests {
@@ -27,6 +30,7 @@ final class CompanionChests {
     /** The place a store order of the diamond goal names (CompanionAgendaDiamonds): only the chests of the home, which is {@link #homePos}. */
     static final String HOME = "home";
     boolean homeOnly;
+    private boolean craftOnly;
     BlockPos homePos;
     /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
     String cell = "auto";
@@ -45,6 +49,23 @@ final class CompanionChests {
         cell = "auto";
         homeChest = null;
         homeOnly = false;
+        craftOnly = false;
+    }
+
+    CompanionActionResult configure(String action, String location, String requestedCell) {
+        kind = kindFor(action, location);
+        homeOnly = "store_items".equals(action) && HOME.equals(location);
+        craftOnly = "take_items".equals(action) && CompanionObtain.CRAFT_SUPPLIES.equals(location);
+        if (!w.insideHouse && kind == null && !homeOnly && !craftOnly && !"near_player".equals(location))
+            return CompanionActionResult.failed("Неизвестное место выполнения.");
+        if (homeOnly) {
+            var home = w.owner.places.home();
+            if (home == null) return CompanionActionResult.failed("Не знаю, где наш дом.");
+            homePos = home.pos();
+        }
+        if (!CompanionContainers.cellOk(kind, requestedCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
+        cell = requestedCell == null ? "auto" : requestedCell;
+        return null;
     }
 
     void limitStoreTo(BlockPos chest) { homeChest = chest; }
@@ -251,7 +272,7 @@ final class CompanionChests {
             // «Еда», like «всё»: the model cannot know how much lies there, so all there was is the whole order (issue 258).
             boolean whatever = w.requestedItem.equals("all") || w.requestedItem.equals("food");
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
-            boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
+            boolean seekMore = !craftOnly && kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
             if (w.transferred == 0 && unreachable != null) {
@@ -292,6 +313,29 @@ final class CompanionChests {
         }
         w.owner.workStatus("Забираю вещи " + from() + ".");
         w.phase = CompanionWork.Phase.CLOSE; w.cooldown = 10; // ticks the lid stays up
+    }
+
+    /** Automatic crafting can draw from the player's storage or the chest already used in the order, never arbitrary village loot. */
+    private boolean craftChest(ServerLevel level, BlockPos pos) {
+        var owner = w.owner;
+        if (owner.ownPlacesOnly()) return owner.placedByMe(pos) && owner.leashAllows(pos);
+        return pos.equals(w.rememberedChest) || owner.placedByMe(pos) || owner.getOwnerId() != null
+                && CompanionPlayerBuilds.get(level.getServer()).chests(owner.getOwnerId(), level).contains(pos);
+    }
+
+    Map<Item, Integer> woodSupplies(ServerLevel level) {
+        var stock = new LinkedHashMap<Item, Integer>();
+        for (var pos : blockEntitiesNear(level)) {
+            if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)
+                    || !craftChest(level, pos) || CompanionContainers.chestAt(level, pos) == null) continue;
+            // Read each half once. The actual take order walks to the chest and checks it again.
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+                ItemStack stack = chest.getItem(slot);
+                if (stack.is(Items.STICK) || stack.is(ItemTags.PLANKS) || stack.is(ItemTags.LOGS))
+                    stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+        }
+        return stock;
     }
 
     /** Chests he may use now, in the old order: the one he already uses first, then the nearest to the player. */
@@ -442,6 +486,7 @@ final class CompanionChests {
 
     /** What this order may use at pos: a chest for an order that names no container, else the block of the kind it names, unless a smelting batch awaits it. */
     private Container containerAt(ServerLevel level, BlockPos pos) {
+        if (craftOnly && (!(level.getBlockEntity(pos) instanceof ChestBlockEntity) || !craftChest(level, pos))) return null;
         if (kind == null) return CompanionContainers.chestAt(level, pos);
         Container named = CompanionContainers.containerAt(level, pos, kind);
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;

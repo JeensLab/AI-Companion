@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
 import java.util.List;
@@ -7,6 +8,8 @@ import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
 public final class CompanionDialogue {
+    static final String RESUME_BUILD = "Окей, продолжим стройку.";
+
     private CompanionDialogue() { }
 
     public static String cleanReply(String text) {
@@ -74,7 +77,7 @@ public final class CompanionDialogue {
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
             case "sort_chests" -> "Сейчас разложу по сундукам.";
             case "take_items" -> "Сейчас заберу " + CompanionContainers.from(actions.getFirst().location()) + ".";
-            case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? "Окей, дострою." : "Окей, построю: " + dev.aicompanion.entity.CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
+            case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
             case "build_cobble_gen" -> "Окей, сделаю генератор булыжника.";
@@ -537,6 +540,8 @@ public final class CompanionDialogue {
             return (said + " " + tail).strip();
         }
         String lower = report.toLowerCase(java.util.Locale.ROOT);
+        boolean building = actions.stream().anyMatch(action -> "build_house".equals(action.type()));
+        if (building && report.contains(CompanionBuildPlacement.PAUSED)) return "Окей, стройка пока на паузе.";
         if (lower.contains("такое поручение уже выполняется")) return "Я уже занимаюсь этим поручением.";
         boolean sorting = actions.stream().anyMatch(action -> "sort_chests".equals(action.type()));
         // A stop in the middle of sorting: the server's note that things are in his bag is part of the answer (game rule: nothing lost silently).
@@ -551,6 +556,10 @@ public final class CompanionDialogue {
         }
         if (last.contains("План остановлен:")) {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
+            if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
+            // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
+            if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома")))
+                return cleanReply(failure);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
             // The hunt's lines are written for the player (kills, targets gone, a retreat): its longer one was heard as «не справился» (game 03.12).
@@ -584,7 +593,8 @@ public final class CompanionDialogue {
             return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
         }
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
-        if (actions.stream().anyMatch(action -> "build_house".equals(action.type()))) return "Дом готов, заебись! Пойдём посмотрим.";
+        if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
+                || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
         if (!crafted.isEmpty() && actions.stream().anyMatch(action -> "give_items".equals(action.type()) || "give_wood".equals(action.type())))
             return actions.stream().anyMatch(action -> "equip_item".equals(action.type())) ? "Готово: сделал, своё надел, твоё отдал." : "Готово, сделал и отдал тебе.";

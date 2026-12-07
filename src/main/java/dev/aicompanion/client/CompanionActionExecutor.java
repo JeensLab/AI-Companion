@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionBuildPlacement.Site;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
@@ -16,7 +17,29 @@ public final class CompanionActionExecutor {
     public static long currentPlanGeneration() { return planGeneration.get(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static boolean hasPendingRequests() { return link.busy(); }
-    public static boolean cancelTask(long id) { return link.cancel(id); }
+    public static boolean cancelTask(long id) {
+        var task = tasks().stream().filter(t -> t.id() == id).findFirst().orElse(null);
+        if (!link.cancel(id)) return false;
+        if (task != null) for (var step : task.steps()) {
+            if (!"build_house".equals(step.type())) continue;
+            var site = Site.parse(step.item());
+            if (site != null) CompanionBuildSites.remove(site);
+        }
+        return true;
+    }
+    /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
+    static void stopBuild(Site site, boolean cancel) {
+        for (var task : tasks()) {
+            if (task.steps().size() != 1) continue;
+            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
+                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
+            var step = task.steps().getFirst();
+            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (cancel) link.cancel(task.id());
+            else link.pauseBuild(task.id());
+            return;
+        }
+    }
     public static boolean setPriority(long id, int priority) { return link.priority(id, priority); }
 
     public static CompletableFuture<String> execute(List<PlannedAction> actions, long generation) {

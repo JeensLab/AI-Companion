@@ -1,13 +1,18 @@
 package dev.aicompanion.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
-import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.entity.CompanionVillageBuildings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -16,8 +21,11 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -25,195 +33,310 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/**
- * Where a building goes: «построй <постройку>» said or typed opens the window of buildings (CompanionBuildingsScreen), and so does an
- * order from the model that waits for the player's placement (asked of the integrated server twice a second). The window's «Строить»
- * opens a see-through ghost that follows the crosshair on the ground. The ghost is no order: whatever he does goes on, and nothing is
- * among the tasks, until Enter sets the place — then the order is made with the place in it and takes its turn. Backspace gives it
- * up. R turns it, the arrows and PageUp/PageDown nudge it (and hold it there), H lets it follow the crosshair again. The keys are
- * ordinary key mappings (Controls, «ИИ-компаньон»), read only while a placement is open and shown by CompanionGhostPanel. The
- * server decides everything that matters: what comes back from it is the only truth about the site. Client only.
- */
+/** The same placement session survives switching between the catalogue screen and the in-world HUD. */
 final class CompanionGhostPlacement {
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.aicompanion.placement_" + name, KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, code, "key.categories.aicompanion");
     }
-    static final KeyMapping CONFIRM = key("confirm", GLFW.GLFW_KEY_ENTER), CANCEL = key("cancel", GLFW.GLFW_KEY_BACKSPACE),
-            ROTATE = key("rotate", GLFW.GLFW_KEY_R), FOLLOW = key("follow", GLFW.GLFW_KEY_H),
-            FORWARD = key("forward", GLFW.GLFW_KEY_UP), BACK = key("back", GLFW.GLFW_KEY_DOWN), LEFT = key("left", GLFW.GLFW_KEY_LEFT),
-            RIGHT = key("right", GLFW.GLFW_KEY_RIGHT), RAISE = key("up", GLFW.GLFW_KEY_PAGE_UP), LOWER = key("down", GLFW.GLFW_KEY_PAGE_DOWN);
-    static final List<KeyMapping> KEYS = List.of(CONFIRM, CANCEL, ROTATE, FOLLOW, FORWARD, BACK, LEFT, RIGHT, RAISE, LOWER);
-    private static final double LOOK_DISTANCE = 64;
-    private static final float ALPHA = .5F;
-    private static final int POLL_TICKS = 10;
 
-    private static final CompanionBuildGhost ghost = new CompanionBuildGhost();
-    /** The building being placed (null: no placement is open) and what the server last sent of it for the current turn. */
-    private static String building;
+    static final KeyMapping OPEN = key("open", GLFW.GLFW_KEY_B), CONFIRM = key("confirm", GLFW.GLFW_KEY_ENTER),
+            CANCEL = key("cancel", GLFW.GLFW_KEY_BACKSPACE), FOLLOW = key("follow", GLFW.GLFW_KEY_H),
+            ROTATE = key("rotate", GLFW.GLFW_KEY_R), RAISE = key("height_up", GLFW.GLFW_KEY_UP), LOWER = key("height_down", GLFW.GLFW_KEY_DOWN),
+            FORWARD = key("nudge_forward", GLFW.GLFW_KEY_PAGE_UP), BACK = key("nudge_back", GLFW.GLFW_KEY_PAGE_DOWN),
+            LEFT = key("left", GLFW.GLFW_KEY_LEFT), RIGHT = key("right", GLFW.GLFW_KEY_RIGHT);
+    static final List<KeyMapping> KEYS = List.of(OPEN, CONFIRM, CANCEL, FOLLOW, ROTATE, FORWARD, BACK, LEFT, RIGHT, RAISE, LOWER);
+    private static final double LOOK_DISTANCE = 64;
+    private static final int POLL_TICKS = 10;
+    private static CompanionBuildGhost ghost = new CompanionBuildGhost();
+
+    private static CompanionBuildingsScreen menu;
+    private static ClientLevel world;
+    private static String lastChosen, hiddenRequest;
     private static CompanionBuildPlacement.Preview preview;
-    private static int rotation;
-    private static BlockPos corner = BlockPos.ZERO;
-    /** The building the window was opened for by the server's order (not to be offered twice). */
-    private static String offered;
-    /** Nudged by keys: stays put; otherwise follows the crosshair. */
-    private static boolean locked;
-    /** The last block the crosshair rested on: looking at the sky leaves the ghost there. */
+    private static int rotation, heightOffset, requestId, pollTicks;
     private static BlockPos spot;
-    private static boolean confirming;
-    private static int pollTicks, ticks, quiet;
+    private static boolean locked, confirming;
 
     private CompanionGhostPlacement() { }
 
-    static void forgetWorld() { close(); }
+    static boolean isOpen(CompanionBuildingsScreen screen) { return menu == screen; }
+    static CompanionBuildingsScreen menu() { return menu; }
+    static boolean confirming() { return confirming; }
 
-    private static void close() {
-        ghost.close();
-        building = null; preview = null; confirming = false; spot = null; locked = false; pollTicks = 0; offered = null;
+    static void forgetWorld() {
+        close();
+        CompanionBuildSites.clear();
+        CompanionBuildThumbnails.clear();
+        lastChosen = hiddenRequest = null;
     }
 
-    /** The building whose ghost is open (for the panel), or null. */
-    static String active() { return building == null || preview == null ? null : building; }
-    static String keyName(KeyMapping key) { return name(key); }
-    static List<String> moveKeys() { return List.of(name(FORWARD), name(BACK), name(LEFT), name(RIGHT)); }
+    private static void close() {
+        requestId++;
+        ghost.close();
+        menu = null;
+        world = null;
+        preview = null;
+        spot = null;
+        rotation = heightOffset = 0;
+        locked = confirming = false;
+        pollTicks = POLL_TICKS;
+    }
 
-    /**
-     * Runs on the integrated server's thread as the player; the answer comes back on the client thread, and only for the world that asked.
-     * The answer is null when the server has no such player (gone, left): every callback copes with it. False when nothing was sent at all.
-     */
+    /** Jobs read the integrated server's world. Only its original client level can consume the answer. */
     static <T> boolean onServer(Function<ServerPlayer, T> job, Consumer<T> done) {
         Minecraft minecraft = Minecraft.getInstance();
         var server = minecraft.getSingleplayerServer();
-        if (server == null || minecraft.player == null) return false;
+        if (server == null || minecraft.player == null || minecraft.level == null) return false;
         UUID id = minecraft.player.getUUID();
-        var world = minecraft.level;
+        var level = minecraft.level;
+        var dimension = level.dimension();
         server.execute(() -> {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
-            T answer = player == null ? null : job.apply(player);
-            minecraft.execute(() -> { if (minecraft.level == world) done.accept(answer); });
+            T answer = player == null || player.level().dimension() != dimension ? null : job.apply(player);
+            minecraft.execute(() -> { if (minecraft.level == level) done.accept(answer); });
         });
         return true;
     }
 
-    static void tick() {
+    static void show(String name) {
+        show(name, true);
+    }
+
+    private static void show(String name, boolean cursor) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || minecraft.player == null) { close(); drain(); return; }
-        ticks++;
-        if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; poll(); }
-        if (building == null || preview == null || minecraft.screen != null) { drain(); return; }
-        boolean nudged = false;
-        while (ROTATE.consumeClick()) { rotation = (rotation + 1) % 4; turned(); }
+        if (confirming || minecraft.level == null || minecraft.player == null) return;
+        if (minecraft.getSingleplayerServer() == null) {
+            minecraft.gui.setOverlayMessage(Component.literal("Постройки доступны в одиночном мире."), false);
+            return;
+        }
+        if (menu == null || name != null && !name.equals(menu.chosen())) {
+            menu = new CompanionBuildingsScreen(name == null ? lastChosen : name);
+            world = minecraft.level;
+            if (spot == null) follow(minecraft);
+            choose(menu.chosen());
+        }
+        if (cursor) CompanionNavigation.show(menu);
+        else {
+            var window = minecraft.getWindow();
+            menu.init(minecraft, window.getGuiScaledWidth(), window.getGuiScaledHeight());
+        }
+        menu.revealChosen();
+        menu.refreshMaterials();
+    }
+
+    static void aim() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (menu != null && minecraft.screen == menu) minecraft.setScreen(null);
+    }
+
+    static void choose(String name) {
+        lastChosen = name;
+        preview = null;
+        requestPreview();
+    }
+
+    private static void requestPreview() {
+        int id = ++requestId;
+        String name = menu.chosen();
+        int turn = rotation;
+        onServer(player -> CompanionBuildPlacement.preview(player.serverLevel(), name, turn), result -> {
+            if (requestId != id) return;
+            preview = result;
+            if (result == null) message("Не удалось прочитать постройку «" + name + "».");
+            else ghost.bake(result.blocks());
+        });
+    }
+
+    static void scroll(InputEvent.MouseScrollingEvent event) {
+        if (Minecraft.getInstance().screen == null && wheel(event.getScrollDeltaY(), false)) event.setCanceled(true);
+    }
+
+    static boolean wheel(double delta, boolean overPanel) {
+        if (menu == null) return CompanionBuildSites.scroll(delta);
+        if (confirming || delta == 0) return true;
+        int steps = (int) Math.copySign(Math.max(1, Math.abs(delta)), delta);
+        if (Screen.hasControlDown()) rotate(steps);
+        else if (overPanel || !CompanionBuildSites.scroll(delta)) menu.cycle(steps);
+        return true;
+    }
+
+    private static void rotate(int steps) {
+        int next = Math.floorMod(rotation + steps, 4);
+        if (next == rotation) return;
+        rotation = next;
+        preview = null;
+        requestPreview();
+    }
+
+    static boolean previewKey(int key, int scan) {
+        if (ROTATE.matches(key, scan) && ROTATE.getKeyModifier().isActive(null)) rotate(1);
+        else if (RAISE.matches(key, scan) && RAISE.getKeyModifier().isActive(null)) heightOffset++;
+        else if (LOWER.matches(key, scan) && LOWER.getKeyModifier().isActive(null)) heightOffset--;
+        else return false;
+        return true;
+    }
+
+    static void keyInput(InputEvent.Key event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (OPEN.matches(event.getKey(), event.getScanCode()) && OPEN.getKeyModifier().isActive(null)) {
+            // Minecraft queues clicks even for key repeats. Only a new press should free the cursor.
+            if (event.getAction() == GLFW.GLFW_REPEAT && minecraft.screen == null) OPEN.consumeClick();
+            if (event.getAction() == GLFW.GLFW_PRESS && menu != null && minecraft.screen == menu) hideCatalogue();
+            return;
+        }
+        // Escape normally opens the pause screen before the client receives a key event.
+        if (event.getKey() != GLFW.GLFW_KEY_ESCAPE || event.getAction() != GLFW.GLFW_PRESS) return;
+        if (menu == null || !(minecraft.screen instanceof PauseScreen)) return;
+        minecraft.setScreen(null);
+        cancelOrder();
+    }
+
+    /** While the cursor is free the catalogue handles its own keys. */
+    static void tick(ClientTickEvent.Pre event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        CompanionBuildSites.tick(minecraft);
+        if (menu != null && (minecraft.level != world || minecraft.player == null)) forgetWorld();
+        if (minecraft.level == null || minecraft.player == null) { drain(); return; }
+        if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null);
+        if (menu == null) {
+            if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; poll(); }
+            drain();
+            return;
+        }
+        if (minecraft.screen == null || minecraft.screen == menu) menu.refreshMaterials();
+        if (minecraft.screen != null) { drain(); return; }
+
+        if (confirming) { drain(); return; }
+        if (CANCEL.consumeClick()) { cancelOrder(); drain(); return; }
+        while (ROTATE.consumeClick()) rotate(1);
+        while (RAISE.consumeClick()) heightOffset++;
+        while (LOWER.consumeClick()) heightOffset--;
         Direction facing = minecraft.player.getDirection();
         BlockPos nudge = BlockPos.ZERO;
         while (FORWARD.consumeClick()) nudge = nudge.relative(facing);
         while (BACK.consumeClick()) nudge = nudge.relative(facing.getOpposite());
         while (LEFT.consumeClick()) nudge = nudge.relative(facing.getCounterClockWise());
         while (RIGHT.consumeClick()) nudge = nudge.relative(facing.getClockWise());
-        while (RAISE.consumeClick()) nudge = nudge.above();
-        while (LOWER.consumeClick()) nudge = nudge.below();
-        if (!nudge.equals(BlockPos.ZERO)) { locked = true; corner = corner.offset(nudge); nudged = true; }
-        while (FOLLOW.consumeClick()) locked = false;
-        if (!locked && !nudged) follow(minecraft);
-        while (CANCEL.consumeClick()) { cancelOrder(); return; }
-        while (CONFIRM.consumeClick()) if (!confirming) confirm();
+        if (!nudge.equals(BlockPos.ZERO)) { locked = true; spot = spot.offset(nudge); }
+        while (FOLLOW.consumeClick()) { locked = false; heightOffset = 0; }
+        if (!locked) follow(minecraft);
+        if (CONFIRM.consumeClick() && preview != null) confirm();
+        drain();
     }
 
-    /** The player gives the order up (Backspace, or «Отмена» and Esc in the window): dropped on the server, the ghost closed. */
+    /** Closing the picker with B is purely local, even when a spoken order is waiting for a site. */
+    private static void hideCatalogue() {
+        if (menu == null || confirming) return;
+        hiddenRequest = menu.chosen();
+        aim();
+        close();
+    }
+
     static void cancelOrder() {
-        // Said only when an order was there to drop: «Отмена» of a window opened from the tasks without an order says nothing.
-        onServer(player -> { boolean had = CompanionBuildPlacement.pendingName(player) != null; CompanionBuildPlacement.cancel(player); return had; },
-                had -> { if (Boolean.TRUE.equals(had)) message("Ладно, не строю."); });
-        close(); quiet = ticks + POLL_TICKS * 2;
+        if (menu == null || confirming) return;
+        onServer(player -> {
+            boolean pending = CompanionBuildPlacement.pendingName(player) != null;
+            if (pending) CompanionBuildPlacement.cancel(player);
+            return pending;
+        }, had -> { if (Boolean.TRUE.equals(had)) message("Ладно, не строю."); });
+        aim();
+        close();
     }
 
-    /** The window's «Строить»: the ghost of {@code name} opens. Nothing is ordered: the server only reads the building out. */
-    static void show(String name) {
-        onServer(player -> CompanionBuildPlacement.preview(player.serverLevel(), name, 0), first -> { if (first != null) open(name, first); });
-    }
-
-    /**
-     * «Построй <постройку>» said or typed ({@code command} is the line the local parser made of it): the window opens on that building
-     * instead of an order. False for anything else: the plank house, «дострой», another command.
-     */
+    /** Direct orders for catalogue buildings go through the same selector as the tasks window and B. */
     static boolean offer(String command) {
         Minecraft minecraft = Minecraft.getInstance();
         if (!command.startsWith("companion work build_house ") || minecraft.level == null || minecraft.player == null || minecraft.getSingleplayerServer() == null) return false;
         String item = CompanionLocalCommands.actions(command).getFirst().item();
-        var building = dev.aicompanion.entity.CompanionVillageBuildings.resolve(item, minecraft.level.getBiome(minecraft.player.blockPosition()));
+        var building = CompanionVillageBuildings.resolve(item, minecraft.level.getBiome(minecraft.player.blockPosition()));
         if (building == null) return false;
-        CompanionBuildingsScreen.show(building.name());
+        show(building.name());
         return true;
     }
 
     private static void drain() { for (KeyMapping key : KEYS) while (key.consumeClick()) { } }
 
-    /** Does an order (one the model made) wait for a placement: the window is offered for it, once, unless a ghost is already open. */
     private static void poll() {
+        int id = requestId;
         onServer(CompanionBuildPlacement::pendingName, pending -> {
-            if (pending == null) { offered = null; return; }
-            if (building != null || pending.equals(offered) || ticks < quiet || !opensOver(Minecraft.getInstance().screen)) return;
-            offered = pending;
-            CompanionBuildingsScreen.show(pending);
+            if (menu != null || id != requestId) return;
+            if (pending == null) { hiddenRequest = null; return; }
+            if (pending.equals(hiddenRequest)) return;
+            var screen = Minecraft.getInstance().screen;
+            if (screen == null || screen instanceof CompanionChatScreen || screen instanceof CompanionTasksScreen) show(pending);
         });
     }
 
-    /** The window replaces no screen but the mod's own chat and tasks (the order was typed in the chat); over any other it waits. */
-    private static boolean opensOver(net.minecraft.client.gui.screens.Screen screen) {
-        return screen == null || screen instanceof CompanionChatScreen || screen instanceof CompanionTasksScreen;
-    }
-
-    private static void open(String name, CompanionBuildPlacement.Preview first) {
-        String was = offered;
-        close();
-        offered = was; building = name; preview = first; rotation = 0;
-        follow(Minecraft.getInstance());
-        ghost.bake(first.blocks());
-    }
-
-    /** Another turn: the server turns the building (the one place that knows how), and the ghost is baked again when it is here. */
-    private static void turned() {
-        String name = building; int wanted = rotation;
-        onServer(player -> CompanionBuildPlacement.preview(player.serverLevel(), name, wanted), turned -> {
-            if (turned == null || !name.equals(building) || wanted != rotation) return;
-            preview = turned;
-            ghost.bake(turned.blocks());
-        });
+    private static BlockPos corner() {
+        return spot.offset(-preview.sizeX() / 2, heightOffset, -preview.sizeZ() / 2);
     }
 
     private static void confirm() {
+        if (CompanionBuildSites.occupied(corner(), preview)) {
+            Minecraft.getInstance().gui.setOverlayMessage(Component.literal("Здесь уже запланирована постройка. Выбери другое место."), false);
+            return;
+        }
         confirming = true;
-        String name = building; int turn = rotation; BlockPos at = corner;
-        // The server's reason leaves the ghost to be moved; its yes either gave the place to the order that waited, or asks for the order now.
+        var session = menu;
+        String name = menu.chosen();
+        int turn = rotation;
+        BlockPos at = corner();
         boolean sent = onServer(player -> CompanionBuildPlacement.settle(player, name, turn, at), answer -> {
+            if (menu != session) return;
             confirming = false;
             if (answer == null) message("Не смог связаться с миром, нажми ещё раз.");
             else if (answer.why() != null) message(answer.why());
             else {
-                close(); quiet = ticks + POLL_TICKS * 2;
+                var confirmedSite = new CompanionBuildPlacement.Site(name, at, turn);
+                CompanionBuildSites.add(world, confirmedSite, preview, ghost);
+                ghost = new CompanionBuildGhost();
+                close();
                 if (!answer.order()) { message("Принято, строю здесь."); return; }
-                CompanionChatScreen.runLocalCommand("companion work build_house 1 " + new CompanionBuildPlacement.Site(name, at, turn).item().replace(' ', '_'), CompanionDiagnostics.newTrace());
+                order(confirmedSite);
                 if (answer.queued()) message("Место запомнил. Построю, как закончу то, чем занят.");
             }
         });
         if (!sent) confirming = false;
     }
 
-    /** The block looked at is the ground the floor sinks into; the middle of the footprint is under the crosshair. */
+    /** A horizontal nudge pins the centre. Height remains relative to the ground while aiming. */
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
         HitResult hit = player.pick(LOOK_DISTANCE, 1F, false);
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
         else if (spot == null) {
-            // Nothing looked at yet: on the ground a little ahead of the player.
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
             spot = minecraft.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(ahead)).below();
         }
-        corner = spot.offset(-preview.sizeX() / 2, 0, -preview.sizeZ() / 2);
+    }
+
+    static void order(CompanionBuildPlacement.Site site) {
+        CompanionChatScreen.runLocalCommand("companion work build_house 1 " + site.item().replace(' ', '_'), CompanionDiagnostics.newTrace());
     }
 
     static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || building == null || preview == null) return;
-        ghost.draw(event, corner, ALPHA);
-        CompanionBuildGhost.outline(event, corner, preview.sizeX(), preview.sizeY(), preview.sizeZ());
+        boolean terrain = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
+        boolean solid = event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS;
+        // Iris replays the terrain stages with an orthographic light view separate from the camera.
+        if ((solid || terrain) && event.getProjectionMatrix().isAffine()
+                && !event.getModelViewMatrix().equals(RenderSystem.getModelViewMatrix())) {
+            if (solid) CompanionBuildSites.boards(event, true);
+            return;
+        }
+        // Shader packs capture opaque depth before translucent terrain. Late boards show sky fog through the slate.
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            CompanionBuildSites.boards(event, false);
+            return;
+        }
+        // Blend ghosts after shader pack compositing, while scene depth is still available.
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) CompanionBuildSites.render(event, menu);
+        else if (!terrain) return;
+        var minecraft = Minecraft.getInstance();
+        if (preview == null || minecraft.level != world || minecraft.screen != null && minecraft.screen != menu) return;
+        BlockPos at = corner();
+        if (CompanionBuildSites.occupied(at, preview)) return;
+        if (terrain) CompanionBuildGhost.outline(event, at, preview.sizeX(), preview.sizeZ());
+        else ghost.draw(event, at, OpenRouterConfig.BUILD_PREVIEW_TRANSPARENCY.get());
     }
 
     private static void message(String text) {
@@ -221,12 +344,16 @@ final class CompanionGhostPlacement {
         Minecraft.getInstance().gui.getChat().addMessage(Component.literal(companion + ": " + text).withStyle(ChatFormatting.AQUA));
     }
 
-    /** A letter key is named as the keyboard layout has it now (R, or К in the Russian one): the game's own name of a key is read once and kept. */
-    private static String name(KeyMapping key) {
+    static String shortcut() { return OPEN.isUnbound() ? "" : keyName(OPEN); }
+
+    static String keyName(KeyMapping key) {
         var bound = key.getKey();
-        if (bound.getType() == InputConstants.Type.KEYSYM && bound.getValue() >= GLFW.GLFW_KEY_SPACE && key.getKeyModifier() == net.neoforged.neoforge.client.settings.KeyModifier.NONE) {
-            String live = GLFW.glfwGetKeyName(bound.getValue(), -1);
-            if (live != null && !live.isBlank()) return live.toUpperCase(java.util.Locale.ROOT);
+        // Keep letter shortcuts recognizable when the OS input language changes.
+        if (bound.getType() == InputConstants.Type.KEYSYM && key.getKeyModifier() == KeyModifier.NONE) {
+            if (bound.getValue() == GLFW.GLFW_KEY_UP) return "↑";
+            if (bound.getValue() == GLFW.GLFW_KEY_DOWN) return "↓";
+            if (bound.getValue() >= GLFW.GLFW_KEY_A && bound.getValue() <= GLFW.GLFW_KEY_Z)
+                return Character.toString(bound.getValue());
         }
         return key.getTranslatedKeyMessage().getString();
     }

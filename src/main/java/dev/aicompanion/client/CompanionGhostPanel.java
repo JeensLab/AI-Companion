@@ -1,56 +1,63 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.AICompanionMod;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
 
-import java.util.ArrayList;
-import java.util.List;
+import static dev.aicompanion.client.CompanionGhostPlacement.*;
+import static dev.aicompanion.client.settings.CompanionMenuStyle.*;
 
-/**
- * While the ghost of a building is open: a small panel in the top left corner with the building's name and the keys as they are bound now.
- * It takes the place of the hint line above the hotbar and of the hint in the chat. Everything is placed from the scaled window size, so it
- * is the same few lines at every GUI scale: the corner is clear of the chat and the hotbar (both at the bottom), the mood panel (at the
- * right) and the action bar; it is not drawn over an open screen (the chat included) or the debug screen. Client only.
- */
+/** During placement the catalogue keeps drawing as a HUD, with the mouse returned to the world. */
 final class CompanionGhostPanel {
-    private CompanionGhostPanel() { }
-
     static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "ghost_panel");
-    private static final int MARGIN = 6, PAD = 4, MAX_TEXT = 200, MIN_TEXT = 90;
 
-    /** The lines of the panel: the building, then the keys. */
-    static List<Component> lines(String building) {
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.literal("«" + building + "»").withStyle(ChatFormatting.AQUA));
-        lines.add(Component.literal(CompanionGhostPlacement.keyName(CompanionGhostPlacement.CONFIRM) + " — строить здесь"));
-        lines.add(Component.literal(CompanionGhostPlacement.keyName(CompanionGhostPlacement.CANCEL) + " — отмена"));
-        lines.add(Component.literal(CompanionGhostPlacement.keyName(CompanionGhostPlacement.ROTATE) + " — повернуть"));
-        lines.add(Component.literal(CompanionGhostPlacement.keyName(CompanionGhostPlacement.FOLLOW) + " — снова за прицелом"));
-        lines.add(Component.literal("Сдвинуть: " + String.join(" / ", CompanionGhostPlacement.moveKeys())));
-        lines.add(Component.literal("Выше / ниже: " + CompanionGhostPlacement.keyName(CompanionGhostPlacement.RAISE) + " / " + CompanionGhostPlacement.keyName(CompanionGhostPlacement.LOWER)));
-        return lines;
-    }
+    private CompanionGhostPanel() { }
 
     static void render(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
-        String building = CompanionGhostPlacement.active();
-        if (building == null || minecraft.options.hideGui || minecraft.screen != null || minecraft.level == null || minecraft.getDebugOverlay().showDebugScreen()) return;
-        var font = minecraft.font;
-        // A third of the width at most: at a big GUI scale the window is few units wide, and the lines wrap instead.
-        int maxText = Math.clamp(graphics.guiWidth() / 3 - 2 * PAD - MARGIN, MIN_TEXT, MAX_TEXT);
-        List<FormattedCharSequence> wrapped = new ArrayList<>();
-        for (Component line : lines(building)) wrapped.addAll(font.split(line, maxText));
-        int textWidth = 0;
-        for (var line : wrapped) textWidth = Math.max(textWidth, font.width(line));
-        int x = MARGIN, y = MARGIN, width = textWidth + 2 * PAD, height = wrapped.size() * font.lineHeight + 2 * PAD;
-        graphics.fill(x, y, x + width, y + height, 0x90151C27);
-        graphics.fill(x, y, x + 1, y + height, 0xFF75D9CB);
-        for (int i = 0; i < wrapped.size(); i++) graphics.drawString(font, wrapped.get(i), x + PAD, y + PAD + i * font.lineHeight, 0xFFDCE4EE, false);
+        var panel = menu();
+        if (panel == null || minecraft.screen != null || minecraft.level == null
+                || minecraft.options.hideGui || minecraft.getDebugOverlay().showDebugScreen()) return;
+        panel.renderHud(graphics);
+        hints(graphics, panel);
+    }
+
+    static void hints(GuiGraphics graphics, CompanionBuildingsScreen panel) {
+        Minecraft minecraft = Minecraft.getInstance();
+        MutableComponent line = Component.empty();
+        if (confirming()) {
+            line.append("Проверяю место…");
+        } else {
+            hint(line, "Колесо", "Выбор");
+            hint(line, Minecraft.ON_OSX ? "Cmd+колесо" : "Ctrl+колесо", "Поворот");
+            hint(line, keyName(RAISE) + "/" + keyName(LOWER), "Высота");
+            if (minecraft.screen == panel) hint(line, "ЛКМ", "Навести");
+            else hint(line, keyName(CONFIRM), "Строить");
+            hint(line, "Esc", "Отмена");
+        }
+        int width = graphics.guiWidth();
+        int available = width - panel.panelWidth() - 12;
+        int textWidth = minecraft.font.width(line);
+        float scale = Math.min(.85F, (float) available / textWidth);
+        int boxWidth = (int) Math.ceil(textWidth * scale) + 8;
+        int x = Math.max((width - boxWidth) / 2, panel.panelWidth() + 2);
+        int y = graphics.guiHeight() - Math.max(minecraft.gui.leftHeight, minecraft.gui.rightHeight) - 12;
+        graphics.fill(x, y, x + boxWidth, y + 12, PANEL);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(x + 4, y + (12 - minecraft.font.lineHeight * scale) / 2, 0);
+        pose.scale(scale, scale, 1);
+        graphics.drawString(minecraft.font, line, 0, 0, INK, false);
+        pose.popPose();
+    }
+
+    private static void hint(MutableComponent line, String key, String action) {
+        if (!line.getSiblings().isEmpty()) line.append("    ");
+        line.append(key + " ");
+        line.append(Component.literal(action).withColor(ACCENT & 0xffffff));
     }
 }

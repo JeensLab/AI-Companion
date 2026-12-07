@@ -2,7 +2,9 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
@@ -63,6 +65,13 @@ final class CompanionBuildOrder {
         var steps = house.steps;
         var step = steps.get(index);
         if (house.placed.get(index) || step.stage() > gate || !affordable(step)) return false;
+        // Furniture can seal the last patch of dirt if the floor material arrives later.
+        if (house.template && step.pos().getY() == house.base.getY() + 1
+                && (step.state().is(BlockTags.STAIRS) || step.state().is(Blocks.CRAFTING_TABLE))) {
+            BlockPos floor = step.pos().below();
+            for (int i = 0; i < steps.size() && steps.get(i).pos().getY() == house.base.getY(); i++)
+                if (steps.get(i).pos().equals(floor) && !house.placed.get(i)) return false;
+        }
         if (!step.door()) return true;
         for (int other = 0; other < steps.size(); other++)
             if (other != index && !house.placed.get(other) && !steps.get(other).door() && (!affordable(steps.get(other)) || house.room.skips(other, steps))) return false;
@@ -88,14 +97,16 @@ final class CompanionBuildOrder {
         for (int index = 0; index < steps.size(); index++)
             if (!house.placed.get(index) && !house.room.skips(index, steps) && (!house.template || buildable(index, gate))) open.add(index);
         if (open.isEmpty()) return Choice.NO_BLOCK;
-        open.sort(Comparator.<Integer>comparingInt(index -> steps.get(index).stage()).thenComparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter())));
+        // On a column the nearest roof tile can hide the rest of its row. Work back towards the column.
+        var distance = Comparator.<Integer>comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter()));
+        open.sort(Comparator.<Integer>comparingInt(index -> steps.get(index).stage()).thenComparing(house.onScaffold ? distance.reversed() : distance));
         noDirt = null;
         int from = 0;
         while (from < open.size()) {
             int stage = steps.get(open.get(from)).stage();
             int to = from;
             while (to < open.size() && steps.get(open.get(to)).stage() == stage) to++;
-            Choice choice = inStage(level, open.subList(from, to), stage, gate);
+            Choice choice = inStage(level, open.subList(from, to));
             if (choice != null) return choice;
             from = to;
         }
@@ -106,7 +117,7 @@ final class CompanionBuildOrder {
      * A block of this layer to go on with. NONE: nothing above this layer is asked (the plank house; on a column, a block of the layer waits for
      * the ground). Null: no block of the layer can be set down, the layers above are asked.
      */
-    private Choice inStage(ServerLevel level, List<Integer> blocks, int stage, int gate) {
+    private Choice inStage(ServerLevel level, List<Integer> blocks) {
         var steps = house.steps;
         boolean forTheGround = false;
         for (int index : blocks) {
@@ -132,7 +143,7 @@ final class CompanionBuildOrder {
         }
         if (!house.template) return Choice.NONE;
         if (house.onScaffold) return forTheGround ? Choice.NONE : null;
-        CompanionHouse.Result up = scaffoldFor(level, stage, gate);
+        CompanionHouse.Result up = scaffoldFor(level, blocks);
         if (up == null) return null;
         if (up.state() != CompanionHouse.State.FAILED) return new Choice(-1, null, up);
         // No dirt for a column is the refusal of this layer only: the layers above go on, and it is said if nothing else can be set down.
@@ -141,19 +152,18 @@ final class CompanionBuildOrder {
     }
 
     /** Nothing of this stage is reached from the ground: a column of dirt for the nearest block that one reaches. Null when no column helps. */
-    private CompanionHouse.Result scaffoldFor(ServerLevel level, int stage, int gate) {
+    private CompanionHouse.Result scaffoldFor(ServerLevel level, List<Integer> blocks) {
         if (house.scaffolds >= CompanionHouse.MAX_SCAFFOLDS) return null;
         var steps = house.steps;
         List<Integer> unreached = new ArrayList<>();
-        for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && steps.get(index).stage() == stage && house.site.free(level, steps.get(index)) && house.site.supported(level, steps.get(index)) && buildable(index, gate)) unreached.add(index);
-        unreached.sort(Comparator.comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter())));
+        for (int index : blocks)
+            if (house.site.free(level, steps.get(index)) && house.site.supported(level, steps.get(index))) unreached.add(index);
         int searched = 0;
         for (int index : unreached) {
             if (house.noColumn.contains(index)) continue;
             // Each search is many ray casts, and no column may help any block of the stage: a few per tick, the rest the next tick.
             if (searched++ >= COLUMN_SEARCHES_PER_TICK) return CompanionHouse.Result.working();
-            CompanionHouse.Result up = house.columnFor(level, steps.get(index).pos(), steps.get(index).second());
+            CompanionHouse.Result up = house.columnFor(level, steps.get(index).pos(), steps.get(index).second(), unreached);
             if (up == null) { house.noColumn.add(index); continue; }
             return up;
         }

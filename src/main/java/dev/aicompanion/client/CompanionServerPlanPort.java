@@ -373,7 +373,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                     ? dev.aicompanion.entity.CompanionLeaves.soilToDig(companion, level, item, Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion))) : 0;
             // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
             if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
-            for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
+            for (var step : plan.steps()) {
+                String location = step.type().equals("take_items") ? dev.aicompanion.entity.CompanionObtain.CRAFT_SUPPLIES : "near_player";
+                steps.add(new PlannedAction(step.type(), 0, step.count(), step.item(), "auto", location));
+            }
             steps.add(new PlannedAction("verify_item", 0, action.count(), check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });

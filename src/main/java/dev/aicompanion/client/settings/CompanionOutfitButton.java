@@ -34,7 +34,7 @@ final class CompanionOutfitButton extends Button {
     }
 
     @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
-        CompanionMenuButton.drawSurface(g, getX(), getY(), SIZE, SIZE, isHoveredOrFocused());
+        CompanionMenuStyle.drawSurface(g, getX(), getY(), SIZE, SIZE, isHoveredOrFocused());
         int color = choosing ? CompanionMenuStyle.MUTED : CompanionMenuStyle.ACCENT;
         int left = getX() + (SIZE - 10) / 2, top = getY() + (SIZE - SHIRT.length) / 2;
         for (int row = 0; row < SHIRT.length; row++) {
