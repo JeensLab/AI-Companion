@@ -266,8 +266,8 @@ final class CompanionSorting {
         Map<Group, TreeSet<Integer>> where = new EnumMap<>(Group.class);
         int used = 0, ordinal = 0;
         for (int i = 0; i < live.size(); i++) {
-            // A double chest fills two places: the group in it is named by the first of them, the chests after it shift by two.
-            int spots = places.get(i), first = ordinal + 1;
+            // A double chest fills two places: the group in it is named by the first of them (place 0 is the nearest, «в ближнем»), the chests after it shift by two.
+            int spots = places.get(i), first = ordinal;
             ordinal += spots;
             if (live.get(i) == null) continue;
             boolean any = false;

@@ -290,6 +290,67 @@ public final class CompanionSortingTests {
         });
     }
 
+    /** BG266: one chest is the nearest place, not the second: the answer names it «в ближнем». */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void oneChestIsNamedTheNearestInTheAnswer(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion); Container a = chest(helper, 12);
+        for (int i = 0; i < 5; i++) a.setItem(i * 2, new ItemStack(Items.COBBLESTONE, 10 + i));
+        a.setItem(1, new ItemStack(Items.OAK_LOG, 20)); a.setItem(3, new ItemStack(Items.IRON_ORE, 8)); a.setItem(5, new ItemStack(Items.OAK_LOG, 30)); a.setItem(7, new ItemStack(Items.COAL, 4));
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            String said = companion.getLastTaskResult();
+            helper.assertTrue(said.startsWith("Разложил по 1 сундуку"), said);
+            helper.assertTrue(said.contains("— в ближнем"), "The only chest is not named the nearest: " + said);
+            helper.assertTrue(!said.contains("во втором") && !said.contains("в третьем"), "The only chest is named by a later place: " + said);
+        });
+    }
+
+    /** BG266: the double chest is the nearest place and the single chest after it is the third, not the second and the fourth. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void doubleChestIsNamedTheNearestAndTheChestAfterItTheThird(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion);
+        Container big = doubleChest(helper, 9, 13);
+        Container single = chest(helper, 14);
+        helper.assertTrue(big != null && big.getContainerSize() == 54, "Not a double chest");
+        for (int slot = 0; slot < 30; slot++) big.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 30; slot < 40; slot++) big.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        big.setItem(40, new ItemStack(Items.BREAD, 5)); single.setItem(0, new ItemStack(Items.BREAD, 5)); single.setItem(1, new ItemStack(Items.COBBLESTONE, 7));
+        Container[] chests = {big, single}; Map<Item, Integer> before = totals(companion, chests);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled: " + totals(companion, chests) + " vs " + before);
+            String said = companion.getLastTaskResult();
+            helper.assertTrue(said.startsWith("Разложил по 3 сундукам"), said);
+            helper.assertTrue(said.matches("(?s).*камень и земля[^;]* — в ближнем.*"), "The double chest is not named the nearest: " + said);
+            helper.assertTrue(said.matches("(?s).*дерево[^;]* — в третьем.*"), "The chest after the double one is not named the third: " + said);
+            helper.assertTrue(!said.contains("во втором") && !said.contains("в четвёртом"), "The places after the double chest are off by one: " + said);
+        });
+    }
+
+    /** BG266: two single chests are the nearest and the second places, not the second and the third. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void twoSinglesAreNamedTheNearestAndTheSecond(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); bagOf(companion);
+        Container a = chest(helper, 9), b = chest(helper, 14);
+        for (int slot = 0; slot < 3; slot++) a.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        a.setItem(3, new ItemStack(Items.OAK_LOG, 64));
+        for (int slot = 0; slot < 3; slot++) b.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        b.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+        Container[] chests = {a, b}; Map<Item, Integer> before = totals(companion, chests);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled: " + totals(companion, chests) + " vs " + before);
+            String said = companion.getLastTaskResult();
+            helper.assertTrue(said.startsWith("Разложил по 2 сундукам"), said);
+            helper.assertTrue(said.matches("(?s).*камень и земля[^;]* — в ближнем.*"), "The nearest chest is not named the nearest: " + said);
+            helper.assertTrue(said.matches("(?s).*дерево[^;]* — во втором.*"), "The second chest is not named the second: " + said);
+            helper.assertTrue(!said.contains("в третьем"), "The second chest is called the third: " + said);
+        });
+    }
+
     /** BG266: a single chest and a barrel are one place each: two singles and a barrel are three places, not four. */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
     public static void singlesAndBarrelsCountOnePlaceEach(GameTestHelper helper) {
