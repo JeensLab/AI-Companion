@@ -174,6 +174,7 @@ public final class CompanionGatherStallTests {
         var started = c.startWork("gather_wood", "", 1);
         h.assertTrue(started.success(), "Order not accepted: " + started.message());
         long work = c.activeWorkId();
+        h.assertTrue(work != 0, "The order has no work id");
         int[] falls = {0};
         String[] where = {""};
         float[] health = {c.getHealth()};
@@ -183,6 +184,7 @@ public final class CompanionGatherStallTests {
             if (hurt != null && hurt.is(net.minecraft.world.damagesource.DamageTypes.FALL) && c.getHealth() < health[0]) { falls[0]++; where[0] += " " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString(); }
             health[0] = c.getHealth();
             if (h.getTick() == 1600) {
+                h.assertTrue(c.isAlive(), "Dead by tick 1600: " + c.getLastDamageSource());
                 h.assertTrue(falls[0] == 0, "Hurt by a fall " + falls[0] + " times, at" + where[0] + ": " + c.getLastTaskResult());
                 // Wood or an honest answer, not an order still going round the pit; once it ended, he may pick up his digging's drops.
                 h.assertTrue(c.workResult(work) != null, "Still gathering at tick 1600: " + c.getLastTaskResult());
