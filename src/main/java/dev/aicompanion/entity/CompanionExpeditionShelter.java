@@ -55,7 +55,9 @@ final class CompanionExpeditionShelter {
                 || CompanionMineSite.wayOut(mine).size() != CompanionMineSite.wayUp(mine).size()) return -1;
         boolean block = CompanionSeal.available(owner) > 0;
         for (int hold = Math.max(Math.max(at, 2), Math.min(last, FROM_STEP)); hold <= last; hold++) {
-            if (!stairway(route, hold) || !block && !mine.temporary().contains(route.get(hold - 1).above())) continue;
+            BlockPos plug = route.get(hold - 1).above();
+            // With no block in the bag the plug of his own must stand in its cell still, not be recorded over air.
+            if (!stairway(route, hold) || !block && !(mine.temporary().contains(plug) && level.getBlockState(plug).isCollisionShapeFullBlock(level, plug))) continue;
             List<BlockPos> niche = niche(level, route, hold);
             if (niche != null && !foeIn(level, route, at, hold, niche)) return hold;
         }
@@ -96,7 +98,7 @@ final class CompanionExpeditionShelter {
                 BlockPos next = at.relative(side);
                 if (next.equals(plug) || seen.contains(next)) continue;
                 if (!level.hasChunkAt(next)) return null;
-                if (!level.getBlockState(next).getCollisionShape(level, next).isEmpty()) continue;
+                if (level.getBlockState(next).isCollisionShapeFullBlock(level, next)) continue;
                 if (!own.contains(next)) return null;
                 seen.add(next);
                 queue.add(next);

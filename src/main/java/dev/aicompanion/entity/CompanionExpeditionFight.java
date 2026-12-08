@@ -359,13 +359,18 @@ final class CompanionExpeditionFight {
         if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
-        return at >= 0 && (at < way.size() - 1 || shelterable());
+        // No retreat begins on the climb (CompanionExpedition.tick), so there the stairs to shut himself in are no way to leave a foe.
+        return at >= 0 && (at < way.size() - 1 || !w.expedition.climbing() && shelterable());
     }
 
-    /** At the end of his way, in a cave, he has stairs of his own to shut himself in (and is not burning): to leave is to go down them. */
+    /**
+     * At the end of his way, in a cave, he has stairs of his own to shut himself in (and is not burning): to leave is to go down them. A "no" is kept for
+     * {@link CompanionExpeditionShelter#LOOK} ticks, a "yes" for the tick only (the retreat that follows asks the same tick): a niche that stopped qualifying must
+     * not send him to rest at the entrance. Cost: a flood fill of a few cells per tick while he is wounded, hounded and at the end of the way in a cave.
+     */
     private boolean shelterable() {
         long now = owner.level().getGameTime();
-        if (now - sheltersAt >= CompanionExpeditionShelter.LOOK) {
+        if (now != sheltersAt && (shelterable || now - sheltersAt >= CompanionExpeditionShelter.LOOK)) {
             sheltersAt = now;
             List<BlockPos> route = shelter.route();
             shelterable = shelter.hold(route, CompanionExpeditionRetreat.closest(route, owner.blockPosition())) >= 0;

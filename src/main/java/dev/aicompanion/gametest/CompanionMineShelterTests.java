@@ -41,7 +41,7 @@ import static dev.aicompanion.gametest.CompanionMineRetreatFightTests.wounded;
 public final class CompanionMineShelterTests {
     /** The cavern's height over the old stairs (the arena is 21 high: five stairs fit under the pit), the health, the window and the wait after it. */
     private static final int FALL = 4, TICKS = 120, AFTER_TICKS = 900, PINNED = 80;
-    private static final float HEALTH = 7;
+    private static final float HEALTH = 7, LOW = 4;
     private static final double SPEED = .2, SLOW = .05, BLOW = .5;
     private static final String SHELTERED = "укрылся";
 
@@ -273,6 +273,39 @@ public final class CompanionMineShelterTests {
             h.assertTrue(h.getTick() - second[0] < AFTER_TICKS, "The plug of the shelter is still in its cell or in the record" + trace);
             // Out of its cell, and out of the record too (a plug the record still has is one that the stairs are cut at, the next time round).
             if (h.getLevel().getBlockState(plug).canBeReplaced() && site.temporary().isEmpty() && site.plug() == null) h.succeed();
+        });
+    }
+
+    /**
+     * Review of 6d59663c, finding 1: on the climb to the surface (an order for the surface, begun at the entrance of a mine begun again in a cave) no retreat is begun from a
+     * fight, so the way down his stairs is no way to leave a foe: wounded, with a zombie that stands still in his reach, he strikes it. (Red on 6d59663c: the shelter counted as
+     * a way out in the climb too, the melee goal let the zombie go and he stood with his sword down.)
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void woundedOnTheClimbAtTheEntranceOfAMineBegunAgainHeStrikesAZombieNotLetsItGo(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, FALL);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, 5);
+        wounded(c, pit);
+        // Wounded for a lone zombie's blow of three (the limit is five), and the zombie stands still with no target: nothing but his own sword can hurt it.
+        c.setHealth(LOW);
+        List<Zombie> zombies = chasers(h, 0, pit.east(2));
+        boolean[] climbed = {false};
+        float full = zombies.get(0).getHealth();
+        h.assertTrue(c.startWork("dig_for_diamonds", "surface", 1).success(), "The order was not accepted");
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            String trace = trace(h, c, site, stairs.get(2).above(), zombies);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if ("CLIMB".equals(c.expeditionStage())) climbed[0] = true;
+            if (zombies.get(0).isAlive() && zombies.get(0).getHealth() >= full) {
+                h.assertTrue(h.getTick() - begun < TICKS, "He did not strike the zombie in his reach (was on the climb: " + climbed[0] + ")" + trace);
+                return;
+            }
+            h.assertTrue(climbed[0], "SETUP: he was never on the climb" + trace);
+            h.succeed();
         });
     }
 
