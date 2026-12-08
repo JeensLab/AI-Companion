@@ -163,6 +163,30 @@ public final class CompanionCampfireTests {
     }
 
     /**
+     * Another order over an accepted guitar is heard, not silent (#264, stream 29.11: «давай, давай» took him off on a walk and the
+     * guitar he had just promised was gone without a word). The order still comes first; «стоп» keeps its own line, asking for the
+     * music again or an order with no guitar out says nothing of it.
+     */
+    @GameTest(template = "empty", batch = "campfire_request", timeoutTicks = 100)
+    public static void anotherOrderOverTheGuitarIsSaid(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 9, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success() && c.campfire().active(), "The guitar was not taken");
+        int serial = c.autonomyLineSerial();
+        CompanionEvents.executeAction(player, "campfire_song", "next", 1);
+        h.assertTrue(c.campfire().active() && c.autonomyLineSerial() == serial, "Asking for the music again was heard as a switch: " + c.autonomyLine());
+        String reply = CompanionEvents.executeAction(player, "follow", "", 1).message();
+        h.assertTrue(!c.campfire().active(), "The guitar is still out after another order");
+        h.assertTrue(c.autonomyLineSerial() == serial + 1 && "Ладно, гитару потом.".equals(c.autonomyLine()), "No word of the guitar: " + c.autonomyLine());
+        h.assertTrue("Следую за тобой.".equals(reply), "The order's own reply changed: " + reply);
+        CompanionEvents.executeAction(player, "wait", "", 1);
+        h.assertTrue(c.autonomyLineSerial() == serial + 1, "An order with no guitar out spoke of it: " + c.autonomyLine());
+        h.succeed();
+    }
+
+    /**
      * From one tune to the next he stays where he sat down: no standing up, no other seat (owner 09.11: he moved between tunes). The
      * player stands up on a mound six blocks off, out of a walk's reach: the following's «too far, no way» must not take him off his seat.
      */

@@ -91,6 +91,7 @@ public final class CompanionChatScreen extends Screen {
         if (action != null && Minecraft.getInstance().getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
             if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+            OpenRouterClient.recordPlayerOrder(text);
             runLocalCommand(action, trace);
             return;
         }
@@ -638,8 +639,10 @@ public final class CompanionChatScreen extends Screen {
         if (action != null && minecraft.getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
             if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
-            if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration())
+            if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration()) {
+                OpenRouterClient.recordPlayerOrder(text);
                 runLocalCommand(action, trace, aimed);
+            }
             return;
         }
         // A «подбери» word the registry cannot answer: the model picks from the drops lying here, not a whole plan.
