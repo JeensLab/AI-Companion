@@ -87,6 +87,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                 } else super.render(pose, buffers, light, entity, limbSwing, limbAmount, partialTicks, age, yaw, pitch);
             }
         });
+        addLayer(new CompanionOutfitLayer(this, skin));
         addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         addLayer(new GuitarLayer(this, context.getItemRenderer()));
@@ -131,7 +132,11 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
 
     @Override
     public ResourceLocation getTextureLocation(CompanionEntity entity) {
-        return TEXTURES[entity.expression().ordinal()];
+        return texture(entity.expression());
+    }
+
+    public static ResourceLocation texture(dev.aicompanion.CompanionExpression expression) {
+        return TEXTURES[expression.ordinal()];
     }
 
     /** His name, but only outside a GUI: the menu preview draws the name itself, above the model. */
