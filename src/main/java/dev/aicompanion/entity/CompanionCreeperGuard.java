@@ -73,8 +73,13 @@ final class CompanionCreeperGuard {
      */
     private static final int STALL_TICKS = 12;
     private static final double STALL_GAIN = 1;
-    /** His wall comes down when no lit fuse has burned within this many ticks of it; a creeper's fuse is looked for this far round him. */
-    private static final int WALL_QUIET = 40;
+    /**
+     * His wall comes down when no lit fuse has burned within this many ticks of it; a creeper's fuse is looked for this far round him. A live
+     * creeper that is not lit, within that range, keeps it up for up to {@link #WALL_CEILING} ticks of the last fuse (it lights again the
+     * moment the wall is gone, series t123c-1 08.12): a creeper that lost sight of him gives up the chase in some sixty ticks and wanders off, so
+     * fifteen seconds let it go, and he does not stand behind the wall for ever.
+     */
+    private static final int WALL_QUIET = 40, WALL_CEILING = 300;
     private static final double FUSE_NEAR = NEAR + 3;
     /** The blow that kills a lit creeper ({@link #finishes}) is waited for only with this many ticks of the fuse to spare, and its hurt time down to this. */
     private static final int FINISH_SPARE = 2, HURT_HALF = 10;
@@ -113,7 +118,7 @@ final class CompanionCreeperGuard {
 
     private final CompanionEntity owner;
     private boolean active, finished, noBlock, fighting, shielded, dashing, leading, mayStrike, room = true;
-    private long begun, lastSeen, nextLook, nextPlan, nextProbe, lastRetreat, lastFlee, fuseSince, fuseLook, leadAgainAt, runSince, runTick, quietSince;
+    private long begun, lastSeen, fuseAt, nextLook, nextPlan, nextProbe, lastRetreat, lastFlee, fuseSince, fuseLook, leadAgainAt, runSince, runTick, quietSince;
     /** The gap to the creeper when the run last gained on it ({@link #stalled}); below nought before the first step of the run. */
     private double runGap = -1;
     /** What {@link #walksTo} found for a creeper, for which stand, and until when it holds. */
@@ -277,7 +282,7 @@ final class CompanionCreeperGuard {
     private void tickWall(ServerLevel level, long now) {
         Creeper loose = seen(level);
         if (loose != null && burns(loose)) {
-            quietSince = now;
+            quietSince = fuseAt = now;
             wall.rest();
             lookAtFuse(loose, now);
             // A run of its own: the stall of the run that raised the wall is no reason to raise another before a step is tried.
@@ -285,14 +290,16 @@ final class CompanionCreeperGuard {
             retreat(level, loose);
             return;
         }
-        boolean burning = !level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), creeper -> creeper.isAlive() && lit(creeper)).isEmpty();
+        List<Creeper> near = level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), Creeper::isAlive);
+        boolean burning = near.stream().anyMatch(CompanionCreeperGuard::lit);
+        boolean waiting = now - fuseAt < WALL_CEILING && near.stream().anyMatch(creeper -> !creeper.isNoAi());
         owner.getNavigation().stop();
         if (burning) {
-            quietSince = now;
+            quietSince = fuseAt = now;
             wall.rest();
             wall.complete(level);
             mention("held", null, null);
-        } else if (now - quietSince >= WALL_QUIET) {
+        } else if (!waiting && now - quietSince >= WALL_QUIET) {
             mention("down", null, null);
             finished = wall.takeDown(level);
         }
@@ -503,7 +510,7 @@ final class CompanionCreeperGuard {
     /** The wall between him and the creeper is set (the first block of it at least); from now on he holds behind it ({@link #tickWall}). */
     private boolean wallUp(ServerLevel level, Creeper creeper) {
         if (!owner.creeperWallOn || !wall.raise(level, creeper)) return false;
-        quietSince = level.getGameTime();
+        quietSince = fuseAt = level.getGameTime();
         mention("wall", creeper, null);
         return true;
     }
