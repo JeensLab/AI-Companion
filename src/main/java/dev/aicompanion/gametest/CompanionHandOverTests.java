@@ -244,15 +244,20 @@ public final class CompanionHandOverTests {
     /** «Отдай мне все свои вещи» (issue 128): a hand-over of the whole bag, said straight or written by the model, not a chest. */
     @GameTest(template = "empty")
     public static void giveEverythingIsAHandOverOfTheWholeBag(GameTestHelper h) {
-        for (String said : List.of("Отдай мне все свои вещи", "отдай всё", "Олег, дай мне все вещи!")) {
+        for (String said : List.of("Отдай мне все свои вещи", "скинь все предметы", "Олег, дай мне все вещи!")) {
             String command = CompanionLocalCommands.route(said, "Олег", List.of(), false);
             var steps = command == null ? List.<PlannedAction>of() : CompanionLocalCommands.actions(command);
             h.assertTrue(steps.size() == 1 && "give_items".equals(steps.get(0).type()) && "all".equals(steps.get(0).item()), said + " → " + command);
         }
-        String logs = CompanionLocalCommands.route("отдай все бревна", "Олег", List.of(), false);
-        h.assertTrue(logs == null || !logs.endsWith(" all"), "Logs read as everything: " + logs);
-        var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"give_items\",\"item\":\"all\"}]"));
-        h.assertTrue(model.size() == 1 && "all".equals(model.get(0).item()), "Decoded as " + model);
+        // A bare «всё» may be all of the iron just talked about, «ресурсы» are without the tools: the model's, with the talk.
+        for (String said : List.of("отдай все бревна", "дай мне всё", "отдай все ресурсы")) {
+            String command = CompanionLocalCommands.route(said, "Олег", List.of(), false);
+            h.assertTrue(command == null || !command.endsWith(" all"), said + " read as the whole bag: " + command);
+        }
+        // As models write it: a number with it, or an id of its own.
+        var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"give_items\",\"item\":\"all\",\"count\":300},"
+                + "{\"action\":\"give_items\",\"item\":\"minecraft:all\"}]"));
+        h.assertTrue(model.size() == 2 && model.stream().allMatch(step -> "all".equals(step.item())), "Decoded as " + model);
         h.succeed();
     }
 
@@ -268,14 +273,18 @@ public final class CompanionHandOverTests {
         CompanionEvents.getOwnedCompanion(player);
         companion.setItem(0, new ItemStack(Items.COBBLESTONE, 64)); companion.setItem(5, new ItemStack(Items.COBBLESTONE, 30));
         companion.setItem(9, new ItemStack(Items.BREAD, 2)); companion.setItem(26, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(13, new ItemStack(Items.IRON_SHOVEL));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         h.assertTrue(CompanionEvents.executeAction(owner, "give_items", "all", 1).success(), "Hand-over not accepted: " + companion.getLastTaskResult());
+        // As a dig through a hill on the way would: the shovel out, the sword in the bag.
+        companion.takeToolForBlock(Blocks.DIRT.defaultBlockState());
+        h.assertTrue(companion.getMainHandItem().is(Items.IRON_SHOVEL), "No shovel taken out: " + companion.getMainHandItem());
         h.succeedWhen(() -> {
             h.assertTrue(!companion.isWorking() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
             for (int slot = 0; slot < companion.getContainerSize(); slot++) h.assertTrue(companion.getItem(slot).isEmpty(), "Left in the bag: " + companion.getItem(slot));
             h.assertTrue(companion.getMainHandItem().is(Items.STONE_SWORD), "Gave away the sword in his hand");
-            for (var expected : List.of(new ItemStack(Items.COBBLESTONE, 94), new ItemStack(Items.BREAD, 2), new ItemStack(Items.IRON_PICKAXE))) {
+            for (var expected : List.of(new ItemStack(Items.COBBLESTONE, 94), new ItemStack(Items.BREAD, 2), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_SHOVEL))) {
                 int got = owner.getInventory().countItem(expected.getItem()) + h.getLevel().getEntitiesOfClass(ItemEntity.class, owner.getBoundingBox().inflate(6),
                         e -> e.getItem().is(expected.getItem())).stream().mapToInt(e -> e.getItem().getCount()).sum();
                 h.assertTrue(got == expected.getCount(), expected.getItem() + ": " + got + " of " + expected.getCount() + " reached the player");

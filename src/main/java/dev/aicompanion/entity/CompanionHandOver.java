@@ -64,7 +64,8 @@ final class CompanionHandOver {
      * with, sealed with, thrown out or stood on on the way to the player.
      */
     int reserved(ItemStack stack) {
-        if (w.job != CompanionWork.Job.GIVE) return 0;
+        // «Всё» keeps nothing back on the way: the bag lays the steps and digs the way to the player, and what is left is given.
+        if (w.job != CompanionWork.Job.GIVE || all()) return 0;
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
@@ -183,6 +184,8 @@ final class CompanionHandOver {
         }
         if (w.owner.travel().goal() != null) w.owner.travel().reset();
         w.owner.getNavigation().stop();
+        // A tool taken out on the way goes back to the bag and his own hand comes back: what he held stays his.
+        if (all()) w.owner.putToolAway();
         int left = Math.min(w.requestedCount, carried), given = 0;
         ItemStack shown = ItemStack.EMPTY;
         boolean spawnRefused = false;
@@ -231,7 +234,7 @@ final class CompanionHandOver {
             return;
         }
         w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
-                : all() ? "Бросил тебе " + list(tossed) + " — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
+                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
     }

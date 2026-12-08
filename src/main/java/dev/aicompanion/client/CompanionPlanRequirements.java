@@ -129,7 +129,8 @@ public final class CompanionPlanRequirements {
             }
             result.add(step);
         }
-        for (String item : handed) if (result.stream().noneMatch(step -> step.type().equals("give_items") && step.item().equals(item)))
+        // «Сделай мне меч и отдай всё»: the sword goes with the whole bag, not by a step of its own that finds nothing left.
+        for (String item : handed) if (result.stream().noneMatch(step -> step.type().equals("give_items") && (step.item().equals(item) || "all".equals(step.item()))))
             result.add(new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
         if (result.equals(decoded.actions())) return decoded;
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");
