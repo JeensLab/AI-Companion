@@ -94,7 +94,10 @@ final class CompanionCombat {
      * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
      * rules. A shooter is still met: standing, he would be shot where he stands. Game is still hunted, the bow is not held back.
      */
-    boolean holdsBack(LivingEntity target) { return standsGround(target) && !c.isWithinMeleeAttackRange(target); }
+    boolean holdsBack(LivingEntity target) {
+        // The cheap reach test first: standsGround searches the mobs about him, and a foe in reach is never held back.
+        return target != null && !c.isWithinMeleeAttackRange(target) && standsGround(target);
+    }
 
     /**
      * The same wound: the foe in his reach is struck from where he stands, with no step to it. It comes to him, and down his stairs a step
