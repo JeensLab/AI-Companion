@@ -347,7 +347,11 @@ public final class CompanionMineRetreatFightTests {
             String trace = " | stage " + c.expeditionStage() + ", answered " + answers[0] + ", zombies' health " + left + ", he at " + rel(h, c.blockPosition()).toShortString()
                     + String.format(", %.1f from his stairs", toStairs(c, stairs)) + ", health " + c.getHealth() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            if (answers[0] >= ANSWERS || left == 0) { h.succeed(); return; }
+            if (answers[0] >= ANSWERS || left == 0) {
+                h.assertTrue(went[0], "SETUP: the zombies died before the retreat began" + trace);
+                h.succeed();
+                return;
+            }
             if (unanswered[0] >= 0 && h.getTick() - unanswered[0] > STOOD_TICKS) {
                 // Out of their reach since (his column of blocks) is as good as nearer his stairs: no blow lands on him there.
                 boolean under = h.getTick() - struck[0] <= STILL_STRUCK;

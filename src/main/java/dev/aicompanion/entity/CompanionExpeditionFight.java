@@ -11,7 +11,6 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,7 +52,7 @@ final class CompanionExpeditionFight {
     private long since = -1, lastBusy, chasedSince;
     /** His own tick count when the retreat now under way began ({@link #caught}); below nought while he is not retreating. */
     private int retreatSince = -1;
-    /** Off his way on the retreat, the nearest he has come to it, and the game time he last came {@link #GAIN} nearer. */
+    /** Off his way on the retreat (since he was last on it), the nearest he has come to it, and the game time he last came {@link #GAIN} nearer. */
     private double nearestWay = Double.MAX_VALUE;
     private long cameNearer;
     private Item tool;
@@ -264,8 +263,13 @@ final class CompanionExpeditionFight {
         BlockPos here = owner.blockPosition();
         double least = Double.MAX_VALUE;
         for (BlockPos cell : way) {
-            if (cell.distSqr(here) <= ON_WAY_SQR) return true;
-            least = Math.min(least, owner.position().distanceToSqr(Vec3.atBottomCenterOf(cell)));
+            if (cell.distSqr(here) <= ON_WAY_SQR) {
+                // Knocked off it later he starts again from there, not from the best of the way he came to it by.
+                nearestWay = Double.MAX_VALUE;
+                return true;
+            }
+            double dx = owner.getX() - cell.getX() - 0.5, dy = owner.getY() - cell.getY(), dz = owner.getZ() - cell.getZ() - 0.5;
+            least = Math.min(least, dx * dx + dy * dy + dz * dz);
         }
         long now = owner.level().getGameTime();
         double gap = Math.sqrt(least);
