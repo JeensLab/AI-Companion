@@ -145,7 +145,7 @@ final class CompanionHouseMaterials {
             if (seen.contains(seed)) continue;
             Set<BlockPos> group = CompanionLogSearch.connected(level, seed, kind.blocks);
             seen.addAll(group);
-            if (CompanionBuildings.builtLogs(level, group) || owner.ownPlacesOnly() && CompanionBuildings.decorated(level, group)) continue;
+            if (CompanionBuildings.builtLogs(level, owner, group) || owner.ownPlacesOnly() && CompanionBuildings.decorated(level, group)) continue;
             count += group.size();
             if (count >= 64) return 64;
         }
@@ -155,6 +155,13 @@ final class CompanionHouseMaterials {
     /** What to get next for what is still to build ({@code required}: items by the layer they are first needed in), given nothing can be set down now. */
     Round next(ServerLevel level, Map<Item, Integer> required) {
         if (++rounds > MAX_ROUNDS) return new Round(null, Map.of());
+        var round = plan(level, required);
+        unobtainable.addAll(round.lacking().keySet());
+        return round;
+    }
+
+    /** Inspect the current bag and failed gathering attempts without starting another round. */
+    Round plan(ServerLevel level, Map<Item, Integer> required) {
         List<ItemStack> virtual = bag();
         boolean table = owner.hasCraftingTableNearby();
         String main = mainWood(required);
@@ -189,7 +196,6 @@ final class CompanionHouseMaterials {
             virtual = new ArrayList<>(usable);
             virtual.addAll(apart);
         }
-        unobtainable.addAll(lacking.keySet());
         if (!raws.isEmpty()) {
             var first = raws.entrySet().iterator().next();
             // What cannot be got is told along with the first round (the summary to the player), though the round itself goes first.
@@ -279,11 +285,13 @@ final class CompanionHouseMaterials {
     }
 
     /** What a round of nothing to gather says: the items, counted, and what stands so far. */
-    static String lackingText(Map<Item, Integer> lacking, int placed, int total, String name) {
+    String lackingText(Map<Item, Integer> lacking, int placed, int total, String name, boolean chest) {
         List<String> list = new ArrayList<>();
         lacking.forEach((item, count) -> list.add(count + " × " + new ItemStack(item).getHoverName().getString()));
         return "Построил всё, что смог: " + placed + " из " + total + " блоков «" + name + "». Не хватает: " + String.join(", ", list)
-                + " — это я не добуду сам. Положи в сумку и скажи «дострой».";
+                + (chest ? ". Положи материалы в мою сумку, в сундук под чертежом или в обычный сундук в пределах "
+                        + owner.work.buildPlans.chestRadius() + " бл. от центра стройки. Нажми «Продолжить»."
+                        : " — это я не добуду сам. Положи в сумку и скажи «дострой».");
     }
 
     /**

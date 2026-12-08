@@ -24,7 +24,7 @@ final class CompanionScaffoldColumns {
      * in sight, off its cell. {@code floorY} is the level of the building's floor; {@code cells} the building's own cells; {@code tried} the
      * feet of the columns put up since the last block was set down: one that did not help is not put up again.
      */
-    static Column find(CompanionHouse house, CompanionEntity owner, ServerLevel level, int floorY, BlockPos pos, BlockPos second, Set<BlockPos> cells, Set<BlockPos> tried) {
+    static Column find(CompanionHouse house, CompanionEntity owner, ServerLevel level, int floorY, BlockPos pos, BlockPos second, Set<BlockPos> cells, Set<BlockPos> tried, List<Integer> layer) {
         List<Column> options = new ArrayList<>();
         for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy : new int[]{0, -1, 1, -2}) {
             BlockPos ground = new BlockPos(pos.getX() + dx, floorY + dy, pos.getZ() + dz);
@@ -44,7 +44,22 @@ final class CompanionScaffoldColumns {
         }
         options.sort(Comparator.comparingDouble(Column::score));
         // The way to the foot of the column is asked of the first few only: each is a search.
-        for (Column option : options.subList(0, Math.min(5, options.size()))) {
+        var shortlist = options.subList(0, Math.min(5, options.size()));
+        if (layer.size() > 1 && shortlist.size() > 1) {
+            // Keep the same height and path candidates. Prefer a spot that also reaches the rest of this layer.
+            int best = 0, most = 0;
+            for (int i = 0; i < shortlist.size(); i++) {
+                var option = shortlist.get(i);
+                if (option.levels() != shortlist.getFirst().levels()) continue;
+                Vec3 eye = Vec3.atBottomCenterOf(option.ground().above(option.levels())).add(0, owner.getEyeHeight(), 0);
+                int visible = 0;
+                for (int j = 0; j < Math.min(16, layer.size()); j++)
+                    if (house.visible(level, eye, house.steps.get(layer.get(j)).pos())) visible++;
+                if (visible > most) { best = i; most = visible; }
+            }
+            if (best != 0) shortlist.addFirst(shortlist.remove(best));
+        }
+        for (Column option : shortlist) {
             int busy = owner.work.route.busyAnswers();
             if (owner.work.route.toCells(Set.of(option.ground())) != null) return option;
             if (owner.work.route.busyAnswers() != busy) return BUSY;

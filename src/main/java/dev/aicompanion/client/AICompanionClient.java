@@ -45,6 +45,7 @@ public final class AICompanionClient {
             "key.categories.aicompanion"
     );
     public static Component chatKeyName() { return OPEN_CHAT.getTranslatedKeyMessage(); }
+    public static Component buildingsKeyName() { return CompanionGhostPlacement.OPEN.getTranslatedKeyMessage(); }
     public static boolean hasChatKey() { return !OPEN_CHAT.isUnbound(); }
 
     private static final KeyMapping PUSH_TO_TALK = new KeyMapping(
@@ -102,6 +103,10 @@ public final class AICompanionClient {
         // The game's own music is refused while the guitar sounds, not only the track it started with.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::selectMusic);
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::render);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::tick);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::scroll);
+        NeoForge.EVENT_BUS.addListener(CompanionBuildSites::click);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::keyInput);
     }
 
     /**
@@ -154,7 +159,7 @@ public final class AICompanionClient {
         event.registerAboveAll(CompanionMoodPanel.ID, CompanionMoodPanel::render);
         event.registerAboveAll(CompanionThinking.ID, CompanionThinking::render);
         event.registerBelow(VanillaGuiLayers.CHAT, CompanionMarker.ID, CompanionMarker::render);
-        event.registerBelow(VanillaGuiLayers.CHAT, CompanionGhostPanel.ID, CompanionGhostPanel::render);
+        event.registerAboveAll(CompanionGhostPanel.ID, CompanionGhostPanel::render);
     }
 
     private void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -187,7 +192,6 @@ public final class AICompanionClient {
         CompanionAmbientClient.tick();
         CompanionAmbientClient.autonomyLines();
         CompanionMarker.tick();
-        CompanionGhostPlacement.tick();
         if (minecraft.level != null && preferenceSyncTicks-- <= 0) { preferenceSyncTicks = 40; CompanionPreferences.sync(); }
         boolean gameplay = minecraft.level != null && minecraft.screen == null;
         boolean pushToTalkDown = gameplay && PUSH_TO_TALK.isDown();

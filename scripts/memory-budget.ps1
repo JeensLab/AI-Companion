@@ -8,7 +8,7 @@ $ErrorActionPreference='Stop'
 # over the limit and a stale entry are red too.
 $budget=[ordered]@{
     'CompanionEntity.java'=1491
-    'CompanionWork.java'=1153
+    'CompanionWork.java'=1149
     'CompanionObsidian.java'=1017
     'CompanionPortalBuild.java'=825
     'CompanionFarming.java'=811

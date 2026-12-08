@@ -3,6 +3,8 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalAnswers;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionNumbers;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -24,6 +26,24 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionSpeechTests {
     private static final PlannedAction ONE_IRON = new PlannedAction("mine_ore", 0, 1, "minecraft:iron_ore");
+
+    @GameTest(template = "empty")
+    public static void buildHelpUsesTheBoundKeyAndDoesNotInterceptOrders(GameTestHelper h) {
+        for (String line : List.of("А другой дом можно?", "Можно выбрать другой дом?", "Ты только этот дом умеешь строить?", "Где меню построек?", "Алекс, ты умеешь строить?")) {
+            String answer = CompanionLocalAnswers.buildHelp(line, "Алекс", "V");
+            h.assertTrue(answer != null && answer.contains("Нажми V") && answer.contains("Постройки"), line + " -> " + answer);
+        }
+        String noSpace = "План остановлен: Не нашёл ровную свободную площадку 7×7 рядом.";
+        h.assertTrue(CompanionLocalAnswers.buildRefusal(noSpace, "Тесно.", "V").contains("Нажми V")
+                && CompanionLocalAnswers.buildRefusal(noSpace, "Тесно.", "").contains("Задачи")
+                && CompanionLocalAnswers.buildRefusal("План остановлен: Не хватает стекла.", "Стекло.", "V").equals("Стекло."), "Build shortcut hint");
+        h.assertTrue(CompanionLocalAnswers.buildHelp("Где меню построек?", "Олег", "").contains("Задачи"), "Missing fallback");
+        for (String line : List.of("построй дом", "Где меню задач?", "Поменяй пшеницу"))
+            h.assertTrue(CompanionLocalAnswers.buildHelp(line, "Олег", "B") == null, "Unrelated reply to " + line);
+        h.assertTrue(CompanionLocalCommands.route("Мы будем жить тут, запомни", "Олег").startsWith("companion work set_home "),
+                "Remembering a home must not order construction");
+        h.succeed();
+    }
 
     @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
@@ -83,6 +103,22 @@ public final class CompanionSpeechTests {
         return CompanionPlanRequirements.apply(text, new CompanionReply("", List.of(step))).actions().stream()
                 .filter(action -> action.type().equals(step.type())).map(PlannedAction::count).toList();
     }
+    @GameTest(template = "empty")
+    public static void buildingPauseAndResumeNeverSoundLikeCompletion(GameTestHelper h) {
+        var house = List.of(new PlannedAction("build_house", 0, 1, "бревенчатый дом@4,5,6,1"));
+        for (var report : List.of("Стройка на паузе.", "План остановлен: Стройка на паузе.")) {
+            var heard = CompanionDialogue.heard(house, CompanionDialogue.summarize(house, report), true, false);
+            h.assertTrue(heard.equals("Окей, стройка пока на паузе."), "Wrong pause reply: " + heard);
+        }
+        var resumed = CompanionDialogue.acknowledge(List.of(new PlannedAction("build_house", 0, 1, "resume")));
+        h.assertTrue(resumed.equals("Окей, продолжим стройку."), "Wrong resume reply: " + resumed);
+        h.assertTrue(CompanionDialogue.acknowledge(house).contains("бревенчатый дом"), "New house sounded like a resume");
+        h.assertTrue(!CompanionDialogue.summarize(house, "Строю дом.").contains("Дом готов"), "Progress became success");
+        h.assertTrue(CompanionDialogue.summarize(house, "Построил: бревенчатый дом. Место: 4, 5, 6.").contains("Дом готов"),
+                "Lost completion of a real template");
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void characterKeepsAcceptanceFailureCancellationAndSuccessDistinct(GameTestHelper h) {
         var house=List.of(new PlannedAction("build_house",0,1));

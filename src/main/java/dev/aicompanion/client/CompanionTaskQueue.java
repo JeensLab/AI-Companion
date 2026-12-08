@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionBuildPlacement;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -66,12 +67,21 @@ public final class CompanionTaskQueue {
         private Task(long id, List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
             this.id = id; this.original = List.copyOf(steps); this.steps = original; this.runner = runner;
         }
+        private void stop(boolean player, boolean immediate, boolean pauseBuild) {
+            cancelled = true;
+            byPlayer = player;
+            urgent = immediate;
+            // The saved site replaces this request in the task list while the build is paused.
+            hidden |= pauseBuild;
+            report = pauseBuild ? CompanionBuildPlacement.PAUSED : "План отменён игроком.";
+        }
         public boolean cancelled() { return cancelled; }
         /** Cancelled for an order that cannot wait: the dig is put aside for later, not ended. */
         public boolean urgent() { return urgent; }
         /** Cancelled by the player's own cancel (the word «отмена», the tasks window), not by the next order. */
         public boolean byPlayer() { return byPlayer; }
         public CompletableFuture<String> completion() { return completion; }
+        public Status status() { synchronized (CompanionTaskQueue.this) { return status; } }
         /** Runs when an urgent order marks the running task, before the plan can see that it is stale ({@link #markUrgent}). */
         public void onUrgent(Runnable mark) {
             synchronized (CompanionTaskQueue.this) { this.urgentMark = mark; if (urgent && !cancelled) mark.run(); }
@@ -256,7 +266,7 @@ public final class CompanionTaskQueue {
             task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : Status.COMPLETED;
             // A sorting cancelled from the tasks window leaves the player's things in his bag: its note stays (review round 4, finding 1).
             String note = task.cancelled && result != null && result.report().contains(CompanionDialogue.BAG_NOTE) ? " " + CompanionDialogue.BAG_NOTE : "";
-            task.report = task.cancelled ? "План отменён игроком." + note : error != null ? "Не выполнено: " + error.getMessage() : result.report();
+            task.report = task.cancelled ? task.report + note : error != null ? "Не выполнено: " + error.getMessage() : result.report();
             // A building whose place was never set was not begun: it is not among the tasks done.
             if (!task.hidden && !dev.aicompanion.entity.CompanionBuildPlacement.neverBegan(task.report)) remember(task);
             if (active == task) active = null;
@@ -287,24 +297,27 @@ public final class CompanionTaskQueue {
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
     public boolean cancel(long id) { return cancel(id, true, false); }
-    private boolean cancel(long id, boolean byPlayer, boolean urgent) {
+    void pauseBuild(long id) { cancel(id, false, false, true); }
+    private boolean cancel(long id, boolean byPlayer, boolean urgent) { return cancel(id, byPlayer, urgent, false); }
+    private boolean cancel(long id, boolean byPlayer, boolean urgent, boolean pauseBuild) {
         Task parked = null, dropped = null;
         synchronized (this) {
             if (active != null && active.id == id) {
                 if (!active.cancelled) {
-                    active.cancelled = true; active.byPlayer = byPlayer; active.urgent = urgent;
+                    active.stop(byPlayer, urgent, pauseBuild);
                     active.status = Status.CANCELLING; active.stop.run();
                 }
                 return true;
             }
             for (Task task : List.copyOf(waiting)) if (task.id == id) {
-                waiting.remove(task); task.cancelled = true; task.finished = true; task.status = Status.CANCELLED; task.report = "План отменён игроком.";
-                remember(task); dropped = task; break;
+                waiting.remove(task); task.stop(byPlayer, urgent, pauseBuild); task.finished = true; task.status = Status.CANCELLED;
+                if (!task.hidden) remember(task);
+                dropped = task; break;
             }
             if (dropped == null) for (Task task : Stream.concat(awaiting.stream(), yielded.stream()).toList()) if (task.id == id) {
                 awaiting.remove(task); yielded.remove(task); parked = task;
                 // Urgent too: a plan waiting at its furnace or for its slot puts its rest aside as the running one does.
-                task.cancelled = true; task.byPlayer = byPlayer; task.urgent = urgent; task.finished = true; task.status = Status.CANCELLED; task.report = "План отменён игроком.";
+                task.stop(byPlayer, urgent, pauseBuild); task.finished = true; task.status = Status.CANCELLED;
                 if (!task.hidden) remember(task);
             }
         }

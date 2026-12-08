@@ -41,6 +41,9 @@ public final class CompanionAbilities {
      * autonomy is named at least once.
      */
     private static final String SAMPLE_ORDER_PHRASE = "приношу предметы по образцу из твоей руки";
+    private static final String FOUNDATION_PHRASE = "расчищаю площадки и кладу фундаменты через меню стройки";
+    private static final String SITE_CHEST_PHRASE = "беру материалы из сундуков на стройке и рядом с ней";
+    private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
@@ -81,6 +84,9 @@ public final class CompanionAbilities {
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
+            new Ability(FOUNDATION_PHRASE, List.of("build_house"), List.of()),
+            new Ability(SITE_CHEST_PHRASE, List.of("build_house"), List.of()),
+            new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
@@ -117,7 +123,7 @@ public final class CompanionAbilities {
 
     public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled, boolean deathPlacesEnabled,
                                 boolean horseEnabled, boolean boatCrossingEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true);
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true, true, true);
     }
 
     /**
@@ -129,12 +135,22 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true, true, true, true, true, true);
+        return answer(command, random, caveExitEnabled, true, true, true, true, true, true, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled) {
+                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, playerBlocksEnabled, siteChestEnabled, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))
+                .filter(ability -> siteChestEnabled || !ability.phrase().equals(SITE_CHEST_PHRASE))
+                .filter(ability -> playerBlocksEnabled || !ability.phrase().equals(PLAYER_BLOCKS_PHRASE))
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))

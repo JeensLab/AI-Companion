@@ -449,9 +449,9 @@ public final class CompanionHouseTests {
                 for (Item item : UNGETTABLE) helper.assertTrue(said.contains(reference.get(item) + " × " + new ItemStack(item).getHoverName().getString()), "Not named with its count: " + item + " in " + said);
                 helper.assertTrue(!said.contains(new ItemStack(Items.OAK_STAIRS).getHoverName().getString()) && !said.contains(new ItemStack(Items.COBBLESTONE).getHoverName().getString()), "Named what he could get: " + said);
                 helper.assertTrue(countBlocks(helper, Blocks.OAK_PLANKS) > 33 && countBlocks(helper, Blocks.COBBLESTONE) > 37, "The rest of the house was not built before stopping");
-                // The door is the last block of all: it waits in the bag with the rest of what is carried in.
-                for (Item item : only(reference, false).keySet()) helper.assertTrue(count(companion, item) == (item == Items.OAK_DOOR ? 1 : 0), "Lost or kept " + item + ": " + count(companion, item));
-                helper.assertTrue(countBlocks(helper, Blocks.OAK_DOOR) == 2, "The door shut the house before what is carried in");
+                for (Item item : only(reference, false).keySet())
+                    helper.assertTrue(count(companion, item) == 0, "Lost or kept " + item + ": " + count(companion, item));
+                helper.assertTrue(countBlocks(helper, Blocks.OAK_DOOR) == 4, "The available door was held back with the missing materials");
                 int slot = companion.getContainerSize() - 9;
                 for (Item item : UNGETTABLE) companion.setItem(slot++, new ItemStack(item, reference.get(item)));
                 helper.assertTrue(companion.startWork("build_house", "resume", 1).success(), "Resume rejected");
@@ -478,15 +478,22 @@ public final class CompanionHouseTests {
         Map<Item, Integer> bag = placeReference(helper, GABLED_HOUSE_TEMPLATE);
         fill(companion, bag);
         companion.setItem(companion.getContainerSize() - 1, new ItemStack(Items.DIRT, DIRT));
-        boolean[] stoodOnDirt = {false};
-        helper.onEachTick(() -> { if (helper.getTick() % 5 == 0 && countBlocks(helper, Blocks.DIRT) > 0) stoodOnDirt[0] = true; });
+        int[] columns = {0};
+        boolean[] standing = {false};
+        helper.onEachTick(() -> {
+            if (helper.getTick() % 5 != 0) return;
+            boolean hasDirt = countBlocks(helper, Blocks.DIRT) > 0;
+            if (hasDirt && !standing[0]) columns[0]++;
+            standing[0] = hasDirt;
+        });
         helper.assertTrue(companion.startWork("build_house", GABLED_HOUSE, 1).success(), "Template house work rejected");
         shortDeadline(helper, companion);
         helper.succeedWhen(() -> {
             done(helper, companion);
             helper.assertTrue(companion.didLastTaskSucceed() && companion.getLastTaskResult().contains(GABLED_HOUSE), companion.getLastTaskResult());
             assertLooksLikeReference(helper, templateBase(companion));
-            helper.assertTrue(stoodOnDirt[0], "The roof was reached without any scaffolding");
+            helper.assertTrue(columns[0] > 0, "The roof was reached without any scaffolding");
+            helper.assertTrue(columns[0] <= 3, "Repeated climbs for single roof blocks: " + columns[0]);
             helper.assertTrue(countBlocks(helper, Blocks.DIRT) == 0, "Scaffolding dirt is left in the world");
             helper.assertTrue(count(companion, Items.DIRT) == DIRT, "The dirt did not come back to the bag: " + count(companion, Items.DIRT));
             for (Item item : bag.keySet()) helper.assertTrue(count(companion, item) == 0, "Bag still holds " + item);

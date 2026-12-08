@@ -46,7 +46,7 @@ final class CompanionStartCard extends Button {
     }
 
     @Override protected void renderWidget(GuiGraphics g, int mx, int my, float delta) {
-        CompanionMenuButton.drawSurface(g, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused());
+        CompanionMenuStyle.drawSurface(g, getX(), getY(), getWidth(), getHeight(), isHoveredOrFocused());
         int center = getX() + getWidth() / 2;
         int pixel = scale == 2F ? 3 : 2;
         int blockHeight = 8 * pixel + 10 + Math.round(heading.length * font.lineHeight * scale);

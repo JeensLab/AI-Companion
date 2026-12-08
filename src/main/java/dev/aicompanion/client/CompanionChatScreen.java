@@ -84,7 +84,7 @@ public final class CompanionChatScreen extends Screen {
         if (clarifyResources(text, trace)) return;
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
-        if (answerAbilities(action, text, trace)) return;
+        if (answerBuildHelp(text, trace) || answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
@@ -409,6 +409,12 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
+    static void resumeBuild(String order, boolean byPlayer) {
+        var trace = CompanionDiagnostics.newTrace();
+        if (byPlayer) addVoiceReply(CompanionDialogue.RESUME_BUILD, trace, "local_acknowledgement");
+        runLocalActions(List.of(new PlannedAction("build_house", 0, 1, order)), trace);
+    }
+
     private static void runLocalActions(List<PlannedAction> actions, String trace) {
         runLocalActions(actions, null, trace);
     }
@@ -631,7 +637,7 @@ public final class CompanionChatScreen extends Screen {
         if (clarifyResources(text, trace)) return;
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
-        if (answerAbilities(action, text, trace)) return;
+        if (answerBuildHelp(text, trace) || answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
@@ -944,10 +950,19 @@ public final class CompanionChatScreen extends Screen {
     }
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
+    private static boolean answerBuildHelp(String text, String trace) {
+        String answer = CompanionLocalAnswers.buildHelp(text, companionName(), CompanionGhostPlacement.shortcut());
+        if (answer == null) return false;
+        OpenRouterClient.recordLocalExchange(text, answer);
+        addVoiceReply(answer, trace, "local_abilities");
+        return true;
+    }
+
     private static boolean answerAbilities(String action, String text, String trace) {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
-                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled());
+                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(),
+                OpenRouterConfig.BUILD_FOUNDATION.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
@@ -965,6 +980,9 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static void finishActions(List<PlannedAction> actions, String report, Throwable error, boolean local, String trace) {
+        // The integrated server closes pending futures before the client has finished leaving the world.
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        if (error != null && (server == null || !server.isRunning()) && actions.stream().anyMatch(action -> "build_house".equals(action.type()))) return;
         // An order dropped before its place was set (given up, or another building chosen) is not an interruption to tell about.
         if (error == null && report != null && report.contains(dev.aicompanion.entity.CompanionBuildPlacement.DROPPED)) { CompanionDiagnostics.event(trace, "execution_report", "report", report); return; }
         String raw = error == null ? (report == null ? "Без отчёта." : report) : "Не завершено: " + error.getMessage();
@@ -977,6 +995,8 @@ public final class CompanionChatScreen extends Screen {
         boolean note = spoken.contains(CompanionDialogue.BAG_NOTE);
         spoken = CompanionDialogue.heard(actions, spoken, local, now - bagNoteAt < 30_000);
         if (note) bagNoteAt = now;
+        if (error == null && actions.stream().anyMatch(action -> "build_house".equals(action.type())))
+            spoken = CompanionLocalAnswers.buildRefusal(raw, spoken, CompanionGhostPlacement.shortcut());
         if (error == null && actions.stream().anyMatch(action -> "walk_heading".equals(action.type())) && !spoken.isBlank()) { courseSummary(raw, spoken, trace); return; }
         if (!spoken.isBlank()) addVoiceReply(spoken, trace, "engine_summary");
     }

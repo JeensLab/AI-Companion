@@ -466,6 +466,7 @@ public final class CompanionEvents {
                 if (companion.benchWalkNeeded(item, count)) yield companion.startWork("bench_craft", item, count);
                 yield companion.craftItemResult(item, count);
             }
+            case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
             case "place_block" -> companion.startWork("place_block", item, count, location);
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
             case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "disenchant_item", "compost_items",
@@ -637,10 +638,27 @@ public final class CompanionEvents {
         if (event.getEntity() instanceof CompanionEntity) event.setCanceled(true);
     }
 
+    public static void onBlockBroken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)
+                || player instanceof net.neoforged.neoforge.common.util.FakePlayer || !(event.getLevel() instanceof ServerLevel level)) return;
+        var owner = loadedCompanion(level, player.getUUID(), null);
+        if (owner == null) return;
+        owner.work.buildPlans.breakingBlock(event.getPos());
+        var house = owner.work.activeHouse();
+        if (house != null) house.breakingBlock(level, event.getPos());
+    }
+
     /** What the player builds tells where he lives (Oleg's own blocks are set directly and never come here). */
     public static void onBlockPlaced(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level)
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level) {
             CompanionPlayerBuilds.get(level.getServer()).record(player.getUUID(), level, event.getPos(), event.getPlacedBlock());
+            var data = player.getPersistentData();
+            if (!data.hasUUID(CANONICAL_COMPANION) || !(level.getEntity(data.getUUID(CANONICAL_COMPANION)) instanceof CompanionEntity owner)
+                    || !owner.isAlive() || !player.getUUID().equals(owner.getOwnerId())) return;
+            if (event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent multi) {
+                for (var snapshot : multi.getReplacedBlockSnapshots()) owner.work.buildPlans.placed(level, snapshot.getPos());
+            } else owner.work.buildPlans.placed(level, event.getPos());
+        }
     }
 
     public static void setLandscapeUnderstanding(CompanionEntity companion, boolean enabled) {

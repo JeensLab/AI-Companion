@@ -25,6 +25,7 @@ final class CompanionWorkText {
             case MINE, DIGGING, ORE, OBSIDIAN, BLOCK, BREAK, SAMPLE_SEARCH -> "добыча";
             case STORE, CLOSE, PACK, SORT -> "работа с вещами";
             case BUILD, PEN, PORTAL, COBBLE, GOLEM -> "строительство";
+            case FOUNDATION -> "готовит площадку";
             case RETURN, EXIT -> "возвращение";
             case FIGHT, CHASE, DROPS -> "поиск и бой";
             case HAND -> "передача вещей";
@@ -64,6 +65,7 @@ final class CompanionWorkText {
             case SORT -> "раскладку по сундукам";
             case PLACE_CHEST -> "установку" + item;
             case HOUSE -> "стройку дома";
+            case FOUNDATION -> "подготовку фундамента";
             case PEN -> "постройку загона";
             case BREED -> "разведение животных";
             case SCOUT -> "обход торговцев";
