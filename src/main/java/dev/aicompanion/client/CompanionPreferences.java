@@ -71,6 +71,7 @@ public final class CompanionPreferences {
                 companion.setBoatCrossing(OpenRouterConfig.BOAT_CROSSING.get());
                 companion.setGuardByPlayer(OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get());
                 companion.setOtherContainers(OpenRouterConfig.OTHER_CONTAINERS.get());
+                companion.autonomy().setStoresInPlayersChests(OpenRouterConfig.PLAYERS_CHESTS.get());
                 companion.setPickUpNearby(OpenRouterConfig.PICK_UP_NEARBY.get(), OpenRouterConfig.PICK_UP_RADIUS.get());
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());

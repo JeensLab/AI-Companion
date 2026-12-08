@@ -193,6 +193,11 @@ public final class OpenRouterConfig {
             .comment("Store into and take from barrels, shulker boxes, furnaces, hoppers and dispensers when asked by name, and sort barrels with the chests. Off: chests only.")
             .translation("config.aicompanion.other_containers")
             .define("otherContainers", true);
+    /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .translation("config.aicompanion.players_chests")
+            .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue URGENT_ORDER = BUILDER
             .comment("An urgent order (come, stay, guard) interrupts the dig and puts the rest aside; he digs it once he is free. Off: the order ends the dig.")
