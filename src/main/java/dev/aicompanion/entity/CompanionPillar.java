@@ -118,6 +118,8 @@ public final class CompanionPillar {
     private boolean way;
     /** Whether the climb is toward a cell a drop lies in rather than a block (PATH7: a drop is the same question). */
     private boolean cellWay;
+    /** The last planning of a drop's column found no foot with soil enough for its steps: the refusal says so on later ticks too. */
+    private boolean cellWayNoSoil;
     /** The column is a stand of {@link #tickUp}, not a climb toward a block. */
     private boolean stand;
     /** The stand is left standing with him off it ({@link #leaveStanding}). */
@@ -874,12 +876,20 @@ public final class CompanionPillar {
      * second of a stalled server (the host was seven seconds behind on the first run of this way).
      */
     private Column planCellColumn(ServerLevel level, BlockPos cell, int supply) {
-        failureReason = cell.getY() - owner.getY() > limit + 5 ? "Слишком высоко для короткой опоры" : "Не нашёл безопасного места для подъёма";
+        // The feet of one target are planned once: the reason found then — no soil for the steps, or no foot at all — is the
+        // reason the refusal must give on every later tick too, not the blank default of a search that is not run again.
+        boolean fresh = !cell.equals(feetTarget);
+        if (fresh) cellWayNoSoil = false;
+        failureReason = cell.getY() - owner.getY() > limit + 5 ? "Слишком высоко для короткой опоры"
+                : cellWayNoSoil ? "Для подъёма не хватает земли в сумке" : "Не нашёл безопасного места для подъёма";
         BlockPos origin = owner.blockPosition();
-        if (!cell.equals(feetTarget)) {
+        if (fresh) {
             List<Column> candidates = new ArrayList<>();
             for (var entry : columnsForCell(cell, limit).entrySet()) {
-                if (entry.getValue() > supply) { if (entry.getValue() <= limit) failureReason = "Для подъёма не хватает земли в сумке"; continue; }
+                if (entry.getValue() > supply) {
+                    if (entry.getValue() <= limit) { failureReason = "Для подъёма не хватает земли в сумке"; cellWayNoSoil = true; }
+                    continue;
+                }
                 if (entry.getKey().distSqr(origin) > (double) waySpan() * waySpan()) continue;
                 if (!level.getEntities(owner, new AABB(entry.getKey()).expandTowards(0, entry.getValue() + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
                 candidates.add(new Column(entry.getKey(), null, entry.getValue(), entry.getValue() + entry.getKey().distSqr(origin)));
@@ -1127,7 +1137,7 @@ public final class CompanionPillar {
         breaking.reset();
         base = target = jumpCell = branch = null;
         approach = null;
-        feetTarget = null; feet.clear(); feetAsked = 0; footUnknown = false;
+        feetTarget = null; feet.clear(); feetAsked = 0; footUnknown = false; cellWayNoSoil = false;
         lastProgress = null;
         attemptTicks = stalledTicks = jumpTicks = failedJumps = cooldown = cleanupTicks = unplannedTicks = 0;
         recovering = stand = leftStanding = false;
