@@ -349,7 +349,7 @@ public final class CompanionEvents {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
-        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player);
+        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) {
             if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
