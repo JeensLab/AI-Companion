@@ -268,6 +268,8 @@ public final class CompanionPlanCodec {
                         && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 if ("give_items".equals(type) && "minecraft:all".equals(item)) item = "all";
+                // The server takes a count of one to a stack only; «всё» sets its own.
+                if ("give_items".equals(type) && "all".equals(item)) count = 1;
                 if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)

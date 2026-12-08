@@ -129,9 +129,12 @@ public final class CompanionPlanRequirements {
             }
             result.add(step);
         }
-        // «Сделай мне меч и отдай всё»: the sword goes with the whole bag, not by a step of its own that finds nothing left.
-        for (String item : handed) if (result.stream().noneMatch(step -> step.type().equals("give_items") && (step.item().equals(item) || "all".equals(step.item()))))
-            result.add(new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
+        for (String item : handed) {
+            int made = java.util.stream.IntStream.range(0, result.size()).filter(at -> result.get(at).type().equals("craft_item") && result.get(at).item().equals(item)).max().orElse(-1);
+            // «Сделай мне меч и отдай всё»: the sword goes with the whole bag given after it, not by a step of its own that finds nothing left.
+            if (result.stream().noneMatch(step -> step.type().equals("give_items") && (step.item().equals(item) || "all".equals(step.item()) && result.indexOf(step) > made)))
+                result.add(new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
+        }
         if (result.equals(decoded.actions())) return decoded;
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());

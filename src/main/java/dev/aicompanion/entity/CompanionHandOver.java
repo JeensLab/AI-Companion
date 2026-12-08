@@ -21,6 +21,8 @@ final class CompanionHandOver {
     private boolean legsWalked;
     /** Near by the legs' measure but not yet within reach and sight: the last short step to the player's feet is being walked. */
     private boolean closing;
+    /** What was in his right hand when the hand-over began: with «всё» it stays his, whatever the way took out instead. */
+    private ItemStack handAtStart = ItemStack.EMPTY;
 
     /** Stairs cut up to a player who stands higher when no way leads to him; «иди ко мне» uses it too. */
     final CompanionClimbToPlayer climb;
@@ -115,7 +117,7 @@ final class CompanionHandOver {
             if (giftMatches(held)) carried += held.getCount();
         }
         if (carried == 0) { w.finish(false, all() ? "Сумка пуста, отдавать нечего." : "У меня нет того, что нужно отдать."); return; }
-        if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; }
+        if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
         if (w.owner.distanceToSqr(player) > 3.2 * 3.2 || !w.owner.hasLineOfSight(player)) {
@@ -184,9 +186,14 @@ final class CompanionHandOver {
         }
         if (w.owner.travel().goal() != null) w.owner.travel().reset();
         w.owner.getNavigation().stop();
-        // A tool taken out on the way goes back to the bag and his own hand comes back: what he held stays his.
-        if (all()) w.owner.putToolAway();
-        int left = Math.min(w.requestedCount, carried), given = 0;
+        // His own hand comes back before the throw (a pickaxe out to climb, a sword to fight on the way): what he held stays his,
+        // and the tool goes into the bag and with it; so the bag is counted again, not by what it held before.
+        if (all() && !w.owner.getMainHandItem().is(handAtStart.getItem())) {
+            if (handAtStart.isEmpty()) w.owner.unequipForSupport("mainhand");
+            else w.owner.equipForSupport(BuiltInRegistries.ITEM.getKey(handAtStart.getItem()).toString());
+            w.owner.forgetKeptHand();
+        }
+        int left = all() ? Integer.MAX_VALUE : Math.min(w.requestedCount, carried), given = 0;
         ItemStack shown = ItemStack.EMPTY;
         boolean spawnRefused = false;
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();

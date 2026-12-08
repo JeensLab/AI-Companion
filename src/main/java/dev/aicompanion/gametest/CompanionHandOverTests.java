@@ -257,33 +257,49 @@ public final class CompanionHandOverTests {
         // As models write it: a number with it, or an id of its own.
         var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"give_items\",\"item\":\"all\",\"count\":300},"
                 + "{\"action\":\"give_items\",\"item\":\"minecraft:all\"}]"));
-        h.assertTrue(model.size() == 2 && model.stream().allMatch(step -> "all".equals(step.item())), "Decoded as " + model);
+        h.assertTrue(model.size() == 2 && model.stream().allMatch(step -> "all".equals(step.item()) && step.count() == 1), "Decoded as " + model);
+        // A sword made for the player goes with the bag given after it; a bag given before it is no hand-over of the sword.
+        var giveAll = new PlannedAction("give_items", 0, 1, "all", "auto", "near_player");
+        var after = CompanionPlanRequirements.apply("Сделай мне каменный меч и отдай мне все вещи", new CompanionReply("Ок", List.of(craft("minecraft:stone_sword"), giveAll))).actions();
+        h.assertTrue(after.size() == 2, "A hand-over of the sword added after the whole bag: " + after);
+        var before = CompanionPlanRequirements.apply("Отдай мне все вещи и сделай мне каменный меч", new CompanionReply("Ок", List.of(giveAll, craft("minecraft:stone_sword")))).actions();
+        h.assertTrue(before.size() == 3 && "minecraft:stone_sword".equals(before.get(2).item()), "The sword made after the bag was not handed over: " + before);
         h.succeed();
     }
 
     /** Nurik 06.12: «отдай все вещи» with a full bag. The whole bag goes to his feet, whatever count the model wrote; the sword in hand stays. */
     @GameTest(template = "tall_tree", timeoutTicks = 500)
-    public static void givingEverythingThrowsTheWholeBagAndKeepsTheHand(GameTestHelper h) {
+    public static void givingEverythingThrowsTheWholeBagAndKeepsTheHand(GameTestHelper h) { giveAll(h, new ItemStack(Items.STONE_SWORD)); }
+
+    /** An empty hand stays empty: the tool the way took out goes with the bag, and the last stack of the bag is not left for it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void givingEverythingFromAnEmptyHandGivesTheToolTakenOnTheWay(GameTestHelper h) { giveAll(h, ItemStack.EMPTY); }
+
+    private static void giveAll(GameTestHelper h, ItemStack hand) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         var player = h.makeMockServerPlayerInLevel();
-        player.teleportTo(companion.getX() - 3, companion.getY(), companion.getZ() - 3);
+        player.teleportTo(companion.getX() - 6, companion.getY(), companion.getZ() - 6);
         companion.setOwnerId(player.getUUID());
         player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
         CompanionEvents.getOwnedCompanion(player);
         companion.setItem(0, new ItemStack(Items.COBBLESTONE, 64)); companion.setItem(5, new ItemStack(Items.COBBLESTONE, 30));
         companion.setItem(9, new ItemStack(Items.BREAD, 2)); companion.setItem(26, new ItemStack(Items.IRON_PICKAXE));
         companion.setItem(13, new ItemStack(Items.IRON_SHOVEL));
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, hand.copy());
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         h.assertTrue(CompanionEvents.executeAction(owner, "give_items", "all", 1).success(), "Hand-over not accepted: " + companion.getLastTaskResult());
-        // As a dig through a hill on the way would: the shovel out, the sword in the bag.
-        companion.takeToolForBlock(Blocks.DIRT.defaultBlockState());
-        h.assertTrue(companion.getMainHandItem().is(Items.IRON_SHOVEL), "No shovel taken out: " + companion.getMainHandItem());
+        // Once under way, as a climb up to the player would: a tool out of the bag with no hand kept for it.
+        h.runAfterDelay(2, () -> {
+            companion.takeToolForBlock(Blocks.DIRT.defaultBlockState());
+            companion.forgetKeptHand();
+            h.assertTrue(companion.isWorking() && companion.getMainHandItem().is(Items.IRON_SHOVEL), "No shovel taken out on the way: " + companion.getMainHandItem());
+        });
         h.succeedWhen(() -> {
             h.assertTrue(!companion.isWorking() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
             for (int slot = 0; slot < companion.getContainerSize(); slot++) h.assertTrue(companion.getItem(slot).isEmpty(), "Left in the bag: " + companion.getItem(slot));
-            h.assertTrue(companion.getMainHandItem().is(Items.STONE_SWORD), "Gave away the sword in his hand");
+            h.assertTrue(hand.isEmpty() ? companion.getMainHandItem().isEmpty() : companion.getMainHandItem().is(hand.getItem()),
+                    "In his hand " + companion.getMainHandItem() + ", was " + hand);
             for (var expected : List.of(new ItemStack(Items.COBBLESTONE, 94), new ItemStack(Items.BREAD, 2), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.IRON_SHOVEL))) {
                 int got = owner.getInventory().countItem(expected.getItem()) + h.getLevel().getEntitiesOfClass(ItemEntity.class, owner.getBoundingBox().inflate(6),
                         e -> e.getItem().is(expected.getItem())).stream().mapToInt(e -> e.getItem().getCount()).sum();
