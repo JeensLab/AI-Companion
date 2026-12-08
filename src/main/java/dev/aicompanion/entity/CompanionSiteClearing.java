@@ -279,7 +279,7 @@ final class CompanionSiteClearing {
                         ? "Не могу уложить пол под верстаком. Сними его и нажми «Продолжить»."
                         : "Не могу уложить пол под ступенькой. Сними её и нажми «Продолжить».");
             if (!seen(level, pos)) {
-                var opening = openEntrance(level);
+                var opening = openEntrance(level, true);
                 if (opening != null) return opening;
             }
             if (workOnBlock(level, pos, state, false) == Outcome.BLOCKED) return CompanionHouse.Result.failed(message);
@@ -289,7 +289,7 @@ final class CompanionSiteClearing {
         return null;
     }
 
-    private CompanionHouse.Result openEntrance(ServerLevel level) {
+    CompanionHouse.Result openEntrance(ServerLevel level, boolean approachDoor) {
         for (var step : house.steps) {
             if (!step.door() || !level.hasChunkAt(step.pos())) continue;
             var door = level.getBlockState(step.pos());
@@ -299,14 +299,15 @@ final class CompanionSiteClearing {
                 ((DoorBlock) door.getBlock()).setOpen(owner, level, door, step.pos(), true);
                 owner.swing(InteractionHand.MAIN_HAND);
                 path = null;
-            } else {
-                if (!step.pos().equals(cell)) {
-                    cell = step.pos(); path = null; progress = level.getGameTime(); best = Double.MAX_VALUE;
-                    owner.workStatus("Иду к двери, чтобы закончить пол.");
-                }
-                if (approach(level, step.pos(), false) == Outcome.BLOCKED)
-                    return CompanionHouse.Result.failed("Не могу дойти до двери. Освободи вход и нажми «Продолжить».");
+                return CompanionHouse.Result.working();
             }
+            if (!approachDoor) continue;
+            if (!step.pos().equals(cell)) {
+                cell = step.pos(); path = null; progress = level.getGameTime(); best = Double.MAX_VALUE;
+                owner.workStatus("Иду к двери, чтобы закончить пол.");
+            }
+            if (approach(level, step.pos(), false) == Outcome.BLOCKED)
+                return CompanionHouse.Result.failed("Не могу дойти до двери. Освободи вход и нажми «Продолжить».");
             return CompanionHouse.Result.working();
         }
         return null;

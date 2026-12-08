@@ -83,6 +83,46 @@ public final class CompanionBuildPlacementTests {
         });
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 6000, batch = "cottage_missing_panes")
+    public static void cottageSetsItsDoorBeforeWaitingForThreeMissingPanes(GameTestHelper h) {
+        Setup s = setup(h);
+        clearSite(h);
+        var site = new CompanionBuildPlacement.Site("компактный дом", h.absolutePos(CORNER), 0);
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, site.name(), site.rotation(), site.corner()).why() == null, "Site refused");
+        var summary = CompanionBuildPlacement.summary(s.player, site.name());
+        var kit = new LinkedHashMap<Item, Integer>();
+        for (var row : summary.rows()) kit.put(row.item(), row.need());
+        h.assertTrue(kit.remove(Items.GLASS_PANE) == 3 && kit.get(Items.OAK_DOOR) == 1, "Unexpected cottage materials");
+        fill(s.companion, kit);
+        h.assertTrue(s.companion.startWork("build_house", site.item(), 1).success(), "Build rejected");
+        boolean[] supplied = {false};
+        h.onEachTick(() -> {
+            if (supplied[0] || s.companion.hasActiveWorkOrder()) return;
+            var boards = CompanionBuildPlans.read(s.player, Set.of(site));
+            h.assertTrue(boards.size() == 1, "Unfinished build is gone");
+            var rows = boards.getFirst().rows();
+            h.assertTrue(rows.size() == 1 && rows.getFirst().item() == Items.GLASS_PANE && rows.getFirst().need() == 3,
+                    "Expected only the three panes to remain: " + rows);
+            var preview = CompanionBuildPlacement.preview(h.getLevel(), site.name(), 0);
+            for (var cell : preview.blocks()) {
+                var actual = h.getLevel().getBlockState(site.corner().offset(cell.rel()));
+                h.assertTrue(cell.state().is(Blocks.GLASS_PANE) ? actual.isAir() : actual.is(cell.state().getBlock()),
+                        "Wrong partial build at " + cell.rel() + ": " + actual);
+            }
+            h.assertTrue(!s.companion.didLastTaskSucceed(), "Incomplete house reported as finished");
+            var chest = open(h, s, site);
+            chest.setItem(0, new ItemStack(Items.GLASS_PANE, 3));
+            s.player.closeContainer();
+            h.assertTrue(s.companion.startWork("build_house", site.item(), 1).success(), "Resume rejected");
+            supplied[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(supplied[0] && !s.companion.hasActiveWorkOrder(), "Waiting for the panes");
+            h.assertTrue(s.companion.didLastTaskSucceed(), s.companion.getLastTaskResult());
+            h.assertTrue(CompanionBuildPlans.read(s.player, Set.of(site)).isEmpty(), "Finished site still present");
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void cancellingThePlacementLeavesWorldAndBagUntouched(GameTestHelper helper) {
         Setup s = setup(helper);

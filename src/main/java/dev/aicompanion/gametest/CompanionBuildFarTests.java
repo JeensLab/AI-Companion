@@ -212,12 +212,14 @@ public final class CompanionBuildFarTests {
         h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Resume refused");
         boolean[] supplied = {false};
         h.onEachTick(() -> {
-            if (!supplied[0]) h.assertTrue(h.getTick() < 200 && c.distanceToSqr(start.getCenter()) < 36,
+            if (!supplied[0]) h.assertTrue(h.getTick() < 400 && c.distanceToSqr(h.absolutePos(bench).getCenter()) > 6 * 6,
                     "Left for the bench without a recipe: " + c.getLastTaskResult());
             if (c.hasActiveWorkOrder()) return;
             if (!supplied[0]) {
                 h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("16 × " + Items.STRIPPED_OAK_LOG.getDescription().getString()),
                         c.getLastTaskResult());
+                var rows = CompanionBuildPlans.read(s.player, Set.of(site)).getFirst().rows();
+                h.assertTrue(rows.size() == 1 && rows.getFirst().item() == Items.STRIPPED_OAK_LOG, "Door still pending: " + rows);
                 chest.setItem(1, new ItemStack(Items.STRIPPED_OAK_LOG, 20));
                 supplied[0] = true;
                 h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Supplied resume refused");
