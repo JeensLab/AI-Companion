@@ -464,7 +464,7 @@ public final class CompanionMineRetreatFightTests {
      * After a real fall, with a single new stair (shelter in the stairs wants two, see the test above): the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
      * rock. The retreat walks no gap (it got him down the new stairs and back, and he died there under three zombies that he let go), so the way out is
      * the new stairs and the entrance as in a mine begun on the ground: after {@link #FALL_TICKS} ticks he is alive. A gap is the climb's
-     * (it cuts its way through, {@link CompanionMineSite#wayOut}).
+     * (it cuts its way through, {@link CompanionMineSite#wayOut}). (A per-tick guard that he does not go down the stairs is no use: with two stairs he walks down them himself before the order is prepared, and the test is a coin.)
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterAFallIntoACaveWithAGapToTheWayUpHeIsNotWalkedIntoItByTheRetreat(GameTestHelper h) {
@@ -495,7 +495,7 @@ public final class CompanionMineRetreatFightTests {
      * old stairs far over it (a gap, so there is no walkable way to the surface, {@link CompanionMineSite#wayOut}), three new stairs cut in the rock, and three
      * zombies from the cave on a wounded man at the entrance. The retreat went up to the entrance in the cave and died there. Now he goes down his
      * new stairs and shuts the step over his head with a block ({@code CompanionExpeditionRetreat.shelter}; the retreat is over in about fifty ticks, with no bread he has nothing to mend by): after {@link #SHELTER_TICKS} ticks he is alive, at the third stair, the plug is
-     * in the record and no zombie is past it. (The cavern is {@link #SHELTER_FALL} blocks high, not eight and more: the arena is 21 blocks high; the way the roof lies makes no
+     * in the record (a block of his the climb and the way down take out, not the one slot of the retreat's plug) and no zombie is past it. (The cavern is {@link #SHELTER_FALL} blocks high, not eight and more: the arena is 21 blocks high; the way the roof lies makes no
      * difference to the retreat.)
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
@@ -514,11 +514,11 @@ public final class CompanionMineRetreatFightTests {
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             String trace = " | pit " + rel(h, pit).toShortString() + ", zombies " + zombies.stream().filter(Zombie::isAlive).map(z -> rel(h, z.blockPosition()).toShortString()).toList() + ", he at " + rel(h, c.blockPosition()).toShortString()
-                    + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
+                    + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.temporary().contains(plug) ? "in the record" : "none") + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
             h.assertTrue(zombies.stream().noneMatch(z -> z.isAlive() && z.getBlockY() <= stairs.get(SHELTER_STAIRS - 1).getY()), "A zombie got into his stairs past the plug" + trace);
             if (h.getTick() - begun < SHELTER_TICKS) return;
-            h.assertTrue(plug.equals(site.plug()) && CompanionSeal.kind(h.getLevel().getBlockState(plug)), "The step over his head is not plugged" + trace);
+            h.assertTrue(site.temporary().contains(plug) && CompanionSeal.kind(h.getLevel().getBlockState(plug)), "The step over his head is not plugged" + trace);
             h.assertTrue(c.position().distanceTo(Vec3.atBottomCenterOf(stairs.get(SHELTER_STAIRS))) <= HIS_REACH, "He is not down in his stairs" + trace);
             h.assertTrue(report(c).contains("укрылся"), "The retreat did not shelter" + trace);
             h.succeed();
@@ -541,15 +541,16 @@ public final class CompanionMineRetreatFightTests {
         // The one on the stairs is slow, so that it is still below him when he decides.
         List<Zombie> zombies = new ArrayList<>(chasers(h, SLOW, stairs.get(SHELTER_STAIRS)));
         zombies.addAll(chasers(h, BURIED_SPEED, pit.east(6).north(), pit.east(6).south()));
-        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        // Blows of a quarter of a health: the order walks him down to the slow one before the retreat begins (one run in ten, on f7e0bc6d too), and three blows of one health killed him there.
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW / 4);
         start(h, c, 1);
         long begun = h.getTick();
         boolean[] retreated = {false};
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
-            String trace = " | pit " + rel(h, pit).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
+            String trace = " | pit " + rel(h, pit).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.temporary().contains(stairs.get(SHELTER_STAIRS - 1).above()) ? "in the record" : "none") + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            h.assertTrue(!stairs.get(SHELTER_STAIRS - 1).above().equals(site.plug()), "He shut himself in the stairs with a zombie on them" + trace);
+            h.assertTrue(!site.temporary().contains(stairs.get(SHELTER_STAIRS - 1).above()), "He shut himself in the stairs with a zombie on them" + trace);
             // The retreat that began with the zombie on the stairs (the order begins down them, so he may meet it) is not a shelter: its report says so when it is over.
             if ("RETREAT".equals(c.expeditionStage())) retreated[0] = true;
             else if (retreated[0]) {
@@ -564,7 +565,7 @@ public final class CompanionMineRetreatFightTests {
     private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, boolean fall) { return caveMine(h, c, fall ? BURIED_FALL : 0); }
 
     /** As above; {@code fall} blocks under the old stairs when it is above 0. */
-    private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, int fall) {
+    static BlockPos caveMine(GameTestHelper h, CompanionEntity c, int fall) {
         BlockPos bend = carveMine(h, c, 0).get(BURIED_FROM);
         BlockPos pit;
         if (fall > 0) {
@@ -588,7 +589,7 @@ public final class CompanionMineRetreatFightTests {
     }
 
     /** {@code count} new stairs cut down from the pit, north, and in the record; the pit first. */
-    private static List<BlockPos> newStairs(GameTestHelper h, CompanionMineSite site, BlockPos pit, int count) {
+    static List<BlockPos> newStairs(GameTestHelper h, CompanionMineSite site, BlockPos pit, int count) {
         List<BlockPos> stairs = CompanionShaftPlan.stands(pit, Direction.NORTH, count);
         for (BlockPos stand : stairs.subList(1, stairs.size())) {
             for (BlockPos cell : CompanionShaftPlan.column(stand)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
@@ -598,7 +599,7 @@ public final class CompanionMineRetreatFightTests {
     }
 
     /** He stands at {@code at} with a stone sword, no bread and {@link #BURIED_HEALTH} health. */
-    private static void wounded(CompanionEntity c, BlockPos at) {
+    static void wounded(CompanionEntity c, BlockPos at) {
         place(c, at);
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
@@ -611,7 +612,7 @@ public final class CompanionMineRetreatFightTests {
      * Zombies at {@code at} with the pace {@code speed}: {@code removeModifiers} takes off the speed bonus a few of them are born with and the baby's (he leaves
      * only those he outruns, CompanionExpeditionFight.outrun, so a random one would make a run of these tests a coin).
      */
-    private static List<Zombie> chasers(GameTestHelper h, double speed, BlockPos... at) {
+    static List<Zombie> chasers(GameTestHelper h, double speed, BlockPos... at) {
         List<Zombie> zombies = new ArrayList<>();
         for (BlockPos pos : at) {
             Zombie zombie = zombie(h, pos);

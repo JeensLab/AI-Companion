@@ -3,8 +3,6 @@ package dev.aicompanion.entity;
 /** Why the expedition must go up now: a cave too dangerous, a fire or low health; a meal eaten on the spot is given time to mend (moved out of {@link CompanionExpedition}). */
 final class CompanionExpeditionDanger {
     static final String CAVE_DANGER = "в пещере слишком опасно";
-    /** The start of the reason given for low health ("мало здоровья (5)"): a wounded retreat may shelter in his stairs, a fire or a cave may not. */
-    static final String LOW_HEALTH = "мало здоровья";
     /** How long a meal is given to raise his health before the climb, and how recent a blow from a mob keeps the climb. */
     private static final int MEAL_GRACE = 200, RECENT_HURT = 100;
     private final CompanionEntity owner;
@@ -32,7 +30,7 @@ final class CompanionExpeditionDanger {
         // With food in the bag and no mob on him he eats on the spot (a fall, a blast, /damage); climbing at once would give up the order for a meal.
         // A living attacker that struck lately (a skeleton out of the fight's sight) or a harmful effect means a wound a meal does not end, and so does a meal that does not mend.
         if (CompanionEating.hasFood(owner) && !fight.hounded((net.minecraft.server.level.ServerLevel) owner.level()) && !hurtByMobLately() && !hasHarmfulEffect() && mealMends(health)) return null;
-        return LOW_HEALTH + " (" + (int) Math.ceil(health) + ")";
+        return "мало здоровья (" + (int) Math.ceil(health) + ")";
     }
 
     /** A living attacker that struck within the last five seconds. */

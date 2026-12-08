@@ -61,10 +61,15 @@ final class CompanionExpeditionFight {
     /** When the way to a foe was last looked for, and whether there was none. */
     private record Way(long at, boolean none) { }
     private final Map<UUID, Way> ways = new HashMap<>();
+    private final CompanionExpeditionShelter shelter;
+    /** When the shelter was last looked at, and whether a wounded man at the end of his way had one: asked of each foe each tick, looked at a few times a second. */
+    private long sheltersAt = -CompanionExpeditionShelter.LOOK;
+    private boolean shelterable;
 
     CompanionExpeditionFight(CompanionWork w) {
         this.w = w;
         this.owner = w.owner;
+        this.shelter = new CompanionExpeditionShelter(w);
     }
 
     /** True when the expedition must stand still this tick: a foe is to be fought. False lets the work (or the retreat) go on. */
@@ -152,6 +157,7 @@ final class CompanionExpeditionFight {
         chased = null;
         givenUp.clear();
         ways.clear();
+        sheltersAt = -CompanionExpeditionShelter.LOOK;
     }
 
     /** False once the same foe has been fought for {@link #LONGEST} and lives: it is let go. */
@@ -249,7 +255,7 @@ final class CompanionExpeditionFight {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
             // Sheltering he goes down his stairs: the foe in his way is the one below him.
             int foes = CompanionExpeditionRetreat.closest(way, foe.blockPosition());
-            if (w.expedition.sheltering() ? foes < his : foes > his) return false;
+            if (w.expedition.retreat.sheltering() ? foes < his : foes > his) return false;
             near++;
         }
         return near > 1;
@@ -348,12 +354,23 @@ final class CompanionExpeditionFight {
         return foe.getY() < owner.getY() - FALL_LIMIT && !(foe instanceof Creeper creeper && owner.creeperGuard.leftOpen(creeper));
     }
 
-    /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, or, at its end in a cave, his stairs to shut himself in ({@link CompanionExpeditionRetreat#shelterable}); the foe not one that shoots, and one that is on him slower than he is. */
+    /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, or, at its end in a cave, his stairs to shut himself in ({@link CompanionExpeditionShelter#hold}); the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {
         if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
-        return at >= 0 && (at < way.size() - 1 || CompanionExpeditionRetreat.shelterable(w));
+        return at >= 0 && (at < way.size() - 1 || shelterable());
+    }
+
+    /** At the end of his way, in a cave, he has stairs of his own to shut himself in (and is not burning): to leave is to go down them. */
+    private boolean shelterable() {
+        long now = owner.level().getGameTime();
+        if (now - sheltersAt >= CompanionExpeditionShelter.LOOK) {
+            sheltersAt = now;
+            List<BlockPos> route = shelter.route();
+            shelterable = shelter.hold(route, CompanionExpeditionRetreat.closest(route, owner.blockPosition())) >= 0;
+        }
+        return shelterable;
     }
 
     private Monster nearest(ServerLevel level) {

@@ -2,10 +2,7 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.phys.AABB;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -26,19 +23,21 @@ final class CompanionExpeditionRetreat {
     /** How far off his way a blow may have pulled him for the way up to still be his way. */
     static final double FLEE_REACH = 24;
     static final int REST_TICKS = 20 * 240, PLUG_TRIES = 60;
-    /** How many stairs down he shuts himself in at, when he is above that: the stairs cut in the rock, not the cave floor they begin on. */
-    private static final int SHELTER_STEPS = 3;
     /** Why a rest does not heal him, as the report says it: the goal reads it to wait for food rather than count the retreat against its stops. */
     static final String NO_FOOD = "нет еды, а без сытости рана сама не заживает";
 
     private final CompanionWork w;
     private final CompanionEntity owner;
     private final CompanionExpeditionWalk walk;
+    private final CompanionExpeditionShelter shelter;
     private Phase phase = Phase.REST;
     private String reason = "";
     private BlockPos plugCell;
     /** The cells of the way from the stand over the plug on: the entrance, and in a mine started again under the ground the way to the surface past it. */
     private List<BlockPos> afterPlug = List.of();
+    /** The stairs he shuts himself in by and the index in them of the stand he holds ({@link CompanionExpeditionShelter#hold}). */
+    private List<BlockPos> shelterRoute = List.of();
+    private int shelterHold;
     private boolean climbed, plugged, plugFailed, stuck, unmendable, sheltering;
     private long restEnd;
     private int tries;
@@ -47,6 +46,7 @@ final class CompanionExpeditionRetreat {
         this.w = w;
         this.owner = w.owner;
         this.walk = new CompanionExpeditionWalk(dig);
+        this.shelter = new CompanionExpeditionShelter(w);
     }
 
     /**
@@ -59,8 +59,13 @@ final class CompanionExpeditionRetreat {
         reset();
         reason = why;
         owner.getNavigation().stop();
+        if (!w.mine.exists() || shelter(hounded)) return;
+        planUp(hounded);
+    }
+
+    /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
+    private void planUp(boolean hounded) {
         CompanionMineSite mine = w.mine;
-        if (!mine.exists() || shelter(why, hounded)) return;
         List<BlockPos> way = CompanionMineSite.wayOut(mine);
         // The cells past the entrance: in a mine started again under the ground the way goes on there, by the old stairs, to the surface.
         int past = way.size() - CompanionMineSite.wayUp(mine).size(), end = way.size() - 1;
@@ -78,15 +83,17 @@ final class CompanionExpeditionRetreat {
 
     /**
      * Wounded in a mine begun again in a cave, with no walkable way to the surface ({@link CompanionMineSite#wayOut} stops at the entrance, in the cave
-     * the mobs are in): not up to the entrance but down his own new stairs, which are cut in rock, a few steps, and a plug in the step over his head
-     * (the head cell of the stand he came from, so that not even a small mob passes it); he rests shut in. True when that is the plan.
+     * the mobs are in): not up to the entrance but down his own new stairs to a stand shut in rock, and a plug in the step over his head
+     * ({@link CompanionExpeditionShelter#hold}); he rests shut in. True when that is the plan.
      */
-    private boolean shelter(String why, boolean hounded) {
-        if (!why.startsWith(CompanionExpeditionDanger.LOW_HEALTH)) return false;
-        List<BlockPos> route = shelterRoute(w.mine);
+    private boolean shelter(boolean hounded) {
+        if (!w.expedition.fight.wounded()) return false;
+        List<BlockPos> route = shelter.route();
         int at = hounded || w.expedition.fight.struckFromAfar() ? closest(route, owner.blockPosition()) : CompanionExpeditionRecord.nearest(route, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
-        int hold = shelterHold(w, route, at);
+        int hold = shelter.hold(route, at);
         if (hold < 0) return false;
+        shelterRoute = route;
+        shelterHold = hold;
         plugCell = route.get(hold - 1).above();
         sheltering = true;
         walk.set(route.subList(0, hold + 1), at);
@@ -94,41 +101,14 @@ final class CompanionExpeditionRetreat {
         return true;
     }
 
-    /** The entrance, then the stands down. */
-    private static List<BlockPos> shelterRoute(CompanionMineSite mine) {
-        if (!mine.exists()) return List.of();
-        List<BlockPos> route = new ArrayList<>(mine.stands().size() + 1);
-        route.add(mine.entrance());
-        route.addAll(mine.stands());
-        return route;
-    }
-
-    /** A wounded man could go down his stairs and shut himself in: see {@link #shelterHold}. */
-    static boolean shelterable(CompanionWork w) {
-        if (!w.mine.exists() || !w.mine.buried()) return false;
-        List<BlockPos> route = shelterRoute(w.mine);
-        return shelterHold(w, route, closest(route, w.owner.blockPosition())) >= 0;
-    }
-
-    /**
-     * The index in the route of the stand he shuts himself in at (the third of the new stairs, or where he is when that is lower), or -1 when shelter is no
-     * plan: not a mine begun again under the ground with a gap in the way to the surface, fewer than two stairs (the first is in the cave's own floor), no block in
-     * the bag to shut with, no stairs under him, or a mob on the stairs from him down, which he would shut in with himself.
-     */
-    private static int shelterHold(CompanionWork w, List<BlockPos> route, int at) {
-        CompanionMineSite mine = w.mine;
-        if (at < 0 || route.size() < 3 || !mine.buried() || CompanionMineSite.wayOut(mine).size() != CompanionMineSite.wayUp(mine).size() || CompanionSeal.available(w.owner) <= 0) return -1;
-        int hold = Math.max(at, Math.min(route.size() - 1, SHELTER_STEPS));
-        if (route.get(hold - 1).getY() != route.get(hold).getY() + 1 || !(w.owner.level() instanceof ServerLevel level)) return -1;
-        // The first stair lies in the cave floor, where the mobs that chase him walk: only one standing in it is on the stairs; from the second on, one beside is.
-        int below = Math.max(at, 1);
-        BlockPos from = route.get(below), to = route.get(route.size() - 1);
-        AABB box = new AABB(Math.min(from.getX(), to.getX()), Math.min(from.getY(), to.getY()), Math.min(from.getZ(), to.getZ()),
-                Math.max(from.getX(), to.getX()) + 1, Math.max(from.getY(), to.getY()) + 3, Math.max(from.getZ(), to.getZ()) + 1).inflate(2);
-        for (Monster foe : level.getEntitiesOfClass(Monster.class, box, mob -> mob.isAlive() && !mob.isNoAi())) {
-            for (int i = below; i < route.size(); i++) if (route.get(i).distSqr(foe.blockPosition()) <= (i > 1 ? 2 : 0)) return -1;
-        }
-        return hold;
+    /** A mob has got into the niche or onto his way to it, or the rock is open: the plain retreat from where he stands. */
+    private void giveUpShelter() {
+        sheltering = false;
+        shelterRoute = List.of();
+        plugCell = null;
+        tries = 0;
+        phase = Phase.REST;
+        planUp(true);
     }
 
     /** The cell of the way nearest to him within FLEE_REACH, or -1. */
@@ -153,6 +133,8 @@ final class CompanionExpeditionRetreat {
     }
 
     private void climb() {
+        // A look every half second, not every tick: a mob that came onto the way down ends the shelter before the plug is in reach.
+        if (sheltering && owner.tickCount % CompanionExpeditionShelter.LOOK == 0 && !shelter.holds(shelterRoute, shelterHold)) { giveUpShelter(); return; }
         CompanionExpeditionWalk.Result walked = walk.tick();
         switch (walked) {
             case WORKING -> { }
@@ -164,14 +146,25 @@ final class CompanionExpeditionRetreat {
 
     /** The first step up is closed behind him, from the stand above it; nothing is made up, the block is from the bag. */
     private void plug(ServerLevel level) {
-        // A torch he hung on the stair wall may stand in the cell: it comes out like a plant, as in a cave plug.
-        if (!CompanionSeal.replaceable(level, plugCell) && CompanionShaftPlan.open(level, plugCell)) { level.destroyBlock(plugCell, true, owner); return; }
-        CompanionSeal.Result result = CompanionSeal.place(owner, plugCell);
-        if (result == CompanionSeal.Result.PLACED) { w.mine.plugged(plugCell); plugged = true; }
-        else if (result == CompanionSeal.Result.NO_BLOCK || ++tries > PLUG_TRIES) plugFailed = true;
-        else return;
+        // The last look before the block goes in: a mob in the niche or in the cell of the plug is not shut in with him, nor stood by for sixty ticks.
+        if (sheltering && !shelter.holds(shelterRoute, shelterHold)) { giveUpShelter(); return; }
+        if (ownPlugStands(level)) plugged = true;
+        else {
+            // A torch he hung on the stair wall may stand in the cell: it comes out like a plant, as in a cave plug.
+            if (!CompanionSeal.replaceable(level, plugCell) && CompanionShaftPlan.open(level, plugCell)) { level.destroyBlock(plugCell, true, owner); return; }
+            CompanionSeal.Result result = CompanionSeal.place(owner, plugCell);
+            // The plug of a shelter is a block of his the way takes out like a bench or a creeper block (the climb and the walk down know the record's temporary blocks), not the one slot of the retreat's plug.
+            if (result == CompanionSeal.Result.PLACED) { if (sheltering) w.mine.temporary(plugCell); else w.mine.plugged(plugCell); plugged = true; }
+            else if (result == CompanionSeal.Result.NO_BLOCK || ++tries > PLUG_TRIES) plugFailed = true;
+            else return;
+        }
         walk.set(afterPlug, 0);
         phase = Phase.UP;
+    }
+
+    /** A block of his own is in the cell of the plug already (a shelter before this one, a retreat's plug): it is the plug. */
+    private boolean ownPlugStands(ServerLevel level) {
+        return !CompanionShaftPlan.open(level, plugCell) && (plugCell.equals(w.mine.plug()) || w.mine.temporary().contains(plugCell));
     }
 
     private void up() {
@@ -204,10 +197,10 @@ final class CompanionExpeditionRetreat {
 
     /** What he did and how it ended, for the report. */
     String text() {
-        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
+        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
         if (plugged) text.append(" Поставил пробку на лестнице.");
         if (plugFailed) text.append(" Пробку на лестнице поставить не вышло.");
-        if (stuck) text.append(" Подняться по своей лестнице до конца не вышло, остался где стою.");
+        if (stuck) text.append(sheltering ? " Спуститься в укрытие по своей лестнице не вышло, остался где стою." : " Подняться по своей лестнице до конца не вышло, остался где стою.");
         int health = (int) owner.getHealth();
         if (owner.getHealth() >= FIT) text.append(" Отдохнул, здоровье ").append(health).append('.');
         else text.append(" Отдохнуть до ").append((int) FIT).append(unmendable ? " здоровья не вышло: " + NO_FOOD + ", сейчас " : " здоровья не вышло, сейчас ").append(health).append('.');
@@ -220,6 +213,7 @@ final class CompanionExpeditionRetreat {
         reason = "";
         plugCell = null;
         afterPlug = List.of();
+        shelterRoute = List.of();
         climbed = plugged = plugFailed = stuck = unmendable = sheltering = false;
         restEnd = 0;
         tries = 0;
