@@ -321,7 +321,7 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("wait") || action.equals("protect")) companion.parkWork();
+        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
@@ -384,6 +384,11 @@ public final class CompanionEvents {
             if (count != 1 || !"near_player".equals(location) || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))
                 return CompanionActionResult.failed("Не понял, что осмотреть.");
             return companion.work.surveyTerrain(item);
+        }
+        if ("enter_room".equals(action)) {
+            if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
+                return CompanionActionResult.failed("Не понял просьбу зайти в помещение.");
+            if (!companion.roomShelter.enabled) return CompanionActionResult.blocked("Понимание помещений выключено в настройках.");
         }
         if ("find_cave_exit".equals(action)) {
             if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
@@ -518,9 +523,9 @@ public final class CompanionEvents {
             case "stop" -> { companion.stopGatheringForPlayer(); yield CompanionActionResult.ok(wasPlaying ? "Ладно, убираю гитару." : "Ладно, остановился."); }
             // By a lit fire near the player, or by his own one set down from the bag: he sits down and plays (CompanionCampfire).
             case "campfire_song" -> companion.campfire().request(player, item);
-            case "come" -> {
+            case "come", "enter_room" -> {
                 companion.setFollowing(false);
-                yield companion.startWork("come", "", 1);
+                yield companion.startWork(action, "", 1);
             }
             case "walk_heading" -> {
                 companion.setFollowing(false);
@@ -647,6 +652,11 @@ public final class CompanionEvents {
 
     public static void setLandscapeUnderstanding(CompanionEntity companion, boolean enabled) {
         companion.places.setLandscapeUnderstanding(enabled);
+    }
+
+    /** The player's switch «Понимание помещений»: «заходи» leads him in through the door, and he waits inside. */
+    public static void setRoomEntry(CompanionEntity companion, boolean enabled) {
+        companion.roomShelter.enabled = enabled;
     }
 
     public static void setSleep(CompanionEntity companion, boolean enabled, boolean sleepWithPlayer) {

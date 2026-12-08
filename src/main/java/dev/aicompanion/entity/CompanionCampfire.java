@@ -258,7 +258,7 @@ public final class CompanionCampfire {
         boolean recentFight = player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < CompanionAutonomy.COMBAT_TICKS
                 || player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < CompanionAutonomy.COMBAT_TICKS;
         boolean nearEnough = c.isFollowing() || c.distanceToSqr(near.getCenter()) <= 6 * 6;
-        return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight
+        return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight && !c.roomShelter.holding()
                 && !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && !c.isSelfRescuing() && c.getTarget() == null
                 && c.canCollectItems() && !c.autonomy().running() && !c.goals().outstanding() && !CompanionAgenda.suppressesDeeds(c)
                 && !c.deathTrip.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10

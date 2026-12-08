@@ -100,6 +100,7 @@ public final class CompanionDialogue {
             case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";
             case "come" -> "Попробую подойти.";
+            case "enter_room" -> "Попробую зайти к тебе.";
             case "enter_portal" -> "Попробую зайти в портал.";
             case "walk_heading" -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.";
             case "wait" -> "Ладно, жду здесь.";
@@ -247,6 +248,7 @@ public final class CompanionDialogue {
             case "ride_horse" -> "сесть на лошадь и ехать за тобой";
             case "dismount_horse" -> "слезть с лошади";
             case "come" -> "подойти к тебе";
+            case "enter_room" -> "зайти к тебе и закрыть дверь";
             case "set_home" -> "запомнить наш дом";
             case "remember_place" -> "запомнить место «" + action.item() + "»";
             case "go_to_place" -> "дойти до метки «" + action.item() + "»";

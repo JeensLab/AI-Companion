@@ -164,7 +164,7 @@ final class CompanionSleep {
                     && (level.getGameTime() % 10 != 0 || nearbyThreat(level) == null)) return true;
             companion.finishFollowing();
         }
-        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer) return false;
+        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holding()) return false;
         triedSleepingWithPlayer = true;
         if (companion.isFollowing() && !companion.hasActiveWorkOrder()
                 && !companion.hasPendingLoot() && !companion.isSelfRescuing()

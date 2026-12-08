@@ -270,6 +270,10 @@ public final class OpenRouterConfig {
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
             .translation("config.aicompanion.fence_gates")
             .define("fenceGates", true);
+    public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
+            .comment("Enter the player's room through a wooden door on request and close it after crossing.")
+            .translation("config.aicompanion.room_entry")
+            .define("roomEntry", true);
 
     /** Whether three zombies after him (two when he is hurt) are met from a column of blocks out of his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue HIGH_GROUND = BUILDER

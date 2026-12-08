@@ -56,6 +56,7 @@ public final class CompanionAbilities {
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
+            new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability("подбираю то, что лежит рядом", List.of("pick_up"), List.of()),
             new Ability("запоминаю места и твой дом, вожу тебя туда", List.of("remember_place", "go_to_place", "set_home"), List.of()),
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
@@ -117,7 +118,7 @@ public final class CompanionAbilities {
 
     public static String answer(String command, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled, boolean deathPlacesEnabled,
                                 boolean horseEnabled, boolean boatCrossingEnabled) {
-        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true);
+        return answer(command, RANDOM, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, true, true);
     }
 
     /**
@@ -129,12 +130,13 @@ public final class CompanionAbilities {
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled) {
-        return answer(command, random, caveExitEnabled, true, true, true, true, true, true);
+        return answer(command, random, caveExitEnabled, true, true, true, true, true, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
-                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled) {
+                                 boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled, boolean roomEntryEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))

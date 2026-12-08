@@ -32,6 +32,7 @@
   "config.aicompanion.elevenlabs_voice_id": "ID голоса ElevenLabs",
   "config.aicompanion.chat_input_history": "История ввода в чате",
   "config.aicompanion.long_term_memory": "Долговременная память",
+  "config.aicompanion.room_entry": "Понимание помещений",
   "config.aicompanion.landscape_understanding": "Понимание ландшафта",
   "config.aicompanion.activity_offers": "Предлагать дела",
   "config.aicompanion.activity_offer_minutes": "Пауза между предложениями дел, мин.",
