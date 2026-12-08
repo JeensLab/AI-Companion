@@ -27,7 +27,8 @@ import java.util.Set;
 public final class CompanionCrafting {
     private static final int MAX_SEARCH = 8000;
     private final ServerLevel level;
-    private final Set<Item> active = new HashSet<>();
+    /** The items being made, outermost first: a chain that comes back to one of them knows which one it came back to. */
+    private final java.util.LinkedHashSet<Item> active = new java.util.LinkedHashSet<>();
     private final List<String> steps = new ArrayList<>();
     private int searches;
     private boolean needsTable;
@@ -164,7 +165,18 @@ public final class CompanionCrafting {
 
     private boolean ensure(NonNullList<ItemStack> bag, Item target, int wanted) {
         if (count(bag, target) >= wanted) return true;
-        if (++searches > MAX_SEARCH || active.size() >= 12 || !active.add(target)) return false;
+        if (++searches > MAX_SEARCH || active.size() >= 12) return false;
+        // A chain that comes back to an item on its way lacks that item (a torch: the coal, not the coal block it would come
+        // from); one that comes back to the item asked for lacks what it went through (a coal block: the coal).
+        if (!active.add(target)) {
+            if (missingItem == null) missingItem = target == active.getFirst() ? active.getLast() : target;
+            return false;
+        }
+        // This search keeps its own lack apart from what the chain lacked before it: a way that failed is no answer once
+        // another way got the item (sticks from bamboo after the planks fell short).
+        Item lackBefore = missingItem, mainLack = null;
+        missingItem = null;
+        ResourceLocation name = BuiltInRegistries.ITEM.getKey(target);
         try {
             while (count(bag, target) < wanted) {
                 int before = count(bag, target);
@@ -179,21 +191,30 @@ public final class CompanionCrafting {
                     if (ingredients.isEmpty() || ingredients.size() > 9) continue;
                     ItemStack[] grid = new ItemStack[ingredients.size()];
                     java.util.Arrays.fill(grid, ItemStack.EMPTY);
+                    Item lackSoFar = missingItem;
+                    missingItem = null;
                     if (allocate(recipe, ingredients, 0, grid, trial) && count(trial, target) > before) {
                         replace(bag, trial);
                         needsTable |= !recipe.canCraftInDimensions(2, 2);
+                        missingItem = lackSoFar;
                         crafted = true;
                         break;
                     }
+                    // The recipe named after the item (sticks from planks, not from bamboo) is the one a player goes by: what
+                    // it lacked is the answer, whichever recipe the search happened to try first.
+                    if (mainLack == null && holder.id().equals(name)) mainLack = missingItem;
+                    if (lackSoFar != null) missingItem = lackSoFar;
                     rollback(checkpoint, previousTable, previousCutter);
                     if (searches > MAX_SEARCH) break;
                 }
                 if (!crafted) {
                     // The deepest thing the chain could not get: what the player has to bring.
-                    if (missingItem == null) missingItem = target;
+                    Item lack = mainLack != null ? mainLack : missingItem != null ? missingItem : target;
+                    missingItem = lackBefore != null ? lackBefore : lack;
                     return false;
                 }
             }
+            missingItem = lackBefore;
             return true;
         } finally {
             active.remove(target);
@@ -233,11 +254,14 @@ public final class CompanionCrafting {
             choices.add(option.copyWithCount(1));
         }
         choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? 0 : 1));
+        Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
             int checkpoint = steps.size();
             boolean previousTable = needsTable, previousCutter = usedCutter;
             if (ensure(trial, choice.getItem(), 1)) {
+                // A kind that fell short is no answer once another kind was got (oak planks lacking, spruce ones made).
+                missingItem = lackBefore;
                 ItemStack actual = takeMatching(trial, ingredient, choice.getItem());
                 if (!actual.isEmpty()) {
                     grid[index] = actual;
