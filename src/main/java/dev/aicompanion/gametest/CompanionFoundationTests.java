@@ -1,7 +1,12 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionFoundationOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionTaskQueue.Status;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -212,6 +217,81 @@ public final class CompanionFoundationTests {
             h.assertTrue(result != null && !result.success() && result.message().contains("1 блоков земли"), result == null
                     ? setup.companion().getLastTaskResult() : result.message());
             h.assertBlockPresent(Blocks.AIR, missing);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "foundation_queue")
+    public static void foundationWaitsInTasksThenReportsItsOwnCompletion(GameTestHelper h) {
+        var setup = setup(h);
+        var missing = BASE.offset(1, 0, 1);
+        h.setBlock(missing, Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT));
+        var plan = new Plan(h.absolutePos(BASE), 3, 2, Material.DIRT);
+        var order = new CompanionFoundationOrder(plan, null, h.getLevel().dimension().location().toString());
+        var step = order.step();
+        h.assertTrue(order.equals(CompanionFoundationOrder.read(step.item(), step.slot(), step.location())), "Queued footprint changed");
+        h.assertTrue(CompanionDialogue.describe(step).equals("Фундамент 3×2 · Земля"), "Wrong task title");
+        var ghost = CompanionFoundation.preview(plan.width(), plan.depth(), plan.material());
+        h.assertTrue(ghost.sizeY() == 1 && ghost.blocks().size() == 6
+                && ghost.blocks().stream().allMatch(block -> block.rel().getY() == 0 && block.state().is(Blocks.DIRT)),
+                "Foundation preview includes blocks outside the chosen layer");
+        h.assertTrue(CompanionBuildPlacement.prepareFoundation(setup.player(), plan, null) == null, "Placement was refused");
+
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), setup.player().getUUID());
+        link.submit(java.util.List.of(new PlannedAction("wait", 3, 1)), "foundation-queue-ahead", () -> false);
+        var completion = link.submit(java.util.List.of(step), "foundation-queue", () -> false);
+        h.assertTrue(link.tasks().stream().anyMatch(view -> view.steps().equals(java.util.List.of(step)) && view.status() == Status.QUEUED),
+                "Foundation was not queued in Tasks");
+        h.assertBlockPresent(Blocks.AIR, missing);
+        boolean[] running = {false};
+        h.onEachTick(() -> running[0] |= link.tasks().stream().anyMatch(view -> view.steps().equals(java.util.List.of(step))
+                && view.status() == Status.RUNNING));
+        h.succeedWhen(() -> {
+            h.assertTrue(completion.isDone() && completion.join().contains("Фундамент 3×2 готов"), setup.companion().getLastTaskResult());
+            h.assertTrue(running[0] && link.tasks().stream().anyMatch(view -> view.steps().equals(java.util.List.of(step))
+                    && view.status() == Status.COMPLETED), "Foundation bypassed a task state");
+            h.assertBlockPresent(Blocks.DIRT, missing);
+            link.close();
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "foundation_queue_cancel")
+    public static void foundationReleasesTheWaitingHouseAndCanBeCancelledFromTasks(GameTestHelper h) {
+        var setup = setup(h);
+        var corner = h.absolutePos(BASE);
+        var preview = CompanionBuildPlacement.preview(h.getLevel(), HOUSE, 1);
+        var house = new CompanionBuildPlacement.Site(HOUSE, corner.above(), 1);
+        var plan = new Plan(corner, preview.sizeX(), preview.sizeZ(), Material.COBBLESTONE);
+        var step = new CompanionFoundationOrder(plan, house, h.getLevel().dimension().location().toString()).step();
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), setup.player().getUUID());
+        setup.companion().setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        var waiting = link.submit(java.util.List.of(new PlannedAction("build_house", 0, 1, HOUSE)), "foundation-queue-waiting-house", () -> false);
+        long[] stopped = {0};
+        boolean[] queued = {false};
+        h.onEachTick(() -> {
+            if (!queued[0] && HOUSE.equals(CompanionBuildPlacement.pendingName(setup.player()))) {
+                h.assertTrue(CompanionBuildPlacement.prepareFoundation(setup.player(), plan, house) == null, "Foundation confirmation rejected");
+                link.submit(java.util.List.of(step), "foundation-queue-cancel", () -> false);
+                queued[0] = true;
+            }
+            if (queued[0] && stopped[0] == 0 && setup.companion().activeWorkId() > 0 && waiting.isDone()) {
+                var task = link.tasks().stream().filter(view -> view.steps().equals(java.util.List.of(step))
+                        && view.status() == Status.RUNNING).findFirst().orElse(null);
+                if (task == null) return;
+                stopped[0] = setup.companion().activeWorkId();
+                h.assertTrue(link.cancel(task.id()), "Tasks could not cancel the active foundation");
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(queued[0] && stopped[0] > 0 && waiting.isDone(), "Waiting house never released the queue");
+            h.assertTrue(setup.companion().activeWorkId() == 0, "Cancelled foundation is still active");
+            var outcome = setup.companion().workResult(stopped[0]);
+            h.assertTrue(outcome != null && outcome.status() == dev.aicompanion.entity.CompanionActionResult.Status.CANCELLED
+                    && link.tasks().stream().anyMatch(view -> view.steps().equals(java.util.List.of(step))
+                    && view.status() == Status.CANCELLED), "Cancellation was not bound to the foundation's work ID");
+            link.close();
         });
     }
 

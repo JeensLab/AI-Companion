@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionBuildStand;
+import dev.aicompanion.entity.CompanionFoundation;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import org.joml.Matrix4f;
@@ -25,7 +26,9 @@ final class CompanionBuildThumbnails {
     }
 
     static void draw(GuiGraphics graphics, String name, int x, int y, int size) {
-        if (!reading && !models.containsKey(name)) {
+        if (CompanionFoundation.NAME.equals(name)) {
+            models.computeIfAbsent(name, unused -> bake(CompanionFoundation.preview(3, 3, CompanionFoundation.Material.COBBLESTONE)));
+        } else if (!reading && !models.containsKey(name)) {
             reading = CompanionGhostPlacement.onServer(player -> CompanionBuildPlacement.preview(player.serverLevel(), name, 0), preview -> {
                 reading = false;
                 if (!models.containsKey(name)) models.put(name, preview == null ? null : bake(preview));

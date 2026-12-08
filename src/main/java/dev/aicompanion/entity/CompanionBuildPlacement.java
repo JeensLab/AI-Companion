@@ -202,31 +202,50 @@ public final class CompanionBuildPlacement {
 
     public static void setFoundationEnabled(CompanionEntity companion, boolean enabled) { companion.work.foundation.enabled(enabled); }
 
+    private record FoundationSite(CompanionEntity owner, int headroom, CompanionFoundation.Survey survey, String refusal) {
+        FoundationSite(String refusal) { this(null, 0, null, refusal); }
+    }
+
+    /** The new confirmed site releases a house order still waiting for a corner, so the foundation can take its turn in the queue. */
+    public static String prepareFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return checked.refusal();
+        var waiting = checked.owner().work.awaitingHouse();
+        if (waiting != null) drop(checked.owner(), waiting);
+        return null;
+    }
+
     public static FoundationOrder startFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
-        var companion = CompanionEvents.getOwnedCompanion(player);
-        if (companion == null || companion.level() != player.level()) return new FoundationOrder("Меня сейчас нет в этом мире.");
-        if (!companion.work.foundation.enabled()) return new FoundationOrder("Фундаменты выключены в настройках стройки.");
-        if (plan == null || !plan.valid() || plan.corner().distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE)
-            return new FoundationOrder("Размер или место фундамента вне доступной области.");
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return new FoundationOrder(checked.refusal());
+        var companion = checked.owner();
         var waiting = companion.work.awaitingHouse();
         if (companion.fighting() || companion.isSelfRescuing()
                 || companion.hasActiveWorkOrder() && (waiting == null || house == null || !waiting.building().name().equals(house.name())))
             return new FoundationOrder("Я сейчас занят. Подтверди фундамент, когда освобожусь.");
+        if (waiting != null) drop(companion, waiting);
+        return new FoundationOrder(companion.work.foundation.start(player.serverLevel(), plan, checked.headroom(), checked.survey()), null);
+    }
+
+    private static FoundationSite checkFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var companion = CompanionEvents.getOwnedCompanion(player);
+        if (companion == null || companion.level() != player.level()) return new FoundationSite("Меня сейчас нет в этом мире.");
+        if (!companion.work.foundation.enabled()) return new FoundationSite("Фундаменты выключены в настройках стройки.");
+        if (plan == null || !plan.valid() || plan.corner().distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE)
+            return new FoundationSite("Размер или место фундамента вне доступной области.");
         var level = player.serverLevel();
         int headroom = CompanionFoundation.headroom(0);
         if (house != null) {
             var building = CompanionVillageBuildings.find(house.name());
             if (building == null || house.rotation() < 0 || house.rotation() >= Rotation.values().length)
-                return new FoundationOrder("Не удалось прочитать чертёж над фундаментом.");
+                return new FoundationSite("Не удалось прочитать чертёж над фундаментом.");
             var read = CompanionTemplates.load(level, building, Rotation.values()[house.rotation()]);
             if (read == null || !validFoundationHouse(level, companion, plan, house, read))
-                return new FoundationOrder("Для дома на этом фундаменте не осталось прохода или места.");
+                return new FoundationSite("Для дома на этом фундаменте не осталось прохода или места.");
             headroom = CompanionFoundation.headroom(read.sizeY());
         }
         var survey = companion.work.foundation.survey(level, plan, headroom);
-        if (survey.refusal() != null) return new FoundationOrder(survey.refusal());
-        if (waiting != null) drop(companion, waiting);
-        return new FoundationOrder(companion.work.foundation.start(level, plan, headroom, survey), null);
+        return new FoundationSite(companion, headroom, survey, survey.refusal());
     }
 
     public static CompanionActionResult foundationResult(ServerPlayer player, long id) {

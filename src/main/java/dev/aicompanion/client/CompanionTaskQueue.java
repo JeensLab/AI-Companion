@@ -81,6 +81,7 @@ public final class CompanionTaskQueue {
         /** Cancelled by the player's own cancel (the word «отмена», the tasks window), not by the next order. */
         public boolean byPlayer() { return byPlayer; }
         public CompletableFuture<String> completion() { return completion; }
+        public Status status() { synchronized (CompanionTaskQueue.this) { return status; } }
         /** Runs when an urgent order marks the running task, before the plan can see that it is stale ({@link #markUrgent}). */
         public void onUrgent(Runnable mark) {
             synchronized (CompanionTaskQueue.this) { this.urgentMark = mark; if (urgent && !cancelled) mark.run(); }

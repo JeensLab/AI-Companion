@@ -48,6 +48,13 @@ public final class CompanionFoundation {
         }
     }
 
+    public static CompanionBuildPlacement.Preview preview(int width, int depth, Material material) {
+        List<CompanionBuildPlacement.Block> blocks = new ArrayList<>();
+        for (int x = 0; x < width; x++) for (int z = 0; z < depth; z++)
+            blocks.add(new CompanionBuildPlacement.Block(new BlockPos(x, 0, z), material.state()));
+        return new CompanionBuildPlacement.Preview(NAME, width, 1, depth, List.copyOf(blocks));
+    }
+
     public record Proposal(Plan plan, CompanionBuildPlacement.Site house) { }
     record Survey(List<BlockPos> clear, List<BlockPos> fill, String refusal) {
         static Survey blocked(String why) { return new Survey(List.of(), List.of(), why); }

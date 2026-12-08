@@ -12,13 +12,13 @@ import dev.aicompanion.entity.CompanionVillageBuildings.Building;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -60,14 +60,29 @@ final class CompanionBuildingsScreen extends Screen {
         wider = dimensionButton("+", "Увеличить ширину", true, 1);
         shorter = dimensionButton("−", "Уменьшить глубину", false, -1);
         longer = dimensionButton("+", "Увеличить глубину", false, 1);
-        material = addWidget(Button.builder(Component.empty(), button -> CompanionGhostPlacement.changeFoundationMaterial()).size(60, ROW).build());
+        material = addWidget(new FoundationButton(60, "", CompanionGhostPlacement::changeFoundationMaterial));
         layout(width, height);
         revealChosen();
     }
 
     private Button dimensionButton(String sign, String hint, boolean width, int by) {
-        return addWidget(Button.builder(Component.literal(sign), button -> CompanionGhostPlacement.adjustFoundation(width, by))
-                .size(16, ROW).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(hint))).build());
+        var button = new FoundationButton(16, sign, () -> CompanionGhostPlacement.adjustFoundation(width, by));
+        button.setTooltip(Tooltip.create(Component.literal(hint)));
+        return addWidget(button);
+    }
+
+    private final class FoundationButton extends Button {
+        FoundationButton(int width, String label, Runnable action) {
+            super(0, 0, width, ROW, Component.literal(label), button -> action.run(), DEFAULT_NARRATION);
+        }
+
+        @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            boolean focused = active && isHoveredOrFocused();
+            drawSurface(graphics, getX(), getY(), getWidth(), getHeight(), focused);
+            String label = font.plainSubstrByWidth(getMessage().getString(), getWidth() - 4);
+            graphics.drawCenteredString(font, label, getX() + getWidth() / 2, getY() + (getHeight() - 8) / 2,
+                    !active ? MUTED : focused ? ACCENT : INK);
+        }
     }
 
     @Override protected void setInitialFocus() { setInitialFocus(catalogue); }
@@ -234,7 +249,7 @@ final class CompanionBuildingsScreen extends Screen {
 
     private static List<Line> catalogueLines(boolean foundationEnabled) {
         List<Line> lines = new ArrayList<>();
-        if (foundationEnabled) lines.add(new Line(CompanionFoundation.NAME, "Фундамент", "", new ItemStack(Items.GRASS_BLOCK), INK, ""));
+        if (foundationEnabled) lines.add(new Line(CompanionFoundation.NAME, "Фундамент", "", ItemStack.EMPTY, INK, ""));
         for (String kind : CompanionVillageBuildings.kinds()) {
             lines.add(Line.heading(KIND_NAMES.getOrDefault(kind, display(kind)), ACCENT));
             CompanionVillageBuildings.all().stream().filter(building -> building.kind().equals(kind))
