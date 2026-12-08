@@ -75,8 +75,8 @@ final class CompanionCreeperGuard {
     private static final double STALL_GAIN = 1;
     /**
      * His wall comes down when no lit fuse has burned within this many ticks of it; a creeper's fuse is looked for this far round him. A live
-     * creeper that is not lit, within that range, keeps it up for up to {@link #WALL_CEILING} ticks of the last fuse (it lights again the
-     * moment the wall is gone, series t123c-1 08.12): a creeper that lost sight of him gives up the chase in some sixty ticks and wanders off, so
+     * creeper with its AI on that the wall hides from him, within {@link #NEAR}, keeps it up for up to {@link #WALL_CEILING} ticks of the last
+     * fuse (it lights again the moment the wall is gone, series t123c-1 08.12): a creeper that lost sight of him gives up the chase in some sixty ticks and wanders off, so
      * fifteen seconds let it go, and he does not stand behind the wall for ever.
      */
     private static final int WALL_QUIET = 40, WALL_CEILING = 300;
@@ -234,8 +234,9 @@ final class CompanionCreeperGuard {
         escape.reset();
         shown = "";
         if (wall.standing()) {
-            // The wall of an earlier fuse still stands: held behind, then taken down (tickWall).
+            // The wall of an earlier fuse still stands: held behind, then taken down (tickWall). After a reload the last fuse is not known: now.
             quietSince = now;
+            if (fuseAt == 0) fuseAt = now;
             fighting = dashing = leading = mayStrike = shielded = false;
             return;
         }
@@ -292,7 +293,9 @@ final class CompanionCreeperGuard {
         }
         List<Creeper> near = level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), Creeper::isAlive);
         boolean burning = near.stream().anyMatch(CompanionCreeperGuard::lit);
-        boolean waiting = now - fuseAt < WALL_CEILING && near.stream().anyMatch(creeper -> !creeper.isNoAi());
+        // Held for one the wall hides from him: one in his sight is on his own side, and it is the guard's again as before.
+        boolean waiting = now - fuseAt < WALL_CEILING
+                && near.stream().anyMatch(creeper -> !creeper.isNoAi() && creeper.distanceTo(owner) < NEAR && !owner.hasLineOfSight(creeper));
         owner.getNavigation().stop();
         if (burning) {
             quietSince = fuseAt = now;

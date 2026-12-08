@@ -43,7 +43,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.rig;
 @PrefixGameTestTemplate(false)
 public final class CompanionCreeperGuardTests {
     private static final int TUNNEL_Y = 10, BEND_LEG = 3, BEND_LENGTH = 12, DEAD_END_LENGTH = 8, DEAD_END_CREEPER = 3, BLAST_TICKS = 200;
-    private static final int TRENCH_LENGTH = 8, FUSE_SETTLED = 100, BAG_OF_COBBLESTONE = 128, ROOM = 6, ROOM_HEIGHT = 4, LIGHT_WAIT = 400, TAKEN_DOWN = 300, SWUM_OFF = 3, HELD_FOR = 150;
+    private static final int TRENCH_LENGTH = 8, FUSE_SETTLED = 100, BAG_OF_COBBLESTONE = 128, ROOM = 6, ROOM_HEIGHT = 4, LIGHT_WAIT = 400, TAKEN_DOWN = 300, SWUM_OFF = 3, HELD_FOR = 150, AFTER_DOWN = 600;
     /** A speed at which a run gains less than a block in twelve ticks, and how far he may drift from where the wall went up. */
     private static final double SLOW = .08, STAYED = .4;
     private static final float UNHURT = 10, WALLED = 4, SWUM_THROUGH = 4;
@@ -352,7 +352,8 @@ public final class CompanionCreeperGuardTests {
 
     /**
      * A normal hiss goes out when the creeper loses its sight of him, and the wall cuts exactly that: no blast, the wall stands, the creeper
-     * outside. The fuse is out and the creeper stays outside (its AI off): his wall comes down and its blocks are back in the bag.
+     * outside. The fuse is out and the creeper stays outside with its AI off, so it cannot light and does not hold the wall (one with its AI on does, see
+     * {@link #aWallIsHeldWhileALiveUnlitCreeperStandsBehindIt}): the wall comes down after the quiet time and its blocks are back in the bag.
      */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aWallThatPutOutTheFuseIsTakenDownAndPickedUp(GameTestHelper h) { takenDown(h, false); }
@@ -449,11 +450,77 @@ public final class CompanionCreeperGuardTests {
         creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         creeper.ignite();
         long begun = h.getTick();
+        boolean[] set = {false};
         h.onEachTick(() -> {
             String trace = " | creeper " + (creeper.isAlive() ? "alive, fuse " + String.format("%.2f", creeper.getSwelling(0)) : "gone") + ", walls " + setInTheTunnel(h) + ", health " + c.getHealth() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            if (setInTheTunnel(h) > 0) { h.succeed(); return; }
-            h.assertTrue(creeper.isAlive() && h.getTick() - begun < BLAST_TICKS, "No block of the wall was set before the blast, " + (h.getTick() - begun) + " ticks" + trace);
+            if (setInTheTunnel(h) > 0) set[0] = true;
+            if (!creeper.isAlive()) {
+                h.assertTrue(set[0], "No block of the wall was set before the blast" + trace);
+                h.succeed();
+                return;
+            }
+            h.assertTrue(h.getTick() - begun < BLAST_TICKS, "The creeper never blew" + trace);
+        });
+    }
+
+    /**
+     * The wall stands, nothing is behind it, and an unlit creeper stands on his own side in plain sight (its speed nought, so that it never
+     * lights): the wall is not held for that one, it is taken down after the quiet time, not after the ceiling.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aWallIsNotHeldForAnUnlitCreeperInHisSight(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        for (int x = -ROOM; x <= ROOM; x++) for (int z = -ROOM; z <= ROOM; z++) for (int up = 0; up < ROOM_HEIGHT; up++) h.getLevel().setBlock(cell(h, x, up, z), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int up = 0; up < 2; up++) h.getLevel().setBlock(cell(h, 3, up, 0), Blocks.STONE.defaultBlockState(), 2 | 16);
+        place(c, cell(h, 0, 0));
+        c.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW);
+        Creeper first = creeper(h, cell(h, 2, 0));
+        first.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        first.ignite();
+        long[] raised = {-1};
+        h.onEachTick(() -> {
+            String trace = " | walls " + setInTheTunnel(h) + ", he at " + c.position() + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (raised[0] < 0) {
+                if (setInTheTunnel(h) < 2) return;
+                raised[0] = h.getTick();
+                first.discard();
+                Creeper second = creeper(h, cell(h, -4, 0));
+                second.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                return;
+            }
+            if (setInTheTunnel(h) == 0) h.succeed();
+            h.assertTrue(h.getTick() - raised[0] < HELD_FOR, "The wall still stands " + (h.getTick() - raised[0]) + " ticks after it was set, held for a creeper on his own side" + trace);
+        });
+    }
+
+    /**
+     * What follows the ceiling: the wall is taken down with the creeper still behind it, and the creeper, which has not given up the chase,
+     * lights at him again: the wall goes up again at once (the fuse is lit for a tick or two), and the cycle repeats once per ceiling. He is alive
+     * for a long while after.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void afterTheCeilingWithTheCreeperStillThereHeIsAlive(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        Creeper creeper = deadEndWithACreeperOnHim(h, c);
+        long[] out = {-1}, down = {-1};
+        h.onEachTick(() -> {
+            String trace = " | creeper " + (creeper.isAlive() ? "alive, fuse " + creeper.getSwellDir() + ", " + String.format("%.1f", creeper.distanceTo(c)) + " blocks" : "gone") + ", walls " + setInTheTunnel(h) + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died " + (down[0] < 0 ? "before" : (h.getTick() - down[0]) + " ticks after") + " the wall was taken down" + trace);
+            if (out[0] < 0) {
+                if (setInTheTunnel(h) >= 2 && creeper.getSwellDir() <= 0) out[0] = h.getTick();
+                return;
+            }
+            if (down[0] < 0) {
+                if (setInTheTunnel(h) == 0) down[0] = h.getTick();
+                return;
+            }
+            // A creeper that does not give up the chase (a vanilla one drops a target it has not seen for some sixty ticks).
+            if (creeper.isAlive()) creeper.setTarget(c);
+            if (!creeper.isAlive() || h.getTick() - down[0] >= AFTER_DOWN) h.succeed();
         });
     }
 
