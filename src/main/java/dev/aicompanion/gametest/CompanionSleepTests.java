@@ -231,6 +231,24 @@ public final class CompanionSleepTests {
                 .thenSucceed();
     }
 
+    /**
+     * He stands on the far side of the player from the free bed: it is beside the player's bed and out of ten blocks of him. The bed for
+     * sleeping with the player is sought round the player, so he takes it; round himself he found none and did not try again that night.
+     */
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_auto", timeoutTicks = 400)
+    public static void takesTheFreeBedBesideThePlayerFromHisFarSide(GameTestHelper h) {
+        Scene scene = scene(h);
+        var companion = scene.companion();
+        var playerBed = bed(h, new BlockPos(14, 1, 12));
+        var spare = bed(h, new BlockPos(22, 1, 16));
+        var far = h.absolutePos(new BlockPos(9, 1, 9));
+        companion.teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        CompanionEvents.setSleep(companion, true, true);
+        scene.player().startSleeping(playerBed);
+        h.succeedWhen(() -> h.assertTrue(companion.getSleepingPos().filter(spare::equals).isPresent(),
+                "Did not take the free bed beside the player: " + companion.getLastTaskResult()));
+    }
+
     @GameTest(template = TEMPLATE, batch = "companion_sleep_auto", timeoutTicks = 400)
     public static void keepsWorkingInsteadOfJoiningTheSleepingPlayer(GameTestHelper h) {
         Scene scene = scene(h);

@@ -92,12 +92,6 @@ final class CompanionDeathCommands {
         return number.matches() ? pointNumber(number.group(1)) : 0;
     }
 
-    static boolean isCommand(String command) {
-        return command != null && (command.startsWith("companion work recall_death ") || command.startsWith("companion work guide_death ")
-                || command.startsWith("companion work offer_death_guide ") || command.startsWith("companion work decline_death_guide ")
-                || GUIDE_STATUS.equals(command));
-    }
-
     static boolean mentionsDeath(String text) { return DEATH_WORD.matcher(text).find(); }
 
     static boolean asksToGuide(String text) {

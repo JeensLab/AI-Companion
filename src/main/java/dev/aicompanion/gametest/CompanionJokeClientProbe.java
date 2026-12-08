@@ -190,13 +190,14 @@ public final class CompanionJokeClientProbe {
         check(field(ambient(), "pending").getBoolean(null) == pending, "Joke request was started despite " + label);
     }
     private static void checkSettings(Minecraft mc) throws Exception {
-        var constructor = Class.forName("dev.aicompanion.client.CompanionBehaviorScreen").getDeclaredConstructor(Screen.class);
-        constructor.setAccessible(true); var screen = (Screen) constructor.newInstance((Screen) null); mc.setScreen(screen);
-        // Buttons are built for all pages; test the actual callbacks, including persistence, without coordinate assumptions.
-        Button toggle = screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().startsWith("Анекдоты:"))
+        mc.setScreen(new dev.aicompanion.client.settings.CompanionSettingsScreen(null));
+        press(mc, "Общение");
+        press(mc, "Реплики и анекдоты");
+        var screen = mc.screen;
+        Button toggle = screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().equals("Рассказывать анекдоты"))
                 .map(Button.class::cast).findFirst().orElseThrow();
         toggle.onPress(); check(!OpenRouterConfig.JOKES.get(), "UI did not disable jokes");
-        toggle.onPress(); check(OpenRouterConfig.JOKES.get(), "UI did not enable jokes");
+        press(mc, "Рассказывать анекдоты"); check(OpenRouterConfig.JOKES.get(), "UI did not enable jokes");
         // The pause is a number field (idea NUMIN): a number in range is kept as typed, a wrong one brings back the opening value.
         int opened = OpenRouterConfig.JOKE_INTERVAL_MINUTES.get();
         EditBox interval = screen.children().stream().filter(c -> c instanceof EditBox e && e.getMessage().getString().equals("Пауза между анекдотами, мин."))

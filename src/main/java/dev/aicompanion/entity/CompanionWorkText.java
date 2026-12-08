@@ -31,6 +31,7 @@ final class CompanionWorkText {
             case FURNACE -> "подготовка печи";
             case COOK -> "плавка / готовка";
             case IRON -> "подготовка железа";
+            case EXPEDITION -> "шахта";
             case BREED -> "разведение животных";
             case SCOUT -> "обход торговцев";
             case TRADE -> "обмен с торговцем";
@@ -75,6 +76,7 @@ final class CompanionWorkText {
             case GIVE -> "передачу вещей";
             case SMELT -> "плавку" + (work.smelt == null ? "" : " «" + CompanionWork.itemName(work.smelt.input()) + "»");
             case ORE -> "добычу руды «" + work.ore.oreName + "» (" + work.oreMined + " из " + work.oreWanted + ")";
+            case EXPEDITION -> "шахту за алмазами";
             case FARM -> work.farming.jobName();
             case SURVEY -> "осмотр местности";
             case GUIDE -> "путь к знакомому месту";

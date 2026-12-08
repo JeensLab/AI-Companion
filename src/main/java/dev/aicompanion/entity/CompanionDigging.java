@@ -62,8 +62,11 @@ final class CompanionDigging {
         this.refused = owner.getNavigation() instanceof CompanionNavigation nav ? nav::refusedDig : pos -> false;
     }
 
-    /** Whether he may dig on his way now: the switch on, no fight, and no evening by the fire (a stroll leaves the world as it is). */
-    static boolean allowed(CompanionEntity c) { return c.digThroughOn && c.getTarget() == null && !c.campfire.active(); }
+    /**
+     * Whether he may dig on his way now: the switch on, no fight, no evening by the fire (a stroll leaves the world as it is), and no mine
+     * expedition: the mine digs by its own rules (lava, the floor of the kept way up), and a passage of the walk would bypass its record.
+     */
+    static boolean allowed(CompanionEntity c) { return c.digThroughOn && c.getTarget() == null && !c.campfire.active() && c.work.job != CompanionWork.Job.EXPEDITION; }
 
     /** What nature made and he may dig: not a thing a hand set down (a block with an inventory, planks, bricks, glass, a door are not in it). */
     static boolean natural(BlockState state) {
