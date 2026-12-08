@@ -40,7 +40,7 @@ final class CompanionExpeditionRetreat {
     }
 
     /**
-     * Plans the way up from where he stands; with no way (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
+     * Plans the way up from where he stands (in a mine begun again under the ground, on to the surface by the way up the record holds); with no way (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}.
      */
@@ -50,9 +50,10 @@ final class CompanionExpeditionRetreat {
         owner.getNavigation().stop();
         CompanionMineSite mine = w.mine;
         if (!mine.exists()) return;
-        List<BlockPos> way = CompanionMineSite.wayUp(mine);
+        List<BlockPos> way = CompanionMineSite.wayToSurface(mine);
         int at = hounded || w.expedition.fight.struckFromAfar() ? closest(way, owner.blockPosition()) : CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
-        plugCell = mine.stands().size() >= 2 ? mine.stands().get(1) : null;
+        // In a mine begun again under the ground the way leads on past the entrance, through the old stairs to the surface, and no plug of the new stairs holds there.
+        plugCell = mine.stands().size() >= 2 && !(mine.buried() && !mine.above().isEmpty()) ? mine.stands().get(1) : null;
         int hold = plugCell == null ? way.size() - 1 : way.size() - 2;
         if (at < 0 || at > hold) { plugCell = null; return; }
         climbed = at < way.size() - 1;
