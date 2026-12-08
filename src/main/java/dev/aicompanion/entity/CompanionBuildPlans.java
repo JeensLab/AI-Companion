@@ -422,6 +422,7 @@ public final class CompanionBuildPlans {
     }
 
     void save(CompoundTag tag, CompanionHouse house) {
+        owner.work.foundation.save(tag);
         remember(house);
         String order = interrupted != null ? interrupted : resumeItem(owner.work.activeHouse());
         if (order != null) tag.putString("ActiveBuildSite", order);
@@ -448,6 +449,7 @@ public final class CompanionBuildPlans {
     }
 
     void load(CompoundTag tag, CompanionHouse house) {
+        owner.work.foundation.load(tag);
         interrupted = null;
         plans.clear();
         leftovers.clear();

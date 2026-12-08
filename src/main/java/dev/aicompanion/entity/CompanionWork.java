@@ -34,9 +34,8 @@ public final class CompanionWork {
     private CompanionLandmarkGuide guide;
     CompanionCaveExit caveExit;
     CompanionBoatCrossing rowing;
-
-    enum Job { GUIDE, CAVE_EXIT, ROW, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
-    enum Phase { GUIDE, CAVE_EXIT, ROW, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, SAMPLE_SEARCH, SAMPLE_CONFIRM, SAMPLE_CRAFT, BUILD, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
+    enum Job { GUIDE, CAVE_EXIT, ROW, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
+    enum Phase { GUIDE, CAVE_EXIT, ROW, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, SAMPLE_SEARCH, SAMPLE_CONFIRM, SAMPLE_CRAFT, BUILD, FOUNDATION, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
     final CompanionEntity owner;
     final CompanionWorkItems items = new CompanionWorkItems(this);
     final CompanionHunting hunting = new CompanionHunting(this);
@@ -54,7 +53,7 @@ public final class CompanionWork {
     final CompanionHomeTrip trip = new CompanionHomeTrip(this);
     final CompanionPen pen = new CompanionPen(this); final CompanionBreeding breeding = new CompanionBreeding(this); final CompanionScouting scouting = new CompanionScouting(this); final CompanionTrading trading = new CompanionTrading(this);
     final CompanionCourse course = new CompanionCourse(this);
-    final CompanionHouse house; final CompanionBuildPlans buildPlans;
+    final CompanionHouse house; final CompanionBuildPlans buildPlans; final CompanionFoundation foundation;
     /** A building of the catalogue, kept apart from the plank house so that neither forgets the other. */
     final CompanionHouse templateHouse;
     private boolean templateJob;
@@ -332,7 +331,7 @@ public final class CompanionWork {
     }
 
     public CompanionWork(CompanionEntity owner) {
-        this.owner = owner; buildPlans = new CompanionBuildPlans(owner); house = new CompanionHouse(owner); templateHouse = new CompanionHouse(owner, true); breaking = new CompanionBlockBreaking(owner); expedition = new CompanionExpedition(this); obsidian = new CompanionObsidian(this); portal = new CompanionPortalBuild(this); cobbleGen = new CompanionCobbleGen(this); golem = new CompanionGolem(this);
+        this.owner = owner; foundation = new CompanionFoundation(this, owner); buildPlans = new CompanionBuildPlans(owner); house = new CompanionHouse(owner); templateHouse = new CompanionHouse(owner, true); breaking = new CompanionBlockBreaking(owner); expedition = new CompanionExpedition(this); obsidian = new CompanionObsidian(this); portal = new CompanionPortalBuild(this); cobbleGen = new CompanionCobbleGen(this); golem = new CompanionGolem(this);
         for (var kind : CompanionPet.values()) petOrders.put(kind, new CompanionPetWork(this, kind));
         pickaxeSense = new CompanionToolSense(owner, "pickaxe", ItemTags.PICKAXES, Blocks.STONE.defaultBlockState());
         shovelSense = new CompanionToolSense(owner, "shovel", ItemTags.SHOVELS, Blocks.DIRT.defaultBlockState());
@@ -743,7 +742,7 @@ public final class CompanionWork {
         closeChest();
         if (job == Job.ERRAND) owner.errand.cancelled();
         if (job == Job.SLEEP) owner.sleep.cancelApproach();
-        house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel();
+        foundation.cancel(); house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel();
         // The chest he set down served this order only: a later store order goes the old way again.
         if (job == Job.STORE) owner.lastPlacedPosition = null;
         if (job == Job.HORSE) owner.horse.cancelWork();
@@ -811,6 +810,7 @@ public final class CompanionWork {
             case SORT -> sorting.step(level);
             case CLOSE -> chests.afterClose();
             case BUILD -> buildHouse(level);
+            case FOUNDATION -> foundation.tick(level);
             case SHOVEL -> crafting.prepareShovel();
             case DIGGING -> { if (job == Job.HOUSE) { phase = Phase.BUILD; resetTarget(); } else finish(owner.didLastTaskSucceed(), owner.getLastTaskResult()); }
             case RETURN -> comeBack.tick(level);
@@ -979,7 +979,7 @@ public final class CompanionWork {
         return approach(level, block, reach, stands, visibleFrom, 2, 1);
     }
 
-    private boolean approach(ServerLevel level, BlockPos block, double reach, Predicate<BlockPos> stands, Predicate<Vec3> visibleFrom,
+    boolean approach(ServerLevel level, BlockPos block, double reach, Predicate<BlockPos> stands, Predicate<Vec3> visibleFrom,
                              int radius, int horizontalStep) {
         double distance = owner.distanceToSqr(block.getCenter());
         if (distance + 0.05D < bestDistance) { bestDistance = distance; lastProgressTick = level.getGameTime(); }

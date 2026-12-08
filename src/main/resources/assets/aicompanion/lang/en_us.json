@@ -45,6 +45,7 @@
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.build_preview_transparency": "Building preview transparency, %",
   "config.aicompanion.build_ghost_transparency": "Unfinished building transparency, %",
+  "config.aicompanion.build_foundation": "Foundations",
   "config.aicompanion.build_site_chest": "Construction site chest",
   "config.aicompanion.build_chest_radius": "Construction chest search radius (blocks)",
   "config.aicompanion.build_player_blocks": "Accept my blocks in building plans",

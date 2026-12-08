@@ -6,6 +6,8 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.entity.CompanionFoundation;
+import dev.aicompanion.entity.CompanionFoundation.Material;
 import dev.aicompanion.entity.CompanionVillageBuildings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
@@ -28,6 +30,7 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -56,6 +59,13 @@ final class CompanionGhostPlacement {
     private static int rotation, heightOffset, requestId, pollTicks;
     private static BlockPos spot;
     private static boolean locked, confirming;
+    private static int foundationWidth = 5, foundationDepth = 5, foundationEstimate = -2, estimateTicks;
+    private static Material foundationMaterial = Material.DIRT;
+    private static CompanionFoundation.Proposal foundationFor;
+    private static CompanionFoundation.Plan lastEstimate;
+    private record FoundationWatch(long id, ClientLevel level, CompanionFoundation.Plan plan, CompanionBuildPlacement.Site house) { }
+    private static FoundationWatch foundationWatch;
+    private static int watchTicks;
 
     private CompanionGhostPlacement() { }
 
@@ -68,6 +78,7 @@ final class CompanionGhostPlacement {
         CompanionBuildSites.clear();
         CompanionBuildThumbnails.clear();
         lastChosen = hiddenRequest = null;
+        foundationWatch = null;
     }
 
     private static void close() {
@@ -77,6 +88,9 @@ final class CompanionGhostPlacement {
         world = null;
         preview = null;
         spot = null;
+        foundationFor = null;
+        lastEstimate = null;
+        foundationEstimate = -2;
         rotation = heightOffset = 0;
         locked = confirming = false;
         pollTicks = POLL_TICKS;
@@ -132,7 +146,61 @@ final class CompanionGhostPlacement {
     static void choose(String name) {
         lastChosen = name;
         preview = null;
-        requestPreview();
+        if (foundationSelected()) {
+            foundationPreview();
+        } else {
+            foundationFor = null;
+            requestPreview();
+        }
+    }
+
+    static boolean foundationSelected() { return menu != null && CompanionFoundation.NAME.equals(menu.chosen()); }
+    static boolean foundationLinked() { return foundationFor != null; }
+    static int foundationWidth() { return foundationFor == null ? foundationWidth : foundationFor.plan().width(); }
+    static int foundationDepth() { return foundationFor == null ? foundationDepth : foundationFor.plan().depth(); }
+    static Material foundationMaterial() { return foundationMaterial; }
+    static int foundationEstimate() { return foundationEstimate; }
+
+    static void adjustFoundation(boolean width, int by) {
+        if (!foundationSelected() || foundationLinked() || confirming) return;
+        if (width) foundationWidth = Math.clamp(foundationWidth + by, CompanionFoundation.MIN_SIZE, CompanionFoundation.MAX_SIZE);
+        else foundationDepth = Math.clamp(foundationDepth + by, CompanionFoundation.MIN_SIZE, CompanionFoundation.MAX_SIZE);
+        foundationPreview();
+    }
+
+    static void changeFoundationMaterial() {
+        if (!foundationSelected() || confirming) return;
+        foundationMaterial = foundationMaterial == Material.DIRT ? Material.COBBLESTONE : Material.DIRT;
+        foundationPreview();
+    }
+
+    private static void foundationPreview() {
+        requestId++;
+        estimateTicks = 0;
+        lastEstimate = null;
+        foundationEstimate = -2;
+        int width = foundationWidth(), depth = foundationDepth();
+        List<CompanionBuildPlacement.Block> blocks = new ArrayList<>();
+        for (int x = 0; x < width; x++) for (int z = 0; z < depth; z++)
+            blocks.add(new CompanionBuildPlacement.Block(new BlockPos(x, 0, z), foundationMaterial.state()));
+        preview = new CompanionBuildPlacement.Preview(CompanionFoundation.NAME, width, 1, depth, List.copyOf(blocks));
+        ghost.bake(preview.blocks());
+    }
+
+    private static CompanionFoundation.Plan foundationPlan() {
+        return new CompanionFoundation.Plan(corner(), foundationWidth(), foundationDepth(), foundationMaterial);
+    }
+
+    private static void estimateFoundation() {
+        if (estimateTicks-- > 0) return;
+        var plan = foundationPlan();
+        boolean moved = !plan.equals(lastEstimate);
+        lastEstimate = plan;
+        if (moved) foundationEstimate = -2;
+        estimateTicks = moved ? 5 : 20;
+        onServer(player -> CompanionFoundation.estimate(player.serverLevel(), plan), estimate -> {
+            if (foundationSelected() && plan.equals(foundationPlan()) && estimate != null) foundationEstimate = estimate;
+        });
     }
 
     private static void requestPreview() {
@@ -155,12 +223,20 @@ final class CompanionGhostPlacement {
         if (menu == null) return CompanionBuildSites.scroll(delta);
         if (confirming || delta == 0) return true;
         int steps = (int) Math.copySign(Math.max(1, Math.abs(delta)), delta);
-        if (Screen.hasControlDown()) rotate(steps);
+        if (Screen.hasControlDown() && foundationSelected()) {
+            if (!foundationLinked() && foundationWidth != foundationDepth) {
+                int width = foundationWidth;
+                foundationWidth = foundationDepth;
+                foundationDepth = width;
+                foundationPreview();
+            }
+        } else if (Screen.hasControlDown()) rotate(steps);
         else if (overPanel || !CompanionBuildSites.scroll(delta)) menu.cycle(steps);
         return true;
     }
 
     private static void rotate(int steps) {
+        if (foundationSelected()) return;
         int next = Math.floorMod(rotation + steps, 4);
         if (next == rotation) return;
         rotation = next;
@@ -195,6 +271,7 @@ final class CompanionGhostPlacement {
     static void tick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         CompanionBuildSites.tick(minecraft);
+        watchFoundation(minecraft);
         if (menu != null && (minecraft.level != world || minecraft.player == null)) forgetWorld();
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
         if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null);
@@ -203,6 +280,8 @@ final class CompanionGhostPlacement {
             drain();
             return;
         }
+        if (foundationSelected() && !OpenRouterConfig.BUILD_FOUNDATION.get()) { hideCatalogue(); drain(); return; }
+        if (foundationSelected()) estimateFoundation();
         if (minecraft.screen == null || minecraft.screen == menu) menu.refreshMaterials();
         if (minecraft.screen != null) { drain(); return; }
 
@@ -268,6 +347,7 @@ final class CompanionGhostPlacement {
     }
 
     private static BlockPos corner() {
+        if (foundationLinked()) return foundationFor.plan().corner();
         return spot.offset(-preview.sizeX() / 2, heightOffset, -preview.sizeZ() / 2);
     }
 
@@ -276,6 +356,7 @@ final class CompanionGhostPlacement {
             Minecraft.getInstance().gui.setOverlayMessage(Component.literal("Здесь уже запланирована постройка. Выбери другое место."), false);
             return;
         }
+        if (foundationSelected()) { confirmFoundation(); return; }
         confirming = true;
         var session = menu;
         String name = menu.chosen();
@@ -285,7 +366,11 @@ final class CompanionGhostPlacement {
             if (menu != session) return;
             confirming = false;
             if (answer == null) message("Не смог связаться с миром, нажми ещё раз.");
-            else if (answer.why() != null) message(answer.why());
+            else if (answer.foundation() != null && OpenRouterConfig.BUILD_FOUNDATION.get()) {
+                message(answer.why());
+                foundationFor = answer.foundation();
+                show(CompanionFoundation.NAME, true);
+            } else if (answer.why() != null) message(answer.why());
             else {
                 var confirmedSite = new CompanionBuildPlacement.Site(name, at, turn);
                 CompanionBuildSites.add(world, confirmedSite, preview, ghost);
@@ -297,6 +382,48 @@ final class CompanionGhostPlacement {
             }
         });
         if (!sent) confirming = false;
+    }
+
+    private static void confirmFoundation() {
+        if (!OpenRouterConfig.BUILD_FOUNDATION.get()) return;
+        var session = menu;
+        var plan = foundationPlan();
+        var house = foundationFor == null ? null : foundationFor.house();
+        confirming = true;
+        if (!onServer(player -> CompanionBuildPlacement.startFoundation(player, plan, house), answer -> {
+            if (menu != session) return;
+            confirming = false;
+            if (answer == null) message("Не смог проверить фундамент. Нажми ещё раз.");
+            else if (answer.refusal() != null) message(answer.refusal());
+            else {
+                foundationWatch = new FoundationWatch(answer.workId(), world, plan, house);
+                watchTicks = POLL_TICKS;
+                aim();
+                close();
+                message("Расчищаю площадку под фундамент " + plan.width() + "×" + plan.depth() + ".");
+            }
+        })) confirming = false;
+    }
+
+    private static void watchFoundation(Minecraft minecraft) {
+        var watch = foundationWatch;
+        if (watch == null) return;
+        if (minecraft.level != watch.level()) { foundationWatch = null; return; }
+        if (watchTicks-- > 0) return;
+        watchTicks = POLL_TICKS;
+        onServer(player -> CompanionBuildPlacement.foundationResult(player, watch.id()), result -> {
+            if (foundationWatch != watch || result == null) return;
+            foundationWatch = null;
+            var house = watch.house();
+            if (result.success() && house != null && menu == null && Minecraft.getInstance().screen == null) {
+                rotation = house.rotation();
+                spot = house.corner().offset(watch.plan().width() / 2, 0, watch.plan().depth() / 2);
+                heightOffset = 0;
+                locked = true;
+                show(house.name(), false);
+                message("Фундамент готов. Подтверди место дома.");
+            } else message(result.message());
+        });
     }
 
     /** A horizontal nudge pins the centre. Height remains relative to the ground while aiming. */

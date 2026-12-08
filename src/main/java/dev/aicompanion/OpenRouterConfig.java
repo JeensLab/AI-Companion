@@ -340,6 +340,10 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.build_ghost_transparency")
             .defineInRange("buildGhostTransparency", 68, 0, 90);
 
+    public static final ModConfigSpec.BooleanValue BUILD_FOUNDATION = BUILDER
+            .comment("Allow preparing foundations from the construction menu.")
+            .translation("config.aicompanion.build_foundation")
+            .define("buildFoundation", true);
     public static final ModConfigSpec.BooleanValue BUILD_SITE_CHEST = BUILDER
             .comment("Use the site chest, then nearby ordinary chests for missing building supplies. Off: hide the site chest and preserve its contents.")
             .translation("config.aicompanion.build_site_chest")

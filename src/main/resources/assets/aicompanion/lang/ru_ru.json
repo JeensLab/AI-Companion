@@ -45,6 +45,7 @@
   "config.aicompanion.boat_clutch": "Лодка при падении",
   "config.aicompanion.build_preview_transparency": "Прозрачность превью, %",
   "config.aicompanion.build_ghost_transparency": "Прозрачность призрака, %",
+  "config.aicompanion.build_foundation": "Фундаменты",
   "config.aicompanion.build_site_chest": "Сундук на стройке",
   "config.aicompanion.build_chest_radius": "Радиус поиска сундуков, блоков",
   "config.aicompanion.build_player_blocks": "Учитывать мои блоки на стройке",
