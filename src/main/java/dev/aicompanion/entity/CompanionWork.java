@@ -340,7 +340,7 @@ public final class CompanionWork {
     /** The errand's work walks to its portal itself: the goal that leads a walk to a portal on an order stays out of it. */
     boolean leadsPortalWalk() { return job == Job.ERRAND; }
     /** Busy with a block, or on a scaffold column (climbing, standing, coming down): the pickup of drops from the ground does not start then (CompanionLoot.canChase). */
-    boolean swinging() { return breaking.swinging() || job == Job.HOUSE && templateJob && templateHouse.scaffolding(); }
+    boolean swinging() { return breaking.swinging() || foundation.onScaffold() || job == Job.HOUSE && templateJob && templateHouse.scaffolding(); }
     boolean allowsRouteRecovery() {
         // Inside our own stair descent, walls around and the next cell above are the plan, not a trap. The generic
         // escape used to fill those stairs with soil and break their steps. It acts only once the walk back is confirmed gone.
@@ -773,7 +773,7 @@ public final class CompanionWork {
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && owner.hasPendingLoot() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
+                && owner.hasPendingLoot() && !foundation.onScaffold() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
             // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt).
@@ -811,8 +811,7 @@ public final class CompanionWork {
             case CLOSE -> chests.afterClose();
             case BUILD -> buildHouse(level);
             case FOUNDATION -> foundation.tick(level);
-            case SHOVEL -> crafting.prepareShovel();
-            case DIGGING -> { if (job == Job.HOUSE) { phase = Phase.BUILD; resetTarget(); } else finish(owner.didLastTaskSucceed(), owner.getLastTaskResult()); }
+            case SHOVEL, DIGGING -> crafting.digStage(phase);
             case RETURN -> comeBack.tick(level);
             case FIGHT -> hunting.fightNearby(level);
             case CHASE -> hunting.hunt(level);
@@ -1083,6 +1082,7 @@ public final class CompanionWork {
         finish(new CompanionActionResult(success, message));
     }
     void finish(CompanionActionResult result) {
+        if (foundation.resumeAfterGathering(result)) return;
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).

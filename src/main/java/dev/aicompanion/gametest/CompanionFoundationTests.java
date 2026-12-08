@@ -126,6 +126,100 @@ public final class CompanionFoundationTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "foundation_gather_stone")
+    public static void minesCobblestoneAndReturnsToFinishTheSamePlot(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        var quarry = new BlockPos(13, 3, 20);
+        for (int x = 0; x < 4; x++) h.setBlock(quarry.offset(x, 0, 0), Blocks.STONE);
+        var plan = new Plan(h.absolutePos(BASE), 2, 2, Material.COBBLESTONE);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) h.assertBlockPresent(Blocks.COBBLESTONE, BASE.offset(x, 0, z));
+            for (int x = 0; x < 4; x++) h.assertBlockPresent(Blocks.AIR, quarry.offset(x, 0, 0));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "foundation_gather_dirt")
+    public static void digsDirtOutsideThePlotAndKeepsTheExistingFooting(GameTestHelper h) {
+        var setup = setup(h);
+        h.setBlock(BASE.offset(1, 0, 1), Blocks.AIR);
+        var plan = new Plan(h.absolutePos(BASE), 2, 2, Material.DIRT);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (int x = -1; x < 3; x++) for (int z = -1; z < 3; z++) {
+                h.assertBlockPresent(Blocks.DIRT, BASE.offset(x, 0, z));
+                h.assertBlockPresent(Blocks.DIRT, BASE.offset(x, -1, z));
+            }
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "foundation_water")
+    public static void spansWaterWithoutNeedingBlocksUnderTheWholeSurface(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT, 8));
+        for (int y = 0; y >= -4; y--) for (int x = 1; x < 3; x++) for (int z = 0; z < 2; z++)
+            h.setBlock(BASE.offset(x, y, z), Blocks.WATER);
+        var plan = new Plan(h.absolutePos(BASE), 3, 2, Material.DIRT);
+        h.assertTrue(CompanionFoundation.estimate(h.getLevel(), plan) == 4, "Deep water is not counted as an extra layer");
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+        h.assertTrue(order.workId() != 0, "Water foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (int x = 0; x < 3; x++) for (int z = 0; z < 2; z++) h.assertBlockPresent(Blocks.DIRT, BASE.offset(x, 0, z));
+            h.assertBlockPresent(Blocks.WATER, BASE.offset(2, -1, 1));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "foundation_high")
+    public static void clearsAYoungTreeAboveTheOldThreeBlockLimit(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setItem(0, new ItemStack(Items.IRON_AXE));
+        setup.companion().setItem(1, new ItemStack(Items.DIRT, 16));
+        var trunk = BASE.offset(1, 1, 1);
+        for (int y = 0; y < 10; y++) h.setBlock(trunk.above(y), Blocks.OAK_LOG);
+        h.setBlock(trunk.above(10), Blocks.OAK_LEAVES);
+        var plan = new Plan(h.absolutePos(BASE), 3, 3, Material.DIRT);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+        h.assertTrue(order.workId() != 0, "High clearing was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (int y = 0; y <= 10; y++) h.assertBlockPresent(Blocks.AIR, trunk.above(y));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "foundation_ask_dirt")
+    public static void asksForOnlyTheRemainingDirtWhenNoDigSiteExists(GameTestHelper h) {
+        var setup = setup(h);
+        for (int x = 0; x <= 30; x++) for (int z = 2; z <= 30; z++) {
+            h.setBlock(new BlockPos(x, 1, z), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, 2, z), Blocks.BEDROCK);
+            for (int y = 3; y <= 9; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        h.setBlock(BASE, Blocks.DIRT);
+        h.setBlock(BASE.offset(1, 0, 0), Blocks.DIRT);
+        h.setBlock(BASE.offset(0, 0, 1), Blocks.DIRT);
+        var missing = BASE.offset(1, 0, 1);
+        h.setBlock(missing, Blocks.AIR);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 2, 2, Material.DIRT), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            var result = CompanionBuildPlacement.foundationResult(setup.player(), order.workId());
+            h.assertTrue(result != null && !result.success() && result.message().contains("1 блоков земли"), result == null
+                    ? setup.companion().getLastTaskResult() : result.message());
+            h.assertBlockPresent(Blocks.AIR, missing);
+        });
+    }
+
+    private static void assertFinished(GameTestHelper h, Setup setup, CompanionBuildPlacement.FoundationOrder order) {
+        var result = CompanionBuildPlacement.foundationResult(setup.player(), order.workId());
+        h.assertTrue(result != null && result.success(), result == null ? setup.companion().getLastTaskResult() : result.message());
+    }
+
     private static BlockPos firstInteriorFloor(CompanionBuildPlacement.Preview preview) {
         return preview.blocks().stream().map(CompanionBuildPlacement.Block::rel)
                 .filter(pos -> pos.getY() == 0 && pos.getX() > 0 && pos.getX() + 1 < preview.sizeX()

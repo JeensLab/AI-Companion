@@ -157,7 +157,7 @@ final class CompanionBuildingsScreen extends Screen {
     private void renderFoundation(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         int width = CompanionGhostPlacement.foundationWidth(), depth = CompanionGhostPlacement.foundationDepth();
         int cost = CompanionGhostPlacement.foundationEstimate();
-        String estimate = cost == -2 ? "считаю…" : cost < 0 ? "нужна опора" : "блоков: " + cost;
+        String estimate = cost == -2 ? "считаю…" : cost < 0 ? "место не загружено" : "блоков: " + cost;
         drawLabel(graphics, width + "×" + depth + "×1 · " + estimate, 7, divider + 3, panelWidth - 14, ACCENT);
         if (!CompanionGhostPlacement.foundationLinked()) {
             drawLabel(graphics, "Ширина " + width, 26, divider + 15, panelWidth - 50, INK);

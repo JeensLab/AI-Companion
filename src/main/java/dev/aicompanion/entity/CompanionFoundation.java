@@ -7,7 +7,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,7 +25,7 @@ import java.util.function.Predicate;
 public final class CompanionFoundation {
     public static final String NAME = "фундамент";
     public static final int MIN_SIZE = 2, MAX_SIZE = 24;
-    private static final int MAX_GRADE = 3, TREE_HEIGHT = 24, MAX_SURFACES = 32;
+    private static final int MAX_GRADE = 3, TREE_HEIGHT = 24, MAX_SURFACES = 32, SUPPLY_BATCH = 64;
     private static final CompanionRoute.Need REACH = new CompanionRoute.Need(3.8, false, false, false);
 
     public enum Material {
@@ -34,6 +36,7 @@ public final class CompanionFoundation {
         Material(Block block, String label) { this.block = block; this.label = label; }
         public String label() { return label; }
         public BlockState state() { return block.defaultBlockState(); }
+        Item item() { return block.asItem(); }
         boolean matches(BlockState state) {
             return state.is(block) || this == DIRT && (state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.MYCELIUM));
         }
@@ -69,12 +72,26 @@ public final class CompanionFoundation {
     private int headroom;
     private List<BlockPos> clear = List.of(), fill = List.of();
     private BlockPos target;
-    private boolean climbing;
+    private boolean climbing, exactApproach;
+    boolean onScaffold() { return climbing; }
     private boolean enabled = true;
+    private record Supply(Material material, boolean scaffold, int before) { }
+    private Supply supply;
+    private boolean noMaterial, noScaffoldSoil;
+
+    static int headroom(int buildingHeight) {
+        return Math.max(buildingHeight, CompanionVillageBuildings.MAX_HEIGHT) + CompanionSiteClearing.HEADROOM;
+    }
 
     CompanionFoundation(CompanionWork work, CompanionEntity owner) { this.work = work; this.owner = owner; }
     boolean enabled() { return enabled; }
-    void enabled(boolean enabled) { this.enabled = enabled; }
+    void enabled(boolean enabled) {
+        this.enabled = enabled;
+        if (!enabled && work.job == CompanionWork.Job.FOUNDATION) {
+            supply = null;
+            work.park(CompanionActionResult.blocked("Фундаменты выключены в настройках стройки."));
+        }
+    }
 
     private static boolean usable(ServerLevel level, BlockPos pos) {
         return level.hasChunkAt(pos) && !level.isOutsideBuildHeight(pos) && level.getWorldBorder().isWithinBounds(pos);
@@ -90,7 +107,7 @@ public final class CompanionFoundation {
         if (surfaces.stream().noneMatch(surface -> surface.contains(dimension, floor, width, depth))) return false;
         for (int x = 0; x < width; x++) for (int z = 0; z < depth; z++) {
             var pos = floor.offset(x, 0, z);
-            if (!sturdy(level, pos) || !sturdy(level, pos.below())) return false;
+            if (!sturdy(level, pos)) return false;
             var state = level.getBlockState(pos);
             if (!Material.COBBLESTONE.matches(state) && !Material.DIRT.matches(state)) return false;
         }
@@ -130,6 +147,35 @@ public final class CompanionFoundation {
         surfaces.add(completed);
     }
 
+    private static boolean water(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).is(Blocks.WATER);
+    }
+
+    private static boolean fillable(ServerLevel level, BlockPos pos) {
+        return usable(level, pos) && (level.isEmptyBlock(pos) || water(level, pos));
+    }
+
+    /** Fill shallow holes where there is a bed. Deeper gaps can be spanned by the surface itself. */
+    private static int underfill(ServerLevel level, BlockPos top) {
+        for (int below = 1; below <= MAX_GRADE + 1; below++) {
+            var pos = top.below(below);
+            if (sturdy(level, pos)) return below - 1;
+            if (!usable(level, pos) || !level.isEmptyBlock(pos)) break;
+        }
+        return 0;
+    }
+
+    private static boolean attached(ServerLevel level, BlockPos pos) {
+        if (!usable(level, pos)) return false;
+        if (sturdy(level, pos.below()) || water(level, pos) || usable(level, pos.below()) && water(level, pos.below())) return true;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            var neighbor = pos.relative(direction);
+            if (usable(level, neighbor) && level.getFluidState(neighbor).isEmpty()
+                    && level.getBlockState(neighbor).isFaceSturdy(level, neighbor, direction.getOpposite())) return true;
+        }
+        return false;
+    }
+
     /** The cost shown while aiming. The full survey is repeated on confirmation. */
     public static int estimate(ServerLevel level, Plan plan) {
         if (!plan.valid()) return 0;
@@ -138,12 +184,7 @@ public final class CompanionFoundation {
             BlockPos top = plan.corner().offset(x, 0, z);
             if (!usable(level, top)) return -1;
             if (!plan.material().matches(level.getBlockState(top))) blocks++;
-            int below = 1;
-            while (below <= MAX_GRADE && usable(level, top.below(below)) && level.isEmptyBlock(top.below(below))) {
-                below++;
-                blocks++;
-            }
-            if (!sturdy(level, top.below(below))) return -1;
+            blocks += underfill(level, top);
         }
         return blocks;
     }
@@ -159,14 +200,7 @@ public final class CompanionFoundation {
         for (int x = 0; x < candidate.width(); x++) for (int z = 0; z < candidate.depth(); z++) {
             var top = candidate.corner().offset(x, 0, z);
             if (!usable(level, top) || !usable(level, top.above(room))) return Survey.blocked("Площадка выходит за границу мира или не загружена.");
-            int below = 1;
-            while (!sturdy(level, top.below(below))) {
-                var pos = top.below(below);
-                if (below > MAX_GRADE || !usable(level, pos) || !level.isEmptyBlock(pos))
-                    return Survey.blocked("Под фундаментом нет сухой опоры в пределах " + (MAX_GRADE + 1) + " блоков у " + top.toShortString() + ".");
-                below++;
-            }
-            for (int y = below - 1; y > 0; y--) blocks.add(top.below(y));
+            for (int y = underfill(level, top); y > 0; y--) blocks.add(top.below(y));
             if (!candidate.material().matches(level.getBlockState(top))) blocks.add(top);
             int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, top.getX(), top.getZ()) - top.getY();
             int scan = Math.max(room, Math.min(TREE_HEIGHT, surface));
@@ -174,7 +208,9 @@ public final class CompanionFoundation {
                 var pos = top.above(y);
                 if (!usable(level, pos)) break;
                 var state = level.getBlockState(pos);
-                if (state.isAir() || y == 0 && candidate.material().matches(state)) continue;
+                if (state.isAir() || y == 0 && (candidate.material().matches(state) || water(level, pos))) continue;
+                if (level.getFluidState(pos).is(FluidTags.WATER))
+                    return Survey.blocked("Вода выше площадки у " + pos.toShortString() + ". Подними фундамент.");
                 if (y > room && !state.is(BlockTags.LOGS)
                         && (y != MAX_GRADE + 1 || !CompanionSiteClearing.terrain(level.getBlockState(pos.below())))) continue;
                 if (y > MAX_GRADE && CompanionSiteClearing.terrain(state)) return Survey.blocked("Слишком высокий склон у " + pos.toShortString() + ". Подними фундамент или сдвинь площадку.");
@@ -228,12 +264,16 @@ public final class CompanionFoundation {
         plan = null;
         clear = fill = List.of();
         target = null;
+        supply = null;
+        noMaterial = noScaffoldSoil = false;
     }
 
     void tick(ServerLevel level) {
         if (!enabled) { work.finish(false, "Фундаменты выключены в настройках стройки."); return; }
-        if (owner.temporaryPillar.isRecovering() || !owner.onGround() && !climbing) return;
+        if (supply != null) endSupply("");
+        if (owner.temporaryPillar.isRecovering() || !owner.onGround() && !owner.isInWater() && !climbing) return;
         clear.removeIf(pos -> usable(level, pos) && level.isEmptyBlock(pos));
+        fill.removeIf(pos -> usable(level, pos) && plan.material().matches(level.getBlockState(pos)));
         boolean cutting = !clear.isEmpty();
         if (!cutting && climbing) {
             owner.temporaryPillar.requestCleanup();
@@ -250,26 +290,31 @@ public final class CompanionFoundation {
             }
             return;
         }
-        if (!cutting && work.items.countCarried(plan.material().block.asItem()) == 0) {
-            work.finish(false, "Для фундамента осталось блоков: " + fill.size() + " (" + plan.material().label() + "). Положи их в мою сумку и подтверди ту же площадку.");
+        if (!cutting && work.items.countCarried(plan.material().item()) == 0) {
+            if (noMaterial) askFor(plan.material(), fill.size(), "для фундамента");
+            else startSupply(plan.material(), fill.size(), false);
             return;
         }
         var candidates = cutting ? clear : fill;
         if (target == null || !candidates.contains(target)) {
-            int lowest = cutting ? Integer.MIN_VALUE : fill.stream().mapToInt(BlockPos::getY).min().orElseThrow();
-            target = candidates.stream()
-                    .filter(pos -> cutting || pos.getY() == lowest)
-                    .filter(pos -> cutting || sturdy(level, pos.below()) && level.noCollision(new AABB(pos)))
+            var ready = candidates.stream().filter(pos -> cutting || attached(level, pos)).toList();
+            int lowest = cutting ? Integer.MIN_VALUE : ready.stream().mapToInt(BlockPos::getY).min().orElse(Integer.MAX_VALUE);
+            target = ready.stream()
+                    .filter(pos -> cutting || pos.getY() == lowest && level.noCollision(new AABB(pos)))
                     .min(Comparator.<BlockPos, Boolean>comparing(pos -> !inReach(level, pos))
                             .thenComparingDouble(pos -> owner.distanceToSqr(pos.getCenter()))).orElse(null);
-            if (target == null) return;
+            if (target == null) {
+                if (!cutting && ready.isEmpty()) work.finish(false, "Не нашёл, от какого края начать настил. Сдвинь площадку к берегу или к выступу.");
+                return;
+            }
+            exactApproach = target.getY() < plan.corner().getY();
             work.resetTarget();
         }
         if (!usable(level, target)) { work.finish(false, "Участок фундамента выгрузился."); return; }
         owner.getLookControl().setLookAt(target.getX() + .5, target.getY() + .5, target.getZ() + .5);
         if (!inReach(level, target)) {
             if (climbing || !walkToTarget(level)) {
-                if (climbing && target.getY() <= owner.getY() + 3) {
+                if (climbing && owner.onGround() && target.getY() <= owner.getY() + 3) {
                     owner.temporaryPillar.requestCleanup();
                     climbing = false;
                     work.resetTarget();
@@ -280,8 +325,13 @@ public final class CompanionFoundation {
                     return;
                 }
                 climbing = true;
-                var climb = owner.temporaryPillar.tickToward(target, false);
-                if (climb == CompanionPillar.Outcome.FAILED || climb == CompanionPillar.Outcome.READY && !inReach(level, target))
+                var climb = owner.temporaryPillar.tickToward(target, false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+                if (climb == CompanionPillar.Outcome.FAILED && owner.temporaryPillar.failureReason().contains("земли в сумке")) {
+                    int height = Math.clamp(target.getY() - owner.getBlockY(), 1, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+                    int needed = Math.max(1, height - CompanionTools.soil(owner));
+                    if (noScaffoldSoil) askFor(Material.DIRT, needed, "для опоры под верхними блоками");
+                    else startSupply(Material.DIRT, needed, true);
+                } else if (climb == CompanionPillar.Outcome.FAILED || climb == CompanionPillar.Outcome.READY && !inReach(level, target))
                     work.finish(false, "Не могу достать до блока у " + target.toShortString() + ". " + owner.temporaryPillar.failureReason());
             }
             return;
@@ -290,14 +340,89 @@ public final class CompanionFoundation {
         if (cutting) cut(level); else place(level);
     }
 
+    private void startSupply(Material material, int count, boolean scaffold) {
+        if (climbing) owner.temporaryPillar.requestCleanup();
+        climbing = false;
+        target = null;
+        work.resetTarget();
+        work.route.stop();
+        work.woodAttempts = work.stoneTravels = work.recoveryReplans = 0;
+        supply = new Supply(material, scaffold, supplyCount(material, scaffold));
+        int batch = Math.min(SUPPLY_BATCH, count);
+        if (material == Material.DIRT) work.crafting.requestDig(CompanionGround.SOIL, batch);
+        else {
+            owner.workStatus("Не хватает булыжника для фундамента. Иду добывать " + batch + " блоков.");
+            work.crafting.requestStone(batch, CompanionWork.Phase.FOUNDATION);
+        }
+        work.progressed();
+    }
+
+    private int supplyCount(Material material, boolean scaffold) {
+        return scaffold ? CompanionTools.soil(owner) : work.items.countCarried(material.item());
+    }
+
+    boolean resumeAfterGathering(CompanionActionResult result) {
+        if (supply == null || result.status() == CompanionActionResult.Status.CANCELLED || result.status() == CompanionActionResult.Status.TIMEOUT)
+            return false;
+        if (bagFull(result.message())) return false;
+        endSupply(result.message());
+        return true;
+    }
+
+    void endSupply(String report) {
+        if (supply == null) return;
+        var round = supply;
+        supply = null;
+        if (bagFull(report)) { work.finish(false, report); return; }
+        if (supplyCount(round.material(), round.scaffold()) <= round.before()) {
+            if (round.scaffold()) noScaffoldSoil = true;
+            else noMaterial = true;
+        }
+        work.afterStone = null;
+        work.phase = CompanionWork.Phase.FOUNDATION;
+        work.resetTarget();
+        owner.workStatus("Возвращаюсь к фундаменту.");
+    }
+
+    private static boolean bagFull(String report) {
+        String text = report.toLowerCase(java.util.Locale.ROOT);
+        return text.contains("в сумке нет места") || text.contains("сумка полна");
+    }
+
+    private void askFor(Material material, int count, String purpose) {
+        String name = material == Material.DIRT ? "земли" : "булыжника";
+        work.finish(false, "Не смог добыть ещё " + count + " блоков " + name + " " + purpose
+                + ". Положи их в мою сумку и подтверди ту же площадку.");
+    }
+
+    boolean allowsDig(ServerLevel level, BlockPos pos) {
+        if (supply == null) return true;
+        long x = (long) pos.getX() - plan.corner().getX(), z = (long) pos.getZ() - plan.corner().getZ();
+        if (x >= -1 && x <= plan.width() && z >= -1 && z <= plan.depth()) return false;
+        if (work.buildPlans.occupied(pos) || owner.placedByMe(pos)) return false;
+        var player = owner.getOwnerId();
+        return player == null || !CompanionPlayerBuilds.get(level.getServer()).placedNatural(player, level).test(pos);
+    }
+
+    boolean allowsSoil(ServerLevel level, BlockPos pos) {
+        if (!allowsDig(level, pos)) return false;
+        if (supply == null || supply.scaffold() || supply.material() != Material.DIRT) return true;
+        var state = level.getBlockState(pos);
+        return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK);
+    }
+
     private boolean walkToTarget(ServerLevel level) {
-        if (target.getY() >= plan.corner().getY()) return work.route.approach(level, target, REACH) >= 0;
+        if (!exactApproach) {
+            if (work.route.approach(level, target, REACH) >= 0) return true;
+            exactApproach = true;
+            work.resetTarget();
+        }
         return work.approach(level, target, 4.5, feet -> !feet.equals(target),
                 eye -> CompanionSight.visible(level, owner, eye, target), MAX_GRADE + 1, 1);
     }
 
     private boolean inReach(ServerLevel level, BlockPos pos) {
-        return owner.onGround() && CompanionSight.visible(level, owner, owner.getEyePosition(), pos);
+        return (owner.onGround() || owner.isInWater()) && CompanionSight.visible(level, owner, owner.getEyePosition(), pos);
     }
 
     private void cut(ServerLevel level) {
@@ -325,7 +450,7 @@ public final class CompanionFoundation {
     private void place(ServerLevel level) {
         var existing = level.getBlockState(target);
         if (plan.material().matches(existing)) { complete(fill); return; }
-        if (!existing.isAir() || work.buildPlans.occupied(target) || !sturdy(level, target.below())) {
+        if (!fillable(level, target) || work.buildPlans.occupied(target) || !attached(level, target)) {
             work.finish(false, "Площадка изменилась у " + target.toShortString() + ". Подтверди место заново.");
             return;
         }
@@ -334,7 +459,7 @@ public final class CompanionFoundation {
             work.finish(false, "Не получилось уложить фундамент у " + target.toShortString() + ".");
             return;
         }
-        var used = work.items.takeCarried(plan.material().block.asItem(), 1);
+        var used = work.items.takeCarried(plan.material().item(), 1);
         owner.animateAction(1, target, used);
         owner.swing(InteractionHand.MAIN_HAND);
         var sound = plan.material().state().getSoundType();

@@ -179,12 +179,12 @@ public final class CompanionBuildPlacement {
         ServerLevel level = player.serverLevel();
         var read = CompanionTemplates.load(level, building, Rotation.values()[turn]);
         if (read == null) return new Settled(why);
-        for (int offset : new int[]{0, -1, 1, -2, 2}) {
+        for (int offset : new int[]{0, -1, 1, -2, 2, 3, 4, 5, 6}) {
             var floor = corner.above(offset);
             var house = new Site(building.name(), floor.above(), turn);
             var plan = new CompanionFoundation.Plan(floor, read.sizeX(), read.sizeZ(), CompanionFoundation.Material.DIRT);
             if (!validFoundationHouse(level, companion, plan, house, read)) continue;
-            if (companion.work.foundation.survey(level, plan, read.sizeY()).refusal() != null) continue;
+            if (companion.work.foundation.survey(level, plan, CompanionFoundation.headroom(read.sizeY())).refusal() != null) continue;
             return new Settled("Здесь нужна ровная площадка. Выбери «Фундамент» в стройке.",
                     false, false, new CompanionFoundation.Proposal(plan, house));
         }
@@ -213,7 +213,7 @@ public final class CompanionBuildPlacement {
                 || companion.hasActiveWorkOrder() && (waiting == null || house == null || !waiting.building().name().equals(house.name())))
             return new FoundationOrder("Я сейчас занят. Подтверди фундамент, когда освобожусь.");
         var level = player.serverLevel();
-        int headroom = 3;
+        int headroom = CompanionFoundation.headroom(0);
         if (house != null) {
             var building = CompanionVillageBuildings.find(house.name());
             if (building == null || house.rotation() < 0 || house.rotation() >= Rotation.values().length)
@@ -221,7 +221,7 @@ public final class CompanionBuildPlacement {
             var read = CompanionTemplates.load(level, building, Rotation.values()[house.rotation()]);
             if (read == null || !validFoundationHouse(level, companion, plan, house, read))
                 return new FoundationOrder("Для дома на этом фундаменте не осталось прохода или места.");
-            headroom = read.sizeY();
+            headroom = CompanionFoundation.headroom(read.sizeY());
         }
         var survey = companion.work.foundation.survey(level, plan, headroom);
         if (survey.refusal() != null) return new FoundationOrder(survey.refusal());

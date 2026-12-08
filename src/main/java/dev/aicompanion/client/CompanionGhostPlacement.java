@@ -429,7 +429,7 @@ final class CompanionGhostPlacement {
     /** A horizontal nudge pins the centre. Height remains relative to the ground while aiming. */
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
-        HitResult hit = player.pick(LOOK_DISTANCE, 1F, false);
+        HitResult hit = player.pick(LOOK_DISTANCE, 1F, foundationSelected());
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
         else if (spot == null) {
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));

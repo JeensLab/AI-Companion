@@ -34,7 +34,7 @@ final class CompanionSiteClearing {
      * (feet at the top row's level plus one) and his body takes that cell and the next. The ring round the box is one block wide: the
      * cells beside the walls where a column of dirt and he on it, or he on the ground, stand.
      */
-    private static final int HEADROOM = 2;
+    static final int HEADROOM = 2;
     private record Door(BlockPos rel, Direction out) { }
     private static final int GIVE_UP_TICKS = 160;
     private final CompanionEntity owner;
@@ -174,8 +174,7 @@ final class CompanionSiteClearing {
             if (outside(new BlockPos(x, 0, z))) {
                 // Around the site only the ground to walk on is looked at: no pit, no fluid.
                 for (int y = ground; y <= 2; y++) if (!level.hasChunkAt(corner.offset(x, y, z)) || !level.getFluidState(corner.offset(x, y, z)).isEmpty()) return no("рядом с площадкой вода или лава, или место не загружено.");
-                if (!span && !sturdy(level, corner.offset(x, 0, z)) && !sturdy(level, below)
-                        && (!raised || !sturdy(level, below.below()) && !sturdy(level, below.below(2)))) return no("рядом с площадкой яма: нет твёрдой земли на " + below.toShortString() + ".");
+                if (!raised && !span && !sturdy(level, corner.offset(x, 0, z)) && !sturdy(level, below)) return no("рядом с площадкой яма: нет твёрдой земли на " + below.toShortString() + ".");
                 continue;
             }
             if (planned) continue;
@@ -202,7 +201,7 @@ final class CompanionSiteClearing {
         }
         for (Door door : doors) {
             BlockPos before = corner.offset(door.rel()).relative(door.out());
-            if (!passable(level, before) || !passable(level, before.above()) || !sturdy(level, before.below()) && !sturdy(level, before.below(2))) return no("перед дверью на " + before.toShortString() + " нет свободного прохода или опоры.");
+            if (!passable(level, before) || !passable(level, before.above()) || !raised && !sturdy(level, before.below()) && !sturdy(level, before.below(2))) return no("перед дверью на " + before.toShortString() + " нет свободного прохода или опоры.");
         }
         return digging || cost == 0 ? cost : no("площадку пришлось бы расчищать.");
     }
