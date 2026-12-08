@@ -1,6 +1,9 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.PlannedAction;
@@ -235,6 +238,48 @@ public final class CompanionHandOverTests {
             h.assertTrue(inChest == 1 && count(companion, Items.STONE_SWORD) == 1,
                     "Expected one sword stored and his own kept: chest=" + inChest + " " + companion.getStoredItemsSummary());
             h.assertTrue(count(companion, Items.COBBLESTONE) == 10, "Stored other things too");
+        });
+    }
+
+    /** «Отдай мне все свои вещи» (issue 128): a hand-over of the whole bag, said straight or written by the model, not a chest. */
+    @GameTest(template = "empty")
+    public static void giveEverythingIsAHandOverOfTheWholeBag(GameTestHelper h) {
+        for (String said : List.of("Отдай мне все свои вещи", "отдай всё", "Олег, дай мне все вещи!")) {
+            String command = CompanionLocalCommands.route(said, "Олег", List.of(), false);
+            var steps = command == null ? List.<PlannedAction>of() : CompanionLocalCommands.actions(command);
+            h.assertTrue(steps.size() == 1 && "give_items".equals(steps.get(0).type()) && "all".equals(steps.get(0).item()), said + " → " + command);
+        }
+        String logs = CompanionLocalCommands.route("отдай все бревна", "Олег", List.of(), false);
+        h.assertTrue(logs == null || !logs.endsWith(" all"), "Logs read as everything: " + logs);
+        var model = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"give_items\",\"item\":\"all\"}]"));
+        h.assertTrue(model.size() == 1 && "all".equals(model.get(0).item()), "Decoded as " + model);
+        h.succeed();
+    }
+
+    /** Nurik 06.12: «отдай все вещи» with a full bag. The whole bag goes to his feet, whatever count the model wrote; the sword in hand stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void givingEverythingThrowsTheWholeBagAndKeepsTheHand(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(companion.getX() - 3, companion.getY(), companion.getZ() - 3);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 64)); companion.setItem(5, new ItemStack(Items.COBBLESTONE, 30));
+        companion.setItem(9, new ItemStack(Items.BREAD, 2)); companion.setItem(26, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "give_items", "all", 1).success(), "Hand-over not accepted: " + companion.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            for (int slot = 0; slot < companion.getContainerSize(); slot++) h.assertTrue(companion.getItem(slot).isEmpty(), "Left in the bag: " + companion.getItem(slot));
+            h.assertTrue(companion.getMainHandItem().is(Items.STONE_SWORD), "Gave away the sword in his hand");
+            for (var expected : List.of(new ItemStack(Items.COBBLESTONE, 94), new ItemStack(Items.BREAD, 2), new ItemStack(Items.IRON_PICKAXE))) {
+                int got = owner.getInventory().countItem(expected.getItem()) + h.getLevel().getEntitiesOfClass(ItemEntity.class, owner.getBoundingBox().inflate(6),
+                        e -> e.getItem().is(expected.getItem())).stream().mapToInt(e -> e.getItem().getCount()).sum();
+                h.assertTrue(got == expected.getCount(), expected.getItem() + ": " + got + " of " + expected.getCount() + " reached the player");
+            }
         });
     }
 

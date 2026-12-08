@@ -519,6 +519,8 @@ public final class CompanionWorkCommands {
                 return count >= 1 && count <= 64 ? new PlannedAction("place_block", 0, count, "minecraft:chest") : null;
             } catch (NumberFormatException ignored) { return null; }
         }
+        // «Отдай мне все свои вещи» (issue 128): the whole bag to the player's feet; the model took it for a chest.
+        if (value.matches("^(?:отдай|дай|передай|скинь)(?: мне)? все(?: (?:свои|твои))?(?: (?:вещи|предметы|ресурсы))?$")) return new PlannedAction("give_items", 0, 1, "all");
         // Store and take orders, with the container they name («в бочку», «из печи»; «в сундук» as it always was).
         PlannedAction container = CompanionContainerCommands.parse(value);
         if (container != null) return container;

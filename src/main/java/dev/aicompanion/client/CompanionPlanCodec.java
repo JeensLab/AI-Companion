@@ -265,7 +265,7 @@ public final class CompanionPlanCodec {
                 if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
                         && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
-                if ("give_items".equals(type) && !"logs".equals(item) && !"food".equals(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();

@@ -53,6 +53,7 @@ final class CompanionHandOver {
         if (stack.isEmpty()) return false;
         if (bundled()) return templateOf(stack) != null;
         if (w.owner.goals().ownsWork(w.taskId) && !CompanionGoals.usable(stack)) return false;
+        if (all()) return true;
         if ("logs".equals(w.requestedItem)) return stack.is(ItemTags.LOGS);
         return "food".equals(w.requestedItem) ? CompanionEating.safeFood(stack) : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
     }
@@ -83,7 +84,10 @@ final class CompanionHandOver {
         return 0;
     }
 
-    private int giftSlots() { return w.owner.getContainerSize() + (givesOffhand() ? 2 : 1); }
+    /** «Отдай всё» (issue 128): every stack of the bag; what is in his hands and on him stays his. */
+    private boolean all() { return "all".equals(w.requestedItem); }
+
+    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
 
     /** The left hand is given from for a sample, and when his own shield sits there: it is kept in that hand, not in the bag. */
     private boolean givesOffhand() {
@@ -105,10 +109,11 @@ final class CompanionHandOver {
         var player = w.owner.getOwnerPlayer();
         if (player == null) { w.finish(false, "Не вижу тебя рядом, отдать не могу."); return; }
         int carried = 0;
-        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) carried += w.owner.getItem(slot).getCount();
-        if (giftMatches(w.owner.getMainHandItem())) carried += w.owner.getMainHandItem().getCount();
-        if (givesOffhand() && giftMatches(w.owner.getOffhandItem())) carried += w.owner.getOffhandItem().getCount();
-        if (carried == 0) { w.finish(false, "У меня нет того, что нужно отдать."); return; }
+        for (int index = 0; index < giftSlots(); index++) {
+            ItemStack held = index < w.owner.getContainerSize() ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
+            if (giftMatches(held)) carried += held.getCount();
+        }
+        if (carried == 0) { w.finish(false, all() ? "Сумка пуста, отдавать нечего." : "У меня нет того, что нужно отдать."); return; }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
@@ -225,7 +230,8 @@ final class CompanionHandOver {
                     .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(), null, null)));
             return;
         }
-        w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
+        w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
+                : all() ? "Бросил тебе " + list(tossed) + " — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
     }
