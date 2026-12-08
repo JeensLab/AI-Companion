@@ -239,8 +239,9 @@ final class CompanionSwimming {
     /**
      * Like a player holding Shift, in water while nothing leads him: the drift of a swim or a current does not carry him off a ledge
      * with more than a safe fall under it (ticket 129: up a waterfall onto a ledge, the route ended there, and the push of the water
-     * put him over the pit, five blocks). Afloat, the same once the step takes him out of the water: at the lip of that waterfall the
-     * stream carried him off it when the search for a way to the trees gave up (five blocks again). Just out of the water on its bank
+     * put him over the pit, five blocks). Afloat, the drift does not take him out of the water at all: at the lip of that waterfall the
+     * stream carried him off it when the search for a way to the trees gave up (five blocks again; half over a ledge below his feet, he
+     * missed it on the way down), and a way out onto a bank is led by a route or a wanted point. Just out of the water on its bank
      * the drift is still the water's, so a few ticks more (there it put him out of a thin water on a ledge right at its edge). Before the
      * move control's tick, so its wanted point is still there to say he is steered; a route's drop, a blow's knockback and a step off
      * his column on dry land (CompanionTreeDescentTests) move him as before.
@@ -252,7 +253,10 @@ final class CompanionSwimming {
         var v = c.getDeltaMovement();
         if (v.x == 0 && v.z == 0) return;
         var moved = c.getBoundingBox().move(v.x, 0, v.z);
-        if (!c.onGround() && wet(moved)) return;
+        if (!c.onGround()) {
+            if (!wet(moved)) c.setDeltaMovement(0, v.y, 0);
+            return;
+        }
         if (c.level().noCollision(c, new net.minecraft.world.phys.AABB(moved.minX, moved.minY - CompanionMoves.LAND_DROP - 1, moved.minZ, moved.maxX, moved.minY, moved.maxZ)))
             c.setDeltaMovement(0, v.y, 0);
     }

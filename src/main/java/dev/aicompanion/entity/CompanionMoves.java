@@ -294,7 +294,7 @@ final class CompanionMoves {
      * Water to fall into from higher than a safe fall: on each side of it water, or a wall that goes on above the water. He drifts on
      * the way down, and a cell of water beside a dry floor is missed onto the stone (mine world void-5 of seed 20261031, ticket 129:
      * twelve blocks for the film on the floor of a pit, landed a third of a block off it). A rim level with the water (a hole in stone,
-     * a bank, a slab) is the same miss: he lands on its top, above the water, and the game sees no water under him.
+     * a bank, a top slab) is the same miss: he lands on its top, above the water, and the game sees no water under him.
      */
     private boolean catches(int x, int y, int z) {
         for (Direction d : Direction.Plane.HORIZONTAL) {
@@ -302,7 +302,8 @@ final class CompanionMoves {
             PathType side = eval.typeAt(sx, y, sz);
             if (side == PathType.WATER) continue;
             if (side != PathType.BLOCKED) return false;
-            // ponytail: only the rim at the water's level; a ledge higher up the side is not looked for (upgrade: walk the side up to a safe fall under the top).
+            // ponytail: only the rim at the water's level; a ledge higher up the side is not looked for, and a bottom slab (its top under the
+            // surface, a safe landing) is refused with the rest. Upgrade: the side's collision height, and walk the side up to a safe fall under the top.
             PathType above = eval.typeAt(sx, y + 1, sz);
             if (above != PathType.BLOCKED && above != PathType.WATER) return false;
         }
