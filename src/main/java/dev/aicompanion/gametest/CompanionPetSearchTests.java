@@ -156,6 +156,8 @@ public final class CompanionPetSearchTests {
         TamableAnimal blocked = cat ? h.spawn(EntityType.CAT, 12, 3, 8) : h.spawn(EntityType.WOLF, 12, 3, 8);
         blocked.setNoAi(true);
         TamableAnimal reachable = cat ? h.spawn(EntityType.CAT, 8, 3, 14) : h.spawn(EntityType.WOLF, 8, 3, 14);
+        // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
+        reachable.getRandom().setSeed(0);
         say(h, player(h, companion), cat ? "Приручи кота" : "Приручи пса");
         h.startSequence().thenWaitUntil(() -> h.assertTrue(!companion.hasActiveWorkOrder(), "Still trying to reach a pet"))
                 .thenExecute(() -> {
