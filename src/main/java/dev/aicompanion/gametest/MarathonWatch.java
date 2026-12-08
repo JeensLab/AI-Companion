@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionNavigation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -102,7 +103,8 @@ final class MarathonWatch {
         Vec3 at = oleg.position();
         boolean still = idleAnchor != null && at.distanceToSqr(idleAnchor) < 1;
         if (!still) idleAnchor = at;
-        if (!still || !hasSomethingToDo() || oleg.isVisiblyBusy() || cooking()) { idleSince = -1; return; }
+        if (!still || !hasSomethingToDo() || oleg.isVisiblyBusy() || cooking()
+                || oleg.getNavigation() instanceof CompanionNavigation nav && nav.searching()) { idleSince = -1; return; }
         if (idleSince < 0) idleSince = tick;
         long idle = tick - idleSince;
         // Why he stands: his inner state, written into the trail every 3 seconds of standing.
