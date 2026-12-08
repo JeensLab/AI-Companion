@@ -1,0 +1,179 @@
+package dev.aicompanion.entity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Walk to the player's room through a real doorway, then close that door after clearing it. */
+final class CompanionRoomEntry {
+    private static final int HORIZONTAL_LIMIT = 16;
+    private static final int VERTICAL_LIMIT = 4;
+    private static final int CELL_LIMIT = 384;
+    static final int LIMIT_SECONDS = 20;
+
+    private final CompanionWork work;
+    private final Room room;
+    private BlockPos doorway;
+    private boolean needsDoor;
+
+    private CompanionRoomEntry(CompanionWork work, Room room) {
+        this.work = work;
+        this.room = room;
+        needsDoor = !room.cells().contains(work.owner.blockPosition());
+    }
+
+    static CompanionRoomEntry find(CompanionWork work, ServerLevel level, ServerPlayer player) {
+        if (player == null) return null;
+        Room room = Room.find(level, player.blockPosition());
+        return room == null ? null : new CompanionRoomEntry(work, room);
+    }
+
+    void tick(ServerLevel level) {
+        CompanionEntity companion = work.owner;
+        var nav = (CompanionNavigation) companion.getNavigation();
+        ServerPlayer player = companion.getOwnerPlayer();
+        if (!companion.roomEntryEnabled()) {
+            work.finish(CompanionActionResult.blocked("Понимание помещений выключено в настройках."));
+            return;
+        }
+        if (player == null || !room.cells().contains(player.blockPosition())) {
+            work.finish(false, "Ты уже вышел из комнаты. Позови меня ещё раз.");
+            return;
+        }
+
+        boolean inside = room.cells().contains(companion.blockPosition());
+        if (inside && needsDoor) {
+            if (doorway == null) {
+                work.finish(false, "Не смог войти через дверь.");
+                return;
+            }
+            AABB opening = new AABB(doorway).expandTowards(0, 1, 0);
+            if (!opening.intersects(companion.getBoundingBox()) && !opening.intersects(player.getBoundingBox())) {
+                if (!close(level, companion, doorway)) {
+                    work.finish(false, "Я внутри, но не могу закрыть эту дверь.");
+                    return;
+                }
+                needsDoor = false;
+            }
+        }
+        if (inside && !needsDoor && companion.distanceToSqr(player) <= 4 && companion.hasLineOfSight(player)) {
+            work.finish(true, doorway == null ? "Я рядом, внутри." : "Я внутри. Дверь закрыл.");
+            return;
+        }
+
+        companion.movementIntent(player.blockPosition());
+        if (!nav.isDone()) {
+            // The unmodified door goal opens closed wooden doors along the route.
+            // Record only a doorway he actually reaches, so a recompute cannot close a different one.
+            if (needsDoor && !inside) {
+                BlockPos next = entrance(level, nav.getPath());
+                if (next != null && new AABB(next).intersects(companion.getBoundingBox())) doorway = next;
+            }
+            return;
+        }
+
+        if (!companion.onGround() && !companion.isInWater()) return;
+
+        Set<BlockPos> targets = new HashSet<>();
+        targets.add(player.blockPosition());
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos nearby = player.blockPosition().relative(side);
+            if (room.cells().contains(nearby)) targets.add(nearby);
+        }
+        Path route = nav.search(targets, 0);
+        if (route == CompanionNavigation.BUSY) return;
+        if (route == null || !route.canReach() || !targets.contains(route.getEndNode().asBlockPos())
+                || needsDoor && !inside && entrance(level, route) == null || !nav.moveTo(route, 1.15)) {
+            work.finish(false, "Не нашёл проходимую дверь в твою комнату.");
+        }
+    }
+
+    private BlockPos entrance(ServerLevel level, Path path) {
+        for (int i = 0; i + 1 < path.getNodeCount(); i++) {
+            BlockPos at = path.getNode(i).asBlockPos();
+            if (room.doors().contains(at) && room.cells().contains(path.getNode(i + 1).asBlockPos())
+                    && byHand(level.getBlockState(at))) return at;
+        }
+        return null;
+    }
+
+    private static boolean byHand(BlockState state) {
+        return DoorBlock.isWoodenDoor(state)
+                && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER && !state.getValue(DoorBlock.POWERED);
+    }
+
+    private static boolean close(ServerLevel level, CompanionEntity companion, BlockPos at) {
+        BlockState state = level.getBlockState(at);
+        if (!byHand(state)) return false;
+        if (state.getValue(DoorBlock.OPEN)) {
+            ((DoorBlock) state.getBlock()).setOpen(companion, level, state, at, false);
+            companion.swing(InteractionHand.MAIN_HAND);
+        }
+        return !level.getBlockState(at).getValue(DoorBlock.OPEN);
+    }
+
+    /** Flood walkable cells from the player with both open and closed doorways treated as walls. */
+    private record Room(Set<BlockPos> cells, Set<BlockPos> doors) {
+        static Room find(ServerLevel level, BlockPos origin) {
+            if (!standing(level, origin) || !covered(level, origin)) return null;
+            Set<BlockPos> cells = new HashSet<>(), doors = new HashSet<>();
+            var pending = new ArrayDeque<BlockPos>();
+            cells.add(origin);
+            pending.add(origin);
+            while (!pending.isEmpty()) {
+                BlockPos at = pending.removeFirst();
+                for (Direction side : Direction.Plane.HORIZONTAL) {
+                    BlockPos adjacent = at.relative(side);
+                    if (!level.hasChunkAt(adjacent)) return null;
+                    for (int step = -1; step <= 1; step++) {
+                        BlockPos next = adjacent.above(step);
+                        BlockState floor = level.getBlockState(next.below());
+                        if (floor.getBlock() instanceof DoorBlock) continue;
+                        BlockState state = level.getBlockState(next);
+                        if (state.getBlock() instanceof DoorBlock && state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER) {
+                            doors.add(next);
+                            continue;
+                        }
+                        if (step < 0 && !clear(level, adjacent.above()) || step > 0 && !clear(level, at.above(2))) continue;
+                        if (!standing(level, next) || !cells.add(next)) continue;
+                        if (Math.abs(next.getX() - origin.getX()) > HORIZONTAL_LIMIT
+                                || Math.abs(next.getZ() - origin.getZ()) > HORIZONTAL_LIMIT
+                                || Math.abs(next.getY() - origin.getY()) > VERTICAL_LIMIT || cells.size() > CELL_LIMIT) return null;
+                        pending.add(next);
+                    }
+                }
+            }
+            return doors.isEmpty() ? null : new Room(cells, doors);
+        }
+
+        private static boolean standing(ServerLevel level, BlockPos at) {
+            return clear(level, at) && clear(level, at.above())
+                    && level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP);
+        }
+
+        private static boolean clear(ServerLevel level, BlockPos at) {
+            BlockState state = level.getBlockState(at);
+            return !(state.getBlock() instanceof DoorBlock) && state.getFluidState().isEmpty()
+                    && state.getCollisionShape(level, at).isEmpty();
+        }
+
+        private static boolean covered(ServerLevel level, BlockPos at) {
+            for (int above = 2; above <= 8; above++) {
+                BlockPos ceiling = at.above(above);
+                if (!level.getBlockState(ceiling).getCollisionShape(level, ceiling).isEmpty()) return true;
+            }
+            return false;
+        }
+    }
+}

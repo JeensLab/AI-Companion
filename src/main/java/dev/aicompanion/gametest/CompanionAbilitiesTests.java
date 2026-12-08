@@ -248,8 +248,8 @@ public final class CompanionAbilitiesTests {
     public static void onlyTheActivityOfferDisappearsWhenErrandsAreOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, false, true)));
         h.assertTrue(enabled.remove("предлагаю подходящие дела и берусь за них после твоего согласия") && enabled.equals(disabled),
                 "The switch must remove only the offer of errands");
         h.succeed();

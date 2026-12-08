@@ -176,6 +176,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private boolean rightToolOn = true;
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him (idea BDGLW, #105). */
     private boolean fenceGatesOn = true;
+    private boolean roomEntryOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
     boolean digThroughOn = true; // a wall of natural ground on a route is dug through when the way round is twice as long (CompanionDigging; the player's setting, not saved)
@@ -840,6 +841,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him (the player can turn it off in the settings). */
     public boolean fenceGates() { return fenceGatesOn; }
     public void setFenceGates(boolean on) { fenceGatesOn = on; }
+    boolean roomEntryEnabled() { return roomEntryOn; }
+    public void setRoomEntry(boolean enabled) { roomEntryOn = enabled; }
     public void setHighGround(boolean on) { highGroundOn = on; }
     public void setCreeperWall(boolean on) { creeperWallOn = on; }
     public void setCritJump(boolean on) { combat.crit.on = on; }
@@ -1469,7 +1472,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** A last guard: whatever goal picked them, the player and his pets are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
-        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
+        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats() || work.roomEntry != null
                 || CompanionPetBonds.belongsTo(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);

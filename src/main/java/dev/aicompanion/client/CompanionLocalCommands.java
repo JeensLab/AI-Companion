@@ -82,6 +82,7 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
@@ -244,6 +245,17 @@ public final class CompanionLocalCommands {
     private static boolean whereGoing(String normalized, String companionName) {
         return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься|собрался|бежишь)"
                 + "|куда\\s+ты|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
+    }
+
+    private static boolean roomEntryCommand(String text, String companionName) {
+        String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
+        String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
+                + "|(?:в|во)\\s+(?:(?:этот|эту|это)\\s+)?(?:дом|домик|комнату|здание|помещение))";
+        return rest.matches("(?U)(?:(?:зайди|заходи|войди|входи)\\s+" + place
+                + "|(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти)\\s+" + place
+                + "|" + place + "\\s+(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти))"
+                + "(?:[\\s,]+(?:и\\s+)?(?:закрой|закрывай)\\s+(?:за\\s+собой\\s+)?дверь(?:\\s+за\\s+собой)?)?"
+                + "(?:[\\s,]+пожалуйста)?[\\s.!?]*");
     }
 
     private static boolean sleepCommand(String text, String companionName) {
@@ -480,8 +492,8 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard");
-    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion enter_room");
+    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "enter_room");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */
     public static String priorityReason(java.util.List<PlannedAction> actions) {
@@ -504,7 +516,7 @@ public final class CompanionLocalCommands {
     }
 
     public static boolean priorityOrder(java.util.List<PlannedAction> actions) {
-        return !actions.isEmpty() && (java.util.List.of("stop", "come", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
+        return !actions.isEmpty() && (java.util.List.of("stop", "come", "enter_room", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
                 || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
     }
