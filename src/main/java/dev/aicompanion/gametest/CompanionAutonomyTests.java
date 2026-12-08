@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionSortGroups;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -227,8 +228,9 @@ public final class CompanionAutonomyTests {
     }
 
     /**
-     * The player's log hut and his chest by him: the bag almost full, he puts the surplus in a chest of his own (not the
-     * player's), then chops for wood — not the hut. Persistent leaves on a log the player set are left alone too.
+     * The player's log hut and his chests by him: the bag almost full, he puts his stone with the player's stone (the diamond
+     * chest is no home for it), the rest in a chest of his own, then chops for wood — not the hut. Persistent leaves on a log
+     * the player set are left alone too.
      */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 12)
     public static void thePlayersHutAndChestAreLeftAlone(GameTestHelper h) {
@@ -239,7 +241,7 @@ public final class CompanionAutonomyTests {
         h.setBlock(playerChest, Blocks.CHEST);
         var chest = (ChestBlockEntity) h.getBlockEntity(playerChest);
         chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
-        // Protective: a player's chest that already holds stone (the group of the surplus) is no more his to fill (issue 32, store by group).
+        // A player's chest that already holds stone takes his surplus stone (#268); the diamond chest does not.
         BlockPos stoneChestPos = a.cell(48, a.ground(48, 38), 38);
         h.setBlock(stoneChestPos, Blocks.CHEST);
         var stoneChest = (ChestBlockEntity) h.getBlockEntity(stoneChestPos);
@@ -251,11 +253,17 @@ public final class CompanionAutonomyTests {
         a.script
                 .order("Будь самостоятельным")
                 .waitUntil("the surplus put away", () -> freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS && !a.oleg.autonomy().running(), 20 * 60 * 5)
-                .check("in a chest of his own, not the player's", () -> {
+                .check("stone with the player's stone, the diamond chest untouched", () -> {
                     a.expect(chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 3, "The player's chest changed: " + chest.getItem(0));
                     for (int slot = 1; slot < chest.getContainerSize(); slot++) a.expect(chest.getItem(slot).isEmpty(), "Put into the player's chest: " + chest.getItem(slot));
-                    a.expect(stoneChest.getItem(0).is(Items.COBBLESTONE) && stoneChest.getItem(0).getCount() == 5, "The player's stone chest changed: " + stoneChest.getItem(0));
-                    for (int slot = 1; slot < stoneChest.getContainerSize(); slot++) a.expect(stoneChest.getItem(slot).isEmpty(), "Put into the player's stone chest: " + stoneChest.getItem(slot));
+                    var stoneGroup = CompanionSortGroups.of(new ItemStack(Items.COBBLESTONE));
+                    int cobble = 0;
+                    for (int slot = 0; slot < stoneChest.getContainerSize(); slot++) {
+                        ItemStack in = stoneChest.getItem(slot);
+                        a.expect(in.isEmpty() || CompanionSortGroups.of(in) == stoneGroup, "Not of the stone group in the player's stone chest: " + in);
+                        if (in.is(Items.COBBLESTONE)) cobble += in.getCount();
+                    }
+                    a.expect(cobble > 5, "His surplus stone not put with the player's stone: " + cobble);
                     a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
                     a.expect(stone(a) >= CompanionAutonomy.STONE_STOCK, "Kept stone not kept: " + stone(a));
                 })
@@ -266,6 +274,168 @@ public final class CompanionAutonomyTests {
                     a.watch.assertNothingLeft();
                 });
         finish(a, "autonomy-players-things");
+    }
+
+    /**
+     * #268, «и сундук»: on his own he puts his surplus stone with the player's stone, not in a new chest. The player's chest
+     * that already keeps the group is the home; it is remembered as seen, not as his own, and no new chest is placed.
+     */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void onHisOwnHeStoresWithThePlayersChestOfTheSameGroup(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos playerChestPos = a.cell(50, a.ground(50, 38), 38);
+        h.setBlock(playerChestPos, Blocks.CHEST);
+        var playerChest = (ChestBlockEntity) h.getBlockEntity(playerChestPos);
+        playerChest.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        fillBag(a.oleg, Items.COBBLESTONE, Items.DIRT, Items.GRAVEL, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.SAND);
+        int chestsBefore = chestsNear(h, playerChestPos, 12);
+        a.script
+                .order("Будь самостоятельным")
+                .waitUntil("the surplus put away", () -> freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS && !a.oleg.autonomy().running(), 20 * 60 * 4)
+                .check("in the player's chest of the stone group, no new chest", () -> {
+                    int cobble = inChest(playerChest, Items.COBBLESTONE);
+                    a.expect(cobble > 5, "His surplus stone not put with the player's stone: " + cobble);
+                    for (int slot = 0; slot < playerChest.getContainerSize(); slot++) {
+                        ItemStack in = playerChest.getItem(slot);
+                        a.expect(in.isEmpty() || CompanionSortGroups.of(in) == CompanionSortGroups.Group.STONE,
+                                "Not of the stone group in the player's chest: " + in);
+                    }
+                    a.expect(chestsNear(h, playerChestPos, 12) == chestsBefore, "A new chest was placed: " + chestsNear(h, playerChestPos, 12));
+                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
+                    String places = a.oleg.getPlacesForAi();
+                    String dim = h.getLevel().dimension().location().toString();
+                    BlockPos world = h.absolutePos(playerChestPos);
+                    a.expect(places.contains("minecraft:chest на " + world.toShortString() + " в " + dim + " (видел)"),
+                            "The player's chest is not remembered as seen: " + places);
+                    a.expect(!places.contains("minecraft:chest на " + world.toShortString() + " в " + dim + " (поставил)"),
+                            "The player's chest became his own: " + places);
+                });
+        finish(a, "autonomy-store-player-stone");
+    }
+
+    /**
+     * #268: the player's diamond chest is no home for his coal, copper and redstone — the ore group is the same, but precious
+     * stones are kept apart from bulk ore. He uses his own chest, and the diamond chest is untouched.
+     */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void thePlayersDiamondChestIsNoHomeForBulkOre(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos playerChestPos = a.cell(48, a.ground(48, 38), 38);
+        h.setBlock(playerChestPos, Blocks.CHEST);
+        var playerChest = (ChestBlockEntity) h.getBlockEntity(playerChestPos);
+        playerChest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        BlockPos ownChestPos = a.cell(52, a.ground(52, 38), 38);
+        h.setBlock(ownChestPos, Blocks.CHEST);
+        var ownChest = (ChestBlockEntity) h.getBlockEntity(ownChestPos);
+        a.oleg.rememberPlaced(h.absolutePos(ownChestPos));
+        fillBag(a.oleg, Items.COAL, Items.COPPER_INGOT, Items.REDSTONE, Items.COBBLESTONE, Items.DIRT, Items.GRAVEL, Items.ANDESITE);
+        int chestsBefore = chestsNear(h, playerChestPos, 12);
+        a.script
+                .order("Будь самостоятельным")
+                .waitUntil("the surplus put away", () -> freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS && !a.oleg.autonomy().running(), 20 * 60 * 4)
+                .check("bulk ore in his own chest, the diamond chest untouched", () -> {
+                    a.expect(playerChest.getItem(0).is(Items.DIAMOND) && playerChest.getItem(0).getCount() == 3,
+                            "The player's diamond chest changed: " + playerChest.getItem(0));
+                    for (int slot = 1; slot < playerChest.getContainerSize(); slot++)
+                        a.expect(playerChest.getItem(slot).isEmpty(), "Put into the player's diamond chest: " + playerChest.getItem(slot));
+                    a.expect(inChest(ownChest, Items.COAL) > 0, "Coal not in his own chest");
+                    a.expect(inChest(ownChest, Items.COPPER_INGOT) > 0, "Copper not in his own chest");
+                    a.expect(inChest(ownChest, Items.REDSTONE) > 0, "Redstone not in his own chest");
+                    a.expect(chestsNear(h, playerChestPos, 12) == chestsBefore, "A new chest was placed: " + chestsNear(h, playerChestPos, 12));
+                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
+                });
+        finish(a, "autonomy-store-own-ore");
+    }
+
+    /** No player's chest by him: the old way, his surplus goes into his own chest, and no new chest is placed. */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void withoutAPlayersChestHeStoresInHisOwn(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos ownChestPos = a.cell(50, a.ground(50, 38), 38);
+        h.setBlock(ownChestPos, Blocks.CHEST);
+        var ownChest = (ChestBlockEntity) h.getBlockEntity(ownChestPos);
+        a.oleg.rememberPlaced(h.absolutePos(ownChestPos));
+        fillBag(a.oleg, Items.COBBLESTONE, Items.DIRT, Items.GRAVEL, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.SAND);
+        int chestsBefore = chestsNear(h, ownChestPos, 12);
+        a.script
+                .order("Будь самостоятельным")
+                .waitUntil("the surplus put away", () -> freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS && !a.oleg.autonomy().running(), 20 * 60 * 4)
+                .check("in his own chest as before", () -> {
+                    a.expect(inChest(ownChest, Items.COBBLESTONE) > 0, "Stone not in his own chest");
+                    a.expect(chestsNear(h, ownChestPos, 12) == chestsBefore, "A new chest was placed: " + chestsNear(h, ownChestPos, 12));
+                    a.expect(freeSlots(a.oleg) > CompanionAutonomy.BAG_FREE_SLOTS, "Bag still full: " + a.oleg.getStoredItemsSummary());
+                });
+        finish(a, "autonomy-store-own-only");
+    }
+
+    /**
+     * #328 bug 1 guard: the player's full chests are no supply. With an empty bag he still chops wood, and their counts do not change.
+     */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void aFullPlayersChestDoesNotStopHisGathering(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos stockPos = a.cell(50, a.ground(50, 38), 38);
+        h.setBlock(stockPos, Blocks.CHEST);
+        var stock = (ChestBlockEntity) h.getBlockEntity(stockPos);
+        for (int slot = 0; slot < CompanionAutonomy.STONE_RESERVE / 64; slot++) stock.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 0; slot < CompanionAutonomy.WOOD_RESERVE / 64; slot++) stock.setItem(CompanionAutonomy.STONE_RESERVE / 64 + slot, new ItemStack(Items.OAK_LOG, 64));
+        int stoneBefore = inChest(stock, Items.COBBLESTONE), logsBefore = inChest(stock, Items.OAK_LOG);
+        int collectedBefore = a.oleg.planProgress("gather_wood");
+        a.script
+                .order("Будь самостоятельным")
+                .waitUntil("he still chops", () -> logs(a) > 0 && !a.oleg.autonomy().running(), 20 * 60 * 4)
+                .check("the player's stock did not stop him", () -> {
+                    a.expect(a.oleg.planProgress("gather_wood") > collectedBefore,
+                            "Wood not gathered over the player's stock: " + a.oleg.planProgress("gather_wood"));
+                    a.expect(logs(a) > 0, "No logs with him: " + a.oleg.getStoredItemsSummary());
+                    a.expect(inChest(stock, Items.COBBLESTONE) == stoneBefore, "The player's stone changed: " + inChest(stock, Items.COBBLESTONE));
+                    a.expect(inChest(stock, Items.OAK_LOG) == logsBefore, "The player's logs changed: " + inChest(stock, Items.OAK_LOG));
+                });
+        finish(a, "autonomy-reserve-own-only");
+    }
+
+    /** #268: taking on his own still reads only his own chests; the player's chest of logs is not touched though it is nearer. */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void takingOnHisOwnIgnoresThePlayersChest(GameTestHelper h) {
+        var a = arena(h);
+        BlockPos playerChestPos = a.cell(48, a.ground(48, 38), 38);
+        h.setBlock(playerChestPos, Blocks.CHEST);
+        var playerChest = (ChestBlockEntity) h.getBlockEntity(playerChestPos);
+        playerChest.setItem(0, new ItemStack(Items.OAK_LOG, 16));
+        BlockPos ownChestPos = a.cell(52, a.ground(52, 38), 38);
+        h.setBlock(ownChestPos, Blocks.CHEST);
+        var ownChest = (ChestBlockEntity) h.getBlockEntity(ownChestPos);
+        ownChest.setItem(0, new ItemStack(Items.OAK_LOG, 16));
+        a.oleg.rememberPlaced(h.absolutePos(ownChestPos));
+        a.script
+                .order("Будь самостоятельным")
+                .waitUntil("his own logs taken", () -> logs(a) >= 8 && !a.oleg.autonomy().running(), 20 * 60 * 4)
+                .check("the player's chest untouched", () -> {
+                    a.expect(inChest(playerChest, Items.OAK_LOG) == 16, "Took from the player's chest: " + inChest(playerChest, Items.OAK_LOG));
+                    a.expect(inChest(ownChest, Items.OAK_LOG) == 8, "Not taken from his own chest: " + inChest(ownChest, Items.OAK_LOG));
+                    a.expect(logs(a) == 8, "Logs with him: " + logs(a));
+                });
+        finish(a, "autonomy-take-own-only");
+    }
+
+    private static int chestsNear(GameTestHelper h, BlockPos center, int radius) {
+        int count = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -4, -radius), center.offset(radius, 4, radius)))
+            if (h.getBlockState(pos).is(Blocks.CHEST)) count++;
+        return count;
+    }
+
+    private static int inChest(ChestBlockEntity chest, Item item) {
+        int count = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++)
+            if (chest.getItem(slot).is(item)) count += chest.getItem(slot).getCount();
+        return count;
+    }
+
+    /** A nearly full bag (four slots free), all of the given kinds: a surplus store is the next deed. */
+    private static void fillBag(CompanionEntity oleg, Item... items) {
+        for (int slot = 1; slot < 27 - CompanionAutonomy.BAG_FREE_SLOTS; slot++)
+            oleg.setItem(slot, new ItemStack(items[slot % items.length], 64));
     }
 
     /** A log hut of the player: oak log corners three high, planks between, a plank roof (on a levelled floor). */
