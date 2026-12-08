@@ -138,7 +138,12 @@ public final class CompanionPlayerDeathTests {
                     var result = guide.join().result();
                     h.assertTrue(result.status() == CompanionActionResult.Status.SUCCESS && result.message().contains("Вот здесь ты умер"),
                             "The confirmed route did not reach the death point: " + result.message());
-                    h.assertTrue(companion.distanceToSqr(destination.pos().getCenter()) <= 1.6 * 1.6, "The guide used the wrong death position");
+                    h.assertTrue(companion.distanceToSqr(destination.pos().getCenter()) <= 1.6 * 1.6,
+                            "The guide used the wrong death position: destination=" + destination.pos().toShortString()
+                                    + ", companion=" + companion.blockPosition().toShortString()
+                                    + ", player=" + player.blockPosition().toShortString()
+                                    + ", result=" + result.message()
+                                    + ", places=" + CompanionPlayerDeaths.recall(player).choices());
                 })
                 .thenSucceed();
     }
