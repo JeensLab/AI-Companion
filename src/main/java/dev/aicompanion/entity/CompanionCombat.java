@@ -268,6 +268,14 @@ final class CompanionCombat {
         return monster.distanceToSqr(owner) <= 6 * 6 || monster.distanceToSqr(c) <= 4 * 4
                 || hunts && monster.distanceToSqr(owner) <= GUARD_RANGE * GUARD_RANGE;
     }
+    /**
+     * Not a creeper, or one he is fit to fight (CompanionCreeperGuard.willing: health above 12, not after a run of retreats). One he would
+     * not fight is no target of a guard order, a hunt or his sword: the guard leads him off it, and a target would lead him back (CREEP).
+     */
+    boolean fightsCreeper(net.minecraft.world.entity.LivingEntity target) {
+        return !(target instanceof net.minecraft.world.entity.monster.Creeper) || c.creeperGuard.willing();
+    }
+
     /** A flier near the player, while Oleg is near him too: no Monster, so comesForOwner does not see it. */
     boolean fliesAtOwner(net.minecraft.world.entity.LivingEntity target) {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || c.work.isHunting()
@@ -282,8 +290,8 @@ final class CompanionCombat {
 
     boolean isThreateningOwner(net.minecraft.world.entity.LivingEntity target) {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || !hostile(target) || !(target instanceof Mob monster)) return false;
-        if (c.work.isHunting()) return c.work.isHuntTarget(target.getUUID());
-        if (!fairTarget(monster, provokes(monster))) return false;
+        if (c.work.isHunting()) return c.work.isHuntTarget(target.getUUID()) && fightsCreeper(monster);
+        if (!fairTarget(monster, provokes(monster)) || !fightsCreeper(monster)) return false;
         ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(c.ownerId);
         return owner != null && owner.level() == c.level()
                 && (monster.getTarget() == owner || monster.getTarget() == c || monster.distanceToSqr(owner) <= 100.0D || monster.distanceToSqr(c) < 36);
