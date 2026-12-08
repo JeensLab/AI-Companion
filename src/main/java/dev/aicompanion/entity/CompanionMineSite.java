@@ -218,6 +218,23 @@ public final class CompanionMineSite {
         return cells;
     }
 
+    /**
+     * The way to leave by from a danger: {@link #wayToSurface}, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
+     * (a fall, a pit under the old stairs). The retreat walks cell by cell and crosses no such gap (the climb cuts its way through them,
+     * {@link CompanionExpeditionClimb}); with one he leaves by {@link #wayUp} as in a mine started on the ground.
+     */
+    static List<BlockPos> wayOut(CompanionMineSite mine) {
+        List<BlockPos> cells = wayUp(mine);
+        if (!mine.buried()) return cells;
+        BlockPos last = mine.entrance();
+        for (BlockPos cell : mine.above()) {
+            if (cell.distSqr(last) > CompanionExpeditionClimb.GAP || Math.abs(cell.getY() - last.getY()) > 1) return cells;
+            last = cell;
+        }
+        cells.addAll(mine.above());
+        return cells;
+    }
+
     /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
     static List<BlockPos> wayUp(CompanionMineSite mine) {
         List<BlockPos> cells = new ArrayList<>();

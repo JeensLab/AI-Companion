@@ -50,8 +50,8 @@ public final class CompanionMineRetreatFightTests {
     /** A wall across the hall by the foot of his stairs, out of a jump, and how much nearer his stairs a retreat that leaves a blow unanswered must take him. */
     private static final int WALL_HEIGHT = 2, HALL_HALF_WIDTH = 6, STILL_STRUCK = 20, STOOD_TICKS = 60;
     private static final double NEARER = 1;
-    /** A mine begun again in a cave: the old stair the cave opens to, the cave's width and height, the health, the rise above the pit, the ticks of the retreat and the ticks he must stay up. */
-    private static final int BURIED_FROM = 12, BURIED_CAVE = 9, CAVE_AIR = 4, BURIED_RISE = 6, BURIED_TICKS = 300, BURIED_STAY = 400;
+    /** A mine begun again in a cave: the old stair the cave opens to, the cave's width and height, the health, the rise above the pit, the ticks of the retreat and the ticks he must stay up, the fall of the cave, the new stairs of the deep one, the step he stands on there. */
+    private static final int BURIED_FROM = 12, BURIED_CAVE = 9, CAVE_AIR = 4, BURIED_RISE = 6, BURIED_TICKS = 300, BURIED_STAY = 60, ARRIVED = 9, NOT_REACHED = 3, BURIED_FALL = 3, BURIED_DEPTH = 8, BURIED_AT = 4, FALL_TICKS = 100;
     private static final float BURIED_HEALTH = 9;
     private static final double BURIED_SPEED = .2;
 
@@ -376,69 +376,169 @@ public final class CompanionMineRetreatFightTests {
      * entrance and the new stairs stand in the cave the mobs walk in. The retreat went up the new stairs to that entrance and rested there,
      * and the entrance, nearest to him wherever he stood, was no way to leave by: {@code canEscape} refused, and he fought on at any health.
      * The old stairs of the mine end in that cave (the way up in the record); he stands at the entrance with three zombies on him from the
-     * cave, nine health and no bread: he gets onto the way up the record holds, {@link #BURIED_RISE} blocks above the pit, alive and staying there
-     * for {@link #BURIED_STAY} ticks, within {@link #BURIED_TICKS}.
+     * cave, nine health and no bread: he walks the way up the record holds to its end at the surface, alive, within {@link #BURIED_TICKS}, and stays up there for
+     * {@link #BURIED_STAY} ticks (the zombies keep coming).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void inAMineBegunAgainInACaveHeRetreatsUpTheWayToTheSurfaceNotToTheEntranceInTheCave(GameTestHelper h) { buriedRetreat(h, 0); }
 
-    /** As above, he stands on the first of the new stairs and the zombies are slow. */
+    /**
+     * As above, he stands on the first of the new stairs and the zombies are slow: the second stair is plugged behind him as in any mine, and the walk
+     * goes on from that stand past the entrance to the surface, not back down to the entrance (the way a plug sent him to it, in a mine begun again).
+     */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void onTheFirstNewStairOfAMineBegunAgainInACaveHeRetreatsUpTheWayToTheSurface(GameTestHelper h) { buriedRetreat(h, 1); }
 
     private static void buriedRetreat(GameTestHelper h, int step) {
         mountain(h, false);
         CompanionEntity c = armed(h);
-        List<BlockPos> old = carveMine(h, c, 0);
-        BlockPos bend = old.get(BURIED_FROM);
-        // The cave beside the old stairs, open to them at one of their steps; the mine begins again on its floor three blocks from there.
-        for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = -BURIED_CAVE / 2; dz <= BURIED_CAVE / 2; dz++) for (int dy = 0; dy < CAVE_AIR; dy++) {
-            h.getLevel().setBlock(bend.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
-        }
-        BlockPos pit = bend.east(3);
+        BlockPos pit = caveMine(h, c, false);
         CompanionMineSite site = c.mineSite();
-        site.restart(pit, Direction.NORTH);
-        site.buried(true);
-        h.assertTrue(site.above().contains(bend), "SETUP: the old stairs are not the way up of the mine begun again: " + site.above());
-        List<BlockPos> stairs = CompanionShaftPlan.stands(pit, Direction.NORTH, 2);
-        for (BlockPos stand : stairs.subList(1, stairs.size())) {
-            for (BlockPos cell : CompanionShaftPlan.column(stand)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
-            site.reached(stand);
-        }
-        place(c, stairs.get(step));
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
-        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
-        c.setHealth(BURIED_HEALTH);
-        // The column of his blocks (ticket D of the same series) is another answer to a crowd: this test is about the retreat.
-        c.setHighGround(false);
-        List<Zombie> zombies = List.of(zombie(h, pit.east(4)), zombie(h, pit.east(5).north()), zombie(h, pit.east(5).south()));
-        // The pace of a zombie is set, the speed bonus a few of them are born with left out (he leaves only those he outruns, CompanionExpeditionFight.outrun).
-        // From the new stair the walk up passes the entrance in the cave, where they come to: slow ones there.
-        for (Zombie zombie : zombies) {
-            zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
-            zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(step > 0 ? SLOW : BURIED_SPEED);
-        }
+        List<BlockPos> stairs = newStairs(h, site, pit, 2);
+        wounded(c, stairs.get(step));
+        List<Zombie> zombies = chasers(h, step > 0 ? SLOW : BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
         start(h, c, 1);
         long begun = h.getTick();
         long[] risen = {-1};
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             String trace = " | zombies alive " + zombies.stream().filter(Zombie::isAlive).count() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth()
-                    + ", stage " + c.expeditionStage() + " | " + report(c);
+                    + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            boolean up = c.getBlockY() >= pit.getY() + BURIED_RISE;
-            if (risen[0] < 0 && up && site.above().stream().anyMatch(cell -> cell.distSqr(c.blockPosition()) <= 4)) {
-                risen[0] = h.getTick();
-                // The mobs stand still from here: where he goes next is his own doing (a plug of the new stairs took him back down to the pit).
-                for (Zombie zombie : zombies) zombie.setNoAi(true);
-            }
-            if (risen[0] >= 0) {
-                h.assertTrue(c.getBlockY() >= pit.getY() + BURIED_RISE - 1, "He went back down to the cave after he was up" + trace);
-                if (h.getTick() - risen[0] >= BURIED_STAY) h.succeed();
+            if (risen[0] < 0 && c.blockPosition().distSqr(site.origin()) <= ARRIVED) risen[0] = h.getTick();
+            if (risen[0] < 0) {
+                h.assertTrue(h.getTick() - begun < BURIED_TICKS, "He has not come to the surface end of the way up in " + BURIED_TICKS + " ticks" + trace);
                 return;
             }
-            h.assertTrue(h.getTick() - begun < BURIED_TICKS, "He is not on the way up in the record, " + BURIED_RISE + " blocks above the pit, in " + BURIED_TICKS + " ticks" + trace);
+            // The walk on from the plug is the way to the surface, not back to the entrance in the cave.
+            h.assertTrue(c.getBlockY() >= pit.getY() + BURIED_RISE - 1, "He went back down to the cave after he was up" + trace);
+            if (h.getTick() - risen[0] < BURIED_STAY) return;
+            h.assertTrue(step == 0 || stairs.get(2).equals(site.plug()), "The second new stair was not plugged behind him" + trace);
+            h.assertTrue(step == 0 || zombies.stream().noneMatch(z -> z.isAlive() && z.distanceTo(c) < NOT_REACHED), "The zombies reached his rest at the surface" + trace);
+            h.succeed();
         });
+    }
+
+    /**
+     * A retreat from the depth of a mine begun again: eight new stairs down from the pit, a zombie two steps below him on them and five health. The
+     * first step is plugged behind him from the stand above it as in any mine, nothing follows him up through it, and the walk goes on past the
+     * entrance, by the old stairs, to the surface.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aRetreatFromTheDepthOfAMineBegunAgainInACavePlugsTheFirstStepAndGoesOnToTheSurface(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, false);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, BURIED_DEPTH);
+        wounded(c, stairs.get(BURIED_AT));
+        c.setHealth(WOUNDED);
+        BlockPos plug = stairs.get(2);
+        List<Zombie> zombies = chasers(h, SLOW, stairs.get(BURIED_AT + 2));
+        start(h, c, 1);
+        long begun = h.getTick();
+        long[] risen = {-1};
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | zombie at " + rel(h, zombies.get(0).blockPosition()).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth()
+                    + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            // The plug is a block of the first step; a zombie that gets past it stands higher than the stair under it.
+            h.assertTrue(zombies.get(0).getBlockY() <= plug.getY(), "A zombie got up past the plug" + trace);
+            if (risen[0] < 0 && c.blockPosition().distSqr(site.origin()) <= ARRIVED) risen[0] = h.getTick();
+            if (risen[0] < 0) {
+                h.assertTrue(h.getTick() - begun < BURIED_TICKS, "He has not come to the surface end of the way up in " + BURIED_TICKS + " ticks" + trace);
+                return;
+            }
+            if (h.getTick() - risen[0] < BURIED_STAY) return;
+            h.assertTrue(plug.equals(site.plug()), "The first step was not plugged behind him" + trace);
+            h.assertTrue(zombies.stream().noneMatch(z -> z.isAlive() && z.distanceTo(c) < NOT_REACHED), "The zombie reached his rest at the surface" + trace);
+            h.succeed();
+        });
+    }
+
+    /**
+     * After a real fall: the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
+     * rock. The retreat walks no gap (it got him down the new stairs and back, and he died there under three zombies that he let go), so the way out is
+     * the new stairs and the entrance as in a mine begun on the ground: he does not go down them in the first {@link #FALL_TICKS} ticks. A gap is the climb's
+     * (it cuts its way through, {@link CompanionMineSite#wayOut}).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void afterAFallIntoACaveWithAGapToTheWayUpHeIsNotWalkedIntoItByTheRetreat(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, true);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, 2);
+        wounded(c, pit);
+        List<Zombie> zombies = chasers(h, BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
+        start(h, c, 1);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + " | " + report(c);
+            h.assertTrue(c.getBlockY() > stairs.get(2).getY() || !c.isAlive(), "He went down the new stairs from the pit, to the gap" + trace);
+            if (h.getTick() - begun >= FALL_TICKS) h.succeed();
+        });
+    }
+
+    /** The old stairs from the surface, a cave beside them (or {@code fall} blocks under their lower part), and the mine begun again on its floor; returns the pit. */
+    private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, boolean fall) {
+        BlockPos bend = carveMine(h, c, 0).get(BURIED_FROM);
+        BlockPos pit;
+        if (fall) {
+            // South of the lower old stairs, under them: the pit is within a restart's reach of the old steps, but two blocks of rock under the nearest.
+            for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = 0; dz < BURIED_CAVE; dz++) for (int dy = 0; dy < BURIED_FALL; dy++) {
+                h.getLevel().setBlock(bend.offset(dx, dy - BURIED_FALL, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
+            }
+            pit = bend.east(1).south(1).below(BURIED_FALL);
+        } else {
+            // Beside the old stairs, open to them at one of their steps; the mine begins again on the floor three blocks from there.
+            for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = -BURIED_CAVE / 2; dz <= BURIED_CAVE / 2; dz++) for (int dy = 0; dy < CAVE_AIR; dy++) {
+                h.getLevel().setBlock(bend.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
+            }
+            pit = bend.east(3);
+        }
+        CompanionMineSite site = c.mineSite();
+        site.restart(pit, Direction.NORTH);
+        site.buried(true);
+        h.assertTrue(!site.above().isEmpty() && (fall || site.above().contains(bend)), "SETUP: the old stairs are not the way up of the mine begun again: " + site.above());
+        return pit;
+    }
+
+    /** {@code count} new stairs cut down from the pit, north, and in the record; the pit first. */
+    private static List<BlockPos> newStairs(GameTestHelper h, CompanionMineSite site, BlockPos pit, int count) {
+        List<BlockPos> stairs = CompanionShaftPlan.stands(pit, Direction.NORTH, count);
+        for (BlockPos stand : stairs.subList(1, stairs.size())) {
+            for (BlockPos cell : CompanionShaftPlan.column(stand)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+            site.reached(stand);
+        }
+        return stairs;
+    }
+
+    /** He stands at {@code at} with a stone sword, no bread and {@link #BURIED_HEALTH} health. */
+    private static void wounded(CompanionEntity c, BlockPos at) {
+        place(c, at);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.setHealth(BURIED_HEALTH);
+        // The column of his blocks (ticket D of the same series) is another answer to a crowd: these tests are about the retreat.
+        c.setHighGround(false);
+    }
+
+    /**
+     * Zombies at {@code at} with the pace {@code speed}: {@code removeModifiers} takes off the speed bonus a few of them are born with and the baby's (he leaves
+     * only those he outruns, CompanionExpeditionFight.outrun, so a random one would make a run of these tests a coin).
+     */
+    private static List<Zombie> chasers(GameTestHelper h, double speed, BlockPos... at) {
+        List<Zombie> zombies = new ArrayList<>();
+        for (BlockPos pos : at) {
+            Zombie zombie = zombie(h, pos);
+            zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
+            zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
+            zombies.add(zombie);
+        }
+        return zombies;
     }
 
     /** How far from him the nearest cell of his stairs is. */

@@ -242,7 +242,7 @@ final class CompanionExpeditionFight {
      */
     private boolean crowded() {
         if (!w.expedition.fleeing()) return false;
-        List<BlockPos> way = CompanionMineSite.wayToSurface(w.mine);
+        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         if (!gettingAway(way)) return false;
         int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
         for (Monster foe : onHim()) {
@@ -349,7 +349,7 @@ final class CompanionExpeditionFight {
     /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {
         if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
-        List<BlockPos> way = CompanionMineSite.wayToSurface(w.mine);
+        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
         return at >= 0 && at < way.size() - 1;
     }

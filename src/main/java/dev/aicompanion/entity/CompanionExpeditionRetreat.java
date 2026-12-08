@@ -29,6 +29,8 @@ final class CompanionExpeditionRetreat {
     private Phase phase = Phase.REST;
     private String reason = "";
     private BlockPos plugCell;
+    /** The cells of the way from the stand over the plug on: the entrance, and in a mine started again under the ground the way to the surface past it. */
+    private List<BlockPos> afterPlug = List.of();
     private boolean climbed, plugged, plugFailed, stuck, unmendable;
     private long restEnd;
     private int tries;
@@ -40,7 +42,8 @@ final class CompanionExpeditionRetreat {
     }
 
     /**
-     * Plans the way up from where he stands (in a mine begun again under the ground, on to the surface by the way up the record holds); with no way (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
+     * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
+     * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}.
      */
@@ -50,14 +53,18 @@ final class CompanionExpeditionRetreat {
         owner.getNavigation().stop();
         CompanionMineSite mine = w.mine;
         if (!mine.exists()) return;
-        List<BlockPos> way = CompanionMineSite.wayToSurface(mine);
+        List<BlockPos> way = CompanionMineSite.wayOut(mine);
+        // The cells past the entrance: in a mine started again under the ground the way goes on there, by the old stairs, to the surface.
+        int past = way.size() - CompanionMineSite.wayUp(mine).size(), end = way.size() - 1;
         int at = hounded || w.expedition.fight.struckFromAfar() ? closest(way, owner.blockPosition()) : CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
-        // In a mine begun again under the ground the way leads on past the entrance, through the old stairs to the surface, and no plug of the new stairs holds there.
-        plugCell = mine.stands().size() >= 2 && !(mine.buried() && !mine.above().isEmpty()) ? mine.stands().get(1) : null;
-        int hold = plugCell == null ? way.size() - 1 : way.size() - 2;
+        plugCell = mine.stands().size() >= 2 ? mine.stands().get(1) : null;
+        int hold = plugCell == null ? end : end - 1 - past;
+        // At the entrance already, or past it on the way to the surface: no plug of the new stairs behind him, on up.
+        if (at > hold && past > 0) { plugCell = null; hold = end; }
         if (at < 0 || at > hold) { plugCell = null; return; }
-        climbed = at < way.size() - 1;
+        climbed = at < end;
         walk.set(way.subList(0, hold + 1), at);
+        afterPlug = way.subList(hold + 1, way.size());
         phase = Phase.CLIMB;
     }
 
@@ -100,7 +107,7 @@ final class CompanionExpeditionRetreat {
         if (result == CompanionSeal.Result.PLACED) { w.mine.plugged(plugCell); plugged = true; }
         else if (result == CompanionSeal.Result.NO_BLOCK || ++tries > PLUG_TRIES) plugFailed = true;
         else return;
-        walk.set(List.of(w.mine.entrance()), 0);
+        walk.set(afterPlug, 0);
         phase = Phase.UP;
     }
 
@@ -146,6 +153,7 @@ final class CompanionExpeditionRetreat {
         phase = Phase.REST;
         reason = "";
         plugCell = null;
+        afterPlug = List.of();
         climbed = plugged = plugFailed = stuck = unmendable = false;
         restEnd = 0;
         tries = 0;
