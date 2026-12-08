@@ -460,7 +460,7 @@ public final class CompanionMineRetreatFightTests {
     /**
      * After a real fall: the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
      * rock. The retreat walks no gap (it got him down the new stairs and back, and he died there under three zombies that he let go), so the way out is
-     * the new stairs and the entrance as in a mine begun on the ground: he does not go down them in the first {@link #FALL_TICKS} ticks. A gap is the climb's
+     * the new stairs and the entrance as in a mine begun on the ground: for {@link #FALL_TICKS} ticks he is alive and does not go down the new stairs. A gap is the climb's
      * (it cuts its way through, {@link CompanionMineSite#wayOut}).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
@@ -472,12 +472,15 @@ public final class CompanionMineRetreatFightTests {
         List<BlockPos> stairs = newStairs(h, site, pit, 2);
         wounded(c, pit);
         List<Zombie> zombies = chasers(h, BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
+        // A blow of one health, so that nothing but the way he goes decides whether he lives out the window (the fallback leaves him at the pit among them).
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         start(h, c, 1);
         long begun = h.getTick();
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + " | " + report(c);
-            h.assertTrue(c.getBlockY() > stairs.get(2).getY() || !c.isAlive(), "He went down the new stairs from the pit, to the gap" + trace);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(c.getBlockY() > stairs.get(2).getY(), "He went down the new stairs from the pit, to the gap" + trace);
             if (h.getTick() - begun >= FALL_TICKS) h.succeed();
         });
     }

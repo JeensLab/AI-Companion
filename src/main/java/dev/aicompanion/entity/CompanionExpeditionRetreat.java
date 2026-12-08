@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * Up his own staircase when it is too dangerous below: back along the last tunnel and the stairs, a plug of real blocks in the
- * step he has just left so that nothing follows him, then rest at the entrance (he eats, the health comes back) until he is fit
+ * step he has just left so that nothing follows him, then rest at the entrance (in a mine started again under the ground, at the end of the way to the surface
+ * past it, {@link CompanionMineSite#wayOut}; he eats, the health comes back) until he is fit
  * again or the time is up. The next step takes the plug out ({@link CompanionMineSite#plug}).
  */
 final class CompanionExpeditionRetreat {

@@ -71,11 +71,13 @@ final class CompanionCreeperWall {
 
     /**
      * His own way up, from the depth to the entrance; empty with no mine, with no expedition on (following the player along his old stairs, a
-     * block there would shut the player off from the way out) or out of its dimension.
+     * block there would shut the player off from the way out) or out of its dimension. Never on to the surface past the entrance of a mine started again under
+     * the ground ({@link CompanionMineSite#wayOut}): the side of a creeper is read by the nearer end of the way, with the depth end in the cave, and the
+     * cells over the entrance lie in the open cave, where a wall of the stairs' cells would not shut anything.
      */
     List<BlockPos> way(ServerLevel level) {
         CompanionMineSite mine = c.work.mine;
-        return mine.exists() && c.work.expedition.active() && level.dimension() == Level.OVERWORLD ? CompanionMineSite.wayOut(mine) : List.of();
+        return mine.exists() && c.work.expedition.active() && level.dimension() == Level.OVERWORLD ? CompanionMineSite.wayUp(mine) : List.of();
     }
 
     /** The cell of his way he stands at under the ground, or -1: on the surface and off his way the guard does as anywhere else. */
