@@ -77,8 +77,21 @@ public final class CompanionEndCrystals {
     /** The lines this reflex said, last ones kept. */
     public static List<String> said(CompanionEntity c) { return List.copyOf(c.endCrystals.said); }
 
+    /** What the reflex is doing now, for a test that has to name why a fight did not go on. */
+    public static String state(CompanionEntity c) { return c.endCrystals.state(); }
+
+    private String state() {
+        return "fight=" + fight + ", stopped=" + stopped + ", crystal=" + (crystal == null ? "-" : crystal.blockPosition().toShortString())
+                + ", stand=" + standIndex + "/" + (stand == null ? "-" : stand.toShortString())
+                + ", flight=" + (flight != null) + ", worked=" + worked + ", spent=" + spent
+                + ", left=" + left.size() + ", notFromHere=" + notFromHere.size();
+    }
+
     /** He is at a crystal now: the bow is his weapon, whatever blade the player chose (CompanionEquipment.selectWeaponForCombat). */
     boolean shooting() { return shooting; }
+
+    /** Whether the reflex is at a crystal now, for a test that watches the next fight start. */
+    public static boolean shooting(CompanionEntity c) { return c.endCrystals.shooting; }
 
     /**
      * The player's order as CompanionAutonomy.playerOrder takes it (a word about his goal, his home or his own deeds is none): «стоп»
