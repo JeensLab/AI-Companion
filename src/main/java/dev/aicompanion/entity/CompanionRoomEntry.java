@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -12,6 +13,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayDeque;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -68,7 +70,8 @@ final class CompanionRoomEntry {
             }
         }
         if (inside && !needsDoor && companion.distanceToSqr(player) <= 4 && companion.hasLineOfSight(player)) {
-            work.finish(true, doorway == null ? "Я рядом, внутри." : "Я внутри. Дверь закрыл.");
+            work.finish(true, doorway == null ? "Я рядом, внутри. Подожду здесь." : "Я внутри. Дверь закрыл. Подожду здесь.");
+            companion.roomShelter.stay(room);
             return;
         }
 
@@ -123,8 +126,40 @@ final class CompanionRoomEntry {
         return !level.getBlockState(at).getValue(DoorBlock.OPEN);
     }
 
+    /** Hold the movement flags while the player is still taking shelter. Emergency goals can still take the flags. */
+    static final class ShelterGoal extends Goal {
+        private final CompanionEntity companion;
+        private Room room;
+
+        ShelterGoal(CompanionEntity companion) {
+            this.companion = companion;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP));
+        }
+
+        private void stay(Room room) { this.room = room; }
+
+        void leave() { room = null; }
+
+        boolean holding() {
+            if (room == null) return false;
+            ServerPlayer player = companion.getOwnerPlayer();
+            if (!companion.roomEntryEnabled() || player == null || !player.isAlive()
+                    || !room.includingDoorway(player.blockPosition()) || !room.includingDoorway(companion.blockPosition())) leave();
+            return room != null;
+        }
+
+        @Override public boolean canUse() { return holding(); }
+
+        @Override public void start() { companion.getNavigation().stop(); }
+    }
+
     /** Flood walkable cells from the player with both open and closed doorways treated as walls. */
     private record Room(Set<BlockPos> cells, Set<BlockPos> doors) {
+        boolean includingDoorway(BlockPos at) {
+            BlockPos below = at.below();
+            return cells.contains(at) || cells.contains(below) || doors.contains(at) || doors.contains(below);
+        }
+
         static Room find(ServerLevel level, BlockPos origin) {
             if (!standing(level, origin) || !covered(level, origin)) return null;
             Set<BlockPos> cells = new HashSet<>(), doors = new HashSet<>();

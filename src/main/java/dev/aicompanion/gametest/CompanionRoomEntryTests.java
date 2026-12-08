@@ -62,6 +62,31 @@ public final class CompanionRoomEntryTests {
         h.succeedWhen(() -> assertEntered(h, companion, result));
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 480)
+    public static void staysInsideAndFollowsAgainWhenThePlayerLeaves(GameTestHelper h) {
+        CompanionEntity companion = scene(h, false, true);
+        var result = say(h, companion, "Олег заходи");
+        var zombie = h.spawn(EntityType.ZOMBIE, 10, 6, 16);
+        zombie.setNoAi(true);
+        zombie.setInvulnerable(true);
+        h.startSequence()
+                .thenWaitUntil(() -> assertEntered(h, companion, result))
+                .thenExecute(() -> {
+                    companion.setTarget(zombie);
+                    h.assertTrue(companion.getTarget() == null, "He targeted a zombie outside the shelter");
+                })
+                .thenIdle(80)
+                .thenExecute(() -> {
+                    assertEntered(h, companion, result);
+                    zombie.discard();
+                    BlockPos outside = h.absolutePos(new BlockPos(5, 6, 16));
+                    var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+                    player.teleportTo(outside.getX() + .5, outside.getY(), outside.getZ() + .5);
+                })
+                .thenWaitUntil(() -> h.assertTrue(companion.getX() < h.absolutePos(DOOR).getX(), "He did not follow the player out"))
+                .thenSucceed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 80)
     public static void disabledCommandStartsNoWorkAndLeavesDoorOpen(GameTestHelper h) {
         CompanionEntity companion = scene(h, true, true);
@@ -99,7 +124,7 @@ public final class CompanionRoomEntryTests {
 
     @GameTest(template = "tall_tree")
     public static void commandsAndAbilitiesKeepTheRoomSwitchSeparate(GameTestHelper h) {
-        for (String text : List.of("Заходи сюда", "Заходи внутрь дома", "А внутрь можешь зайти?", "Олег, зайди в комнату")) {
+        for (String text : List.of("Олег заходи", "Заходи сюда", "Заходи внутрь дома", "А внутрь можешь зайти?", "Олег, зайди в комнату")) {
             h.assertTrue("companion enter_room".equals(CompanionLocalCommands.route(text, "Олег", List.of("дом"), true)), text);
         }
         h.assertTrue("companion summon".equals(CompanionLocalCommands.route("Иди ко мне", "Олег")), "Changed ordinary come");

@@ -200,6 +200,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionBoatClutch boatClutch = new CompanionBoatClutch(this);
     /** The gate goal, so a gate he opened is shut when he leaves the world in the middle of it. */
     private final CompanionGateGoal gateGoal = new CompanionGateGoal(this);
+    final CompanionRoomEntry.ShelterGoal roomShelter = new CompanionRoomEntry.ShelterGoal(this);
     /** Saplings for the stumps of the trees he fells (RYVTB). */
     final CompanionReplant replant = new CompanionReplant(this);
     final CompanionWaterFill waterFill = new CompanionWaterFill(this);
@@ -483,6 +484,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
         this.goalSelector.addGoal(0, new CompanionCreeperGuard.GuardGoal(this));
+        this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
         this.goalSelector.addGoal(1, treeDescent);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverRouteGoal(this));
@@ -690,6 +692,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (following) loot.resumeCollection();
     }
     private void setFollowing(boolean following, boolean keepHarvest) {
+        roomShelter.leave();
         sleep.wake();
         if (!following) horse.dismount();
         woodBreaking.reset(); dirtBreaking.reset();
@@ -718,6 +721,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     public void setProtecting(boolean protecting) {
+        roomShelter.leave();
         woodBreaking.reset(); dirtBreaking.reset(); loot.cancel(); recovery.cancel(); movementIntent = null;
         supportSoilTask = false;
         work.cancel();
@@ -1217,7 +1221,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         super.customServerAiStep();
         if (level() instanceof ServerLevel serverLevel && sleep.tick(serverLevel)) return;
         // Back on his feet and with nothing ordered: his own things are the first work (death recovery).
-        if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt
+        if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
                 && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
@@ -1472,7 +1476,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** A last guard: whatever goal picked them, the player and his pets are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
-        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats() || work.roomEntry != null
+        if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
+                || work.roomEntry != null || roomShelter.holding()
                 || CompanionPetBonds.belongsTo(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);

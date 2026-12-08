@@ -251,7 +251,7 @@ public final class CompanionLocalCommands {
         String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
         String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
                 + "|(?:в|во)\\s+(?:(?:этот|эту|это)\\s+)?(?:дом|домик|комнату|здание|помещение))";
-        return rest.matches("(?U)(?:(?:зайди|заходи|войди|входи)\\s+" + place
+        return rest.matches("(?U)(?:(?:зайди|заходи|войди|входи)(?:\\s+" + place + ")?"
                 + "|(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти)\\s+" + place
                 + "|" + place + "\\s+(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти))"
                 + "(?:[\\s,]+(?:и\\s+)?(?:закрой|закрывай)\\s+(?:за\\s+собой\\s+)?дверь(?:\\s+за\\s+собой)?)?"
