@@ -198,6 +198,15 @@ final class CompanionCombat {
     }
 
     /**
+     * An enderman or a zombified piglin angry at nobody and set on neither him nor the owner: no danger to put his deed off for, as he
+     * would not fight it either (PEACE). A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
+     */
+    boolean calm(LivingEntity entity) {
+        return (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
+                && ((net.minecraft.world.entity.NeutralMob) entity).getPersistentAngerTarget() == null && !provokes(entity);
+    }
+
+    /**
      * A silverfish with lava near: a hit one wakes the infested blocks round it (ten blocks across, five up and down, where it stands
      * a second later, a few blocks on) and they crumble (Silverfish.SilverfishWakeUpFriendsGoal); one beside lava lets it out — in a stronghold's portal
      * room on the floor by the pool, twice his death in game (24.11). It goes for no one who did not hit it. Asked often, so a part of

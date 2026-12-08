@@ -330,6 +330,33 @@ public final class CompanionAutonomyTests {
         finish(a, "autonomy-night-monster");
     }
 
+    /**
+     * PEACE: an enderman and a zombified piglin that leave the player alone are no danger he would fight, so his deed starts and goes on
+     * with them five blocks off; once the piglin turns on the player it is a danger again, and the deed waits.
+     */
+    @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
+    public static void peacefulMobsDoNotKeepHimFromHisDeed(GameTestHelper h) {
+        var a = arena(h);
+        boolean[] started = {false};
+        h.onEachTick(() -> started[0] |= a.oleg.autonomy().running());
+        net.minecraft.world.entity.Mob[] calm = new net.minecraft.world.entity.Mob[2];
+        a.script
+                .then("an enderman and a zombified piglin by the player", () -> {
+                    calm[0] = h.spawn(net.minecraft.world.entity.EntityType.ENDERMAN, a.at(PLAYER_X + 5, PLAYER_Z));
+                    calm[1] = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIFIED_PIGLIN, a.at(PLAYER_X, PLAYER_Z + 5));
+                    for (var mob : calm) { mob.setNoAi(true); mob.setPersistenceRequired(); mob.setInvulnerable(true); }
+                }, () -> true, 20)
+                .order("Будь самостоятельным")
+                .waitUntil("his deed starts beside them", () -> started[0], 20 * 60 * 2)
+                .check("no word of monsters", () -> a.expect(!saidSomething(a, "Рядом монстры"), "Peaceful mobs were a danger: " + a.oleg.autonomy().said()))
+                .then("the piglin turns on the player", () -> calm[1].setTarget(a.player), () -> !a.oleg.autonomy().running(), 20 * 5)
+                .check("a provoked one is a danger", () -> a.expect(saidSomething(a, "Рядом монстры"), "Did not explain the interruption"))
+                .then("gone", () -> { for (var mob : calm) mob.discard(); }, () -> true, 20)
+                .order("Стоп")
+                .check("all the while by the player", () -> a.watch.assertNothingLeft());
+        finish(a, "autonomy-peaceful-mobs");
+    }
+
     /** Leaving the world in the middle of his deed: the mode is remembered, the same Oleg with the logs, no second one. */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 9)
     public static void leavingTheWorldInTheMiddleOfHisDeed(GameTestHelper h) {
