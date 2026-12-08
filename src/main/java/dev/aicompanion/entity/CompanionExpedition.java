@@ -97,13 +97,13 @@ final class CompanionExpedition {
     int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + (stage == Stage.RETREAT ? (int) owner.getHealth() : 0); }
 
     boolean active() { return active; }
-
     /** The retreat is under way: the climb and the rest at the entrance, where health is got back. */
     boolean retreating() { return active && stage == Stage.RETREAT; }
     boolean climbing() { return active && stage == Stage.CLIMB; }
 
     /** The retreat is still on the move up: a foe slower than he is left behind, not fought. */
     boolean fleeing() { return retreating() && retreat.leaving(); }
+    boolean sheltering() { return retreating() && retreat.sheltering(); } // down his stairs to shut himself in
 
     String stageName() { return active ? stage.name() : ""; }
 
@@ -390,7 +390,7 @@ final class CompanionExpedition {
             return;
         }
         if (routeIndex + 1 < route.size()) {
-            if (route.get(routeIndex + 1).equals(w.mine.plug())) { plugOut.takeOut(level, hadStone); return; }
+            if (route.get(routeIndex + 1).equals(w.mine.plug()) || route.get(routeIndex + 1).above().equals(w.mine.plug())) { plugOut.takeOut(level, hadStone); return; } // plug: the step ahead, or over its head (shelter)
             if (dig.reach(route.get(routeIndex + 1))) routeIndex++;
             // No way round to the next step (a chamber he cut beside the stairs): back to the stairs as a whole, the search of the walk finds a stand.
             else if (dig.walkStuck()) { joining = true; routeIndex = -1; softFails = 0; }

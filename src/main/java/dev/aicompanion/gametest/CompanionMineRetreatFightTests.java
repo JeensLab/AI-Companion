@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
+import dev.aicompanion.entity.CompanionSeal;
 import dev.aicompanion.entity.CompanionShaftPlan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -53,6 +54,8 @@ public final class CompanionMineRetreatFightTests {
     /** A mine begun again in a cave: the old stair the cave opens to, the cave's width and height, the health, the rise above the pit, the ticks of the retreat and the ticks he must stay up, the fall of the cave, the new stairs of the deep one, the step he stands on there. */
     private static final int BURIED_FROM = 12, BURIED_CAVE = 9, CAVE_AIR = 4, BURIED_RISE = 6, BURIED_TICKS = 300, BURIED_STAY = 60, ARRIVED = 9, NOT_REACHED = 3, BURIED_FALL = 3, BURIED_DEPTH = 8, BURIED_AT = 4, FALL_TICKS = 100;
     private static final float BURIED_HEALTH = 9;
+    private static final int SHELTER_FALL = 6, SHELTER_STAIRS = 3, SHELTER_TICKS = 120;
+    private static final float SHELTER_HEALTH = 7;
     private static final double BURIED_SPEED = .2;
 
     private CompanionMineRetreatFightTests() { }
@@ -458,9 +461,9 @@ public final class CompanionMineRetreatFightTests {
     }
 
     /**
-     * After a real fall: the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
+     * After a real fall, with a single new stair (shelter in the stairs wants two, see the test above): the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
      * rock. The retreat walks no gap (it got him down the new stairs and back, and he died there under three zombies that he let go), so the way out is
-     * the new stairs and the entrance as in a mine begun on the ground: for {@link #FALL_TICKS} ticks he is alive and does not go down the new stairs. A gap is the climb's
+     * the new stairs and the entrance as in a mine begun on the ground: after {@link #FALL_TICKS} ticks he is alive. A gap is the climb's
      * (it cuts its way through, {@link CompanionMineSite#wayOut}).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
@@ -469,7 +472,7 @@ public final class CompanionMineRetreatFightTests {
         CompanionEntity c = armed(h);
         BlockPos pit = caveMine(h, c, true);
         CompanionMineSite site = c.mineSite();
-        List<BlockPos> stairs = newStairs(h, site, pit, 2);
+        List<BlockPos> stairs = newStairs(h, site, pit, 1);
         wounded(c, pit);
         List<Zombie> zombies = chasers(h, BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
         // A blow of one health, so that nothing but the way he goes decides whether he lives out the window (the fallback leaves him at the pit among them).
@@ -480,21 +483,96 @@ public final class CompanionMineRetreatFightTests {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            h.assertTrue(c.getBlockY() > stairs.get(2).getY(), "He went down the new stairs from the pit, to the gap" + trace);
-            if (h.getTick() - begun >= FALL_TICKS) h.succeed();
+            // The order begins down his stairs: he is alive after the window, and no lower than the one stair.
+            if (h.getTick() - begun < FALL_TICKS) return;
+            h.assertTrue(c.getBlockY() >= stairs.get(1).getY(), "He is down the new stairs, at the gap" + trace);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The real deaths of tickets 129 and 136 (runs b123a-3, full129b, t123h-5): a fall through the roof of a cavern, the mine begun again on its floor, the
+     * old stairs far over it (a gap, so there is no walkable way to the surface, {@link CompanionMineSite#wayOut}), three new stairs cut in the rock, and three
+     * zombies from the cave on a wounded man at the entrance. The retreat went up to the entrance in the cave and died there. Now he goes down his
+     * new stairs and shuts the step over his head with a block ({@code CompanionExpeditionRetreat.shelter}; the retreat is over in about fifty ticks, with no bread he has nothing to mend by): after {@link #SHELTER_TICKS} ticks he is alive, at the third stair, the plug is
+     * in the record and no zombie is past it. (The cavern is {@link #SHELTER_FALL} blocks high, not eight and more: the arena is 21 blocks high; the way the roof lies makes no
+     * difference to the retreat.)
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void woundedInAMineBegunAgainInACaveWithAGapHeShutsHimselfInHisNewStairsNotInTheCave(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, SHELTER_FALL);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, SHELTER_STAIRS);
+        wounded(c, pit);
+        c.setHealth(SHELTER_HEALTH);
+        BlockPos plug = stairs.get(SHELTER_STAIRS - 1).above();
+        List<Zombie> zombies = chasers(h, BURIED_SPEED, pit.east(5), pit.east(6).north(), pit.east(6).south());
+        start(h, c, 1);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | pit " + rel(h, pit).toShortString() + ", zombies " + zombies.stream().filter(Zombie::isAlive).map(z -> rel(h, z.blockPosition()).toShortString()).toList() + ", he at " + rel(h, c.blockPosition()).toShortString()
+                    + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(zombies.stream().noneMatch(z -> z.isAlive() && z.getBlockY() <= stairs.get(SHELTER_STAIRS - 1).getY()), "A zombie got into his stairs past the plug" + trace);
+            if (h.getTick() - begun < SHELTER_TICKS) return;
+            h.assertTrue(plug.equals(site.plug()) && CompanionSeal.kind(h.getLevel().getBlockState(plug)), "The step over his head is not plugged" + trace);
+            h.assertTrue(c.position().distanceTo(Vec3.atBottomCenterOf(stairs.get(SHELTER_STAIRS))) <= HIS_REACH, "He is not down in his stairs" + trace);
+            h.assertTrue(report(c).contains("укрылся"), "The retreat did not shelter" + trace);
+            h.succeed();
+        });
+    }
+
+    /**
+     * As above, with a slow zombie already standing on the stairs below him: he does not shut himself in with it. Until the retreat is over (all the blows weak,
+     * so that he is alive to be asked) the step over his head is not plugged and the report does not say that he sheltered (the plug of any retreat, on the step below him, may be).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieOnHisNewStairsBelowHimKeepsHimFromShuttingHimselfInWithIt(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, SHELTER_FALL);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, SHELTER_STAIRS);
+        wounded(c, pit);
+        c.setHealth(SHELTER_HEALTH);
+        // The one on the stairs is slow, so that it is still below him when he decides.
+        List<Zombie> zombies = new ArrayList<>(chasers(h, SLOW, stairs.get(SHELTER_STAIRS)));
+        zombies.addAll(chasers(h, BURIED_SPEED, pit.east(6).north(), pit.east(6).south()));
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        start(h, c, 1);
+        long begun = h.getTick();
+        boolean[] retreated = {false};
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | pit " + rel(h, pit).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(!stairs.get(SHELTER_STAIRS - 1).above().equals(site.plug()), "He shut himself in the stairs with a zombie on them" + trace);
+            // The retreat that began with the zombie on the stairs (the order begins down them, so he may meet it) is not a shelter: its report says so when it is over.
+            if ("RETREAT".equals(c.expeditionStage())) retreated[0] = true;
+            else if (retreated[0]) {
+                h.assertTrue(!report(c).contains("укрылся"), "He shut himself in the stairs with a zombie on them" + trace);
+                h.succeed();
+            }
+            h.assertTrue(h.getTick() - begun < FALL_TICKS * 3, "The retreat did not begin or end" + trace);
         });
     }
 
     /** The old stairs from the surface, a cave beside them (or {@code fall} blocks under their lower part), and the mine begun again on its floor; returns the pit. */
-    private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, boolean fall) {
+    private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, boolean fall) { return caveMine(h, c, fall ? BURIED_FALL : 0); }
+
+    /** As above; {@code fall} blocks under the old stairs when it is above 0. */
+    private static BlockPos caveMine(GameTestHelper h, CompanionEntity c, int fall) {
         BlockPos bend = carveMine(h, c, 0).get(BURIED_FROM);
         BlockPos pit;
-        if (fall) {
+        if (fall > 0) {
             // South of the lower old stairs, under them: the pit is within a restart's reach of the old steps, but two blocks of rock under the nearest.
-            for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = 0; dz < BURIED_CAVE; dz++) for (int dy = 0; dy < BURIED_FALL; dy++) {
-                h.getLevel().setBlock(bend.offset(dx, dy - BURIED_FALL, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
+            for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = 0; dz < BURIED_CAVE; dz++) for (int dy = 0; dy < fall; dy++) {
+                h.getLevel().setBlock(bend.offset(dx, dy - fall, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
             }
-            pit = bend.east(1).south(1).below(BURIED_FALL);
+            pit = bend.east(1).south(1).below(fall);
         } else {
             // Beside the old stairs, open to them at one of their steps; the mine begins again on the floor three blocks from there.
             for (int dx = 1; dx <= BURIED_CAVE; dx++) for (int dz = -BURIED_CAVE / 2; dz <= BURIED_CAVE / 2; dz++) for (int dy = 0; dy < CAVE_AIR; dy++) {
@@ -505,7 +583,7 @@ public final class CompanionMineRetreatFightTests {
         CompanionMineSite site = c.mineSite();
         site.restart(pit, Direction.NORTH);
         site.buried(true);
-        h.assertTrue(!site.above().isEmpty() && (fall || site.above().contains(bend)), "SETUP: the old stairs are not the way up of the mine begun again: " + site.above());
+        h.assertTrue(!site.above().isEmpty() && (fall > 0 || site.above().contains(bend)), "SETUP: the old stairs are not the way up of the mine begun again: " + site.above());
         return pit;
     }
 

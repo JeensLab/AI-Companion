@@ -247,7 +247,9 @@ final class CompanionExpeditionFight {
         int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
         for (Monster foe : onHim()) {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
-            if (CompanionExpeditionRetreat.closest(way, foe.blockPosition()) > his) return false;
+            // Sheltering he goes down his stairs: the foe in his way is the one below him.
+            int foes = CompanionExpeditionRetreat.closest(way, foe.blockPosition());
+            if (w.expedition.sheltering() ? foes < his : foes > his) return false;
             near++;
         }
         return near > 1;
@@ -346,12 +348,12 @@ final class CompanionExpeditionFight {
         return foe.getY() < owner.getY() - FALL_LIMIT && !(foe instanceof Creeper creeper && owner.creeperGuard.leftOpen(creeper));
     }
 
-    /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, the foe not one that shoots, and one that is on him slower than he is. */
+    /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, or, at its end in a cave, his stairs to shut himself in ({@link CompanionExpeditionRetreat#shelterable}); the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {
         if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
-        return at >= 0 && at < way.size() - 1;
+        return at >= 0 && (at < way.size() - 1 || CompanionExpeditionRetreat.shelterable(w));
     }
 
     private Monster nearest(ServerLevel level) {
