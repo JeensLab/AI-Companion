@@ -218,6 +218,20 @@ public final class CompanionMineSite {
         return cells;
     }
 
+    /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
+    static List<BlockPos> wayUp(CompanionMineSite mine) {
+        List<BlockPos> cells = new ArrayList<>();
+        List<CompanionMineSite.Tunnel> tunnels = mine.tunnels();
+        if (!tunnels.isEmpty()) {
+            CompanionMineSite.Tunnel last = tunnels.get(tunnels.size() - 1);
+            for (int k = last.length(); k >= 1; k--) cells.add(mine.foot().relative(last.direction(), k));
+        }
+        List<BlockPos> stands = mine.stands();
+        for (int i = stands.size() - 1; i >= 0; i--) cells.add(stands.get(i));
+        cells.add(mine.entrance());
+        return cells;
+    }
+
     /**
      * The way to leave by from a danger: {@link #wayToSurface}, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
      * (a fall, a pit under the old stairs). The retreat walks cell by cell and crosses no such gap (the climb cuts its way through them,
@@ -232,20 +246,6 @@ public final class CompanionMineSite {
             last = cell;
         }
         cells.addAll(mine.above());
-        return cells;
-    }
-
-    /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
-    static List<BlockPos> wayUp(CompanionMineSite mine) {
-        List<BlockPos> cells = new ArrayList<>();
-        List<CompanionMineSite.Tunnel> tunnels = mine.tunnels();
-        if (!tunnels.isEmpty()) {
-            CompanionMineSite.Tunnel last = tunnels.get(tunnels.size() - 1);
-            for (int k = last.length(); k >= 1; k--) cells.add(mine.foot().relative(last.direction(), k));
-        }
-        List<BlockPos> stands = mine.stands();
-        for (int i = stands.size() - 1; i >= 0; i--) cells.add(stands.get(i));
-        cells.add(mine.entrance());
         return cells;
     }
 
