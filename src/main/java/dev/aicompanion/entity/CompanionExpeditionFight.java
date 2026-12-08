@@ -11,6 +11,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,12 +42,20 @@ final class CompanionExpeditionFight {
     private static final float WAY_RANGE = 24;
     /** A zombie's blows come twenty ticks apart: a blow this recent from a foe in reach means it keeps up with the run ({@link #caught}). */
     private static final int CAUGHT_TICKS = 20;
+    /**
+     * Off his way (no cell of it where he stands or beside him face to face, {@link #ON_WAY_SQR}: one across a corner may be behind rock) a
+     * crowd is left behind only while he has come {@link #GAIN} nearer his way within {@link #CAUGHT_TICKS} ({@link #gettingAway}).
+     */
+    private static final double ON_WAY_SQR = 1, GAIN = 1;
 
     private final CompanionWork w;
     private final CompanionEntity owner;
     private long since = -1, lastBusy, chasedSince;
     /** His own tick count when the retreat now under way began ({@link #caught}); below nought while he is not retreating. */
     private int retreatSince = -1;
+    /** Off his way on the retreat, the nearest he has come to it, and the game time he last came {@link #GAIN} nearer. */
+    private double nearestWay = Double.MAX_VALUE;
+    private long cameNearer;
     private Item tool;
     private LivingEntity chased;
     private final Set<UUID> givenUp = new HashSet<>();
@@ -70,6 +79,7 @@ final class CompanionExpeditionFight {
             return false;
         }
         retreatSince = -1;
+        nearestWay = Double.MAX_VALUE;
         long now = level.getGameTime();
         // At low health with his way up under him and a mob on him that he can leave behind, the fight is over, whatever else is about: the climb takes the turn.
         if (fleeable()) { settle(now); return false; }
@@ -138,6 +148,7 @@ final class CompanionExpeditionFight {
     void reset() {
         since = -1;
         retreatSince = -1;
+        nearestWay = Double.MAX_VALUE;
         tool = null;
         chased = null;
         givenUp.clear();
@@ -227,11 +238,13 @@ final class CompanionExpeditionFight {
      * made him {@link #caught}, and he stood on one step under all of them (run t120o 20261031/mobs: four zombies and a skeleton killed at
      * full pace, dead on the step). Up his own stairs they follow one by one, and the one that reaches him alone is struck back. Not when
      * one of them is farther up his way than he is (over him on the stairs, ahead of him in the tunnel): the climb cannot pass it, and a
-     * blow unanswered is the old death (run ct68). Nor at rest: there he goes nowhere, and a caught man strikes back.
+     * blow unanswered is the old death (run ct68). Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
+     * there he goes nowhere, and a caught man strikes back.
      */
     private boolean crowded() {
         if (!w.expedition.fleeing()) return false;
         List<BlockPos> way = CompanionMineSite.wayUp(w.mine);
+        if (!gettingAway(way)) return false;
         int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
         for (Monster foe : onHim()) {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
@@ -239,6 +252,25 @@ final class CompanionExpeditionFight {
             near++;
         }
         return near > 1;
+    }
+
+    /**
+     * On his way the climb is his own corridor, and a crowd's blows only slow it: it gets him out (run t120o, where a stand under them was
+     * the death). Off it, the walk back goes straight at its cell, and a wall under the ledge of his stairs stops it, though it walks on for
+     * its patience (ticket 130, run t123b-3 20261031/mobs: 128 ticks at the wall, two zombies let go as a crowd the climb was leaving behind,
+     * nine blows and none struck, dead): there he gets away only while he comes nearer his way.
+     */
+    private boolean gettingAway(List<BlockPos> way) {
+        BlockPos here = owner.blockPosition();
+        double least = Double.MAX_VALUE;
+        for (BlockPos cell : way) {
+            if (cell.distSqr(here) <= ON_WAY_SQR) return true;
+            least = Math.min(least, owner.position().distanceToSqr(Vec3.atBottomCenterOf(cell)));
+        }
+        long now = owner.level().getGameTime();
+        double gap = Math.sqrt(least);
+        if (gap <= nearestWay - GAIN) { nearestWay = gap; cameNearer = now; }
+        return now - cameNearer < CAUGHT_TICKS;
     }
 
     /** A hostile mob within his reach, not one that shoots, struck him less than {@link #CAUGHT_TICKS} ago. */

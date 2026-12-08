@@ -11,6 +11,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -24,6 +25,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.rel;
 import static dev.aicompanion.gametest.CompanionMineArena.report;
 import static dev.aicompanion.gametest.CompanionMineArena.start;
 import static dev.aicompanion.gametest.CompanionMineFightTests.armed;
+import static dev.aicompanion.gametest.CompanionMineFightTests.chamber;
 import static dev.aicompanion.gametest.CompanionMineFightTests.place;
 import static dev.aicompanion.gametest.CompanionMineFightTests.skeleton;
 import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
@@ -42,6 +44,9 @@ public final class CompanionMineRetreatFightTests {
     private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13;
     /** A zombie's blow with nothing in its hand. */
     private static final double BARE_BLOW = 3, SLOW = .1, WEAK_BLOW = 1, HIS_REACH = 3;
+    /** A wall across the hall by the foot of his stairs, out of a jump, and how much nearer his stairs a retreat that leaves a blow unanswered must take him. */
+    private static final int WALL_HEIGHT = 2, HALL_HALF_WIDTH = 6, STILL_STRUCK = 20, STOOD_TICKS = 60;
+    private static final double NEARER = 1;
 
     private CompanionMineRetreatFightTests() { }
 
@@ -296,6 +301,70 @@ public final class CompanionMineRetreatFightTests {
             }
             if (h.getTick() - ended[0] >= AFTER_TICKS) h.succeed();
         });
+    }
+
+    /**
+     * Ticket 130, run t123b-3 20261031/mobs: in a hall two blocks below the foot of his stairs, wounded with two zombies on him, the retreat
+     * walked him at the hall's wall under that ledge for 128 ticks; the fight let both go as a crowd the climb was leaving behind, and he ate
+     * five loaves under nine blows, struck none and died. A wall two blocks high between a hall and the foot of his stairs, he against it at
+     * eight health and two zombies on him: a blow in his reach on the retreat is answered within {@link #STOOD_TICKS} while their blows
+     * still land, unless he has got {@link #NEARER} nearer his stairs in that time (a crowd the climb does leave behind is still not
+     * fought; on his column of blocks they no longer reach him). A zombie's blow of one health: the answer is asked here, not who wins.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void twoZombiesOnHimWhereHisRetreatGetsNowhereAreStruckBack(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = chamber(h, stairs);
+        for (int dz = -HALL_HALF_WIDTH; dz <= HALL_HALF_WIDTH; dz++) for (int dy = 0; dy < WALL_HEIGHT; dy++) {
+            h.getLevel().setBlock(foot.offset(1, dy, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        place(c, foot.east(2));
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.setHealth(RETREAT_HEALTH);
+        List<Zombie> zombies = List.of(zombie(h, foot.offset(3, 0, -1)), zombie(h, foot.offset(3, 0, 1)));
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        start(h, c, 1);
+        long begun = h.getTick();
+        int[] hurt = {c.getLastHurtByMobTimestamp()}, answers = {0};
+        long[] unanswered = {-1}, struck = {-1};
+        float[] theirs = {0};
+        double[] away = {0};
+        boolean[] went = {false};
+        h.onEachTick(() -> {
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            float left = 0;
+            for (Zombie zombie : zombies) left += zombie.isAlive() ? zombie.getHealth() : 0;
+            if (left < theirs[0] && unanswered[0] >= 0) { unanswered[0] = -1; answers[0]++; }
+            theirs[0] = left;
+            boolean retreating = "RETREAT".equals(c.expeditionStage());
+            went[0] |= retreating;
+            boolean blow = c.getLastHurtByMobTimestamp() != hurt[0] && c.getLastHurtByMob() instanceof Zombie zombie && c.isWithinMeleeAttackRange(zombie);
+            hurt[0] = c.getLastHurtByMobTimestamp();
+            if (blow) struck[0] = h.getTick();
+            if (blow && retreating && unanswered[0] < 0) { unanswered[0] = h.getTick(); away[0] = toStairs(c, stairs); }
+            String trace = " | stage " + c.expeditionStage() + ", answered " + answers[0] + ", zombies' health " + left + ", he at " + rel(h, c.blockPosition()).toShortString()
+                    + String.format(", %.1f from his stairs", toStairs(c, stairs)) + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (answers[0] >= ANSWERS || left == 0) { h.succeed(); return; }
+            if (unanswered[0] >= 0 && h.getTick() - unanswered[0] > STOOD_TICKS) {
+                // Out of their reach since (his column of blocks) is as good as nearer his stairs: no blow lands on him there.
+                boolean under = h.getTick() - struck[0] <= STILL_STRUCK;
+                h.assertTrue(!under || away[0] - toStairs(c, stairs) >= NEARER, "He stood under their blows on the retreat and struck none in " + STOOD_TICKS + " ticks" + trace);
+                unanswered[0] = -1;
+            }
+            if (h.getTick() - begun < KILL_TICKS) return;
+            h.assertTrue(went[0], "SETUP: the retreat never began" + trace);
+            h.succeed();
+        });
+    }
+
+    /** How far from him the nearest cell of his stairs is. */
+    private static double toStairs(CompanionEntity c, List<BlockPos> stairs) {
+        double least = Double.MAX_VALUE;
+        for (BlockPos cell : stairs) least = Math.min(least, c.position().distanceTo(Vec3.atBottomCenterOf(cell)));
+        return least;
     }
 
     /** Four zombies on him on his own stairs (two down them, two in a pocket beside his step) at thirteen health, no bread, a stone sword in his hand. */
