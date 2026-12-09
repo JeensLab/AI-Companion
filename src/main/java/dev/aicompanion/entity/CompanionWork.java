@@ -771,8 +771,11 @@ public final class CompanionWork {
         gameTarget = null;
     }
 
+    CompanionHouse activeHouse() { return job != Job.HOUSE || awaitingHouse() != null ? null : templateJob ? templateHouse : house; }
     public void tick() {
         if (!(owner.level() instanceof ServerLevel level) || job == null) return;
+        var activeHouse = activeHouse();
+        if (activeHouse != null && activeHouse.pauseIfDismantled(level)) return;
         if (roomEntry != null) { roomEntry.tick(level); return; }
         if (job == Job.ROW && owner.isPassenger()) return;
         if (job != Job.ROW && level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
