@@ -87,6 +87,21 @@ public final class CompanionFoodLightTests {
         });
     }
 
+    /** Ticket 125 (Nurik 06.12): his torch did not stay where he put it (the stairs took it, 65 times on one step). It is not put back there; another spot is lit. */
+    @GameTest(template="tall_tree",batch="lighting",timeoutTicks=450)
+    public static void aTorchThatDidNotStayIsNotPutBackInTheSameSpot(GameTestHelper h) {
+        var f=fixture(h,true,15,15); freeze(f);
+        f.oleg.setItem(0,new ItemStack(Items.TORCH,16));
+        java.util.Set<BlockPos> taken=new java.util.HashSet<>();
+        h.onEachTick(()->{
+            for(BlockPos pos:torches(h)) {
+                if(taken.contains(pos)) h.fail("The torch went back to "+pos.toShortString()+" where it did not stay");
+                if(taken.isEmpty()) { taken.add(pos); h.setBlock(pos,Blocks.AIR); }
+            }
+        });
+        h.succeedWhen(()->h.assertTrue(!taken.isEmpty() && torches(h).size()==1,"No second torch elsewhere: taken "+taken+", standing "+torches(h)));
+    }
+
     @GameTest(template="tall_tree",batch="lighting",timeoutTicks=450)
     public static void daylightDoesNotConsumeLightingSupplies(GameTestHelper h) {
         var f=fixture(h,false,15,15); freeze(f);
