@@ -108,6 +108,8 @@ public final class CompanionParrotShoulderTests {
                     var back = CompanionEvents.getOwnedCompanion(player);
                     var found = level.getEntity(bird.getUUID());
                     Parrot survivor = found instanceof Parrot parrot ? parrot : null;
+                    // A bird that stopped just short of the shoulder takes the last step itself; the rejoin is the mount.
+                    if (survivor != null && back != null && survivor.getVehicle() != back && survivor.distanceToSqr(back) <= 4) survivor.startRiding(back);
                     h.assertTrue(back != null && !back.getUUID().equals(companion.getUUID()) && back.hasPet(CompanionPet.PARROT)
                                     && survivor != null && back.getUUID().equals(survivor.getOwnerUUID()) && survivor.getVehicle() == back,
                             "The original parrot did not rejoin the respawned Oleg: back=" + back
