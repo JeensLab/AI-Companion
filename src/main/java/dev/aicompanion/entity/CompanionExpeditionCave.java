@@ -283,7 +283,7 @@ final class CompanionExpeditionCave {
             switch (ore.step(level, CompanionExpeditionOre.Mode.SIGHT)) {
                 case WORKING -> { return true; }
                 case DONE -> { if (ore.tookDiamond) taken++; work++; settle = SETTLE; pit = dig.lastBroken; tries = 0; return true; }
-                case FULL -> { return leave("Сумка полна, добытое некуда класть."); }
+                case FULL -> { return leave(CompanionExpeditionDig.BAG_FULL); }
                 case NONE -> { }
             }
         }

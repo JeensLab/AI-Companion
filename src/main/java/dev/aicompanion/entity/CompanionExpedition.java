@@ -297,7 +297,7 @@ final class CompanionExpedition {
 
     private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
-        if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+        if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         return result != CompanionExpeditionOre.Result.NONE;
     }
 
@@ -677,7 +677,7 @@ final class CompanionExpedition {
                 }
                 climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
             }
-            case FULL -> end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+            case FULL -> end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         }
     }
 
