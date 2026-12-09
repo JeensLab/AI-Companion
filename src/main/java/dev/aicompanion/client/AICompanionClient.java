@@ -102,6 +102,9 @@ public final class AICompanionClient {
         // The game's own music is refused while the guitar sounds, not only the track it started with.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::selectMusic);
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::render);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::tick);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::scroll);
+        NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::keyInput);
     }
 
     /**
@@ -187,7 +190,6 @@ public final class AICompanionClient {
         CompanionAmbientClient.tick();
         CompanionAmbientClient.autonomyLines();
         CompanionMarker.tick();
-        CompanionGhostPlacement.tick();
         if (minecraft.level != null && preferenceSyncTicks-- <= 0) { preferenceSyncTicks = 40; CompanionPreferences.sync(); }
         boolean gameplay = minecraft.level != null && minecraft.screen == null;
         boolean pushToTalkDown = gameplay && PUSH_TO_TALK.isDown();

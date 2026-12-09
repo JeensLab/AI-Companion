@@ -10,16 +10,16 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The closed catalogue of buildings he can build from the game's own village structure templates (every biome). Only buildings he can
+ * The closed catalogue of village and companion structure templates. Only buildings he can
  * finish from the ground and from dirt scaffolding without a fluid, a farmland or a plant pot: every block is an item. A name that is
  * not here (a model's guess included) names no building; a kind («кузница») names the building of that kind that suits the place.
  */
 public final class CompanionVillageBuildings {
-    /** {@code path} is the template under {@code village/}; the size is the template's (the catalogue test compares it): width, depth, height. */
+    /** {@code path} is a village path or a namespaced template; the size is the template's (the catalogue test compares it): width, depth, height. */
     public record Building(String name, String kind, String path, int width, int depth, int height) {
-        public ResourceLocation template() { return ResourceLocation.withDefaultNamespace("village/" + path); }
+        public ResourceLocation template() { return path.contains(":") ? ResourceLocation.parse(path) : ResourceLocation.withDefaultNamespace("village/" + path); }
         /** The village type of the template: plains, desert, savanna, taiga or snowy. */
-        public String biome() { return path.substring(0, path.indexOf('/')); }
+        public String biome() { return path.substring(path.indexOf(':') + 1, path.indexOf('/')); }
     }
 
     /** A kind of building: what a player calls it (forms «построй кузницу»), and the stem that tells a model's invention is of that kind. */
@@ -31,7 +31,9 @@ public final class CompanionVillageBuildings {
     private static final List<Kind> KINDS = List.of(
             new Kind("дом", "дом", List.of()),
             new Kind("кузница", "кузн", List.of("кузница", "кузницу")),
-            new Kind("храм", "храм", List.of("храм", "церковь")));
+            new Kind("храм", "храм", List.of("храм", "церковь")),
+            new Kind("сарай", "сара", List.of("сарай")),
+            new Kind("мостик", "мост", List.of("мостик", "мост")));
 
     private static final List<Building> ALL = List.of(
             new Building("кузница равнин", "кузница", "plains/houses/plains_armorer_house_1", 9, 8, 8),
@@ -49,7 +51,11 @@ public final class CompanionVillageBuildings {
             new Building("таёжный дом 2", "дом", "taiga/houses/taiga_medium_house_2", 7, 8, 11),
             new Building("таёжный дом", "дом", "taiga/houses/taiga_small_house_4", 7, 8, 6),
             new Building("кузница тайги", "кузница", "taiga/houses/taiga_tool_smith_1", 11, 8, 6),
-            new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5));
+            new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5),
+            new Building("компактный дом", "дом", "aicompanion:plains/cottage", 5, 4, 6),
+            new Building("дом с двориком", "дом", "aicompanion:plains/courtyard", 9, 5, 6),
+            new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
+            new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
     private CompanionVillageBuildings() { }
 
@@ -171,7 +177,7 @@ public final class CompanionVillageBuildings {
 
     /** The part of the model's system prompt about buildings: how to ask for one, and the catalogue by kind with width x depth x height. */
     public static String modelText() {
-        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя здания деревни из списка (Ш×Г×В): " + modelList() + ". item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
+        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя постройки из списка (Ш×Г×В): " + modelList() + ". item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
                 + "Просят то, чего нет в списке, — не выдумывай имя: скажи, что такого нет, и назови похожее, build_house не запускай. ";
     }
 }
