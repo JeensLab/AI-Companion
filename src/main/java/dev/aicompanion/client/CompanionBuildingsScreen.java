@@ -77,7 +77,7 @@ final class CompanionBuildingsScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        return CompanionGhostPlacement.wheel(dy);
+        return CompanionGhostPlacement.wheel(dy, x < panelWidth);
     }
 
     void cycle(int steps) {
@@ -87,6 +87,7 @@ final class CompanionBuildingsScreen extends Screen {
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if (x >= panelWidth && (button == 0 || button == 1) && CompanionBuildSites.clickButton()) return true;
         if (button != 0 || x < panelWidth) return super.mouseClicked(x, y, button);
         CompanionGhostPlacement.aim();
         return true;
@@ -136,12 +137,12 @@ final class CompanionBuildingsScreen extends Screen {
             requesting = false;
             if (!CompanionGhostPlacement.isOpen(this) || !name.equals(chosen)) return;
             summaryDelay = 20;
-            materials.replace(materialLines(answer == null ? null : answer.rows()), false);
+            materials.replace(materialLines(answer == null ? null : answer.rows(), OpenRouterConfig.BUILD_SITE_CHEST.get()), false);
         });
         if (!sent) {
             requesting = false;
             summaryDelay = 20;
-            materials.replace(materialLines(null), false);
+            materials.replace(materialLines(null, false), false);
         }
     }
 
@@ -197,25 +198,25 @@ final class CompanionBuildingsScreen extends Screen {
         return List.copyOf(lines);
     }
 
-    static List<Line> materialLines(List<CompanionBuildSummary.Row> rows) {
+    static List<Line> materialLines(List<CompanionBuildSummary.Row> rows, boolean chest) {
         if (rows == null) return List.of(Line.heading("Материалы недоступны", MUTED));
         List<Line> lines = new ArrayList<>();
         String companion = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         String destination = CompanionIdentity.DEFAULT_NAME.equalsIgnoreCase(companion)
                 ? "Положи в сумку Олега" : "Положи в сумку компаньона";
-        addMaterials(lines, rows, Who.PLAYER, destination, PLAYER_MATERIAL);
-        addMaterials(lines, rows, Who.COMPANION, companion + " добудет", ACCENT);
-        addMaterials(lines, rows, Who.COVERED, "Уже в сумке", MUTED);
+        addMaterials(lines, rows, Who.PLAYER, chest ? "В сундук или в сумку" : destination, PLAYER_MATERIAL, companion, chest);
+        addMaterials(lines, rows, Who.COMPANION, companion + " добудет", ACCENT, companion, chest);
+        addMaterials(lines, rows, Who.COVERED, chest ? "Уже есть" : "Уже в сумке", MUTED, companion, chest);
         return List.copyOf(lines);
     }
 
-    private static void addMaterials(List<Line> lines, List<CompanionBuildSummary.Row> rows, Who who, String label, int color) {
+    private static void addMaterials(List<Line> lines, List<CompanionBuildSummary.Row> rows, Who who, String label, int color, String companion, boolean chest) {
         var group = rows.stream().filter(row -> row.who() == who).toList();
         if (group.isEmpty()) return;
         lines.add(Line.heading(label, color));
         for (var row : group) {
             ItemStack icon = new ItemStack(row.item());
-            lines.add(new Line(null, icon.getHoverName().getString(), row.have() + " / " + row.need(), icon, INK, row.have() + " / " + row.need()));
+            lines.add(new Line(null, icon.getHoverName().getString(), row.have() + " / " + row.need(), icon, INK, row.hint(companion, chest)));
         }
     }
 

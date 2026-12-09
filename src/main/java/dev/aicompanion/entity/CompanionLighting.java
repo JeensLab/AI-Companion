@@ -106,6 +106,7 @@ public final class CompanionLighting {
             BlockPos pos = here.relative(side, radius).above(dy);
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos)
                     || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos)) continue;
+            if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;
             var hit = level.clip(new ClipContext(owner.getEyePosition(), pos.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS) return pos.immutable();

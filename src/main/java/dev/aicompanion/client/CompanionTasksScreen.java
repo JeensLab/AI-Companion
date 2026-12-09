@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaView;
+import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionGoals;
 import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.client.gui.GuiGraphics;
@@ -78,6 +79,14 @@ public final class CompanionTasksScreen extends Screen {
     }
     private List<Row> collectRows() {
         List<Row> result = new ArrayList<>();
+        for (var site : CompanionBuildSites.paused()) {
+            String title = site.name() + " · " + site.corner().toShortString();
+            result.add(new Row("site:" + site.item(), title, "На паузе", 0xE6C77C,
+                    List.of("Площадка сохранена. Материалы указаны на табличке у дома.",
+                            "Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°",
+                            "Продолжить — поставить в очередь. Отменить — убрать призрак и табличку. Поставленные блоки останутся."),
+                    0, -1, () -> CompanionBuildSites.remove(site), () -> CompanionChatScreen.resumeBuild(site.item(), true), null));
+        }
         for (var task : CompanionActionExecutor.tasks()) {
             List<String> details = new ArrayList<>();
             boolean running = task.status() == CompanionTaskQueue.Status.RUNNING;
@@ -102,7 +111,11 @@ public final class CompanionTasksScreen extends Screen {
                         ? CompanionDialogue.names(task.report()) : summary));
             }
             int color = queued || waiting ? 0xE6C77C : running ? 0x75D9CB : task.status() == CompanionTaskQueue.Status.COMPLETED ? 0x91C998 : 0xB6A8A8;
-            result.add(new Row("queue:" + task.id(), CompanionDialogue.describe(task.steps().getFirst()), state, color,
+            var first = task.steps().getFirst();
+            var site = "build_house".equals(first.type()) ? CompanionBuildPlacement.Site.parse(first.item()) : null;
+            String title = site == null ? CompanionDialogue.describe(first) : site.name() + " · " + site.corner().toShortString();
+            if (site != null) details.add("Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°");
+            result.add(new Row("queue:" + task.id(), title, state, color,
                     details, task.id(), queued || waiting ? task.priority() : -1,
                     running || queued || waiting ? () -> { CompanionActionExecutor.cancelTask(task.id()); rebuild(); } : null, null, null));
         }

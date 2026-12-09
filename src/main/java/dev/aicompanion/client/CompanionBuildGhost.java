@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.client.settings.CompanionMenuStyle;
 import net.minecraft.client.Minecraft;
@@ -31,6 +32,8 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 import java.util.HashMap;
 import java.util.List;
@@ -159,8 +162,8 @@ final class CompanionBuildGhost {
         }
     }
 
-    /** Draw a catalogue thumbnail with the current projection. */
-    void thumbnail(Matrix4f model) {
+    /** Draw the full model at menu or paper scale with the current projection. */
+    void thumbnail(Matrix4f model, int light) {
         if (buffer == null || empty) return;
         RenderType type = RenderType.cutout();
         type.setupRenderState();
@@ -168,7 +171,17 @@ final class CompanionBuildGhost {
             var shader = RenderSystem.getShader();
             if (shader == null) return;
             buffer.bind();
-            buffer.drawWithShader(model, RenderSystem.getProjectionMatrix(), shader);
+            // Override UV2 only on the bound thumbnail VAO. Its cached vertices are also used by full-bright menu icons.
+            int uv = DefaultVertexFormat.BLOCK.getElements().indexOf(VertexFormatElement.UV2);
+            if (light != LightTexture.FULL_BRIGHT) {
+                GL20.glDisableVertexAttribArray(uv);
+                GL30.glVertexAttribI2i(uv, LightTexture.block(light) << 4, LightTexture.sky(light) << 4);
+            }
+            try {
+                buffer.drawWithShader(model, RenderSystem.getProjectionMatrix(), shader);
+            } finally {
+                if (light != LightTexture.FULL_BRIGHT) GL20.glEnableVertexAttribArray(uv);
+            }
         } finally {
             VertexBuffer.unbind();
             type.clearRenderState();

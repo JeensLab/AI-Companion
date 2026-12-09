@@ -121,30 +121,45 @@ final class CompanionHouse {
      * one is kept (as it would be saved) until the new one has its place: a player who gives the place up still has it to finish. Returns what
      * the player is told when an unfinished building of another name is dropped for it (empty when nothing is).
      */
-    String begin(CompanionVillageBuildings.Building next) {
+    String begin(CompanionVillageBuildings.Building next, CompanionBuildPlacement.Site requested) {
         String dropped = "";
         CompoundTag kept = null;
         String keptName = "";
-        if (building != next || base != null && placed.cardinality() == total) {
+        if (building != next || base != null && (placed.cardinality() == total || requested != null && !requested.equals(siteId()))) {
             if (unfinished() || elsewhere != null) kept = record();
-            if (building != next && blocksLeft()) dropped = "Бросаю недостроенную «" + building.name() + "» на " + base.toShortString() + " и начинаю «" + next.name() + "». ";
+            if (building != next && blocksLeft() && !owner.work.buildPlans.contains(siteId())) dropped = "Бросаю недостроенную «" + building.name() + "» на " + base.toShortString() + " и начинаю «" + next.name() + "». ";
             else if (building == null && elsewhereWhat() != null) dropped = "Бросаю недостроенную " + elsewhereWhat() + " в другом измерении и начинаю «" + next.name() + "». ";
             keptName = dropped.isEmpty() ? "" : building != null ? building.name() : elsewhere.getString("Building");
-            building = next; loaded = null; steps = List.of(); total = 0; base = null; placed.clear(); workbench = null; elsewhere = null; materials.reset(); rotation = Rotation.NONE;
+            resetSite(next);
         }
         begin();
         unplaced = false; stash = kept; stashName = keptName; dropNote = "";
         return dropped;
     }
 
-    private boolean replaced;
+    private void resetSite(CompanionVillageBuildings.Building next) {
+        building = next; loaded = null; steps = List.of(); total = 0; base = null;
+        placed.clear(); workbench = null; elsewhere = null; materials.reset(); rotation = Rotation.NONE;
+    }
+
+    /** Cancel the exact board, including the previous house held while the player aims a new one. Keep real scaffolding for cleanup. */
+    void forgetSite(CompanionBuildPlacement.Site site) {
+        if (sited() && site.equals(siteId())) resetSite(null);
+        if (stash != null && stash.contains("Base") && site.corner().asLong() == stash.getLong("Base")
+                && site.rotation() == stash.getInt("Rotation") && site.name().equals(stash.getString("Building"))
+                && owner.level().dimension().location().toString().equals(stash.getString("Dimension"))) {
+            stash = null;
+            stashName = "";
+        }
+    }
+
+    /** A board pause or an abandoned placement belongs to this cancellation only. */
+    String stopReason;
     boolean sited() { return base != null; }
+    CompanionBuildPlacement.Site siteId() { return new CompanionBuildPlacement.Site(building.name(), base, rotation.ordinal()); }
     CompanionVillageBuildings.Building building() { return building; }
     /** From a fresh order until the player confirms where it goes (or the game time {@code until} comes): nothing is placed, dug or gathered. */
-    void awaitPlacement(long until, String told) { awaitUntil = until; awaitText = told; unplaced = true; replaced = false; }
-    /** The player gave the place up or chose another building while this order waited for its place: its end says so instead of «work interrupted» (nothing was done). */
-    void replacing() { replaced = true; }
-    boolean takeReplaced() { boolean was = replaced && awaiting(); replaced = false; return was; }
+    void awaitPlacement(long until, String told) { awaitUntil = until; awaitText = told; unplaced = true; }
     boolean awaiting() { return awaitUntil >= 0; }
     /** The player gave the place up: nothing waits for it any more. */
     void forgetPlacement() { unplaced = false; }
@@ -164,20 +179,15 @@ final class CompanionHouse {
     /** A round of getting materials is under way. */
     boolean gathering() { return materials.gathering(); }
 
-    /** Why {@code building} cannot be set down at {@code corner}, or null when it can; asked before there is an order, so it touches no work of his. */
-    static String refusalAt(CompanionEntity owner, ServerLevel level, CompanionVillageBuildings.Building building, BlockPos corner, Rotation turn) {
-        CompanionHouse probe = new CompanionHouse(owner, true);
-        probe.building = building;
-        return probe.place(level, corner, turn);
-    }
-
     /** Sets the building down with its lowest corner at {@code corner}, turned; the reason it cannot stand there, or null once it is set. */
-    String place(ServerLevel level, BlockPos corner, Rotation turn) {
+    String place(ServerLevel level, BlockPos corner, Rotation turn, boolean confirmed) {
         var read = CompanionTemplates.load(level, building, turn);
         if (read == null) return "не нашёл в игре шаблон постройки «" + building.name() + "».";
         if (level.isOutsideBuildHeight(corner.below(2)) || level.isOutsideBuildHeight(corner.above(read.sizeY()))) return "это за пределами высоты мира.";
+        if (!confirmed && owner.work.buildPlans.overlaps(level, corner, read)) return "здесь уже запланирована другая постройка.";
         clearing.use(read);
-        if (clearing.assess(level, corner, true, clearing.playerSites(level), false) < 0) return clearing.refusal();
+        var edits = owner.work.buildPlans.edits(level, new CompanionBuildPlacement.Site(building.name(), corner, turn.ordinal()));
+        if (clearing.assess(level, corner, true, clearing.playerSites(level), false, edits == null ? Set.of() : edits.hidden()) < 0) return clearing.refusal();
         Entity inTheWay = site.standingIn(level, corner, read.sizeX(), read.sizeY(), read.sizeZ());
         if (inTheWay != null) return "на площадке «" + inTheWay.getName().getString() + "» (" + inTheWay.blockPosition().toShortString() + "): рамки, картины и стойки я не трогаю; убери её или сдвинь призрак.";
         loaded = read; rotation = turn; base = corner.immutable(); awaitUntil = -1; unplaced = false;
@@ -227,6 +237,8 @@ final class CompanionHouse {
         playerBreaks.clear();
         target = -1;
         path = null;
+        stopReason = null;
+        if (template) owner.work.buildPlans.pauseWork(this);
         cooldown = 0;
         onScaffold = false; scaffold.reset();
         clearing.reset(); cleared = false; room.reset(); walk.reset();
@@ -295,7 +307,7 @@ final class CompanionHouse {
         }
         if (!template) return build(level);
         // Far from the site (or from the scaffolding to take down) the walk there comes first; at his bench with materials to prepare he is where he is wanted.
-        Result away = needsPreparation() && owner.hasCraftingTableNearby() ? null : walk.go(level, scaffold.descending() ? scaffold.blocks() : List.of(), base, loaded, building.name());
+        Result away = owner.work.buildPlans.fetching() || needsPreparation() && owner.hasCraftingTableNearby() ? null : walk.go(level, scaffold.descending() ? scaffold.blocks() : List.of(), base, loaded, building.name());
         if (away != null) return away;
         Result onTheColumn = scaffoldStep(level);
         if (onTheColumn != null) return onTheColumn;
@@ -365,6 +377,10 @@ final class CompanionHouse {
                     case READY -> { cleared = true; if (onScaffold) { onScaffold = false; scaffold.startDescend(); return Result.working(); } }
                 }
             }
+            if (template && !onScaffold) {
+                Result delivery = owner.work.buildPlans.fetch(level, this);
+                if (delivery != null) return delivery;
+            }
             Result stocked = prepareMaterials(level);
             if (stocked != null) return stocked;
             if (template) {
@@ -382,6 +398,10 @@ final class CompanionHouse {
             return finished();
         }
         if (target < 0) {
+            if (template && !onScaffold) {
+                Result uncovered = clearing.uncoverFloor(level);
+                if (uncovered != null) return uncovered;
+            }
             room.refresh(level, steps, placed);
             var pick = order.choose(level);
             if (pick.result() != null) return pick.result();
@@ -494,6 +514,7 @@ final class CompanionHouse {
     }
 
     private Result finished() {
+        if (template) owner.work.buildPlans.finish(this);
         if (template) return new Result(State.DONE, "Построил: " + building.name() + ". Место: " + base.toShortString() + ".", 0);
         return new Result(State.DONE, "Дом готов. Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
     }
@@ -532,7 +553,8 @@ final class CompanionHouse {
         boolean tableNearby = owner.hasCraftingTableNearby();
         boolean needsStation = false;
         for (var entry : required.entrySet()) if (!planks(entry.getKey()) && count(trial, entry.getKey()) < entry.getValue()) needsStation = true;
-        if (needsStation && !tableNearby && workbench != null && level.hasChunkAt(workbench) && level.getBlockState(workbench).is(Blocks.CRAFTING_TABLE)) {
+        if (needsStation && !tableNearby && workbench != null && level.hasChunkAt(workbench) && level.getBlockState(workbench).is(Blocks.CRAFTING_TABLE)
+                && site.shouldReturnToBench(level, workbench)) {
             Step station = new Step(workbench, Blocks.CRAFTING_TABLE.defaultBlockState(), 0);
             Path returnPath = route(level, station);
             // No cells left this tick: a wait, not a bench he cannot get to (a new one would be set down beside it).
@@ -604,13 +626,7 @@ final class CompanionHouse {
     private Result round(ServerLevel level) {
         boolean buildable = order.anyBuildable();
         if (buildable && !skipAffordable) return null;
-        List<Integer> byStage = new ArrayList<>();
-        for (int index = 0; index < steps.size(); index++) if (!placed.get(index)) byStage.add(index);
-        byStage.sort(Comparator.comparingInt(index -> steps.get(index).stage));
-        Map<Item, Integer> required = new LinkedHashMap<>();
-        // Planks last, as in prepareMaterials: what is crafted of them is planned first.
-        for (boolean last : new boolean[]{false, true}) for (int index : byStage) if (planks(steps.get(index).item()) == last) required.merge(steps.get(index).item(), 1, Integer::sum);
-        var next = materials.next(level, required);
+        var next = materials.next(level, remainingMaterials());
         if (next.gather() != null) {
             // A new round is a new start for the scaffolding: its limits were for the blocks set down from the bag as it was.
             forgetColumns();
@@ -619,9 +635,20 @@ final class CompanionHouse {
         if (!next.lacking().isEmpty()) {
             // What he cannot get does not hold the layers above it back: the rest is built first, and only then the player is asked.
             if (!skipAffordable && order.anyBuildable()) return null;
-            return Result.failed(CompanionHouseMaterials.lackingText(next.lacking(), placed.cardinality(), steps.size(), building.name()));
+            return Result.failed(materials.lackingText(next.lacking(), placed.cardinality(), steps.size(), building.name(), owner.work.buildPlans.hasChest(siteId())));
         }
         return buildable ? null : Result.failed("Не получается собрать материалы для «" + building.name() + "». Положи недостающее в сумку и скажи «дострой».");
+    }
+
+    /** The placement HUD and the next gathering round use the same unbuilt steps and actual wood choice. */
+    Map<Item, Integer> remainingMaterials() {
+        List<Integer> byStage = new ArrayList<>();
+        for (int index = 0; index < steps.size(); index++) if (!placed.get(index)) byStage.add(index);
+        byStage.sort(Comparator.comparingInt(index -> steps.get(index).stage));
+        Map<Item, Integer> required = new LinkedHashMap<>();
+        // Planks last, as in prepareMaterials: what is crafted of them is planned first.
+        for (boolean last : new boolean[]{false, true}) for (int index : byStage) if (planks(steps.get(index).item()) == last) required.merge(steps.get(index).item(), 1, Integer::sum);
+        return required;
     }
 
     private List<ItemStack> inventory() {
@@ -640,10 +667,25 @@ final class CompanionHouse {
 
     private BlockPos findSite(ServerLevel level) { return site.find(level, width(), depth(), height()); }
 
+    void playerEdited(BitSet previous, BitSet current) {
+        placed.andNot(previous);
+        placed.or(current);
+        // Leave his current route alone when the player is working on another part of the building.
+        if (!cleared) clearing.reset();
+        if (target >= 0 && current.get(target)) {
+            target = -1;
+            path = null;
+        }
+        unreachable.clear();
+        if (previous.stream().anyMatch(i -> !current.get(i))) prepared = false;
+    }
+
     private Result checkBlueprint(ServerLevel level) {
+        var edits = template ? owner.work.buildPlans.edits(level, siteId()) : null;
         for (int index = 0; index < steps.size(); index++) {
             Step step = steps.get(index);
             if (!level.hasChunkAt(step.pos)) return Result.failed("Стройка сейчас за пределами загруженной области. Вернёмся поближе и продолжим.");
+            if (edits != null && edits.steps().get(index)) { placed.set(index); continue; }
             if (placed.get(index) && !site.matches(level, step)) placed.clear(index);
             // A building is judged by its blocks in the world: one that already stands (a saved bit lost) is not placed again.
             if (template && !placed.get(index) && site.matches(level, step)) placed.set(index);
