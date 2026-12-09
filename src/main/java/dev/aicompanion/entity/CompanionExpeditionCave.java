@@ -35,7 +35,7 @@ final class CompanionExpeditionCave {
     private final CompanionExpeditionDig dig;
     private final CompanionExpeditionOre ore;
     private final BooleanSupplier enough, stone;
-    private final Set<BlockPos> sealed = new HashSet<>(), visited = new HashSet<>(), unreachable = new HashSet<>();
+    private final Set<BlockPos> sealed = new HashSet<>(), visited = new HashSet<>(), unreachable = new HashSet<>(), cleared = new HashSet<>();
     private final List<String> notes = new ArrayList<>();
     private Phase phase = Phase.IDLE;
     private CompanionCaveSense.Cave cave;
@@ -141,6 +141,7 @@ final class CompanionExpeditionCave {
         home = waypoint = pit = null;
         failure = null;
         sealed.clear();
+        cleared.clear();
         visited.clear();
         unreachable.clear();
         notes.clear();
@@ -407,7 +408,8 @@ final class CompanionExpeditionCave {
             if (!CompanionSeal.replaceable(level, cell)) {
                 // A thing in the way of the plug (a rail, a web, a torch) is broken by hand, and only from where the plug itself could be laid.
                 if (!CompanionSeal.reachable(owner, cell)) continue;
-                if (w.breaking.tick(level, cell)) { level.destroyBlock(cell, true, owner); idle = 0; }
+                // Patience back for the first thing in a cell only: one that keeps coming back (his own path torch, ticket 125) held the plug off for ever.
+                if (w.breaking.tick(level, cell)) { level.destroyBlock(cell, true, owner); w.breaking.reset(); if (cleared.add(cell.immutable())) idle = 0; }
                 return true;
             }
             switch (CompanionSeal.place(owner, cell)) {
