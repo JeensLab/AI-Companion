@@ -59,6 +59,9 @@ public final class CompanionPetSearchTests {
         h.assertTrue(say(h, player, "Где наш питомец?").contains("питомцев у меня пока нет"), "Invented a pet");
         var cat = h.spawn(EntityType.CAT, 10, 3, 8);
         var dog = h.spawn(EntityType.WOLF, 8, 3, 12);
+        // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
+        // Reset each one right before its order so the AI's own random draws cannot shift the roll.
+        cat.getRandom().setSeed(0);
         companion.setItem(0, new ItemStack(Items.COD, 12));
         say(h, player, "Приручи кота");
         String[] catPlace = new String[1];
@@ -67,6 +70,7 @@ public final class CompanionPetSearchTests {
                 .thenWaitUntil(() -> h.assertTrue(cat.isTame() && !companion.hasActiveWorkOrder(), companion.getLastTaskResult()))
                 .thenExecute(() -> {
                     say(h, player, "Посади кота");
+                    dog.getRandom().setSeed(0);
                     say(h, player, "Приручи пса");
                 })
                 .thenWaitUntil(() -> h.assertTrue(companion.petQuestion(CompanionPet.DOG) > 0, "Did not ask for bones"))
