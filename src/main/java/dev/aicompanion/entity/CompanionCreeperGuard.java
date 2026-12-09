@@ -46,8 +46,8 @@ import java.util.WeakHashMap;
 final class CompanionCreeperGuard {
     /** How near a creeper in sight is a reason to act: its fuse starts at three blocks and a blast kills from full health inside about 2.5. */
     static final double NEAR = 9;
-    /** A foe within reach, or just pushed out of it by his blow (a zombie lands 3.4 to 3.7 blocks off). */
-    private static final double ON_HIM = 5;
+    /** A foe within reach, or just pushed out of it by his blow (a zombie lands 3.4 to 3.7 blocks off, 5.03 after a crit from his jump, CompanionCrit). */
+    private static final double ON_HIM = 6;
     private static final int LOOK_EVERY = 5, FIGHT_LOOK_EVERY = 2, PLAN_EVERY = 10, EPISODE_TICKS = 20 * 12, CALM_TICKS = 20, PLACE_TRIES = 20;
     private static final int FLEE_CELLS = 6, FLEE_RANGE = 12, FLEE_HEIGHT = 6;
     /** A step away from an unlit creeper keeps this near the player, when he is within the second range (else he is off on his own work). */
@@ -163,8 +163,14 @@ final class CompanionCreeperGuard {
     boolean shielding() { return shield.holding(); }
 
     /** True when a creeper is fought: healthy, with a way out of its blast, and not after a run of retreats with no blow landed. */
-    boolean fights() {
-        if (owner.getHealth() <= FIGHT_HEALTH || !room) return false;
+    boolean fights() { return room && willing(); }
+
+    /**
+     * Healthy and not after a run of retreats with no blow landed: a creeper is his to fight. The way out of its blast is looked for when
+     * one comes near ({@link #canStart}), so a hunt or a guard order picks it by this, not by a way out probed for another creeper.
+     */
+    boolean willing() {
+        if (owner.getHealth() <= FIGHT_HEALTH) return false;
         if (retreats > 0 && owner.level().getGameTime() - lastRetreat > FORGET_TICKS) retreats = 0;
         return retreats < GIVE_UP;
     }
@@ -172,6 +178,8 @@ final class CompanionCreeperGuard {
     boolean canStart() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive()) return false;
         if (wall.standing()) return true;
+        // A creeper he is not fit to fight (hurt mid-fight) is let go: the melee goal would lead him back to it after every run (CREEP).
+        if (owner.getTarget() instanceof Creeper held && !willing()) owner.setTarget(null);
         long now = level.getGameTime();
         if (now < nextLook) return false;
         nextLook = now + (fights() ? FIGHT_LOOK_EVERY : LOOK_EVERY);
@@ -411,11 +419,12 @@ final class CompanionCreeperGuard {
         flee = null;
         dashing = leading = false;
         if (lit(creeper) && !burns(creeper)) return false;
-        // On his own way in the mine the way is shut first, before any fight or the wall of the open ground (CompanionCreeperWall#raise).
+        // On his own way in the mine the way is shut first, before any fight or the wall of the open ground (CompanionCreeperWall#raise);
+        // blocks of his bag, so only with the switch «Стенка от крипера» on (owner 02.12).
         List<BlockPos> way = wall.way(level);
         int at = wall.at(level, way);
         if (at >= 0 && !lit(creeper) && !walksTo(level, creeper, way.get(at))) return false;
-        if (at >= 0 && !noBlock && !leftOpen(creeper) && CompanionSeal.available(owner) > 0) {
+        if (at >= 0 && owner.creeperWallOn && !noBlock && !leftOpen(creeper) && CompanionSeal.available(owner) > 0) {
             cells = wall.shutCells(way, at, creeper);
             stand = way.get(at);
             if (!cells.isEmpty()) return true;

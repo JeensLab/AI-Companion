@@ -30,9 +30,14 @@
   "config.aicompanion.speech_provider": "Speech provider",
   "config.aicompanion.elevenlabs_api_key": "ElevenLabs API key",
   "config.aicompanion.elevenlabs_voice_id": "ElevenLabs voice ID",
+  "config.aicompanion.chat_input_history": "Chat input history",
   "config.aicompanion.long_term_memory": "Long-term memory",
+  "config.aicompanion.room_entry": "Room awareness",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
+  "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
+  "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
   "config.aicompanion.murmur_interval_percent": "Pause between remarks, %",
   "config.aicompanion.boat_ride": "Ride in the player's boat",
   "config.aicompanion.boat_crossing": "Boat crossing on his own",
@@ -44,5 +49,6 @@
   "config.aicompanion.temperature": "Temperature",
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Saplings where trees were felled",
-  "config.aicompanion.right_tool_for_block": "Break blocks with the right tool"
+  "config.aicompanion.right_tool_for_block": "Break blocks with the right tool",
+  "config.aicompanion.players_chests": "Store in the player's chests"
 }

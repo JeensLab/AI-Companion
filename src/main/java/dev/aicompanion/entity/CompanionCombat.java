@@ -26,10 +26,13 @@ final class CompanionCombat {
     final CompanionEntity c;
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
+    final CompanionCrit crit;
+    /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
+    boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -126,13 +129,21 @@ final class CompanionCombat {
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
     void strike(LivingEntity target) { strike(target, c.getSensing().hasLineOfSight(target)); }
 
-    /** The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). */
-    void strike(LivingEntity target, boolean seen) {
-        if (!swingReady() || !c.isWithinMeleeAttackRange(target) || !seen) return;
+    /**
+     * The same with the sight of the foe judged by the caller: from his column he sees over its edge ({@link CompanionHighGround}). The column's
+     * blows are dealt where he stands, with no jump for a crit: a jump off its top or while it is raised costs the blow and may cost the column.
+     */
+    void strike(LivingEntity target, boolean seen) { strike(target, seen, true); }
+
+    void strike(LivingEntity target, boolean seen, boolean mayJump) {
+        // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
+        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
-        if (c.doHurtTarget(target) && target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        if (!crit.strike(target)) return;
+        if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
+        if (sweep) CompanionSweep.after(c, target);
     }
 
     /**
@@ -244,6 +255,15 @@ final class CompanionCombat {
     }
 
     /**
+     * An enderman or a zombified piglin angry at nobody and set on neither him nor the owner: no danger to put his deed off for, as he
+     * would not fight it either (PEACE). A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
+     */
+    boolean calm(LivingEntity entity) {
+        return (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
+                && ((net.minecraft.world.entity.NeutralMob) entity).getPersistentAngerTarget() == null && !provokes(entity);
+    }
+
+    /**
      * A silverfish with lava near: a hit one wakes the infested blocks round it (ten blocks across, five up and down, where it stands
      * a second later, a few blocks on) and they crumble (Silverfish.SilverfishWakeUpFriendsGoal); one beside lava lets it out — in a stronghold's portal
      * room on the floor by the pool, twice his death in game (24.11). It goes for no one who did not hit it. Asked often, so a part of
@@ -305,6 +325,14 @@ final class CompanionCombat {
         return monster.distanceToSqr(owner) <= 6 * 6 || monster.distanceToSqr(c) <= 4 * 4
                 || hunts && monster.distanceToSqr(owner) <= GUARD_RANGE * GUARD_RANGE;
     }
+    /**
+     * Not a creeper, or one he is fit to fight (CompanionCreeperGuard.willing: health above 12, not after a run of retreats). One he would
+     * not fight is no target of a guard order, a hunt or his sword: the guard leads him off it, and a target would lead him back (CREEP).
+     */
+    boolean fightsCreeper(net.minecraft.world.entity.LivingEntity target) {
+        return !(target instanceof net.minecraft.world.entity.monster.Creeper) || c.creeperGuard.willing();
+    }
+
     /** A flier near the player, while Oleg is near him too: no Monster, so comesForOwner does not see it. */
     boolean fliesAtOwner(net.minecraft.world.entity.LivingEntity target) {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || c.work.isHunting()
@@ -319,8 +347,8 @@ final class CompanionCombat {
 
     boolean isThreateningOwner(net.minecraft.world.entity.LivingEntity target) {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || !hostile(target) || !(target instanceof Mob monster)) return false;
-        if (c.work.isHunting()) return c.work.isHuntTarget(target.getUUID());
-        if (!fairTarget(monster, provokes(monster))) return false;
+        if (c.work.isHunting()) return c.work.isHuntTarget(target.getUUID()) && fightsCreeper(monster);
+        if (!fairTarget(monster, provokes(monster)) || !fightsCreeper(monster)) return false;
         ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(c.ownerId);
         return owner != null && owner.level() == c.level()
                 && (monster.getTarget() == owner || monster.getTarget() == c || monster.distanceToSqr(owner) <= 100.0D || monster.distanceToSqr(c) < 36);

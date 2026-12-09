@@ -38,7 +38,7 @@ import java.util.function.Predicate;
  * <p>
  * On his own stairs or tunnel in the mine the way between him and a creeper is shut a few stands off, before any fuse ({@link #shutCells},
  * {@link #place}): such a block is one of the mine's temporary blocks, taken up again when the walk reaches it ({@link CompanionExpeditionDig}).
- * That is the mine's own shut-off, not the wall: the switch of the wall does not turn it off.
+ * It is a block of his bag like the wall, so the switch «Стенка от крипера» turns it off too ({@link CompanionCreeperGuard}).
  */
 final class CompanionCreeperWall {
     /** How far ahead of him the point lies that he swims for, straight off a lit creeper in water. */

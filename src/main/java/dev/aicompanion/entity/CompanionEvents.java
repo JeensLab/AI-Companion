@@ -321,7 +321,7 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("wait") || action.equals("protect")) companion.parkWork();
+        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
@@ -349,7 +349,7 @@ public final class CompanionEvents {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
-        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player);
+        if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) {
             if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
@@ -384,6 +384,11 @@ public final class CompanionEvents {
             if (count != 1 || !"near_player".equals(location) || !dev.aicompanion.terrain.TerrainSurvey.TOPICS.contains(item))
                 return CompanionActionResult.failed("Не понял, что осмотреть.");
             return companion.work.surveyTerrain(item);
+        }
+        if ("enter_room".equals(action)) {
+            if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
+                return CompanionActionResult.failed("Не понял просьбу зайти в помещение.");
+            if (!companion.roomShelter.enabled) return CompanionActionResult.blocked("Понимание помещений выключено в настройках.");
         }
         if ("find_cave_exit".equals(action)) {
             if (count != 1 || !"".equals(item) || !"auto".equals(slot) || !"near_player".equals(location))
@@ -432,9 +437,11 @@ public final class CompanionEvents {
         }
         // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
         if (meal) companion.sleep.giveWayToOrder();
-        // The guitar goes away for an order of the player; naming the home, asking about a goal or the bag, or asking for the music again leave it.
-        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
+        // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
+        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
                 && companion.campfire().playerOrder(action);
+        // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
+        if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
         // A meal is no task of its own: the work he is on keeps its journal trace.
@@ -516,9 +523,9 @@ public final class CompanionEvents {
             case "stop" -> { companion.stopGatheringForPlayer(); yield CompanionActionResult.ok(wasPlaying ? "Ладно, убираю гитару." : "Ладно, остановился."); }
             // By a lit fire near the player, or by his own one set down from the bag: he sits down and plays (CompanionCampfire).
             case "campfire_song" -> companion.campfire().request(player, item);
-            case "come" -> {
+            case "come", "enter_room" -> {
                 companion.setFollowing(false);
-                yield companion.startWork("come", "", 1);
+                yield companion.startWork(action, "", 1);
             }
             case "walk_heading" -> {
                 companion.setFollowing(false);
@@ -645,6 +652,11 @@ public final class CompanionEvents {
 
     public static void setLandscapeUnderstanding(CompanionEntity companion, boolean enabled) {
         companion.places.setLandscapeUnderstanding(enabled);
+    }
+
+    /** The player's switch «Понимание помещений»: «заходи» leads him in through the door, and he waits inside. */
+    public static void setRoomEntry(CompanionEntity companion, boolean enabled) {
+        companion.roomShelter.enabled = enabled;
     }
 
     public static void setSleep(CompanionEntity companion, boolean enabled, boolean sleepWithPlayer) {

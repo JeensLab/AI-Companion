@@ -38,10 +38,21 @@ final class CompanionHunting {
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
         if (retreat(level, remaining)) return;
+        // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out. A creeper he is not fit to fight now
+        // (CompanionCombat.fightsCreeper) is left: the guard leads him off it (CREEP); with a meal in the bag he eats and goes back to it.
+        var fightable = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob) && w.owner.combat.fightsCreeper(mob)).toList();
+        boolean creeper = fightable.isEmpty() && remaining.stream().anyMatch(mob -> mob instanceof net.minecraft.world.entity.monster.Creeper);
+        if (creeper && w.owner.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && CompanionEating.hasMeal(w.owner)) {
+            w.owner.workStatus("Сначала поем: с таким здоровьем к криперу не подхожу.");
+            return;
+        }
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
-        // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out.
-        var target = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob)).min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
-        if (target == null) { w.finish(false, "Остались чешуйницы у лавы: ударю — выпустят её на пол. Убил: " + w.huntKills + "."); return; }
+        var target = fightable.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        if (target == null) {
+            w.finish(false, (creeper ? "Остался крипер: здоровья мало, подойду — взорвётся рядом. Не трогаю его."
+                    : "Остались чешуйницы у лавы: ударю — выпустят её на пол.") + " Убил: " + w.huntKills + ".");
+            return;
+        }
         w.owner.selectWeaponForCombat(); w.owner.setTarget(target); w.owner.movementIntent(target.blockPosition());
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.

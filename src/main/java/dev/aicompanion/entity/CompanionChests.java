@@ -6,6 +6,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.StructureTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
@@ -32,12 +33,37 @@ final class CompanionChests {
     String cell = "auto";
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
     BlockPos unreachable;
+    private BlockPos homeChest;
+    /** A chest with what was asked that has a block over its lid, null while there is none: named in the outcome too (task 90). */
+    BlockPos lidShut;
     private static final int ORDER_MAX = 64;
     /** How long «the chest I just set down» stays the target of a store order: a later request must go the old way. */
     private static final int PLACED_HINT_TICKS = 20 * 60;
     static final CompanionActionResult COUNT_REFUSED = CompanionActionResult.failed("За раз можно добыть от 1 до 64 блоков.");
 
     CompanionChests(CompanionWork w) { this.w = w; }
+
+    void resetTarget() {
+        kind = null;
+        cell = "auto";
+        homeChest = null;
+        homeOnly = false;
+    }
+
+    void limitStoreTo(BlockPos chest) { homeChest = chest; }
+
+    boolean canStoreResourcesAt(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        Container chest = CompanionContainers.chestAt(level, pos);
+        if (chest == null) return false;
+        int[] reserved = reserves("resources");
+        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
+            ItemStack stack = w.owner.getItem(slot);
+            if (!stack.isEmpty() && resource(stack) && stack.getCount() > kept(stack, reserved, false)
+                    && hasRoomFor(chest, stack, "auto")) return true;
+        }
+        return false;
+    }
 
     /** The container kind a step names in its location, when the step is a store or take order. */
     static String kindFor(String action, String location) {
@@ -69,9 +95,14 @@ final class CompanionChests {
             return;
         }
         if (w.target == null) {
-            w.target = findChest(level);
+            w.target = homeChest == null ? findChest(level) : !w.triedChests.contains(homeChest)
+                    && canStoreResourcesAt(level, homeChest) ? homeChest : null;
             w.resetApproach();
             if (w.target == null) {
+                if (homeChest != null) {
+                    w.finish(false, "Не смог сложить ресурсы в сундук дома. Они остались в сумке.");
+                    return;
+                }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
                 if (homeOnly) { w.finish(w.transferred > 0, "В сундуках дома нет места для этих вещей."); return; }
                 if (w.newChests >= 1) { w.finish(false, "Сложил " + w.transferred + " предметов, но оставшиеся вещи не помещаются. Они остались в сумке."); return; }
@@ -116,7 +147,8 @@ final class CompanionChests {
         w.owner.animateAction(3, w.target, ItemStack.EMPTY);
         w.transferred += transfer(chest, level, w.target);
         chest.setChanged();
-        w.rememberedChest = w.target.immutable();
+        // A player's chest he put his things in on his own is no chest «of ours»: a later «сложи всё» would fill it with anything.
+        if (!w.owner.ownPlacesOnly() || w.owner.placedByMe(w.target)) w.rememberedChest = w.target.immutable();
         w.owner.rememberObserved(w.target);
         w.owner.storageStatus(w.storageForAi());
         w.triedChests.add(w.target);
@@ -198,6 +230,10 @@ final class CompanionChests {
                 w.finish(true, "Забрал " + w.transferred + " предметов " + from() + ". В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.phase = CompanionWork.Phase.STORE;
         }
+        else if (homeChest != null && w.transferred > 0) {
+            String remaining = eligibleCount() > 0 ? " Остальное осталось в сумке." : "";
+            w.finish(true, "Сложил дома " + w.transferred + " предметов." + remaining);
+        }
         else if (eligibleCount() == 0) w.finish(true, "Сложил " + w.transferred + " предметов " + into() + ".");
         else w.phase = CompanionWork.Phase.STORE;
     }
@@ -222,12 +258,19 @@ final class CompanionChests {
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
+            // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
+            // A lid shut when it was looked at may be free now (the block taken away, the cat gone, the chest opened since): asked again.
+            if (lidShut != null) { Container still = CompanionContainers.shutChest(level, lidShut); if (still == null || !containsRequested(still)) lidShut = null; }
+            BlockPos rest = kind != null ? null : unreachable != null ? unreachable : lidShut;
+            String why = rest == null ? null : rest == unreachable ? "к нему не получается подойти"
+                    : level.getBlockState(rest.above()).isRedstoneConductor(level, rest.above()) ? "его не открыть: сверху блок" : "его не открыть: крышку что-то держит";
             if (w.transferred == 0 && unreachable != null) {
-                w.finish(false, "Не могу достать вещи " + from() + " (" + unreachable.getX() + ", " + unreachable.getY() + ", " + unreachable.getZ() + "): не получается подойти."); return;
+                w.finish(false, "Не могу достать вещи " + from() + " " + at(unreachable) + ": не получается подойти."); return;
             }
+            if (w.transferred == 0 && rest != null) { w.finish(false, "Не могу достать вещи из сундука у " + at(rest) + ", " + why + "."); return; }
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
-            w.finish(w.transferred > 0 && (whatever || w.transferred >= w.requestedCount),
-                    taken + ". " + nothingLeft + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
+            w.finish(done, taken + ". " + (done || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -262,16 +305,33 @@ final class CompanionChests {
         w.phase = CompanionWork.Phase.CLOSE; w.cooldown = 10; // ticks the lid stays up
     }
 
-    /** Chests he may use now, in the old order: the one he already uses first, then the nearest to the player. */
+    /**
+     * Chests he may use now, in the old order: the one he already uses first, then the nearest to the player. A deed of his own
+     * takes nothing from a chest he did not set down (the player: «не трогает мои сундуки»); putting away, such a chest is one
+     * more home for a stack whose group it already keeps (#268), and only for that stack.
+     */
     private LinkedHashMap<BlockPos, Container> usableChests(ServerLevel level) {
         List<BlockPos> found = new ArrayList<>();
         BlockPos center = w.owner.blockPosition();
+        boolean storing = w.job == CompanionWork.Job.STORE && w.owner.ownPlacesOnly() && w.owner.autonomy.storesInPlayersChests();
+        List<ItemStack> movable = storing ? movableStacks() : List.of();
         for (BlockPos pos : blockEntitiesNear(level)) {
             if (awayFromHome(pos)) continue;
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
-            // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»).
-            if (w.owner.ownPlacesOnly() && (!w.owner.placedByMe(pos) || !w.owner.leashAllows(pos))) continue;
-            if (containerAt(level, pos) != null) found.add(pos.immutable());
+            if (w.owner.ownPlacesOnly() && !w.owner.leashAllows(pos)) continue;
+            Container chest = containerAt(level, pos);
+            if (chest == null) {
+                // A chest with a shut lid is named in the outcome (#350) only where it is his to take from.
+                if (kind == null && lidShut == null && w.job != CompanionWork.Job.STORE && (!w.owner.ownPlacesOnly() || w.owner.placedByMe(pos))) {
+                    Container shut = CompanionContainers.shutChest(level, pos);
+                    if (shut != null && containsRequested(shut)) lidShut = pos.immutable();
+                }
+                continue;
+            }
+            // A deed of his own: only a chest he set down himself, near the player (the player: «не трогает мои сундуки»); putting
+            // away, also a chest of the player that keeps a group he carries (#268), never one of a village.
+            if (w.owner.ownPlacesOnly() && !w.owner.placedByMe(pos) && (!storing || !acceptsAnyGroup(chest, movable) || inVillage(level, pos))) continue;
+            found.add(pos.immutable());
         }
         // The chest Oleg already uses is "ours": fill it before any other one nearby.
         found.sort(Comparator.comparing((BlockPos pos) -> !pos.equals(w.rememberedChest)).thenComparingDouble(pos -> pos.distSqr(center)));
@@ -315,13 +375,20 @@ final class CompanionChests {
     private BlockPos homeOf(ItemStack stack, LinkedHashMap<BlockPos, Container> usable, boolean[] affinity) {
         BlockPos center = storeCenter(), best = null;
         CompanionSortGroups.Group group = CompanionSortGroups.of(stack);
+        boolean deed = w.owner.ownPlacesOnly();
         for (var entry : usable.entrySet()) {
-            if (!holdsGroup(entry.getValue(), group) || !hasRoomFor(entry.getValue(), stack)) continue;
+            boolean foreign = deed && !w.owner.placedByMe(entry.getKey());
+            if (foreign ? !keepsGroupOf(entry.getValue(), stack) : !holdsGroup(entry.getValue(), group)) continue;
+            if (!hasRoomFor(entry.getValue(), stack)) continue;
             if (best == null || entry.getKey().distSqr(center) < best.distSqr(center)) best = entry.getKey();
         }
         if (best != null) { affinity[0] = true; return best; }
         affinity[0] = false;
-        for (var entry : usable.entrySet()) if (hasRoomFor(entry.getValue(), stack)) return entry.getKey();
+        for (var entry : usable.entrySet()) {
+            // In a deed of his own a chest he did not set down is no dump for the rest: only his own are the old order.
+            if (deed && !w.owner.placedByMe(entry.getKey())) continue;
+            if (hasRoomFor(entry.getValue(), stack)) return entry.getKey();
+        }
         return null;
     }
 
@@ -393,6 +460,44 @@ final class CompanionChests {
         return slots;
     }
 
+    private List<ItemStack> movableStacks() {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int slot : movableSlots()) stacks.add(w.owner.getItem(slot));
+        return stacks;
+    }
+
+    /** Whether a chest not his own takes at least one of these stacks: it keeps that stack's group and has room for it. */
+    private boolean acceptsAnyGroup(Container chest, List<ItemStack> stacks) {
+        for (ItemStack stack : stacks) if (keepsGroupOf(chest, stack) && hasRoomFor(chest, stack)) return true;
+        return false;
+    }
+
+    /**
+     * Whether a chest of the player's already keeps this stack's sort group. Precious stones (diamond, emerald, netherite)
+     * are kept apart from bulk ore, though all of them are of the ore group: the player's diamond chest does not become the
+     * dump for coal, copper and redstone (review of #328). A chest of bulk ore may still take a precious stack.
+     */
+    private static boolean keepsGroupOf(Container chest, ItemStack stack) {
+        CompanionSortGroups.Group group = CompanionSortGroups.of(stack);
+        boolean precious = preciousOre(stack), chestGroup = false, chestPrecious = false;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            ItemStack in = chest.getItem(slot);
+            if (in.isEmpty() || CompanionSortGroups.of(in) != group) continue;
+            chestGroup = true;
+            if (preciousOre(in)) chestPrecious = true;
+        }
+        return chestGroup && (group != CompanionSortGroups.Group.ORE || !chestPrecious || precious);
+    }
+
+    private static boolean preciousOre(ItemStack stack) {
+        return stack.is(Items.DIAMOND) || stack.is(Items.EMERALD) || stack.is(Items.NETHERITE_INGOT) || stack.is(Items.NETHERITE_SCRAP);
+    }
+
+    /** A chest in a village is the villagers' loot, not a chest of the player: he puts nothing of his there on his own (review of #328). */
+    private static boolean inVillage(ServerLevel level, BlockPos pos) {
+        return level.structureManager().getStructureWithPieceAt(pos, StructureTags.VILLAGE).isValid();
+    }
+
     private static boolean holdsGroup(Container chest, CompanionSortGroups.Group group) {
         for (int slot = 0; slot < chest.getContainerSize(); slot++) if (!chest.getItem(slot).isEmpty() && CompanionSortGroups.of(chest.getItem(slot)) == group) return true;
         return false;
@@ -415,6 +520,8 @@ final class CompanionChests {
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;
     }
 
+    private static String at(BlockPos pos) { return "(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")"; }
+
     private String into() { return CompanionContainers.into(kind); }
 
     private String from() { return CompanionContainers.from(kind); }
@@ -431,7 +538,7 @@ final class CompanionChests {
         int[] reserves = reserves(w.requestedItem);
         // A store order takes to this chest only what belongs here: the homes are fixed before anything moves.
         // The chest he set down himself is the one the order named for filling, so it takes everything it can hold.
-        boolean filling = w.job == CompanionWork.Job.STORE && at.equals(placedChest(level));
+        boolean filling = w.job == CompanionWork.Job.STORE && (at.equals(homeChest) || at.equals(placedChest(level)));
         LinkedHashMap<BlockPos, Container> usable = w.job == CompanionWork.Job.STORE && !filling ? usableChests(level) : null;
         Set<Integer> mine = new HashSet<>();
         if (usable != null) for (int slot : movableSlots()) if (at.equals(homeOf(w.owner.getItem(slot), usable, new boolean[1]))) mine.add(slot);
@@ -481,7 +588,11 @@ final class CompanionChests {
     }
 
     private boolean hasRoomFor(Container chest, ItemStack stack) {
-        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, cell, stack)) {
+        return hasRoomFor(chest, stack, cell);
+    }
+
+    private boolean hasRoomFor(Container chest, ItemStack stack, String targetCell) {
+        for (int slot : CompanionContainers.storeSlots(w.owner.level(), chest, targetCell, stack)) {
             ItemStack existing = chest.getItem(slot);
             if (CompanionContainers.accepts(chest, slot, stack) && (existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, stack)
                     && existing.getCount() < Math.min(stack.getMaxStackSize(), chest.getMaxStackSize()))) return true;

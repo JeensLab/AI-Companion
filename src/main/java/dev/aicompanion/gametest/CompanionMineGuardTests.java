@@ -103,6 +103,27 @@ public final class CompanionMineGuardTests {
     }
 
     /**
+     * The switch «Стенка от крипера» off: the same creeper four stairs below, and no block of his bag goes onto the stairs, as with the
+     * wall of the open ground. Without the check of the switch he shuts the stairs within the first steps.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void switchedOffTheStairsAreNotShutOnACreeper(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        place(c, stairs.get(START_STAND));
+        still(creeper(h, stairs.get(CREEPER_STAND)));
+        c.setCreeperWall(false);
+        int blocks = count(c, Items.COBBLESTONE);
+        start(h, c, 1);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            h.assertTrue(c.mineSite().temporary().isEmpty() && count(c, Items.COBBLESTONE) >= blocks, "He shut the stairs with the switch off: " + blocks(h, c) + " | " + report(c));
+            if (h.getTick() - begun >= STEP_AWAY_TICKS) h.succeed();
+        });
+    }
+
+    /**
      * Run b2f-s1031b/restart: the creeper below his block was in a pocket of his tunnel with nowhere to go, and «Жду, пока крипер за моим
      * блоком отойдёт» went on until the work gave up. The same stairs, the creeper below never leaves: after a while he opens the block and
      * fights it (his sword), and digs on to the diamond alive.

@@ -31,6 +31,7 @@ public final class CompanionPreferences {
         boolean chunks = OpenRouterConfig.CHUNK_LOADING.get(), speech = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
         boolean caveExit = OpenRouterConfig.CAVE_EXIT.get(), deathPlaces = OpenRouterConfig.PLAYER_DEATH_PLACES.get();
+        boolean activityOffers = CompanionActivityClient.enabled();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
@@ -47,6 +48,7 @@ public final class CompanionPreferences {
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
+            dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
             boolean markers = OpenRouterConfig.MARKERS.get();
             // The names the client may recognise without a model request; the settings screen reads the list itself.
@@ -69,6 +71,7 @@ public final class CompanionPreferences {
                 companion.setBoatCrossing(OpenRouterConfig.BOAT_CROSSING.get());
                 companion.setGuardByPlayer(OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get());
                 companion.setOtherContainers(OpenRouterConfig.OTHER_CONTAINERS.get());
+                companion.autonomy().setStoresInPlayersChests(OpenRouterConfig.PLAYERS_CHESTS.get());
                 companion.setPickUpNearby(OpenRouterConfig.PICK_UP_NEARBY.get(), OpenRouterConfig.PICK_UP_RADIUS.get());
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
@@ -77,12 +80,16 @@ public final class CompanionPreferences {
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
+                companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
+                companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
+                companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());
                 CompanionEvents.setLandscapeUnderstanding(companion, OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
                 CompanionEvents.setSleep(companion, OpenRouterConfig.SLEEP.get(), OpenRouterConfig.SLEEP_WITH_PLAYER.get());
                 companion.setFenceGates(OpenRouterConfig.FENCE_GATES.get());
+                CompanionEvents.setRoomEntry(companion, OpenRouterConfig.ROOM_ENTRY.get());
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());

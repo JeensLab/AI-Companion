@@ -68,12 +68,11 @@ final class CompanionSleep {
         if (!enabled) return CompanionActionResult.failed("Сон Олега выключен в настройках поведения.");
         if (!BedBlock.canSetSpawn(level)) return CompanionActionResult.failed("В этом измерении на кровати спать нельзя.");
         if (!night(level)) return CompanionActionResult.failed("Ещё светло. Лягу, когда стемнеет.");
-        if (!automaticApproach) beds.addAll(findBeds(level));
+        if (!automaticApproach) beds.addAll(findBeds(level, companion.blockPosition()));
         return null;
     }
 
-    private List<BlockPos> findBeds(ServerLevel level) {
-        BlockPos origin = companion.blockPosition();
+    private List<BlockPos> findBeds(ServerLevel level, BlockPos origin) {
         var choices = new ArrayList<BlockPos>();
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-BED_RADIUS, -4, -BED_RADIUS), origin.offset(BED_RADIUS, 4, BED_RADIUS))) {
             if (pos.distSqr(origin) <= BED_RADIUS * BED_RADIUS && freeBed(level, pos)) choices.add(pos.immutable());
@@ -165,7 +164,7 @@ final class CompanionSleep {
                     && (level.getGameTime() % 10 != 0 || nearbyThreat(level) == null)) return true;
             companion.finishFollowing();
         }
-        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer) return false;
+        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holding()) return false;
         triedSleepingWithPlayer = true;
         if (companion.isFollowing() && !companion.hasActiveWorkOrder()
                 && !companion.hasPendingLoot() && !companion.isSelfRescuing()
@@ -173,7 +172,8 @@ final class CompanionSleep {
                 && !companion.deathTrip.active() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8
                 && BedBlock.canSetSpawn(level) && night(level)) {
             if (nearbyThreat(level) != null) return false;
-            var choices = findBeds(level);
+            // The free bed beside the player's: he may stand on the far side of the player, out of ten blocks of it.
+            var choices = findBeds(level, player.blockPosition());
             if (choices.isEmpty() && carriedBed() == null && bedRecipe() == null) return false;
             beds.addAll(choices);
             automaticApproach = true;

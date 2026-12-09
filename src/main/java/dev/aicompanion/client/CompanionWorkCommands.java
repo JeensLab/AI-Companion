@@ -174,8 +174,15 @@ public final class CompanionWorkCommands {
 
     private static String plain(String text, String name) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').replace('\u00A0', ' ').trim();
-        if (name != null && !name.isBlank()) value = value.replaceFirst("^" + Pattern.quote(name.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "[,.! ]+", "");
-        return value.replaceAll("[.!]+$", "").trim();
+        String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').trim();
+        if (!address.isEmpty()) value = value.replaceFirst("^" + Pattern.quote(address) + "[,.! ]+", "");
+        value = value.replaceAll("[.!]+$", "").trim();
+        // «Ну построй дом», «построй дом, Олег», «построй дом, пожалуйста»: the filler and the address are no part of the order.
+        // «А» is left alone: it may open a phrase of its own («а теперь порыбачим»), not only the order.
+        value = value.replaceFirst("^(?:(?:ну|пожалуйста|слушай|эй)[\\s,]+)*", "");
+        if (!address.isEmpty()) value = value.replaceAll("(?sU)[\\s,]+" + Pattern.quote(address) + "[\\s,]*$", "");
+        value = value.replaceAll("(?sU)[\\s,]+(?:пожалуйста|плиз)[\\s,]*$", "");
+        return value.trim();
     }
 
     private static String petReplyWords(String text, String name) {
@@ -351,7 +358,9 @@ public final class CompanionWorkCommands {
             if (order != null) return order;
         }
         // «Дострой», «достраивай кузницу», «продолжи стройку»: what is left unfinished goes on where it stands. A name or kind said with it never starts another building.
-        var resume = java.util.regex.Pattern.compile("^(?:(дострой|достраивай)|продолжи|продолжай)(?: мне| нам| себе)?(?: (.+?))?(?: рядом)?$").matcher(value);
+        // «Давай построй дом» is the same order: the word of encouragement stands before the verb.
+        String order = value.replaceFirst("^(?:давай[\\s,]+)+", "");
+        var resume = java.util.regex.Pattern.compile("^(?:(дострой|достраивай)|продолжи|продолжай)(?: мне| нам| себе)?(?: (.+?))?(?: рядом)?$").matcher(order);
         if (resume.matches()) {
             String said = resume.group(2);
             // «Дострой», «продолжи стройку»: what was worked on last. «Дострой дом»: the plain house first. A name or kind said goes with the word: only that building.
@@ -362,10 +371,12 @@ public final class CompanionWorkCommands {
             if (kind != null) return new PlannedAction("build_house", 0, 1, "resume " + kind);
         }
         // «Построй деревенский дом», «построй кузницу»: a building of the catalogue by its name, or a kind of it (the server picks the one for the place); any other name stays the model's.
-        var named = java.util.regex.Pattern.compile("^(?:построй|сделай)(?: мне| нам| себе)? (.+?)(?: рядом)?$").matcher(value);
+        var named = java.util.regex.Pattern.compile("^(?:построй|сделай)(?: мне| нам| себе)? (.+?)(?: рядом)?$").matcher(order);
         String building = named.matches() ? dev.aicompanion.entity.CompanionVillageBuildings.named(named.group(1), true) : null;
         if (building != null) return new PlannedAction("build_house", 0, 1, building);
-        if (value.matches("^(?:построй|сделай)(?: мне| нам| себе)? (?:небольшой |маленький )?(?:деревянный )?(?:дом|домик)(?: из дерева| из бревен| из досок)?(?: рядом)?$")) return new PlannedAction("build_house", 0, 1, "");
+        // «Построй дом 7×7»: the size of the plot named after the house is the same plain house, which picks its own 7×7 spot.
+        if (order.matches("^(?:построй|сделай)(?: мне| нам| себе)? (?:небольшой |маленький )?(?:деревянный )?(?:дом|домик)"
+                + "(?:\\s+\\d+\\s*[×xх]\\s*\\d+)?(?: из дерева| из бревен| из досок)?(?: рядом)?$")) return new PlannedAction("build_house", 0, 1, "");
         // Said of the place the player stands on. A question («это наш дом?») keeps its mark and stays talk for the model.
         if (value.matches("^(?:(?:это|вот|здесь|тут)(?: и есть| теперь| будет)? (?:наш|мой) дом|наш дом (?:здесь|тут)|(?:здесь|тут) (?:будет|теперь)(?: наш)? дом|запомни(?:,)? (?:где наш дом|(?:здесь|тут) наш дом|(?:это|этот дом|это место) как (?:наш )?дом))$"))
             return new PlannedAction("set_home", 0, 1);

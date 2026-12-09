@@ -1,4 +1,4 @@
-package dev.aicompanion.client;
+package dev.aicompanion.client.settings;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 

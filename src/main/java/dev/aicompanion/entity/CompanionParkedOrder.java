@@ -167,6 +167,8 @@ final class CompanionParkedOrder {
 
     void drop() { parked = null; plan = null; epoch++; }
 
+    boolean hasRest() { return parked != null || plan != null; }
+
     long epoch() { return epoch; }
 
     /**
@@ -219,7 +221,7 @@ final class CompanionParkedOrder {
     /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
         if (plan != null) {
             owner.autonomySay("Отложенное поручение отменяю.", false);

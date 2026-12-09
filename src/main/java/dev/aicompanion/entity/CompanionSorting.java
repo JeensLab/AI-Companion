@@ -43,10 +43,14 @@ final class CompanionSorting {
     /** Openings allowed per stack of the set, and a few more: past that something keeps undoing the work (a hopper, a player), and he gives up. */
     private static final int TRIPS_PER_STACK = 3, TRIPS_SPARE = 6;
     private static final String LEFT_NOTE = " Часть вещей у меня в сумке.", KEPT_NOTE = " Что не разложил — у меня в сумке.";
-    private static final String[] NEAR = {"в ближнем", "во втором", "в третьем", "в четвёртом", "в пятом", "в шестом", "в седьмом", "в восьмом", "в девятом"};
+    /** Up to nine places of the set, a double chest taking two of them (BG266). */
+    private static final String[] NEAR = {"в ближнем", "во втором", "в третьем", "в четвёртом", "в пятом", "в шестом", "в седьмом", "в восьмом", "в девятом",
+            "в десятом", "в одиннадцатом", "в двенадцатом", "в тринадцатом", "в четырнадцатом", "в пятнадцатом", "в шестнадцатом", "в семнадцатом", "в восемнадцатом"};
 
     private final CompanionWork w;
     private final List<BlockPos> chests = new ArrayList<>();
+    /** How many chests of the player's count each place of the set stands for: a double chest is two, a single one or a barrel one (BG266). */
+    private final List<Integer> places = new ArrayList<>();
     /** What he carries for the set, one stack per kind (its count may pass a full stack); the bag holds it among his own things. */
     private final List<ItemStack> carried = new ArrayList<>();
     private final Set<BlockPos> opened = new HashSet<>();
@@ -71,7 +75,7 @@ final class CompanionSorting {
         // What a stopped sorting left in his bag is still the player's: this one puts it away too, as much of it as the bag still holds (review round 4, finding 3).
         for (ItemStack carry : carried) carry.setCount(Math.min(carry.getCount(), count(w.owner, carry)));
         carried.removeIf(ItemStack::isEmpty);
-        chests.clear(); opened.clear(); closing = false; started = false; tidyOnly = false; reordered = false; idle = 0; trips = 0; tripLimit = 0; shown = ItemStack.EMPTY; left = false;
+        chests.clear(); places.clear(); opened.clear(); closing = false; started = false; tidyOnly = false; reordered = false; idle = 0; trips = 0; tripLimit = 0; shown = ItemStack.EMPTY; left = false;
         kinds = List.of(); keep = null; liveMask = 0;
         var player = w.owner.getOwnerPlayer();
         Vec3 from = player == null ? w.owner.position() : player.position();
@@ -84,7 +88,15 @@ final class CompanionSorting {
         }
         found.sort(Comparator.comparingDouble(pos -> pos.getCenter().distanceToSqr(from)));
         chests.addAll(found.subList(0, Math.min(MAX_CHESTS, found.size())));
+        // The player counts chests, not containers: a double chest fills two places of the answer (BG266).
+        for (BlockPos pos : chests) places.add(placesAt(level, pos));
         barrels = chests.stream().anyMatch(pos -> level.getBlockState(pos).is(Blocks.BARREL));
+    }
+
+    /** A double chest is two chests to the player, its left and right halves; a single one or a barrel is one. */
+    private static int placesAt(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) == ChestType.LEFT ? 2 : 1;
     }
 
     void step(ServerLevel level) {
@@ -249,19 +261,22 @@ final class CompanionSorting {
         return null;
     }
 
-    /** What the player hears: which group lies in which chest (counted from the one nearest to him at the request). */
+    /** What the player hears: which group lies in which chest (counted from the one nearest to him at the request, a double chest as two chests). */
     private String report(List<Container> live) {
         Map<Group, TreeSet<Integer>> where = new EnumMap<>(Group.class);
-        int used = 0;
+        int used = 0, ordinal = 0;
         for (int i = 0; i < live.size(); i++) {
+            // A double chest fills two places: the group in it is named by the first of them (place 0 is the nearest, «в ближнем»), the chests after it shift by two.
+            int spots = places.get(i), first = ordinal;
+            ordinal += spots;
             if (live.get(i) == null) continue;
             boolean any = false;
             for (int slot = 0; slot < live.get(i).getContainerSize(); slot++) {
                 ItemStack stack = live.get(i).getItem(slot);
                 if (stack.isEmpty()) continue;
-                where.computeIfAbsent(CompanionSortGroups.of(stack), group -> new TreeSet<>()).add(i); any = true;
+                where.computeIfAbsent(CompanionSortGroups.of(stack), group -> new TreeSet<>()).add(first); any = true;
             }
-            if (any) used++;
+            if (any) used += spots;
         }
         if (where.isEmpty()) return (barrels ? "В хранилищах пусто" : "В сундуках пусто") + ", раскладывать нечего." + goneNote(live);
         // The groups of one chest together: «руда и металлы, еда — в ближнем», not the same chest named for each.

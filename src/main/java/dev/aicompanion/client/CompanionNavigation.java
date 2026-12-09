@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.client.settings.CompanionSettingsScreen;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.inventory.CompanionMenu;
 import net.minecraft.client.Minecraft;
@@ -14,7 +15,7 @@ final class CompanionNavigation {
     private CompanionNavigation() { }
     static void tabs(Screen parent, String selected, int x, int y, int width, Consumer<Button> add) {
         String[] labels = selected.equals("Инвентарь") ? new String[]{"Задачи", "Чат"}
-                : new String[]{"Задачи", "Чат", "Инвентарь", "Поведение"};
+                : new String[]{"Задачи", "Чат", "Инвентарь", "Настройки"};
         int tabWidth = (width - (labels.length - 1) * 3) / labels.length;
         boolean inventoryReady = inventoryReady();
         for (int i = 0; i < labels.length; i++) {
@@ -24,7 +25,7 @@ final class CompanionNavigation {
                     case "Задачи" -> show(new CompanionTasksScreen());
                     case "Чат" -> show(new CompanionChatScreen());
                     case "Инвентарь" -> inventory();
-                    case "Поведение" -> show(new CompanionBehaviorScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen() : parent));
+                    case "Настройки" -> show(new CompanionSettingsScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen() : parent));
                 }
             }).bounds(x + i * (tabWidth + 3), y, tabWidth, 20).build();
             button.active = !label.equals(selected) && (!label.equals("Инвентарь") || inventoryReady);

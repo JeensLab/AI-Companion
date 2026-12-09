@@ -1,4 +1,4 @@
-package dev.aicompanion.client;
+package dev.aicompanion.client.settings;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -9,14 +9,17 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import static dev.aicompanion.client.settings.CompanionMenuStyle.INPUT_ERROR;
+import static dev.aicompanion.client.settings.CompanionMenuStyle.INPUT_TEXT;
+
 /**
  * A settings row for a number: its label with the setting's range on the left, a narrow field on the right. A whole number
  * in range is saved as it is typed and {@code saved} runs; anything else turns the text red and brings back the value the
  * screen opened with.
- * The row itself takes no clicks: the field is a widget of the screen of its own, which {@link #follow} keeps on the row.
+ * The row itself takes no clicks: the list positions its editable field alongside the label.
  */
 final class CompanionNumberRow extends AbstractWidget {
-    private static final int FIELD_WIDTH = 44, TEXT = 0xE0E0E0, WRONG = 0xFF5555;
+    private static final int FIELD_WIDTH = 44;
     final EditBox field;
     private final Font font;
 
@@ -29,7 +32,7 @@ final class CompanionNumberRow extends AbstractWidget {
         int opened = setting.get();
         field.setValue(Integer.toString(opened));
         field.setResponder(text -> {
-            field.setTextColor(CompanionNumberInput.parse(text, setting).isPresent() ? TEXT : WRONG);
+            field.setTextColor(CompanionNumberInput.parse(text, setting).isPresent() ? INPUT_TEXT : INPUT_ERROR);
             int value = CompanionNumberInput.kept(text, setting, opened);
             if (value == setting.get()) return;
             setting.set(value);
@@ -39,14 +42,8 @@ final class CompanionNumberRow extends AbstractWidget {
         if (tooltip != null) { setTooltip(Tooltip.create(Component.literal(tooltip))); field.setTooltip(Tooltip.create(Component.literal(tooltip))); }
     }
 
-    /** Puts the field where the row now stands and shows it with the row. */
-    void follow() {
-        field.setY(getY());
-        field.visible = visible;
-    }
-
     @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.drawString(font, getMessage(), getX() + 4, getY() + (height - 8) / 2, TEXT);
+        graphics.drawString(font, font.plainSubstrByWidth(getMessage().getString(), getWidth() - FIELD_WIDTH - 10), getX() + 4, getY() + (height - 8) / 2, INPUT_TEXT);
     }
 
     @Override protected void updateWidgetNarration(NarrationElementOutput output) { defaultButtonNarrationText(output); }

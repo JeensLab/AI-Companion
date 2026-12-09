@@ -39,6 +39,8 @@ public final class CompanionCampfire {
     static final double PLAYER_GONE = 12;
     /** A monster this close to the fire or to him ends the music (and keeps it from beginning). */
     static final int MONSTER_RANGE = 12;
+    /** Asked again this soon after «тут неспокойно», the player insists: he plays with monsters near (owner 02.12). */
+    static final int INSIST_TICKS = 20 * 60;
     /** A walk to the seat that takes longer than this: he sits down where he is if the fire is near, or gives up. */
     static final int APPROACH_TICKS = 20 * 20;
     static final int SETTLE_TICKS = 30, REST_TICKS = 60, REST_SPREAD = 80;
@@ -71,8 +73,20 @@ public final class CompanionCampfire {
     // An evening that ended by this fire is not begun again by itself until the player has left it.
     private BlockPos spentFire;
     private String ended = "";
+    // When he last refused for monsters near (game time, -1 none), and whether this evening is played on the player's insistence:
+    // then only a blow or a monster he takes on ends it, not one merely standing near.
+    private long refusedAt = -1;
+    private boolean insisted;
+    // The player's switch «Гитара по настоянию»: off, asking again is refused like the first time while monsters are near.
+    private boolean playsOnInsist = true;
 
     CompanionCampfire(CompanionEntity c) { this.c = c; }
+
+    public void setPlaysOnInsist(boolean on) {
+        playsOnInsist = on;
+        // Turned off in the middle of an insisted evening: monsters near end it again, as «Олег играет у костра» off ends any.
+        if (!on) insisted = false;
+    }
 
     public boolean active() { return spot != null; }
     /** The fire of the evening, or null (none, or he plays without one). */
@@ -129,8 +143,11 @@ public final class CompanionCampfire {
                     missing ? missingMood(mood) : whatStarts(mood, started, tracks)));
             return c.placement.recordActionResult(CompanionActionResult.ok(missing ? missingMood(mood) : whatStarts(mood)));
         }
-        if (c.getTarget() != null || danger(level, player.blockPosition()))
+        boolean insists = playsOnInsist && refusedAt >= 0 && level.getGameTime() - refusedAt <= INSIST_TICKS;
+        if (c.getTarget() != null || !insists && danger(level, player.blockPosition())) {
+            refusedAt = level.getGameTime();
             return c.placement.recordActionResult(CompanionActionResult.blocked("Тут неспокойно, монстры рядом. Сыграю, когда отобьёмся."));
+        }
         if (c.isInWater()) return c.placement.recordActionResult(CompanionActionResult.blocked("Из воды не сыграешь. Давай на берег."));
         BlockPos lit = litFire(level, player.blockPosition(), FIRE_SEARCH);
         if (lit == null) lit = litFire(level, c.blockPosition(), NEAR_FIRE);
@@ -143,6 +160,8 @@ public final class CompanionCampfire {
         }
         // No fire at all: none is needed for the music, he sits down beside the player.
         begin(level, lit != null ? lit : player.blockPosition(), lit != null, player, "request");
+        insisted = insists;
+        refusedAt = -1;
         wanted = mood;
         String missing = mood.isEmpty() || "vanilla".equals(mood) || CompanionMusicLibrary.hasMood(CompanionMusicLibrary.available(), mood)
                 ? "" : missingMood(mood) + " ";
@@ -239,7 +258,7 @@ public final class CompanionCampfire {
         boolean recentFight = player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < CompanionAutonomy.COMBAT_TICKS
                 || player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < CompanionAutonomy.COMBAT_TICKS;
         boolean nearEnough = c.isFollowing() || c.distanceToSqr(near.getCenter()) <= 6 * 6;
-        return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight
+        return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight && !c.roomShelter.holding()
                 && !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && !c.isSelfRescuing() && c.getTarget() == null
                 && c.canCollectItems() && !c.autonomy().running() && !c.goals().outstanding() && !CompanionAgenda.suppressesDeeds(c)
                 && !c.deathTrip.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10
@@ -257,6 +276,7 @@ public final class CompanionCampfire {
         tunesStarted = 0;
         lastSteps = false;
         wanted = "";
+        insisted = false;
         lingerFire = null;
         c.getNavigation().stop();
         c.travel().reset();
@@ -284,7 +304,9 @@ public final class CompanionCampfire {
                 : player == null || player.level() != c.level() || !player.isAlive() ? "player_away"
                 : player.distanceToSqr(spot.getCenter()) > PLAYER_GONE * PLAYER_GONE ? "player_left"
                 : c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() ? "work"
-                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || danger(level, spot) ? "danger"
+                // A blow on the player too: an insisted evening has no «monsters near» to catch a phantom or an arrow from afar.
+                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || !insisted && danger(level, spot)
+                        || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < 20 ? "danger"
                 : c.isInWater() || c.isPassenger() || c.deathTrip.active() ? "moved"
                 : c.distanceToSqr(spot.getCenter()) > 40 * 40 ? "too_far" : null;
         if (why != null) end(why);

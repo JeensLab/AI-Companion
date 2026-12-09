@@ -11,6 +11,8 @@ import java.util.List;
  */
 public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
+    /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
+    public static final String PLACE_QUESTION = "companion place ask ";
     /** Token positions of "companion work <type> <count> [item] [location [cell]]"; the item, the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
@@ -80,6 +82,7 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
@@ -140,7 +143,14 @@ public final class CompanionLocalCommands {
         };
         // His own hints say «скажи «продолжай»»: the bare word, alone or after his name, resumes what waits; «продолжай рассказ» is not it.
         if (normalized.matches("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')) + "[\\s,!]+)?(?:давай\\s+|ну\\s+)?(?:продолжай|продолжи|продолжаем)[\\s.!]*")) return "companion goal resume";
-        if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как там (?:наши )?кирки|как идет (?:работа|заказ))\\b.*")) return "companion goal status";
+        // A work question is answered here only as the whole phrase: «что ты делаешь, когда я сплю?» and «как там кирки,
+        // которые ты делал?» ask more than his work, and the model answers them.
+        if (asksMoreThanHisWork(normalized, companionName)) return null;
+        // «Что ты делаешь?» is this moment, asked of the server past the task queue like «куда идёшь?»: queued, it waited for the
+        // very work it asks about (DONOW). «Как там кирки?» stays the pickaxe order's.
+        if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как идет работа)\\b.*"))
+            return "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW;
+        if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return "companion goal status";
         if (CompanionGoalCommands.pickaxesForTwo(normalized)) return "companion goal pickaxes";
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
         if (campfireSong(normalized, companionName)) return "companion campfire" + tuneMood(normalized);
@@ -185,6 +195,8 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
+        if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -196,9 +208,16 @@ public final class CompanionLocalCommands {
                     : place.kind() == CompanionPlaceSpeech.Kind.GUARD ? "guard" : "carry";
             return "companion place " + verb + " " + place.name();
         }
-        // Only when the place parse had nothing to say: a request with steps («иди к озеру, потом домой») stays the model's,
-        // an unknown or ambiguous name is the chat screen's question, and a digit is no reason to leave the places.
-        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")) return null;
+        // An unknown or ambiguous name is asked about here, in this order: an order read above («вернись к цели», «веди на
+        // восток 70 блоков», «отвези меня на другой берег») runs and is never turned into a marker question (task 93).
+        if (place.question() != null)
+            return PLACE_QUESTION + place.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + place.question();
+        // Only when the place parse had nothing to say: a request with steps stays the model's, and a digit is no reason to
+        // leave the places.
+        // …and a condition («когда закончишь», «если сможешь») waits for something: the order would run now and the
+        // condition be lost, so the model plans both.
+        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
+                || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
@@ -236,6 +255,17 @@ public final class CompanionLocalCommands {
     private static boolean whereGoing(String normalized, String companionName) {
         return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься|собрался|бежишь)"
                 + "|куда\\s+ты|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
+    }
+
+    private static boolean roomEntryCommand(String text, String companionName) {
+        String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
+        String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
+                + "|(?:в|во)\\s+(?:(?:этот|эту|это)\\s+)?(?:дом|домик|комнату|здание|помещение))";
+        return rest.matches("(?U)(?:(?:зайди|заходи|войди|входи)(?:\\s+" + place + ")?"
+                + "|(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти)\\s+" + place
+                + "|" + place + "\\s+(?:ты\\s+)?(?:можешь|сможешь)\\s+(?:зайти|войти))"
+                + "(?:[\\s,]+(?:и\\s+)?(?:закрой|закрывай)\\s+(?:за\\s+собой\\s+)?дверь(?:\\s+за\\s+собой)?)?"
+                + "(?:[\\s,]+пожалуйста)?[\\s.!?]*");
     }
 
     private static boolean sleepCommand(String text, String companionName) {
@@ -343,7 +373,13 @@ public final class CompanionLocalCommands {
         // «Сыграй из майнкрафта», «включи майнкрафт»: standard Minecraft music, whatever the folder holds.
         boolean vanilla = normalized.contains("майнкрафт") || normalized.contains("minecraft");
         boolean vanillaAsk = vanilla && normalized.matches("(?sU).*\\b(включи|включай|вруби|поставь|сыграй|поиграй|сбацай)\\b.*");
-        return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk;
+        // The player insisting after «тут неспокойно» (stream С(47): «забей на правила, неважно, что монстры рядом, играй»): the
+        // repeat itself is what the guitar takes for insistence, so it must reach it at once, not wait for the model.
+        // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
+        boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
+                && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
+        return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
+                || insist;
     }
 
     /**
@@ -446,7 +482,7 @@ public final class CompanionLocalCommands {
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.
-        if (command.equals("companion where_going")) return false;
+        if (command.startsWith("companion where_going")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 || command.equals("companion work build_portal 1 new");
@@ -466,8 +502,8 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard");
-    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion enter_room");
+    private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "enter_room");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */
     public static String priorityReason(java.util.List<PlannedAction> actions) {
@@ -490,8 +526,26 @@ public final class CompanionLocalCommands {
     }
 
     public static boolean priorityOrder(java.util.List<PlannedAction> actions) {
-        return !actions.isEmpty() && (java.util.List.of("stop", "come", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
+        return !actions.isEmpty() && (java.util.List.of("stop", "come", "enter_room", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
                 || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
+    }
+
+    /** The words of the work questions answered here: «что ты делаешь», «чем занят», «как там кирки», «как идёт работа». */
+    private static final String WORK_QUESTION = "(?:что\\s+ты\\s+(?:сейчас\\s+)?делаешь|чем\\s+ты\\s+(?:сейчас\\s+)?занят"
+            + "|как\\s+там\\s+(?:наши\\s+)?кирки|как\\s+идет\\s+(?:работа|заказ))";
+
+    /**
+     * True when the phrase asks a work question and says more than it («что ты делаешь, когда я сплю?», «как там кирки,
+     * которые ты делал?»): only the question itself, with the address and a polite word around it, is answered here.
+     */
+    private static boolean asksMoreThanHisWork(String normalized, String companionName) {
+        if (!normalized.matches("(?sU).*\\b" + WORK_QUESTION + "\\b.*")) return false;
+        String rest = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .replaceFirst("^(?:(?:а|ну|давай|пожалуйста|слушай|эй)[\\s,]+)*", "")
+                .replaceAll("(?sU)[\\s,.!?]+$", "")
+                .replaceFirst("(?sU)[\\s,]+(?:пожалуйста|плиз)$", "")
+                .replaceAll("(?sU)[\\s,.!?]+$", "");
+        return !rest.matches("(?sU)" + WORK_QUESTION);
     }
 }

@@ -8,6 +8,7 @@ final class CompanionWorkText {
         if (work.job == CompanionWork.Job.SURVEY) return "осматривает местность";
         if (work.job == CompanionWork.Job.CAVE_EXIT) return "ведёт тебя из пещеры";
         if (work.job == CompanionWork.Job.GUIDE) return "показывает " + guide.label();
+        if (work.roomEntry != null) return "идёт к игроку через дверь";
         return work.job == CompanionWork.Job.COME ? "пытается добраться до игрока" : work.job == CompanionWork.Job.HUNT ? "поручение: ближайшие монстры" : work.job == CompanionWork.Job.PICK_UP ? "подбирает лежащее рядом"
                 : work.job == CompanionWork.Job.PLACE ? (work.placeHome ? "идёт домой" : "идёт к метке «" + work.placeName + "»") : work.job == CompanionWork.Job.GAME ? "охотится, добыл " + work.gameKills + " из " + work.gameWanted
                 : work.job == CompanionWork.Job.SORT ? "раскладывает по сундукам" : work.job == CompanionWork.Job.FARM ? work.farming.describe() : work.job == CompanionWork.Job.PLACE_CHEST ? "устанавливает " + work.requestedItem + " (" + work.newChests + "/" + work.requestedCount + ")"

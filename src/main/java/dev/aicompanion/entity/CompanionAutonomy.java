@@ -88,6 +88,8 @@ public final class CompanionAutonomy {
     private boolean halted;
     /** The player's own «стоп» or «стой»: unlike {@code halted} a «wait» step inside a plan does not lift it, so it keeps even orphans away until he is called. */
     private boolean stopped;
+    /** The player's switch (#268): putting away on his own, a chest of the player that keeps the same group takes his things. Not saved. */
+    private boolean playersChests = true;
     private BlockPos workArea;
     private String workDimension = "";
     private long nextSpeech = Long.MIN_VALUE;
@@ -115,6 +117,8 @@ public final class CompanionAutonomy {
     public boolean playerStopped() { return held && stopped; }
     /** A deed of his own is running (or being started): searches keep to the workplace and his own places. */
     public boolean running() { return starting || deed != null; }
+    boolean storesInPlayersChests() { return playersChests; }
+    public void setStoresInPlayersChests(boolean on) { playersChests = on; }
     public String deedName() { return deed == null ? "" : deed.what; }
     /** Explain only the next eligible deed. Conditions are checked again when it actually starts. */
     public String taskPreview() {
@@ -185,7 +189,7 @@ public final class CompanionAutonomy {
         if (deed != null) drop("player_order:" + action);
         boolean wasHeld = held;
         held = switch (action) {
-            case "stop", "wait", "follow", "come", "walk_heading", "protect", "wander", "enter_portal" -> true;
+            case "stop", "wait", "follow", "come", "enter_room", "walk_heading", "protect", "wander", "enter_portal" -> true;
             default -> false;
         };
         halted = stopped = held && ("stop".equals(action) || "wait".equals(action));
@@ -272,7 +276,7 @@ public final class CompanionAutonomy {
                 || player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < COMBAT_TICKS)) return "player_fighting";
         for (LivingEntity around : nearby ? List.of(player, owner) : List.of(owner))
             if (!level.getEntitiesOfClass(LivingEntity.class, around.getBoundingBox().inflate(THREAT_RANGE),
-                    mob -> mob instanceof Enemy && mob.isAlive() && mob.distanceToSqr(around) <= THREAT_RANGE * THREAT_RANGE
+                    mob -> mob instanceof Enemy && mob.isAlive() && !owner.combat.calm(mob) && mob.distanceToSqr(around) <= THREAT_RANGE * THREAT_RANGE
                             && around.hasLineOfSight(mob) && (mob.distanceToSqr(around) <= 7 * 7
                             || mob instanceof net.minecraft.world.entity.Mob hostile && (hostile.getTarget() == owner || hostile.getTarget() == player))).isEmpty()) return "monsters";
         return null;

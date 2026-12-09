@@ -92,17 +92,15 @@ public final class CompanionDialogue {
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
-            case "campfire_song" -> switch (actions.getFirst().item()) {
-                // The tune itself is picked on the server, and what really started is said when the step returns, by the recording's
-                // own name: a line promised here would be the very lie this used to tell («сыграю другую» over the same recording).
-                case "saddest", "sadder", "happier", "happiest", "next", "vanilla", "calm", "cheerful" -> "";
-                default -> "Сейчас сыграю.";
-            };
+            // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
+            // «сыграю другую» over the same recording.
+            case "campfire_song" -> "";
             case "set_home" -> "Запомнил, наш дом здесь.";
             case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
             case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";
             case "come" -> "Попробую подойти.";
+            case "enter_room" -> "Попробую зайти к тебе.";
             case "enter_portal" -> "Попробую зайти в портал.";
             case "walk_heading" -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.";
             case "wait" -> "Ладно, жду здесь.";
@@ -250,6 +248,7 @@ public final class CompanionDialogue {
             case "ride_horse" -> "сесть на лошадь и ехать за тобой";
             case "dismount_horse" -> "слезть с лошади";
             case "come" -> "подойти к тебе";
+            case "enter_room" -> "зайти к тебе и закрыть дверь";
             case "set_home" -> "запомнить наш дом";
             case "remember_place" -> "запомнить место «" + action.item() + "»";
             case "go_to_place" -> "дойти до метки «" + action.item() + "»";
@@ -651,6 +650,7 @@ public final class CompanionDialogue {
     /** «Добыл 1 из 5» for ore or stone, said like a person: how many, of how many, and the plain reason. */
     /** The outcome of a store order, in the words of the container it named. */
     private static String storedReply(List<PlannedAction> actions, String last) {
+        if (last.startsWith("Сложил дома ")) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
         return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";
