@@ -131,6 +131,11 @@ neoForge {
                 // The full-run ceiling, not a quarter-sized one: shard 0 died with OutOfMemoryError at 3G
                 // on a loaded host, and one shard at a time fits in memory.
                 jvmArgument "-Xmx${providers.gradleProperty('gameTestShardHeap').orElse('4G').get()}"
+                // Four servers at once run out of native memory before the heap: a default one-megabyte stack per thread and one
+                // worker per core is more than a host with other work on it can carry, and the server dies with «unable to create
+                // native thread» half way through the pool. Small stacks, a fixed worker count — the harness's own settings.
+                jvmArgument '-Xss512k'
+                jvmArgument '-XX:ActiveProcessorCount=8'
                 systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
                 systemProperty 'aicompanion.gameTests.skipMethods', 'twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads'
                 systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()
