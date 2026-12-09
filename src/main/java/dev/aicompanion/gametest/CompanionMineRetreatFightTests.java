@@ -115,7 +115,8 @@ public final class CompanionMineRetreatFightTests {
                     + ", zombies' health " + left + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died before he struck back" + trace);
             h.assertTrue(unanswered[0] < 0 || h.getTick() - unanswered[0] <= ANSWER_TICKS, "A blow he took was not answered in " + ANSWER_TICKS + " ticks" + trace);
-            if (answers[0] < ANSWERS) return;
+            // Both zombies down is an end too: standing his ground on the retreat (a5287db0), he strikes the second as it comes into his reach, now and then before its first blow.
+            if (answers[0] < ANSWERS && left > 0) return;
             h.assertTrue(aimed[0], "The skeleton was never his target: the test is no longer about a target out of his reach" + trace);
             h.succeed();
         });
