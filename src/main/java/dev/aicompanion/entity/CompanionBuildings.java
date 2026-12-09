@@ -12,8 +12,7 @@ import java.util.Collection;
 
 /**
  * Telling a player's building from nature (review 22.10, К2: a log cabin was «trees», a cobblestone wall was «stone»).
- * A log is a tree when it has a living crown; logs without one that touch crafted blocks (planks, doors, glass, torches…)
- * are a building. Lone logs without either stay trees, as before.
+ * A living crown can reach a wall. Crafted blocks or recorded placement protect that timber even when leaves touch it.
  */
 final class CompanionBuildings {
     private CompanionBuildings() { }
@@ -65,13 +64,11 @@ final class CompanionBuildings {
         return placedLeaves;
     }
 
-    /** A connected group of logs is a building: no living crown anywhere on it, and it touches crafted blocks. */
-    static boolean builtLogs(ServerLevel level, Collection<BlockPos> logs) {
-        boolean touchesCrafted = false;
-        for (BlockPos log : logs) {
-            if (crownBeside(level, log)) return false;
-            touchesCrafted |= nearCrafted(level, log);
-        }
-        return touchesCrafted;
+    /** Protect the connected beam or wall, even if the evidence is only at one end of it. */
+    static boolean builtLogs(ServerLevel level, CompanionEntity owner, Collection<BlockPos> logs) {
+        var playerPlaced = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
+        for (BlockPos log : logs)
+            if (playerPlaced.test(log) || owner.placedByMe(log) || nearCrafted(level, log)) return true;
+        return false;
     }
 }

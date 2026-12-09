@@ -131,13 +131,13 @@ final class CompanionSiteClearing {
     /** The verdict on each log met this tick: a search tries many corners, and every one of them meets the same trees. */
     private final java.util.Map<BlockPos, Boolean> logVerdicts = new java.util.HashMap<>();
     private long verdictTick = -1;
-    /** The log is part of a wall or a frame (no living crown, crafted blocks against it), not of a tree: the same judgement as for the woodcutter, once per connected group. */
+    /** The same protection as in woodcutting, checked once per connected group. */
     private boolean builtLog(ServerLevel level, BlockPos pos) {
         if (verdictTick != level.getGameTime()) { logVerdicts.clear(); verdictTick = level.getGameTime(); }
         Boolean known = logVerdicts.get(pos);
         if (known != null) return known;
         var group = CompanionLogSearch.connected(level, pos, BlockTags.LOGS);
-        boolean built = CompanionBuildings.builtLogs(level, group);
+        boolean built = CompanionBuildings.builtLogs(level, owner, group);
         for (BlockPos member : group) logVerdicts.put(member, built);
         logVerdicts.put(pos.immutable(), built);
         return built;
