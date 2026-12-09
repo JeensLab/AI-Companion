@@ -81,4 +81,33 @@ public final class CompanionScreenLayoutTests {
                 "The reference block lost the answer limit, the budgets or a rejected value: " + reference);
         h.succeed();
     }
+
+    /**
+     * «Дальность поиска» is typed: every whole number in 16..128 is taken as itself — 40 and 100, the numbers a cycle of
+     * 16/32/64/128 never gave — and nothing else is: empty, spaces, letters, a decimal point, a number under or over the
+     * range. A refused field brings back the value the screen opened with (CompanionNumberInput.kept), so a wrong number
+     * never reaches the config. This is the search-radius half of the settings test from #337, adapted to the live field:
+     * the field does not trim, so « 64 » and «64 » are refused too.
+     */
+    @GameTest(template = "empty")
+    public static void theSearchRadiusIsTypedAsAWholeNumberInItsOwnRange(GameTestHelper h) {
+        var radius = OpenRouterConfig.SEARCH_RADIUS;
+        h.assertTrue(CompanionNumberInput.min(radius) == 16 && CompanionNumberInput.max(radius) == 128,
+                "The search radius no longer reads 16–128 from the config: " + CompanionNumberInput.min(radius) + "–" + CompanionNumberInput.max(radius));
+        for (int r = 16; r <= 128; r++) {
+            int typed = r;
+            h.assertTrue(CompanionNumberInput.parse(Integer.toString(typed), radius).orElse(-1) == typed,
+                    "The typed number " + typed + " is refused or read as another");
+        }
+        h.assertTrue(CompanionNumberInput.parse("40", radius).orElse(-1) == 40, "40, typed, is not taken as 40");
+        h.assertTrue(CompanionNumberInput.parse("100", radius).orElse(-1) == 100, "100, typed, is not taken as 100");
+        // «93» passes through a valid «9» when typed a key at a time: a wrong whole must not leave that half saved.
+        h.assertTrue(CompanionNumberInput.kept("64", radius, 32) == 64 && CompanionNumberInput.kept(" 64 ", radius, 32) == 32
+                        && CompanionNumberInput.kept("15", radius, 32) == 32 && CompanionNumberInput.kept("129", radius, 32) == 32,
+                "A wrong search radius does not bring back the value the screen opened with");
+        for (String refused : new String[]{"", "   ", "15", "129", "0", "-32", "abc", "64.0", "4 0", "1e2", "1000", " 64 ", "64 "}) {
+            h.assertTrue(CompanionNumberInput.parse(refused, radius).isEmpty(), "A wrong search radius is kept: «" + refused + "»");
+        }
+        h.succeed();
+    }
 }
