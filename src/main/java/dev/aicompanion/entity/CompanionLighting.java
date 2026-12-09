@@ -43,6 +43,7 @@ public final class CompanionLighting {
                 || !owner.canCollectItems() || !owner.onGround() || owner.isSelfRescuing() || owner.getTarget() != null
                 || !(owner.isFollowing() || owner.isRoaming() || owner.hasActiveWorkOrder() || owner.autonomy().staysAtWork())
                 || owner.getOwnerPlayer() == null || level.getGameTime() < nextPlacement || !dark(level) || owner.creeperGuard.nearby(CompanionLoot.CREEPER_NEAR)) return;
+        if (lastPlaced != null && !level.hasChunkAt(lastPlaced)) lastPlaced = null;
         if (lastPlaced != null && !level.getBlockState(lastPlaced).is(Blocks.TORCH)) {
             lost.add(lastPlaced);
             if (lost.size() > LOST_KEPT) lost.removeFirst();
