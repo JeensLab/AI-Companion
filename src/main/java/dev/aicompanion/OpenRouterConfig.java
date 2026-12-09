@@ -22,6 +22,10 @@ public final class OpenRouterConfig {
             .comment("Building preview transparency while choosing a location, in percent.")
             .translation("config.aicompanion.build_preview_transparency")
             .defineInRange("buildPreviewTransparency", 50, 0, 90);
+    public static final ModConfigSpec.BooleanValue BUILD_FOUNDATION = BUILDER
+            .comment("Allow preparing foundations from the construction menu.")
+            .translation("config.aicompanion.build_foundation")
+            .define("buildFoundation", true);
     public static final ModConfigSpec.BooleanValue BUILD_SHOW_BOARD = BUILDER
             .comment("Show and interact with construction boards and plans at confirmed sites.")
             .translation("config.aicompanion.build_show_board")

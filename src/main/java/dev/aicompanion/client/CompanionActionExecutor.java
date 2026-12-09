@@ -76,6 +76,17 @@ public final class CompanionActionExecutor {
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
 
+    static synchronized CompanionTaskQueue.Task executeFoundation(CompanionFoundationOrder order) {
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null) return null;
+        var plan = List.of(order.step());
+        if (link.contains(plan)) return null;
+        long generation = currentPlanGeneration();
+        link.bind(server, client.player.getUUID());
+        return link.enqueue(plan, CompanionDiagnostics.newTrace(), () -> generation != planGeneration.get());
+    }
+
     static synchronized CompletableFuture<String> executeActivity(Offer offer, long generation, String trace) {
         if (generation != planGeneration.get() || link.busy())
             return CompletableFuture.completedFuture("План остановлен: уже есть другое поручение.");

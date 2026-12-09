@@ -17,6 +17,7 @@
   "key.aicompanion.placement_nudge_back": "Building placement: nudge back (Page Down)",
   "config.aicompanion.build_live_preview": "Preview when opening the building catalogue",
   "config.aicompanion.build_preview_transparency": "Building preview transparency, %",
+  "config.aicompanion.build_foundation": "Foundations",
   "config.aicompanion.build_show_board": "Construction board",
   "config.aicompanion.build_ghost_transparency": "Unbuilt block transparency, %",
   "config.aicompanion.build_site_chest": "Construction chest",

@@ -439,6 +439,7 @@ public final class CompanionBuildPlans {
     }
 
     void save(CompoundTag tag, CompanionHouse house) {
+        owner.work.foundation.save(tag);
         remember(house);
         var work = owner.work;
         CompanionHouse active = work.building();
@@ -468,6 +469,7 @@ public final class CompanionBuildPlans {
     }
 
     void load(CompoundTag tag, CompanionHouse house) {
+        owner.work.foundation.load(tag);
         interrupted = null;
         plans.clear();
         leftovers.clear();

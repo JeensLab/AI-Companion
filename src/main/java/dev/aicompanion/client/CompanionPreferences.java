@@ -35,6 +35,7 @@ public final class CompanionPreferences {
         boolean activityOffers = CompanionActivityClient.enabled();
         boolean playerBlocks = OpenRouterConfig.BUILD_PLAYER_BLOCKS.get();
         boolean siteChest = OpenRouterConfig.BUILD_SITE_CHEST.get();
+        boolean foundation = OpenRouterConfig.BUILD_FOUNDATION.get();
         int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
@@ -81,6 +82,7 @@ public final class CompanionPreferences {
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 CompanionBuildPlans.acceptPlayerBlocks(companion, playerBlocks);
                 CompanionBuildPlans.siteChests(companion, siteChest, chestRadius);
+                dev.aicompanion.entity.CompanionBuildPlacement.setFoundationEnabled(companion, foundation);
                 if (companion.level() == player.level()) {
                     String order = CompanionBuildPlans.takeInterrupted(companion);
                     if (order != null) client.execute(() -> {

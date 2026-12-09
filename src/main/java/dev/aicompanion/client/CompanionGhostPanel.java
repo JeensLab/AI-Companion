@@ -32,11 +32,15 @@ final class CompanionGhostPanel {
         if (confirming()) {
             line.append("Проверяю место…");
         } else {
-            hint(line, "Колесо", "Выбор");
-            hint(line, Minecraft.ON_OSX ? "Cmd+колесо" : "Ctrl+колесо", "Поворот");
-            hint(line, keyName(RAISE) + "/" + keyName(LOWER), "Высота");
+            if (foundationSelected()) {
+                if (minecraft.screen != panel) hint(line, keyName(OPEN), "Параметры");
+            } else {
+                hint(line, "Колесо", "Выбор");
+                hint(line, Minecraft.ON_OSX ? "Cmd+колесо" : "Ctrl+колесо", "Поворот");
+            }
+            if (!foundationLinked()) hint(line, keyName(RAISE) + "/" + keyName(LOWER), "Высота");
             if (minecraft.screen == panel) hint(line, "ЛКМ", "Навести");
-            else hint(line, keyName(CONFIRM), "Строить");
+            else hint(line, keyName(CONFIRM), foundationSelected() ? "Подготовить фундамент" : "Строить");
             hint(line, "Esc", "Отмена");
         }
         int width = graphics.guiWidth();

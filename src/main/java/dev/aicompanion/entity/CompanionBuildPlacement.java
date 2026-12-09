@@ -93,8 +93,13 @@ public final class CompanionBuildPlacement {
      * The answer to the player's Enter: the reason the building cannot go there, else whether the client is to make the order (false: the
      * order that waited took the place) and whether that order will wait for a work of his that is under way.
      */
-    public record Settled(String why, boolean order, boolean queued) {
+    public record Settled(String why, boolean order, boolean queued, CompanionFoundation.Proposal foundation) {
         Settled(String why) { this(why, false, false); }
+        Settled(String why, boolean order, boolean queued) { this(why, order, queued, null); }
+    }
+
+    public record FoundationOrder(long workId, String refusal) {
+        FoundationOrder(String refusal) { this(0, refusal); }
     }
 
     private CompanionBuildPlacement() { }
@@ -156,15 +161,97 @@ public final class CompanionBuildPlacement {
         if (waits != null && waits.building().equals(building)) {
             String why = confirm(player, name, rotation, corner);
             if (why == null) companion.work.buildPlans.confirm(waits.siteId());
-            return new Settled(why);
+            return settlement(player, companion, building, rotation, corner, why);
         }
         var probe = new CompanionHouse(companion, true);
         probe.building = building;
         String why = placeNew(player, companion, probe, rotation, corner);
-        if (why != null) return new Settled(why);
+        if (why != null) return settlement(player, companion, building, rotation, corner, why);
         if (waits != null) drop(companion, waits);
         companion.work.buildPlans.confirm(new Site(building.name(), corner.immutable(), rotation));
         return new Settled(null, true, waits == null && companion.hasActiveWorkOrder());
+    }
+
+    private static Settled settlement(ServerPlayer player, CompanionEntity companion, CompanionVillageBuildings.Building building,
+                                      int turn, BlockPos corner, String why) {
+        if (why == null || !why.startsWith("Здесь строить нельзя: ") || !companion.work.foundation.enabled()
+                || "мостик".equals(building.kind())) return new Settled(why);
+        ServerLevel level = player.serverLevel();
+        var read = CompanionTemplates.load(level, building, Rotation.values()[turn]);
+        if (read == null) return new Settled(why);
+        for (int offset : new int[]{0, -1, 1, -2, 2, 3, 4, 5, 6}) {
+            var floor = corner.above(offset);
+            var house = new Site(building.name(), floor.above(), turn);
+            var plan = new CompanionFoundation.Plan(floor, read.sizeX(), read.sizeZ(), CompanionFoundation.Material.DIRT);
+            if (!validFoundationHouse(level, companion, plan, house, read)) continue;
+            if (companion.work.foundation.survey(level, plan, CompanionFoundation.headroom(read.sizeY())).refusal() != null) continue;
+            return new Settled("Здесь нужна ровная площадка. Выбери «Фундамент» в стройке.",
+                    false, false, new CompanionFoundation.Proposal(plan, house));
+        }
+        return new Settled(why);
+    }
+
+    private static boolean validFoundationHouse(ServerLevel level, CompanionEntity owner, CompanionFoundation.Plan plan,
+                                                Site house, CompanionTemplates.Loaded read) {
+        if (!plan.corner().above().equals(house.corner()) || plan.width() != read.sizeX() || plan.depth() != read.sizeZ()
+                || owner.work.buildPlans.overlaps(level, house.corner(), read)) return false;
+        var check = new CompanionSiteClearing(owner, owner.work.templateHouse);
+        check.use(read);
+        return check.assessFoundation(level, house.corner(), check.playerSites(level), Set.of(), true) >= 0;
+    }
+
+    public static void setFoundationEnabled(CompanionEntity companion, boolean enabled) { companion.work.foundation.enabled(enabled); }
+
+    private record FoundationSite(CompanionEntity owner, int headroom, CompanionFoundation.Survey survey, String refusal) {
+        FoundationSite(String refusal) { this(null, 0, null, refusal); }
+    }
+
+    /** The new confirmed site releases a house order still waiting for a corner, so the foundation can take its turn in the queue. */
+    public static String prepareFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return checked.refusal();
+        var waiting = checked.owner().work.awaitingHouse();
+        if (waiting != null) drop(checked.owner(), waiting);
+        return null;
+    }
+
+    public static FoundationOrder startFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return new FoundationOrder(checked.refusal());
+        var companion = checked.owner();
+        var waiting = companion.work.awaitingHouse();
+        if (companion.fighting() || companion.isSelfRescuing()
+                || companion.hasActiveWorkOrder() && (waiting == null || house == null || !waiting.building().name().equals(house.name())))
+            return new FoundationOrder("Я сейчас занят. Подтверди фундамент, когда освобожусь.");
+        if (waiting != null) drop(companion, waiting);
+        return new FoundationOrder(companion.work.foundation.start(player.serverLevel(), plan, checked.headroom(), checked.survey()), null);
+    }
+
+    private static FoundationSite checkFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var companion = CompanionEvents.getOwnedCompanion(player);
+        if (companion == null || companion.level() != player.level()) return new FoundationSite("Меня сейчас нет в этом мире.");
+        if (!companion.work.foundation.enabled()) return new FoundationSite("Фундаменты выключены в настройках стройки.");
+        if (plan == null || !plan.valid() || plan.corner().distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE)
+            return new FoundationSite("Размер или место фундамента вне доступной области.");
+        var level = player.serverLevel();
+        int headroom = CompanionFoundation.headroom(0);
+        if (house != null) {
+            var building = CompanionVillageBuildings.find(house.name());
+            if (building == null || house.rotation() < 0 || house.rotation() >= Rotation.values().length)
+                return new FoundationSite("Не удалось прочитать чертёж над фундаментом.");
+            var read = CompanionTemplates.load(level, building, Rotation.values()[house.rotation()]);
+            if (read == null || !validFoundationHouse(level, companion, plan, house, read))
+                return new FoundationSite("Для дома на этом фундаменте не осталось прохода или места.");
+            headroom = CompanionFoundation.headroom(read.sizeY());
+        }
+        var survey = companion.work.foundation.survey(level, plan, headroom);
+        return new FoundationSite(companion, headroom, survey, survey.refusal());
+    }
+
+    public static CompanionActionResult foundationResult(ServerPlayer player, long id) {
+        var owner = CompanionEvents.getOwnedCompanion(player);
+        return owner == null || owner.level() != player.level()
+                ? CompanionActionResult.cancelled("Не могу проверить работу: меня нет рядом.") : owner.workResult(id);
     }
 
     /** An order that waits for its place ends without one: its end is {@link #DROPPED}, not «work interrupted». */
