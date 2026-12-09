@@ -516,7 +516,12 @@ public final class CompanionFurnaceTests {
                 stage[0] = 2;
             }
             if (stage[0] == 2) {
-                h.assertTrue(CompanionChunks.ticketCount(companion.getUUID()) == 26, "Furnace chunk not in the lease: " + CompanionChunks.ticketCount(companion.getUUID()));
+                // The lease is taken by the mod's own tick every twenty ticks: wait for it to follow him to the far chunk
+                // rather than reading it in the tick he was carried away (the race this test lost now and then).
+                if (CompanionChunks.ticketCount(companion.getUUID()) != 26) {
+                    h.assertTrue(h.getTick() < 1200, "Furnace chunk not in the lease: " + CompanionChunks.ticketCount(companion.getUUID()));
+                    return;
+                }
                 h.assertTrue(container(h, furnace).getItem(2).getCount() > before[0], "Furnace did not cook while he was away");
                 companion.releaseBatch(batch);
                 stage[0] = 3;
