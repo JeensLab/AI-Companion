@@ -27,6 +27,13 @@ public final class CompanionLighting {
     private final CompanionEntity owner;
     private long nextPlacement;
     private int freeTicks;
+    /**
+     * Where the last torch went, and the spots its torches did not stay in (ticket 125: the stairs took it off the next step and it went back
+     * there 65 times). Kept in memory only, the last few.
+     */
+    private BlockPos lastPlaced;
+    private final java.util.SequencedSet<BlockPos> lost = new java.util.LinkedHashSet<>();
+    private static final int LOST_KEPT = 8;
 
     CompanionLighting(CompanionEntity owner) { this.owner = owner; }
 
@@ -36,6 +43,11 @@ public final class CompanionLighting {
                 || !owner.canCollectItems() || !owner.onGround() || owner.isSelfRescuing() || owner.getTarget() != null
                 || !(owner.isFollowing() || owner.isRoaming() || owner.hasActiveWorkOrder() || owner.autonomy().staysAtWork())
                 || owner.getOwnerPlayer() == null || level.getGameTime() < nextPlacement || !dark(level) || owner.creeperGuard.nearby(CompanionLoot.CREEPER_NEAR)) return;
+        if (lastPlaced != null && !level.getBlockState(lastPlaced).is(Blocks.TORCH)) {
+            lost.add(lastPlaced);
+            if (lost.size() > LOST_KEPT) lost.removeFirst();
+            lastPlaced = null;
+        }
         BlockPos place = place(level);
         if (place == null) return;
         int slot = torchSlot();
@@ -55,6 +67,7 @@ public final class CompanionLighting {
         var sound = state.getSoundType();
         level.playSound(null, place, sound.getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
         nextPlacement = level.getGameTime() + COOLDOWN;
+        lastPlaced = place;
         CompanionDiagnostics.event(owner.diagnosticTrace(), "path_torch_placed", "entity", owner.getUUID(), "position", place,
                 "brightness", level.getMaxLocalRawBrightness(owner.blockPosition()));
     }
@@ -105,7 +118,7 @@ public final class CompanionLighting {
         for (int radius = 1; radius <= 2; radius++) for (Direction side : Direction.Plane.HORIZONTAL) for (int dy : new int[]{0,-1,1}) {
             BlockPos pos = here.relative(side, radius).above(dy);
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos)
-                    || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos)) continue;
+                    || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos) || lost.contains(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;
             var hit = level.clip(new ClipContext(owner.getEyePosition(), pos.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS) return pos.immutable();
