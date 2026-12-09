@@ -45,9 +45,9 @@ public final class CompanionMineRetreatFightTests {
     private static final float RETREAT_HEALTH = 8, ONE_BLOW = 4;
     private static final int KILL_TICKS = 1200, AFTER_TICKS = 1200, TRIP_TICKS = 3000, FROM_STEP = 10, CLIMB = 8, CLIMB_TICKS = 300, LEAVE_TICKS = 60, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, ACT_TICKS = 60;
     /** A zombie on him and five health: the wound that sends him off (CompanionExpeditionFight.wounded). */
-    private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13;
+    private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13, CROWD_BLOW = 2;
     /** A zombie's blow with nothing in its hand. */
-    private static final double BARE_BLOW = 3, SLOW = .1, WEAK_BLOW = 1, HIS_REACH = 3;
+    private static final double BARE_BLOW = 3, SLOW = .1, WEAK_BLOW = 1, HIS_REACH = 3, STAIRS_ZOMBIE_HEALTH = 1000;
     /** A wall across the hall by the foot of his stairs, out of a jump, and how much nearer his stairs a retreat that leaves a blow unanswered must take him. */
     private static final int WALL_HEIGHT = 2, HALL_HALF_WIDTH = 6, STILL_STRUCK = 20, STOOD_TICKS = 60;
     private static final double NEARER = 1;
@@ -247,6 +247,8 @@ public final class CompanionMineRetreatFightTests {
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         List<Zombie> zombies = crowdOnHisStairs(h, c, stairs);
+        // Blows of two, not three: at three, four zombies in reach on a one-wide stair killed him in 2 runs of 64 on his first step, all three of them on him from the start.
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(CROWD_BLOW);
         start(h, c, 1);
         long begun = h.getTick();
         h.onEachTick(() -> {
@@ -543,6 +545,9 @@ public final class CompanionMineRetreatFightTests {
         zombies.addAll(chasers(h, BURIED_SPEED, pit.east(6).north(), pit.east(6).south()));
         // Blows of a quarter of a health: the order walks him down to the slow one before the retreat begins (one run in ten, on f7e0bc6d too), and three blows of one health killed him there.
         for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW / 4);
+        // Too tough to kill in the test: he went down and killed it in 5 runs of 32, and a shelter after that is right, not this test's case.
+        zombies.get(0).getAttribute(Attributes.MAX_HEALTH).setBaseValue(STAIRS_ZOMBIE_HEALTH);
+        zombies.get(0).setHealth((float) STAIRS_ZOMBIE_HEALTH);
         start(h, c, 1);
         long begun = h.getTick();
         boolean[] retreated = {false};

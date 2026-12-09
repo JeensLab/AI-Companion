@@ -2,6 +2,8 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 
@@ -155,7 +157,8 @@ final class CompanionExpeditionRetreat {
             CompanionSeal.Result result = CompanionSeal.place(owner, plugCell);
             // The plug of a shelter is a block of his the way takes out like a bench or a creeper block (the climb and the walk down know the record's temporary blocks), not the one slot of the retreat's plug.
             if (result == CompanionSeal.Result.PLACED) { if (sheltering) w.mine.temporary(plugCell); else w.mine.plugged(plugCell); plugged = true; }
-            else if (result == CompanionSeal.Result.NO_BLOCK || ++tries > PLUG_TRIES) plugFailed = true;
+            // A mob in the cell of the plug is the one after him: he does not stand at the top of his stairs under its blows waiting for it to step out (3 deaths in 64 runs), he goes on up.
+            else if (result == CompanionSeal.Result.NO_BLOCK || ++tries > PLUG_TRIES || result == CompanionSeal.Result.OCCUPIED && !level.getEntitiesOfClass(Mob.class, new AABB(plugCell), Mob::isAlive).isEmpty()) plugFailed = true;
             else return;
         }
         walk.set(afterPlug, 0);

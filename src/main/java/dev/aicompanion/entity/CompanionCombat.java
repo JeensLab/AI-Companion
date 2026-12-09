@@ -105,17 +105,20 @@ final class CompanionCombat {
     /**
      * The same wound: the foe in his reach is struck from where he stands, with no step to it. It comes to him, and down his stairs a step
      * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
+     * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
+     * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs).
      */
     boolean standsGround(LivingEntity target) {
-        return hostile(target) && !shooter(target) && !c.work.expedition.active() && c.work.expedition.fight.wounded();
+        return hostile(target) && !shooter(target) && (c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
     }
 
     /**
      * Wounded out of a trip, with a monster after him about, he does not go after his drops either: the pickup would walk him to them as
-     * the blade would to the foe (ticket 123: back down his stairs past the zombies, after his cobblestone).
+     * the blade would to the foe (ticket 123: back down his stairs past the zombies, after his cobblestone). Nor on a trip's retreat, wounded
+     * or not: the drop of a zombie he struck down on his way up took him back down his stairs to the rest of the crowd.
      */
     boolean waitsForDrops() {
-        if (c.work.expedition.active() || !c.work.expedition.fight.wounded() || !(c.level() instanceof ServerLevel level)) return false;
+        if (!c.work.expedition.retreating() && (c.work.expedition.active() || !c.work.expedition.fight.wounded()) || !(c.level() instanceof ServerLevel level)) return false;
         return !level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(HUNTED_RANGE), mob -> hostile(mob) && mob.isAlive() && mob.getTarget() == c).isEmpty();
     }
 
