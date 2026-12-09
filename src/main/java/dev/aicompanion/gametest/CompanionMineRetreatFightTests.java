@@ -57,6 +57,8 @@ public final class CompanionMineRetreatFightTests {
     private static final int SHELTER_FALL = 6, SHELTER_STAIRS = 3, SHELTER_TICKS = 120;
     private static final float SHELTER_HEALTH = 7;
     private static final double BURIED_SPEED = .2;
+    /** Within the reach a mob hounds him from ({@code CompanionExpeditionFight.ENGAGE}). */
+    private static final double SEEN = 8;
 
     private CompanionMineRetreatFightTests() { }
 
@@ -401,18 +403,27 @@ public final class CompanionMineRetreatFightTests {
         CompanionMineSite site = c.mineSite();
         List<BlockPos> stairs = newStairs(h, site, pit, 2);
         wounded(c, stairs.get(step));
+        // On his stair at the very-low level, a wound with no foe on him yet (CompanionExpeditionFight.wounded): at nine it took all three slow zombies on him.
+        if (step > 0) c.setHealth(RETREAT_HEALTH);
         List<Zombie> zombies = chasers(h, step > 0 ? SLOW : BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
-        start(h, c, 1);
-        long begun = h.getTick();
-        long[] risen = {-1};
+        // On his stair the order is given once a zombie is in his sight: the retreat begins on its first tick, from the stair. Given at once, its
+        // first steps walked him up to the entrance until a zombie came in sight, and a pause in that walk (1 run in 24) had him at the entrance
+        // by then, where the plain retreat rightly goes on up with no plug (step 0): the plug this scene is about was a coin.
+        if (step == 0) start(h, c, 1);
+        long[] begun = {step == 0 ? h.getTick() : -1}, risen = {-1};
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            if (begun[0] < 0) {
+                if (zombies.stream().noneMatch(z -> z.isAlive() && z.distanceTo(c) <= SEEN && c.hasLineOfSight(z))) return;
+                start(h, c, 1);
+                begun[0] = h.getTick();
+            }
             String trace = " | zombies alive " + zombies.stream().filter(Zombie::isAlive).count() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth()
                     + ", stage " + c.expeditionStage() + ", plug " + (site.plug() == null ? "none" : rel(h, site.plug()).toShortString()) + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
             if (risen[0] < 0 && c.blockPosition().distSqr(site.origin()) <= ARRIVED) risen[0] = h.getTick();
             if (risen[0] < 0) {
-                h.assertTrue(h.getTick() - begun < BURIED_TICKS, "He has not come to the surface end of the way up in " + BURIED_TICKS + " ticks" + trace);
+                h.assertTrue(h.getTick() - begun[0] < BURIED_TICKS, "He has not come to the surface end of the way up in " + BURIED_TICKS + " ticks" + trace);
                 return;
             }
             // The walk on from the plug is the way to the surface, not back to the entrance in the cave.
@@ -529,7 +540,8 @@ public final class CompanionMineRetreatFightTests {
 
     /**
      * As above, with a slow zombie already standing on the stairs below him: he does not shut himself in with it. Until the retreat is over (all the blows weak,
-     * so that he is alive to be asked) the step over his head is not plugged and the report does not say that he sheltered (the plug of any retreat, on the step below him, may be).
+     * so that he is alive to be asked) the step over his head is not plugged and the report does not say that he sheltered (the plug of any retreat, on the step below him, may be);
+     * a retreat still fighting the one on the stairs when the window is over has not shut him in either.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieOnHisNewStairsBelowHimKeepsHimFromShuttingHimselfInWithIt(GameTestHelper h) {
@@ -562,7 +574,11 @@ public final class CompanionMineRetreatFightTests {
                 h.assertTrue(!report(c).contains("укрылся"), "He shut himself in the stairs with a zombie on them" + trace);
                 h.succeed();
             }
-            h.assertTrue(h.getTick() - begun < FALL_TICKS * 3, "The retreat did not begin or end" + trace);
+            if (h.getTick() - begun < FALL_TICKS * 3) return;
+            // A retreat begun down on the stairs fights the one there, and that one is not to be killed: such a retreat need not be over by now
+            // (6 runs in 64). The shelter is the plug over his head, looked for every tick, and the report says «укрылся» only with it.
+            h.assertTrue(retreated[0], "The retreat did not begin" + trace);
+            h.succeed();
         });
     }
 

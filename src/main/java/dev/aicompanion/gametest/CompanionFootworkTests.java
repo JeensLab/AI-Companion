@@ -105,6 +105,8 @@ public final class CompanionFootworkTests {
 
     private static void strikesTheOneOnHim(GameTestHelper h, boolean atThePlayer) {
         CompanionEntity c = armed(h);
+        // No stroll by the player: a stroll that happened to head for the far one (1 run in 16) took the two blocks this scene counts against him.
+        c.setFollowing(false);
         // Five health either way (the far one's blow takes one): with a weak zombie on him that is still a wound (CompanionExpeditionFight.wounded).
         c.setHealth(atThePlayer ? WOUNDED - 1 : WOUNDED);
         Zombie far = zombie(h, MIDDLE + FAR_FOE);
