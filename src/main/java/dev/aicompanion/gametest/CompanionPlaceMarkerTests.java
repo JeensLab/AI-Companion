@@ -22,6 +22,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -763,6 +767,78 @@ public final class CompanionPlaceMarkerTests {
         });
     }
 
+    /**
+     * «Сложи домой» goes to the marker named «дом», not to the home the player named earlier: the store and the walk home
+     * are one place (HMK72). The old home chest stays untouched even though it is nearer to him.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void theStoreHomeGoesToTheMarkerNamedHome(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer owner = player(h, c);
+        h.assertTrue(CompanionEvents.executeAction(owner, "set_home", "", 1).success(), "Home not taken");
+        BlockPos oldChest = new BlockPos(1, 1, 8);
+        placedByPlayer(h, owner, oldChest, Blocks.CHEST);
+        BlockPos marker = new BlockPos(22, 1, 8);
+        placedByPlayer(h, owner, marker, Blocks.CHEST);
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дом", h.getLevel().dimension(), h.absolutePos(marker), 1);
+        h.assertTrue(c.getPlacesForAi().contains("метка «дом»"), "The marker is not the home: " + c.getPlacesForAi());
+        h.assertTrue(c.getPlacesForAi().contains("дом на " + h.absolutePos(marker).toShortString()), "The home is not at the marker: " + c.getPlacesForAi());
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        h.assertTrue(c.startWork("store_items", "stone", 7, "home").success(), "Store home order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(marker)), Items.COBBLESTONE) == 7,
+                    "The marker chest holds " + count((Container) h.getBlockEntity(h.absolutePos(marker)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(oldChest)), Items.COBBLESTONE) == 0,
+                    "The old home chest was used: " + c.getLastTaskResult());
+        });
+    }
+
+    /** A marker «дом» in another dimension does not move the store home here: the named home stays the one he can walk to. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aMarkerInAnotherDimensionDoesNotMoveTheStoreHome(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer owner = player(h, c);
+        h.assertTrue(CompanionEvents.executeAction(owner, "set_home", "", 1).success(), "Home not taken");
+        BlockPos chest = new BlockPos(1, 1, 8);
+        placedByPlayer(h, owner, chest, Blocks.CHEST);
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дом", Level.NETHER, h.absolutePos(new BlockPos(22, 1, 8)), 1);
+        h.assertTrue(c.getPlacesForAi().contains("назвал игрок"), "The named home was lost: " + c.getPlacesForAi());
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        h.assertTrue(c.startWork("store_items", "stone", 7, "home").success(), "Store home order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) == 7,
+                    "The named home chest holds " + count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+        });
+    }
+
+    /** Markers switched off: a saved marker «дом» does not move the store home; the home he knows is used. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aSwitchedOffMarkerDoesNotMoveTheStoreHome(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer owner = player(h, c);
+        h.assertTrue(CompanionEvents.executeAction(owner, "set_home", "", 1).success(), "Home not taken");
+        BlockPos chest = new BlockPos(1, 1, 8);
+        placedByPlayer(h, owner, chest, Blocks.CHEST);
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дом", h.getLevel().dimension(), h.absolutePos(new BlockPos(22, 1, 8)), 1);
+        c.setMarkersEnabled(false);
+        h.assertTrue(c.getPlacesForAi().contains("назвал игрок"), "A switched-off marker is the home: " + c.getPlacesForAi());
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        h.assertTrue(c.startWork("store_items", "stone", 7, "home").success(), "Store home order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) == 7,
+                    "The named home chest holds " + count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+        });
+    }
+
     /** «Иди домой» with no marker of that name: the walk goes to the home he knows («это наш дом»), as the store trip does. */
     @GameTest(template = "large_search", timeoutTicks = 600)
     public static void theWalkHomeGoesToTheHomeThePlayerNamed(GameTestHelper h) {
@@ -1416,6 +1492,16 @@ public final class CompanionPlaceMarkerTests {
 
     private static void arena(GameTestHelper h) {
         for (int x = 0; x < 24; x++) for (int z = 0; z < 24; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+    }
+
+    /** How many of the item a chest holds, in all slots. */
+    private static int count(Container container, Item item) {
+        int found = 0;
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            ItemStack stack = container.getItem(slot);
+            if (stack.is(item)) found += stack.getCount();
+        }
+        return found;
     }
 
     /** A block set down by the player, as the game tells it (CompanionPlayerBuilds learns his buildings so). */
