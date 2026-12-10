@@ -789,9 +789,9 @@ public final class CompanionPlaceMarkerTests {
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
             h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
-            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(marker)), Items.COBBLESTONE) == 7,
-                    "The marker chest holds " + count((Container) h.getBlockEntity(h.absolutePos(marker)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
-            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(oldChest)), Items.COBBLESTONE) == 0,
+            h.assertTrue(count((Container) h.getBlockEntity(marker), Items.COBBLESTONE) == 7,
+                    "The marker chest holds " + count((Container) h.getBlockEntity(marker), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(oldChest), Items.COBBLESTONE) == 0,
                     "The old home chest was used: " + c.getLastTaskResult());
         });
     }
@@ -812,8 +812,8 @@ public final class CompanionPlaceMarkerTests {
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
             h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
-            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) == 7,
-                    "The named home chest holds " + count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(chest), Items.COBBLESTONE) == 7,
+                    "The named home chest holds " + count((Container) h.getBlockEntity(chest), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
         });
     }
 
@@ -834,8 +834,8 @@ public final class CompanionPlaceMarkerTests {
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "The store is still running: " + c.getLastTaskResult());
             h.assertTrue(c.didLastTaskSucceed(), "The store failed: " + c.getLastTaskResult());
-            h.assertTrue(count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) == 7,
-                    "The named home chest holds " + count((Container) h.getBlockEntity(h.absolutePos(chest)), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(chest), Items.COBBLESTONE) == 7,
+                    "The named home chest holds " + count((Container) h.getBlockEntity(chest), Items.COBBLESTONE) + " of 7: " + c.getLastTaskResult());
         });
     }
 
