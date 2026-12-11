@@ -12,7 +12,7 @@ import java.util.Collection;
 
 /**
  * Telling a player's building from nature (review 22.10, К2: a log cabin was «trees», a cobblestone wall was «stone»).
- * A living crown can reach a wall. Crafted blocks or recorded placement protect that timber even when leaves touch it.
+ * A living crown can reach a wall. Wall blocks or recorded placement protect that timber even when leaves touch it.
  */
 final class CompanionBuildings {
     private CompanionBuildings() { }
@@ -64,11 +64,36 @@ final class CompanionBuildings {
         return placedLeaves;
     }
 
-    /** Protect the connected beam or wall, even if the evidence is only at one end of it. */
+    /**
+     * Protect the connected beam or wall, even if the evidence is only at one end of it. Beside a living crown only a recorded
+     * placement or a wall block (planks, stairs, a door…) is evidence: a bee nest, a torch on the trunk or a bench at its foot
+     * leave a tree of the wild a tree.
+     */
     static boolean builtLogs(ServerLevel level, CompanionEntity owner, Collection<BlockPos> logs) {
         var playerPlaced = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
-        for (BlockPos log : logs)
-            if (playerPlaced.test(log) || owner.placedByMe(log) || nearCrafted(level, log)) return true;
+        boolean crown = false, crafted = false, wall = false;
+        for (BlockPos log : logs) {
+            if (playerPlaced.test(log) || owner.placedByMe(log)) return true;
+            crown |= crownBeside(level, log);
+            crafted |= nearCrafted(level, log);
+            wall |= nearWall(level, log);
+        }
+        return wall || crafted && !crown;
+    }
+
+    /** Blocks a wall or a roof is made of: never found against a living tree in the wild. */
+    private static boolean wallBlock(BlockState state) {
+        return state.is(BlockTags.PLANKS) || state.is(BlockTags.SLABS) || state.is(BlockTags.STAIRS) || state.is(BlockTags.DOORS)
+                || state.is(BlockTags.TRAPDOORS) || state.is(BlockTags.WALLS) || state.is(BlockTags.STONE_BRICKS) || state.is(Blocks.BRICKS)
+                || state.is(net.neoforged.neoforge.common.Tags.Blocks.GLASS_BLOCKS) || state.is(net.neoforged.neoforge.common.Tags.Blocks.GLASS_PANES)
+                || state.is(BlockTags.WOOL) || state.is(Blocks.SMOOTH_STONE);
+    }
+
+    private static boolean nearWall(ServerLevel level, BlockPos pos) {
+        for (Direction side : Direction.values()) {
+            BlockPos near = pos.relative(side);
+            if (level.hasChunkAt(near) && wallBlock(level.getBlockState(near))) return true;
+        }
         return false;
     }
 }

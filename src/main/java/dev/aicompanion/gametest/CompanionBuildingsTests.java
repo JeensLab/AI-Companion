@@ -4,15 +4,18 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.common.NeoForge;
@@ -93,6 +96,28 @@ public final class CompanionBuildingsTests {
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask(), "Still gathering");
             h.assertTrue(h.getLevel().getBlockState(pos).is(Blocks.OAK_LOG) && carried(c, Items.OAK_LOG) == 0, "Player's post was taken");
+        });
+    }
+
+    /**
+     * VILL5 review: a tree of the wild with a bee nest on its trunk, a torch the player stuck on it and a bench at its foot keeps its
+     * living crown and stays a tree. Only wall blocks (planks, stairs, doors, glass…) turn timber beside leaves into a building.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void aTreeWithABeeNestATorchAndABenchByItIsStillATree(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(22, y, 22), Blocks.BIRCH_LOG);
+        for (int x = 20; x <= 24; x++) for (int z = 20; z <= 24; z++) for (int y = 4; y <= 6; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        h.setBlock(new BlockPos(22, 3, 21), Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.FACING, Direction.NORTH));
+        h.setBlock(new BlockPos(21, 2, 22), Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, Direction.WEST));
+        h.setBlock(new BlockPos(23, 1, 22), Blocks.CRAFTING_TABLE);
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(3);
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.BIRCH_LOG) <= 2, "The tree with a nest, a torch and a bench was taken for a building: "
+                    + count(h, Blocks.BIRCH_LOG) + " logs left, " + companion.getLastTaskResult());
         });
     }
 
