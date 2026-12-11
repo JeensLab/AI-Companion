@@ -299,6 +299,9 @@ final class CompanionLoot {
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+        // On a trip at the cave's very low health the turn is the trip's: its danger check sends him up (a blast's drop held it ~30 ticks while a
+        // skeleton came, ticket 138), or he eats and the drop waits; a chase would walk him off, and back to the drop from the retreat.
+        if (owner.work.expedition.active() && owner.getHealth() <= CompanionCaveSense.HEALTH_VERY) return false;
         if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;
         return false;
     }
