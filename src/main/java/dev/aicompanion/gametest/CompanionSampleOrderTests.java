@@ -346,6 +346,48 @@ public final class CompanionSampleOrderTests {
                 }).thenSucceed();
     }
 
+    /**
+     * Review of 127 (08.12): a bench short of wood went looking for «Дубовое бревно» alone — the first planks of the tag — and in a
+     * birch wood came back with nothing. Any log makes a bench, so the nearest log of any kind is cut.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void sampleCraftOfABenchCutsWhateverLogGrowsNear(GameTestHelper h) {
+        Scene scene = scene(h);
+        BlockPos birch = new BlockPos(19, 3, 12);
+        for (int height = 0; height < 5; height++) h.setBlock(birch.above(height), Blocks.BIRCH_LOG);
+        h.setBlock(birch.above(5), Blocks.BIRCH_LEAVES);
+        var order = run(h, scene, Items.CRAFTING_TABLE, 1, new AtomicBoolean());
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(scene.companion.sampleCraftQuestion() != 0, "No craft question"))
+                .thenExecute(() -> h.assertTrue(CompanionEvents.answerSampleCraft(scene.player, scene.companion.getUUID(),
+                        scene.companion.sampleCraftQuestion(), true), "Consent was lost"))
+                .thenWaitUntil(() -> {
+                    verifyDelivery(h, scene, order, Items.CRAFTING_TABLE, 1, 1);
+                    int birchLeft = 0;
+                    for (int height = 0; height < 5; height++) if (h.getBlockState(birch.above(height)).is(Blocks.BIRCH_LOG)) birchLeft++;
+                    h.assertTrue(birchLeft == 4, "Not one birch log was cut: " + birchLeft);
+                }).thenSucceed();
+    }
+
+    /** Oak planks want the oak itself: in a birch wood the birch stays standing, however many logs the order is short of. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void sampleCraftOfOakPlanksLeavesABirchWoodStanding(GameTestHelper h) {
+        Scene scene = scene(h);
+        BlockPos birch = new BlockPos(19, 3, 12);
+        for (int height = 0; height < 5; height++) h.setBlock(birch.above(height), Blocks.BIRCH_LOG);
+        h.setBlock(birch.above(5), Blocks.BIRCH_LEAVES);
+        var order = run(h, scene, Items.OAK_PLANKS, 8, new AtomicBoolean());
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(scene.companion.sampleCraftQuestion() != 0, "No craft question"))
+                .thenExecute(() -> h.assertTrue(CompanionEvents.answerSampleCraft(scene.player, scene.companion.getUUID(),
+                        scene.companion.sampleCraftQuestion(), true), "Consent was lost"))
+                .thenWaitUntil(() -> h.assertTrue(order.result.isDone()
+                        && order.result.join().report().contains("не нашёл доступный материал «Oak Log»"), "The oak was not asked for: "
+                        + scene.companion.getLastTaskResult()))
+                .thenExecute(() -> {
+                    for (int height = 0; height < 5; height++)
+                        h.assertTrue(h.getBlockState(birch.above(height)).is(Blocks.BIRCH_LOG), "A birch was cut for oak planks");
+                }).thenSucceed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void sampleCraftTakesOnlyTheRecipeMaterialsFromStorage(GameTestHelper h) {
         Scene scene = scene(h);
