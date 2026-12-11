@@ -35,7 +35,12 @@ public final class CompanionCreeperEscapeTests {
     private static final int[] FEET = {15, 15, 15, 14, 13, 12, 11, 8, 7, 5, 3, 2, 2, 2, 2, 2, 2};
     private static final int WEST = 28, NORTH = 30, WIDTH = 7, ROOF = 18, HIS_LEDGE = 5, ITS_LEDGE = 6, MIDDLE = 3, WATCH_TICKS = 200, NO_LANDING = 3, WIDER = 2, BESIDE = 2;
     private static final float KEPT = 10, AS_IN_THE_RUN = 15;
-    private static final double STEP_DOWN = .5;
+    private static final double STEP_DOWN = .5, RIGHT_BY = 2.4;
+    /** Ticks to his next swing right after a blow, as in the run. */
+    private static final int SWING_LEFT = 6;
+    /** By then a run begun at once has him {@link #OFF} from the creeper; waiting for the swing kept him at 2.4 for five ticks. */
+    private static final int RUN_BY = 4;
+    private static final double OFF = 3;
     /** What he says when he steps away from a creeper he does not fight. */
     private static final String WARY = "Рядом крипер";
 
@@ -73,6 +78,46 @@ public final class CompanionCreeperEscapeTests {
             h.assertTrue(creeper.getHealth() <= 0, "The creeper blew up, it was not finished with the sword" + trace);
             h.succeed();
         });
+    }
+
+    /**
+     * Run q130a-5 of seed 20261031 (series of 08.12): a creeper lit its fuse 2.4 blocks off right after his blow at a zombie. With a way out
+     * of the blast he stood in reach six ticks for his swing to come back, the way was gone, and he ran round the creeper until it blew: dead
+     * at eighteen health. Here the same: his swing six ticks off, a still creeper lit 2.4 blocks off in an open chamber. He runs at once, and
+     * the blast, if any, leaves him more than half his health.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aLitCreeperRightAfterHisBlowIsRunFromNotWaitedOut(GameTestHelper h) throws ReflectiveOperationException {
+        rock(h);
+        CompanionEntity c = rig(h);
+        BlockPos foot = chamber(h);
+        place(c, foot.offset(STAND, 0, 0));
+        Creeper creeper = spawn(h, new Vec3(foot.getX() + STAND + .5 + RIGHT_BY, foot.getY(), foot.getZ() + .5));
+        creeper.setHealth(AS_IN_THE_RUN);
+        creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        creeper.ignite();
+        Object combat = field(c, CompanionEntity.class, "combat");
+        var nextSwing = combat.getClass().getDeclaredField("nextSwing");
+        nextSwing.setAccessible(true);
+        nextSwing.setInt(combat, c.tickCount + SWING_LEFT);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            long elapsed = h.getTick() - begun;
+            String trace = " | tick " + elapsed + ", he at " + c.blockPosition().toShortString() + ", health " + c.getHealth() + ", creeper "
+                    + (creeper.isAlive() ? "gap " + String.format("%.1f", c.distanceTo(creeper)) + ", fuse " + String.format("%.2f", creeper.getSwelling(0)) : "gone")
+                    + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(c.getHealth() >= KEPT, "The blast took him below half his health" + trace);
+            h.assertTrue(elapsed < RUN_BY || !creeper.isAlive() || c.distanceTo(creeper) > OFF, "He stood by the lit creeper waiting for his swing" + trace);
+            if (!creeper.isAlive()) h.succeed();
+            else h.assertTrue(elapsed < FUSE_TICKS, "The lit creeper never blew" + trace);
+        });
+    }
+
+    private static Object field(Object of, Class<?> in, String name) throws ReflectiveOperationException {
+        var field = in.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(of);
     }
 
     /** With the creeper one ledge below him on a slope with a dead end at its top: while the fuse burns he does not go down the slope, which is past the creeper, and the blast, if any, leaves him more than half his health. */
