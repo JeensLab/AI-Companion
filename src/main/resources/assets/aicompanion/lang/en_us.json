@@ -22,8 +22,6 @@
   "key.aicompanion.placement_follow": "Building placement: follow the crosshair again (H)",
   "key.aicompanion.placement_left": "Building placement: nudge left (Left)",
   "key.aicompanion.placement_right": "Building placement: nudge right (Right)",
-  "key.aicompanion.placement_up": "Building placement: nudge up (Page Up)",
-  "key.aicompanion.placement_down": "Building placement: nudge down (Page Down)",
   "key.categories.aicompanion": "AI Companion",
   "config.aicompanion.api_key": "API key",
   "config.aicompanion.player_death_places": "Player death locations",
