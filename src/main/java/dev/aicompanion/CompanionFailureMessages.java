@@ -118,7 +118,9 @@ public final class CompanionFailureMessages {
             case HANDOVER -> primary(report).toLowerCase(Locale.ROOT).contains("не вижу") ? "Не вижу тебя рядом, вещи остались у меня."
                     : primary(report).contains("к тебе пройти") ? "Не могу к тебе пройти, вещи остались у меня." : "Не дошёл до тебя, вещи остались у меня.";
             // The ore broken but its drop left where he cannot get at it (CompanionOreMining.finishOre).
-            case OTHER -> primary(report).contains("Выпавшее не достал") ? "Руду сломал, но выпавшее не достал." : "С этим пока не справился.";
+            // A fish order without a rod: the shortage's own line («Удочки нет: рыбачить нечем.») is the answer.
+            case OTHER -> primary(report).contains("Выпавшее не достал") ? "Руду сломал, но выпавшее не достал."
+                    : primary(report).contains("Удочки нет") ? primary(report) : "С этим пока не справился.";
         };
     }
 
