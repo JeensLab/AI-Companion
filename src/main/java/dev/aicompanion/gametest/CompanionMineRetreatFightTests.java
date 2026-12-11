@@ -60,7 +60,7 @@ public final class CompanionMineRetreatFightTests {
     /** Within the reach a mob hounds him from ({@code CompanionExpeditionFight.ENGAGE}). */
     private static final double SEEN = 8;
     /** Ticket 137: his health in the hall (a column against a crowd, CompanionHighGround), the wound dealt as it begins, and how soon the retreat must begin. */
-    private static final float COLUMN_HEALTH = 10, COLUMN_WOUND = 6;
+    private static final float COLUMN_HEALTH = 14, COLUMN_WOUND = 6;
     private static final int FLEE_TICKS = 40;
 
     private CompanionMineRetreatFightTests() { }
@@ -386,7 +386,7 @@ public final class CompanionMineRetreatFightTests {
      * Ticket 137, run full866 void-4 of series #256: zombies came at him in a cave on the descent; his column of blocks (CompanionHighGround,
      * a goal above the work's) took the turn while he was still sound and held it about 200 ticks under their blows with no block laid, so
      * the work, where the retreat begins, did not run: it began at five health with the zombies between him and his stairs. In the hall at
-     * the foot of his stairs, the column on, ten health, no bread and four slow zombies coming at him: as the column begins he is wounded
+     * the foot of his stairs, the column on, fourteen health (above any wound: the column, not the retreat, comes first), no bread and four slow zombies coming at him: as the column begins he is wounded
      * ({@link #COLUMN_WOUND}, below the cave's very low health with no foe on him), and the retreat begins within {@link #FLEE_TICKS}.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
