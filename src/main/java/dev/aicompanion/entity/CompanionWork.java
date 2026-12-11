@@ -785,8 +785,8 @@ public final class CompanionWork {
                 && owner.hasPendingLoot() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
-            // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt).
-            if (phase != Phase.EXPEDITION || expedition.fight.holdFight(level) || !expedition.fight.fleeable() && !expedition.retreating()) return;
+            // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt). Nor at the cave's very low health: the trip's danger check must run (ticket 138).
+            if (phase != Phase.EXPEDITION || expedition.fight.holdFight(level) || !expedition.fight.fleeable() && !expedition.retreating() && owner.getHealth() > CompanionCaveSense.HEALTH_VERY) return;
         }
         if (owner.getOwnerId() == null || level.getServer().getPlayerList().getPlayer(owner.getOwnerId()) == null) {
             finish(false, "Потерял связь с игроком, остановился."); return;

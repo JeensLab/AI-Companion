@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
@@ -43,6 +44,9 @@ import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 public final class CompanionMineRetreatFightTests {
     private static final int ANSWER_TICKS = 40, ANSWERS = 2, BEYOND_THE_FOOT = 2, STUB_HEIGHT = 4, FIRST_ZOMBIE = 6, SECOND_ZOMBIE = 12;
     private static final float RETREAT_HEALTH = 8, ONE_BLOW = 4;
+    /** Ticket 138: his health after a blast (below the cave's very low health), how far from him the drop lies, and how soon the retreat must begin. */
+    private static final float BLAST_HEALTH = 7;
+    private static final int DROP_AWAY = 10, LOOT_FLEE_TICKS = 20;
     private static final int KILL_TICKS = 1200, AFTER_TICKS = 1200, TRIP_TICKS = 3000, FROM_STEP = 10, CLIMB = 8, CLIMB_TICKS = 300, LEAVE_TICKS = 60, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, ACT_TICKS = 60;
     /** A zombie on him and five health: the wound that sends him off (CompanionExpeditionFight.wounded). */
     private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13, CROWD_BLOW = 2;
@@ -580,6 +584,45 @@ public final class CompanionMineRetreatFightTests {
             // (6 runs in 64). The shelter is the plug over his head, looked for every tick, and the report says «укрылся» only with it.
             h.assertTrue(retreated[0], "The retreat did not begin" + trace);
             h.succeed();
+        });
+    }
+
+    /**
+     * Ticket 138, run f130b-5 of series #256: a creeper's blast on the descent took him from eighteen to seven health and left a drop; the work
+     * waits for a pickup before anything else unless a foe is on him (CompanionWork), so the trip's check of danger, which sends him up at the
+     * cave's very low health with no food, did not run for ~30 ticks, and a skeleton came and killed him. Digging at seven health with no bread,
+     * no mob about and a drop of his {@link #DROP_AWAY} blocks off in the hall: the retreat begins within {@link #LOOT_FLEE_TICKS}.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void atSevenHealthADropToPickUpDoesNotHoldTheRetreat(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = chamber(h, stairs);
+        place(c, foot.east(1));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        start(h, c, 1);
+        long begun = h.getTick();
+        long[] hurtAt = {-1};
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + stage
+                    + ", since the blast " + (hurtAt[0] < 0 ? "-" : h.getTick() - hurtAt[0]) + " | " + report(c);
+            if (hurtAt[0] < 0) {
+                h.assertTrue(h.getTick() - begun < KILL_TICKS, "SETUP: he never began to dig" + trace);
+                if (!"DESCEND".equals(stage) && !"BRANCH".equals(stage)) return;
+                c.setHealth(BLAST_HEALTH);
+                BlockPos at = foot.east(DROP_AWAY);
+                ItemEntity drop = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, new ItemStack(Items.GUNPOWDER));
+                drop.setDeltaMovement(Vec3.ZERO);
+                h.getLevel().addFreshEntity(drop);
+                c.claimDrops(List.of(drop));
+                hurtAt[0] = h.getTick();
+                return;
+            }
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if ("RETREAT".equals(stage)) { h.succeed(); return; }
+            h.assertTrue(h.getTick() - hurtAt[0] <= LOOT_FLEE_TICKS, "At " + BLAST_HEALTH + " health with a drop to pick up, the retreat did not begin in " + LOOT_FLEE_TICKS + " ticks" + trace);
         });
     }
 
