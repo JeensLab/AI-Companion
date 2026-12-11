@@ -417,7 +417,11 @@ public final class CompanionMineRetreatFightTests {
             String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + stage
                     + ", wounded since " + (woundedAt[0] < 0 ? "-" : h.getTick() - woundedAt[0]) + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
-            if ("RETREAT".equals(stage)) { h.succeed(); return; }
+            if ("RETREAT".equals(stage)) {
+                h.assertTrue(woundedAt[0] >= 0, "SETUP: the retreat began before his column (a cave's danger, a crowd on him): the test is no longer about the column" + trace);
+                h.succeed();
+                return;
+            }
             if (woundedAt[0] < 0) {
                 h.assertTrue(h.getTick() - begun < KILL_TICKS, "SETUP: the column never began" + trace);
                 if (!c.getLastTaskResult().contains("столбик")) return;
