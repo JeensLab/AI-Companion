@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFishingInvitation;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -75,16 +76,40 @@ public final class CompanionFishingTests {
         });
     }
 
-    /** No rod and nothing to make one of: said, nothing cast. */
+    /** No rod and nothing to make one of: the shortage itself is said, nothing cast. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void noRodAndNoStringIsSaid(GameTestHelper h) {
         pond(h);
         CompanionEntity c = spawn(h, 12, 16);
-        var future = run(h, c, "[{\"action\":\"fish\",\"count\":1}]");
+        String json = "[{\"action\":\"fish\",\"count\":1}]";
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
+        var future = run(h, c, json);
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(fish(c) == 0 && bobbers(h) == 0 && report.contains("Рядом не вижу"), "Fished with no rod, or not said what the rod lacks: " + report);
+            String said = CompanionDialogue.summarize(plan, report);
+            h.assertTrue(report.contains("Удочки нет: рыбачить нечем."), "The plan does not say the shortage: " + report);
+            h.assertTrue(said.equals("Удочки нет: рыбачить нечем."), "The player does not hear the shortage: " + said);
+            h.assertTrue(fish(c) == 0 && bobbers(h) == 0, "Fished with no rod: " + report);
+        });
+    }
+
+    /** No rod, sticks but no string: nothing makes one, and the shortage is still what is said. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void noRodAndNothingToMakeOneIsSaid(GameTestHelper h) {
+        pond(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.STICK, 3));
+        String json = "[{\"action\":\"fish\",\"count\":1}]";
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
+        var future = run(h, c, json);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            String said = CompanionDialogue.summarize(plan, report);
+            h.assertTrue(report.contains("Удочки нет: рыбачить нечем."), "The plan does not say the shortage: " + report);
+            h.assertTrue(said.equals("Удочки нет: рыбачить нечем."), "The player does not hear the shortage: " + said);
+            h.assertTrue(fish(c) == 0 && bobbers(h) == 0, "Fished with no rod: " + report);
         });
     }
 
