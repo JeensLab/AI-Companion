@@ -216,7 +216,11 @@ public final class CompanionSleepTests {
                     h.assertTrue(companion.isFollowing() && !companion.hasActiveWorkOrder() && !companion.isSleeping(),
                             "Retried after failing to find a bed during the same player sleep");
                     scene.player().stopSleepInBed(true, false);
-                }).thenIdle(2)
+                })
+                // The one-shot «tried» flag is cleared only on a tick that sees the player awake, and he must be following
+                // again before the next bedtime: two ticks were a window his own sleep tick could miss.
+                .thenIdle(20)
+                .thenWaitUntil(() -> h.assertTrue(companion.isFollowing(), "Did not follow again after the player got up"))
                 .thenExecute(() -> scene.player().startSleeping(playerBed))
                 .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "Did not try when the player lay down again; hostiles within 16: "
                         + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, companion.getBoundingBox().inflate(16),

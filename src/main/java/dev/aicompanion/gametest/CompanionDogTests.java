@@ -167,6 +167,9 @@ public final class CompanionDogTests {
                 }).thenIdle(30)
                 .thenExecute(() -> {
                     h.assertTrue(bones.isAlive() && bonesCarried(companion) == 0, "Collected bones without permission");
+                    // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
+                    // Reset it right before the feed run so the AI's own random draws cannot shift the roll.
+                    wolf.getRandom().setSeed(0);
                     CompanionEvents.answerPetQuestion(player, companion.getUUID(), CompanionPet.DOG,
                             companion.petQuestion(CompanionPet.DOG), "search");
                 }).thenWaitUntil(() -> h.assertTrue(wolf.isTame(), companion.getLastTaskResult()))

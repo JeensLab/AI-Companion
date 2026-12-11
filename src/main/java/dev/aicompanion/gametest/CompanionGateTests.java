@@ -158,8 +158,11 @@ public final class CompanionGateTests {
         var givenUp = new AtomicBoolean();
         var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-gate-give-up", givenUp::get);
         var order = say(h, c, "собери урожай", port);
+        boolean[] seenOpen = {false};
         h.onEachTick(() -> {
-            if (!givenUp.get() && isOpen(h, gate)) { givenUp.set(true); port.cancelWork(); }
+            if (isOpen(h, gate)) seenOpen[0] = true;
+            // «Behind him»: give up only once he has stepped out of the gate's cell; a gate shut under his feet would hop him.
+            if (!givenUp.get() && seenOpen[0] && !c.blockPosition().equals(h.absolutePos(gate))) { givenUp.set(true); port.cancelWork(); }
         });
         h.succeedWhen(() -> {
             h.assertTrue(givenUp.get(), "He never came to the gate");

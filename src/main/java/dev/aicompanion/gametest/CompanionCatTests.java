@@ -37,6 +37,8 @@ public final class CompanionCatTests {
         var companion = fixture(h, false, false);
         var player = player(h, companion);
         Cat cat = stray(h);
+        // The taming roll is one in three a feed; a fixed seed keeps twelve feeds from missing it by luck.
+        cat.getRandom().setSeed(0);
         Vec3 start = cat.position();
         Cat playersCat = h.spawn(EntityType.CAT, 7, 3, 10);
         playersCat.tame(player);

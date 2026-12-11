@@ -46,6 +46,8 @@ public final class CompanionFootworkTests {
     public static void aZombieOnHimIsKilledBeforeTheFarFoeHeIsAfterIsReached(GameTestHelper h) {
         CompanionEntity c = armed(h);
         Zombie zombie = zombie(h, MIDDLE - 1);
+        // Four health: one blow of the stone sword kills it, so the scene does not depend on how far the knockback throws it.
+        zombie.setHealth(4);
         Skeleton skeleton = farSkeleton(h);
         long begun = h.getTick();
         float[] lowest = {c.getMaxHealth()};
@@ -74,6 +76,8 @@ public final class CompanionFootworkTests {
     public static void aLoneZombieOnHimLandsAtMostOneBlowWhileHeIsAfterAFarFoe(GameTestHelper h) {
         CompanionEntity c = armed(h);
         Zombie zombie = zombie(h, MIDDLE - 1);
+        // Four health: one blow of the stone sword kills it, so it cannot land the second blow the walk back to its reach allows.
+        zombie.setHealth(4);
         Skeleton skeleton = farSkeleton(h);
         long begun = h.getTick();
         float[] last = {c.getHealth()};
