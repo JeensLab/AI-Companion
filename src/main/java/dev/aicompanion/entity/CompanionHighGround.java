@@ -122,8 +122,8 @@ final class CompanionHighGround extends Goal {
         // With no blade in his mine he walks away from a monster (CompanionCombat.StepOffGoal): a column would only hold him among them.
         // While the retreat moves him up his stairs the climb is the answer to a crowd: a column on a step went up to the roof, came down
         // again and left him among them (ticket 122). At rest, or anywhere else, it stands as before.
-        if (c.work.expedition.fleeing() || fleeNow()) return false;
-        if (c.tickCount < retryAt || c.temporaryPillar.isActive() || CompanionGuardWatch.watching(c) || c.combat.unarmedOnTask() || shotAt(level)) return false;
+        if (c.work.expedition.fleeing()) return false;
+        if (c.tickCount < retryAt || c.temporaryPillar.isActive() || CompanionGuardWatch.watching(c) || c.combat.unarmedOnTask() || shotAt(level) || retreatDue()) return false;
         int after = 0, touching = 0, close = 0;
         List<Monster> foes = about(c, level);
         for (Monster foe : foes) {
@@ -328,14 +328,19 @@ final class CompanionHighGround extends Goal {
     }
 
     /** An order of the player (stop, follow) takes the column down at once: that descent is the turn of the recovery goal. */
-    @Override public boolean canContinueToUse() { return !over && !c.temporaryPillar.isRecovering() && !(phase != Phase.STAND && fleeNow()); }
+    @Override public boolean canContinueToUse() { return !over && !c.temporaryPillar.isRecovering() && !(!c.temporaryPillar.hasSupports() && retreatDue()); }
 
     /**
-     * Wounded on a trip with a mob after him, the retreat is his answer: it begins in the work's turn (CompanionExpedition.tick), which this goal
-     * holds while it runs. A column not yet up gives way to it (ticket 137: a raise that laid no block held the turn ~200 ticks under blows);
-     * one he stands on keeps him out of their reach and stays.
+     * Wounded on a trip with a mob after him, where the trip starts a retreat (the rule of CompanionExpedition.tick: a step not run out, not on
+     * the way to the mine, the climb or the retreat itself), the retreat is his answer; it begins in the work's turn, which this goal holds while
+     * it runs. A column with no block laid yet gives way to it (ticket 137: such a raise held the turn ~200 ticks under blows); one begun stays,
+     * as its blocks would else be left standing with him under them.
      */
-    private boolean fleeNow() { return c.work.expedition.active() && c.work.expedition.fight.fleeable(); }
+    private boolean retreatDue() {
+        CompanionExpedition trip = c.work.expedition;
+        String stage = trip.stageName();
+        return !stage.isEmpty() && !"LOCATE".equals(stage) && !trip.climbing() && !trip.retreating() && c.level().getGameTime() < trip.stepEnd() && trip.fight.fleeable();
+    }
 
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
