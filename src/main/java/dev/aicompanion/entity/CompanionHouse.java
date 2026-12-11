@@ -66,6 +66,7 @@ final class CompanionHouse {
     BlockPos base;
     private String wood = "oak";
     final BitSet placed = new BitSet();
+    private final BitSet playerBreaks = new BitSet();
     List<Step> steps = List.of();
     private boolean prepared;
     private int target = -1;
@@ -201,7 +202,29 @@ final class CompanionHouse {
         if (scaffold.hasBlocks()) scaffold.startDescend();
     }
 
+    // The break hook runs before the removal. Mark only built cells, including the other half of a door or bed.
+    void beforePlayerBreak(ServerLevel level, BlockPos pos) {
+        for (int i = placed.nextSetBit(0); i >= 0 && i < steps.size(); i = placed.nextSetBit(i + 1)) {
+            var step = steps.get(i);
+            if ((pos.equals(step.pos()) || pos.equals(step.second())) && site.matches(level, step)) playerBreaks.set(i);
+        }
+    }
+
+    boolean pauseIfDismantled(ServerLevel level) {
+        if (playerBreaks.isEmpty()) return false;
+        playerBreaks.and(placed);
+        for (int i = playerBreaks.nextSetBit(0); i >= 0; i = playerBreaks.nextSetBit(i + 1)) {
+            var step = steps.get(i);
+            if (!level.hasChunkAt(step.pos()) || site.matches(level, step)) playerBreaks.clear(i);
+        }
+        if (playerBreaks.isEmpty()) return false;
+        placed.andNot(playerBreaks);
+        owner.work.park(CompanionActionResult.cancelled("Ты разбираешь дом, я приостановил стройку. Скажи «дострой», когда продолжим."));
+        return true;
+    }
+
     void cancel() {
+        playerBreaks.clear();
         target = -1;
         path = null;
         cooldown = 0;
