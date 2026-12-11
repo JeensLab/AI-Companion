@@ -35,12 +35,10 @@ public final class CompanionCreeperEscapeTests {
     private static final int[] FEET = {15, 15, 15, 14, 13, 12, 11, 8, 7, 5, 3, 2, 2, 2, 2, 2, 2};
     private static final int WEST = 28, NORTH = 30, WIDTH = 7, ROOF = 18, HIS_LEDGE = 5, ITS_LEDGE = 6, MIDDLE = 3, WATCH_TICKS = 200, NO_LANDING = 3, WIDER = 2, BESIDE = 2;
     private static final float KEPT = 10, AS_IN_THE_RUN = 15;
-    private static final double STEP_DOWN = .5, RIGHT_BY = 2.4;
+    private static final double STEP_DOWN = .5, RIGHT_BY = 2.4, A_LUNGE_OFF = 3.6;
     /** Ticks to his next swing right after a blow, as in the run. */
     private static final int SWING_LEFT = 6;
-    /** By then a run begun at once has him {@link #OFF} from the creeper; waiting for the swing kept him at 2.4 for five ticks. */
-    private static final int RUN_BY = 4;
-    private static final double OFF = 3;
+    private static final String STRIKE_FIRST = "Бью крипера";
     /** What he says when he steps away from a creeper he does not fight. */
     private static final String WARY = "Рядом крипер";
 
@@ -87,12 +85,18 @@ public final class CompanionCreeperEscapeTests {
      * the blast, if any, leaves him more than half his health.
      */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void aLitCreeperRightAfterHisBlowIsRunFromNotWaitedOut(GameTestHelper h) throws ReflectiveOperationException {
+    public static void aLitCreeperRightAfterHisBlowIsRunFromNotWaitedOut(GameTestHelper h) throws ReflectiveOperationException { rightAfterHisBlow(h, RIGHT_BY); }
+
+    /** The same with the creeper out of his reach but within a lunge: no step in to it for a blow his swing is not ready for, he runs at once. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aLitCreeperALungeOffRightAfterHisBlowIsNotSteppedInTo(GameTestHelper h) throws ReflectiveOperationException { rightAfterHisBlow(h, A_LUNGE_OFF); }
+
+    private static void rightAfterHisBlow(GameTestHelper h, double gap) throws ReflectiveOperationException {
         rock(h);
         CompanionEntity c = rig(h);
         BlockPos foot = chamber(h);
         place(c, foot.offset(STAND, 0, 0));
-        Creeper creeper = spawn(h, new Vec3(foot.getX() + STAND + .5 + RIGHT_BY, foot.getY(), foot.getZ() + .5));
+        Creeper creeper = spawn(h, new Vec3(foot.getX() + STAND + .5 + gap, foot.getY(), foot.getZ() + .5));
         creeper.setHealth(AS_IN_THE_RUN);
         creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         creeper.ignite();
@@ -101,15 +105,22 @@ public final class CompanionCreeperEscapeTests {
         nextSwing.setAccessible(true);
         nextSwing.setInt(combat, c.tickCount + SWING_LEFT);
         long begun = h.getTick();
+        boolean[] strikeFirst = {false};
         h.onEachTick(() -> {
             long elapsed = h.getTick() - begun;
+            // The guard's word for the blow before the run: without it he ran as from any fuse, and the blow first was never in question.
+            strikeFirst[0] |= c.getLastTaskResult().startsWith(STRIKE_FIRST);
             String trace = " | tick " + elapsed + ", he at " + c.blockPosition().toShortString() + ", health " + c.getHealth() + ", creeper "
                     + (creeper.isAlive() ? "gap " + String.format("%.1f", c.distanceTo(creeper)) + ", fuse " + String.format("%.2f", creeper.getSwelling(0)) : "gone")
                     + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
             h.assertTrue(c.getHealth() >= KEPT, "The blast took him below half his health" + trace);
-            h.assertTrue(elapsed < RUN_BY || !creeper.isAlive() || c.distanceTo(creeper) > OFF, "He stood by the lit creeper waiting for his swing" + trace);
-            if (!creeper.isAlive()) h.succeed();
+            // The swing comes back long before the fuse burns down: a blow at all means he stood by the fuse for it (or stepped in to it).
+            h.assertTrue(!creeper.isAlive() || creeper.getHealth() >= AS_IN_THE_RUN, "He waited for his swing by the lit creeper and struck it" + trace);
+            if (!creeper.isAlive()) {
+                h.assertTrue(strikeFirst[0], "The guard never meant to strike first: the test missed its case" + trace);
+                h.succeed();
+            }
             else h.assertTrue(elapsed < FUSE_TICKS, "The lit creeper never blew" + trace);
         });
     }
