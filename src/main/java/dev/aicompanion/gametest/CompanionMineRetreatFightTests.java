@@ -59,6 +59,9 @@ public final class CompanionMineRetreatFightTests {
     private static final double BURIED_SPEED = .2;
     /** Within the reach a mob hounds him from ({@code CompanionExpeditionFight.ENGAGE}). */
     private static final double SEEN = 8;
+    /** Ticket 137: his health in the hall (a column against a crowd, CompanionHighGround), the wound dealt as it begins, and how soon the retreat must begin. */
+    private static final float COLUMN_HEALTH = 10, COLUMN_WOUND = 6;
+    private static final int FLEE_TICKS = 40;
 
     private CompanionMineRetreatFightTests() { }
 
@@ -376,6 +379,53 @@ public final class CompanionMineRetreatFightTests {
             if (h.getTick() - begun < KILL_TICKS) return;
             h.assertTrue(went[0], "SETUP: the retreat never began" + trace);
             h.succeed();
+        });
+    }
+
+    /**
+     * Ticket 137, run full866 void-4 of series #256: zombies came at him in a cave on the descent; his column of blocks (CompanionHighGround,
+     * a goal above the work's) took the turn while he was still sound and held it about 200 ticks under their blows with no block laid, so
+     * the work, where the retreat begins, did not run: it began at five health with the zombies between him and his stairs. In the hall at
+     * the foot of his stairs, the column on, ten health, no bread and four slow zombies coming at him: as the column begins he is wounded
+     * ({@link #COLUMN_WOUND}, below the cave's very low health with no foe on him), and the retreat begins within {@link #FLEE_TICKS}.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void woundedAsHisColumnBeginsHeLeavesItForTheRetreat(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = chamber(h, stairs);
+        place(c, foot.east(3));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        // Slower than he is: a zombie on him that keeps up with him is fought where he stands (CompanionExpeditionFight.canEscape), not left.
+        List<Zombie> zombies = chasers(h, BURIED_SPEED, foot.offset(7, 0, -2), foot.offset(7, 0, -1), foot.offset(7, 0, 1), foot.offset(7, 0, 2));
+        // They wait until he digs (DESCEND or BRANCH): the walk to the mine (LOCATE) begins no retreat at all.
+        for (Zombie zombie : zombies) { zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW); zombie.setNoAi(true); }
+        start(h, c, 1);
+        long begun = h.getTick();
+        long[] woundedAt = {-1};
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            if (zombies.get(0).isNoAi()) {
+                h.assertTrue(h.getTick() - begun < KILL_TICKS, "SETUP: the descent never began, stage " + stage + " | " + report(c));
+                if (!"DESCEND".equals(stage) && !"BRANCH".equals(stage)) return;
+                c.setHealth(COLUMN_HEALTH);
+                for (Zombie zombie : zombies) zombie.setNoAi(false);
+            }
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + stage
+                    + ", wounded since " + (woundedAt[0] < 0 ? "-" : h.getTick() - woundedAt[0]) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if ("RETREAT".equals(stage)) { h.succeed(); return; }
+            if (woundedAt[0] < 0) {
+                h.assertTrue(h.getTick() - begun < KILL_TICKS, "SETUP: the column never began" + trace);
+                if (!c.getLastTaskResult().contains("столбик")) return;
+                c.setHealth(COLUMN_WOUND);
+                woundedAt[0] = h.getTick();
+                return;
+            }
+            h.assertTrue(h.getTick() - woundedAt[0] <= FLEE_TICKS, "Wounded as his column began, the retreat did not begin in " + FLEE_TICKS + " ticks" + trace);
         });
     }
 
