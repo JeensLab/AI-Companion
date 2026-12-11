@@ -586,7 +586,7 @@ public final class CompanionWork {
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
             case "give_items" -> {
-                if (!"logs".equals(item) && !"food".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
+                if (!"logs".equals(item) && !"food".equals(item) && !"all".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
                 job = Job.GIVE; phase = Phase.HAND;
             }
@@ -682,7 +682,7 @@ public final class CompanionWork {
         }
         requestedItem = action.equals("place_chest") ? "minecraft:chest" : item == null ? "" : action.equals("build_house") ? CompanionBuildPlacement.Site.nameOf(item) : item;
         requestedCount = count;
-        if (job == Job.TAKE && "all".equals(item)) requestedCount = 27 * 64;
+        if ((job == Job.TAKE || job == Job.GIVE) && "all".equals(item)) requestedCount = 27 * 64;
         gathered = woodAttempts = craftAttempts = transferred = newChests = 0;
         stoneCollectedBefore = owner.collectedStone(); lastHarvestStand = null;
         // Gathering wood, finishing its crown, collecting drops, returning and crafting are
