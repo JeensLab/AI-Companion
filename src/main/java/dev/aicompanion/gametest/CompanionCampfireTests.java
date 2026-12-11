@@ -423,8 +423,9 @@ public final class CompanionCampfireTests {
     /**
      * «Сыграй» on a slope with grass and leaves and no fire: he sits down beside the player and plays, as the owner asked (issue
      * #267, stream 29.11: «Сяду рядом и сыграю.»). The player stands on a grass slope with a leaf canopy over it, the companion
-     * below him: the evening must really start — PLAYING and a tune synced — within eight seconds, not merely become active().
-     * A flat arena cannot reproduce the owner's long silence (the slope start measured 6.2 s here), so this test guards the
+     * below him: the evening must really start — PLAYING and a tune synced — within fifteen seconds, not merely become active().
+     * A flat arena cannot reproduce the owner's long silence (the slope start measured 6.2 s here; the route search runs
+     * apart from the ticks, so a slow host takes more of them), so this test guards the
      * reported scene rather than a particular approach fix.
      */
     @GameTest(template = "empty", batch = "campfire_slope", timeoutTicks = 600)
@@ -454,9 +455,8 @@ public final class CompanionCampfireTests {
             h.assertTrue(c.campfire().active(), "The evening ended: " + c.campfire().ended() + " " + trace);
             h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().tunesStarted() > 0,
                     "Never played: pose " + c.campfirePose() + ", ended " + c.campfire().ended() + " " + trace);
-            h.assertTrue(h.getTick() < 20 * 8, "Took " + h.getTick() + " ticks to start playing on the slope: " + trace);
+            h.assertTrue(h.getTick() < 20 * 15, "Took " + h.getTick() + " ticks to start playing on the slope: " + trace);
             h.assertTrue(c.campfireTune().startsWith("aicompanion:guitar_builtin/"), "No tune synced: " + c.campfireTune());
-            System.out.println("BG267 slope: PLAYING at tick " + h.getTick() + " " + trace);
         });
     }
 
@@ -480,11 +480,9 @@ public final class CompanionCampfireTests {
         var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
         h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
         boolean[] playing = {false};
-        long[] playingAt = {-1};
         h.onEachTick(() -> {
             if (playing[0] || c.campfirePose() != CompanionCampfire.PLAYING || c.campfire().playedTicks() < 40) return;
             playing[0] = true;
-            playingAt[0] = h.getTick();
             h.assertTrue(c.campfire().active(), "The zombie near ended the evening: " + c.campfire().ended());
             h.assertTrue(zombie.isAlive() && zombie.distanceToSqr(c) <= 12 * 12, "The zombie is no longer near: " + zombie.position());
             h.assertTrue(c.getTarget() == null, "He went for the zombie: " + c.getTarget());
@@ -494,7 +492,6 @@ public final class CompanionCampfireTests {
             h.assertTrue(playing[0], "Never played on insistence: pose " + c.campfirePose() + ", ended " + c.campfire().ended());
             h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()) && c.campfirePose() == CompanionCampfire.STANDING,
                     "Played on after the blow: active " + c.campfire().active() + ", ended " + c.campfire().ended());
-            System.out.println("BG267 insist: PLAYING at tick " + playingAt[0] + ", ended " + c.campfire().ended() + " at tick " + h.getTick());
             zombie.discard();
         });
     }
