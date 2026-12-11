@@ -46,7 +46,7 @@ public final class CompanionMineRetreatFightTests {
     private static final float RETREAT_HEALTH = 8, ONE_BLOW = 4;
     /** Ticket 138: his health after a blast (below the cave's very low health), how far from him the drop lies, and how soon the retreat must begin. */
     private static final float BLAST_HEALTH = 7;
-    private static final int DROP_AWAY = 10, LOOT_FLEE_TICKS = 20, BLAST_PICKUP_DELAY = 10, LOOT_STAY_TICKS = 40;
+    private static final int DROP_AWAY = 10, LOOT_FLEE_TICKS = 20, BLAST_PICKUP_DELAY = 10, LOOT_STAY_TICKS = 80;
     private static final int KILL_TICKS = 1200, AFTER_TICKS = 1200, TRIP_TICKS = 3000, FROM_STEP = 10, CLIMB = 8, CLIMB_TICKS = 300, LEAVE_TICKS = 60, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, ACT_TICKS = 60;
     /** A zombie on him and five health: the wound that sends him off (CompanionExpeditionFight.wounded). */
     private static final float LOW = 4, ARMED_FOE_HEALTH = 12, WOUNDED = 5, CROWD_HEALTH = 13, CROWD_BLOW = 2;
@@ -648,13 +648,25 @@ public final class CompanionMineRetreatFightTests {
      * no mob about and a drop of his {@link #DROP_AWAY} blocks off in the hall: the retreat begins within {@link #LOOT_FLEE_TICKS}, and for {@link #LOOT_STAY_TICKS} after the drop does not walk him back to it.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void atSevenHealthADropToPickUpDoesNotHoldTheRetreat(GameTestHelper h) {
+    public static void atSevenHealthADropToPickUpDoesNotHoldTheRetreat(GameTestHelper h) { blastDrop(h, false); }
+
+    /**
+     * As above with bread in his bag, the wound a mob's blow (the creeper of f130b-5; a meal does not end it): he goes up all the same, eats on the
+     * way above the very low health, and the drop still does not walk him back from the retreat.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void struckAtSevenHealthWithBreadTheRetreatMendedOnTheWayDoesNotGoBackForTheDrop(GameTestHelper h) { blastDrop(h, true); }
+
+    private static void blastDrop(GameTestHelper h, boolean fed) {
         mountain(h, false);
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         BlockPos foot = chamber(h, stairs);
         place(c, foot.east(1));
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        if (!fed) for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        // The one who struck him: out of the fight, at the top of his stairs.
+        Zombie striker = zombie(h, stairs.get(0));
+        striker.setNoAi(true);
         start(h, c, 1);
         long begun = h.getTick();
         long[] hurtAt = {-1}, fledAt = {-1};
@@ -668,7 +680,8 @@ public final class CompanionMineRetreatFightTests {
             if (hurtAt[0] < 0) {
                 h.assertTrue(h.getTick() - begun < KILL_TICKS, "SETUP: he never began to dig" + trace);
                 if (!"DESCEND".equals(stage) && !"BRANCH".equals(stage)) return;
-                c.setHealth(BLAST_HEALTH);
+                c.setHealth(fed ? BLAST_HEALTH + 1 : BLAST_HEALTH);
+                if (fed) h.assertTrue(c.hurt(h.getLevel().damageSources().mobAttack(striker), 1), "SETUP: the blow did not land" + trace);
                 ItemEntity drop = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, new ItemStack(Items.GUNPOWDER));
                 drop.setDeltaMovement(Vec3.ZERO);
                 // As a blast's drop: not to be picked up for half a second.
@@ -682,7 +695,7 @@ public final class CompanionMineRetreatFightTests {
             if (fledAt[0] < 0 && "RETREAT".equals(stage)) { fledAt[0] = h.getTick(); off[0] = fromDrop; }
             if (fledAt[0] >= 0) {
                 // Once on the retreat the drop, chaseable by now, does not walk him back to it.
-                h.assertTrue("RETREAT".equals(stage) && fromDrop > off[0] - NEARER, "On the retreat he went back to the drop" + trace);
+                h.assertTrue(fromDrop > off[0] - NEARER, "On the retreat he went back to the drop" + trace);
                 if (h.getTick() - fledAt[0] >= LOOT_STAY_TICKS) h.succeed();
                 return;
             }
