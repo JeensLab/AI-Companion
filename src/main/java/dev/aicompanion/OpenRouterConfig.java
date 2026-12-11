@@ -12,6 +12,14 @@ public final class OpenRouterConfig {
             .comment("Companion name, used in speech and above the character.")
             .define("companionName", CompanionIdentity.DEFAULT_NAME);
 
+    public static final ModConfigSpec.BooleanValue BUILD_LIVE_PREVIEW = BUILDER
+            .comment("Show the building preview as soon as the catalogue opens.")
+            .translation("config.aicompanion.build_live_preview")
+            .define("buildLivePreview", true);
+    public static final ModConfigSpec.IntValue BUILD_PREVIEW_TRANSPARENCY = BUILDER
+            .comment("Building preview transparency while choosing a location, in percent.")
+            .translation("config.aicompanion.build_preview_transparency")
+            .defineInRange("buildPreviewTransparency", 50, 0, 90);
     public static final ModConfigSpec.IntValue SEARCH_RADIUS = BUILDER
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);
