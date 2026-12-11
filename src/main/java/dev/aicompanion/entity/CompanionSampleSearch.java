@@ -310,6 +310,6 @@ final class CompanionSampleSearch {
                 || work.owner.placedByMe(pos) || !level.getWorldBorder().isWithinBounds(pos)
                 || !CompanionPicking.sampleSource(level, pos, protectedSite)) return false;
         return !level.getBlockState(pos).is(BlockTags.LOGS)
-                || !CompanionBuildings.builtLogs(level, CompanionLogSearch.connected(level, pos, BlockTags.LOGS));
+                || !CompanionBuildings.builtLogs(level, work.owner, CompanionLogSearch.connected(level, pos, BlockTags.LOGS));
     }
 }
