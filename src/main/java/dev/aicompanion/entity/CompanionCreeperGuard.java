@@ -557,9 +557,9 @@ final class CompanionCreeperGuard {
     }
 
     /**
-     * The blow before the run: while the fuse is young and the creeper within a lunge he stands in reach (stepping in when it is not) until
-     * his swing is ready, strikes, and runs that very tick. True while the blow is still to come; once it is struck or its time is gone, the
-     * run ({@link #retreat}) is all there is.
+     * The blow before the run: while the fuse is young and the creeper within a lunge he steps in, and in reach strikes if his swing is ready
+     * and runs that very tick. True while the blow is still to come; once it is struck or its time is gone, the run ({@link #retreat}) is all
+     * there is.
      */
     private boolean strikeFirst(ServerLevel level, Creeper creeper) {
         // A blow just dealt by the melee goal leaves no swing ready in time: that blow was the first one, and now he runs.
@@ -574,8 +574,10 @@ final class CompanionCreeperGuard {
             return true;
         }
         owner.getNavigation().stop();
-        if (!owner.combat.swingReady()) return true;
         mayStrike = false;
+        // In reach with no swing ready he runs: standing by the fuse for the swing lost the way out (run q130a-5 20261031 mobs, 08.12: six
+        // ticks 2.4 blocks off, then a run round the creeper, dead at eighteen health).
+        if (!owner.combat.swingReady()) { event("strike_late", creeper, -1); return false; }
         // The way out was judged where the fuse was seen; the step in may have left it behind.
         if (escape.plan(level, threats(level), creeper, wall.way(level)) < 0 || !escape.clears()) { event("strike_cornered", creeper, -1); return false; }
         boolean landed = strike(creeper);
