@@ -128,6 +128,38 @@ public final class CompanionPillarTests {
         helper.succeed();
     }
 
+    /** Series f16b s7 (09.12): off his column into water, he floated by a wall for 6000 ticks; afloat he is never on the ground. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void afloatOutOfReachOfHisSupportsHeLeavesThemInPlace(GameTestHelper helper) {
+        BlockPos base = new BlockPos(3, 1, 3);
+        helper.setBlock(base, Blocks.DIRT);
+        helper.setBlock(base.above(), Blocks.DIRT);
+        for (int x = 9; x <= 11; x++) for (int z = 9; z <= 11; z++) for (int y = 1; y <= 4; y++) {
+            boolean pool = x == 10 && z == 10;
+            helper.setBlock(new BlockPos(x, y, z), !pool ? Blocks.GLASS : y <= 2 ? Blocks.WATER : Blocks.AIR);
+        }
+        CompanionEntity companion = helper.spawn(AICompanionMod.COMPANION.get(), 10, 2, 10);
+        CompoundTag saved = new CompoundTag();
+        companion.saveWithoutId(saved);
+        saved.putLong("PillarBase", helper.absolutePos(base).asLong());
+        saved.putString("PillarDimension", "minecraft:overworld");
+        ListTag supports = new ListTag();
+        for (BlockPos pos : new BlockPos[]{base, base.above()}) {
+            CompoundTag block = new CompoundTag();
+            block.putLong("Pos", helper.absolutePos(pos).asLong());
+            block.putString("Block", "minecraft:dirt");
+            supports.add(block);
+        }
+        saved.put("PillarSupports", supports);
+        companion.load(saved);
+        helper.assertTrue(companion.isRecoveringSupports(), "The supports were not taken as his: " + diagnostic(companion));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(companion.isInWater() && !companion.isRecoveringSupports(), diagnostic(companion));
+            helper.assertTrue(helper.getBlockState(base).is(Blocks.DIRT) && helper.getBlockState(base.above()).is(Blocks.DIRT)
+                    && count(companion, Items.DIRT) == 0, "Supports out of his reach were taken or refunded");
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void savedClimberRecoversSupportsAfterReload(GameTestHelper helper) {
         CompanionEntity original = setup(helper, true);

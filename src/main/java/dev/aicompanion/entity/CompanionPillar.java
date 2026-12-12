@@ -356,9 +356,11 @@ public final class CompanionPillar {
         if (!recovering) return true;
         cleanupTicks++;
         if (cooldown > 0) cooldown--;
+        // Afloat he is never on the ground: off the column into water he would wait out no budget at all (series f16b s7, 09.12).
+        boolean settled = owner.onGround() || owner.isInWater();
 
         // The budget is per support (reset at each one taken): six stones with a wooden pickaxe take longer than one budget.
-        if (cleanupTicks > MAX_ATTEMPT_TICKS && owner.onGround()) {
+        if (cleanupTicks > MAX_ATTEMPT_TICKS && settled) {
             // Another player may now be using this soil. Leave it without issuing any refund.
             // Relinquishing only this bounded list also prevents an endless recovery-goal loop.
             supports.clear();
@@ -375,14 +377,14 @@ public final class CompanionPillar {
             supports.removeLast();
         }
         if (supports.isEmpty()) {
-            if (!owner.onGround()) return false;
+            if (!settled) return false;
             clearColumn();
             return true;
         }
 
         Support highest = supports.getLast();
         BlockPos pos = highest.pos();
-        if (!owner.onGround()) return false;
+        if (!settled) return false;
         if (cooldown > 0) return false;
         boolean standingOnTop = Math.abs(owner.getBoundingBox().minY - (pos.getY() + 1.0D)) < 0.15D
                 && overlapsColumn(owner.getBoundingBox(), pos);
