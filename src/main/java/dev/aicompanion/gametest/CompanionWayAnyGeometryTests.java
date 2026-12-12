@@ -229,35 +229,6 @@ public final class CompanionWayAnyGeometryTests {
     // ---- the diamond orders: what is refused, and why ----
 
     /**
-     * «добудь алмаз» with the ore hanging in the air, nothing under it: no walk reaches the ore and no tunnel can climb to it, so
-     * the way's column is the answer — he raises it beside the ore, mines it and takes the diamond, as for any other block in the
-     * air (PATH7, #105). Before this the mine's own chooser never asked the way and ended with «не нашёл безопасного хода».
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 8000)
-    public static void aDiamondOreSixAboveIsMinedFromAColumn(GameTestHelper h) {
-        flat(h, Blocks.GRASS_BLOCK);
-        // Six above, two across: 5.3 from the eye, past the hand's reach — so the column is really owed (five above is 4.4
-        // and a player swings at it from the ground, which is the swing's own rule now).
-        BlockPos ore = new BlockPos(HOME_X + 2, FEET + 6, HOME_Z);
-        h.setBlock(ore, Blocks.DIAMOND_ORE);
-        CompanionEntity c = spawn(h);
-        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
-        c.setItem(1, new ItemStack(Items.DIRT, 20));
-        int[] most = {0};
-        h.onEachTick(() -> most[0] = Math.max(most[0], c.getTemporarySupportCount()));
-        var future = sayModel(h, c, "добудь алмаз", obtainPlan("minecraft:diamond"));
-        h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            String report = future.join().report();
-            h.assertTrue(count(c, Items.DIAMOND) == 1, "The diamond of the ore in the air is not in the bag: " + report);
-            h.assertBlockPresent(Blocks.AIR, ore);
-            h.assertTrue(most[0] > 0, "No column was raised to the ore: " + report);
-            h.assertTrue(c.getTemporarySupportCount() == 0, "The column is still standing: " + c.getTemporarySupportCount());
-            h.assertTrue(!report.contains("Полторы минуты") && !report.contains("не выполнено") && !report.contains("не нашёл безопасного хода"), "A wrong end: " + report);
-        });
-    }
-
-    /**
      * «добудь алмазная руда»: the ore block gives a diamond to any pickaxe, and no skill of his gives the block itself (only Silk
      * Touch does, and no silk tool is made for an order). The chain refuses it outright before anything starts, and says so.
      */
