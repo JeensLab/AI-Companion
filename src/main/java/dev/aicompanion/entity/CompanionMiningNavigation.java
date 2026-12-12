@@ -103,18 +103,21 @@ final class CompanionMiningNavigation {
     }
 
     /** Cells he can stand on and work the block from: within reach, with the block in sight (or behind leaves, if those may go). */
-    static Set<BlockPos> standCells(CompanionEntity owner, BlockPos block, double reach, boolean clearLeaves, boolean avoidStandingOnTarget) {
+    static Set<BlockPos> standCells(CompanionEntity owner, BlockPos block, double reach, boolean chopLogs, boolean avoidStandingOnTarget) {
         ServerLevel level = (ServerLevel)owner.level();
         Set<BlockPos> feet = new HashSet<>();
-        for (int dy = -4; dy <= 1; dy++) for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
+        // The sixth log is five cells above the feet but its centre is within four blocks of the eyes.
+        int lowest = chopLogs ? -5 : -4;
+        for (int dy = lowest; dy <= 1; dy++) for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
             BlockPos pos = block.offset(dx, dy, dz);
-            if (Vec3.atBottomCenterOf(pos).distanceToSqr(block.getCenter()) > reach * reach || !standable(owner, pos)) continue;
+            Vec3 foot = Vec3.atBottomCenterOf(pos);
+            Vec3 eye = foot.add(0, owner.getEyeHeight(), 0);
+            if ((chopLogs ? eye : foot).distanceToSqr(block.getCenter()) > reach * reach || !standable(owner, pos)) continue;
             if (avoidStandingOnTarget && new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2,
                     pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8).intersects(new AABB(block.above()).inflate(0, .1, 0))) continue;
-            Vec3 eye = Vec3.atBottomCenterOf(pos).add(0, owner.getEyeHeight(), 0);
             if (!visible(owner, eye, block)) {
                 var hit = level.clip(new ClipContext(eye, block.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
-                if (!clearLeaves || hit.getType() != HitResult.Type.BLOCK || !level.getBlockState(hit.getBlockPos()).is(BlockTags.LEAVES)) continue;
+                if (!chopLogs || hit.getType() != HitResult.Type.BLOCK || !level.getBlockState(hit.getBlockPos()).is(BlockTags.LEAVES)) continue;
             }
             feet.add(pos);
         }
