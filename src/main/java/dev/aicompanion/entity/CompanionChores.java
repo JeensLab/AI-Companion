@@ -469,7 +469,7 @@ final class CompanionChores {
             BlockPos found = skipped.size() >= SKIPS ? null : pool(c, level, item, skipped);
             if (found == null) { out(got, skipped.isEmpty() ? "Рядом нет " + pouredName(item) + "." : "Вижу " + (lava ? "лаву" : "рыхлый снег") + ", но подойти не смог."); return; }
             Set<BlockPos> cells = banks(c, level, found), still = new HashSet<>(cells);
-            still.removeIf(cell -> !CompanionLava.safeToFetch(level, cell));
+            still.removeIf(cell -> !CompanionLava.safeToScoop(level, cell));
             // Each bucket of his stirs the sources beside the hole (a flow tick for a second or two): waited for, not given up; the
             // wait is counted for the whole order, not anew for each source.
             if (still.isEmpty() && !cells.isEmpty() && ++waited < WAIT) { c.workStatus("Жду, пока лава уляжется."); return; }
