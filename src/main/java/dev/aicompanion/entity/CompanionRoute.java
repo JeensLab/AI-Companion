@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -18,8 +19,14 @@ import java.util.Set;
  * The search behind it is the companion's own (CompanionSearch); every walk it leads ends in one {@code route_outcome} event of the journal.
  */
 public final class CompanionRoute {
-    /** What is wanted of the cells a block is worked from (see CompanionMiningNavigation.standCells). */
-    record Need(double reach, boolean clearLeaves, boolean avoidStandingOnTarget, boolean forTheDrop) { }
+    /**
+     * What is wanted of the cells a block is worked from (see CompanionMiningNavigation.standCells). {@code handDrop}: the cell
+     * is one the hand works the block from — the swing's own reach and the drop taken from it (CompanionMiningNavigation#handStands
+     * and #dropFrom, the mine's rule, 30.11) — not the plans' 3.5 stand and step-down drop.
+     */
+    record Need(double reach, boolean clearLeaves, boolean avoidStandingOnTarget, boolean forTheDrop, boolean handDrop) {
+        Need(double reach, boolean clearLeaves, boolean avoidStandingOnTarget, boolean forTheDrop) { this(reach, clearLeaves, avoidStandingOnTarget, forTheDrop, false); }
+    }
 
     /** WALK: a whole route by one search. FAR: none within one search, but one a wider search finds (walked on, searched again). NONE: no way. */
     enum Kind { WALK, FAR, NONE }
@@ -54,6 +61,8 @@ public final class CompanionRoute {
     private record Wide(long at, boolean exact) { }
     private final Map<Set<BlockPos>, Wide> wideFailed = new HashMap<>();
     private long changesSeen;
+    /** Whether the last failed search proved there is no way: its wide pass saw the whole reachable region, not a spent budget. */
+    private boolean provenMiss;
 
     CompanionRoute(CompanionWork w) { this.w = w; }
 
@@ -64,8 +73,15 @@ public final class CompanionRoute {
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
-        for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.clearLeaves(), need.avoidStandingOnTarget())) {
-            if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
+        for (BlockPos block : blocks) for (BlockPos stand : need.handDrop()
+                ? CompanionMiningNavigation.handStands(owner, block, need.reach())
+                : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.clearLeaves(), need.avoidStandingOnTarget())) {
+            boolean dropOk = need.handDrop() ? CompanionMiningNavigation.dropFrom(owner.level(), block, stand)
+                    : CompanionMiningNavigation.dropCollectable(owner.level(), block, stand);
+            // A drop resting above him is no obstacle: a player swings at what the hand reaches and jumps for the drop afterwards
+            // (the owner, 1.12). A drop below him still decides the cell, so a hole he cannot enter keeps the block.
+            if (need.forTheDrop() && !(need.handDrop()
+                    ? CompanionMiningNavigation.dropOrAbove(owner.level(), block, stand) : dropOk)) continue;
             BlockPos other = blockAt.get(stand);
             if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
         }
@@ -87,6 +103,7 @@ public final class CompanionRoute {
 
     private Reach find(Set<BlockPos> cells, int accuracy, java.util.function.Function<BlockPos, BlockPos> blockOf) {
         CompanionEntity owner = w.owner;
+        provenMiss = false;
         Kind kind = Kind.WALK;
         boolean wideGoing = nav().running(cells, accuracy, nav().followRange(3));
         Path path = wideGoing ? null : nav().searchBridging(cells, accuracy, nav().followRange(1));
@@ -102,8 +119,11 @@ public final class CompanionRoute {
             // Failed wide for these cells; for a set that holds them all too, if that search ran out of range (a group that failed has
             // failed for each of its faces), not if it ran out of budget (it may have spent it on a near cell that cannot be reached).
             for (var entry : wideFailed.entrySet())
-                if (now - entry.getValue().at() < 100 && (entry.getValue().exact() ? entry.getKey().equals(cells) : entry.getKey().containsAll(cells)))
+                if (now - entry.getValue().at() < 100 && (entry.getValue().exact() ? entry.getKey().equals(cells) : entry.getKey().containsAll(cells))) {
+                    // A failure that ran out of range holds for every subset of those cells: no way is proven.
+                    provenMiss = !entry.getValue().exact();
                     return new Reach(Kind.NONE, null, null, 0, "no route");
+                }
             if (!(owner.getNavigation() instanceof CompanionNavigation nav)) return new Reach(Kind.NONE, null, null, 0, "no route");
             path = nav.wide(cells, accuracy);
             // The wide search goes on at the next tick (this tick's cells are spent): not a failure.
@@ -112,6 +132,8 @@ public final class CompanionRoute {
                 if (wideFailed.size() > 64) wideFailed.values().removeIf(old -> now - old.at() >= 100);
                 if (wideFailed.size() > 256) wideFailed.clear();
                 wideFailed.put(Set.copyOf(cells), new Wide(now, nav.lastSearchExhausted()));
+                // Out of range is a proof for these cells and every subset; out of budget is a proof for this set alone.
+                provenMiss = !nav.lastSearchExhausted();
                 // It went on while the short one was not asked: the short one, from here and in the world as it is now, first.
                 if (wideGoing) return new Reach(Kind.NONE, null, null, 0, BUSY);
                 return new Reach(Kind.NONE, null, null, 0, "no route");
@@ -193,6 +215,8 @@ public final class CompanionRoute {
     Path toCells(Set<BlockPos> cells, int accuracy) {
         Path path = nav().search(cells, accuracy);
         if (path == CompanionNavigation.BUSY) { busyAnswers++; return null; }
+        // A search that did not run at all (he is in the air, in a jump) is not an answer: «not known yet», ask again next tick.
+        if (path == null && nav().lastNotSearched()) { notSearchedAnswers++; return null; }
         return path != null && path.canReach() ? path : null;
     }
 
@@ -202,6 +226,9 @@ public final class CompanionRoute {
      * that cannot tell the two apart from the answer reads it before and after: changed means "not known yet, ask again next tick".
      */
     int busyAnswers() { return busyAnswers; }
+    private int notSearchedAnswers;
+    /** The same for a search that did not run at all this tick: no way is not known either. */
+    int notSearchedAnswers() { return notSearchedAnswers; }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 
@@ -233,35 +260,188 @@ public final class CompanionRoute {
      * drop, where it can be picked up), 0 walking, -1 no way or no progress. A walk that needed a wider search counts walking as
      * progress; the others, coming closer to the block.
      */
-    int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop)); }
+    int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop), false); }
+
+    /**
+     * The ore's swing: the hand's reach, and a drop that rests above him is no obstacle — he jumps or walks for it once the
+     * block is broken, and a drop that lies a step away is walked to as a player walks to it (CompanionMiningNavigation#dropFrom).
+     * The cell he walks to is asked by that same rule: the swing's reach and the drop taken from it, never the plans' 3.5 stand
+     * and step-down drop. No cell of a portal's corner three above the ground meets those — the cell that sees it is 3.6 from
+     * the feet — so the corner was refused as «no stand cell» while the hand reached it from a cell two across (the owner's two
+     * portals, 30.11).
+     */
+    int approachOre(ServerLevel level, BlockPos block) { return approach(level, block, new Need(CompanionReach.WORK_REACH, false, true, true, true), true); }
 
     /** The same for a block worked from other cells than ore is (the stairs down: standing on the dug cell is allowed). */
-    int approach(ServerLevel level, BlockPos block, Need need) {
+    int approach(ServerLevel level, BlockPos block, Need need) { return approach(level, block, need, false); }
+
+    private int approach(ServerLevel level, BlockPos block, Need need, boolean handDrop) {
         boolean forTheDrop = need.forTheDrop();
         if (!block.equals(goal)) begin(block);
         if (w.path != null && farPaths.contains(w.path)) setFar(w.path);
         double distance = w.owner.distanceToSqr(block.getCenter());
-        if (distance <= 3.8D * 3.8D && CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), block)
-                && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()))) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
-        w.breaking.reset();
+        // The swing's reach is the hand's own from the eye (WORK_REACH), as a player swings — not 3.8 from the feet, which
+        // refused the gold ore of a portal's top corner three above the ground while the swing was well inside the reach.
+        Vec3 eye = w.owner.getEyePosition();
+        // The hand's reach from the eye, as a player swings — no condition on where the drop will rest: that answer changes as
+        // he moves and as the blocks about him go, and a reach that flips every other tick reset the swing he had begun (the
+        // owner's portal corners, 30.11: «бьёт по блоку прерываясь»). The drop is walked to or jumped for afterwards.
+        boolean inReach = CompanionMiningNavigation.swingReach(eye, w.owner.position(), block);
+        boolean dropHere = !forTheDrop || (handDrop
+                ? CompanionMiningNavigation.dropOrAbove(level, block, w.owner.blockPosition())
+                : CompanionMiningNavigation.dropCollectable(level, block, w.owner.blockPosition()));
+        if (inReach && CompanionMiningNavigation.visible(w.owner, eye, block) && dropHere) { w.owner.getNavigation().stop(); told("ARRIVED", far ? "far" : "near"); return 1; }
+        // The way's own column stands where the block is in a swing: the swing goes on from it even where the drop lies below —
+        // the walk to the drop comes after the block is broken, never between two swings (PATH7, #105: an ore in the air was
+        // swung at one tick and reset the next, until the watchdog).
+        if (!(w.owner.temporaryPillar.isWayActive() && w.owner.temporaryPillar.inReach(block))) w.breaking.reset();
         if (distance + .05 < w.bestDistance) { w.bestDistance = distance; w.lastProgressTick = level.getGameTime(); }
+        // A way of his own standing (a column being raised, a floor across a gap) is progress: the block comes closer step by
+        // step, and between two steps nothing moves for a while.
+        if (w.owner.temporaryPillar.isWayActive() || w.owner.temporaryBridge.isActive()) w.lastProgressTick = level.getGameTime();
         // Along a route longer than one search the straight distance first grows: walking is progress then.
         if (far && level.getGameTime() < farUntil && (w.approachMoved == null || w.owner.position().distanceToSqr(w.approachMoved) > .7 * .7)) { w.approachMoved = w.owner.position(); w.lastProgressTick = level.getGameTime(); }
         if (level.getGameTime() - w.lastProgressTick > PATIENCE) { told("FAILED", "no progress"); return -1; }
         if (w.path == null || legOver()) {
-            Reach reach = to(block, need);
+            // The mine's own cells first: the plans' stand and step-down drop, the walk every ore of the order is walked by.
+            // Only a block no such cell reaches — a portal's corner three above the ground, whose drop rests on the obsidian
+            // under it — is asked by the swing's own rule (the hand's reach and the drop taken from there, 30.11).
+            Reach reach = handDrop ? to(block, new Need(3.5D, need.clearLeaves(), need.avoidStandingOnTarget(), need.forTheDrop())) : to(block, need);
             // This tick's cells went to another choice: keep walking the leg he has, ask again next tick.
             if (reach.busy()) return 0;
             // Nothing was searched at all (he is in the air, the first tick of the order): that is no evidence of no way.
             if (NOT_SEARCHED.equals(reach.reason())) return 0;
+            // No cell the plans' rule reaches at all: the swing's own rule is asked (a portal's corner three above the
+            // ground). A cell that exists but no walk reaches keeps the way's own answer — a bridge or a column, as every
+            // ore of the order is come at.
+            // No cell the plans' rule reaches at all, or none of the cells it offers is a cell the walk comes to: the swing's
+            // own rule is asked (a portal's corner three above the ground offers the frame's top edge, four above the ground,
+            // which no walk climbs to — while the cell beside the frame the hand works it from is a walk of a few blocks). A
+            // stand cell that exists but no walk reaches is no stand cell for the walk, and the refusal over it no «no route».
+            if (!reach.found() && handDrop && ("no stand cell".equals(reach.reason()) || "no route".equals(reach.reason()))) {
+                reach = to(block, need);
+                if (reach.busy()) return 0;
+                if (NOT_SEARCHED.equals(reach.reason())) return 0;
+            }
             w.path = reach.path();
             if (reach.kind() == Kind.FAR) setFar(w.path);
             // A failed search was told by nearest() already.
-            if (!reach.found()) { meter = null; return -1; }
+            if (!reach.found()) {
+                int way = buildUp(block, reach);
+                if (way < 0) { meter = null; return -1; }
+                return way;
+            }
+            // A column planned for this block where the walk came at it after all is no column: nothing of it was placed, so
+            // nothing of it has to be taken down and nothing of it stands in the pickup's way (the owner, 1.12).
+            w.owner.temporaryPillar.forgetPlan();
         }
         if (w.path == null || !w.path.canReach()) { told("FAILED", "no route"); return -1; }
         walk(w.path);
         return 0;
+    }
+
+    /**
+     * A way up to a block no walk reaches (PATH7, #105). Only where the miss is proven — the wide search saw the whole reachable
+     * region, or no stand cell reaches the block at all — the block stands two to sixteen blocks above his feet within four
+     * across, and the work's own stairs or tunnel are not the cells he would stand on (CompanionWork.allowsRouteRecovery, the
+     * mirror of the recovery's own guard). The column is a leaf crown's climb with its own limit; the switch is the player's.
+     * 1: the block is in reach now, 0: climbing, -1: no way, the caller refuses as before.
+     */
+    private int buildUp(BlockPos block, Reach reach) {
+        CompanionEntity owner = w.owner;
+        if (!owner.buildWay()) return noWay(block, "switch off");
+        // The work's own stairs and its ore tunnel are the way back, not a trap to build out of (CompanionWork.allowsRouteRecovery).
+        if (!w.allowsRouteRecovery()) return noWay(block, "work keeps its own way");
+        if (owner.recovery.active()) return noWay(block, "recovery running");
+        CompanionPillar pillar = owner.temporaryPillar;
+        // A leaf crown's column is not ours to raise; one coming down is left to finish — his own way is walked down, and the block
+        // is asked again once it is (no refusal over a column that stands yet).
+        if (pillar.isRecovering()) return 0;
+        // The climb must be ticked every tick of its climb, the jump's own arc included: that is when its step is set down.
+        // So the way already standing is ticked before anything else, even while he is off the ground in its jump.
+        if (pillar.isWayActive()) return tickWay(pillar, block);
+        // A floor across the gap already being laid is ticked before anything else: its plan stands while it is his.
+        if (owner.temporaryBridge.isActive() || owner.temporaryBridge.isRecovering()) return tickBridge(block);
+        if (pillar.isActive()) {
+            // A column of the way that failed is still coming down (its soil with it): the next answer waits for it, rather than
+            // a refusal over a column that stands there yet.
+            if (pillar.isRecovering()) return 0;
+            return noWay(block, "a leaf crown's column stands");
+        }
+        // Between two steps before a way is raised (a hop on the way to it): the block is not given up, asked again next tick.
+        if (!owner.onGround()) return 0;
+        // The one geometry answer, logged as the decision the player can read: up a column, or a floor across a gap. It asks only
+        // where the block is — how far up, how far across, whether a bank is behind a gap — never what the block is. It is asked
+        // before the walk's own miss is judged: a block a column or a floor reaches is no refusal over a search that did not prove
+        // its miss (the owner, 27.11: an ore three up and nine across was refused as «not proven: no route» while a column of four
+        // stood within a step of it).
+        CompanionReach.How how = CompanionReach.how(owner, (ServerLevel) owner.level(), block, 3.5D, true, false, owner.temporaryPillar.waySpan());
+        CompanionReach.decision(owner, block, how);
+        if (how.bridge()) return tickBridge(block);
+        if (how.up()) return tickWay(pillar, block);
+        if (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS) {
+            // A stand cell reaches it, yet the walk could not get there (a gap, a wall): a floor laid across the gap before it
+            // is the same geometry answer (PATH7: «мост через провал»).
+            CompanionReach.BridgePlan plan = CompanionReach.bridge(owner, (ServerLevel) owner.level(), block, 3.5D, true, owner.temporaryPillar.waySpan(), false);
+            // A floor to lay is what makes a bridge: a bank and the far cell with a floor between them already is no bridge.
+            if (plan != null && plan.length() > 0) return tickBridge(block);
+            // No floor there: a column up to the block is the other way the same answer gives — a stand cell no walk comes at is
+            // still worked from the top of his own soil (the owner, 27.11: an ore over a ledge two steps up was neither walked to
+            // nor climbed to, and the way gave up on it). But a column is no way at all where the block is not above him: its
+            // refusal would name the column, not the floor that is not there (the owner, 3.12: a gold block at his own level
+            // inside the far island was refused as «column failed» after a walk answer).
+            int rise = block.getY() - owner.blockPosition().getY();
+            if (!pillar.isWayActive() && (rise < 2 || rise > pillar.waySpan())) return noWay(block, "нет пола через провал");
+            return tickWay(pillar, block);
+        }
+        // No way of any shape: the walk's own answer stands. A miss that is not proven is no refusal — asked again next tick,
+        // the search may have spent its cells on another choice.
+        if (!provenMiss && !"no stand cell".equals(reach.reason())) return 0;
+        return noWay(block, how.why().isEmpty() ? reach.reason() : how.why());
+    }
+
+    /** One tick of the floor across a gap: 1 in reach, 0 laying or walking, -1 no way. */
+    private int tickBridge(BlockPos block) {
+        CompanionBridge.Outcome outcome = w.owner.temporaryBridge.tickToward(block);
+        if (outcome == CompanionBridge.Outcome.FAILED) return noWay(block, "bridge failed: " + w.owner.temporaryBridge.failureReason());
+        return outcome == CompanionBridge.Outcome.READY ? 1 : 0;
+    }
+
+    private int tickWay(CompanionPillar pillar, BlockPos block) {
+        CompanionPillar.Outcome outcome = pillar.tickToward(block, false, pillar.waySpan());
+        if (outcome == CompanionPillar.Outcome.FAILED) {
+            String why = pillar.failureReason();
+            // A column that stood but cannot serve this block comes down (its foot was planned for another block): the block is
+            // asked again from the ground, never refused over a column that is only being taken down (the owner, 27.11: the
+            // second gold was «с этой опоры не достану» and the way gave up on it while its own column came down).
+            if (pillar.isRecovering()) return 0;
+            // Every foot of the column failed: a floor across the gap before it is the other way the same geometry answer gives
+            // (PATH7: «мост через провал»), never a refusal while one can still be laid. It waits for the failed column's soil.
+            if (!pillar.isActive()) {
+                CompanionReach.BridgePlan plan = CompanionReach.bridge(w.owner, (ServerLevel) w.owner.level(), block, 3.5D, true,
+                        w.owner.temporaryPillar.waySpan(), false);
+                if (plan != null && plan.length() > 0) return tickBridge(block);
+            }
+            return noWay(block, "column failed: " + why);
+        }
+        return outcome == CompanionPillar.Outcome.READY ? 1 : 0;
+    }
+
+    /** The last way refusal told to the journal, so a tick-by-tick retry says it once. */
+    private String wayRefusal = "";
+
+    private int noWay(BlockPos block, String why) {
+        if (!why.equals(wayRefusal)) {
+            wayRefusal = why;
+            // The refusal names the block and its real distance, not the first thing that came to mind (PATH7, #105), and is
+            // said in the game log: a refusal the player cannot read is a refusal he cannot check.
+            String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(w.owner.level().getBlockState(block).getBlock()).toString();
+            String text = "не иду к " + block.toShortString() + " «" + id + "»: " + CompanionReach.distance(w.owner, block) + " — " + why;
+            dev.aicompanion.CompanionDiagnostics.say(w.owner.diagnosticTrace(), "way_refused", text,
+                    "entity", w.owner.getUUID(), "why", why, "block", block, "position", w.owner.blockPosition(),
+                    "id", id, "rise", block.getY() - w.owner.blockPosition().getY(), "distance", CompanionReach.distance(w.owner, block));
+        }
+        return -1;
     }
 
     private void setFar(Path path) {
@@ -274,6 +454,7 @@ public final class CompanionRoute {
 
     private void begin(BlockPos block) {
         told("ABANDONED", "replaced");
+        wayRefusal = "";
         goal = block.immutable(); farUntil = 0; from = w.owner.blockPosition(); began = w.owner.level().getGameTime(); far = false;
         meter = CompanionNavigation.meterOf(w.owner);
     }

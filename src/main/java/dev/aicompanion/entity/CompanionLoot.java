@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -133,6 +134,20 @@ final class CompanionLoot {
 
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
+        // The soil the column asked for is dug: the dig is over — it is no dirt order and waits for no other drop — and the pickup
+        // raises the column. The wood gather the dig interrupted goes on after it.
+        if (diggingForWay && (!owner.gatheringDirt || owner.temporaryPillar.soilCarried() >= waySoilNeeded)) {
+            if (owner.gatheringDirt) { owner.gatheringDirt = false; owner.supportSoilTask = false; }
+            diggingForWay = false; wayDigFor = null;
+            if (woodWasRunning) { owner.gatheringLogs = true; owner.requestedLogs = woodRequested; owner.logsRemaining = woodRemaining; woodWasRunning = false; }
+        }
+        // A way raised for a drop that is already in his bag (or gone) comes down at once, whichever goal runs.
+        if (wayFor != null && (!pending.contains(wayFor)
+                || level.getEntity(wayFor) instanceof ItemEntity found && !found.blockPosition().equals(wayCell))) finishWay();
+        // gather_block and mine_obsidian take the drop of what they broke after stepping down their own column, dismantling it
+        // behind them (PATH7): the chase walks to nothing while the column stands or comes down (canChase), so a drop below him
+        // waits for the ground. What lies at his own level is taken from where he stands: a crown's leaf that fell on the trunk's
+        // top is out of reach once he is down, and waiting for the descent would lose it (the owner, 19.11).
         while (!sites.isEmpty() && sites.peekFirst().expires < level.getGameTime()) sites.removeFirst();
         if (collecting && (owner.tickCount % 5 == 0 || level.getGameTime() <= rescanUntil)) discoverSurvivors(level);
         pending.removeIf(id -> gone(level, id));
@@ -141,7 +156,13 @@ final class CompanionLoot {
             // discovering our harvest for the whole task, including after walking back down.
             if (!(level.getEntity(id) instanceof ItemEntity item) || item.hasPickUpDelay()) continue;
             if (!touches(owner.position(), item)) continue;
+            // A drop still falling falls to the ground and is taken from there; one resting on his own column falls with it.
+            // A drop at rest on a block beside the column is no column's: a crown's leaf on the trunk's top is out of reach
+            // once he is down, so it comes now (19.11).
+            if (owner.work.holdsDropsForItsColumn()
+                    && (!item.onGround() || owner.temporaryPillar.carries(item.getBoundingBox()) || !restsOnABlock(level, item))) continue;
             ItemStack offered = item.getItem().copy();
+            // A sample order takes only the part it still lacks of the kind it names; the rest stays lying for anybody.
             var sample = owner.work.sample;
             boolean sampleItem = sample != null && sample.matches(offered);
             if (sampleItem) offered.limitSize(sample.missing());
@@ -198,10 +219,14 @@ final class CompanionLoot {
         }
     }
 
+    /**
+     * What may be taken as he passes: nothing aimed at somebody, not a stack he threw himself, not his own harvest, not the junk he
+     * let go, and nothing an order said to leave lying («подбери всё, кроме лазурита», #236) — it waits for an order that names it.
+     */
     boolean isLoose(ItemEntity item) {
         return item.getTarget() == null && !pending.contains(item.getUUID()) && item.getOwner() != owner
                 && !item.getPersistentData().hasUUID(HARVESTER) && !item.getPersistentData().getBoolean(CompanionBag.JUNK)
-                && !item.getPersistentData().getBoolean(CompanionPickUp.LEFT); // «подбери всё, кроме лазурита» (#236): left lying until an order takes it
+                && !item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
 
     /** Hands over what was stored: the pickup sound, the note in the log, and the rest of the stack left on the floor. */
@@ -253,6 +278,18 @@ final class CompanionLoot {
         long age = level.getGameTime() - born.getOrDefault(id, 0L);
         return item.hasPickUpDelay() && age < DELAY_LIMIT || age < SETTLE || retryAt.getOrDefault(id, 0L) > level.getGameTime();
     }
+    /** Whether a drop is at rest on a block: its box may sit on a block's corner, not only in the cell it is over. */
+    private static boolean restsOnABlock(ServerLevel level, ItemEntity item) {
+        var box = item.getBoundingBox();
+        int below = (int)Math.floor(box.minY) - 1;
+        if (Math.abs(box.minY - (below + 1)) > 0.2D) return false;
+        for (int x = (int)Math.floor(box.minX); x <= (int)Math.floor(box.maxX); x++)
+            for (int z = (int)Math.floor(box.minZ); z <= (int)Math.floor(box.maxZ); z++) {
+                BlockPos pos = new BlockPos(x, below, z);
+                if (level.getBlockState(pos).isFaceSturdy(level, pos, net.minecraft.core.Direction.UP)) return true;
+            }
+        return false;
+    }
     /** A drop has this long to come to rest before «no way to it» is believed. */
     private static final int SETTLE = 40;
     /**
@@ -263,6 +300,87 @@ final class CompanionLoot {
     private static final int DELAY_LIMIT = 200;
     /** Where he stood when a drop was found out of reach: from four blocks away it gets another try. */
     private final Map<UUID, BlockPos> unreachableFrom = new HashMap<>();
+    /** The drop a way is being raised for and its cell, the shape of that way, and how many ways this drop has already been given. */
+    private UUID wayFor;
+    private BlockPos wayCell;
+    private boolean wayBridge;
+    /** The way is a stair down of his own soil, not a column or a floor. */
+    private boolean wayDown;
+    private int wayTries;
+    private long wayAt;
+    /** The drops whose way was a jump over a gap, said once each: a hop the route takes needs no block, and it is said as such. */
+    private final Set<UUID> jumpSaid = new HashSet<>();
+    /** When another work's way first held the chase back: a way that stands too long must not hold the pickup for ever. */
+    private long wayBlockedAt;
+    /** Ticks a way to one drop may take before it is given up, and how many ways one drop may be given (a column that came short). */
+    private static final int WAY_PATIENCE = 600, WAY_TRIES = 3;
+    /** The soil for the column is being dug: the pickup waits for it, and what the dig interrupted comes back after it. */
+    private boolean diggingForWay;
+    private int waySoilNeeded;
+    /** The drop the dug soil is for: the dig's own drops are fetched meanwhile, this one waits for the soil. */
+    private UUID wayDigFor;
+    private boolean woodWasRunning;
+    private int woodRequested, woodRemaining;
+
+    /** Whether the pickup itself is raising a column or a floor to a drop: the chase goes on while it stands (canChase). */
+    boolean raisingWay() { return wayFor != null; }
+
+    /**
+     * The drop still to be taken that lies on or above his feet: a column standing under him is the way to it, not in its way —
+     * its top puts his body level with the drop (CompanionPillar.tickHeld). Null when every drop still to be taken lies below him:
+     * that one waits for the ground, as before.
+     */
+    ItemEntity dropAtOrAbove() {
+        if (!(owner.level() instanceof ServerLevel level)) return null;
+        ItemEntity nearest = null;
+        double best = Double.MAX_VALUE;
+        for (UUID id : pending) {
+            if (unreachable.contains(id) || !(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive()) continue;
+            if (item.blockPosition().getY() < owner.blockPosition().getY()) continue;
+            double distance = owner.distanceToSqr(item);
+            if (distance < best) { best = distance; nearest = item; }
+        }
+        return nearest;
+    }
+
+    /**
+     * Whether a drop of his still to be taken lies below his feet, at rest: no column or floor brings it up to him where he stands —
+     * it is taken from the ground below, and the way down is his own column's.
+     */
+    boolean dropsBelow() {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        boolean any = false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id) || !(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !item.onGround()) continue;
+            if (item.blockPosition().getY() >= owner.blockPosition().getY()) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /**
+     * Whether a drop of his that these items made still lies there for the pickup: pending, alive, not given up and not let lie,
+     * and storable. What a work that broke a block asks before it takes the next one — a player picks up what he cut free first
+     * (the owner, 1.12: «должен как сломает сразу идти подбирать»). A drop the pickup gave up, or one there is no room for, is
+     * no reason to wait.
+     */
+    boolean stillLies(java.util.Collection<Item> items) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id) || shunned.getOrDefault(id, 0L) > level.getGameTime()) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !items.contains(item.getItem().getItem())) continue;
+            if (owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the drop still to be taken fell below his feet while his own column stands: nothing brings it to him here, so the
+     * column is no obstacle — it is the way down to the drop, and comes down at once (the owner, 27.11: half a minute standing on
+     * the column over a drop that lay below it).
+     */
+    boolean waitsBelowHisColumn() { return owner.temporaryPillar.isActive() && dropsBelow(); }
+
     private void giveUpFromHere(ServerLevel level, UUID id) {
         unreachable.add(id); unreachableFrom.put(id, owner.blockPosition());
         // The drop is no destination any more: a self-rescue must not dig towards it.
@@ -297,11 +415,41 @@ final class CompanionLoot {
     boolean canChase() {
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
-                || owner.isSwingingAtBlock() || foeOnHim() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
-        if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;
+        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.isRecoveringBridge()
+                || owner.isRecoveringDescent()) return false;
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        // The soil for the column is dug: the drops the dig leaves are fetched meanwhile, the column's own drop waits for the soil.
+        if (diggingForWay) {
+            for (UUID id : pending) if (!id.equals(wayDigFor) && chaseable(level, id)) return true;
+            return false;
+        }
+        // A floor across a gap stands under his feet: the drops on the far bank are walked to over it (PATH7, #105).
+        // A column the pickup itself raised for a drop is no reason to stop the chase: it is the way to it (owner, 24.11).
+        boolean ownWay = raisingWay();
+        // A column that stands under a drop it was the way to keeps the chase off (the pickup takes it from the top); a column
+        // that stands too long, as after a mine whose drop fell below it, gives the drop to the chase, walked to from where it
+        // lies (the owner, 27.11: five minutes on top of a column over a drop below it). A column that was only planned for a
+        // block the walk came at is no column at all (CompanionPillar.forgetPlan), so it is no wait either.
+        // A floor of his own under him is his way, not another work's: the chase walks over it at once (the owner, 3.12: half a
+        // minute standing on the last cell of his own floor while the pickup read it as somebody else's way still being laid).
+        // A floor being taken back is the one way that still holds the chase off — and that is the gate above, isRecoveringBridge.
+        boolean otherWay = !ownWay && owner.temporaryPillar.isActive() && !owner.temporaryPillar.leftStanding()
+                && owner.temporaryPillar.isUnderHim();
+        // A drop that fell below his feet while his own column stands is no reason to wait: the column is the way down to it, and
+        // comes down now — the drop is taken from the ground (the owner, 27.11: half a minute standing over a drop below him).
+        if (otherWay && owner.temporaryPillar.isActive() && dropsBelow()) {
+            if (!owner.temporaryPillar.isRecovering()) owner.temporaryPillar.requestCleanup();
+            return false;
+        }
+        if (otherWay) {
+            if (wayBlockedAt == 0) wayBlockedAt = level.getGameTime();
+            if (level.getGameTime() - wayBlockedAt <= WAY_PATIENCE) return false;
+        } else wayBlockedAt = 0;
+        if (owner.isSwingingAtBlock() || foeOnHim() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+        for (UUID id : pending) if (chaseable(level, id)) return true;
         return false;
     }
+
     /** The pickup shares the melee goal's priority: once it runs it keeps him walking after a drop while the foe he is fighting strikes. */
     private boolean foeOnHim() {
         LivingEntity foe = owner.getTarget();
@@ -324,6 +472,16 @@ final class CompanionLoot {
             dropLeaf();
         }
         if (target == null) return;
+        // The drop the way was raised for is in his bag (or gone): the column comes down and the soil with it.
+        if (wayFor != null && !pending.contains(wayFor)) finishWay();
+        // The way the pickup raised for this drop is ticked every tick — a column's jump and a floor's cells are per-tick work — and
+        // its climb is progress: the chase does not drop the drop for standing under the column.
+        if (wayFor != null && wayCell != null && wayCell.equals(target.blockPosition())) {
+            lastProgress = level.getGameTime(); attempts.remove(target.getUUID());
+            if (raiseWay(level, target)) { path = null; pickupPoint = null; return; }
+            giveUpFromHere(level, target.getUUID());
+            target = null; path = null; owner.work.route.stop(); return;
+        }
         // The column of loose blocks above a dug cell is still coming down: whoever walks in for the drop is buried in it,
         // and so is whoever cuts across that cell on his way to a drop pushed out beside it. He waits where he stands.
         if (holdForFall(level)) { owner.work.route.stop(); lastProgress = level.getGameTime(); return; }
@@ -345,6 +503,13 @@ final class CompanionLoot {
             target = null; owner.work.route.stop(); return;
         }
         if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+        // A drop resting above him is reached at the top of a jump, as a player does: at the apex his hand is at it, and the
+        // drop is his — no column raised for the gold ore of a portal's top corner on the obsidian under it (30.11).
+        if (jumpFor(owner.position(), target.getBoundingBox())) {
+            if (owner.onGround()) owner.getJumpControl().jump();
+            else { owner.work.route.stop(); return; }
+        }
+
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
@@ -372,7 +537,10 @@ final class CompanionLoot {
             // From two below (a drop on a ledge at head height) to one above (a drop in a dip). A drop in the water is
             // taken from its own cell: the swimmer's stand there, and a route from the top of the water column can reach it.
             // A cell below it is no use to the swimmer: the search starts at the surface and does not go down the water.
-            for (int dy = target.isInWater() ? 0 : -2; dy <= 1; dy++) for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++) {
+            // Three below too: the drop of a portal's top corner rests on the obsidian three over the ground, and the ground cell
+            // is the stand he jumps from for it (the owner, 1.12: «подойти ближе и прыгнуть, чтобы блок засосался»). Only the
+            // cells the jump or the touch really reaches are kept below, so a drop higher than a jump still gets its own way.
+            for (int dy = target.isInWater() ? 0 : -3; dy <= 1; dy++) for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++) {
                 BlockPos spot = center.offset(ox, dy, oz);
                 // The drop pushed out of a landed block lies clear, while the cell it came from still has the rest of the
                 // column in the air over it: no stand there.
@@ -383,7 +551,10 @@ final class CompanionLoot {
                 // from which the actual proximity check succeeds. At a ledge, lean toward the
                 // item within the standing cell so the eye ray clears the edge above the drop.
                 for (var point : new Vec3[]{standing, standing.add(toward)}) {
-                    if (touches(point, target) && level.noCollision(owner, owner.getBoundingBox().move(point.subtract(owner.position())))) {
+                    // A stand he can jump from is a stand: a drop resting three above the ground is taken at the top of a jump,
+                    // not by raising a column for it (the gold ore of a portal's top corner on the obsidian under it, 30.11).
+                    if ((touches(point, target) || jumpFor(point, target.getBoundingBox()))
+                            && level.noCollision(owner, owner.getBoundingBox().move(point.subtract(owner.position())))) {
                         feet.add(spot); points.put(spot, point); break;
                     }
                 }
@@ -394,6 +565,12 @@ final class CompanionLoot {
             path = reach == null ? null : reach.path(); farRoute = reach != null && reach.kind() == CompanionRoute.Kind.FAR;
             if (farRoute && farUntil == 0) farUntil = level.getGameTime() + CompanionRoute.farLimit(reach.length());
             pickupPoint = path == null ? null : points.get(path.getTarget());
+            // A hop over a pit is a way of its own, and it is said as such: no block is laid for a drop beyond the corner of his
+            // own floor, and the player reads the jump instead of a silent walk (the owner, 3.12). Said once for the drop.
+            if (path != null && path.canReach() && !jumpSaid.contains(target.getUUID()) && jumped(level, path)) {
+                jumpSaid.add(target.getUUID());
+                sayWay(target, "jump", 0, 0, "прыжок через провал");
+            }
             // Marathon 23.10: drops in crevices of a ravine got three tries of standing a second or two each, though from here
             // there was no way to them at all. A drop at rest with no cell to take it from, or no route to one, is given up
             // from this spot at once; walking four blocks away gives it another chance.
@@ -401,6 +578,9 @@ final class CompanionLoot {
                     && level.getGameTime() - born.getOrDefault(target.getUUID(), 0L) >= SETTLE;
             // A drop in the water may still be rising to the surface or drifting with the current: no cell to take it
             // from now is no verdict on it yet — the attempts above give it up only if it really stays out of reach.
+            dev.aicompanion.AICompanionMod.LOGGER.debug("pickup route target={} feet={} path={} reach={} atRest={} me={} d={} why={} cells={}",
+                    target.blockPosition().toShortString(), feet.size(), path != null, path != null && path.canReach(), atRest,
+                    owner.blockPosition().toShortString(), Math.sqrt(owner.distanceToSqr(target)), reach == null ? "-" : reach.reason(), feet);
             if (atRest && !target.isInWater() && (path == null || !path.canReach())) {
                 // A drop in a pocket under the leaves of a bush or a crown: a player breaks a leaf or two and takes it (marathon
                 // 23.10, «долина»: a log fell into a dip under a bush, the leaves shut every cell he could take it from).
@@ -410,6 +590,10 @@ final class CompanionLoot {
                     leafBest = owner.distanceToSqr(leaf.getCenter()); leafProgress = level.getGameTime();
                     path = null; owner.work.route.stop(); return;
                 }
+                // A drop no walk reaches is come at by the same way a block is (PATH7, #105): a column of his soil up to it, or
+                // a floor across the gap — never left lying where it fell (owner, 24.11: the lapis on his own pumpkin).
+                // The way walks with the one route: stopping it here would stop the column's own approach every tick.
+                if (raiseWay(level, target)) { path = null; pickupPoint = null; return; }
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
@@ -417,13 +601,166 @@ final class CompanionLoot {
         if (path != null && path.canReach()) owner.work.route.walk(path);
     }
     void pause() { target = null; path = null; pickupPoint = null; dropLeaf(); }
+
+    /**
+     * A drop no walk reaches is come at by the same way a block is (PATH7, #105): a column of his own soil whose top puts his
+     * body level with the drop's cell, or a floor laid across the gap to the cell he touches it from — the way's own classes
+     * walk, jump and lay it, this only asks which of them is there. False when neither is, and the drop is given up as before
+     * with the reason in the log: no way is no silent drop. A drop resting on a block above, or on the far bank of a gap, is
+     * no exception — that is what the owner's lapis on his pumpkin was.
+     */
+    private boolean raiseWay(ServerLevel level, ItemEntity item) {
+        BlockPos cell = item.blockPosition();
+        // The player's own switch («Строить себе путь»): off, no column and no floor is raised for a drop either, and the drop
+        // is given up with that reason in the log once, not a line per tick.
+        if (!owner.buildWay()) {
+            if (wayTries++ == 0) sayWay(cell, "none", 0, 0, "switch off");
+            finishWay();
+            return false;
+        }
+        if (wayFor != null) {
+            if (wayCell.equals(cell)) return tickWay(level, cell);
+            // The drop drifted to another cell: the way it stands is no way to it any more, and is taken back.
+            finishWay();
+        }
+        // A column of another work's stands: it is no way to this drop, and the drop is waited for, not given up — the way is
+        // raised once that one is down (canChase keeps the chase off while it stands). A floor of his own is no obstacle at all:
+        // it is taken as this drop's way too (CompanionBridge.tickTowardCell plans it afresh), and a floor being taken back is
+        // waited for, as before.
+        if (owner.temporaryPillar.isActive() || owner.temporaryPillar.isRecovering() || owner.temporaryBridge.isRecovering()) return true;
+        if (wayTries >= WAY_TRIES) return false;
+        int steps = owner.temporaryPillar.leastStepsNearCell(cell, owner.temporaryPillar.waySpan());
+        boolean soil = steps > 0 && steps <= owner.temporaryPillar.soilCarried();
+        CompanionReach.BridgePlan bridge = soil ? null : CompanionReach.bridgeToCell(owner, level, cell);
+        if (bridge != null) {
+            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = true; wayDown = false; wayAt = level.getGameTime(); wayTries++;
+            sayWay(item, "bridge", 0, bridge.length(), "");
+            return tickWay(level, cell);
+        }
+        // A drop below him: the third shape of a way is a stair down of his own soil, the mirror of the column (owner, 3.12: a
+        // harvest seventy below the island was «ни столба, ни моста»). Its own geometry says whether a stair is there and how
+        // much soil it asks; the refusal names that, never «ни столба, ни моста».
+        if (cell.getY() < owner.blockPosition().getY()) {
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(cell);
+            if (down != CompanionDescent.Outcome.FAILED) {
+                wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = false; wayDown = true; wayAt = level.getGameTime(); wayTries++;
+                sayWay(item, "down", owner.temporaryDescent.plannedBlocks(), 0, "");
+                return true;
+            }
+            sayWay(item, "none", 0, 0, owner.temporaryDescent.failureReason());
+            return false;
+        }
+        if (steps > 0) {
+            // The column asks more soil than he carries: he digs it about him, as the way digs it for a block, and the column is
+            // raised once the soil is in his bag — never a refusal over ground he can dig (the owner, 24.11: «не хватает земли»
+            // over the soil under his feet).
+            if (!soil && !diggingForWay) {
+                int lacks = steps - owner.temporaryPillar.soilCarried();
+                if (digSoilForWay(level, steps, lacks, item.getUUID())) {
+                    sayWay(cell, "column", steps, 0, "нет земли, копаю " + lacks);
+                    return true;
+                }
+            }
+            if (diggingForWay) return true;
+            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = false; wayDown = false; wayAt = level.getGameTime(); wayTries++;
+            sayWay(item, "column", steps, 0, "");
+            return tickWay(level, cell);
+        }
+        sayWay(item, "none", 0, 0, "ни столба, ни моста");
+        return false;
+    }
+
+    /** One tick of the way to the drop: the column raised, the floor laid and crossed, or the stair down, until his body touches the drop. */
+    private boolean tickWay(ServerLevel level, BlockPos cell) {
+        // A stair down is a long way: one cell at a time, thirty of them to the ground. Its patience is its own steps, never the
+        // column's six hundred ticks (the owner, 3.12: a stair down timed out halfway and the drop was given up).
+        int patience = wayDown ? Math.max(WAY_PATIENCE, 40 * (owner.temporaryDescent.plannedBlocks() + 4)) : WAY_PATIENCE;
+        if (level.getGameTime() - wayAt > patience) { sayWay(cell, "none", 0, 0, "не успел за " + patience + " тактов"); finishWay(); return false; }
+        if (wayDown) {
+            CompanionDescent.Outcome outcome = owner.temporaryDescent.tickTowardCell(cell);
+            if (outcome == CompanionDescent.Outcome.FAILED) {
+                sayWay(cell, "none", 0, 0, owner.temporaryDescent.failureReason());
+                finishWay();
+                return false;
+            }
+            owner.workStatus("Спускаюсь к выпавшему.");
+            return true;
+        }
+        if (wayBridge) {
+            CompanionBridge.Outcome outcome = owner.temporaryBridge.tickTowardCell(cell);
+            if (outcome == CompanionBridge.Outcome.FAILED) {
+                sayWay(cell, "none", 0, 0, owner.temporaryBridge.failureReason());
+                finishWay();
+                return false;
+            }
+            owner.workStatus("Мостю провал к выпавшему.");
+            return true;
+        }
+        CompanionPillar.Outcome outcome = owner.temporaryPillar.tickTowardCell(cell, owner.temporaryPillar.waySpan());
+        if (outcome == CompanionPillar.Outcome.FAILED) {
+            // Every foot of the column failed: a floor across the gap to the drop is the other way the same geometry gives, and
+            // the drop is walked to over it (the ore of a trench's far bank, its drop beside it — the work's own rule too).
+            CompanionReach.BridgePlan plan = CompanionReach.bridgeToCell(owner, level, cell);
+            if (plan != null) {
+                wayBridge = true; wayAt = level.getGameTime();
+                sayWay(cell, "bridge", 0, plan.length(), owner.temporaryPillar.failureReason());
+                return tickWay(level, cell);
+            }
+            sayWay(cell, "none", 0, 0, owner.temporaryPillar.failureReason());
+            finishWay();
+            return false;
+        }
+        owner.workStatus("Поднимаюсь к выпавшему.");
+        return true;
+    }
+
+    /**
+     * The soil the column lacks, dug about him as the way digs it for a block (the dig's own rule, thick ground only): the pickup
+     * waits for the dig, and the column is raised with the soil in his bag. False when there is no soil to dig about him, and the
+     * column is tried and fails with the soil named, as before.
+     */
+    private boolean digSoilForWay(ServerLevel level, int steps, int lacks, UUID drop) {
+        if (!CompanionReach.soilAbout(owner, level) || !CompanionDigGoal.thickSoilNear(owner)) return false;
+        woodWasRunning = owner.gatheringLogs; woodRequested = owner.requestedLogs; woodRemaining = owner.logsRemaining;
+        diggingForWay = true;
+        waySoilNeeded = steps;
+        wayDigFor = drop;
+        owner.startGatheringDirtForWork(Math.max(1, lacks));
+        return true;
+    }
+
+    /** The way to a drop is over: the column or the floor comes back, the soil with it, as a block's way does. */
+    private void finishWay() {
+        if (wayFor == null) return;
+        wayFor = null; wayCell = null; wayBridge = false; wayDown = false; wayAt = 0;
+        if (owner.temporaryPillar.isActive()) owner.temporaryPillar.requestCleanup();
+        if (owner.temporaryBridge.isActive()) owner.temporaryBridge.requestCleanup();
+        if (owner.temporaryDescent.isActive()) owner.temporaryDescent.requestCleanup();
+    }
+
+    private void sayWay(ItemEntity item, String shape, int steps, int gap, String why) { sayWay(item.blockPosition(), shape, steps, gap, why); }
+
+    /** One line per way to a drop, in the game log as well as the journal: the thing, where it lies, how far up and across, the shape of the way and what it asks. */
+    private void sayWay(BlockPos cell, String shape, int steps, int gap, String why) {
+        ItemEntity item = owner.level() instanceof ServerLevel level && level.getEntity(wayFor) instanceof ItemEntity found ? found : target;
+        String id = item == null ? "" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem().getItem()).toString();
+        BlockPos feet = owner.blockPosition();
+        int rise = cell.getY() - feet.getY();
+        double across = Math.hypot(cell.getX() + .5D - owner.getX(), cell.getZ() + .5D - owner.getZ());
+        String text = "«" + id + "»: выпавшее " + cell.toShortString() + " " + (rise >= 0 ? "+" + rise : String.valueOf(rise))
+                + " вверх/" + Math.round(across * 10) / 10D + " вбок → " + shape
+                + (steps > 0 ? ", " + steps + " шагов земли" : gap > 0 ? ", " + gap + " клеток пола" : "")
+                + (why.isEmpty() ? "" : "; почему: " + why);
+        dev.aicompanion.CompanionDiagnostics.say(owner.diagnosticTrace(), "pickup_way", text, "entity", owner.getUUID(),
+                "item", id, "drop", cell.toShortString(), "rise", rise, "across", Math.round(across * 100) / 100D,
+                "shape", shape, "steps", steps, "gap", gap, "why", why);
+    }
     /** Only a leaf really under way is let go: the reset also clears the mining look the other work may be showing, and the hand the tool replaced comes back. */
     private void dropLeaf() { if (leaf != null) { leaf = null; leafBreaking.reset(); owner.putToolAway(); } }
 
     private static final int LEAVES_PER_DROP = 6;
     /** Where a leaf in the way is broken from: within reach and sight, off its own cell. */
     private static final CompanionRoute.Need LEAF_STAND = new CompanionRoute.Need(3.5, false, true, false);
-    private static final double REACH = 4.5;
     /** Leaves that grew on a tree; those a player set (persistent) are his, not in the way. */
     private static boolean naturalLeaves(net.minecraft.world.level.block.state.BlockState state) {
         return state.is(net.minecraft.tags.BlockTags.LEAVES) && state.hasProperty(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)
@@ -480,7 +817,7 @@ final class CompanionLoot {
         if (!naturalLeaves(state)) {
             leafBreaking.reset(); owner.putToolAway(); leaf = null; path = null; return;
         }
-        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > REACH * REACH
+        if (owner.getEyePosition().distanceToSqr(leaf.getCenter()) > CompanionReach.WORK_REACH * CompanionReach.WORK_REACH
                 || !CompanionMiningNavigation.visible(owner, owner.getEyePosition(), leaf)) {
             leafBreaking.reset();
             // The swing is let go: the hand the tool replaced comes back while he walks to it.
@@ -534,8 +871,22 @@ final class CompanionLoot {
      * in a ravine wall lay two blocks over his feet and was «out of reach» for a rule of a block and a half). The box is that
      * of a body standing at {@code at}; a full block between them leaves no overlap, as for the player.
      */
-    boolean touches(Vec3 at, ItemEntity item) {
-        return owner.getBoundingBox().move(at.subtract(owner.position())).inflate(1, .5, 1).intersects(item.getBoundingBox());
+    boolean touches(Vec3 at, ItemEntity item) { return touches(at, item.getBoundingBox()); }
+
+    /** The same box against a cell: a way that promises a cell promises a pickup ({@link CompanionMiningNavigation#touchesCell}). */
+    boolean touches(Vec3 at, AABB box) {
+        return owner.getBoundingBox().move(at.subtract(owner.position())).inflate(1, .5, 1).intersects(box);
+    }
+
+    /**
+     * A drop resting above him — the gold ore of a portal's top corner falls onto the obsidian under it, three over the
+     * ground — is reached by a jump, as a player does, not by waiting for it to be sucked in (the owner's two portals, 30.11).
+     * True when it is above his feet and within the hand's reach one across at most; the jump lifts him into it.
+     */
+    private boolean jumpFor(Vec3 at, AABB box) {
+        double up = box.minY - at.y;
+        if (up <= .5 || up > 3.2) return false;
+        return Math.abs(box.getCenter().x - at.x) <= 1.2 && Math.abs(box.getCenter().z - at.z) <= 1.2;
     }
     int collectedLogs() { return collectedLogs; }
     int collectedStone() { return collectedStone; }
@@ -583,6 +934,26 @@ final class CompanionLoot {
         for (BlockPos above = cell.above(); above.getY() <= cell.getY() + FALL_SCAN; above = above.above()) {
             BlockState state = level.getBlockState(above);
             if (!state.isAir()) return state.getBlock() instanceof FallingBlock && level.getBlockTicks().hasScheduledTick(above, state.getBlock());
+        }
+        return false;
+    }
+
+    /**
+     * Whether the route is a hop over a pit: two cells wide or more at his own level, or over the corner of one — the two cells
+     * beside the diagonal air, the drop beyond the corner of his own floor (CompanionMoves.jumpDiagonal).
+     */
+    private static boolean jumped(ServerLevel level, Path path) {
+        for (int i = 1; i < path.getNodeCount(); i++) {
+            var from = path.getNode(i - 1);
+            var to = path.getNode(i);
+            int dx = Math.abs(to.x - from.x), dz = Math.abs(to.z - from.z);
+            if (from.y == to.y && Math.max(dx, dz) >= 2) return true;
+            if (dx == 1 && dz == 1 && Math.abs(to.y - from.y) <= 1) {
+                BlockPos sideX = new BlockPos(from.x + Integer.signum(to.x - from.x), from.y - 1, from.z);
+                BlockPos sideZ = new BlockPos(from.x, from.y - 1, from.z + Integer.signum(to.z - from.z));
+                if (!level.getBlockState(sideX).isFaceSturdy(level, sideX, net.minecraft.core.Direction.UP)
+                        || !level.getBlockState(sideZ).isFaceSturdy(level, sideZ, net.minecraft.core.Direction.UP)) return true;
+            }
         }
         return false;
     }
@@ -641,7 +1012,7 @@ final class CompanionLoot {
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }
-    void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
+    void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); jumpSaid.clear(); wayTries = 0; }
     void resumeCollection() { collecting = true; }
-    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; pause(); }
+    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); jumpSaid.clear(); sites.clear(); rescanUntil = 0; wayTries = 0; diggingForWay = false; wayDigFor = null; finishWay(); pause(); }
 }

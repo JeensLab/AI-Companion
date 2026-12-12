@@ -44,6 +44,14 @@ final class CompanionJumps {
             Node from = path.getNode(landing - 1), to = path.getNode(landing);
             int dx = to.x - from.x, dz = to.z - from.z, width = Math.max(Math.abs(dx), Math.abs(dz));
             if (from.y - to.y >= 2) slows = true;
+            // A hop over a corner (CompanionMoves.jumpDiagonal): one cell across each axis, both cells beside it air. The game
+            // reads it as a plain step and never jumps it — he would walk off the corner into the pit.
+            if (width == 1 && dx != 0 && dz != 0 && from.y == to.y && corner(from, dx, dz)) {
+                slows = true;
+                double along = (mob.getX() - from.x - .5) * Integer.signum(dx) + (mob.getZ() - from.z - .5) * Integer.signum(dz);
+                if (landing == next && mob.onGround() && along >= EDGE) mob.getJumpControl().jump();
+                return;
+            }
             if (width < 2 || from.y != to.y || bridge(from, dx, dz, width)) continue;
             sprints = width >= RUN_FROM;
             slows = !sprints;
@@ -52,6 +60,18 @@ final class CompanionJumps {
             if (landing == next && mob.onGround() && along >= EDGE) mob.getJumpControl().jump();
             return;
         }
+    }
+
+    /** The two cells beside a diagonal step have no floor of their own: the step is a hop over the corner of a pit. A block with a
+     * shape to stand on (farmland's 15/16 too, which no face of the game's own is «full») or water under the cell is a floor. */
+    private boolean corner(Node from, int dx, int dz) {
+        for (var pos : new net.minecraft.core.BlockPos[]{
+                new net.minecraft.core.BlockPos(from.x + Integer.signum(dx), from.y - 1, from.z),
+                new net.minecraft.core.BlockPos(from.x, from.y - 1, from.z + Integer.signum(dz))}) {
+            var state = mob.level().getBlockState(pos);
+            if (!state.getCollisionShape(mob.level(), pos).isEmpty() || !state.getFluidState().isEmpty()) return false;
+        }
+        return true;
     }
 
     /** A bridge, not a pit: lava or a floor under a cell between the two nodes (CompanionMoves.bridge, CompanionNavigation.bridge). */
