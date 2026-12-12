@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.entity.CompanionBuildSummary;
 import dev.aicompanion.entity.CompanionBuildSummary.Row;
 import dev.aicompanion.entity.CompanionBuildSummary.Who;
@@ -50,11 +51,21 @@ public final class CompanionBuildWindowTests {
         h.assertTrue(name != null, "No building of the catalogue takes both what he gets and what the player brings");
         Row gets = empty.rows().stream().filter(row -> row.who() == Who.COMPANION && row.have() == 0 && row.need() <= 64).findFirst().orElseThrow();
         Row brings = empty.rows().stream().filter(row -> row.who() == Who.PLAYER && row.need() <= 64).findFirst().orElseThrow();
+        // Clear the test arena's low barrier ceiling over the selected template.
+        for (int x = 18; x < 18 + empty.width(); x++) for (int z = 14; z < 14 + empty.depth(); z++)
+            h.setBlock(new BlockPos(x, GROUND + 5, z), Blocks.AIR);
+        var site = new CompanionBuildPlacement.Site(name, h.absolutePos(new BlockPos(18, GROUND, 14)), 0);
+        var accepted = CompanionBuildPlacement.settle(s.player, name, site.rotation(), site.corner());
+        h.assertTrue(accepted.why() == null, "Board site rejected: " + accepted.why());
+        var board = CompanionBuildPlans.read(s.player, java.util.Set.of(site)).getFirst();
+        h.assertTrue(board.rows().equals(empty.rows()), "Board assignments differ from the catalogue");
         // The bag holds all of one row, and part of another that only the player has.
         s.companion.setItem(0, new ItemStack(gets.item(), gets.need()));
         int part = Math.max(1, brings.need() / 2);
         s.companion.setItem(1, new ItemStack(brings.item(), part));
         var now = CompanionBuildPlacement.summary(s.player, name);
+        var updated = CompanionBuildPlans.read(s.player, java.util.Set.of(site)).getFirst();
+        h.assertTrue(updated.rows().equals(now.rows()), "Board assignments did not follow the bag");
         for (Row row : now.rows()) {
             if (row.item() == gets.item()) h.assertTrue(row.who() == Who.COVERED && row.need() == gets.need() && row.have() >= gets.need(), "The covered row: " + row);
             else if (row.item() == brings.item()) {
@@ -75,6 +86,15 @@ public final class CompanionBuildWindowTests {
         h.assertTrue("Храм саванны, 7 на 9. Всё добуду сам.".equals(summary(covered, himself).line()), summary(covered, himself).line());
         h.assertTrue("Храм саванны, 7 на 9. Материалы есть.".equals(summary(covered).line()), summary(covered).line());
         h.assertTrue("Храм саванны, 7 на 9. Материалы есть.".equals(summary().line()), "An empty list of rows");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 10)
+    public static void hintsShowTheActualShortfallAndDestination(GameTestHelper h) {
+        var stone = new Row(Items.COBBLESTONE, 52, 13, Who.COMPANION);
+        var glass = new Row(Items.GLASS_PANE, 5, 3, Who.PLAYER);
+        h.assertTrue(stone.hint("Олег", false).contains("Олег добудет ещё 39"), "Wrong shortage");
+        h.assertTrue(glass.hint("Олег", true).contains("ещё 2 в сундук") && !glass.hint("Олег", false).contains("сундук"), "Wrong delivery");
         h.succeed();
     }
 
@@ -180,6 +200,168 @@ public final class CompanionBuildWindowTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void overlappingGhostsAreRefusedBeforeTheNextClientRefresh(GameTestHelper h) {
+        Setup s = setup(h);
+        var at = h.absolutePos(new BlockPos(18, GROUND, 14));
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 0, at).order(), "First site refused");
+        var overlap = CompanionBuildPlacement.settle(s.player, NAME, 1, at.east());
+        h.assertTrue(!overlap.order() && overlap.why() != null, "Two plans claim the same blocks");
+        h.assertTrue(!CompanionBuildPlacement.settle(s.player, NAME, 0, at).order(), "Double submission queued twice");
+        h.assertTrue(s.companion.startWork("build_house", NAME, 1).success(), "Cannot request a site");
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 2, at).why() != null
+                && NAME.equals(CompanionBuildPlacement.pendingName(s.player)), "Overlap consumed a pending order");
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 2, at.east(5)).why() == null
+                && CompanionBuildPlans.read(s.player, java.util.Set.of()).size() == 2, "Adjacent site refused");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingABoardAlsoForgetsTheChatResumeTarget(GameTestHelper h) {
+        Setup s = setup(h);
+        var at = h.absolutePos(new BlockPos(18, GROUND, 14));
+        var site = new CompanionBuildPlacement.Site(NAME, at, 0);
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 0, at).order(), "Site refused");
+        h.assertTrue(s.companion.startWork("build_house", site.item(), 1).success(), "Cannot begin");
+        h.assertTrue(CompanionBuildPlans.remove(s.player, site), "Cannot cancel");
+        s.companion.readAdditionalSaveData(CompanionHouseTests.saved(s.companion));
+        h.assertTrue(CompanionBuildPlans.takeInterrupted(s.companion) == null, "Cancelled site restarted on login");
+        h.assertTrue(!s.companion.startWork("build_house", "resume", 1).success(), "Chat restored a cancelled order");
+        h.assertTrue(!s.companion.startWork("build_house", site.item(), 1).success(), "Stale queued order restarted");
+        h.assertTrue(!s.companion.hasActiveWorkOrder(), "A cancelled job is running");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void cancellingWhileChoosingAnotherHouseDoesNotReviveTheOldSite(GameTestHelper h) {
+        Setup s = setup(h);
+        var site = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(18, GROUND, 14)), 0);
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 0, site.corner()).order(), "Site refused");
+        h.assertTrue(s.companion.startWork("build_house", site.item(), 1).success(), "Cannot begin");
+        h.assertTrue(CompanionBuildPlans.pause(s.player, site), "Cannot pause");
+        h.assertTrue(s.companion.startWork("build_house", OTHER_NAME, 1).success(), "Cannot request another house");
+        h.assertTrue(CompanionBuildPlans.remove(s.player, site) && OTHER_NAME.equals(CompanionBuildPlacement.pendingName(s.player)),
+                "Cancellation interrupted placement of a different site");
+        CompanionBuildPlacement.cancel(s.player);
+        h.assertTrue(!s.companion.startWork("build_house", "resume", 1).success(), "Restored a cancelled site from the previous order");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyTheActiveCopyCanResumeAndAPauseDuringLoginStillWins(GameTestHelper h) {
+        Setup s = setup(h);
+        var first = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(18, GROUND, 14)), 0);
+        var second = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(4, GROUND, 4)), 1);
+        for (var site : List.of(first, second))
+            h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, site.rotation(), site.corner()).order(), "Site refused");
+        var c = s.companion;
+        h.assertTrue(CompanionEvents.executeAction(s.player, "goal_pickaxes", "", 1).success(), "Cannot start earlier goal");
+        h.assertTrue(CompanionEvents.executeAction(s.player, "build_house", second.item(), 1).success(), "Cannot start second site");
+        var active = CompanionHouseTests.saved(c);
+        c.readAdditionalSaveData(active);
+        h.assertTrue(c.goals().state() == dev.aicompanion.entity.CompanionGoals.State.PAUSED_PLAYER, "Earlier goal reclaimed the order");
+        h.assertTrue(CompanionBuildPlans.pause(s.player, first) && second.item().equals(CompanionBuildPlans.takeInterrupted(c)),
+                "Pausing the other board lost the active site");
+        c.readAdditionalSaveData(active);
+        h.assertTrue(CompanionBuildPlans.pause(s.player, second) && CompanionBuildPlans.takeInterrupted(c) == null,
+                "Pause before login sync was ignored");
+        active.remove("ActiveBuildSite");
+        c.readAdditionalSaveData(active);
+        h.assertTrue(CompanionBuildPlans.takeInterrupted(c) == null, "An unrelated active order revived a paused site");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void twoCopiesKeepTheirOwnSitesAfterAnInterruptionAndReload(GameTestHelper h) {
+        Setup s = setup(h);
+        var first = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(18, GROUND, 14)), 0);
+        var second = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(4, GROUND, 4)), 1);
+        for (var site : List.of(first, second)) {
+            var result = CompanionBuildPlacement.settle(s.player, NAME, site.rotation(), site.corner());
+            h.assertTrue(result.why() == null, "Site rejected: " + result.why());
+        }
+        h.assertTrue(s.companion.startWork("build_house", first.item(), 1).success(), "First site did not start");
+        h.assertTrue(CompanionBuildPlans.pause(s.player, second) && first.equals(CompanionBuildPlacement.activeSite(s.player)),
+                "Pausing the other board interrupted this build");
+        long pausedId = s.companion.activeWorkId();
+        h.assertTrue(CompanionBuildPlans.pause(s.player, first) && CompanionBuildPlacement.activeSite(s.player) == null,
+                "The active board did not pause its build");
+        var paused = s.companion.workResult(pausedId);
+        h.assertTrue(paused != null && !paused.success() && paused.message().contains("Стройка на паузе."),
+                "The board must also pause an order issued in chat: " + paused);
+        var data = CompanionHouseTests.saved(s.companion);
+        s.companion.readAdditionalSaveData(data);
+        h.assertTrue(CompanionBuildPlans.takeInterrupted(s.companion) == null, "Manual pause lost on login");
+        var restored = CompanionBuildPlans.read(s.player, java.util.Set.of());
+        h.assertTrue(restored.size() == 2 && restored.stream().allMatch(b -> !b.active() && b.preview() != null && !b.rows().isEmpty()),
+                "The paused or queued site was lost on reload");
+        h.assertTrue(s.companion.startWork("build_house", second.item(), 1).success()
+                && second.equals(CompanionBuildPlacement.activeSite(s.player)), "Another copy resumed at the first site");
+        h.assertTrue(CompanionBuildPlans.remove(s.player, second) && CompanionBuildPlacement.activeSite(s.player) == null,
+                "Cancelling the active board did not stop the build");
+        s.companion.readAdditionalSaveData(CompanionHouseTests.saved(s.companion));
+        var kept = CompanionBuildPlans.read(s.player, java.util.Set.of(first));
+        h.assertTrue(kept.size() == 1 && first.equals(kept.getFirst().site()) && kept.getFirst().preview() == null,
+                "Cancellation or reload changed the wrong site");
+        h.assertTrue(s.companion.startWork("build_house", first.item(), 1).success()
+                && first.equals(CompanionBuildPlacement.activeSite(s.player)), "Could not resume the saved site");
+        h.assertTrue(!CompanionBuildPlans.pause(s.player, second) && first.equals(CompanionBuildPlacement.activeSite(s.player)),
+                "An obsolete board changed the resumed build");
+        s.companion.stopGatheringForPlayer();
+        h.assertTrue(CompanionBuildPlans.remove(s.player, first), "Cannot remove paused site");
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 4200)
+    public static void anActivePlankHouseAlsoContinuesAtItsOriginalBase(GameTestHelper h) {
+        var c = CompanionHouseTests.setup(h);
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        CompanionHouseTests.start(h, c);
+        BlockPos[] base = {null};
+        h.onEachTick(() -> {
+            if (base[0] == null) {
+                var tag = CompanionHouseTests.saved(c);
+                if (tag.getCompound("SmallHouse").getLongArray("Placed").length == 0) return;
+                base[0] = CompanionHouseTests.base(c);
+                c.readAdditionalSaveData(tag);
+                var order = CompanionBuildPlans.takeInterrupted(c);
+                h.assertTrue("resume дом".equals(order) && c.startWork("build_house", order, 1).success(), "No restart");
+            }
+            if (c.hasActiveWorkOrder()) return;
+            h.assertTrue(c.didLastTaskSucceed() && base[0].equals(CompanionHouseTests.base(c)), c.getLastTaskResult());
+            CompanionHouseTests.complete(h, c, "oak");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void rememberingTheFinishedHouseDoesNotRepairIt(GameTestHelper h) {
+        var c = CompanionHouseTests.setup(h);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        CompanionHouseTests.start(h, c);
+        boolean[] broken = {false};
+        h.onEachTick(() -> {
+            if (broken[0] || c.isGatheringTask() || !c.didLastTaskSucceed()) return;
+            CompanionHouseTests.complete(h, c, "oak");
+            broken[0] = true;
+            var wall = CompanionHouseTests.base(c).offset(1, 1, 4);
+            player.teleportTo(wall.getX() + .5, wall.getY(), wall.getZ() + 1.5);
+            for (int i = 0; i < 2; i++) h.assertTrue(CompanionEvents.executeAction(player, "set_home", "", 1).success(), "Home refused");
+            h.assertTrue(player.gameMode.destroyBlock(wall), "Cannot break wall");
+            c.setItem(1, new ItemStack(Items.OAK_PLANKS, 16));
+            h.runAfterDelay(500, () -> {
+                h.assertTrue(h.getLevel().isEmptyBlock(wall) && !c.hasActiveWorkOrder(), "He undid the player's demolition");
+                CompanionHouseTests.start(h, c);
+                h.runAfterDelay(450, () -> {
+                    h.assertTrue(h.getLevel().getBlockState(wall).is(Blocks.OAK_PLANKS) && c.didLastTaskSucceed(), "Explicit repair failed");
+                    h.succeed();
+                });
+            });
+        });
+    }
+
+    // At night he also has a spare torch. It must never end up in a cell he has to clear on resume.
     /** A queue of its own: CompanionMultitaskSupport.link closes every other test's link, and these two tests run side by side. */
     private static dev.aicompanion.client.CompanionParkLink link(GameTestHelper h, CompanionEntity companion) {
         var link = new dev.aicompanion.client.CompanionParkLink();

@@ -71,6 +71,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public boolean cancel(long id) { return queue.cancel(id); }
+    void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
     public void cancelAll(boolean clearHistory) { queue.cancelAll(clearHistory, false); }
     /** {@code byPlayer}: the player's cancel, which releases the smelts the tasks held; otherwise they are orphaned. */

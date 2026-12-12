@@ -96,4 +96,20 @@ public final class CompanionSpeechTests {
         h.assertTrue(cancelled.equals("Ладно, остановился."),"Cancellation became a complaint or success");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void buildingPauseAndResumeNeverSoundLikeCompletion(GameTestHelper h) {
+        var house = List.of(new PlannedAction("build_house", 0, 1, "бревенчатый дом@4,5,6,1"));
+        for (var report : List.of("Стройка на паузе.", "План остановлен: Стройка на паузе.")) {
+            var heard = CompanionDialogue.heard(house, CompanionDialogue.summarize(house, report), true, false);
+            h.assertTrue(heard.equals("Окей, стройка пока на паузе."), "Wrong pause reply: " + heard);
+        }
+        var resumed = CompanionDialogue.acknowledge(List.of(new PlannedAction("build_house", 0, 1, "resume")));
+        h.assertTrue(resumed.equals("Окей, продолжим стройку."), "Wrong resume reply: " + resumed);
+        h.assertTrue(CompanionDialogue.acknowledge(house).contains("бревенчатый дом"), "New house sounded like a resume");
+        h.assertTrue(!CompanionDialogue.summarize(house, "Строю дом.").contains("Дом готов"), "Progress became success");
+        h.assertTrue(CompanionDialogue.summarize(house, "Построил: бревенчатый дом. Место: 4, 5, 6.").contains("Дом готов"),
+                "Lost completion of a real template");
+        h.succeed();
+    }
 }
