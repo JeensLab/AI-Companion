@@ -12,6 +12,7 @@ import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches;
 import dev.aicompanion.entity.CompanionPet;
 import dev.aicompanion.entity.CompanionPlayerDeaths;
+import dev.aicompanion.entity.CompanionReach;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -328,6 +329,16 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) {
+        // An ore order is no chain: its promise is the number the world and the bag really give, and the task line says that number,
+        // not the wish the model said (the owner, 27.11: «добыть золото (16 бл. руды)» over ten ore blocks, the promise ten, and
+        // «накопал только 3 из 10» — one honest number on the line, in the promise and in the report).
+        if ("mine_ore".equals(action.type())) return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
+            int promise = companion.orePromise(action.item(), action.count());
+            return new CompanionPlanRunner.Expansion(java.util.List.of(new PlannedAction(action.type(), action.seconds(), promise,
+                    action.item(), action.slot(), action.location())), null);
+        });
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
@@ -350,6 +361,28 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), leavesRefusal(companion, level, action.count()));
             // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
             item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, action.count());
+            // A kind order («добудь забор», «все заборы») names a group, not a species: the member of the kind that stands here
+            // is the one taken, so the cherry fence that stands answers an order for a fence, as the game's own tag says.
+            boolean all = action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
+            if (item.startsWith("#")) {
+                String member = memberOf(companion, item, all ? 0 : action.count(), all);
+                if (member == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не понял, какой предмет нужен.");
+                item = member;
+            }
+            // «Все такие блоки добудь что видишь»: every block of the kind that really stands in the search box, resolved
+            // against the world — the client guessed no number, and none is invented here. Nothing of it about is said.
+            // Leaves are no blocks of an item (their own chain sizes the crown): an all-order for them is a stack, as any
+            // leaf order without a number is.
+            int asked = action.count();
+            if (all) {
+                if (leafOrder) asked = 64;
+                else {
+                    CompanionReach.Available seen = companion.obtainAvailable(item);
+                    asked = seen == null ? 0 : seen.count();
+                    if (asked <= 0) return new CompanionPlanRunner.Expansion(java.util.List.of(),
+                            "Рядом не вижу «" + itemName(item) + "»: нечего добывать.");
+                }
+            }
             // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
             if (byTheBag && dev.aicompanion.entity.CompanionLeaves.isFamily(item))
                 return new CompanionPlanRunner.Expansion(java.util.List.of(
@@ -357,14 +390,57 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A leaf order short of its count takes only the part the bag lacks — the leaves of every kind he carries count
             // toward it — and is checked as one count of leaves, not as the species of the tree he came at.
             String check = item;
-            int need = action.count();
+            int need = asked;
             if (leafOrder && !byTheBag) {
-                need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
+                need = asked - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
+            // An order is done when the thing is in the bag, in the count asked — never because a block of it still stands in the
+            // world. The bag answers before any search and any plan: a block mined and its drop picked up leaves no block to find,
+            // and a search finding none must not call a met order a failure (the owner, 25.11).
+            // THE BAG IS NOT THE ARBITER while a block of the item still stands (the owner's reports, 28.11): a second «добудь
+            // калитку» over a gate already in the bag answered «готово» and never went for the gate on the map, and gold from
+            // the blocks of before met an order whose planned gold block still stood on his staircase. So the bag answers only
+            // when the order itself brought the count (what it held at its start is no part of it), or when a number was said
+            // («добудь 2 калитки»), or when no block of the item is about him at all — and then it says so honestly.
+            int have = companion.carriedCount(item);
+            // In the Nether on the errand the way home is part of the chain (nether_back): the bag's answer must not drop it, so
+            // there the plan is made as before and its own steps carry him out.
+            boolean away = level.dimension() == net.minecraft.world.level.Level.NETHER;
+            // An order for more than the world gives promises only what is there (PATH7: «добудь обсидиан» is a portal frame's
+            // ten, and one block above him is one): the same reach answer the work asks, so the phrasing cannot change it.
+            CompanionReach.Available world = leafOrder || away ? null : companion.obtainAvailable(item);
+            boolean standing = world != null && world.some();
+            boolean counted = asked > 1;
+            int gathered = leafOrder ? have : companion.obtainGathered(item);
+            if (!away && (counted ? have >= asked : gathered >= asked || !standing && have >= asked))
+                return new CompanionPlanRunner.Expansion(java.util.List.of(new PlannedAction("verify_item", 0, asked, check)), null);
+            // The chain is asked for the total it must hold, not only the part missing: the bag's own count is no part of the
+            // plan's work, so a block that stands is taken even where the bag already meets a count that was not said (one of
+            // them at least, the owner 28.11). A leaf order counts every kind of leaf it carries and keeps its own part.
+            // On the errand in the Nether the chain is asked for the count it asked (the way home is part of it): the bag
+            // that already meets it must not make it ask for more.
+            if (!leafOrder) need = away ? asked : all ? asked + have : have + Math.max(1, asked - have);
+            // What lies about him of the thing is taken before anything is made or dug for it — the same rule a block lying there
+            // follows: a drop still waiting is fetched by the pickup, and the bag is checked after it. A re-search that finds no
+            // block of the item is no reason to give the order up while its drop lies on the ground.
+            int lying = 0;
+            // The pickup is no step of the errand's own (only the digging and the way back run there): a drop in the Nether is
+            // fetched by the chase as he digs, not by a step of the chain.
+            if (!leafOrder && !away) lying = dev.aicompanion.entity.CompanionPickUp.lying(level, companion.blockPosition(), companion.pickUpRadius(),
+                    item, companion.getOwnerId());
             var plan = companion.obtainPlan(item, need);
-            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
+            if (plan.refused() && lying == 0) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
+            // The promise is what the chain really produces (one block of his own lava is one obsidian), never more. The errand's
+            // own walk to the portal and back is no produce: the last step that gives the item is counted.
+            int produced = 0;
+            for (var step : plan.steps())
+                if (!step.type().equals("nether_go") && !step.type().equals("nether_back")) produced = step.count();
+            int promised = world == null ? need : Math.min(need, have + lying + produced);
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
+            // What lies about him of the thing goes first: the pickup claims it and walks to it, and the plan's own work is made
+            // from the bag it left (a replan after the pickup drops the step it made needless).
+            if (lying > 0) steps.add(new PlannedAction("pick_up", 0, Math.clamp(need - have, 1, 64), item));
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
             // «дай земли» is left for a world with no soil about him (the owner, 18.11: «до листвы не достану — дай земли»
             // over dirt he could dig). Sized for the leaves the order will come at, not only the first: a stair that serves part
@@ -374,7 +450,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
             if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
             for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
-            steps.add(new PlannedAction("verify_item", 0, action.count(), check));
+            steps.add(new PlannedAction("verify_item", 0, world == null ? asked : promised, check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });
     }
@@ -392,6 +468,51 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         String why = soil ? "до листвы не достану, дай земли."
                 : tooHigh ? "до листвы не достану даже со столбом." : "рядом листвы не вижу.";
         return "У меня " + have + " из " + count + " — " + why;
+    }
+
+    /**
+     * The one item a kind order takes («#minecraft:fences»): what he already carries of the kind answers first — the bag that
+     * meets the order is the answer — then the member of the kind that stands in his search box, and only then a member the
+     * chain can make of what he carries. Null when the game's tag names nothing.
+     */
+    private static String memberOf(CompanionEntity companion, String group, int count, boolean all) {
+        java.util.List<net.minecraft.world.item.Item> members = dev.aicompanion.entity.CompanionItemLookup.members(group);
+        if (members.isEmpty()) return null;
+        // Every block of the kind is what an all-order wants: the bag is no answer there, the world is.
+        if (!all && count > 0) for (var member : members) {
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(member).toString();
+            if (companion.carriedCount(id) >= count) return id;
+        }
+        String standing = null;
+        int most = 0;
+        for (var member : members) {
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(member).toString();
+            var seen = companion.obtainAvailable(id);
+            if (seen != null && seen.count() > most) { most = seen.count(); standing = id; }
+        }
+        if (standing != null) return standing;
+        // None of the kind about: a member the chain can make of what he carries, else the first of the kind.
+        for (int at = 0; at < Math.min(members.size(), 16); at++) {
+            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(members.get(at)).toString();
+            if (!companion.obtainPlan(id, Math.max(1, count)).refused()) return id;
+        }
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(members.getFirst()).toString();
+    }
+
+    /** The name the game shows for an item id, for a refusal that names it. */
+    private static String itemName(String id) {
+        var key = net.minecraft.resources.ResourceLocation.tryParse(id);
+        var item = key == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
+        return item == null ? id : new net.minecraft.world.item.ItemStack(item).getHoverName().getString();
+    }
+
+    /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag.beginObtain). */
+    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion != null) companion.beginObtain(action.item());
+            return null;
+        });
     }
 
     @Override public CompletableFuture<Integer> carried(String item) {
