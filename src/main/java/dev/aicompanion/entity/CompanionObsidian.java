@@ -30,9 +30,10 @@ import java.util.function.Predicate;
  * so the lava under the water sets, the obsidian mined with a pickaxe that takes it and picked up, his water scooped back before
  * the next lava and at the end. With no lava about he makes it of his own bucket of lava (the player 19.11): a hole dug beside him
  * in the ground, his lava poured into it, his water over it, the block waited for, his water scooped back before the dig. Obsidian
- * already lying about is mined too, but never a portal's; one on a site where the player builds only when nothing free-standing is
- * about — his building is protected while other obsidian exists, and the blocks he set down himself are still minable when he asks
- * for them. A bucket of lava or water dropped within his hand is a source as much as one in his bag: it is taken up before the first
+ * already lying about is mined too, but never the frame of a lit portal while anything else is about; a frame that holds no
+ * portal is no portal, so a portal put out or one with a block missing gives its obsidian like any block of his, and one on a
+ * site where the player builds is taken after the blocks lying about — his building is protected only while other obsidian
+ * exists. A bucket of lava or water dropped within his hand is a source as much as one in his bag: it is taken up before the first
  * pour. The obsidian his own water set is his wherever it lies. Under the obsidian there is often more lava: a block with his water
  * over it is mined, as the water runs into the hole and sets the lava under it before the drop falls; a dry one over lava or beside it
  * is left (its drop would burn).
@@ -50,7 +51,7 @@ final class CompanionObsidian {
     /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
     private static final double REACH = 4.5;
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
-    private static final int DEPTH = 32;
+    static final int DEPTH = 32;
     /** Pours one order takes at most, walks to one place before it is passed over, lava cells of one pond remembered as his. */
     private static final int POURS = 16, LEGS = 8, BODY = 512;
     /** How far his water runs from where it is poured (seven cells on the level) and how deep the lava under it is his. */
@@ -71,6 +72,12 @@ final class CompanionObsidian {
     private static final int HOLE_NEAR = 3;
     private static final float HOLE_HARDEST = 3;
     private static final int SET_TICKS = 60;
+    /** Ticks the make waits for the drop of the dig to be taken out of the hole before the lava goes in: it would burn it. */
+    private static final int DIG_DROP_WAIT = 40;
+    /** Ticks past the settle the work still waits while the pickup has the drop of what he mined and is walking to it. */
+    private static final int PICKUP_WAIT = 200;
+    /** Ticks the hole waits for a drop lying in it to be taken before it is given up: a drop the pickup never gets must not hold the order open. */
+    private static final int HOLE_DROP_WAIT = 200;
     /** On a site of the player's, at most this many obsidian touching (corners too) are blocks lying about; more are something he builds. */
     private static final int LOOSE = 2;
 
@@ -80,12 +87,16 @@ final class CompanionObsidian {
     private int wanted, before, mined, pours, legs;
     private long nextLook, settleAt;
     private boolean retried;
+    /** A block of a lit portal's frame was broken for the order: nothing else lay about, and the portal went out with it. */
+    private boolean frameTaken;
     /** The obsidian he mines; the cell over lava he goes to pour into; his water standing; the cells to stand at for either. */
     private BlockPos target, aim, water;
     /** The hole his own lava goes into, his water over it, the stage of it, when the water was poured, blocks made of buckets, and the lava of a block that did not set. */
     private BlockPos made, madeWater, madeLava;
     private int madeStep, fromBuckets;
     private long madeAt;
+    /** Ticks spent waiting for the drop of the hole being dug to be taken before the lava is poured into it. */
+    private int digDropWaited;
     /** The ground block dug out for the hole of his own lava and the drop it gave, kept until the hole is filled back. */
     private BlockState madeFloor;
     private Item madeFloorDrop;
@@ -93,6 +104,8 @@ final class CompanionObsidian {
     private BlockPos holeCell;
     private BlockState holeFloor;
     private Item holeDrop;
+    /** Ticks spent waiting for a drop lying in the hole to be taken before the hole is given up. */
+    private int holeDropWaited;
     private Set<BlockPos> stands = Set.of();
     private Path path;
     /** Where he stood when the block came within his reach and sight. */
@@ -198,17 +211,35 @@ final class CompanionObsidian {
 
     /**
      * Whether obsidian he may mine lies within his reach now: it is mined where it lies, so no lava is cooled and no bucket of
-     * water is needed for it. What a portal's frame is and what lies beside lava is not, and what stands on a site of the player's
-     * only when nothing free-standing is about — his building is protected while other obsidian exists, and the blocks he set down
-     * himself are still minable when he asks for them.
+     * water is needed for it. What lies beside lava is not his; a frame that holds no portal is his as any block is, and a lit
+     * portal's frame only when nothing else is about — his building is protected while other obsidian exists.
      */
     static boolean liesAbout(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
-        Predicate<BlockPos> site = CompanionPicking.sites(c, level);
-        // The block under his feet is one a player mines too: its drop comes to rest in the hole it leaves and he steps down to it.
-        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN),
-                pos -> !laid.test(pos) && free(level, pos, site, false)) != null
-                || nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN),
-                pos -> !laid.test(pos) && free(level, pos, site, true)) != null;
+        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> !laid.test(pos) && free(level, pos)) != null;
+    }
+
+    /**
+     * What the world about him really gives of obsidian by the one search and the one reach answer (CompanionWaySearch,
+     * CompanionReach): the blocks he can mine — walked to, across, up a column of his soil or under his feet — and no portal's,
+     * none beside lava — and one block for each bucket of lava of his that water can be had for (a bucket makes one). A block the
+     * player set down himself lying about is his too: the order named obsidian, and «do not break the player's build» keeps the
+     * soil a way lays, never the target (the owner hung obsidian above his own base and «добудь обсидиан» found nothing); a wall
+     * of three and more touching is his building and keeps it (CompanionObsidian.loose, #208).
+     * The buckets are the fallback after the blocks that lie there: what is in the world is taken first.
+     */
+    static CompanionReach.Available available(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
+        CompanionReach.Available found = CompanionWaySearch.available(c, level, Items.OBSIDIAN, requested(c, level, laid));
+        int lava = 0;
+        boolean waterBucket = false;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            if (c.getItem(slot).is(Items.LAVA_BUCKET)) lava += c.getItem(slot).getCount();
+            if (c.getItem(slot).is(Items.WATER_BUCKET)) waterBucket = true;
+        }
+        int count = found.count() + (waterBucket ? lava : 0);
+        // Lava about gives one block for each source his water cools, and how many there are is the work's own to find: the
+        // order's promise stays whole there, and the work says how far it got (a bucket of his own is counted above).
+        if ((waterBucket || CompanionWaterFill.refusal(level) == null) && CompanionChores.about(c, level, Items.LAVA_BUCKET)) count = Integer.MAX_VALUE;
+        return new CompanionReach.Available(count, found.soil(), count > found.count());
     }
 
     /** mine_obsidian: {@code count} more obsidian in his bag. Null when the work may start, else why not. */
@@ -216,9 +247,9 @@ final class CompanionObsidian {
         String refusal = refusal(c.level(), w.items.carriedItems());
         if (refusal != null) return CompanionActionResult.failed(refusal);
         reset();
-        wanted = count; before = w.items.countCarried(Items.OBSIDIAN); mined = pours = 0; water = null; ending = null; nextLook = settleAt = 0; retried = false;
-        made = madeWater = madeLava = null; madeStep = fromBuckets = 0; madeAt = 0;
-        madeFloor = null; madeFloorDrop = null; holeCell = null; holeFloor = null; holeDrop = null;
+        wanted = count; before = w.items.countCarried(Items.OBSIDIAN); mined = pours = 0; water = null; ending = null; nextLook = settleAt = 0; retried = false; frameTaken = false;
+        made = madeWater = madeLava = null; madeStep = fromBuckets = 0; madeAt = 0; digDropWaited = 0;
+        madeFloor = null; madeFloorDrop = null; holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0;
         his.clear(); passed.clear();
         fetch = null; fetchless.clear();
         // The buckets lying within his hand are his before the first pour: the plan counted them as the source (CompanionObtain).
@@ -239,24 +270,31 @@ final class CompanionObsidian {
 
     /** One tick of the order: obsidian mined while there is some, else his water back, else on to the next lava and over it, else made of his own buckets. */
     void tick(ServerLevel level) {
+        if (ending != null) {
+            if (!takeWaterBack(level)) return;
+            // The hole he dug for his own lava is filled back before the order ends, even from where he stands now: the ground
+            // looks as it did. No way back to it: the hole stays, no block invented (refill gives it up).
+            if (refill(level, true)) return;
+            end(ending);
+            return;
+        }
         // The floor of the hole he dug for his own lava is put back once the block is gone and his water is scooped.
         if (refill(level, true)) return;
-        if (ending != null) { if (takeWaterBack(level)) end(ending); return; }
         site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
         int got = got();
-        if (got >= wanted) { if (takeWaterBack(level)) end(true, "Накопал обсидиана: " + got + "."); return; }
+        if (got >= wanted) {
+            // The order is not done on top of his own column: mine, step down dismantling it behind him, then the drop.
+            if (descend()) return;
+            if (takeWaterBack(level)) end(true, "Накопал обсидиана: " + got + "." + (frameTaken ? " Разобрал рамку портала — другого обсидиана рядом не было." : ""));
+            return;
+        }
         if (refusal(level, w.items.carriedItems()) != null) { end(false, NO_PICKAXE + short_(got)); return; }
         // A block of his own buckets is being made: the hole, his lava, his water, the block waited for.
         if (madeStep != 0) { make(level, got); return; }
         if (mined >= wanted) { collect(level, got); return; }
-        if (target != null && !minable(level, target, true)) { target = null; w.breaking.reset(); w.resetApproach(); }
+        if (target != null && !minable(level, target)) { target = null; w.breaking.reset(); w.resetApproach(); }
         if (target == null && level.getGameTime() >= nextLook) {
-            target = nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> minable(level, pos, false));
-            // Nothing free-standing within his reach: the obsidian the player set down on his own site is minable too, never a portal's
-            // frame and never over lava — the building is protected only while other obsidian is about. Mid-pour his water ties the
-            // search to its run (minable), so a free-standing block farther off does not keep a site block inside the run standing:
-            // «free first» holds only among what he can take without leaving his water.
-            if (target == null) target = nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> minable(level, pos, true));
+            target = nearestMineable(level);
             if (target == null) nextLook = level.getGameTime() + LOOK;
         }
         if (target != null) { mine(level, got); return; }
@@ -365,19 +403,36 @@ final class CompanionObsidian {
     }
 
     /**
-     * Enough is mined: his water back first, the drops floating in it (the pickup takes no drop over a pit under water) settle in
-     * the dry holes, then they are picked up (the work waits while the pickup runs). What is still not in his bag after that is
-     * lost, burnt or washed away, and more is mined.
+     * Enough is mined: his column comes down first — he steps down it dismantling it behind him, and the drop waits below — then
+     * his water back, the drops floating in it (the pickup takes no drop over a pit under water) settle in the dry holes, then
+     * they are picked up (the work waits while the pickup runs). What is still not in his bag after that is lost, burnt or washed
+     * away, and more is mined.
      */
     private void collect(ServerLevel level, int got) {
+        if (descend()) return;
         if (!takeWaterBack(level)) return;
         long now = level.getGameTime();
         if (settleAt == 0) { settleAt = now + SETTLE; return; }
         if (now < settleAt) return;
         if (!retried) { retried = true; c.retryHarvestPickup(); return; }
+        // The pickup still has the drop of what he mined and is walking to it (into the hole he dug, from the cell beside it):
+        // the work waits while it runs, as it does for the drops settling in his water — bounded, so a drop the pickup cannot
+        // get ends the order honestly, as before.
+        if (c.hasPendingLoot() && now < settleAt + PICKUP_WAIT) return;
         event("obsidian_drops_lost", "mined", mined, "loot", c.loot.diagnosticState());
         mined = got; settleAt = 0; retried = false;
     }
+
+    /** Mine, step down the column dismantling it behind him, take the drop: true while the column is still coming down. */
+    private boolean descend() {
+        if (c.temporaryBridge.isActive() || c.temporaryBridge.isRecovering()) { c.temporaryBridge.requestCleanup(); return true; }
+        if (!c.temporaryPillar.isActive() && !c.temporaryPillar.isRecovering()) return false;
+        c.temporaryPillar.requestCleanup();
+        return true;
+    }
+
+    /** The drop of what he mined is not in his bag yet: descending for it or walking to it is not standing still. */
+    boolean waitingForHisDrop() { return mined > got(); }
 
     private String short_(int got) { return got == 0 ? "" : " Накопал " + got + " из " + wanted + "."; }
 
@@ -390,6 +445,9 @@ final class CompanionObsidian {
 
     private void end(CompanionActionResult result) {
         if (water != null) { ending = result; return; }
+        // The hole of his own lava is filled back first, walking back to it if he has stepped away: the order ends on ground
+        // that looks as it did (the ending step above finishes it once the hole is filled or given up).
+        if (holeCell != null) { ending = result; return; }
         // The lava of a block that did not set goes back into his empty bucket once his water is in its own.
         if (madeLava != null && c.level() instanceof ServerLevel level) {
             boolean back = takeLavaBack(c, level, madeLava);
@@ -417,32 +475,105 @@ final class CompanionObsidian {
     private void reset() { target = aim = null; stands = Set.of(); path = null; foothold = null; legs = 0; fetch = null; }
 
     /**
-     * Obsidian he may mine now: his own or lying about but no portal's, its drop safe from lava, and on a site of the player's only
-     * when {@code onSite} — nothing free-standing was found, so the blocks the player set down himself are his to take, those lying
-     * about (loose), not a frame he is still setting.
+     * Obsidian he may mine now, by what a player would take first: what lies about him free (0), his own blocks lying about
+     * (1), what he built — a wall, a frame that holds no portal (2) — and, only when nothing of those is about, the frame of a
+     * lit portal (3), which goes out when its block is broken. Nothing of the portal-build work's own is taken, and the block
+     * under his feet is mined too, as a player mines it: its drop rests in the hole and he steps down into it.
      */
-    private boolean minable(ServerLevel level, BlockPos pos, boolean onSite) {
-        // The block under his feet is mined too, as a player mines it: its drop rests in the hole and he steps down into it.
-        if (passed.contains(pos)) return false;
+    private static final int FREE = 0, LYING = 1, BUILT = 2, LIT = 3, NO = -1;
+
+    private int tier(ServerLevel level, BlockPos pos) {
+        if (passed.contains(pos)) return NO;
         // While his water is out, only what it sets: a walk to obsidian far off would leave the water behind him.
-        if (water != null && !pos.closerThan(water, SPREAD + 1)) return false;
-        if (site.test(pos) && (!onSite || !his.contains(pos) && !loose(level, pos))) return false;
-        if (w.portal.laid(pos)) return false;
-        if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(Blocks.OBSIDIAN)) return false;
-        if (!his.contains(pos) && (portal(level, pos) || frame(level, pos))) return false;
-        return safe(level, pos);
+        if (water != null && !pos.closerThan(water, SPREAD + 1)) return NO;
+        if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(Blocks.OBSIDIAN)) return NO;
+        if (w.portal.laid(pos)) return NO;
+        if (!safe(level, pos)) return NO;
+        // A lit portal's frame is a portal wherever it stands: taken only when nothing else is about.
+        if (portal(level, pos)) return LIT;
+        if (his.contains(pos)) return FREE;
+        // A frame that holds no portal is no portal, but it is still a frame: what lies free and what lava makes come first.
+        if (frame(level, pos)) return BUILT;
+        if (!site.test(pos)) return FREE;
+        if (loose(level, pos)) return LYING;
+        return BUILT;
     }
 
-    /** Whether the block at this cell is his to mine at all: no portal's frame, its drop safe from lava, and on a site only when {@code onSite}. */
-    private static boolean free(ServerLevel level, BlockPos pos, Predicate<BlockPos> site, boolean onSite) {
-        return level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.OBSIDIAN) && (!site.test(pos) || onSite && loose(level, pos))
-                && !portal(level, pos) && !frame(level, pos) && safe(level, pos);
+    private boolean minable(ServerLevel level, BlockPos pos) { return tier(level, pos) != NO; }
+
+    /** The nearest block of the lowest tier about him: a player takes what lies free, then his own, then what he built. */
+    private BlockPos nearestMineable(ServerLevel level) {
+        BlockPos lying = nearestIn(level, FREE);
+        if (lying == null) lying = nearestIn(level, LYING);
+        if (lying != null) return lying;
+        // Lava at hand, or a bucket of his own, makes the obsidian before a block of his own building is broken for it.
+        if (lavaToCool(level) || canMake()) return null;
+        BlockPos built = nearestIn(level, BUILT);
+        return built != null ? built : nearestIn(level, LIT);
+    }
+
+    private BlockPos nearestIn(ServerLevel level, int want) {
+        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> tier(level, pos) == want);
+    }
+
+    /** Whether lava he can set with his water lies about: a source with air over it, off his site, and the water for it. */
+    private boolean lavaToCool(ServerLevel level) {
+        if (pours >= POURS || slot(Items.WATER_BUCKET) < 0) return false;
+        return nearest(c, level, DEPTH, state -> state.is(Blocks.LAVA), pos -> !passed.contains(pos)
+                && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir() && !site.test(pos)) != null;
+    }
+
+    /** Whether his own bucket of lava and his water make a block where he stands. */
+    private boolean canMake() { return slot(Items.LAVA_BUCKET) >= 0 && slot(Items.WATER_BUCKET) >= 0; }
+
+    /**
+     * Whether the block at this cell is his to mine at all: not one the portal-build work is still setting, its drop safe from
+     * lava. A frame that holds no portal is no portal and is his as any obsidian is; a lit portal's frame is his only when
+     * nothing else lies about ({@link #requested}).
+     */
+    private static boolean free(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.OBSIDIAN) && safe(level, pos);
+    }
+
+    /** Whether the block at this cell is his to mine at all: lava beside it keeps it, and nothing else. */
+    static String whyFree(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(Blocks.OBSIDIAN)) return CompanionWaySearch.Mine.OTHER;
+        return safe(level, pos) ? null : CompanionWaySearch.Mine.LAVA;
+    }
+
+    /**
+     * The rule for an explicit obsidian order, named for the search's line: a block of a lit portal's frame and lava beside it
+     * keep a block, and a block the portal-build work is still setting keeps it. A frame that holds no portal is no portal —
+     * a portal put out, or one with a block missing — so its obsidian is what the order names, as a wall of the player's is
+     * when nothing else is about: his own blocks are taken when he asks for them (the owner, 02.12: two unlit portals in his
+     * base, «добудь 12 обсидиана» refused over their twenty-six blocks).
+     *
+     * A lit portal is another matter: while any other block of obsidian may be mined, its frame is left whole, and only when
+     * there is nothing else at all is the nearest block of the lit frame taken (and the order says so).
+     */
+    static CompanionWaySearch.Mine requested(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
+        Predicate<BlockPos> site = CompanionPicking.sites(c, level);
+        boolean nothingElse = !anyButLit(c, level, laid);
+        return new CompanionWaySearch.Mine() {
+            @Override public String why(BlockPos pos) {
+                if (laid.test(pos)) return PORTAL;
+                if (portal(level, pos) && !nothingElse) return PORTAL;
+                return whyFree(level, pos);
+            }
+            @Override public boolean own(BlockPos pos) { return site.test(pos); }
+        };
+    }
+
+    /** Whether any obsidian at all lies about him that is no lit portal's frame: what keeps a lit frame whole. */
+    private static boolean anyButLit(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
+        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN),
+                pos -> !laid.test(pos) && !portal(level, pos) && safe(level, pos)) != null;
     }
 
     /**
      * A block of the player's site that lies about rather than stands in something he builds: it and the obsidian touching it, corners
-     * too, are at most LOOSE. A portal's frame he is still setting is no whole frame for frame(), and two of its blocks were taken
-     * (review in game 24.11).
+     * too, are at most LOOSE. More than that is a wall or a frame he built, taken after the blocks lying about and before a lit
+     * portal's (two of a frame he is still setting were taken, review in game 24.11).
      */
     private static boolean loose(ServerLevel level, BlockPos pos) {
         Set<BlockPos> group = new HashSet<>(List.of(pos.immutable()));
@@ -468,15 +599,15 @@ final class CompanionObsidian {
     /** Water over it: it runs into the hole when the block is gone and sets the lava under it before the drop gets there. */
     private static boolean wet(ServerLevel level, BlockPos pos) { return level.getFluidState(pos.above()).is(FluidTags.WATER); }
 
-    /** A Nether portal touches it, corners too: it is part of a portal's frame. */
+    /** A Nether portal touches it, corners too: it is part of a lit portal's frame. */
     private static boolean portal(ServerLevel level, BlockPos pos) {
         for (BlockPos near : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1))) if (level.getBlockState(near).is(Blocks.NETHER_PORTAL)) return true;
         return false;
     }
 
     /**
-     * A portal's frame not lit yet, corners or not: an empty frame stands beside it (PortalShape, as the flint and steel finds it).
-     * The player's, built before the mod knew his buildings, or anyone's; the broken frame of ruined portals is no frame.
+     * A frame that holds no portal: an empty frame stands beside it (PortalShape, as the flint and steel finds it). The
+     * player's, built before the mod knew his buildings, or anyone's; the broken frame of ruined portals is no frame.
      */
     private static boolean frame(ServerLevel level, BlockPos pos) {
         for (Direction side : Direction.values()) {
@@ -490,6 +621,7 @@ final class CompanionObsidian {
 
     private void mine(ServerLevel level, int got) {
         BlockState state = level.getBlockState(target);
+        int was = tier(level, target);
         // Once he stands where he sees it he mines from there: in his running water he sways a few hundredths of a block, and the
         // shore's edge took a block level with it in and out of his sight every other tick (GameTest 08.11).
         // The next block within his reach and sight where he stands is mined from there, as a player does: walked to anew, he went
@@ -513,6 +645,8 @@ final class CompanionObsidian {
         if (!w.breaking.tick(level, target)) return;
         var drops = CompanionTools.drops(state, level, target, null, c, tool);
         if (!level.destroyBlock(target, false, c, 512)) { passed.add(target); target = null; return; }
+        // A lit portal's frame was broken for it: the order says so at the end (the portal goes out with the block).
+        if (was == LIT) frameTaken = true;
         CompanionTools.wearOnBreak(tool, level, state, target, c);
         c.dropHarvest(target, drops);
         mined++;
@@ -589,7 +723,7 @@ final class CompanionObsidian {
                 if (level.getBlockState(made).isAir()) { madeFloor = null; madeFloorDrop = null; madeStep = MADE_LAVA; reset(); return; }
                 // Something else stands there since: another hole is looked for.
                 if (!holeFor(level, made)) { made = null; reset(); return; }
-                if (dig(level, made, got)) { madeStep = MADE_LAVA; reset(); }
+                if (dig(level, made, got)) { madeStep = MADE_LAVA; digDropWaited = 0; reset(); }
             }
             case MADE_LAVA -> {
                 // No lava of his left: the pour step says how far he got. The dug hole is filled back: no block is to be made in it.
@@ -599,7 +733,11 @@ final class CompanionObsidian {
                     made = null; madeStep = 0; reset(); return;
                 }
                 if (!level.getBlockState(made).isAir()) { made = null; madeStep = MADE_DIG; reset(); return; }
-                // The drop of the dig lies in the hole and the pickup walks him down into it: the lava goes in from beside it, never
+                // The drop of the dig lies in the hole and the pickup walks him down into it to take it: poured over it, the lava
+                // would burn it, and that drop is what fills the hole back (refill) — the ground must look as it did. Bounded, so a
+                // drop the pickup cannot get does not hold the lava out for ever.
+                if (digDropWaited < DIG_DROP_WAIT && !level.getEntitiesOfClass(ItemEntity.class, new AABB(made)).isEmpty()) { digDropWaited++; return; }
+                // The lava goes in from beside it, never
                 // under his own feet (the player 20.11: he climbed into the lava and lost health). No cell beside it at all: this
                 // hole is passed over and another dug, and the ground it gave goes back.
                 if (c.blockPosition().equals(made)) {
@@ -721,21 +859,27 @@ final class CompanionObsidian {
     private boolean refill(ServerLevel level, boolean mayWalk) {
         if (holeCell == null) return false;
         if (water != null) return false;
-        if (holeFloor == null) { holeCell = null; return false; }
+        if (holeFloor == null) { holeCell = null; holeDropWaited = 0; return false; }
         BlockState now = level.getBlockState(holeCell);
         // The block he made is still there: nothing to fill yet.
         if (now.is(Blocks.OBSIDIAN)) return false;
         // Something else stands there since (the player's block): the hole is not his to fill.
-        if (!now.isAir()) { holeCell = null; holeFloor = null; holeDrop = null; return false; }
-        // A drop still in the cell would be buried by the block: the pickup takes it first.
-        if (!level.getEntitiesOfClass(ItemEntity.class, new AABB(holeCell)).isEmpty()) return false;
+        if (!now.isAir()) { holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0; return false; }
+        // A drop still in the cell would be buried by the block: the pickup takes it first. Bounded, so a drop the pickup
+        // never gets (aimed at the player, no room in the bag) does not hold the order open for ever: the hole stays, nothing
+        // is buried under it.
+        if (!level.getEntitiesOfClass(ItemEntity.class, new AABB(holeCell)).isEmpty()) {
+            if (holeDropWaited++ < HOLE_DROP_WAIT) return false;
+            holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0; reset();
+            return false;
+        }
         if (!inReach(level, holeCell)) {
             if (!mayWalk) return false;
             if (stands.isEmpty()) { stands = standsBeside(level, holeCell); legs = 0; path = null; }
             c.workStatus("Заделываю ямку.");
             if (walk()) return true;
             // No way back to it: the hole stays, no block is invented.
-            holeCell = null; holeFloor = null; holeDrop = null;
+            holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0;
             return false;
         }
         // He stands in the cell the block would go into: he steps aside first (a block never closes over his feet). No stand
@@ -747,11 +891,11 @@ final class CompanionObsidian {
         }
         int slot = holeDrop == null ? -1 : slot(holeDrop);
         // The drop the dig gave is gone (burnt, spent): the hole stays rather than a block from nothing.
-        if (holeDrop != null && slot < 0) { holeCell = null; holeFloor = null; holeDrop = null; reset(); return false; }
+        if (holeDrop != null && slot < 0) { holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0; reset(); return false; }
         if (slot >= 0) c.removeItem(slot, 1);
         level.setBlockAndUpdate(holeCell, holeFloor);
         event("obsidian_hole_filled", "hole", holeCell.toShortString(), "block", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(holeFloor.getBlock()));
-        holeCell = null; holeFloor = null; holeDrop = null;
+        holeCell = null; holeFloor = null; holeDrop = null; holeDropWaited = 0;
         reset();
         return true;
     }
@@ -969,8 +1113,39 @@ final class CompanionObsidian {
     }
 
     /**
+     * Every block of this kind within his search radius and {@code depth} above and below him that passes the test: the same
+     * scan nearest makes, without stopping at the first, for the one reach answer's count of what the world really gives.
+     */
+    static List<BlockPos> all(CompanionEntity c, ServerLevel level, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
+        BlockPos center = c.blockPosition();
+        int radius = c.getSearchRadius();
+        int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
+        double far = (double) radius * radius;
+        List<BlockPos> found = new ArrayList<>();
+        for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++)
+            for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++)
+                for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
+                    var chunk = level.getChunkSource().getChunkNow(cx, cz);
+                    if (chunk == null) continue;
+                    var section = chunk.getSection(index);
+                    if (section.hasOnlyAir() || !section.maybeHas(kind)) continue;
+                    int bottom = level.getSectionYFromSectionIndex(index) << 4;
+                    for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
+                        if (!kind.test(section.getBlockState(x, y & 15, z))) continue;
+                        BlockPos cell = new BlockPos((cx << 4) + x, y, (cz << 4) + z);
+                        if (cell.distSqr(center) > far || !ok.test(cell)) continue;
+                        found.add(cell.immutable());
+                    }
+                }
+        return found;
+    }
+
+    /**
      * The nearest block of this kind within his search radius and {@code depth} above and below him that passes the test: the
      * sections nearest him first, those without it skipped by their palette (CompanionWaterFill looks for water the same way).
+     * The box is the one the way's search uses (CompanionWaySearch): {@code radius} across measured flat, {@code depth} above
+     * and below — a block twenty-five to the side and twenty up is in it, as a block at his own level is, and a 3-D radius threw
+     * the owner's far corner out while the search had already found it («нашёл 1 … column 17 шагов земли», then «не нашёл»).
      */
     static BlockPos nearest(CompanionEntity c, ServerLevel level, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
         return nearest(level, c.blockPosition(), c.getSearchRadius(), depth, kind, ok);
@@ -978,7 +1153,7 @@ final class CompanionObsidian {
 
     static BlockPos nearest(ServerLevel level, BlockPos center, int radius, int depth, Predicate<BlockState> kind, Predicate<BlockPos> ok) {
         int minY = Math.max(level.getMinBuildHeight(), center.getY() - depth), maxY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + depth);
-        double far = (double) radius * radius;
+        long far = (long) radius * radius;
         List<int[]> sections = new ArrayList<>();
         for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++)
             for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++)
@@ -996,7 +1171,9 @@ final class CompanionObsidian {
             for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
                 if (!kind.test(section.getBlockState(x, y & 15, z))) continue;
                 BlockPos cell = new BlockPos((s[0] << 4) + x, y, (s[1] << 4) + z);
-                if (cell.distSqr(center) > far || best != null && cell.distSqr(center) >= best.distSqr(center) || !ok.test(cell)) continue;
+                long dx = cell.getX() - center.getX(), dz = cell.getZ() - center.getZ();
+                if (dx * dx + dz * dz > far || Math.abs(cell.getY() - center.getY()) > depth) continue;
+                if (best != null && cell.distSqr(center) >= best.distSqr(center) || !ok.test(cell)) continue;
                 best = cell;
             }
         }

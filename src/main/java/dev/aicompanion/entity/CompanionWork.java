@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
@@ -259,6 +260,11 @@ public final class CompanionWork {
     /** smelt_items without a number: everything of the raw material carried, at most a stack (client PlannedAction.ALL_CARRIED). */
     public static final int ALL_CARRIED = 0;
     /**
+     * An order for every block of a kind («все заборы», «все такие блоки»): the count is not guessed on the client — the
+     * server resolves it against the search box, so it is every such block that really stands there, and none is invented.
+     */
+    public static final int ALL_VISIBLE = -1;
+    /**
      * store_items of a deed of his own (CompanionAutonomy): like «resources» (tools, armour, food, bench and chest stay), and the
      * stock he keeps stays too — logs and stone up to his stock, soil for supports. Never sent by the model.
      */
@@ -358,8 +364,17 @@ public final class CompanionWork {
         return !isActive() || job != Job.HOUSE && job != Job.PEN && phase != Phase.WOOD
                 || workOrigin != null && owner.getY() < workOrigin.getY() - 1.25;
     }
-    /** The sight he leads the player to, in the accusative; null when no such walk. */
-    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.label() : null; }
+    /**
+     * gather_block and mine_obsidian take the drop of what they broke only after stepping down their own column, dismantling it
+     * behind them (PATH7): a drop resting on the column waits while the column comes down — it falls with the soil. A column held
+     * for a drop (CompanionPillar.tickHeld) stands instead, and the drop on it is taken from its top now. A drop on a block beside
+     * the column is no column's — it is taken from where he stands, or it is out of reach once he is down (19.11).
+     */
+    boolean holdsDropsForItsColumn() {
+        return job != null && (job == Job.OBSIDIAN || job == Job.BLOCK)
+                && (owner.temporaryPillar.isRecovering() || owner.temporaryBridge.isRecovering());
+    }
+
     String currentDescription() { return CompanionWorkText.currentDescription(this, guide); }
     String taskDescription() { return CompanionWorkText.taskDescription(this); }
     String jobName() { return CompanionWorkText.jobName(this); }
@@ -438,6 +453,9 @@ public final class CompanionWork {
     }
 
     BlockPos guideDiveTarget() { return guide == null ? null : guide.diveTarget(); }
+
+    /** The sight he leads the player to, in the accusative; null when no such walk. */
+    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.label() : null; }
 
     private CompanionActionResult beginGuide(CompanionLandmarkGuide destination) {
         if (CompanionEvents.guideBusy(owner))
@@ -622,6 +640,18 @@ public final class CompanionWork {
                 job = Job.SMELT; phase = Phase.COOK;
             }
             case "farm_crops", "harvest_crops", "use_bone_meal" -> {
+                // A pumpkin or a melon hung in the air is no field: the block of the fruit lies about him, so it is taken as it
+                // lies before the field's own harvest — the one search answers first, as for every obtain (a stem's fruit is a
+                // block, and one the player set down himself is the order's too).
+                CompanionCrops.Kind fruit = "harvest_crops".equals(action) ? CompanionCrops.Kind.of(item) : null;
+                if (fruit != null && fruit.stem()) {
+                    var lying = CompanionWaySearch.available(owner, level, fruit.produce, CompanionPicking.requested(owner, level, fruit.produce));
+                    if (lying.some()) {
+                        int wanted = count > 0 ? Math.min(count, lying.count()) : lying.count();
+                        CompanionActionResult started = picking.begin(BuiltInRegistries.ITEM.getKey(fruit.produce).toString(), Math.max(1, wanted));
+                        if (started == null) { job = Job.BLOCK; phase = Phase.BLOCK; break; }
+                    } else CompanionWaySearch.skipped(owner.diagnosticTrace(), fruit.produce, "плода рядом нет — своё дело поля (harvest_crops)");
+                }
                 String problem = farming.begin(action, item, count);
                 if (problem != null) return CompanionActionResult.failed(problem);
                 job = Job.FARM; phase = Phase.FARM;
@@ -717,7 +747,7 @@ public final class CompanionWork {
         }
         if (job == Job.EXPEDITION) expedition.begin(level);
         if ("collect_smelt".equals(action)) return CompanionActionResult.accepted(owner.batches().restore(item, this, level));
-        return CompanionActionResult.accepted(roomEntry != null ? "Иду к тебе через дверь." : job == Job.ERRAND ? owner.errand.announce() : job == Job.CHORE && chores.fishes() ? "Пойду порыбачу." : job == Job.COURSE ? "Веду " + CompanionCourse.where(item) + "." : job == Job.STORE ? "Сейчас сложу вещи." : job == Job.PLACE_CHEST ? "Поставлю блок." : job == Job.BREAK ? "Сейчас сломаю." : startNote + "Сейчас подготовлюсь.");
+        return CompanionActionResult.accepted(job == Job.ERRAND ? owner.errand.announce() : job == Job.CHORE && chores.fishes() ? "Пойду порыбачу." : job == Job.COURSE ? "Веду " + CompanionCourse.where(item) + "." : job == Job.STORE ? "Сейчас сложу вещи." : job == Job.PLACE_CHEST ? "Поставлю блок." : job == Job.BREAK ? "Сейчас сломаю." : startNote + "Сейчас подготовлюсь.");
     }
 
     /** Handing the smelt to a batch is no finish: nothing credited, noted, packed or journalled as a failure. */
@@ -784,8 +814,13 @@ public final class CompanionWork {
         if (job != Job.HOUSE && owner.actionAnimation() != 0) return;
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
+        // The mine's own finish is no waiting either: once its promise is met (the blocks broken or the bag holding it) the way
+        // down and the drop come first, never the pending drop gating the work out of finishMine (the owner, 27.11: the ore
+        // order stood on its column for five minutes because no cleanup was ever asked). The drops of the blocks still to come
+        // are waited for as before: the cobblestone of the way is what plugs the spring of the next ore.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && owner.hasPendingLoot() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
+                && job != Job.OBSIDIAN
+                && owner.hasPendingLoot() && !owner.loot.waitsBelowHisColumn() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
             // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt).
@@ -874,6 +909,10 @@ public final class CompanionWork {
      */
     boolean stalled() {
         if (phase == Phase.COOK || phase == Phase.PET || awaitingHouse() != null || building() != null && building().waitingForRoom()) { stallTicks = 0; return false; }
+        // Coming down his own column, walking to the drop of what he just broke, or holding that column standing under the drop it
+        // was the way to, is not standing still (PATH7: the order stood on top of its column for ninety seconds waiting for a drop
+        // that lay below).
+        if (owner.temporaryPillar.isRecovering() || owner.temporaryPillar.isHeld() || owner.temporaryPillar.waitingForFight() || owner.temporaryBridge.isRecovering() || obsidian.waitingForHisDrop() || picking.waitingForHisDrop()) { stallTicks = 0; return false; }
         long signature = progressSignature();
         boolean news = stallSeen.size() < 256 && stallSeen.add(phase + "|" + owner.getLastTaskResult());
         if (news || signature != stallSignature || stallAnchor == null || owner.position().distanceToSqr(stallAnchor) >= 2 * 2) {
@@ -1049,7 +1088,7 @@ public final class CompanionWork {
         return fills && held && floor >= -.5 && floor <= 0 ? floor : Double.NaN;
     }
 
-    static String itemName(net.minecraft.world.item.Item item) { return new ItemStack(item).getHoverName().getString(); }
+    static String itemName(net.minecraft.world.item.Item item) { return CompanionItemLookup.GAME_NAMES.apply(item); }
     static String itemName(String id) {
         var key = ResourceLocation.tryParse(id);
         return key == null || !BuiltInRegistries.ITEM.containsKey(key) ? id : itemName(BuiltInRegistries.ITEM.get(key));

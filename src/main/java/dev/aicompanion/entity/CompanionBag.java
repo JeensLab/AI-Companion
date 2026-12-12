@@ -1,7 +1,9 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.inventory.CompanionEquipmentContainer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -10,7 +12,9 @@ import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 final class CompanionBag {
     /** On every item that fell from him at death: the owner's UUID, so the goal that outlives him can fetch its own things (CompanionAgenda.died). */
@@ -155,24 +159,124 @@ final class CompanionBag {
         return fallen;
     }
 
+    /**
+     * What the bag held of each item when its order began: the order counts only what it brings, never what was there before
+     * it (the owner, 28.11: a gate of the order before is no answer for «добудь калитку» again, and gold of the earlier blocks
+     * is no answer for the gold block still standing on his staircase).
+     */
+    private final java.util.Map<String, Integer> obtainBaselines = new java.util.HashMap<>();
+
+    /**
+     * A new order for this item begins — obtain_item, an ore order, any chain of them: the bag as it is now is that item's
+     * starting point, never its result. One baseline per item, so a mine inside an obtain order counts the ore by its own
+     * baseline and the ordered item by its own.
+     */
+    public void beginObtain(String item) {
+        String id = item == null ? "" : item;
+        obtainBaselines.put(id, id.startsWith("#") ? groupCarried(id) : carriedCount(id));
+    }
+
+    /**
+     * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
+     * kind order («добудь калитку» takes one gate of the tag) is counted as the kind: the order asked for one more of it, and
+     * the member the chain picked is no narrower than that.
+     */
+    public int obtainGathered(String item) {
+        String id = item == null ? "" : item;
+        Integer base = obtainBaselines.get(id);
+        if (base != null) return Math.max(0, (id.startsWith("#") ? groupCarried(id) : carriedCount(id)) - base);
+        for (var entry : obtainBaselines.entrySet()) {
+            if (!entry.getKey().startsWith("#")) continue;
+            for (var member : CompanionItemLookup.members(entry.getKey()))
+                if (BuiltInRegistries.ITEM.getKey(member).toString().equals(id))
+                    return Math.max(0, groupCarried(entry.getKey()) - entry.getValue());
+        }
+        return carriedCount(id);
+    }
+
+    /** What the bag holds of a kind («#minecraft:fence_gates»): every member of the game's own tag, counted together. */
+    private int groupCarried(String tag) {
+        int have = 0;
+        for (var member : CompanionItemLookup.members(tag)) have += carriedCount(BuiltInRegistries.ITEM.getKey(member).toString());
+        return have;
+    }
+
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
     public CompanionObtain.Plan obtainPlan(String item, int count) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
+        var ordered = ResourceLocation.tryParse(item == null ? "" : item.trim());
+        net.minecraft.world.item.Item wanted0 = ordered == null ? null : BuiltInRegistries.ITEM.getOptional(ordered).orElse(null);
         return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                         : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
                         : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
-                        || CompanionPicking.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted)) || CompanionFarming.reapableNear(c, serverLevel, wanted)
+                        || CompanionPicking.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
+                        || CompanionFarming.reapableNear(c, serverLevel, wanted)
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
-                stack -> !c.carriedForPlayer(stack),
+                stack -> !c.carriedForPlayer(stack), wanted -> available(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
+                wanted -> whyNot(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
                 wanted -> CompanionObsidian.loose(c, serverLevel, wanted));
     }
-    /** The end of obtain_item: success only by the bag, never by the plan. */
+
+    /**
+     * The items an order takes even where the player set them down: the item asked for, and the block that makes it (a lapis block
+     * for lapis). Everything else the chain passes through is a source, and the player's own build keeps it (CompanionPicking).
+     */
+    private static Set<net.minecraft.world.item.Item> ownItems(ServerLevel level, net.minecraft.world.item.Item ordered) {
+        Set<net.minecraft.world.item.Item> own = new HashSet<>();
+        if (ordered == null) return own;
+        own.add(ordered);
+        for (CompanionPickable.Source source : CompanionPickable.storage(level, ordered)) own.add(source.block().asItem());
+        return own;
+    }
+
+    /**
+     * What the world about him really gives of the item by the one search and the one reach answer (CompanionWaySearch,
+     * CompanionReach): any block about him that is the item or gives it — hanging in the air as much as lying on the ground —
+     * walked to, taken from under his feet, up a column of his soil or across a floor, and the soil a column still asks. Null
+     * where the answer is not about blocks (a recipe's or an animal's item), and for leaves, whose own chain sizes their column
+     * (CompanionLeaves).
+     */
+    CompanionReach.Available available(ServerLevel level, net.minecraft.world.item.Item wanted) {
+        return available(level, wanted, true);
+    }
+
+    /** The same, {@code own} false for an item the chain only passes through: the player's own build keeps its blocks. */
+    CompanionReach.Available available(ServerLevel level, net.minecraft.world.item.Item wanted, boolean own) {
+        if (wanted == net.minecraft.world.item.Items.OBSIDIAN) return CompanionObsidian.available(c, level, c.work.portal::laid);
+        if (CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(wanted).toString())) {
+            CompanionWaySearch.skipped(c.diagnosticTrace(), wanted, "листва — своё дело листвы (CompanionLeaves)");
+            return null;
+        }
+        return CompanionWaySearch.available(c, level, wanted, CompanionPicking.requested(c, level, wanted, own));
+    }
+
+    /**
+     * Why no block of this item is come at: the nearest one's distance from the one search — «в 6 блоках вверх и 3 вбок»,
+     * the real reason, never the first thing that comes to mind. The search itself journals the box it looked through.
+     */
+    String whyNot(ServerLevel level, net.minecraft.world.item.Item wanted) {
+        return whyNot(level, wanted, true);
+    }
+
+    /** The same, with the rule of an item the chain only passes through ({@code own} false). */
+    String whyNot(ServerLevel level, net.minecraft.world.item.Item wanted, boolean own) {
+        // Obsidian is his only where it may be mined: never a portal's frame, never beside lava — and a block the player set down
+        // himself is his, the order named it.
+        CompanionWaySearch.Mine mine = wanted == net.minecraft.world.item.Items.OBSIDIAN
+                ? CompanionObsidian.requested(c, level, c.work.portal::laid)
+                : CompanionPicking.requested(c, level, wanted, own);
+        BlockPos nearest = CompanionWaySearch.nearestBlock(c, level, wanted, mine);
+        if (nearest == null) return "";
+        return CompanionReach.distance(c, nearest);
+    }
+    /** The end of obtain_item: success only by the bag, never by the plan. The count that decided it is journalled. */
     public CompanionActionResult carriedCheck(String item, int count) {
         // «Листва» is no item of its own: a leaf order is met by leaves of any species, counted together.
         if (CompanionLeaves.isFamily(item)) {
             int have = CompanionLeaves.carried(c);
+            decide(item, count, have, "Листва");
             return have >= count ? CompanionActionResult.ok("Готово: «Листва» у меня, " + have + " шт.")
                     : CompanionActionResult.failed("Добыл не всё: «Листва» у меня " + have + " из " + count + ".");
         }
@@ -182,8 +286,15 @@ final class CompanionBag {
         int have = 0;
         for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
         String name = new ItemStack(wanted).getHoverName().getString();
+        decide(item, count, have, name);
         return have >= count ? CompanionActionResult.ok("Готово: «" + name + "» у меня, " + have + " шт.")
                 : CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");
+    }
+
+    /** «order_done» or «order_failed» with the bag's count: what decided the order, in the game log as well as the journal. */
+    private void decide(String item, int count, int have, String name) {
+        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), have >= count ? "order_done" : "order_failed",
+                "entity", c.getUUID(), "item", item, "name", name, "asked", count, "have", have);
     }
     /** How many of the item he carries, as obtain_item counts them. */
     public int carriedCount(String item) {
@@ -191,6 +302,24 @@ final class CompanionBag {
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         int have = 0;
         if (wanted != null) for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
+        return have;
+    }
+
+    /**
+     * How many of the item he really holds: the item itself, and every block that makes it counted for what it gives — a redstone
+     * block is nine redstone, a lapis block nine lapis. What an order met by the bag answers with (the owner, 26.11: a redstone
+     * block in the bag is no «0 из 4»).
+     */
+    int carriedOfDrop(ServerLevel level, net.minecraft.world.item.Item wanted) {
+        int have = 0;
+        List<CompanionPickable.Source> storage = null;
+        for (ItemStack stack : carriedForPlan()) {
+            if (stack.isEmpty()) continue;
+            if (stack.is(wanted)) { have += stack.getCount(); continue; }
+            if (storage == null) storage = CompanionPickable.storage(level, wanted);
+            for (CompanionPickable.Source source : storage)
+                if (stack.is(source.block().asItem())) { have += stack.getCount() * source.yield(); break; }
+        }
         return have;
     }
     List<ItemStack> carriedForPlan() {

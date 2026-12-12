@@ -15,6 +15,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -46,22 +47,29 @@ import java.util.function.Predicate;
  */
 final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
-    /** Blocks above and below his feet that are looked at: the hill he stands on, not the cave under it. */
-    private static final int DEPTH = 12;
+    /**
+     * How far above and below him the picking looks for the loose things it takes (a leaf crown, a flower, a cane): the same box
+     * as the way's own search — the player's search distance, 16..128 — so a block the plan promised 65..128 over his head or
+     * under him is found by the picking too, and no second, shorter box refuses what the plan offered (the judge, 30.11).
+     */
+    private static int depth(CompanionEntity c) { return CompanionWaySearch.span(c); }
     /** Ticks the drops are given to be picked up before another try, and then before they are counted lost. */
     private static final int SETTLE = 40;
     /** Walks to one block before it is passed over. */
     private static final int LEGS = 8;
     /** Ticks a search for the way may not come about (he is in the air, in running water) before the block is passed over. */
     private static final int WAIT = 100;
-    /** Ticks the last step into the cell is given: he is less than a block from its middle. */
+    /** Ticks the last step into the cell is given: he walks the last cells to it himself, as a player does. */
     private static final int LAST_STEP = 20;
+    /**
+     * How near the cell's middle counts as «the game's own last step»: its path counts a node reached from up to two blocks off
+     * (a walk to a column's foot ended two cells short and the walks ran out: the last cells are his own, within the ticks above).
+     */
+    private static final double LAST_STEP_REACH = 9.0D;
     /** Blocks of water over a block on the bed he dives for: half his breath down and up again, as the dive for a foe. */
     private static final int DEEP = 10;
-    /** A player's reach, from the eyes to the middle of the block. */
-    private static final double REACH = 4.5;
-    /** How far from a leaf a cell he works it from may be: the same reach the stand cells are searched in. */
-    private static final double STAND_REACH = 3.5;
+    /** How far from a leaf a cell he works it from may be: a crown keeps its own short column (CompanionLeaves). */
+    private static final double LEAF_REACH = 3.5;
     /** Ticks over the block, down and up for air, before it is passed over. */
     private static final int DIVE = 900;
     /**
@@ -84,11 +92,23 @@ final class CompanionPicking {
     private final Set<BlockPos> unreached = new HashSet<>();
     /** The last walk ended because the search found no way (not a wait, not walks without progress). */
     private boolean noWay;
+    /** The last walk to the cells beside the block found no way at all: they are no stand for it, not a walk he has not finished. */
+    private boolean feetNoWay;
     /** Ordered, in his bag at the order, dropped by the blocks he broke (picked up or not). */
     private int wanted, before, due;
+    /**
+     * The blocks of the item this gather broke, by position: the order's own ledger of what it mined. The bag is no proof —
+     * it may hold the item from the blocks of an earlier order or an earlier step, and that is no reason to leave the planned
+     * block standing (the owner, 28.11: gold from the blocks of before over the gold block on his staircase).
+     */
+    private final List<BlockPos> taken = new ArrayList<>();
     private long settleAt;
     private boolean retried;
     private BlockPos target;
+    /** The target is a block the player set down himself: the order named it, so it is his to take (no column of soil is the way's own). */
+    private boolean ownTarget;
+    /** The rule for a target the player set down himself: his build keeps every block but one of the item the order named. */
+    private Predicate<BlockPos> ownSite = NOTHING_KEPT;
     /** The cells he takes the target from, his way to them and the walks so far. */
     private Set<BlockPos> stands = Set.of();
     /** A leaf order is the leaves of any kind: the species it named first, the leaves of any tree or hedge about after it (any #minecraft:leaves). */
@@ -109,6 +129,8 @@ final class CompanionPicking {
     private boolean soilAbout, soilAboutKnown;
     /** Blocks left alone this order, for the report: lava stands beside them (source or running, any of the six sides). */
     private final Set<BlockPos> lavaKept = new HashSet<>();
+    /** The target whose column decision is already in the log: one decision per block, not one per tick. */
+    private BlockPos decided;
 
     CompanionPicking(CompanionWork w) { this.w = w; }
 
@@ -119,27 +141,40 @@ final class CompanionPicking {
         Item asked = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
         ServerLevel level = c.level() instanceof ServerLevel here ? here : null;
         speciesSources = asked == null || level == null ? List.of() : allowed(level, CompanionPickable.sources(level, asked));
+        // A block that is the item itself (a planks block, a lapis block, a cobblestone the player hung) is taken as it lies, as
+        // much as the blocks that drop it: the game's own block-to-item map, never a list of names.
+        if (asked != null && level != null) speciesSources = merge(speciesSources, allowed(level, CompanionPickable.identity(level, asked)));
         // A leaf order is the leaves of any tree or hedge about, whatever species it named: the named one is tried first, and
         // another kind stands in for the part it cannot give (any #minecraft:leaves) before the order is refused.
         leafOrder = asked != null && level != null && new ItemStack(asked).is(ItemTags.LEAVES);
         leafSources = leafOrder ? allowed(level, CompanionPickable.leaves(level)) : List.of();
         sources = leafOrder ? leafSources : speciesSources;
         shearsGather = leafOrder || asked != null && level != null && CompanionPickable.shorn(level, asked);
+        ownSite = asked == null || level == null ? NOTHING_KEPT : keptUnlessOwn(c, level, asked);
         if (sources.isEmpty()) return CompanionActionResult.failed("Такое я с земли не собираю: " + id + ".");
         item = asked; wanted = count; before = leafOrder ? CompanionLeaves.carried(c) : w.items.countCarried(item); due = 0; settleAt = 0; retried = false;
         stone = sources.stream().allMatch(source -> CompanionPickable.stone(source.block()));
         missed = 0;
         release();
-        passed.clear(); lavaKept.clear(); unreached.clear(); soilAboutKnown = false;
+        passed.clear(); lavaKept.clear(); unreached.clear(); soilAboutKnown = false; taken.clear();
         return null;
     }
 
     /** What the broken blocks dropped so far: progress for the watchdog while the drops are walked to. */
     int due() { return due; }
 
+    /** What he broke is not in his bag yet: descending his own column or walking to the drop is not standing still. */
+    boolean waitingForHisDrop() { return due > got(); }
+
     String jobName() { return "сбор: «" + name() + "» (" + got() + " из " + wanted + ")"; }
 
     private String name() { return leafOrder ? "Листва" : new ItemStack(item).getHoverName().getString(); }
+
+    /** «5 блоков вверх и 6 вбок»: the nearest block he saw and no way came at — the real reason of a refusal, never a name. */
+    private String seenAt() {
+        return passed.stream().min(java.util.Comparator.comparingDouble(pos -> c.distanceToSqr(pos.getCenter())))
+                .map(pos -> CompanionReach.distance(c, pos)).orElse("");
+    }
 
     /** What the order has brought: for a leaf order every kind of leaf in the bag counts, as the order itself counts them. */
     private int got() { return Math.max(0, (leafOrder ? CompanionLeaves.carried(c) : w.items.countCarried(item)) - before); }
@@ -155,6 +190,56 @@ final class CompanionPicking {
         if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
         // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
         return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
+    }
+
+    /** No cell is the player's own: the rule of an order that named the block itself (see {@link #requested}). */
+    private static final Predicate<BlockPos> NOTHING_KEPT = pos -> false;
+
+    /**
+     * The blocks that are the item's own: they ARE the item (a pumpkin, a lapis block, the cobblestone he hung) or a block a recipe
+     * of one makes it of (a lapis block for nine lapis, an iron block for ingots). Such a block is the order's target wherever it
+     * stands, the player's own build or not. A block that merely gives the item when broken — the poppy for red dye, the clay for
+     * clay balls — is a source, and the flowers by the player's chest stay his (the owner, 18.11).
+     */
+    static Set<Block> ownBlocks(ServerLevel level, Item item) {
+        Set<Block> blocks = new HashSet<>();
+        for (CompanionPickable.Source source : CompanionPickable.identity(level, item)) blocks.add(source.block());
+        for (CompanionPickable.Source source : CompanionPickable.storage(level, item)) blocks.add(source.block());
+        return blocks;
+    }
+
+    /** What the player's own build keeps: his site and his stone — but never a block of the item itself. */
+    private static Predicate<BlockPos> keptUnlessOwn(CompanionEntity c, ServerLevel level, Item item) {
+        Predicate<BlockPos> kept = kept(c, level);
+        Set<Block> own = ownBlocks(level, item);
+        return pos -> kept.test(pos) && !own.contains(level.getBlockState(pos).getBlock());
+    }
+
+    /**
+     * The gather's rule for an explicit order, named for the search's line: a block of the item itself is no reason to pass it
+     * over because the player set it down — «do not break the player's build» governs the soil a way lays under his feet and the
+     * flowers by his chest, never the target the order named (the owner: he hung a pumpkin above his own base and «добудь тыкву»
+     * found nothing). What still keeps a block is lava beside it, a drop that would burn, and the rest of the gather's own rules.
+     */
+    static CompanionWaySearch.Mine requested(CompanionEntity c, ServerLevel level, Item item) {
+        return requested(c, level, item, true);
+    }
+
+    /**
+     * The same rule for an item the chain only passes through ({@code takeOwn} false): the order named another thing, so the
+     * player's own build keeps its blocks — the flowers by his chest stay his for a dye made of the wild bush (the owner, 18.11).
+     */
+    static CompanionWaySearch.Mine requested(CompanionEntity c, ServerLevel level, Item item, boolean takeOwn) {
+        Predicate<BlockPos> own = kept(c, level);
+        Predicate<BlockPos> keptRule = takeOwn ? keptUnlessOwn(c, level, item) : own;
+        return new CompanionWaySearch.Mine() {
+            @Override public String why(BlockPos pos) {
+                if (lavaBeside(level, pos)) return LAVA;
+                if (!grounded(c, level, pos) || !takes(level, pos, keptRule)) return OTHER;
+                return null;
+            }
+            @Override public boolean own(BlockPos pos) { return own.test(pos); }
+        };
     }
 
     /**
@@ -239,26 +324,8 @@ final class CompanionPicking {
         return found;
     }
 
-    /** Whether a block of soil stands within the reach the dig works in, where he may take it: the dig's own rule, the site of a building and all (CompanionDigGoal). */
-    static boolean soilAbout(CompanionEntity c, ServerLevel level) {
-        BlockPos origin = c.blockPosition();
-        for (BlockPos pos : CompanionLogSearch.find(level, origin, 12, BlockTags.DIRT)) {
-            if (!c.leashAllows(pos) || !CompanionGround.SOIL.matches(level.getBlockState(pos))) continue;
-            if (pos.getY() < origin.getY() - 1 || pos.getY() > origin.getY() + 5 || pos.distSqr(origin) > 12 * 12) continue;
-            if (!CompanionGround.SOIL.safeCell(level, pos, c) || !exposed(level, pos)) continue;
-            return true;
-        }
-        return false;
-    }
-
-    /** A face of the block open to the air: the dig takes only a block he can come at from a stand. */
-    private static boolean exposed(ServerLevel level, BlockPos pos) {
-        for (Direction side : Direction.values()) {
-            BlockPos beside = pos.relative(side);
-            if (level.hasChunkAt(beside) && level.getBlockState(beside).getCollisionShape(level, beside).isEmpty()) return true;
-        }
-        return false;
-    }
+    /** Whether a block of soil stands within the reach the dig works in, where he may take it: the one reach answer's soil (CompanionReach). */
+    static boolean soilAbout(CompanionEntity c, ServerLevel level) { return CompanionReach.soilAbout(c, level); }
 
     /**
      * The soil he must dig for the crown of these leaves the order will come at: the steps of the longest column among the
@@ -314,7 +381,7 @@ final class CompanionPicking {
         List<CompanionPickable.Source> all = allowed(level, CompanionPickable.leaves(level));
         if (all.isEmpty() || soilAbout(c, level)) return false;
         Predicate<BlockPos> site = sites(c, level);
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && crownOverSoil(c, level, pos)) != null;
     }
@@ -332,24 +399,25 @@ final class CompanionPicking {
         List<CompanionPickable.Source> all = allowed(level, CompanionPickable.leaves(level));
         if (all.isEmpty()) return false;
         Predicate<BlockPos> site = sites(c, level);
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty())
                 && c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) != null;
     }
 
     /** What is taken in this dimension: the overworld's own, not the Nether's stone (put there by the player), in the Nether only that stone, nothing elsewhere. */
-    private static List<CompanionPickable.Source> allowed(ServerLevel level, List<CompanionPickable.Source> all) {
+    static List<CompanionPickable.Source> allowed(ServerLevel level, List<CompanionPickable.Source> all) {
         if (level.dimension() == Level.OVERWORLD) return all.stream().filter(source -> !CompanionPickable.nether(source.block())).toList();
         return level.dimension() == Level.NETHER ? all.stream().filter(source -> CompanionPickable.nether(source.block())).toList() : List.of();
     }
 
     /** The Nether's stone is taken only off solid ground, never the block he stands on: a floor over a cave or a lava lake stays shut. */
-    private static boolean grounded(CompanionEntity c, ServerLevel level, BlockPos pos) {
+    static boolean grounded(CompanionEntity c, ServerLevel level, BlockPos pos) {
         if (!CompanionPickable.nether(level.getBlockState(pos).getBlock())) return true;
         return !pos.equals(c.blockPosition().below()) && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
     }
 
+    /** A block the sample order may take: it drops something, it shows it, no lava beside it, no light to keep, no flood. */
     static boolean sampleSource(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
         return takes(level, pos, site) && shows(level, pos) && !lavaBeside(level, pos)
                 && !CompanionLighting.supportsLight(level, pos) && !CompanionLava.floods(level, pos, List.of());
@@ -361,7 +429,8 @@ final class CompanionPicking {
     }
 
     /** What he leaves where it stands: the player's buildings, and the stone the player set down anywhere (a path, a wall of andesite). */
-    private static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
+    /** The cells that are the player's own build: never dug for a way (the wall in the way is walked round, not broken). */
+    static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
         if (c.getOwnerId() == null) return pos -> false;
         Predicate<BlockPos> site = sites(c, level), stone = CompanionPlayerBuilds.get(level.getServer()).placedStone(c.getOwnerId(), level);
         return pos -> site.test(pos) || stone.test(pos);
@@ -373,7 +442,7 @@ final class CompanionPicking {
 
     private static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(sources, state) > 0, pos -> {
+        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(sources, state) > 0, pos -> {
             if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
@@ -385,6 +454,18 @@ final class CompanionPicking {
     private static int gives(List<CompanionPickable.Source> sources, BlockState state) {
         for (CompanionPickable.Source source : sources) if (state.is(source.block())) return source.yield();
         return 0;
+    }
+
+    /** The blocks of the second list added to the first, one source per block: a block is taken once, whatever names it. */
+    private static List<CompanionPickable.Source> merge(List<CompanionPickable.Source> first, List<CompanionPickable.Source> second) {
+        if (second.isEmpty()) return first;
+        List<CompanionPickable.Source> all = new ArrayList<>(first);
+        for (CompanionPickable.Source source : second) {
+            boolean known = false;
+            for (CompanionPickable.Source has : all) if (has.block() == source.block()) { known = true; break; }
+            if (!known) all.add(source);
+        }
+        return all;
     }
 
     private static boolean shorn(List<CompanionPickable.Source> sources, BlockState state) {
@@ -399,7 +480,7 @@ final class CompanionPicking {
     }
 
     /** A block of the kind he may take now: dry, not on a site of the player's (but the fruit of a stem, and leaves of any kind), ripe, and not the root of a growing column. */
-    private static boolean takes(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
+    static boolean takes(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
         BlockState state = level.getBlockState(pos);
         // Stone dug by name where a face of it shows, as a player sees it: one hidden in the ground is not dug for (the player 17.11);
         // nor one that holds a torch or a pond back, as gather_stone leaves them.
@@ -467,7 +548,7 @@ final class CompanionPicking {
             BlockPos cell = pos.offset(dx, dy, dz);
             BlockState floor = level.getBlockState(cell.below());
             if (floor.is(BlockTags.LEAVES) || floor.is(BlockTags.LOGS)) continue;
-            if (Vec3.atBottomCenterOf(cell).distanceToSqr(pos.getCenter()) > STAND_REACH * STAND_REACH) continue;
+            if (Vec3.atBottomCenterOf(cell).distanceToSqr(pos.getCenter()) > LEAF_REACH * LEAF_REACH) continue;
             if (CompanionMiningNavigation.standable(c, cell)) return true;
         }
         return false;
@@ -485,7 +566,11 @@ final class CompanionPicking {
         if (standOnly) return stand;
         if (stand) return true;
         if (!c.temporaryPillar.buildCells(pos).isEmpty()) return true;
-        return dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty();
+        if (dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) return true;
+        // A block no stand cell and no short column reaches: the one reach answer's way up, as far as the player's own search
+        // distance (PATH7: a pumpkin hanging ten blocks above was never taken). A leaf crown keeps its short column (CompanionLeaves).
+        return !level.getBlockState(pos).is(BlockTags.LEAVES)
+                && CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, dugSoil, c.temporaryPillar.waySpan()).up();
     }
 
     /** A leaf that does not fade: set down by a player, his own hedge or roof, and still a leaf a shears gives. */
@@ -517,14 +602,16 @@ final class CompanionPicking {
         }
         if (!level.getBlockState(block).getCollisionShape(level, block).isEmpty()) {
             boolean leaf = level.getBlockState(block).is(BlockTags.LEAVES);
-            for (BlockPos stand : CompanionMiningNavigation.standCells(c, block, STAND_REACH, false, true)) {
+            for (BlockPos stand : CompanionMiningNavigation.standCells(c, block, leaf ? LEAF_REACH : CompanionReach.WORK_REACH, false, true)) {
                 // A leaf's drop falls off a crown or a stair to the ground below: the stand is still his, and the pickup walks
                 // down for what fell. Any standable cell within reach counts — a stair the player built, a ledge, a pillar.
                 // A cell on top of a leaf or of the trunk is no stand for a leaf: nothing walks up there without a column of
                 // his own (the same rule the ground reach follows), so a crown whose only cells are leaf tops is climbed, and
                 // the walk is not sent up to a leaf top it cannot come down from (the owner, 18.11).
                 if (leaf && (level.getBlockState(stand.below()).is(BlockTags.LEAVES) || level.getBlockState(stand.below()).is(BlockTags.LOGS))) continue;
-                if (leaf || CompanionMiningNavigation.dropCollectable(level, block, stand)) cells.add(stand);
+                // The drop is picked up from where it rests, walked to when the stand is a player's reach away: a block is no
+                // reason to leave standing for the drop lying a step farther (the owner, 28.11).
+                if (leaf || CompanionMiningNavigation.dropCollectable(level, block, stand) || CompanionMiningNavigation.dropWalkable(level, block)) cells.add(stand);
             }
             return cells;
         }
@@ -543,11 +630,12 @@ final class CompanionPicking {
     private boolean walk() {
         CompanionRoute route = w.route;
         if (path != null && !route.legOver()) return true;
-        // The game counts the last node reached from half a block off: at a trunk he stood a step short of the cell, and the walks
-        // ran out in eight ticks (the vine on the trunk in the test). That last step is his own.
-        if (path != null && route.done() && path.getEndNode() != null && stands.contains(path.getEndNode().asBlockPos())) {
+        // The game counts the last node reached from a block or two off: at a trunk he stood a step short of the cell, and the walks
+        // ran out in eight ticks (the vine on the trunk in the test). Stuck on the lip of the last cell counts as the same end: that
+        // last step is his own, walked straight to the cell's middle.
+        if (path != null && route.legOver() && path.getEndNode() != null && stands.contains(path.getEndNode().asBlockPos())) {
             Vec3 end = Vec3.atBottomCenterOf(path.getEndNode().asBlockPos());
-            if (c.distanceToSqr(end) < 1 && ++waited < LAST_STEP) { c.getMoveControl().setWantedPosition(end.x, end.y, end.z, .7); return true; }
+            if (c.distanceToSqr(end) < LAST_STEP_REACH && ++waited < LAST_STEP) { c.getMoveControl().setWantedPosition(end.x, end.y, end.z, .7); return true; }
         }
         if (stands.isEmpty() || ++legs > LEGS) return false;
         CompanionRoute.Reach reach = route.cells(stands, 0);
@@ -564,20 +652,74 @@ final class CompanionPicking {
     /**
      * A crown that stands above every stand cell: he walks to the cells beside the trunk, builds up on his own soil until the
      * block is within a swing, and cuts it from the top of the column — the same supports the wood path raises (CompanionPillar),
-     * never a teleport. False when he cannot build up to it at all: no soil, a ceiling, or a crown too high for six steps.
+     * never a teleport. A leaf crown keeps its short column; any other block a hand gives (a pumpkin, a cane) may take the way
+     * up's sixteen steps (PATH7). False when he cannot build up to it at all: no soil, a ceiling, or a block too high.
      */
-    private boolean climb() {
+    private boolean climb(ServerLevel level) {
+        // Every climb is a decision of the way, and the player reads it in the game log: the block, how far up and across,
+        // and the answer — a column, a floor or none with its reason — once for this target, never one line per tick.
+        if (!target.equals(decided)) {
+            decided = target.immutable();
+            CompanionReach.decision(c, target, CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false,
+                    level.getBlockState(target).is(BlockTags.LEAVES) ? CompanionPillar.LEAF_SUPPORTS : c.temporaryPillar.waySpan()));
+        }
+        // A floor across the gap already being laid is ticked before anything else: its plan is kept while it stands, and the
+        // material of its cells is already in the world (no plan is made anew for a floor that is laid).
+        if (c.temporaryBridge.isActive() || c.temporaryBridge.isRecovering()) return bridge(level);
         // Already within a swing from the top of his own column: no more steps up, the crown is cut from here.
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target);
-        if (feet.isEmpty()) return false;
+        int limit = level.getBlockState(target).is(BlockTags.LEAVES) ? CompanionPillar.LEAF_SUPPORTS : c.temporaryPillar.waySpan();
+        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
+        if (feet.isEmpty()) {
+            // No column reaches it: a floor laid across the gap between him and it, the same geometry answer (PATH7: «мост»).
+            // A stand cell that reaches it but no walk does (a gap, a wall) is the same case.
+            CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, c.temporaryPillar.waySpan());
+            CompanionReach.decision(c, target, how);
+            CompanionReach.BridgePlan plan = (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS)
+                    ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+            if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(), "target", target,
+                    "reason", how.why().isEmpty() ? "нет пола через провал" : how.why(), "limit", limit, "soil", c.temporaryPillar.soilCarried());
+            return false;
+        }
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
-        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) return approach(feet);
-        CompanionPillar.Outcome outcome = c.temporaryPillar.tickToward(target, false);
-        if (outcome == CompanionPillar.Outcome.FAILED) return false;
+        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) {
+            boolean walked = approach(feet);
+            // Every foot is a cell no walk comes to (the far side of a gap, a frame's top edge): a floor across the gap is the
+            // way, as for a block no stand cell reaches at all. A foot that exists but no walk reaches is no foot for the walk
+            // (the owner, 2.12: «no way to the feet» over a gap of two, the block two across it in plain sight).
+            if (!walked && feetNoWay) {
+                CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, limit);
+                CompanionReach.BridgePlan plan = how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS
+                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
+            }
+            if (!walked) dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(),
+                    "target", target, "reason", "no way to the feet", "feet", feet.size(), "legs", legs, "waited", waited);
+            return walked;
+        }
+        CompanionPillar.Outcome outcome = c.temporaryPillar.tickToward(target, false, limit);
+        if (outcome == CompanionPillar.Outcome.FAILED) {
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(), "target", target,
+                    "reason", c.temporaryPillar.failureReason(), "soil", c.temporaryPillar.soilCarried(), "limit", limit);
+            return false;
+        }
         if (outcome == CompanionPillar.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
         c.workStatus("Поднимаюсь на опоре: " + name() + ".");
+        return true;
+    }
+
+    /** The floor across the gap to a block no column reaches: laid, crossed, and taken back when he is home. */
+    private boolean bridge(ServerLevel level) {
+        CompanionBridge.Outcome outcome = c.temporaryBridge.tickToward(target);
+        if (outcome == CompanionBridge.Outcome.FAILED) {
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "bridge_refused", "entity", c.getUUID(), "target", target,
+                    "reason", c.temporaryBridge.failureReason());
+            return false;
+        }
+        if (outcome == CompanionBridge.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
+        c.workStatus("Мостю провал: " + name() + ".");
         return true;
     }
 
@@ -586,18 +728,33 @@ final class CompanionPicking {
         // The leg already being walked is the way there: searched again only when it is over, as a walk to a stand is. Asked
         // afresh every tick it barely moved him — eight ticks of a walk are not eight blocks (the stair he cannot climb, 18.11).
         if (path != null && !w.route.legOver()) return true;
+        // The last step into the cell, as walk() takes it: the game stops a node a block or two off — or stuck on its lip — and the
+        // column's foot is his own.
+        if (path != null && w.route.legOver() && path.getEndNode() != null && feet.contains(path.getEndNode().asBlockPos())) {
+            Vec3 end = Vec3.atBottomCenterOf(path.getEndNode().asBlockPos());
+            if (c.distanceToSqr(end) < LAST_STEP_REACH && ++waited < LAST_STEP) { c.getMoveControl().setWantedPosition(end.x, end.y, end.z, .7); return true; }
+        }
         if (++legs > LEGS) return false;
         CompanionRoute.Reach reach = w.route.cells(feet, 0);
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
+        feetNoWay = !reach.found();
         if (!reach.found()) return false;
         waited = 0;
-        w.route.walk(reach.path());
+        // The way there is kept, as walk() keeps it: the last step into the cell is walked from it when the leg is over.
+        path = reach.path();
+        w.route.walk(path);
         c.workStatus("Иду к стволу: " + name() + ".");
         return true;
     }
 
     /** His own column is taken back before the drops on the ground are walked to: the pickup waits while it stands. */
     private boolean down() {
+        if (c.temporaryBridge.isActive() || c.temporaryBridge.isRecovering()) {
+            // A floor across a gap is the walk to the drops it was laid for: it comes back only once they are in his bag.
+            if (!c.temporaryBridge.isRecovering() && waitingForHisDrop()) return false;
+            c.temporaryBridge.requestCleanup();
+            return c.temporaryBridge.hasSupports();
+        }
         if (!c.temporaryPillar.isActive()) return false;
         boolean stood = c.temporaryPillar.hasSupports();
         // The gather's own tool stays in his hand while the column comes down: the shears cut the next leaf, not the hand the
@@ -612,7 +769,7 @@ final class CompanionPicking {
     /** Within a player's reach of it, nothing solid between: a block under water is broken from there, the water does not stop the eye. */
     private boolean reaches(ServerLevel level) {
         Vec3 eye = c.getEyePosition();
-        if (eye.distanceTo(target.getCenter()) > REACH) return false;
+        if (eye.distanceTo(target.getCenter()) > CompanionReach.WORK_REACH) return false;
         var hit = level.clip(new ClipContext(eye, target.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
     }
@@ -625,10 +782,17 @@ final class CompanionPicking {
 
     void tick(ServerLevel level) {
         int got = got();
-        if (got >= wanted) { end(true, "Собрал: «" + name() + "», " + got + " шт."); return; }
+        // Enough in the bag AND enough broken by this gather: the bag alone may already hold the item from before the order,
+        // so its count is no proof that the planned block was taken (the owner, 28.11).
+        if (got >= wanted && due >= wanted) {
+            // The floor across the gap is taken back once the drops are in his bag: it was his walk to them (PATH7, #105).
+            if (down()) return;
+            end(true, "Собрал: «" + name() + "», " + got + " шт.");
+            return;
+        }
         if (due >= wanted) { down(); collect(level, got); return; }
         Predicate<BlockPos> site = kept(c, level);
-        if (target != null && (gives(sources, level.getBlockState(target)) == 0 || !takes(level, target, site) || lavaBeside(level, target))) release();
+        if (target != null && (gives(sources, level.getBlockState(target)) == 0 || !takes(level, target, ownTarget ? ownSite : site) || lavaBeside(level, target))) { release(); ownTarget = false; }
         if (target == null) {
             boolean dug = soilAbout(level);
             if (leafOrder) {
@@ -644,6 +808,10 @@ final class CompanionPicking {
                 // A block of the kind he may take: from a stand he can walk to first, then up a column of his own soil.
                 // Stone dug by name: from the ground only, and not after the hollows it showed in had no way to them (#197).
                 if (!(stone && missed >= STONE_TRIES)) target = pick(level, site, speciesSources, dug && !stone, false);
+                // A block of the item itself that the player set down is the order's too: taken when none of the kind is his by
+                // the way's own rule — the pumpkin he hung above his base, the lapis block in the air (the owner, PATH7). The
+                // flowers by his chest are sources, not the item, and stay his.
+                if (target == null) { target = pick(level, ownSite, speciesSources, dug && !stone, false); ownTarget = target != null; }
             }
         }
         if (target == null) {
@@ -651,15 +819,17 @@ final class CompanionPicking {
             if (down()) return;
             // What he broke and has not picked up yet is picked up before he says how far he got.
             if (due > got) { collect(level, got); return; }
-            String rest = passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
+            String rest = passed.isEmpty() ? "больше рядом нет" : "до остального (" + seenAt() + ") не добрался";
             String lava = lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.";
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
-            if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
+            // What counts as gathered is what this gather broke, never what the bag held before it.
+            if (due > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
             // The stone's ask in one line short enough to be spoken whole with the longest name (CompanionDialogue).
-            if (stone) end(false, (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
+            // The refusal names the distance of the block he saw, never only that he saw one: «5 блоков вверх и 6 вбок».
+            if (stone) end(false, (!passed.isEmpty() ? "«" + name() + "» вижу — " + seenAt() + ", но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
                     : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру.");
             else {
-                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»." : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
+                String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»." : "Вижу, где взять «" + name() + "» — " + seenAt() + ", но подойти не смог.") + lava;
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
                 // digs that soil first (the plan made from where he stood could not see the way to the stair). A blocked end would
                 // give the order up on the spot (the stair he cannot climb, 18.11).
@@ -684,10 +854,11 @@ final class CompanionPicking {
             if (stone && stands.removeAll(unreached) && stands.isEmpty()) { passed.add(target); release(); return; }
         }
         if (stands.isEmpty()) {
-            // A crown above every stand cell: he builds up to it on the wood path's own soil supports, cuts it from the top
-            // of the column, and the soil comes back when he is down (requestCleanup, the descent of RecoverSupportsGoal).
-            // Stone dug by name is taken where a face shows from the ground, never from a column (CompanionPickable).
-            if (stone || !climb()) { passed.add(target); release(); }
+            // A crown above every stand cell, or any block no stand cell reaches: he builds up to it on the wood path's own soil
+            // supports, cuts it from the top of the column, and the soil comes back when he is down (requestCleanup, the descent
+            // of RecoverSupportsGoal). Stone dug by name is taken where a face shows, and a column to it is the way when no
+            // ground reaches it (PATH7: a granite hanging in the air). A hollow with no way to the column's foot is still passed.
+            if (!climb(level)) { passed.add(target); release(); }
             return;
         }
         if (!stands.contains(c.blockPosition())) {
@@ -707,7 +878,7 @@ final class CompanionPicking {
                 walkFailed = true;
                 legs = waited = 0;
             }
-            if (!stone && climb()) return;
+            if (!stone && climb(level)) return;
             passed.add(target);
             release();
             return;
@@ -742,6 +913,11 @@ final class CompanionPicking {
             var drops = CompanionTools.drops(broken, level, pos, null, c, tool);
             if (!level.destroyBlock(pos, false, c, 512)) { passed.add(pos); continue; }
             c.dropHarvest(pos, drops);
+            taken.add(pos.immutable());
+            // The ledger of what this gather mined, one line per block: the position and the block, so a planned block is
+            // proven taken by the work and not by the bag (the owner, 28.11).
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "block_taken", "entity", c.getUUID(),
+                    "pos", pos.toShortString(), "block", BuiltInRegistries.BLOCK.getKey(broken.getBlock()), "for", name(), "taken", taken.size());
             for (ItemStack drop : drops) if (leafOrder ? drop.is(ItemTags.LEAVES) : drop.is(item)) due += drop.getCount();
         }
         CompanionTools.wearOnBreak(tool, level, state, target, c);
@@ -756,9 +932,18 @@ final class CompanionPicking {
     /** Enough is broken: the drops are picked up (the work waits while the pickup runs); what is not in his bag after that is lost, and more is gathered. */
     private void collect(ServerLevel level, int got) {
         long now = level.getGameTime();
+        // His own column is taken back first (down), and the pickup walks to nothing while it comes down: the drops that fell below
+        // wait for the ground, so their settle clock starts when he is down, not on top of it (PATH7, 19.11). A column held for a
+        // drop it was the way to (CompanionPillar.tickHeld) stands instead, and the pickup's fetch of that drop is what this waits for.
+        // A floor across a gap is different: it is a walk, so the drops on the far bank are taken over it before it comes back.
+        if ((c.temporaryPillar.isActive() || c.temporaryPillar.isRecovering() || c.temporaryBridge.isRecovering()) && !c.temporaryPillar.isHeld()) { settleAt = 0; return; }
         if (settleAt == 0) { settleAt = now + SETTLE; return; }
         if (now < settleAt) return;
         if (!retried) { retried = true; settleAt = now + SETTLE; c.retryHarvestPickup(); return; }
+        // The drop is still with the pickup — on its way over a floor across a gap, up a column, or waiting for the soil it digs:
+        // what he broke is not lost, and the count of it stays until the pickup has it or gives it up. Forgetting it here is what
+        // took a bridge back before the drop was in his bag (the owner, 24.11).
+        if (c.loot.hasPending()) { settleAt = now + SETTLE; return; }
         due = got; settleAt = 0; retried = false;
     }
 

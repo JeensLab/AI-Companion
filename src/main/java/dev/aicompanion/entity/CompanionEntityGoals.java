@@ -18,12 +18,14 @@ final class CompanionEntityGoals {
     static final class RecoverSupportsGoal extends Goal {
         final CompanionEntity c;
         RecoverSupportsGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return c.temporaryPillar.isRecovering() && c.inventoryViewers == 0 && !c.temporaryPillar.waitsForFight(); }
+        @Override public boolean canUse() { return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight())
+                || c.temporaryBridge.isRecovering()) && c.inventoryViewers == 0; }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); }
         @Override public void tick() {
             if (c.temporaryPillar.tickCleanup()) c.syncWorkState();
+            if (c.temporaryBridge.tickCleanup()) c.syncWorkState();
         }
     }
 
@@ -39,7 +41,8 @@ final class CompanionEntityGoals {
 
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
-        PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        // The jump flag is the column's own: a way raised to a drop is climbed with the same jumps the mining's way uses.
+        PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
         @Override public boolean canUse() { return c.loot.canChase(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
