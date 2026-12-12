@@ -340,6 +340,10 @@ public final class CompanionDeathTrip {
         if (drifted || ticks >= repathAt || c.getNavigation().isDone() || c.getNavigation().isStuck()) {
             repathAt = ticks + REPATH;
             routedPos = item.blockPosition().immutable();
+            if (!CompanionLava.safeToFetch(level, routedPos)) {
+                giveUpEntry(entry, item, CompanionLava.at(level, routedPos) ? "в лаве" : "рядом течёт лава");
+                return true;
+            }
             Set<BlockPos> cells = standCells(level, item);
             if (cells.isEmpty()) { giveUpEntry(entry, item, standReason(level, item)); return true; }
             if (!(c.getNavigation() instanceof CompanionNavigation nav)) return true;
@@ -515,10 +519,9 @@ public final class CompanionDeathTrip {
                 cell.getX() + .8, cell.getY() + c.getBbHeight(), cell.getZ() + .8);
     }
 
-    /** Why no cell takes the stack: lava, fire, a cactus in the way, or simply nowhere to stand. */
+    /** Why no cell takes the stack: fire, a cactus in the way, or simply nowhere to stand. */
     private String standReason(ServerLevel level, ItemEntity item) {
         BlockPos at = item.blockPosition();
-        if (CompanionLava.at(level, at)) return "в лаве";
         var state = level.getBlockState(at);
         if (state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return "в огне";
         if (at.getY() < level.getMinBuildHeight()) return "в пустоте";
