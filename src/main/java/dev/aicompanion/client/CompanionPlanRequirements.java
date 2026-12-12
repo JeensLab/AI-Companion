@@ -290,7 +290,14 @@ public final class CompanionPlanRequirements {
 
     /** Steps that carry no count of their own, so a number in the request can only mean the gathering. */
     private static final java.util.Set<String> COUNTLESS = java.util.Set.of("set_home", "follow", "come", "wait", "store_items", "sort_chests", "stop", "protect", "stop_protect", "remember_place", "go_to_place", "survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "campfire_song");
-    static final int DEFAULT_ORE = 4;
+    /**
+     * The number an ore order without one carries: sixteen, the most one order holds (MAX_ORE). It is the wish the router's own
+     * command, the model's step and the spoken count all read from here (CompanionWorkCommands, CompanionPlanCodec, spokenQuantity),
+     * and it is no promise: the work cuts it down to what the world really gives before it says anything (CompanionWork.startWork,
+     * CompanionOreMining) — so «добудь золота» over three blocks is three, and over twenty is sixteen (the owner, 27.11: the four
+     * of the old wish promised less than he could see).
+     */
+    static final int DEFAULT_ORE = dev.aicompanion.entity.CompanionWork.MAX_ORE;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;
@@ -298,7 +305,7 @@ public final class CompanionPlanRequirements {
     /**
      * Game log 22.10: «добудь пять руды», «добудь 20», «сколько сможешь», «добывай бесконечно» — every time the model sent a
      * single block, and Oleg said «готово». The amount the player said is the amount: digits or words, «сколько сможешь» is
-     * the most one order allows, no number for ore is four. Only a plan with one kind of gathering is touched.
+     * the most one order allows, no number for ore is sixteen. Only a plan with one kind of gathering is touched.
      */
     /**
      * A fresh villager's goods are fixed for good by the first trade: the model's consent stands only when the player's own words

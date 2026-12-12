@@ -210,6 +210,36 @@ public final class CompanionWork {
     CompanionOre.Kind ore;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
+    /** Ticks the finished mine waited for its own drop to reach the bag: bounded, so a drop it cannot get ends the order honestly. */
+    int oreLootWait;
+    /** The autonomy's own ore deed: a batch to add, not the player's total — its bag is no answer and no part of the promise. */
+    boolean oreBatch;
+    /** The id of the item this ore order is about, as the bag names it. */
+    String dropId() { return ore == null ? "" : BuiltInRegistries.ITEM.getKey(ore.drop).toString(); }
+    /** How many of that drop the bag really holds: a block that makes it counts for what it gives (a redstone block is nine). */
+    int oreHeld() { return ore == null ? 0 : owner.carriedOfDrop(dropId()); }
+    /**
+     * What an ore order really promises: what the bag holds of the drop, the drops lying about him and the ore blocks the one search
+     * reaches — never past the number said. The same number is the task line, the promise and the result, so the player is told one
+     * honest count and not a wish of sixteen over ten blocks (the owner, 27.11: «добыть золото (16 бл. руды)» on the task line, the
+     * promise ten, and «накопал только 3 из 10»).
+     */
+    public int orePromise(String item, int count) {
+        CompanionOre.Kind kind = CompanionOre.Kind.of(item);
+        if (kind == null || !(owner.level() instanceof ServerLevel level)) return Math.max(1, count);
+        boolean batch = CompanionEvents.autonomous();
+        String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
+        int held = batch ? 0 : owner.carriedOfDrop(drop);
+        CompanionOre.Search search = new CompanionOre.Search(level, owner.blockPosition(), owner.getSearchRadius(), kind);
+        for (int share = 0; share < 64 && !search.scan(level); share++) { }
+        int found = (int) search.results(level).stream().filter(pos -> owner.errand.within(pos)).count();
+        int onGround = CompanionPickUp.lying(level, owner.blockPosition(), owner.pickUpRadius(), drop, owner.getOwnerId());
+        return orePromise(count, held, onGround, found);
+    }
+    /** The promise of an ore order from its parts: the number said, the drops he holds, those on the ground and the blocks about him. */
+    public static int orePromise(int count, int held, int onGround, int available) {
+        return Math.max(1, Math.min(count, held + onGround + available));
+    }
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
     final Set<BlockPos> oreRejected = new HashSet<>();
@@ -251,7 +281,7 @@ public final class CompanionWork {
     int ironToolCount;
     boolean ironPrep;
     CompanionOre.Kind goalOre;
-    int goalOreWanted, goalOreMined, goalOreDropsBefore;
+    int goalOreWanted, goalOreMined;
     BlockPos goalOreExit;
     /** Where the work goes on after stone was mined for something else (a pickaxe, a furnace). */
     Phase afterStone;
@@ -671,7 +701,33 @@ public final class CompanionWork {
                 ore = CompanionOre.Kind.of(item);
                 if (ore == null) return CompanionActionResult.failed("Не понял, какую руду добыть: уголь, железо, медь, лазурит, золото, редстоун, алмазы или изумруды.");
                 if (count > MAX_ORE) return CompanionActionResult.failed("За раз добываю до " + MAX_ORE + " блоков руды.");
-                job = Job.ORE; phase = Phase.ORE_PICK; oreWanted = count;
+                // The bag answers first, as every obtain does: an order it already holds in full — a redstone block is nine
+                // redstone — is done without a dig, though an ore block lies about. The autonomy's own deed is a batch (gather
+                // this many more), so what he already holds is no answer for it and no part of its promise.
+                boolean batch = CompanionEvents.autonomous();
+                int held = batch ? 0 : oreHeld();
+                // A block that gives the ore's item lies about him — a lapis block is nine lapis, a gold block nine gold, even
+                // one the player set down himself: its material is taken as it lies, and the ore is dug only when no block of
+                // it is here. The one search answers first, as it does for every obtain (a lapis block in the air is no ore).
+                List<CompanionPickable.Source> storage = CompanionPickable.storage(level, ore.drop);
+                Item lying = storage.isEmpty() ? ore.drop : storage.getFirst().block().asItem();
+                CompanionReach.Available blocks = CompanionWaySearch.available(owner, level, lying, CompanionPicking.requested(owner, level, lying));
+                // The bag answers where it meets the count the plan asked for: an order for one more is planned with a count
+                // over what he holds, so the mine digs then (CompanionServerPlanPort), and the errand's own replan keeps its count.
+                if (held >= count) { job = Job.ORE; phase = Phase.ORE_PICK; oreBatch = batch; oreWanted = count; break; }
+                if (blocks.some()) {
+                    // The promise is what lies there, never more than what is still missing: one redstone block over a four-redstone
+                    // order with two redstone in the bag is one block of it, and the nine it gives meet the order in the bag.
+                    CompanionActionResult started = picking.begin(BuiltInRegistries.ITEM.getKey(lying).toString(), Math.max(1, Math.min(count - held, blocks.count())));
+                    if (started == null) { job = Job.BLOCK; phase = Phase.BLOCK; break; }
+                }
+                // The promise of the mine is what the world and the bag really give — what he already holds, the drops on the ground
+                // and the blocks the one search reaches — never the number said when there is less (the owner, 26.11: «добудь
+                // редстоуна» over one block of ore is one, and the work reports that, not four). The mine's own scan grows it to
+                // what it finds, and the bag answers at the end: the promise met in it is the order done, never «не справился»
+                // (CompanionOreMining.finishOre).
+                job = Job.ORE; phase = Phase.ORE_PICK; oreBatch = batch;
+                oreWanted = orePromise(item, count);
             }
             case "dig_for_diamonds" -> {
                 if (count > 16) return CompanionActionResult.failed("За раз ищу до 16 алмазов.");
@@ -726,10 +782,11 @@ public final class CompanionWork {
         stallTicks = 0; stallAnchor = owner.position(); stallSignature = progressSignature(); stallSeen.clear();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
         oreOffFoot.clear(); oreNoTunnel.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
-        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
+        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false; oreLootWait = 0;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
             oreDropsBefore = items.countCarried(ore.drop);
+            owner.beginObtain(dropId());
             // A second vein must not turn the first descent into the next job's surface.
             oreExit = owner.autonomy().running() ? owner.autonomy().center() : null;
         }
@@ -819,7 +876,7 @@ public final class CompanionWork {
         // order stood on its column for five minutes because no cleanup was ever asked). The drops of the blocks still to come
         // are waited for as before: the cobblestone of the way is what plugs the spring of the next ore.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && job != Job.OBSIDIAN
+                && job != Job.OBSIDIAN && !orePromiseMet()
                 && owner.hasPendingLoot() && !owner.loot.waitsBelowHisColumn() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
@@ -931,6 +988,10 @@ public final class CompanionWork {
         finish(CompanionActionResult.blocked("Полторы минуты стоял без продвижения" + (doing.isEmpty() ? "" : ": «" + doing + "»")
                 + ". Остановился, вещи у меня."));
         return true;
+    }
+    /** Whether the mine has come to its own finish: its promise is met in the blocks broken or in the bag (mineOre's own first line). */
+    private boolean orePromiseMet() {
+        return job == Job.ORE && (oreDone || oreMined >= oreWanted || !ironPrep && owner.obtainGathered(dropId()) >= oreWanted);
     }
     /** What the work has to show: the bag and hands item by item, and its own counters. */
     private long progressSignature() {

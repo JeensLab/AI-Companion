@@ -304,6 +304,8 @@ final class CompanionLoot {
     private UUID wayFor;
     private BlockPos wayCell;
     private boolean wayBridge;
+    /** The way is a stair down of his own soil, not a column or a floor. */
+    private boolean wayDown;
     private int wayTries;
     private long wayAt;
     /** The drops whose way was a jump over a gap, said once each: a hop the route takes needs no block, and it is said as such. */
@@ -413,7 +415,8 @@ final class CompanionLoot {
     boolean canChase() {
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.isRecoveringBridge()) return false;
+        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.isRecoveringBridge()
+                || owner.isRecoveringDescent()) return false;
         if (!(owner.level() instanceof ServerLevel level)) return false;
         // The soil for the column is dug: the drops the dig leaves are fetched meanwhile, the column's own drop waits for the soil.
         if (diggingForWay) {
@@ -630,9 +633,22 @@ final class CompanionLoot {
         boolean soil = steps > 0 && steps <= owner.temporaryPillar.soilCarried();
         CompanionReach.BridgePlan bridge = soil ? null : CompanionReach.bridgeToCell(owner, level, cell);
         if (bridge != null) {
-            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = true; wayAt = level.getGameTime(); wayTries++;
+            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = true; wayDown = false; wayAt = level.getGameTime(); wayTries++;
             sayWay(item, "bridge", 0, bridge.length(), "");
             return tickWay(level, cell);
+        }
+        // A drop below him: the third shape of a way is a stair down of his own soil, the mirror of the column (owner, 3.12: a
+        // harvest seventy below the island was «ни столба, ни моста»). Its own geometry says whether a stair is there and how
+        // much soil it asks; the refusal names that, never «ни столба, ни моста».
+        if (cell.getY() < owner.blockPosition().getY()) {
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(cell);
+            if (down != CompanionDescent.Outcome.FAILED) {
+                wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = false; wayDown = true; wayAt = level.getGameTime(); wayTries++;
+                sayWay(item, "down", owner.temporaryDescent.plannedBlocks(), 0, "");
+                return true;
+            }
+            sayWay(item, "none", 0, 0, owner.temporaryDescent.failureReason());
+            return false;
         }
         if (steps > 0) {
             // The column asks more soil than he carries: he digs it about him, as the way digs it for a block, and the column is
@@ -646,7 +662,7 @@ final class CompanionLoot {
                 }
             }
             if (diggingForWay) return true;
-            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = false; wayAt = level.getGameTime(); wayTries++;
+            wayFor = item.getUUID(); wayCell = cell.immutable(); wayBridge = false; wayDown = false; wayAt = level.getGameTime(); wayTries++;
             sayWay(item, "column", steps, 0, "");
             return tickWay(level, cell);
         }
@@ -656,7 +672,20 @@ final class CompanionLoot {
 
     /** One tick of the way to the drop: the column raised, the floor laid and crossed, or the stair down, until his body touches the drop. */
     private boolean tickWay(ServerLevel level, BlockPos cell) {
-        if (level.getGameTime() - wayAt > WAY_PATIENCE) { sayWay(cell, "none", 0, 0, "не успел за " + WAY_PATIENCE + " тактов"); finishWay(); return false; }
+        // A stair down is a long way: one cell at a time, thirty of them to the ground. Its patience is its own steps, never the
+        // column's six hundred ticks (the owner, 3.12: a stair down timed out halfway and the drop was given up).
+        int patience = wayDown ? Math.max(WAY_PATIENCE, 40 * (owner.temporaryDescent.plannedBlocks() + 4)) : WAY_PATIENCE;
+        if (level.getGameTime() - wayAt > patience) { sayWay(cell, "none", 0, 0, "не успел за " + patience + " тактов"); finishWay(); return false; }
+        if (wayDown) {
+            CompanionDescent.Outcome outcome = owner.temporaryDescent.tickTowardCell(cell);
+            if (outcome == CompanionDescent.Outcome.FAILED) {
+                sayWay(cell, "none", 0, 0, owner.temporaryDescent.failureReason());
+                finishWay();
+                return false;
+            }
+            owner.workStatus("Спускаюсь к выпавшему.");
+            return true;
+        }
         if (wayBridge) {
             CompanionBridge.Outcome outcome = owner.temporaryBridge.tickTowardCell(cell);
             if (outcome == CompanionBridge.Outcome.FAILED) {
@@ -703,9 +732,10 @@ final class CompanionLoot {
     /** The way to a drop is over: the column or the floor comes back, the soil with it, as a block's way does. */
     private void finishWay() {
         if (wayFor == null) return;
-        wayFor = null; wayCell = null; wayBridge = false; wayAt = 0;
+        wayFor = null; wayCell = null; wayBridge = false; wayDown = false; wayAt = 0;
         if (owner.temporaryPillar.isActive()) owner.temporaryPillar.requestCleanup();
         if (owner.temporaryBridge.isActive()) owner.temporaryBridge.requestCleanup();
+        if (owner.temporaryDescent.isActive()) owner.temporaryDescent.requestCleanup();
     }
 
     private void sayWay(ItemEntity item, String shape, int steps, int gap, String why) { sayWay(item.blockPosition(), shape, steps, gap, why); }
