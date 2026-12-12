@@ -46,7 +46,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionOre ore;
     private final CompanionExpeditionCave cave;
     private final CompanionExpeditionDanger hazard;
-    private final CompanionExpeditionRetreat retreat;
+    final CompanionExpeditionRetreat retreat;
     private final CompanionExpeditionBacktrack backtrack;
     private final CompanionExpeditionDigOut digOut;
     private final CompanionExpeditionSupply supply;
@@ -212,7 +212,7 @@ final class CompanionExpedition {
         if (!expired && fight.hold(level, stage == Stage.RETREAT)) return;
         // Wounded with a mob on him, the fight has let it go for the climb: the climb starts before any other turn (the cave's, a bench's, an
         // ore's), which would else keep it from starting and leave him neither fighting nor leaving (run r20261031-d2/water: two zombies, seven
-        // seconds, not a blow struck).
+        // seconds, not a blow struck). CompanionHighGround.retreatDue repeats this rule: change both.
         if (!expired && stage != Stage.LOCATE && stage != Stage.CLIMB && stage != Stage.RETREAT && fight.fleeable()) {
             String danger = hazard.now();
             if (danger != null) { cave.abandon(); startRetreat(level, danger); return; }
@@ -297,7 +297,7 @@ final class CompanionExpedition {
 
     private boolean mineOre(ServerLevel level, CompanionExpeditionOre.Mode mode) {
         CompanionExpeditionOre.Result result = ore.step(level, mode);
-        if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+        if (result == CompanionExpeditionOre.Result.FULL) end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         return result != CompanionExpeditionOre.Result.NONE;
     }
 
@@ -677,7 +677,7 @@ final class CompanionExpedition {
                 }
                 climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
             }
-            case FULL -> end(Ending.BLOCKED, "Сумка полна, добытое некуда класть.");
+            case FULL -> end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         }
     }
 

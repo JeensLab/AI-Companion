@@ -47,9 +47,15 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 public final class CompanionMineFightTests {
     private static final int SHELF_DROP = 3, SHELF_GAP = 4, SHELF_TICKS = 300, SHELF_CREEPERS = 5, SHELF_NEAR = 1, BOW_SLOT = 7, SHELF_HIT_AT = 40, SHELF_ZOMBIE_HEALTH = 11;
     private static final int CHAMBER_REACH = 13, CHAMBER_HEIGHT = 4, OPEN_CAVE_STAND = 3, KILL_TICKS = 1200, FUSE_TICKS = 200, CRAFT_TICKS = 1200, BRIDGE_FROM = 4, BRIDGE_TO = 10, BRIDGE_SIDE = 5, CAVERN_DEPTH = 7, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, STRIKE_TICKS = 60, FAR_STAND = 10;
-    private static final float SURVIVES = 1, RETREAT_HEALTH = 8, BLOW_ABOVE_RETREAT = 10, WEAK_ZOMBIE_BLOW = 1, CLIMB_HEALTH = 4, WOUNDED = 5;
+    private static final float SURVIVES = 1, RETREAT_HEALTH = 8, BLOW_ABOVE_RETREAT = 10, WEAK_ZOMBIE_BLOW = 1, CLIMB_HEALTH = 4, WOUNDED = 5, CROWD_WOUND = 9;
     private static final double THROWN = 0.6, SAFE_GAP = 4;
     private static final int BLOW_GAP = 20, ANSWER_TICKS = 40, ANSWERS = 2, DROP_STEP = 12, UNARMED_TICKS = 100, MEAL_WINDOW = 40, BREAD = 8, PILLAR_AT = 6, PILLAR_HEIGHT = 5, TALL_CHAMBER = 9, HANGING_TICKS = 200, ARROW_EVERY = 60;
+
+    /** The creeper's fuse count, held at nought by the test: a fuse lit and never burning, as one that sees him only at the top of each bob. */
+    static final java.lang.reflect.Field SWELL;
+    static {
+        try { SWELL = Creeper.class.getDeclaredField("swell"); SWELL.setAccessible(true); } catch (NoSuchFieldException e) { throw new ExceptionInInitializerError(e); }
+    }
 
     private CompanionMineFightTests() { }
 
@@ -143,6 +149,52 @@ public final class CompanionMineFightTests {
             if (answers[0] >= ANSWERS || left == 0) { h.succeed(); return; }
             h.assertTrue(c.isAlive(), "Died before he struck back" + trace);
             if (climb && !c.isWorking() && !c.isGatheringTask()) { h.succeed(); return; }
+            h.assertTrue(unanswered[0] < 0 || h.getTick() - unanswered[0] <= ANSWER_TICKS, "A blow he took was not answered in " + ANSWER_TICKS + " ticks" + trace);
+        });
+    }
+
+    /**
+     * Wounded below the fight's health on his stairs, a zombie on the stairs above him and a creeper at the foot below: the creeper's watch
+     * sends him up the stairs, the zombie stands in that way, and the zombie must be struck back all the same (series r4 20261031 mobs, 74cac3f6:
+     * nine health, a hundred ticks of «dash» up the stairs with no step gained, bread after bread under the zombie's blows, none struck, dead).
+     * The zombie's blow is one health, as in {@link #struckBackOnTheRetreat}: that it is struck back is asked here, not who wins the race.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCreeperBelowDoesNotKeepHimFromStrikingTheZombieAbove(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos stand = stairs.get(stairs.size() - 1 - 3);
+        place(c, stand);
+        // A pocket off the side of his stairs, as a cave opens there: the creeper in it is off his way, so no block of his shuts it out.
+        for (int k = 1; k <= 2; k++) for (int dy = 0; dy < 2; dy++) h.getLevel().setBlock(stand.east(k).above(dy), Blocks.AIR.defaultBlockState(), 2 | 16);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        c.setHealth(CROWD_WOUND);
+        Zombie zombie = zombie(h, stairs.get(stairs.size() - 1 - 4));
+        zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_ZOMBIE_BLOW);
+        // Its fuse comes and goes with its sight of him every tick and never burns down, as it did by the side of the stairs: it neither walks nor swells on its own.
+        Creeper creeper = creeper(h, stand.east(2));
+        creeper.goalSelector.removeAllGoals(goal -> true);
+        creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        start(h, c, 1);
+        float[] health = {c.getHealth()}, theirs = {zombie.getHealth()};
+        long[] unanswered = {-1};
+        int[] answers = {0};
+        h.onEachTick(() -> {
+            if (creeper.isAlive()) {
+                creeper.setSwellDir(1);
+                try { SWELL.setInt(creeper, 0); } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+            }
+            if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            float left = zombie.isAlive() ? zombie.getHealth() : 0;
+            if (c.getHealth() < health[0] && unanswered[0] < 0) unanswered[0] = h.getTick();
+            if (left < theirs[0] && unanswered[0] >= 0) { unanswered[0] = -1; answers[0]++; }
+            health[0] = c.getHealth();
+            theirs[0] = left;
+            String trace = " | stage " + c.expeditionStage() + ", answered " + answers[0] + ", zombie " + (left > 0 ? "health " + left : "dead") + ", creeper " + (creeper.isAlive() ? "fuse " + creeper.getSwellDir() : "gone")
+                    + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (answers[0] >= ANSWERS || left == 0) { h.succeed(); return; }
             h.assertTrue(unanswered[0] < 0 || h.getTick() - unanswered[0] <= ANSWER_TICKS, "A blow he took was not answered in " + ANSWER_TICKS + " ticks" + trace);
         });
     }

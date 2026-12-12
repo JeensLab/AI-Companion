@@ -298,7 +298,12 @@ final class CompanionLoot {
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
-                || owner.isSwingingAtBlock() || foeOnHim() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+                || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+        // On a trip at the cave's very low health the turn is the trip's: its danger check sends him up (a blast's drop held it ~30 ticks while a
+        // skeleton came, ticket 138), or he eats and the drop waits; a chase would walk him off. Nor while the retreat is on its way up, mended by
+        // a meal on it or not: the chase walked him back to the drop. Only in the trip's own phase: a trip ended in packing up its bench waits on it.
+        CompanionWork w = owner.work;
+        if (w.phase == CompanionWork.Phase.EXPEDITION && (w.expedition.fleeing() || w.expedition.active() && owner.getHealth() <= CompanionCaveSense.HEALTH_VERY)) return false;
         if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;
         return false;
     }

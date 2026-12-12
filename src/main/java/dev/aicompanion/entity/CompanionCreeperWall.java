@@ -71,7 +71,9 @@ final class CompanionCreeperWall {
 
     /**
      * His own way up, from the depth to the entrance; empty with no mine, with no expedition on (following the player along his old stairs, a
-     * block there would shut the player off from the way out) or out of its dimension.
+     * block there would shut the player off from the way out) or out of its dimension. Never on to the surface past the entrance of a mine started again under
+     * the ground ({@link CompanionMineSite#wayOut}): the side of a creeper is read by the nearer end of the way, with the depth end in the cave, and the
+     * cells over the entrance lie in the open cave, where a wall of the stairs' cells would not shut anything.
      */
     List<BlockPos> way(ServerLevel level) {
         CompanionMineSite mine = c.work.mine;
@@ -157,7 +159,8 @@ final class CompanionCreeperWall {
 
     /**
      * Sets the wall: blocks from the bag at his feet and head on the next step towards the creeper, which stands while its fuse burns. True when
-     * a block of it was set just now; false where there is no block, no free cell, or the creeper or the reach stand in the way of it. Nobody
+     * a block of it was set just now; false where there is no block, no free cell, or the creeper or the reach stand in the way of it (a cell
+     * left to set later is no wall: with no block set he is not shut, and the guard strikes instead of standing, run full130 mobs 786023). Nobody
      * takes such a wall out but him, so it is set only under a roof of rock (leaves and water are none), away from the buildings of the
      * player, not in water, not with the player by or behind him (it would cut him off from the way out), and not with the creeper on the
      * diagonal (one pillar shields nothing); a cell that holds water or light is no free cell anywhere.
@@ -170,7 +173,7 @@ final class CompanionCreeperWall {
             if (result == CompanionSeal.Result.PLACED) { added(level, cell); shut = true; }
             else if (result == CompanionSeal.Result.NO_BLOCK) return shut;
             else if (!free(level, cell)) shut = true;
-            else { pending.add(cell.immutable()); shut = true; }
+            else pending.add(cell.immutable());
         }
         return shut;
     }

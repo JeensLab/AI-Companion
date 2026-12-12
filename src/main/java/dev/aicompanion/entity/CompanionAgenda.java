@@ -606,6 +606,11 @@ public final class CompanionAgenda {
             block(data, owner, goal, c, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
             return;
         }
+        // Nothing spare was left to throw out for the ore: the next trip down would end the same way, new stairs or not (ticket 124: a dozen trips).
+        if (milestone.kind() == Kind.EXPEDITION && error == null && outcome.report().contains(CompanionExpeditionDig.BAG_FULL)) {
+            block(data, owner, goal, c, milestone.label(goal.fallback) + ": " + why + " Забери у меня лишнее или скажи сложить вещи в сундук.");
+            return;
+        }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (progressed) {

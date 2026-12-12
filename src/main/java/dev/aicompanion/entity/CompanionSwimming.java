@@ -36,7 +36,7 @@ final class CompanionSwimming {
         @Override public void tick() {
             // Going up for air the float has him, no dive: from half his breath to full both pulled, and he hung a block under the
             // surface over a cod 18 down until it was passed over (a test of de-flandres #178/#179).
-            if (c.breath.active()) { super.tick(); return; }
+            if (c.breath.active()) { if (!c.breath.sinks()) super.tick(); return; }
             var target = c.getTarget();
             var hand = c.getMainHandItem();
             boolean dives = target != null && target.isAlive() && c.isInWater() && !c.isInLava() && target.isInWater()
@@ -146,12 +146,19 @@ final class CompanionSwimming {
         return true;
     }
 
+    /** Out of the water at a bank, and kept from being carried off a drop by it (ticket 129). Every tick, after the stroke. */
+    void climbOutOfWater() {
+        climbOut();
+        holdInFall();
+        holdOnLedge();
+    }
+
     /**
      * At a bank a block over the water, like a player: hold the jump while pressing against it, until out (marathon 23.10,
      * «берег»: the game's float stops pushing once the head is out, the lift of the water reached half a block short of the bank,
      * and he bobbed at the island's edge for minutes). Only while the route really goes up onto that bank.
      */
-    void climbOutOfWater() {
+    private void climbOut() {
         if (c.isInWater()) c.lastInWaterTick = c.tickCount;
         // In the water, or just lifted out of it at the bank by the water's own push (a few ticks ago).
         if (c.tickCount - c.lastInWaterTick > 3) return;
@@ -189,6 +196,87 @@ final class CompanionSwimming {
             c.setDeltaMovement(c.getDeltaMovement().x, c.jumpPower(), c.getDeltaMovement().z);
         }
     }
+
+    /**
+     * Swimming up falling water, like a player steering to stay in it: the flow pushed him off its side, and a waterfall in the open
+     * put him out over a drop (mine world void-5 of seed 20261031, ticket 129: ten blocks onto the floor of a pit, three deaths a run;
+     * the float lifts him up it with no route at all). Held over the middle of his cell while nothing steers him sideways out of it.
+     */
+    private void holdInFall() {
+        if (!c.isInWater() || c.isInLava()) return;
+        BlockPos at = c.blockPosition();
+        var water = c.level().getFluidState(at);
+        if (!water.is(FluidTags.WATER) || water.isSource() || !water.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING)) return;
+        var path = c.getNavigation().getPath();
+        if (path != null && !path.isDone() && !sameColumn(path.getNextNodePos(), at)) return;
+        var control = c.getMoveControl();
+        if (control.hasWanted() && !sameColumn(BlockPos.containing(control.getWantedX(), at.getY(), control.getWantedZ()), at)) return;
+        if (!overADrop(at)) return;
+        var v = c.getDeltaMovement();
+        c.setDeltaMovement((at.getX() + .5 - c.getX()) * HOLD, v.y, (at.getZ() + .5 - c.getZ()) * HOLD);
+    }
+
+    /**
+     * A side of the cell open over more than a safe fall: air or the next falling water of a curtain down to a floor or a pool. Put
+     * out onto a ledge a step away he is out of the fall, as he should be (the shaft tests of CompanionSwimTests).
+     */
+    private boolean overADrop(BlockPos at) {
+        var level = c.level();
+        var pos = new BlockPos.MutableBlockPos();
+        for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            int depth = 0;
+            pos.set(at.getX() + d.getStepX(), at.getY(), at.getZ() + d.getStepZ());
+            while (depth <= CompanionMoves.LAND_DROP + 1) {
+                var state = level.getBlockState(pos);
+                if (state.getFluidState().isSource() || !state.getCollisionShape(level, pos).isEmpty()) break;
+                depth++;
+                pos.move(0, -1, 0);
+            }
+            if (depth > CompanionMoves.LAND_DROP + 1) return true;
+        }
+        return false;
+    }
+    /**
+     * Like a player holding Shift, in water while nothing leads him: the drift of a swim or a current does not carry him off a ledge
+     * with more than a safe fall under it (ticket 129: up a waterfall onto a ledge, the route ended there, and the push of the water
+     * put him over the pit, five blocks). Afloat, the same once the step takes him out of the water: at the lip of that waterfall the
+     * stream carried him off it when the search for a way to the trees gave up (five blocks again). Just out of the water, on its bank
+     * or still in the air, the drift is the water's yet, so a few ticks more: it put him out of a thin water on a ledge right at its
+     * edge, and out of the stream half over a ledge below his feet, which he missed on the way down. Not afloat whatever lies beyond
+     * the water: his way out of a pool onto his own step (CompanionExpeditionWade) is led only every other tick and stuck so. Before the
+     * move control's tick, so its wanted point is still there to say he is steered; a route's drop, a blow's knockback and a step off
+     * his column on dry land (CompanionTreeDescentTests) move him as before.
+     */
+    private void holdOnLedge() {
+        if (c.isInWater()) wetUntil = c.tickCount + DRIFT_TICKS;
+        else if (c.tickCount > wetUntil) return;
+        if (c.hurtTime > 0 || c.isPassenger() || !c.getNavigation().isDone() || c.getMoveControl().hasWanted()) return;
+        var v = c.getDeltaMovement();
+        if (v.x == 0 && v.z == 0) return;
+        var moved = c.getBoundingBox().move(v.x, 0, v.z);
+        if (c.isInWater() && !c.onGround() && wet(moved)) return;
+        if (c.level().noCollision(c, new net.minecraft.world.phys.AABB(moved.minX, moved.minY - CompanionMoves.LAND_DROP - 1, moved.minZ, moved.maxX, moved.minY, moved.maxZ)))
+            c.setDeltaMovement(0, v.y, 0);
+    }
+
+    /** The box in water as the game counts it (Entity.updateFluidHeightAndDoFluidPushing): a cell of water with its surface above the box's bottom. */
+    private boolean wet(net.minecraft.world.phys.AABB box) {
+        box = box.deflate(1.0E-3);
+        for (BlockPos p : BlockPos.betweenClosed(Mth.floor(box.minX), Mth.floor(box.minY), Mth.floor(box.minZ), Mth.floor(box.maxX), Mth.floor(box.maxY), Mth.floor(box.maxZ))) {
+            var water = c.level().getFluidState(p);
+            if (water.is(FluidTags.WATER) && p.getY() + water.getHeight(c.level(), p) >= box.minY) return true;
+        }
+        return false;
+    }
+
+    /** Out of the water, the ground's friction ends his drift within this many ticks. */
+    private static final int DRIFT_TICKS = 10;
+    private int wetUntil;
+
+    /** A fifth of the way back to the middle a tick: the flow's push (0.014 a tick) never builds up. */
+    private static final double HOLD = .2;
+
+    private static boolean sameColumn(BlockPos a, BlockPos b) { return a.getX() == b.getX() && a.getZ() == b.getZ(); }
 
     /**
      * The game's movement control «jumps» at a point higher than a step and then holds the stroke forward, deaf to the route,

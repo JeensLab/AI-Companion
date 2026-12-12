@@ -32,9 +32,9 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFootworkTests {
-    private static final int SIZE = 32, MIDDLE = 16, FAR_FOE = 12, DROP_REACH = 10, PICKUP_UNDER_WAY = 8, KILL_TICKS = 600, FIGHT_TICKS = 100;
-    private static final float HALF = 10;
-    private static final double REACHED = 3;
+    private static final int SIZE = 32, MIDDLE = 16, FAR_FOE = 12, DROP_REACH = 10, PICKUP_UNDER_WAY = 8, KILL_TICKS = 600, FIGHT_TICKS = 100, HOLD_TICKS = 100, HELD_TICKS = 20, ASLEEP_OFF = 5;
+    private static final float HALF = 10, WOUNDED = 6, NEAR_HEALTH = 3;
+    private static final double REACHED = 3, CLOSER = 2, WEAK_BLOW = 1;
 
     private CompanionFootworkTests() { }
 
@@ -92,6 +92,60 @@ public final class CompanionFootworkTests {
             h.assertTrue(blows[0] <= 1, "The zombie landed more than one blow on him" + trace);
             if (!zombie.isAlive()) { h.succeed(); return; }
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "The zombie on him was not killed in time" + trace);
+        });
+    }
+
+    /**
+     * Ticket 123 on open ground: at five health a zombie across the arena that struck him first (his target by that blow, held by the
+     * goal that chose it; it goes for him but has no legs) is not walked to, and a weak zombie that reaches him is struck all the same: the
+     * far target gives way to the one in his reach. That one dead, he still does not walk to the far one.
+     */
+    @GameTest(template = "empty", timeoutTicks = KILL_TICKS + HOLD_TICKS + 40)
+    public static void woundedHeStrikesTheZombieOnHimAndDoesNotWalkToTheFarOne(GameTestHelper h) { strikesTheOneOnHim(h, false); }
+
+    /** The same with the far zombie the player's attacker, his target by the player's defense: that goal held it, and the zombie on him struck unanswered. */
+    @GameTest(template = "empty", timeoutTicks = KILL_TICKS + HOLD_TICKS + 40)
+    public static void woundedHeStrikesTheZombieOnHimNotThePlayersAttackerFarOff(GameTestHelper h) { strikesTheOneOnHim(h, true); }
+
+    private static void strikesTheOneOnHim(GameTestHelper h, boolean atThePlayer) {
+        CompanionEntity c = armed(h);
+        // No stroll by the player: a stroll that happened to head for the far one (1 run in 16) took the two blocks this scene counts against him.
+        c.setFollowing(false);
+        // Five health either way (the far one's blow takes one): with a weak zombie on him that is still a wound (CompanionExpeditionFight.wounded).
+        c.setHealth(atThePlayer ? WOUNDED - 1 : WOUNDED);
+        Zombie far = zombie(h, MIDDLE + FAR_FOE);
+        far.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        // Out of the reach of his own defense of the player while it sleeps (more than four blocks from him, six from the player): not struck before it wakes.
+        Zombie near = zombie(h, MIDDLE, MIDDLE + ASLEEP_OFF);
+        near.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        near.setHealth(NEAR_HEALTH);
+        near.setNoAi(true);
+        double start = c.distanceTo(far);
+        long begun = h.getTick();
+        long[] dead = {-1}, held = {-1};
+        h.onEachTick(() -> {
+            // The player, just in the world, takes no blow yet: the far one is made his attacker as the defense reads it.
+            if (h.getTick() == begun + 1 && atThePlayer) h.getLevel().getPlayerByUUID(c.getOwnerId()).setLastHurtByMob(far);
+            else if (h.getTick() == begun + 1) h.assertTrue(c.hurt(h.getLevel().damageSources().mobAttack(far), 1), "SETUP: the far zombie's blow did not land");
+            // Kept wounded: healed past the wound, he goes for the far one by right (once at ten health, a run in twenty).
+            if (h.getTick() > begun + 1 && c.getHealth() > WOUNDED - 1) c.setHealth(WOUNDED - 1);
+            // The near one wakes a second after the far one is his target, the goal that chose it holding it by then.
+            if (c.getTarget() != far) held[0] = -1;
+            else if (held[0] < 0) held[0] = h.getTick();
+            if (near.isNoAi() && held[0] >= 0 && h.getTick() - held[0] >= HELD_TICKS) {
+                h.assertTrue(near.isAlive() && near.getHealth() == NEAR_HEALTH, "SETUP: the near zombie was struck before it woke");
+                near.setNoAi(false);
+            }
+            h.assertTrue(!near.isNoAi() || h.getTick() - begun < FIGHT_TICKS, "SETUP: the far zombie's blow did not make it his target");
+            if (far.getTarget() == null) far.setTarget(c);
+            if (near.isAlive() && !near.isNoAi() && near.getTarget() == null) near.setTarget(c);
+            String trace = " | near zombie " + (near.isAlive() ? "health " + near.getHealth() : "dead") + ", to the far one " + String.format("%.1f", c.distanceTo(far))
+                    + " (at first " + String.format("%.1f", start) + "), health " + c.getHealth() + ", target " + c.getTarget();
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(c.distanceTo(far) > start - CLOSER, "Wounded, he walked to the far zombie" + trace);
+            if (near.isAlive()) { h.assertTrue(h.getTick() - begun < KILL_TICKS, "The zombie on him was not struck down in time" + trace); return; }
+            if (dead[0] < 0) dead[0] = h.getTick();
+            if (h.getTick() - dead[0] >= HOLD_TICKS) h.succeed();
         });
     }
 
@@ -230,8 +284,10 @@ public final class CompanionFootworkTests {
     }
 
     /** A zombie that does not burn in the daylight of the test world. */
-    private static Zombie zombie(GameTestHelper h, int x) {
-        Zombie zombie = h.spawn(EntityType.ZOMBIE, x, 1, MIDDLE);
+    private static Zombie zombie(GameTestHelper h, int x) { return zombie(h, x, MIDDLE); }
+
+    private static Zombie zombie(GameTestHelper h, int x, int z) {
+        Zombie zombie = h.spawn(EntityType.ZOMBIE, x, 1, z);
         zombie.setPersistenceRequired();
         zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
         return zombie;

@@ -104,6 +104,21 @@ public final class CompanionDiamondGoalTests {
         });
     }
 
+    /** Ticket 124: the rest of the bag is feathers, nothing in it to throw out for the diamond. The goal stops on the first full trip and says why, not a trip after a trip. */
+    @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = TIMEOUT)
+    public static void aBagFullOfWhatHeKeepsStopsTheGoalAfterOneTrip(GameTestHelper h) {
+        Rig r = rig(h, true, supplies(32, 4));
+        CompanionEntity c = r.c();
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        start(h, r, 1);
+        java.util.Set<Long> trips = new java.util.HashSet<>();
+        h.onEachTick(() -> { if (c.isWorking()) trips.add(c.activeWorkId()); });
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED && goal(h, r).reason().contains("Сумка полна"), "The goal has not stopped on the full bag | " + report(h, r));
+            h.assertTrue(trips.size() == 1, "Trips down with the full bag: " + trips.size() + " | " + report(h, r));
+        });
+    }
+
     /**
      * The first diamond's drop is taken away the moment it appears, as a pickup that gave up would leave it: the strip is still
      * ahead of him, and the goal must go on to the next ore and not stop with the tunnels walked.

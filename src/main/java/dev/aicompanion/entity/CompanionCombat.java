@@ -9,9 +9,16 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.item.TridentItem;
 
 import java.util.EnumSet;
 
@@ -38,11 +45,20 @@ final class CompanionCombat {
         /** A foe already in reach is met this tick, not at vanilla's next once-a-second check: every tick of delay is a blow taken. At range the bow has him, when he has one (CompanionArchery). */
         @Override public boolean canUse() {
             LivingEntity target = c.getTarget();
+            // Held back from his target, he takes the foe in his reach instead: the switch in tick() (footwork.nearer) runs only while this goal does,
+            // and the target goals keep the one they chose (the far zombie that struck him first, the player's attacker) while it lives: a zombie on
+            // him would strike unanswered. The player's defense lets go once he has another target; the guard's pick is not swapped, the guard
+            // would pick its own again at once, every other tick.
+            if (c.combat.holdsBack(target)) {
+                target = !c.combat.guardWatch.holds(target) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                if (target == null) return false;
+                c.setTarget(target);
+            }
             if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -54,19 +70,63 @@ final class CompanionCombat {
             if (c.level() instanceof ServerLevel level) {
                 LivingEntity nearer = c.combat.guardWatch.holds(c.getTarget()) || c.getTarget() == c.combat.defended ? null : c.combat.footwork.nearer(level, c.getTarget());
                 if (nearer != null) c.setTarget(nearer);
-                LivingEntity target = c.getTarget();
-                c.combat.footwork.follow(target);
-                if (target != null && c.combat.footwork.keepOut(level, c.combat.swingReady())) {
-                    c.getLookControl().setLookAt(target);
+                LivingEntity foe = c.getTarget();
+                c.combat.footwork.follow(foe);
+                if (foe != null && c.combat.footwork.keepOut(level, c.combat.swingReady())) {
+                    c.getLookControl().setLookAt(foe);
                     c.work.expedition.fight.fightGoing();
                     return;
                 }
             }
-            super.tick();
+            // Wounded out of a trip he strikes from where he stands: vanilla's tick walks him on to the foe even in his reach.
+            LivingEntity target = c.getTarget();
+            if (target != null && c.combat.standsGround(target)) {
+                c.getNavigation().stop();
+                c.getLookControl().setLookAt(target, 30.0F, 30.0F);
+                checkAndPerformAttack(target);
+            } else super.tick();
             c.work.expedition.fight.fightGoing();
         }
         /** The goal is stopped every other tick only, and it swings every tick: no blow the tick he is to step out. */
         @Override protected void checkAndPerformAttack(LivingEntity target) { if (!c.work.hunting.retreats()) c.combat.strike(target); }
+    }
+
+    /**
+     * Wounded, anywhere but on a mine trip, he does not walk to a monster of the blade or the fist out of his reach, the player's guard too:
+     * he strikes the one that reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket
+     * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
+     * rules. A shooter is still met: standing, he would be shot where he stands. Game is still hunted, the bow is not held back.
+     */
+    boolean holdsBack(LivingEntity target) {
+        // The cheap reach test first: standsGround searches the mobs about him, and a foe in reach is never held back.
+        return target != null && !c.isWithinMeleeAttackRange(target) && standsGround(target);
+    }
+
+    /**
+     * The same wound: the foe in his reach is struck from where he stands, with no step to it. It comes to him, and down his stairs a step
+     * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
+     * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
+     * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs).
+     */
+    boolean standsGround(LivingEntity target) {
+        return hostile(target) && !shooter(target) && (c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+    }
+
+    /**
+     * Wounded out of a trip, with a monster after him about, he does not go after his drops either: the pickup would walk him to them as
+     * the blade would to the foe (ticket 123: back down his stairs past the zombies, after his cobblestone). Nor on a trip's retreat, wounded
+     * or not: the drop of a zombie he struck down on his way up took him back down his stairs to the rest of the crowd.
+     */
+    boolean waitsForDrops() {
+        if (!c.work.expedition.retreating() && (c.work.expedition.active() || !c.work.expedition.fight.wounded()) || !(c.level() instanceof ServerLevel level)) return false;
+        return !level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(HUNTED_RANGE), mob -> hostile(mob) && mob.isAlive() && mob.getTarget() == c).isEmpty();
+    }
+
+    /** One that strikes from afar (a witch too). A skeleton, a drowned or a piglin fights hand to hand as well: it shoots only with a bow, a crossbow or a trident in hand. */
+    private static boolean shooter(LivingEntity mob) {
+        if (!(mob instanceof RangedAttackMob)) return false;
+        Item hand = mob.getMainHandItem().getItem();
+        return !(mob instanceof AbstractSkeleton || mob instanceof Drowned || mob instanceof AbstractPiglin) || hand instanceof ProjectileWeaponItem || hand instanceof TridentItem;
     }
 
     /** One blow at the pace of his weapon, when the foe is in his reach and in sight. */
@@ -286,7 +346,7 @@ final class CompanionCombat {
     }
 
     /** How far from the player Oleg still steps in for him, and how far a fight may take him; how close a monster hunting him in his mine is met. */
-    private static final int GUARD_RANGE = 16, MINE_RANGE = 8, FLIER_RANGE = 32;
+    private static final int GUARD_RANGE = 16, MINE_RANGE = 8, FLIER_RANGE = 32, HUNTED_RANGE = 16;
 
     boolean isThreateningOwner(net.minecraft.world.entity.LivingEntity target) {
         if (!(c.level() instanceof ServerLevel serverLevel) || c.ownerId == null || !hostile(target) || !(target instanceof Mob monster)) return false;
