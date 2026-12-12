@@ -35,6 +35,8 @@ final class CompanionSampleSearch {
     private CompanionCrops.Kind crop;
     private CompanionOre.Kind ore;
     private Item material;
+    /** The material is a log, and a log of any kind makes the craft as well (a bench, sticks), unlike oak planks. */
+    private boolean anyLog;
     private Item announcedMaterial;
     private int materialStock;
     private long craftAnswerUntil;
@@ -48,12 +50,24 @@ final class CompanionSampleSearch {
 
     private Item searchItem() { return material == null ? item : material; }
 
-    boolean matches(ItemStack stack) { return stack.is(searchItem()); }
+    boolean matches(ItemStack stack) { return material != null && anyLog ? naturalLog(stack) : stack.is(searchItem()); }
+
+    /** A log as it grows: stripped logs and wood blocks are what a player keeps for building. */
+    private static boolean naturalLog(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem block && block.getBlock().defaultBlockState().is(BlockTags.OVERWORLD_NATURAL_LOGS);
+    }
 
     private int orderMissing() { return Math.max(0, work.requestedCount - work.items.countCarried(item)); }
 
+    private int carriedMaterial() {
+        if (!anyLog) return work.items.countCarried(material);
+        int logs = 0;
+        for (ItemStack stack : work.items.carriedItems()) if (naturalLog(stack)) logs += stack.getCount();
+        return logs;
+    }
+
     int missing() {
-        return material == null ? orderMissing() : Math.max(0, materialStock - work.items.countCarried(material));
+        return material == null ? orderMissing() : Math.max(0, materialStock - carriedMaterial());
     }
 
     void beginSearch() {
@@ -73,7 +87,8 @@ final class CompanionSampleSearch {
             if (found) {
                 work.phase = CompanionWork.Phase.SAMPLE_CRAFT;
             } else {
-                craftNote = "Для крафта не нашёл доступный материал «" + CompanionWork.itemName(ingredient) + "».";
+                craftNote = anyLog ? "Для крафта не нашёл доступных брёвен."
+                        : "Для крафта не нашёл доступный материал «" + CompanionWork.itemName(ingredient) + "».";
                 deliver();
             }
             return;
@@ -121,12 +136,12 @@ final class CompanionSampleSearch {
         var bag = work.owner.copyBag();
         boolean cutter = work.owner.placement.inReach(Blocks.STONECUTTER) != null;
         var plan = CompanionCrafting.plan(level, bag, id, count, table || knownTable, cutter);
-        if (!plan.success()) { findMaterial(plan); return; }
+        if (!plan.success()) { findMaterial(plan, anyLogWill(level, bag, id, count, table || knownTable, cutter, plan)); return; }
         if (usesBench && !plan.cutter() && work.crafting.approachCraftingTable(false)) return;
         if (knownTable && !work.owner.hasCraftingTableNearby()) {
             // A remembered bench may have become unreachable during the approach.
             plan = CompanionCrafting.plan(level, bag, id, count, false, cutter);
-            if (!plan.success()) { findMaterial(plan); return; }
+            if (!plan.success()) { findMaterial(plan, anyLogWill(level, bag, id, count, false, cutter, plan)); return; }
         }
         CompanionActionResult result = work.owner.craftFromBag(id, count);
         if (!result.success()) {
@@ -135,7 +150,29 @@ final class CompanionSampleSearch {
         } else if (orderMissing() == 0) deliver();
     }
 
-    private void findMaterial(CompanionCrafting.Plan plan) {
+    /**
+     * Whether any log will do for the log the plan lacks: a stack of it and a stack of another kind leave the craft the same
+     * (a bench, sticks), unlike oak planks, which want the oak itself. The lacking log is only the first of the planks tag; a
+     * whole stack, not one log, so that a craft short of several logs still tells the kinds apart.
+     * ponytail: logs only, the common shortage; another kind of material (wool, stone) is still sought as the exact item.
+     */
+    private static boolean anyLogWill(ServerLevel level, List<ItemStack> bag, String id, int count, boolean table, boolean cutter,
+                                      CompanionCrafting.Plan plan) {
+        Item lacking = plan.missingItem();
+        if (!plan.shortage() || lacking == null || !naturalLog(new ItemStack(lacking))) return false;
+        Item other = lacking == Items.SPRUCE_LOG ? Items.OAK_LOG : Items.SPRUCE_LOG;
+        var same = CompanionCrafting.plan(level, withStack(bag, lacking), id, count, table, cutter);
+        var kin = CompanionCrafting.plan(level, withStack(bag, other), id, count, table, cutter);
+        return same.success() == kin.success() && same.missingItem() == kin.missingItem();
+    }
+
+    private static List<ItemStack> withStack(List<ItemStack> bag, Item log) {
+        List<ItemStack> more = new java.util.ArrayList<>(bag);
+        more.add(new ItemStack(log, 64));
+        return more;
+    }
+
+    private void findMaterial(CompanionCrafting.Plan plan, boolean anyLog) {
         Item needed = plan.missingItem();
         if (!plan.shortage() || needed == null || needed == item || !work.items.canStore(List.of(new ItemStack(needed)))) {
             craftNote = plan.message();
@@ -145,7 +182,8 @@ final class CompanionSampleSearch {
         // The dry run identified the next missing ingredient. Recheck the recipe after taking one
         // so a stack of drops or an entire tree does not become a prerequisite for one craft.
         material = needed;
-        materialStock = work.items.countCarried(needed) + 1;
+        this.anyLog = anyLog;
+        materialStock = carriedMaterial() + 1;
         sources = null;
         work.resetTarget();
         work.triedChests.clear();
@@ -154,7 +192,8 @@ final class CompanionSampleSearch {
         work.phase = CompanionWork.Phase.STORE;
         if (announcedMaterial != needed) {
             announcedMaterial = needed;
-            work.owner.autonomySay("Поищу «" + CompanionWork.itemName(needed) + "» для крафта «" + CompanionWork.itemName(item) + "».");
+            work.owner.autonomySay("Поищу " + (anyLog ? "брёвна" : "«" + CompanionWork.itemName(needed) + "»")
+                    + " для крафта «" + CompanionWork.itemName(item) + "».");
         }
     }
 
@@ -259,6 +298,7 @@ final class CompanionSampleSearch {
         if (crop != null && state.is(crop.crop)) return ((CropBlock) crop.crop).isMaxAge(state);
         if (ore != null && state.is(ore.blocks)) return true;
         Item sought = searchItem();
+        if (material != null && anyLog && state.is(BlockTags.OVERWORLD_NATURAL_LOGS)) return true;
         if (sought == Items.COBBLESTONE && (state.is(Blocks.STONE) || state.is(Blocks.COBBLESTONE))) return true;
         if (sought instanceof BlockItem blockItem && state.is(blockItem.getBlock())
                 && (state.is(BlockTags.LOGS) || state.is(Blocks.HAY_BLOCK) || CompanionQuarry.soil(state))) return true;
@@ -270,6 +310,6 @@ final class CompanionSampleSearch {
                 || work.owner.placedByMe(pos) || !level.getWorldBorder().isWithinBounds(pos)
                 || !CompanionPicking.sampleSource(level, pos, protectedSite)) return false;
         return !level.getBlockState(pos).is(BlockTags.LOGS)
-                || !CompanionBuildings.builtLogs(level, CompanionLogSearch.connected(level, pos, BlockTags.LOGS));
+                || !CompanionBuildings.builtLogs(level, work.owner, CompanionLogSearch.connected(level, pos, BlockTags.LOGS));
     }
 }

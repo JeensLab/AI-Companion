@@ -21,6 +21,8 @@ final class CompanionHandOver {
     private boolean legsWalked;
     /** Near by the legs' measure but not yet within reach and sight: the last short step to the player's feet is being walked. */
     private boolean closing;
+    /** What was in his right hand when the hand-over began: with «всё» it stays his, whatever the way took out instead. */
+    private ItemStack handAtStart = ItemStack.EMPTY;
 
     /** Stairs cut up to a player who stands higher when no way leads to him; «иди ко мне» uses it too. */
     final CompanionClimbToPlayer climb;
@@ -53,6 +55,7 @@ final class CompanionHandOver {
         if (stack.isEmpty()) return false;
         if (bundled()) return templateOf(stack) != null;
         if (w.owner.goals().ownsWork(w.taskId) && !CompanionGoals.usable(stack)) return false;
+        if (all()) return true;
         if ("logs".equals(w.requestedItem)) return stack.is(ItemTags.LOGS);
         return "food".equals(w.requestedItem) ? CompanionEating.safeFood(stack) : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
     }
@@ -63,7 +66,8 @@ final class CompanionHandOver {
      * with, sealed with, thrown out or stood on on the way to the player.
      */
     int reserved(ItemStack stack) {
-        if (w.job != CompanionWork.Job.GIVE) return 0;
+        // «Всё» keeps nothing back on the way: the bag lays the steps and digs the way to the player, and what is left is given.
+        if (w.job != CompanionWork.Job.GIVE || all()) return 0;
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
@@ -83,7 +87,10 @@ final class CompanionHandOver {
         return 0;
     }
 
-    private int giftSlots() { return w.owner.getContainerSize() + (givesOffhand() ? 2 : 1); }
+    /** «Отдай всё» (issue 128): every stack of the bag; what is in his hands and on him stays his. */
+    private boolean all() { return "all".equals(w.requestedItem); }
+
+    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
 
     /** The left hand is given from for a sample, and when his own shield sits there: it is kept in that hand, not in the bag. */
     private boolean givesOffhand() {
@@ -105,11 +112,12 @@ final class CompanionHandOver {
         var player = w.owner.getOwnerPlayer();
         if (player == null) { w.finish(false, "Не вижу тебя рядом, отдать не могу."); return; }
         int carried = 0;
-        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) carried += w.owner.getItem(slot).getCount();
-        if (giftMatches(w.owner.getMainHandItem())) carried += w.owner.getMainHandItem().getCount();
-        if (givesOffhand() && giftMatches(w.owner.getOffhandItem())) carried += w.owner.getOffhandItem().getCount();
-        if (carried == 0) { w.finish(false, "У меня нет того, что нужно отдать."); return; }
-        if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; }
+        for (int index = 0; index < giftSlots(); index++) {
+            ItemStack held = index < w.owner.getContainerSize() ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
+            if (giftMatches(held)) carried += held.getCount();
+        }
+        if (carried == 0) { w.finish(false, all() ? "Сумка пуста, отдавать нечего." : "У меня нет того, что нужно отдать."); return; }
+        if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
         if (w.owner.distanceToSqr(player) > 3.2 * 3.2 || !w.owner.hasLineOfSight(player)) {
@@ -178,7 +186,14 @@ final class CompanionHandOver {
         }
         if (w.owner.travel().goal() != null) w.owner.travel().reset();
         w.owner.getNavigation().stop();
-        int left = Math.min(w.requestedCount, carried), given = 0;
+        // His own hand comes back before the throw (a pickaxe out to climb, a sword to fight on the way): what he held stays his,
+        // and the tool goes into the bag and with it; so the bag is counted again, not by what it held before.
+        if (all() && !w.owner.getMainHandItem().is(handAtStart.getItem())) {
+            if (handAtStart.isEmpty()) w.owner.unequipForSupport("mainhand");
+            else w.owner.equipForSupport(BuiltInRegistries.ITEM.getKey(handAtStart.getItem()).toString());
+            w.owner.forgetKeptHand();
+        }
+        int left = all() ? Integer.MAX_VALUE : Math.min(w.requestedCount, carried), given = 0;
         ItemStack shown = ItemStack.EMPTY;
         boolean spawnRefused = false;
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
@@ -225,7 +240,8 @@ final class CompanionHandOver {
                     .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(), null, null)));
             return;
         }
-        w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
+        w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
+                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
     }

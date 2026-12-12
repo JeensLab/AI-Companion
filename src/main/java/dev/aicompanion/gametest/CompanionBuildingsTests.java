@@ -4,17 +4,23 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Review 22.10, К2: «наруби дерева» took any logs, a log cabin too; «добудь камня» took any cobblestone, a wall too. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -57,6 +63,61 @@ public final class CompanionBuildingsTests {
             h.assertTrue(!companion.isGatheringTask() && !companion.isWorking(), "Still working: " + companion.getLastTaskResult());
             h.assertTrue(count(h, Blocks.COBBLESTONE) == wall, "The cobblestone wall was taken apart");
             h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLivingCrownDoesNotTurnABuildingIntoFirewood(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int x = 11; x <= 13; x++) for (int y = 1; y <= 3; y++)
+            h.setBlock(new BlockPos(x, y, 13), Blocks.OAK_LOG);
+        h.setBlock(new BlockPos(12, 4, 13), Blocks.OAK_PLANKS);
+        h.setBlock(new BlockPos(13, 3, 14), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        int logs = count(h, Blocks.OAK_LOG);
+        var c = spawn(h);
+        c.startGatheringLogs(3);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask(), "Still looking for wood");
+            h.assertTrue(count(h, Blocks.OAK_LOG) == logs && carried(c, Items.OAK_LOG) == 0,
+                    "The companion turned the wall into logs: " + c.getLastTaskResult());
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPostPlacedByThePlayerStaysStanding(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        var c = spawn(h);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var pos = h.absolutePos(new BlockPos(18, 1, 16));
+        var snapshot = BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), pos);
+        h.getLevel().setBlock(pos, Blocks.OAK_LOG.defaultBlockState(), 3);
+        NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(snapshot, Blocks.AIR.defaultBlockState(), player));
+        c.startGatheringLogs(1);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isGatheringTask(), "Still gathering");
+            h.assertTrue(h.getLevel().getBlockState(pos).is(Blocks.OAK_LOG) && carried(c, Items.OAK_LOG) == 0, "Player's post was taken");
+        });
+    }
+
+    /**
+     * VILL5 review: a tree of the wild with a bee nest on its trunk, a torch the player stuck on it and a bench at its foot keeps its
+     * living crown and stays a tree. Only wall blocks (planks, stairs, doors, glass…) turn timber beside leaves into a building.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void aTreeWithABeeNestATorchAndABenchByItIsStillATree(GameTestHelper h) {
+        floor(h, Blocks.GRASS_BLOCK);
+        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(22, y, 22), Blocks.BIRCH_LOG);
+        for (int x = 20; x <= 24; x++) for (int z = 20; z <= 24; z++) for (int y = 4; y <= 6; y++)
+            if (h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        h.setBlock(new BlockPos(22, 3, 21), Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.FACING, Direction.NORTH));
+        h.setBlock(new BlockPos(21, 2, 22), Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, Direction.WEST));
+        h.setBlock(new BlockPos(23, 1, 22), Blocks.CRAFTING_TABLE);
+        CompanionEntity companion = spawn(h);
+        companion.startGatheringLogs(3);
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isGatheringTask(), "Still gathering: " + companion.getLastTaskResult());
+            h.assertTrue(count(h, Blocks.BIRCH_LOG) <= 2, "The tree with a nest, a torch and a bench was taken for a building: "
+                    + count(h, Blocks.BIRCH_LOG) + " logs left, " + companion.getLastTaskResult());
         });
     }
 

@@ -32,6 +32,10 @@ public final class CompanionCobbleGeneratorTests {
     public static void aCobbleGeneratorIsMinedFiveTimesAsItGrowsBack(GameTestHelper h) {
         BlockPos stone = generator(h), lava = stone.west(), water = stone.east(2);
         CompanionEntity c = companion(h);
+        // A dry cell beside the stone: the generator is what is tested here, not the walk to it.
+        BlockPos stand = h.absolutePos(new BlockPos(21, 1, 15));
+        c.setFollowing(false);
+        c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         boolean[] burnt = {false};
         h.onEachTick(() -> burnt[0] |= c.isOnFire() || c.isInLava());
         h.runAfterDelay(SETTLE, () -> h.assertTrue(c.startWork("gather_stone", "", 5).success(), "Stone order not accepted"));

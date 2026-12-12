@@ -273,6 +273,8 @@ public final class CompanionPlanRunner {
                 PlannedAction built = new PlannedAction(action.type(), 0, action.count(), kept);
                 run.plan.set(index, built);
                 run.builtAfter = built; run.builtFor = short_.item();
+                // Fishing without a rod: the shortage's own line is the answer if the rod cannot be got either.
+                run.builtBecause = "fish".equals(action.type()) ? result.message() : null;
                 run.plan.add(index, obtain);
                 return step(run, index, obtain, false);
             }
@@ -458,6 +460,9 @@ public final class CompanionPlanRunner {
      */
     private static CompletableFuture<Integer> giveUpObtain(Run run, int index, String reason) {
         PlannedAction obtain = run.obtain;
+        // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made. Read before builtAfter is cleared below.
+        boolean rodShortage = obtain != null && run.builtBecause != null && run.builtAfter != null && "fish".equals(run.builtAfter.type())
+                && obtain.item() != null && obtain.item().equals(run.builtFor);
         run.obtain = null;
         int from = Math.min(index, run.plan.size());
         run.plan.subList(from, Math.min(run.obtainEnd, run.plan.size())).clear();
@@ -490,9 +495,11 @@ public final class CompanionPlanRunner {
             run.plan.remove(from);
         boolean goesOn = from < run.plan.size();
         String name = obtain.item() == null ? "" : "«" + CompanionDialogue.itemName(obtain.item()) + "»: ";
+        // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made.
+        String why = rodShortage ? run.builtBecause : reason;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
-        if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + reason);
-        run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + reason);
+        if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
+        run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
         return step(run, from, goesOn ? run.plan.get(from) : null, false);
     }
 
@@ -557,6 +564,8 @@ public final class CompanionPlanRunner {
         /** The build_portal step put back after the obtain_item inserted for it, and the item it lacked. */
         PlannedAction builtAfter;
         String builtFor;
+        /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
+        String builtBecause;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {

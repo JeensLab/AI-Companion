@@ -644,6 +644,14 @@ public final class CompanionEvents {
         if (event.getEntity() instanceof CompanionEntity) event.setCanceled(true);
     }
 
+    public static void onBlockBroken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer player)
+                || player instanceof net.neoforged.neoforge.common.util.FakePlayer || !(event.getLevel() instanceof ServerLevel level)) return;
+        var owner = loadedCompanion(level, player.getUUID(), null);
+        var house = owner == null ? null : owner.work.activeHouse();
+        if (house != null) house.beforePlayerBreak(level, event.getPos());
+    }
+
     /** What the player builds tells where he lives (Oleg's own blocks are set directly and never come here). */
     public static void onBlockPlaced(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level)

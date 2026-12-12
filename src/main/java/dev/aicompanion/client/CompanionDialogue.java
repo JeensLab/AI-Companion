@@ -241,7 +241,7 @@ public final class CompanionDialogue {
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
-            case "give_items" -> "отдать тебе «" + itemName(action.item()) + "»";
+            case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки" : "отдать тебе «" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
@@ -317,6 +317,11 @@ public final class CompanionDialogue {
         // «Листва» is the family word of the orders until the world names the tree's own leaf block.
         if (dev.aicompanion.entity.CompanionLeaves.isFamily(id)) return "листва";
         if (dev.aicompanion.entity.CompanionBeds.ANY.equals(id)) return "кровать";
+        // A kind («#minecraft:fences») is said by the player's own word for it: the member is not known before the world is.
+        if (id != null && id.startsWith("#")) {
+            String word = dev.aicompanion.entity.CompanionItemLookup.kindWord(id);
+            return word != null ? word : id.substring(1);
+        }
         var key = net.minecraft.resources.ResourceLocation.tryParse(id);
         if (key == null) return id;
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key)

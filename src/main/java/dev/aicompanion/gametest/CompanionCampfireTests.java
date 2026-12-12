@@ -120,6 +120,8 @@ public final class CompanionCampfireTests {
     @AfterBatch(batch = "campfire_bottom") public static void bottomReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_top") public static void topReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
     @AfterBatch(batch = "campfire_top") public static void topReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
+    @BeforeBatch(batch = "campfire_slope") public static void slopeReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
+    @AfterBatch(batch = "campfire_slope") public static void slopeReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
 
     /**
      * «Сыграй» by a lit fire: he sits down across the fire from the player and the guitar sounds; his eyes stay on the fire though the
@@ -415,6 +417,82 @@ public final class CompanionCampfireTests {
             h.assertTrue(startedAt[0] >= 20L * 25, "Began before the player had lingered: tick " + startedAt[0]);
             h.assertTrue(left[0], "Did not sit down and play by himself: pose " + c.campfirePose());
             h.assertTrue(!c.campfire().active() && c.campfirePose() == CompanionCampfire.STANDING, "Still playing after the player left");
+        });
+    }
+
+    /**
+     * «Сыграй» on a slope with grass and leaves and no fire: he sits down beside the player and plays, as the owner asked (issue
+     * #267, stream 29.11: «Сяду рядом и сыграю.»). The player stands on a grass slope with a leaf canopy over it, the companion
+     * below him: the evening must really start — PLAYING and a tune synced — within fifteen seconds, not merely become active().
+     * A flat arena cannot reproduce the owner's long silence (the slope start measured 6.2 s here; the route search runs
+     * apart from the ticks, so a slow host takes more of them), so this test guards the
+     * reported scene rather than a particular approach fix.
+     */
+    @GameTest(template = "empty", batch = "campfire_slope", timeoutTicks = 600)
+    public static void playsWithoutAFireOnASlopeWithGrassAndLeaves(GameTestHelper h) {
+        ground(h);
+        // A grass slope rising east, with a leaf canopy over it: the slope of the stream, no fire.
+        for (int x = 10; x <= 20; x++) {
+            int top = GROUND + 1 + (x - 10) / 2;
+            for (int z = 13; z <= 19; z++) for (int y = GROUND + 1; y <= top; y++) h.setBlock(new BlockPos(x, y, z), Blocks.GRASS_BLOCK);
+        }
+        for (int x = 12; x <= 20; x += 2) for (int z = 14; z <= 18; z += 2)
+            h.setBlock(new BlockPos(x, GROUND + 2 + (x - 10) / 2, z), Blocks.OAK_LEAVES);
+        CompanionEntity c = spawn(h, 8, 16, 20, 16);
+        ServerPlayer player = owner(h, c);
+        var top = h.absoluteVec(new net.minecraft.world.phys.Vec3(20.5, GROUND + 7, 16.5));
+        player.teleportTo(top.x, top.y, top.z);
+        var result = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(result.success() && c.campfire().active() && c.campfire().fire() == null,
+                "Not taken without a fire: " + result.message());
+        StringBuilder trace = new StringBuilder();
+        int[] lastPose = {-1};
+        h.onEachTick(() -> {
+            int pose = c.campfirePose();
+            if (pose != lastPose[0]) { trace.append(h.getTick()).append(':').append(pose).append(' '); lastPose[0] = pose; }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.campfire().active(), "The evening ended: " + c.campfire().ended() + " " + trace);
+            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().tunesStarted() > 0,
+                    "Never played: pose " + c.campfirePose() + ", ended " + c.campfire().ended() + " " + trace);
+            h.assertTrue(h.getTick() < 20 * 15, "Took " + h.getTick() + " ticks to start playing on the slope: " + trace);
+            h.assertTrue(c.campfireTune().startsWith("aicompanion:guitar_builtin/"), "No tune synced: " + c.campfireTune());
+        });
+    }
+
+    /**
+     * The insistence of #322, with a zombie by the fire (issue #267, item 3): the first «сыграй» is refused while the monster
+     * stands near; the second within the minute plays, though the zombie still stands there; a monster merely near does not end
+     * that evening; a blow on the player does.
+     */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 900)
+    public static void aZombieNearIsRefusedOnceThenTheInsistencePlaysAndABlowEndsIt(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        var zombie = h.spawn(EntityType.ZOMBIE, 16, GROUND + 1, 27);
+        zombie.setNoAi(true);
+        // Shade over the zombie so it does not burn in daylight while the evening goes on.
+        h.setBlock(new BlockPos(16, GROUND + 3, 27), Blocks.OAK_LEAVES);
+        ServerPlayer player = owner(h, c);
+        var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a zombie near: " + refused.message());
+        var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
+        boolean[] playing = {false};
+        h.onEachTick(() -> {
+            if (playing[0] || c.campfirePose() != CompanionCampfire.PLAYING || c.campfire().playedTicks() < 40) return;
+            playing[0] = true;
+            h.assertTrue(c.campfire().active(), "The zombie near ended the evening: " + c.campfire().ended());
+            h.assertTrue(zombie.isAlive() && zombie.distanceToSqr(c) <= 12 * 12, "The zombie is no longer near: " + zombie.position());
+            h.assertTrue(c.getTarget() == null, "He went for the zombie: " + c.getTarget());
+            player.setLastHurtByMob(zombie); // a blow on the player still comes first
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(playing[0], "Never played on insistence: pose " + c.campfirePose() + ", ended " + c.campfire().ended());
+            h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()) && c.campfirePose() == CompanionCampfire.STANDING,
+                    "Played on after the blow: active " + c.campfire().active() + ", ended " + c.campfire().ended());
+            zombie.discard();
         });
     }
 

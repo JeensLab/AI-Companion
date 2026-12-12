@@ -120,6 +120,11 @@ public final class CompanionPlayerDeathTests {
         var port = new CompanionServerPlanPort(h.getLevel().getServer(), player.getUUID(), "respawn-guide-qa", () -> false);
         var guide = port.run(confirmed);
         h.assertTrue(!guide.isDone(), "The confirmed guide was discarded while Oleg was busy returning");
+        // The nearest he came to the death place after his return to the player (he stood on it before): once there he follows the
+        // player again, so where he stands at the end proves nothing.
+        double[] nearest = {Double.MAX_VALUE};
+        boolean[] counting = {false};
+        h.onEachTick(() -> { if (counting[0]) nearest[0] = Math.min(nearest[0], companion.distanceToSqr(destination.pos().getCenter())); });
         h.startSequence()
                 .thenWaitUntil(() -> {
                     var arrived = companion.workResult(workId);
@@ -130,6 +135,7 @@ public final class CompanionPlayerDeathTests {
                             "The automatic return moved the player or replaced the companion");
                 })
                 .thenExecute(() -> {
+                    counting[0] = true;
                     Vec3 following = h.absoluteVec(new Vec3(18.5, 6, 12.5));
                     player.teleportTo(following.x, following.y, following.z);
                 })
@@ -138,7 +144,12 @@ public final class CompanionPlayerDeathTests {
                     var result = guide.join().result();
                     h.assertTrue(result.status() == CompanionActionResult.Status.SUCCESS && result.message().contains("Вот здесь ты умер"),
                             "The confirmed route did not reach the death point: " + result.message());
-                    h.assertTrue(companion.distanceToSqr(destination.pos().getCenter()) <= 1.6 * 1.6, "The guide used the wrong death position");
+                    h.assertTrue(nearest[0] <= 1.6 * 1.6,
+                            "The guide used the wrong death position: nearest " + Math.sqrt(nearest[0]) + ", destination=" + destination.pos().toShortString()
+                                    + ", companion=" + companion.blockPosition().toShortString()
+                                    + ", player=" + player.blockPosition().toShortString()
+                                    + ", result=" + result.message()
+                                    + ", places=" + CompanionPlayerDeaths.recall(player).choices());
                 })
                 .thenSucceed();
     }

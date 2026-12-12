@@ -145,7 +145,7 @@ final class CompanionHouseMaterials {
             if (seen.contains(seed)) continue;
             Set<BlockPos> group = CompanionLogSearch.connected(level, seed, kind.blocks);
             seen.addAll(group);
-            if (CompanionBuildings.builtLogs(level, group) || owner.ownPlacesOnly() && CompanionBuildings.decorated(level, group)) continue;
+            if (CompanionBuildings.builtLogs(level, owner, group) || owner.ownPlacesOnly() && CompanionBuildings.decorated(level, group)) continue;
             count += group.size();
             if (count >= 64) return 64;
         }

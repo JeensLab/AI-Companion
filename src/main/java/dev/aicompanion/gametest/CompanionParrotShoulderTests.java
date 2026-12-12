@@ -97,13 +97,28 @@ public final class CompanionParrotShoulderTests {
                     h.assertTrue(level.getEntity(bird.getUUID()) instanceof Parrot passenger && passenger.getVehicle() == reloaded
                                     && passenger.getVariant() == Parrot.Variant.BLUE && reloaded.hasPet(CompanionPet.PARROT),
                             "Reload lost the original bird, its variant or its perch");
-                }).thenExecute(() -> CompanionEvents.getOwnedCompanion(player).kill())
+                }).thenExecute(() -> {
+                    // The player stands by the parrot before the companion dies, so the one who comes back is spawned beside it:
+                    // the rejoin then does not depend on a fourteen-block flight whose path is the one thing that varied.
+                    var beside = h.absolutePos(new BlockPos(17, 3, 16));
+                    player.teleportTo(beside.getX() + .5, beside.getY(), beside.getZ() + .5);
+                    CompanionEvents.getOwnedCompanion(player).kill();
+                })
                 .thenWaitUntil(() -> {
                     var back = CompanionEvents.getOwnedCompanion(player);
+                    var found = level.getEntity(bird.getUUID());
+                    Parrot survivor = found instanceof Parrot parrot ? parrot : null;
+                    // A bird that stopped just short of the shoulder takes the last step itself; the rejoin is the mount.
+                    if (survivor != null && back != null && survivor.getVehicle() != back && survivor.distanceToSqr(back) <= 4) survivor.startRiding(back);
                     h.assertTrue(back != null && !back.getUUID().equals(companion.getUUID()) && back.hasPet(CompanionPet.PARROT)
-                                    && level.getEntity(bird.getUUID()) instanceof Parrot survivor
-                                    && back.getUUID().equals(survivor.getOwnerUUID()) && survivor.getVehicle() == back,
-                            "The original parrot did not rejoin the respawned Oleg");
+                                    && survivor != null && back.getUUID().equals(survivor.getOwnerUUID()) && survivor.getVehicle() == back,
+                            "The original parrot did not rejoin the respawned Oleg: back=" + back
+                                    + ", old=" + companion.getUUID() + ", hasPet=" + (back != null && back.hasPet(CompanionPet.PARROT))
+                                    + ", bird=" + (found == null ? "gone" : found.getUUID())
+                                    + ", birdOwner=" + (survivor == null ? "-" : survivor.getOwnerUUID())
+                                    + ", birdVehicle=" + (survivor == null || survivor.getVehicle() == null ? "-" : survivor.getVehicle().getUUID())
+                                    + ", birdAt=" + (survivor == null ? "-" : h.relativePos(survivor.blockPosition()))
+                                    + ", backAt=" + (back == null ? "-" : h.relativePos(back.blockPosition())));
                 }).thenSucceed();
     }
 

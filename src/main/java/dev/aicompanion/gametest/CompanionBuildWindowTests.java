@@ -17,6 +17,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.List;
 
@@ -183,6 +185,43 @@ public final class CompanionBuildWindowTests {
         var link = new dev.aicompanion.client.CompanionParkLink();
         link.bind(h.getLevel().getServer(), companion.getOwnerId());
         return link;
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 9500)
+    public static void ownerDemolitionPausesUntilAnExplicitResume(GameTestHelper h) {
+        var s = setup(h);
+        var c = s.companion;
+        var site = new CompanionBuildPlacement.Site(OTHER_NAME, h.absolutePos(new BlockPos(17, GROUND, 14)), 0);
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, site.name(), site.rotation(), site.corner()).why() == null, "Site refused");
+        int slot = 0;
+        for (var row : CompanionBuildPlacement.summary(s.player, OTHER_NAME).rows()) {
+            int stack = row.item().getDefaultMaxStackSize();
+            // Keep one spare wall block for the rebuild without giving him path lights.
+            int needed = row.need() + (row.item() == Items.COBBLESTONE ? 1 : 0);
+            for (int left = needed; left > 0; left -= stack)
+                c.setItem(slot++, new ItemStack(row.item(), Math.min(left, stack)));
+        }
+        c.setItem(slot, new ItemStack(Items.DIRT, 32));
+        var preview = CompanionBuildPlacement.preview(h.getLevel(), OTHER_NAME, 0);
+        var wall = site.corner().offset(preview.blocks().stream()
+                .filter(b -> b.rel().getY() >= 1 && b.state().is(Blocks.COBBLESTONE)).findFirst().orElseThrow().rel());
+        h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Build refused");
+        long buildId = c.activeWorkId();
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(h.getLevel().getBlockState(wall).is(Blocks.COBBLESTONE), "Waiting for the wall"))
+                .thenExecute(() -> NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(h.getLevel(), wall, h.getLevel().getBlockState(wall), s.player)))
+                .thenExecuteAfter(3, () -> {
+                    h.assertTrue(c.activeWorkId() == buildId && h.getLevel().getBlockState(wall).is(Blocks.COBBLESTONE),
+                            "An event without a real removal paused the build");
+                    h.assertTrue(s.player.gameMode.destroyBlock(wall), "Cannot remove wall");
+                }).thenExecuteAfter(40, () -> {
+                    var result = c.workResult(buildId);
+                    h.assertTrue(!c.hasActiveWorkOrder() && h.getLevel().isEmptyBlock(wall)
+                            && result != null && result.message().contains("разбираешь"), "The player removed a wall but the build did not pause");
+                    h.assertTrue(c.startWork("build_house", "resume", 1).success(), "Resume refused");
+                }).thenWaitUntil(() -> {
+                    h.assertTrue(!c.hasActiveWorkOrder(), "Resuming construction");
+                    h.assertTrue(c.didLastTaskSucceed() && h.getLevel().getBlockState(wall).is(Blocks.COBBLESTONE), c.getLastTaskResult());
+                }).thenSucceed();
     }
 
     private static Setup setup(GameTestHelper helper) {

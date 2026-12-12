@@ -298,6 +298,8 @@ public final class CompanionMarathonValleyTests {
         var mob = a.h.spawn(type, a.at(x, z));
         mob.setPersistenceRequired();
         mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(Items.LEATHER_HELMET));
+        // The helmet is the monster's own: its drop would read as an item Oleg left on the ground.
+        mob.setDropChance(net.minecraft.world.entity.EquipmentSlot.HEAD, 0);
         return mob;
     }
 }

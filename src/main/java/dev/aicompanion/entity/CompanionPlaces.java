@@ -123,9 +123,16 @@ final class CompanionPlaces {
         namedHome = new HomePlace(dimension(), pos.immutable());
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension(), "position", pos);
     }
-    /** Home in this dimension: named by the player, else where the player builds, else the house he finished himself. Null when there is none. */
+    /** Home in this dimension: the player's marker «дом», else the home named by «это наш дом», else where the player builds, else the house he finished himself. Null when there is none. */
     Home home() {
         if (!(owner.level() instanceof ServerLevel level)) return null;
+        // «Запомни это место, это дом» is the player's word about the home: the store order «сложи домой» and the walk home
+        // must go to one place, the marker, not to an older named home or build (HMK72).
+        if (owner.markersEnabled() && owner.getOwnerId() != null && level.getServer().isSameThread()) {
+            var marked = CompanionMarkers.get(level.getServer()).matching(owner.getOwnerId(), "дом");
+            if (marked.size() == 1 && marked.getFirst().dimension().equals(level.dimension()))
+                return new Home(marked.getFirst().pos(), "метка «дом»");
+        }
         if (namedHome != null && namedHome.dimension.equals(dimension())) return new Home(namedHome.pos, "назвал игрок");
         // An entity is read on a worker thread while its chunk loads: the world's save is left to the next refresh on the tick.
         if (!level.getServer().isSameThread()) return null;

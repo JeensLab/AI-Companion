@@ -23,6 +23,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     CompanionNavigation(Mob mob, Level level) { super(mob, level); }
 
+    /** A route search is running: standing while it runs is work, not idleness (the marathon watch reads it). */
+    public boolean searching() {
+        for (CompanionSearch search : searches.values()) if (search.state() == CompanionSearch.State.RUNNING) return true;
+        return false;
+    }
+
     /**
      * A jump of the route is walked on the tick the game follows the path (CompanionJumps). A node the game passed while he was in
      * the air over its column may lie below the step he came down on: the next one is then deeper than the fall he may take, and

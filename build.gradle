@@ -113,7 +113,7 @@ neoForge {
             // The whole pool in one process needs more than the JVM's ergonomic default on a small host (it was 1 GB here,
             // and the run died with OutOfMemoryError on a full suite). A fixed ceiling keeps a full local run and CI's
             // endurance job deterministic; the shards below get their own smaller one.
-            jvmArgument '-Xmx4G'
+            jvmArgument "-Xmx${providers.gradleProperty('gameTestHeap').orElse('4G').get()}"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
             // Optional comma-separated narrowing, read by gametest/CompanionTestSelection.
             systemProperty 'aicompanion.gameTests.classes', providers.gradleProperty('gameTestClasses').orElse('').get()
@@ -128,8 +128,14 @@ neoForge {
             create("gameTestShard$shard") {
                 type = "gameTestServer"
                 gameDirectory = project.file("run/shard-$shard")
-                // A quarter of the pool fits in this; the fixed ceiling keeps a shard from dying on a small host's default.
-                jvmArgument '-Xmx3G'
+                // The full-run ceiling, not a quarter-sized one: shard 0 died with OutOfMemoryError at 3G
+                // on a loaded host, and one shard at a time fits in memory.
+                jvmArgument "-Xmx${providers.gradleProperty('gameTestShardHeap').orElse('4G').get()}"
+                // Four servers at once run out of native memory before the heap: a default one-megabyte stack per thread is more
+                // than a host with other work on it can carry, and the server dies with «unable to create native thread» half way
+                // through the pool. The worker count stays the host's own, so a two-core CI runner and its local copy
+                // (JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2) run alike.
+                jvmArgument '-Xss512k'
                 systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
                 systemProperty 'aicompanion.gameTests.skipMethods', 'twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads'
                 systemProperty 'aicompanion.gameTests.repeat', providers.gradleProperty('gameTestRepeat').orElse('1').get()

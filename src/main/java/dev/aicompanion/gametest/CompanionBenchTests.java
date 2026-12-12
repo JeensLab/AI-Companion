@@ -104,6 +104,42 @@ public final class CompanionBenchTests {
     }
 
     /**
+     * Nurik's game 06.12: deep in the mine with a bench and stone but no wood, the stone pickaxe was refused three times for want of
+     * «Бамбук» — the stick recipe the search happened to try first. The refusal names the wood a player would go for.
+     */
+    @GameTest(template = "empty")
+    public static void aStonePickaxeShortOfWoodNamesTheLogsNotTheBamboo(GameTestHelper h) {
+        var bag = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+        bag.set(0, new ItemStack(Items.CRAFTING_TABLE));
+        bag.set(1, new ItemStack(Items.COBBLESTONE, 12));
+        var plan = dev.aicompanion.entity.CompanionCrafting.plan(h.getLevel(), bag, "minecraft:stone_pickaxe", 1, false);
+        h.assertTrue(!plan.success() && plan.shortage(), "The shortage was not a shortage: " + plan.message());
+        String said = plan.message().toLowerCase(java.util.Locale.ROOT);
+        h.assertTrue(said.contains("log") && !said.contains("bamboo"), "The logs are not named: " + plan.message());
+        h.succeed();
+    }
+
+    /**
+     * The refusal names what the bag really lacks, not a way the search tried around it: a shield from spruce logs lacks the iron
+     * (the oak planks that fell short before the spruce ones were made are no answer); a torch with no coal lacks the coal, not
+     * the coal block it would come from; a coal block from five coal lacks the coal, not itself.
+     */
+    @GameTest(template = "empty")
+    public static void theRefusalNamesWhatIsMissingNotAWayAroundIt(GameTestHelper h) {
+        var bag = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+        bag.set(0, new ItemStack(Items.SPRUCE_LOG, 2));
+        var shield = dev.aicompanion.entity.CompanionCrafting.plan(h.getLevel(), bag, "minecraft:shield", 1, true);
+        h.assertTrue(!shield.success() && shield.message().contains("«Iron Ingot»"), "The shield's iron is not named: " + shield.message());
+        bag.set(0, new ItemStack(Items.STICK, 4));
+        var torch = dev.aicompanion.entity.CompanionCrafting.plan(h.getLevel(), bag, "minecraft:torch", 4, false);
+        h.assertTrue(!torch.success() && torch.message().contains("«Coal»"), "The torch's coal is not named: " + torch.message());
+        bag.set(0, new ItemStack(Items.COAL, 5));
+        var block = dev.aicompanion.entity.CompanionCrafting.plan(h.getLevel(), bag, "minecraft:coal_block", 1, true);
+        h.assertTrue(!block.success() && block.message().contains("«Coal»"), "The coal block's coal is not named: " + block.message());
+        h.succeed();
+    }
+
+    /**
      * Game 15.11 (AgentTest, a pit under dark oak crowns): afloat in water with planks and logs, the pickaxe order said
      * «Сейчас подготовлюсь» and stood 90 s until the stall stop, the bench never set down nor the pickaxe made.
      */

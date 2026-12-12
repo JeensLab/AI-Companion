@@ -1005,8 +1005,9 @@ public final class CompanionObsidianTests {
         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         BlockPos feet = h.absolutePos(new BlockPos(10, GROUND + 1, 16));
-        lying(h, feet.offset(2, 0, 0), Items.LAVA_BUCKET, 1);
-        lying(h, feet.offset(0, 0, 2), Items.WATER_BUCKET, 1);
+        // Beside his hand: the work takes them up before it starts, so no fetch walk can be lost to a route that is busy with the follow.
+        lying(h, feet.offset(1, 0, 0), Items.LAVA_BUCKET, 1);
+        lying(h, feet.offset(0, 0, 1), Items.WATER_BUCKET, 1);
         String route = CompanionLocalCommands.route("Олег, сделай 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "«сделай 2 обсидиана» is not one step: " + route + " -> " + plan);
@@ -1036,8 +1037,9 @@ public final class CompanionObsidianTests {
         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         BlockPos feet = h.absolutePos(new BlockPos(10, GROUND + 1, 16));
-        lying(h, feet.offset(2, 0, 0), Items.LAVA_BUCKET, 1);
-        lying(h, feet.offset(0, 0, 2), Items.WATER_BUCKET, 1);
+        // Beside his hand, as in the one-lava scene: the work takes them up before it starts.
+        lying(h, feet.offset(1, 0, 0), Items.LAVA_BUCKET, 1);
+        lying(h, feet.offset(0, 0, 1), Items.WATER_BUCKET, 1);
         String route = CompanionLocalCommands.route("Олег, сделай 2 обсидиана", "Олег");
         var plan = CompanionLocalCommands.actions(route);
         h.assertTrue(plan != null && plan.size() == 1, "«сделай 2 обсидиана» is not one step: " + route + " -> " + plan);
@@ -1048,7 +1050,7 @@ public final class CompanionObsidianTests {
             if (second.get() == null) {
                 h.assertTrue(count(c, Items.OBSIDIAN) == 1, "The first order did not make the one block its lava gives: "
                         + count(c, Items.OBSIDIAN) + ", " + first.join().report());
-                lying(h, feet.offset(-2, 0, 0), Items.LAVA_BUCKET, 1);
+                lying(h, feet.offset(-1, 0, 0), Items.LAVA_BUCKET, 1);
                 second.set(CompanionPlanRunner.run(CompanionLocalCommands.actions(route),
                         new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-obsidian-second-lava", () -> false)));
             }
