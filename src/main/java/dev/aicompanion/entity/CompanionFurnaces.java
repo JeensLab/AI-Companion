@@ -448,7 +448,7 @@ final class CompanionFurnaces {
                 : w.furnacesShort ? " Свободных печей на всё не хватило, остальное сырьё у меня."
                 : w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
         if (takenAway > 0) why += " Остальное забрали из печи до меня.";
-        w.finish(false, "Переплавил " + taken / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "»." + why
+        w.finish(false, "Переплавил " + (taken + used.stream().mapToInt(lot -> lot.tookOut).sum()) / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "»." + why
                 + (rawBack > 0 ? " Непереплавленное сырьё (" + rawBack + ") забрал обратно." : "") + stuck);
     }
 }

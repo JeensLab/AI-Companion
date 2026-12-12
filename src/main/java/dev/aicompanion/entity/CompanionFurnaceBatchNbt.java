@@ -89,7 +89,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putLong("Pos", lot.pos.asLong());
         tag.putBoolean("Placed", lot.placed);
         tag.putInt("Count", lot.count); tag.putInt("OutputBefore", lot.outputBefore); tag.putInt("Ready", lot.ready); tag.putInt("Taken", lot.taken);
-        tag.putInt("RawBack", lot.rawBack); tag.putInt("FuelOurs", lot.fuelOurs); tag.putInt("FuelTheirs", lot.fuelTheirs); tag.putInt("Misses", lot.misses);
+        tag.putInt("RawBack", lot.rawBack); tag.putInt("FuelOurs", lot.fuelOurs); tag.putInt("FuelTheirs", lot.fuelTheirs); tag.putInt("Misses", lot.misses); tag.putInt("TookOut", lot.tookOut);
         if (lot.fuelPut != null) tag.putString("FuelPut", id(lot.fuelPut));
         tag.putBoolean("Loaded", lot.loaded); tag.putBoolean("Emptied", lot.emptied); tag.putBoolean("GaveUp", lot.gaveUp);
         tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled);
@@ -100,7 +100,7 @@ final class CompanionFurnaceBatchNbt {
     private static CompanionWork.Lot loadLot(CompoundTag tag) {
         CompanionWork.Lot lot = new CompanionWork.Lot(BlockPos.of(tag.getLong("Pos")), tag.getBoolean("Placed"));
         lot.count = count(tag, "Count"); lot.outputBefore = count(tag, "OutputBefore"); lot.ready = count(tag, "Ready"); lot.taken = count(tag, "Taken");
-        lot.rawBack = count(tag, "RawBack"); lot.fuelOurs = count(tag, "FuelOurs"); lot.fuelTheirs = count(tag, "FuelTheirs"); lot.misses = count(tag, "Misses");
+        lot.rawBack = count(tag, "RawBack"); lot.fuelOurs = count(tag, "FuelOurs"); lot.fuelTheirs = count(tag, "FuelTheirs"); lot.misses = count(tag, "Misses"); lot.tookOut = count(tag, "TookOut");
         lot.fuelPut = tag.contains("FuelPut") ? item(tag.getString("FuelPut")) : null;
         lot.loaded = tag.getBoolean("Loaded"); lot.emptied = tag.getBoolean("Emptied"); lot.gaveUp = tag.getBoolean("GaveUp");
         lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled");
