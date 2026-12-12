@@ -1,5 +1,7 @@
 package dev.aicompanion;
 
+import dev.aicompanion.entity.CompanionBuildPlans;
+
 import dev.aicompanion.client.SpeechProvider;
 import dev.aicompanion.entity.CompanionPet;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -20,6 +22,31 @@ public final class OpenRouterConfig {
             .comment("Building preview transparency while choosing a location, in percent.")
             .translation("config.aicompanion.build_preview_transparency")
             .defineInRange("buildPreviewTransparency", 50, 0, 90);
+    public static final ModConfigSpec.BooleanValue BUILD_FOUNDATION = BUILDER
+            .comment("Allow preparing foundations from the construction menu.")
+            .translation("config.aicompanion.build_foundation")
+            .define("buildFoundation", true);
+    public static final ModConfigSpec.BooleanValue BUILD_SHOW_BOARD = BUILDER
+            .comment("Show and interact with construction boards and plans at confirmed sites.")
+            .translation("config.aicompanion.build_show_board")
+            .define("buildShowBoard", true);
+    public static final ModConfigSpec.IntValue BUILD_GHOST_TRANSPARENCY = BUILDER
+            .comment("Transparency of unfinished blocks after confirming a site, in percent.")
+            .translation("config.aicompanion.build_ghost_transparency")
+            .defineInRange("buildGhostTransparency", 68, 0, 90);
+    public static final ModConfigSpec.BooleanValue BUILD_SITE_CHEST = BUILDER
+            .comment("Use the construction chest and nearby chests for supplies.")
+            .translation("config.aicompanion.build_site_chest")
+            .define("buildSiteChest", true);
+    public static final ModConfigSpec.IntValue BUILD_CHEST_RADIUS = BUILDER
+            .comment("Search loaded chests within this many blocks of the construction site centre.")
+            .translation("config.aicompanion.build_chest_radius")
+            .defineInRange("buildChestRadius", CompanionBuildPlans.DEFAULT_CHEST_RADIUS,
+                    CompanionBuildPlans.MIN_CHEST_RADIUS, CompanionBuildPlans.MAX_CHEST_RADIUS);
+    public static final ModConfigSpec.BooleanValue BUILD_PLAYER_BLOCKS = BUILDER
+            .comment("Accept the owner's blocks in confirmed blueprints even when the material differs.")
+            .translation("config.aicompanion.build_player_blocks")
+            .define("buildPlayerBlocks", true);
     public static final ModConfigSpec.IntValue SEARCH_RADIUS = BUILDER
             .comment("Maximum independent resource-search and roaming distance, in loaded chunks.")
             .defineInRange("searchRadius", 64, 16, 128);
