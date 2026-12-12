@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
@@ -73,6 +74,30 @@ final class CompanionPickable {
         return sources.getOrDefault(item, List.of());
     }
 
+    /**
+     * The blocks that ARE this item: a planks block is planks, a lapis block is lapis. The game's own block-to-item map, not a
+     * list of names — what a recipe also makes of the item is no reason to leave the block that lies there (PATH7, #105).
+     * Empty when no block of the game gives this item as itself.
+     */
+    static synchronized List<Source> identity(ServerLevel level, Item item) {
+        ensure(level);
+        Entity breaker = new Marker(EntityType.MARKER, level);
+        List<Source> all = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block.asItem() != item) continue;
+            BlockState state = block.defaultBlockState();
+            if (state.isAir()) continue;
+            // The game's own map of a block to its item: what the block gives at all, with the strongest tool there is — the
+            // question is not what he can make (a lapis block is lapis though a wooden pickaxe takes nothing of it).
+            ItemStack given = sure(level, state, anyTool(state), breaker);
+            boolean silk = false;
+            if (given.isEmpty()) { given = sure(level, state, silkTool(level, state), breaker); silk = !given.isEmpty(); }
+            if (given.isEmpty() || given.getItem() != item) continue;
+            all.add(new Source(block, given.getCount(), false, silk));
+        }
+        return all;
+    }
+
     /** Every leaf block the world has: the family word of an order, whatever species grows here. */
     static synchronized List<Source> leaves(ServerLevel level) {
         ensure(level);
@@ -80,6 +105,45 @@ final class CompanionPickable {
         for (List<Source> list : sources.values()) for (Source source : list)
             if (source.block().defaultBlockState().is(BlockTags.LEAVES)) all.add(source);
         return all;
+    }
+
+    /**
+     * The blocks a recipe of one block makes this item of: a lapis block is nine lapis, an iron block nine ingots, a wool block
+     * four string. The game's own single-ingredient recipes of a block, never a list of names — a lapis block hanging in the air
+     * is where lapis lies, though no pickaxe gives lapis lazuli out of the ore for it (PATH7: «лазурит» beside a lapis block, and
+     * «поищу руду» was said instead). Empty when no block of the game makes this item.
+     */
+    static synchronized List<Source> storage(ServerLevel level, Item item) {
+        List<Source> all = new ArrayList<>();
+        for (var holder : level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
+            var recipe = holder.value();
+            ItemStack result = recipe.getResultItem(level.registryAccess());
+            if (result.isEmpty() || !result.is(item) || recipe.isSpecial()) continue;
+            var ingredients = recipe.getIngredients();
+            if (ingredients.size() != 1) continue;
+            ItemStack[] options = ingredients.getFirst().getItems();
+            if (options.length != 1 || !(options[0].getItem() instanceof net.minecraft.world.item.BlockItem block)) continue;
+            // A storage block, not a flower that merely makes the dye: the block itself is crafted OF the item (nine lapis make a
+            // lapis block, four wool a wool block). A poppy makes a red dye and no red dye makes a poppy, so the poppy is no
+            // storage of it.
+            if (!madeOf(level, block.asItem(), item)) continue;
+            boolean known = false;
+            for (Source source : all) if (source.block() == block.getBlock()) { known = true; break; }
+            if (known) continue;
+            all.add(new Source(block.getBlock(), result.getCount(), false, false));
+        }
+        return all;
+    }
+
+    /** Whether the item is crafted of this ingredient, as a storage block is of the material it holds. */
+    private static boolean madeOf(ServerLevel level, Item result, Item ingredient) {
+        for (var holder : level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
+            var recipe = holder.value();
+            if (recipe.isSpecial() || !recipe.getResultItem(level.registryAccess()).is(result)) continue;
+            for (Ingredient accepts : recipe.getIngredients())
+                for (ItemStack option : accepts.getItems()) if (option.is(ingredient)) return true;
+        }
+        return false;
     }
 
     /** Whether the item is had with shears only: no block gives it to a hand. */
@@ -254,5 +318,14 @@ final class CompanionPickable {
         if (tool.isEmpty()) tool = new ItemStack(Items.SHEARS);
         tool.enchant(level.registryAccess().holderOrThrow(Enchantments.SILK_TOUCH), 1);
         return tool;
+    }
+
+    /** The strongest tool of the game's, for the question of what a block gives at all, never what he makes. */
+    static ItemStack anyTool(BlockState state) {
+        for (ItemStack candidate : new ItemStack[]{new ItemStack(Items.DIAMOND_SHOVEL), new ItemStack(Items.DIAMOND_AXE),
+                new ItemStack(Items.DIAMOND_HOE), new ItemStack(Items.DIAMOND_PICKAXE)}) {
+            if (state.requiresCorrectToolForDrops() ? candidate.isCorrectToolForDrops(state) : candidate.getDestroySpeed(state) > 1) return candidate;
+        }
+        return ItemStack.EMPTY;
     }
 }

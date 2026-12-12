@@ -466,6 +466,10 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
             }
             case "craft_item" -> {
+                // «Сделай забор»: a bare kind is made as the member of it the chain can make of what he carries.
+                String made = dev.aicompanion.entity.CompanionItemLookup.made(companion, item, count);
+                if (made == null) yield CompanionActionResult.failed("Не понял, какой предмет сделать.");
+                item = made;
                 CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
@@ -477,6 +481,9 @@ public final class CompanionEvents {
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
             case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "disenchant_item", "compost_items",
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
+            case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
+                 "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->
+                    companion.startWork(action, item, count, location);
             case CompanionHorse.TAME, CompanionHorse.RIDE -> companion.startWork(action, item, count, location);
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
@@ -485,9 +492,6 @@ public final class CompanionEvents {
                 if (companion.work.job == CompanionWork.Job.HORSE) companion.stopGatheringForPlayer();
                 yield CompanionActionResult.ok("Слез с лошади.");
             }
-            case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
-                 "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->
-                    companion.startWork(action, item, count, location);
             case "hunt_mobs" -> {
                 companion.setFollowing(false);
                 yield companion.startWork(action, item, count);
@@ -541,7 +545,8 @@ public final class CompanionEvents {
             }
             // Handed over physically: walked to the player and tossed at their feet, never put into their inventory.
             case "give_wood" -> companion.startWork("give_items", "logs", 64);
-            case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
+            case "give_items" -> companion.startWork("give_items", dev.aicompanion.entity.CompanionItemLookup.held(companion, item), count);
+            case dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
             // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).
             case "collect_smelt" -> item.matches("\\d+") ? companion.startWork("collect_smelt", item, 1)
@@ -683,12 +688,12 @@ public final class CompanionEvents {
             companion.work.finish(CompanionActionResult.cancelled("Поиск выхода выключен. Я остановился."));
     }
 
-    public static CompanionEntity getOwnedCompanion(ServerPlayer player) {
-        return resolveCanonical(player, false);
-    }
-
     public static boolean guideBusy(CompanionEntity companion) {
         return companion.hasActiveWorkOrder() || companion.fighting() || companion.isSelfRescuing() || companion.hasPendingLoot();
+    }
+
+    public static CompanionEntity getOwnedCompanion(ServerPlayer player) {
+        return resolveCanonical(player, false);
     }
 
     /** The full sweep for duplicates runs at least this often per player; between sweeps he is found by UUID. */
