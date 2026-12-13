@@ -1,8 +1,12 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.AICompanionMod;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +15,8 @@ import java.util.List;
  * The mobs whose projectiles hit him lately, noted at the moment of the hit: the game keeps only the last damage source, and a fire tick or a
  * burning floor (a blaze's fireball sets both) replaces it ten ticks after the shot (CompanionCover looks for a shooter later than that).
  */
-final class CompanionShooters {
+@EventBusSubscriber(modid = AICompanionMod.MOD_ID)
+public final class CompanionShooters {
     /** No more shooters than these are kept (a spawner has a few blazes); the oldest goes. */
     static final int MAX = 4;
     /** A shooter that has not hit him for this long is forgotten. */
@@ -25,6 +30,12 @@ final class CompanionShooters {
     private int last = -1000;
 
     CompanionShooters(CompanionEntity c) { this.c = c; }
+
+    /** Every hit that hurt him, as his own hurt() saw it, without a line in CompanionEntity (its size is budgeted). */
+    @SubscribeEvent
+    public static void hurt(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof CompanionEntity c) c.waterBucket.shooters.hit(event.getSource());
+    }
 
     /** A hit of his: a mob's projectile is noted. The player's stray arrow is forgiven (CompanionFairFightTests), a mob's blow is no shot. */
     void hit(DamageSource source) {

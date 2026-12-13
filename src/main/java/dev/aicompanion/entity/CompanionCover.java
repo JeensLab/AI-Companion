@@ -77,9 +77,9 @@ final class CompanionCover extends Goal {
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !canSearch()) return false;
         long now = level.getGameTime();
-        if (c.tickCount - c.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
+        if (c.tickCount - c.waterBucket.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
         // By the shots noted when they hit: a fire tick or a burning floor has replaced the game's last damage source long before a way is found.
-        List<LivingEntity> fresh = c.shooters.within(HIT_FRESH);
+        List<LivingEntity> fresh = c.waterBucket.shooters.within(HIT_FRESH);
         if (fresh.isEmpty()) return false;
         LivingEntity first = fresh.get(0);
         // Set before the way to it is asked: a reachable shooter is not searched for again every tick.
@@ -87,7 +87,7 @@ final class CompanionCover extends Goal {
         if (answers(first)) return false;
         // The others that hit him lately and that he cannot reach: the cell must be hidden from them too, else he shuttles between two blazes.
         List<LivingEntity> from = new ArrayList<>(List.of(first));
-        for (LivingEntity other : c.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
+        for (LivingEntity other : c.waterBucket.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
         Set<BlockPos> cells = hidden(level, from);
         if (cells.isEmpty()) return false;
         int busy = c.work.route.busyAnswers();
@@ -112,9 +112,9 @@ final class CompanionCover extends Goal {
         }
         // A shot of a mob, noted when it hit (the last damage source may be fire by now). Hit again in the cover, or by one he did not hide from:
         // the cells hidden from those are not hidden from this one or were not hidden at all, a way is looked for anew from all of them.
-        if (c.shooters.tick() != shotSeen) {
-            shotSeen = shotAt = c.shooters.tick();
-            LivingEntity by = c.shooters.latest();
+        if (c.waterBucket.shooters.tick() != shotSeen) {
+            shotSeen = shotAt = c.waterBucket.shooters.tick();
+            LivingEntity by = c.waterBucket.shooters.latest();
             boolean inCover = c.blockPosition().distSqr(end) <= 2;
             if (inCover || by == null || !hiding.contains(by)) {
                 spoil(inCover);
@@ -137,7 +137,7 @@ final class CompanionCover extends Goal {
 
     @Override public void start() {
         end = path.getTarget();
-        shotAt = shotSeen = c.shooters.tick();
+        shotAt = shotSeen = c.waterBucket.shooters.tick();
         hurtSeen = c.lastHurtTick;
         begun = c.level().getGameTime();
         until = c.level().getGameTime() + RUN + HOLD;
@@ -187,7 +187,7 @@ final class CompanionCover extends Goal {
 
     /** A busy answer is asked again in the next tick, but only a few times for one hit: not every goal tick for the rest of the fight. */
     private void retrySoon(long now) {
-        if (retryShot != c.shooters.tick()) { retryShot = c.shooters.tick(); retries = 0; }
+        if (retryShot != c.waterBucket.shooters.tick()) { retryShot = c.waterBucket.shooters.tick(); retries = 0; }
         lookedAt = ++retries <= RETRIES ? now - AGAIN : now;
     }
 

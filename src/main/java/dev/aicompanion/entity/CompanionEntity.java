@@ -196,7 +196,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionDragonBreath dragonBreath = new CompanionDragonBreath(this);
     final CompanionBoatRide boatRide = new CompanionBoatRide(this);
     final CompanionWaterBucket waterBucket = new CompanionWaterBucket(this);
-    final CompanionShooters shooters = new CompanionShooters(this);
     final CompanionBoatClutch boatClutch = new CompanionBoatClutch(this);
     /** The gate goal, so a gate he opened is shut when he leaves the world in the middle of it. */
     private final CompanionGateGoal gateGoal = new CompanionGateGoal(this);
@@ -1361,7 +1360,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
             lastHurtTick = tickCount;
-            shooters.hit(source);
             CompanionHappeningEvents.playerHit(this, source);
             // A touch from the player turns his eyes to him (CompanionGaze, owner 29.10).
             if (!level().isClientSide && source.getEntity() instanceof ServerPlayer player && player.getUUID().equals(ownerId)) gazeTalk();

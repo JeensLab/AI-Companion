@@ -88,7 +88,10 @@ final class CompanionWaterBucket {
     private int noWay;
     private long lookedAt;
 
-    CompanionWaterBucket(CompanionEntity c) { this.c = c; }
+    /** The mobs whose projectiles hit him lately, for the cover from them (CompanionCover); kept here, beside its goal. */
+    final CompanionShooters shooters;
+
+    CompanionWaterBucket(CompanionEntity c) { this.c = c; shooters = new CompanionShooters(c); }
 
     /**
      * Water of his: where, when he poured it, how long it stands, whether it put out a fire rather than caught a fall, whether he has
