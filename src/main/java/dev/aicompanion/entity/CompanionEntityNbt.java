@@ -128,7 +128,8 @@ final class CompanionEntityNbt {
         c.setCanPickUpLoot(false);
         // The work that walked into a portal is not lost: the new entity finishes it (CompanionErrand); a world loaded is another thing.
         boolean crossed = c.errand.load(tag);
-        if (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask")) {
+        boolean continuingBuild = !crossed && c.work.buildPlans.restoreOrder(tag);
+        if (!continuingBuild && (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask"))) {
             boolean rowing = tag.getBoolean("BoatCrossingWork");
             c.setFollowing(!rowing);
             c.lastTaskSucceeded = false;
@@ -149,7 +150,7 @@ final class CompanionEntityNbt {
         if (c.following || tag.getBoolean("WorkActive") || c.gatheringLogs) c.loot.resumeCollection();
         c.goals.load(tag);
         // Interrupted gathering belongs to the outcome now: old remaining counts are not a new order.
-        if (c.goals.outstanding()) {
+        if (c.goals.outstanding() && !continuingBuild) {
             boolean savedFollowing = tag.getBoolean("Following"), savedProtecting = tag.getBoolean("Protecting");
             c.setFollowing(savedFollowing);
             if (savedProtecting) c.setProtecting(true);
@@ -166,7 +167,7 @@ final class CompanionEntityNbt {
         CompoundTag full = new CompoundTag(), memory = new CompoundTag();
         c.addAdditionalSaveData(full);
         for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
-                "SmallHouse", CompanionHouse.TEMPLATE_KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+                "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
 

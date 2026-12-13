@@ -2,7 +2,9 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
@@ -52,20 +54,24 @@ final class CompanionBuildOrder {
             if (!house.placed.get(index) && !affordable(steps.get(index)) && !house.materials.cannotGet(steps.get(index).item())) gate = Math.min(gate, steps.get(index).stage());
         return gate;
     }
-    /**
-     * A door is the last block of all: put in before what is still to be carried in (a bed, a torch asked of the player) it would shut the
-     * way. He opens a wooden door, but a game run (12.11, the log house resumed behind its door) found him standing in the door's cell with
-     * the door shut on him, the navigation stopped and nothing to open it again: no building waits for him to go in through a door he set.
-     * So a door waits while another block lacks its material or has somebody in its cell; a block only out of reach holds it back no longer
-     * (the doors are the last layer, so the blocks that can be set down are all down when it comes).
-     */
     boolean buildable(int index, int gate) {
         var steps = house.steps;
         var step = steps.get(index);
         if (house.placed.get(index) || step.stage() > gate || !affordable(step)) return false;
+        // Furniture can seal the last patch of dirt if the floor material arrives later.
+        if (house.template && step.pos().getY() == house.base.getY() + 1
+                && (step.state().is(BlockTags.STAIRS) || step.state().is(Blocks.CRAFTING_TABLE))) {
+            BlockPos floor = step.pos().below();
+            for (int i = 0; i < steps.size() && steps.get(i).pos().getY() == house.base.getY(); i++)
+                if (steps.get(i).pos().equals(floor) && !house.placed.get(i)) return false;
+        }
         if (!step.door()) return true;
+        // Doors come after the other stages. A wooden door can be opened on the next visit.
+        // Keep the entrance clear while someone is blocking a pending step or if the door needs power to open.
+        boolean opensByHand = step.state().is(BlockTags.WOODEN_DOORS);
         for (int other = 0; other < steps.size(); other++)
-            if (other != index && !house.placed.get(other) && !steps.get(other).door() && (!affordable(steps.get(other)) || house.room.skips(other, steps))) return false;
+            if (!house.placed.get(other) && !steps.get(other).door()
+                    && (house.room.skips(other, steps) || !opensByHand && !affordable(steps.get(other)))) return false;
         return true;
     }
     boolean anyBuildable() {
@@ -132,6 +138,10 @@ final class CompanionBuildOrder {
         }
         if (!house.template) return Choice.NONE;
         if (house.onScaffold) return forTheGround ? Choice.NONE : null;
+        if (house.clearing.openEntrance(level, false) != null) {
+            house.unreachable.clear();
+            return Choice.WORKING;
+        }
         CompanionHouse.Result up = scaffoldFor(level, stage, gate);
         if (up == null) return null;
         if (up.state() != CompanionHouse.State.FAILED) return new Choice(-1, null, up);

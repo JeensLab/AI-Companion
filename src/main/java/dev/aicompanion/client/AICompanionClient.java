@@ -104,6 +104,7 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::render);
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::tick);
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::scroll);
+        NeoForge.EVENT_BUS.addListener(CompanionBuildSites::click);
         NeoForge.EVENT_BUS.addListener(CompanionGhostPlacement::keyInput);
     }
 

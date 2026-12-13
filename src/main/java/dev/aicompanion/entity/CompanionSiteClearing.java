@@ -151,7 +151,7 @@ final class CompanionSiteClearing {
      * no fluid, nothing that is not his to break, no more than a block of hill; and the way in at the door is free. A site he picked
      * himself ({@code strict}, no player placed it) is refused for stone and snow blocks too: only plants, trees and soil are broken for it.
      */
-    int assess(ServerLevel level, BlockPos corner, boolean digging, Predicate<BlockPos> players, boolean strict) {
+    int assess(ServerLevel level, BlockPos corner, boolean digging, Predicate<BlockPos> players, boolean strict, Set<BlockPos> playerBlocks) {
         int cost = 0;
         for (int x = -1; x <= sizeX; x++) for (int z = -1; z <= sizeZ; z++) {
             BlockPos below = corner.offset(x, -1, z);
@@ -168,7 +168,9 @@ final class CompanionSiteClearing {
                 if (!level.hasChunkAt(pos)) return no("это место не загружено.");
                 BlockState state = level.getBlockState(pos);
                 if (!level.getFluidState(pos).isEmpty()) return no("на площадке вода или лава (" + pos.toShortString() + ").");
-                boolean building = own.contains(new BlockPos(x, y, z));
+                BlockPos rel = new BlockPos(x, y, z);
+                if (playerBlocks.contains(rel)) continue;
+                boolean building = own.contains(rel);
                 // The floor is sunk: ground (or the trunk standing in it) is where the floor goes. Air or grass there means the floor would lie on the ground.
                 if (y == 0 && !building) continue;
                 if (y == 0 && (state.isAir() || state.canBeReplaced())) return no("пол встал бы на траву или в воздухе (" + pos.toShortString() + "): его нужно опустить в землю, на склон или в яму так нельзя.");
@@ -252,6 +254,59 @@ final class CompanionSiteClearing {
         return "";
     }
 
+    /** A resumed site may have furniture over its last missing plank. Lift only a recorded piece, with a real drop. */
+    CompanionHouse.Result uncoverFloor(ServerLevel level) {
+        var steps = house.steps;
+        if (house.placed.cardinality() != steps.size() - 1) return null;
+        var floor = steps.get(house.placed.nextClearBit(0));
+        if (floor.pos().getY() != house.base.getY() || !floor.state().is(BlockTags.PLANKS)
+                || !house.order.affordable(floor) || !level.hasChunkAt(floor.pos())) return null;
+        var pos = floor.pos().above();
+        var state = level.getBlockState(pos);
+        if (!state.is(BlockTags.WOODEN_STAIRS) && !state.is(Blocks.CRAFTING_TABLE)) return null;
+        if (!state.getFluidState().isEmpty() || !level.isEmptyBlock(pos.above())) return null;
+        for (int i = 0; i < steps.size(); i++) {
+            var step = steps.get(i);
+            if (!step.pos().equals(pos) || !step.state().equals(state)) continue;
+            if (!owner.work.buildPlans.recordedStep(house.siteId(), i, pos))
+                return CompanionHouse.Result.failed(state.is(Blocks.CRAFTING_TABLE)
+                        ? "Не могу уложить пол под верстаком. Сними его и нажми «Продолжить»."
+                        : "Не могу уложить пол под ступенькой. Сними её и нажми «Продолжить».");
+            if (!seen(level, pos)) {
+                var opening = openEntrance(level, true);
+                if (opening != null) return opening;
+            }
+            if (workOnBlock(level, pos, state, false) == Outcome.BLOCKED) return CompanionHouse.Result.failed(message);
+            if (level.isEmptyBlock(pos)) house.placed.clear(i);
+            return CompanionHouse.Result.working();
+        }
+        return null;
+    }
+
+    CompanionHouse.Result openEntrance(ServerLevel level, boolean approachDoor) {
+        for (var step : house.steps) {
+            if (!step.door() || !level.hasChunkAt(step.pos())) continue;
+            var door = level.getBlockState(step.pos());
+            if (!door.is(step.state().getBlock()) || !door.is(BlockTags.WOODEN_DOORS)
+                    || door.getValue(DoorBlock.OPEN) || door.getValue(DoorBlock.POWERED)) continue;
+            if (seen(level, step.pos())) {
+                ((DoorBlock) door.getBlock()).setOpen(owner, level, door, step.pos(), true);
+                owner.swing(InteractionHand.MAIN_HAND);
+                path = null;
+                return CompanionHouse.Result.working();
+            }
+            if (!approachDoor) continue;
+            if (!step.pos().equals(cell)) {
+                cell = step.pos(); path = null; progress = level.getGameTime(); best = Double.MAX_VALUE;
+                owner.workStatus("Иду к двери, чтобы закончить пол.");
+            }
+            if (approach(level, step.pos(), false) == Outcome.BLOCKED)
+                return CompanionHouse.Result.failed("Не могу дойти до двери. Освободи вход и нажми «Продолжить».");
+            return CompanionHouse.Result.working();
+        }
+        return null;
+    }
+
     /** One block: the way to it, then the swing with the right tool, then the harvest drops. READY once the cell is air. */
     Outcome clear(ServerLevel level, BlockPos base, BlockPos pos) { return clear(level, base, pos, false); }
     private Outcome clear(ServerLevel level, BlockPos base, BlockPos pos, boolean column) {
@@ -259,6 +314,10 @@ final class CompanionSiteClearing {
         if (state.isAir()) { cell = null; breaking.reset(); return Outcome.READY; }
         String why = obstruction(level, pos);
         if (why != null) { message = why; breaking.reset(); return Outcome.BLOCKED; }
+        return workOnBlock(level, pos, state, column);
+    }
+
+    private Outcome workOnBlock(ServerLevel level, BlockPos pos, BlockState state, boolean column) {
         if (!pos.equals(cell)) {
             cell = pos.immutable(); path = null; progress = level.getGameTime(); best = Double.MAX_VALUE; breaking.reset();
             owner.workStatus("Расчищаю место: " + state.getBlock().getName().getString() + " на " + pos.toShortString() + ".");

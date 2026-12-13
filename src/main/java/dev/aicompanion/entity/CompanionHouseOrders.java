@@ -17,12 +17,14 @@ final class CompanionHouseOrders {
     static Order start(CompanionEntity owner, CompanionHouse plank, CompanionHouse built, String item) {
         // The window's order carries the place the player set (CompanionBuildPlacement.Site).
         var site = CompanionBuildPlacement.Site.parse(item);
+        if (site != null && !owner.work.buildPlans.contains(site)) return refused("Эта стройка уже закрыта.");
         item = CompanionBuildPlacement.Site.nameOf(item);
         String resume = CompanionVillageBuildings.resume(item);
         var named = resume != null ? null : CompanionVillageBuildings.resolve(item, owner);
         if (resume == null && named == null && item != null && !item.isBlank()) return refused(CompanionVillageBuildings.refusal(item));
         if (named != null) {
-            String note = built.begin(named);
+            String note = built.begin(named, site);
+            owner.work.buildPlans.restore(built, site);
             CompanionBuildPlacement.ask(owner, built, note, site);
             // With a ghost to place it the player is told in the placement's own words; the unfinished building is not dropped before the place is set.
             if (built.awaiting()) note = "";

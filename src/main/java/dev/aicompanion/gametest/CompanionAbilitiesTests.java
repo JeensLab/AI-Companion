@@ -387,4 +387,23 @@ public final class CompanionAbilitiesTests {
         }
         return items;
     }
+
+    @GameTest(template = "empty")
+    public static void activityAndBuildingSwitchesOnlyHideTheirOwnAbilities(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, false, true, true, true)));
+        var strict = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, false, true)));
+        var noChest = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, false)));
+        var withChest = new HashSet<>(enabled);
+        h.assertTrue(withChest.remove("беру материалы из сундуков на стройке и рядом с ней") && withChest.equals(noChest),
+                "Disabling the site chest must only hide its own ability");
+        var all = new HashSet<>(enabled);
+        h.assertTrue(all.remove("достраиваю дом с учётом твоих замен в чертеже") && all.equals(strict),
+                "The player block switch must leave the normal building ability available");
+        h.assertTrue(enabled.remove("предлагаю подходящие дела и берусь за них после твоего согласия") && enabled.equals(disabled),
+                "The switch must remove only the offer of errands");
+        h.succeed();
+    }
 }

@@ -47,7 +47,7 @@ final class CompanionGhostPlacement {
     static final List<KeyMapping> KEYS = List.of(OPEN, CONFIRM, CANCEL, FOLLOW, ROTATE, FORWARD, BACK, LEFT, RIGHT, RAISE, LOWER);
     private static final double LOOK_DISTANCE = 64;
     private static final int POLL_TICKS = 10;
-    private static final CompanionBuildGhost ghost = new CompanionBuildGhost();
+    private static CompanionBuildGhost ghost = new CompanionBuildGhost();
 
     private static CompanionBuildingsScreen menu;
     private static ClientLevel world;
@@ -65,6 +65,7 @@ final class CompanionGhostPlacement {
 
     static void forgetWorld() {
         close();
+        CompanionBuildSites.clear();
         CompanionBuildThumbnails.clear();
         lastChosen = hiddenRequest = null;
     }
@@ -154,15 +155,15 @@ final class CompanionGhostPlacement {
     }
 
     static void scroll(InputEvent.MouseScrollingEvent event) {
-        if (Minecraft.getInstance().screen == null && wheel(event.getScrollDeltaY())) event.setCanceled(true);
+        if (Minecraft.getInstance().screen == null && wheel(event.getScrollDeltaY(), false)) event.setCanceled(true);
     }
 
-    static boolean wheel(double delta) {
-        if (menu == null) return false;
+    static boolean wheel(double delta, boolean overPanel) {
+        if (menu == null) return CompanionBuildSites.scroll(delta);
         if (confirming || delta == 0) return true;
         int steps = (int) Math.copySign(Math.max(1, Math.abs(delta)), delta);
         if (Screen.hasControlDown()) rotate(steps);
-        else menu.cycle(steps);
+        else if (overPanel || !CompanionBuildSites.scroll(delta)) menu.cycle(steps);
         return true;
     }
 
@@ -200,6 +201,7 @@ final class CompanionGhostPlacement {
     /** While the cursor is free the catalogue handles its own keys. */
     static void tick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
+        CompanionBuildSites.tick(minecraft);
         if (menu != null && (minecraft.level != world || minecraft.player == null)) forgetWorld();
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
         if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get());
@@ -277,6 +279,10 @@ final class CompanionGhostPlacement {
     }
 
     private static void confirm() {
+        if (CompanionBuildSites.occupied(corner(), preview)) {
+            Minecraft.getInstance().gui.setOverlayMessage(Component.literal("Здесь уже запланирована постройка. Выбери другое место."), false);
+            return;
+        }
         confirming = true;
         var session = menu;
         String name = menu.chosen();
@@ -289,6 +295,8 @@ final class CompanionGhostPlacement {
             else if (answer.why() != null) message(answer.why());
             else {
                 var confirmedSite = new CompanionBuildPlacement.Site(name, at, turn);
+                CompanionBuildSites.add(world, confirmedSite, preview, ghost);
+                ghost = new CompanionBuildGhost();
                 close();
                 if (!answer.order()) { message("Принято, строю здесь."); return; }
                 order(confirmedSite);
@@ -319,14 +327,25 @@ final class CompanionGhostPlacement {
 
     static void render(RenderLevelStageEvent event) {
         boolean terrain = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
-        boolean composite = event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL;
-        if (!terrain && !composite) return;
-        // Iris also renders the terrain from the sun's orthographic view.
-        if (terrain && event.getProjectionMatrix().isAffine()
-                && !event.getModelViewMatrix().equals(RenderSystem.getModelViewMatrix())) return;
+        boolean solid = event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS;
+        // Iris replays the terrain stages with an orthographic light view separate from the camera.
+        if ((solid || terrain) && event.getProjectionMatrix().isAffine()
+                && !event.getModelViewMatrix().equals(RenderSystem.getModelViewMatrix())) {
+            if (solid) CompanionBuildSites.boards(event, true);
+            return;
+        }
+        // Shader packs capture opaque depth before translucent terrain. Late boards show sky fog through the slate.
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            CompanionBuildSites.boards(event, false);
+            return;
+        }
+        // Blend ghosts after shader pack compositing, while scene depth is still available.
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) CompanionBuildSites.render(event, menu);
+        else if (!terrain) return;
         var minecraft = Minecraft.getInstance();
         if (preview == null || minecraft.level != world || minecraft.screen != null && minecraft.screen != menu) return;
         BlockPos at = corner();
+        if (CompanionBuildSites.occupied(at, preview)) return;
         if (terrain) CompanionBuildGhost.outline(event, at, preview.sizeX(), preview.sizeZ());
         else ghost.draw(event, at, OpenRouterConfig.BUILD_PREVIEW_TRANSPARENCY.get());
     }
