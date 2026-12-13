@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -67,6 +68,26 @@ public final class CompanionTraderTests {
     public static void after6(net.minecraft.server.level.ServerLevel level) { afterVillagers(level); }
     @net.minecraft.gametest.framework.AfterBatch(batch = "traders7")
     public static void after7(net.minecraft.server.level.ServerLevel level) { afterVillagers(level); }
+    @net.minecraft.gametest.framework.AfterBatch(batch = "trader_counts")
+    public static void afterCounts(net.minecraft.server.level.ServerLevel level) { afterVillagers(level); }
+
+    /** #268: the spoken report of the round counts people without reading a multiplication sign. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "trader_counts")
+    public static void scoutingSaysHowManyFarmersAndNamesTheMason(GameTestHelper h) {
+        ground(h);
+        for (int x : new int[]{12, 15, 18})
+            trader(h, VillagerProfession.FARMER, x, 14, new MerchantOffer(new ItemCost(Items.EMERALD), new ItemStack(Items.BREAD), 3, 1, 0));
+        trader(h, VillagerProfession.MASON, 21, 14, new MerchantOffer(new ItemCost(Items.EMERALD), new ItemStack(Items.BRICKS), 3, 1, 0));
+        CompanionEntity companion = spawn(h, 10, 16);
+        String json = "[{\"action\":\"scout_traders\"}]";
+        var future = run(h, companion, json);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String spoken = CompanionDialogue.summarize(CompanionPlanCodec.parsePlan(JsonParser.parseString(json)), future.join().report());
+            h.assertTrue(spoken.contains("4 (3 фермера и каменщик)") && !spoken.contains("×"), spoken);
+            h.assertTrue(companion.traders().entries().size() == 4, "A trader was lost from memory");
+        });
+    }
 
     /** Two traders with their own offers, a jobless villager and a child: the report names the two and the memory holds their offers. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "traders1")
@@ -82,7 +103,8 @@ public final class CompanionTraderTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(report.contains("Библиотекарь") && report.contains("Бронник") && !report.contains("Фермер"), report);
+            h.assertTrue(report.contains("2 (библиотекарь и бронник)"), report);
+            h.assertTrue(report.contains("Библиотекарь: ") && report.contains("Бронник: "), report);
             var memory = companion.traders();
             h.assertTrue(memory.entries().size() == 2 && memory.entry(jobless.getUUID()) == null && memory.entry(child.getUUID()) == null, "Memory: " + memory.entries());
             var book = memory.entry(librarian.getUUID());
@@ -108,7 +130,7 @@ public final class CompanionTraderTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(report.contains("спит") && report.contains("Библиотекарь"), report);
+            h.assertTrue(report.contains("спит") && report.contains("1 (библиотекарь)"), report);
             h.assertTrue(companion.traders().entries().size() == 1 && companion.traders().entry(awake.getUUID()) != null && companion.traders().entry(asleep.getUUID()) == null,
                     "Memory: " + companion.traders().entries());
         });
