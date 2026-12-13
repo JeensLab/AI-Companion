@@ -107,7 +107,7 @@ public final class CompanionSortGroups {
             boolean binding = eachOwn && limit < free.size();
             while (need > 0 && mine.size() < limit) {
                 double left = need;
-                Chest best = mine.isEmpty() ? nearestWith(free, group, binding ? need : 0) : free.stream().max(Comparator.comparingDouble((Chest chest) -> binding ? Math.min(chest.size(), left) : 0).thenComparingDouble((Chest chest) -> 2 * chest.cells().getOrDefault(group, 0.0)
+                Chest best = mine.isEmpty() ? nearestWith(free, group, binding ? need : 0) : free.stream().max(Comparator.comparingDouble((Chest chest) -> binding ? Math.min(chest.size(), left) : 0).thenComparingInt((Chest chest) -> binding ? -chest.size() : 0).thenComparingDouble((Chest chest) -> 2 * chest.cells().getOrDefault(group, 0.0)
                         - chest.cells().values().stream().mapToDouble(Double::doubleValue).sum()).thenComparingDouble(chest -> -chest.distance()).thenComparingInt(chest -> -chest.index())).orElseThrow();
                 free.remove(best); mine.add(best.index()); need -= best.size();
             }
