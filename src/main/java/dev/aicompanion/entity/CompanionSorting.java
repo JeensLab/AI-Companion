@@ -69,7 +69,7 @@ final class CompanionSorting {
 
     /**
      * The set is fixed at the request: ordinary chests, and barrels while the setting allows other containers (not trapped, not under a block),
-     * within six blocks of the player, nearest first, a double one once.
+     * within six blocks of the player (where he stood at the request), nearest first, a double one once.
      */
     void begin(ServerLevel level) {
         // What a stopped sorting left in his bag is still the player's: this one puts it away too, as much of it as the bag still holds (review round 4, finding 3).
@@ -78,7 +78,10 @@ final class CompanionSorting {
         chests.clear(); places.clear(); opened.clear(); closing = false; started = false; tidyOnly = false; reordered = false; idle = 0; trips = 0; tripLimit = 0; shown = ItemStack.EMPTY; left = false;
         kinds = List.of(); keep = null; liveMask = 0;
         var player = w.owner.getOwnerPlayer();
-        Vec3 from = player == null ? w.owner.position() : player.position();
+        // Where he was asked, if the order carries it and it is this dimension (a long job before it let the player walk away); else where he is now.
+        CompanionAskedPoint asked = CompanionAskedPoint.parse(w.requestedItem);
+        Vec3 askedAt = asked == null ? null : asked.in(level);
+        Vec3 from = askedAt != null ? askedAt : player == null ? w.owner.position() : player.position();
         List<BlockPos> found = new ArrayList<>();
         for (BlockPos pos : w.chests.blockEntitiesNear(level, BlockPos.containing(from), (int) RADIUS + 1)) {
             BlockState state = level.getBlockState(pos);

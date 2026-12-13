@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionParkHold.Parked;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionAskedPoint;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
@@ -82,23 +83,28 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     /** Takes the plan into the queue; the future completes with the report. {@code stale} says the plan was invalidated from outside. */
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        return submit(actions, trace, stale, (CompanionAskedPoint) null);
+    }
+
+    /** {@code asked}: where the player stood when he asked (taken by the caller on the client thread), for the orders done around him. */
+    public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, CompanionAskedPoint asked) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
-        return submit(actions, trace, stale, null);
+        return submit(actions, trace, stale, null, asked);
     }
 
     public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
-        return submit(offer.steps(), trace, stale, offer);
+        return submit(offer.steps(), trace, stale, offer, null);
     }
 
-    private CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer) {
+    private CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
                 return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
             long started = System.nanoTime();
             CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
-                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer);
+                    () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer).askedAt(asked);
             task.onCancel(port::cancelWork);
             task.onUrgent(port::markDeferToken);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
