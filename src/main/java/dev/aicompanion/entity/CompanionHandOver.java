@@ -255,7 +255,7 @@ final class CompanionHandOver {
             bow |= stack.getItem() instanceof net.minecraft.world.item.BowItem;
             if (stack.getItem() instanceof net.minecraft.world.item.ArrowItem) arrows += stack.getCount();
         }
-        return bow ? (arrows == 0 ? " Для лука у меня стрел не осталось." : " Для лука у меня осталось " + arrows + " стрел.") : "";
+        return bow ? (arrows == 0 ? " Для лука у меня стрел не осталось." : " Для лука у меня осталось стрел: " + arrows + ".") : "";
     }
 
     void packBench(ServerLevel level) {

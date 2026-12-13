@@ -79,7 +79,7 @@ public final class CompanionArrowsOnRequestTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
             h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && count(c, Items.ARROW) == 2
-                    && future.join().report().contains("Для лука у меня осталось 2 стрел"), "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+                    && future.join().report().contains("Для лука у меня осталось стрел: 2."), "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
         });
     }
 
