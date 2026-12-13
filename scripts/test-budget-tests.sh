@@ -116,9 +116,10 @@ check "class share rejects floor 42" 2 'gameTestClassShareMin=42 is not a multip
   bash "$budget" --root "$d" --class-share
 
 d="$(make_share_fixture share-metadata 4 2 45)"
-printf 'package dev.aicompanion.gametest;\n' > "$d/src/main/java/dev/aicompanion/gametest/package-info.java"
+printf '/**\n * Docs: {@code @GameTest} methods live in the other files.\n */\npackage dev.aicompanion.gametest;\n' \
+  > "$d/src/main/java/dev/aicompanion/gametest/package-info.java"
 printf 'module dev.aicompanion {}\n' > "$d/src/main/java/module-info.java"
-check "class share excludes package-info and module-info" 0 '^PASS: class share 50% >= 45%' \
+check "class share excludes package-info and module-info (a javadoc mention is not a test)" 0 '^PASS: class share 50% >= 45%' \
   bash "$budget" --root "$d" --class-share
 
 # --- pool --------------------------------------------------------------------------------------
@@ -171,10 +172,10 @@ check "new @GameTest pass (production change plus test)" 0 '^PASS: production Ja
 
 d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=2995 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
-printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
+printf 'package dev.aicompanion.entity;\n\n/**\n * Mention only: {@code @GameTest} lives in the gametest package.\n */\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
 commit_all "$d" "production change without a test"
-check "new @GameTest fail (production change, no test)" 1 '^FAIL: production Java changed but no @GameTest' \
+check "new @GameTest fail (production change, only a comment mention)" 1 '^FAIL: production Java changed but no @GameTest' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=2995 unitCoverageMin=0)"

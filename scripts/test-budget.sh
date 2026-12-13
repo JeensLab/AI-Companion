@@ -117,7 +117,7 @@ check_class_share() {
   min="$threshold_value"
   total=$(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java' | wc -l | tr -d ' ')
   [ "$total" -gt 0 ] || config_error "no Java files under $dir"
-  tests=$(grep -rlE '@GameTest([^A-Za-z]|$)' --include='*.java' "$dir" | wc -l | tr -d ' ')
+  tests=$(grep -rlE '^[[:space:]]*@GameTest([^A-Za-z]|$)' --include='*.java' "$dir" | wc -l | tr -d ' ')
   share=$(( tests * 100 / total ))
   printf 'test-budget: class share\n'
   printf '  root: %s\n' "$root"
@@ -209,8 +209,7 @@ check_require_new_gametest() {
     [ -n "$path" ] && printf '    %s\n' "$path"
   done
   added=$(git -C "$root" diff --unified=0 "$base...$head" -- 'src/main/java' \
-    | grep -E '^\+[^+]' \
-    | grep -cE '@GameTest([^A-Za-z]|$)' || true)
+    | grep -cE '^\+[[:space:]]*@GameTest([^A-Za-z]|$)' || true)
   case "$added" in
     ''|*[!0-9]*) added=0 ;;
   esac
