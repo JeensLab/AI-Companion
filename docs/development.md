@@ -269,7 +269,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Вид | Где | Запуск | Порог |
 | --- | --- | --- | --- |
 | Модульные (unit) | `src/test/java` — сейчас каталога нет | JUnit 5 с `@Tag("unit")`, когда появятся; `./gradlew test` | `unitCoverageMin=0`; JaCoCo отложен |
-| Интеграционные игровые | `src/main/java/dev/aicompanion/gametest` и `entity/*Tests.java` | `@GameTest`; `./gradlew runGameTestServer` или `runGameTestShardN` | `gameTestPoolMin=2995`, `gameTestClassShareMin=40` |
+| Интеграционные игровые | `src/main/java/dev/aicompanion/gametest` и `*Tests.java` в других пакетах (`entity`, `client`) | `@GameTest`; `./gradlew runGameTestServer` или `runGameTestShardN` | `gameTestPoolMin=2995`, `gameTestClassShareMin=40` |
 | Ручная проверка ОС | `src/test/macos` | вручную, вне гейта | — |
 
 В ПР, который меняет боевой код, CI требует хотя бы одну добавленную строку
