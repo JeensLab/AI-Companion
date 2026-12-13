@@ -137,6 +137,8 @@ final class CompanionCreeperGuard {
     /** The way out while he runs, and a second one only to judge, before the fuse is lit, whether he would have one. */
     private final CompanionFuseEscape escape, probe;
     private final CompanionCreeperWall wall;
+    /** The same turn against a lit TNT ({@link CompanionTntFlee}). */
+    final CompanionTntFlee tnt;
 
     CompanionCreeperGuard(CompanionEntity owner) {
         this.owner = owner;
@@ -144,6 +146,7 @@ final class CompanionCreeperGuard {
         escape = new CompanionFuseEscape(owner);
         probe = new CompanionFuseEscape(owner);
         wall = new CompanionCreeperWall(owner);
+        tnt = new CompanionTntFlee(owner);
     }
 
     /** The cells of his wall, kept over a reload: a wall left standing then is still taken down and its blocks picked up. */
@@ -766,6 +769,12 @@ final class CompanionCreeperGuard {
     private boolean reachable(Vec3 spot) {
         Path path = ((CompanionNavigation) owner.getNavigation()).search(Set.of(BlockPos.containing(spot)), 0, REACH_RANGE, true);
         return path != null && path.canReach();
+    }
+
+    /** Both fuse goals, at priority 0 (the one line of them in the entity: its file is at its budget). */
+    static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
+        goals.addGoal(0, new GuardGoal(c));
+        goals.addGoal(0, new CompanionTntFlee.FleeGoal(c));
     }
 
     /** The goal: priority 0 beats every goal that moves him, and a pickup or an order at a higher number cannot take the turn from it. */
