@@ -260,10 +260,11 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 
 ## Виды тестов и бюджет TST95
 
-Порог тестов и покрытия проверяется в CI: набор может только расти. Пороги лежат
-в `gradle.properties` (`gameTestPoolMin`, `gameTestClassShareMin`, `unitCoverageMin`),
-их можно только повышать, значения кратны 5. Проверки выполняет
-`scripts/test-budget.sh`; его собственные тесты — `scripts/test-budget-tests.sh`.
+Порог тестов проверяется в CI: набор может только расти. Порог покрытия заведён
+заранее и начнёт проверяться вместе с JaCoCo. Пороги лежат в `gradle.properties`
+(`gameTestPoolMin`, `gameTestClassShareMin`, `unitCoverageMin`), их можно только
+повышать, значения кратны 5. Проверки выполняет `scripts/test-budget.sh`; его
+собственные тесты — `scripts/test-budget-tests.sh`.
 
 | Вид | Где | Запуск | Порог |
 | --- | --- | --- | --- |
