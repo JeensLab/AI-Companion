@@ -278,12 +278,12 @@ public final class CompanionObtain {
             case "minecraft:dirt" -> { return addSplit("gather_dirt", "", count, 64); }
             case "minecraft:sand", "minecraft:red_sand", "minecraft:gravel" -> { return addSplit("gather_loose", key, count, 64); }
             case FLINT -> { return addSplit("gather_loose", key, count, FLINT_STEP); }   // gravel dug (and re-placed) until this much flint drops
-            // An empty bucket lying about him is taken up before one is made of iron (the same walk and pickup as any drop, as the
-            // loose buckets of the obsidian); what lies short of the count is made.
+            // An empty bucket lying within his pick-up radius is taken up before one is made of iron (the same walk and pickup
+            // as any drop); what lies short of the count, or what no way led to, is made.
             case "minecraft:bucket" -> {
                 CompanionObsidian.Loose lyingBucket = lying(Items.BUCKET);
                 int near = Math.min(count, lyingBucket.reach() + lyingBucket.fetch());
-                if (near > 0) { add("pick_up", key, near); count -= near; }
+                if (near > 0) { add("pick_up", CompanionPickUp.EMPTY_BUCKET, near); count -= near; }
                 if (count <= 0) return true;
             }
             // An empty bucket of his (or one made now) filled from living water (CompanionWaterFill); none to be had in the Nether or the

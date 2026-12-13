@@ -1,6 +1,8 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -30,7 +32,7 @@ import java.util.concurrent.CompletableFuture;
 @PrefixGameTestTemplate(false)
 public final class CompanionBucketPickUpTests {
     private static final int GROUND = 5;
-    private static final Step PICK_UP = new Step("pick_up", "minecraft:bucket", 1);
+    private static final Step PICK_UP = new Step("pick_up", "aicompanion:empty_bucket", 1);
 
     /** Plan only: water, milk, lava, powder snow and a cod each begin with taking up the bucket on the ground, no craft before it. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
@@ -102,9 +104,84 @@ public final class CompanionBucketPickUpTests {
         });
     }
 
-    private static ItemEntity drop(GameTestHelper h, int x, int z, boolean gift) {
-        BlockPos at = h.absolutePos(new BlockPos(x, GROUND + 1, z));
-        ItemEntity drop = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .2, at.getZ() + .5, new ItemStack(Items.BUCKET));
+    /** A bucket outside the radius a pick_up searches, though inside his search radius, is not counted: with iron he makes one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aBucketBeyondThePickUpRadiusIsNotCounted(GameTestHelper h) {
+        ground(h);
+        for (int x = 21; x <= 23; x++) for (int z = 14; z <= 18; z++) for (int y = GROUND - 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+        CompanionEntity c = spawn(h);
+        c.setPickUpNearby(true, 16);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        drop(h, 29, 16, false);
+        var plan = c.obtainPlan("minecraft:water_bucket", 1);
+        h.assertTrue(plan.steps().stream().noneMatch(step -> step.type().equals("pick_up")) && plan.steps().contains(new Step("craft_item", "minecraft:bucket", 1)),
+                "A bucket 19 blocks off, pick-up radius 16: " + plan);
+        h.succeed();
+    }
+
+    /** Two buckets wanted, one lying: that one is taken up and the other made. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aShortfallIsMadeAfterTheOneLying(GameTestHelper h) {
+        ground(h);
+        for (int x = 21; x <= 23; x++) for (int z = 14; z <= 18; z++) for (int y = GROUND - 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        drop(h, 15, 16, false);
+        var plan = c.obtainPlan("minecraft:water_bucket", 2);
+        h.assertTrue(plan.steps().contains(PICK_UP) && plan.steps().contains(new Step("craft_item", "minecraft:bucket", 1)), "One lying, two wanted: " + plan);
+        h.succeed();
+    }
+
+    /** The player's full bucket lies nearer than the empty one: «надои молока» takes the empty one only, the full one stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void aFullBucketNearerThanTheEmptyOneIsNotTaken(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        h.spawnWithNoFreeWill(EntityType.COW, 16, GROUND + 1, 16);
+        ItemEntity full = drop(h, 10, 19, false, Items.WATER_BUCKET, GROUND + 1);
+        ItemEntity empty = drop(h, 10, 11, false);
+        var future = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:milk_bucket\",\"count\":1}]")),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(empty.isRemoved() && !full.isRemoved(), "Empty taken " + empty.isRemoved() + ", full left " + !full.isRemoved() + ": " + future.join().report());
+            h.assertTrue(count(c, Items.MILK_BUCKET) == 1 && count(c, Items.WATER_BUCKET) == 0, "Milk " + count(c, Items.MILK_BUCKET) + ": " + future.join().report());
+        });
+    }
+
+    /** A bucket on an island no way leads to: after the pick_up fails the plan makes one of his iron instead of dropping the order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void aBucketNoWayLeadsToYieldsToCrafting(GameTestHelper h) {
+        ground(h);
+        for (int x = 21; x <= 23; x++) for (int z = 14; z <= 18; z++) for (int y = GROUND - 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+        // An island in a ravine three wide: cells to stand on beside the bucket, but no way to them.
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) {
+            if (x >= 15 && x <= 17 && z >= 15 && z <= 17) continue;
+            for (int y = 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        h.setBlock(new BlockPos(9, GROUND + 1, 16), Blocks.CRAFTING_TABLE);
+        ItemEntity sealed = drop(h, 16, 16, false, Items.BUCKET, GROUND + 1);
+        var future = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}]")),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-bucket-pickup", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.WATER_BUCKET) == 1 && !sealed.isRemoved(), "Water " + count(c, Items.WATER_BUCKET) + ": " + future.join().report());
+        });
+    }
+
+    private static int count(CompanionEntity c, net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+
+    private static ItemEntity drop(GameTestHelper h, int x, int z, boolean gift) { return drop(h, x, z, gift, Items.BUCKET, GROUND + 1); }
+
+    private static ItemEntity drop(GameTestHelper h, int x, int z, boolean gift, net.minecraft.world.item.Item item, int y) {
+        BlockPos at = h.absolutePos(new BlockPos(x, y, z));
+        ItemEntity drop = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .2, at.getZ() + .5, new ItemStack(item));
         drop.setDeltaMovement(0, 0, 0);
         if (gift) drop.getPersistentData().putBoolean("aicompanion:gift", true);
         h.getLevel().addFreshEntity(drop);
