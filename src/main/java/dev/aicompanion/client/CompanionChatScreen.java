@@ -117,6 +117,7 @@ public final class CompanionChatScreen extends Screen {
         announceThinking(OpenRouterClient.isBusy());
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
         float viewYaw = viewYaw();
+        var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
 
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
@@ -148,7 +149,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionAmbientClient.replyDelivered(replyText);
                 if (!reply.actions().isEmpty()) {
                     long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                    CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace).whenComplete((actionReport, actionError) ->
+                    CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
@@ -665,6 +666,7 @@ public final class CompanionChatScreen extends Screen {
 
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
         float viewYaw = viewYaw();
+        var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
@@ -698,7 +700,7 @@ public final class CompanionChatScreen extends Screen {
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty()) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace).whenComplete((report, actionError) -> minecraft.execute(() -> {
+                CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
                 }));
             }

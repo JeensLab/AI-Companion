@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionAskedPoint;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
@@ -26,7 +27,21 @@ public final class CompanionActionExecutor {
         return execute(actions, 1, generation, trace);
     }
     /** {@code repeat} copies of a walking route are queued as written steps, so cancel, progress and reporting stay as they are. */
-    public static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace) {
+    public static CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace) {
+        return execute(actions, repeat, generation, trace, askedNow());
+    }
+
+    /**
+     * Where the player stands and in which dimension, read on the client thread: the point his request is made at. A model plan takes it when the
+     * message is sent, not when the reply comes (a minute later); an order that waits in the queue is still done there. Null with no world.
+     */
+    public static CompanionAskedPoint askedNow() {
+        Minecraft client = Minecraft.getInstance();
+        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position());
+    }
+
+    /** {@code asked}: see {@link #askedNow()}. */
+    public static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
         actions = CompanionPlanCodec.repeated(actions, repeat);
         if (actions.isEmpty()) return CompletableFuture.completedFuture("");
         Minecraft client = Minecraft.getInstance();
@@ -39,17 +54,17 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace));
+        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
-    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace) {
+    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace, CompanionAskedPoint asked) {
         if (generation != planGeneration.get()) return CompletableFuture.completedFuture("План отменён игроком.");
-        if (link.contains(actions)) {
+        if (link.contains(actions, asked)) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "generation", generation);
             return CompletableFuture.completedFuture("Такое поручение уже выполняется или стоит в очереди. Повторно не запускаю.");
         }
-        return link.submit(actions, trace, () -> generation != planGeneration.get());
+        return link.submit(actions, trace, () -> generation != planGeneration.get(), asked);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
 

@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionAskedPoint;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionCourse;
 import dev.aicompanion.entity.CompanionEntity;
@@ -70,6 +71,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final boolean goal;
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
+    /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
+    private volatile CompanionAskedPoint asked;
 
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         this(server, playerId, trace, cancelled, (plan, index) -> { });
@@ -109,6 +112,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** Whether a step of this kind is waited for by its own work id (the plan must not report it before the walk ends). */
     public static boolean tracksWork(String action) { return TRACKED_WORK.contains(action) || "fish".equals(action) || "break_block".equals(action) || "open_end_portal".equals(action) || "sleep".equals(action); }
+
+    /** The point the player asked at, for the steps done around him (sort_chests). Returns this. */
+    CompanionServerPlanPort askedAt(CompanionAskedPoint point) { asked = point; return this; }
+
+    /** What a sort_chests step carries as its item: the point it was asked at (the sorting checks it), never what the model wrote. */
+    private String sortItem() { return asked == null ? "" : asked.encode(); }
 
     @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
 
@@ -285,7 +294,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             try {
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
-                else result = CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem() : action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }
