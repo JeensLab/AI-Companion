@@ -197,40 +197,48 @@ public final class CompanionInstantLineTests {
         });
     }
 
-    @GameTest(template = "tall_tree", batch = "instant_cheer", timeoutTicks = 120)
-    public static void playerFightingAloneIsCheeredOnce(GameTestHelper h) {
-        var rig = rig(h); var c = rig.companion(); var p = rig.player();
-        var zombie = zombieAfter(h, rig, 0, 5);
-        zombie.setTarget(null);
-        p.setLastHurtMob(zombie);
-        // He would otherwise pick the zombie as his own target; here he stands idle.
-        h.onEachTick(() -> c.setTarget(null));
-        h.runAfterDelay(5, () -> {
-            String said = c.socialObservation();
-            h.assertTrue(c.socialSequence() == 1 && CompanionConversation.isLine(said) && !CompanionConversation.isUrgent(said), "No cheer: " + said);
-            h.assertTrue(Event.CHEER.lines().contains(CompanionConversation.stripLine(said)), "Not a cheer line: " + said);
-            c.tickCount = 438;
-            h.runAfterDelay(5, () -> {
-                zombie.discard();
-                h.assertTrue(c.socialSequence() == 1, "A second cheer inside the interval: " + c.socialObservation());
+    @GameTest(template = "tall_tree", batch = "instant_once", timeoutTicks = 500)
+    public static void eachMonsterBehindIsCalledOutOnlyOnceHoweverLongItStays(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var first = zombieAfter(h, rig, 0, -4);
+        // Past several social ticks and the five-second interval: still one line for the same zombie.
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(c.socialSequence() == 1, "The same monster was called out again: " + c.socialSequence());
+            var p = rig.player();
+            var second = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+            second.setNoAi(true);
+            second.moveTo(p.getX() + 1, p.getY(), p.getZ() - 4);
+            second.setTarget(p);
+            h.runAfterDelay(50, () -> {
+                first.discard(); second.discard();
+                h.assertTrue(c.socialSequence() == 2, "A second monster got no call: " + c.socialSequence());
                 h.succeed();
             });
         });
     }
 
-    @GameTest(template = "tall_tree", batch = "instant_cheer_quiet", timeoutTicks = 100)
-    public static void noCheerWhenHeFightsHimself(GameTestHelper h) {
-        var rig = rig(h); var c = rig.companion(); var p = rig.player();
-        var zombie = zombieAfter(h, rig, 0, 5);
-        zombie.setTarget(null);
-        p.setLastHurtMob(zombie);
-        c.setTarget(zombie);
+    @GameTest(template = "tall_tree", batch = "instant_gap", timeoutTicks = 200)
+    public static void differentWarningsDoNotCutEachOtherOffBackToBack(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+        creeper.setNoAi(false);
+        creeper.ignite();
         h.runAfterDelay(3, () -> {
-            boolean fighting = c.getTarget() != null;
-            zombie.discard();
-            h.assertTrue(fighting, "The test never made him fight");
-            h.assertTrue(c.socialSequence() == 0, "Cheered while he fought: " + c.socialObservation());
-            h.succeed();
+            creeper.discard();
+            h.assertTrue(c.socialSequence() == 1, "No creeper warning: " + c.socialSequence());
+            var zombie = zombieAfter(h, rig, 0, -4);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(c.socialSequence() == 1, "Cut the creeper warning off at once: " + c.socialObservation());
+                h.runAfterDelay(70, () -> {
+                    c.tickCount = 398;
+                    h.runAfterDelay(5, () -> {
+                        zombie.discard();
+                        h.assertTrue(c.socialSequence() == 2 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                                "No call once the gap was over: " + c.socialObservation());
+                        h.succeed();
+                    });
+                });
+            });
         });
     }
 

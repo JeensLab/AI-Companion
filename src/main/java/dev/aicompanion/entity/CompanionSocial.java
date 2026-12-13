@@ -24,6 +24,8 @@ final class CompanionSocial {
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
+    private CompanionInstantLines.Event lastShout;
+    private long lastShoutTime;
     private final CompanionFightTalk fightTalk;
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
@@ -50,20 +52,22 @@ final class CompanionSocial {
         owner.socialEvent(fact);
     }
     /**
-     * His ready call in a fight or at a fuse heard (creeper, TNT, a monster behind the player), at once with no model request, over
-     * the pacing and the client being busy, but only with the owner within earshot, and per event once in five seconds (a cheer,
-     * which is no warning, once in twenty and without cutting a voice off).
+     * His ready warning at a fuse heard (creeper, TNT) or a monster behind the player, at once with no model request, over the pacing
+     * and the client being busy, but only with the owner within earshot. Once in five seconds per event, and a different warning
+     * waits a little for the one before it to be heard through.
      */
     boolean shout(CompanionInstantLines.Event event) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        if (!owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null || player.level() != owner.level()
-                || owner.distanceToSqr(player) > voice * voice) return false;
-        nextShout.put(event, now + (event.warning ? 100 : 400));
-        emit((event.warning ? CompanionConversation.URGENT_MARK : "") + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
+                || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
+                || lastShout != event && now - lastShoutTime < 60) return false;
+        nextShout.put(event, now + 100);
+        lastShout = event; lastShoutTime = now;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", String.valueOf(event.warning));
+        CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
         return true;
     }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
