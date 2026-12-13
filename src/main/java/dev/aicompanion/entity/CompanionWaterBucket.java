@@ -88,7 +88,10 @@ final class CompanionWaterBucket {
     private int noWay;
     private long lookedAt;
 
-    CompanionWaterBucket(CompanionEntity c) { this.c = c; }
+    /** The mobs whose projectiles hit him lately, for the cover from them (CompanionCover); kept here, beside its goal. */
+    final CompanionShooters shooters;
+
+    CompanionWaterBucket(CompanionEntity c) { this.c = c; shooters = new CompanionShooters(c); }
 
     /**
      * Water of his: where, when he poured it, how long it stands, whether it put out a fire rather than caught a fall, whether he has
@@ -476,7 +479,10 @@ final class CompanionWaterBucket {
     /** His goals for the bucket, beside the self-rescue in rank: back for his water, and out of a fire. */
     static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
         goals.addGoal(1, new FetchGoal(c));
-        goals.addGoal(1, new CompanionExtinguish(c));
+        CompanionExtinguish extinguish = new CompanionExtinguish(c);
+        goals.addGoal(1, extinguish);
+        // Out of the sight of a shooter he cannot reach: beside the run out of the fire, over the fight (CompanionCover).
+        goals.addGoal(1, new CompanionCover(c, extinguish));
     }
 
     /**
