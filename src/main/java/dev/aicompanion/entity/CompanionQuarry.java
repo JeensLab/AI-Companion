@@ -47,7 +47,7 @@ final class CompanionQuarry {
                         boolean safe = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP);
                         for (BlockPos pos : new BlockPos[]{foot.above(2), foot.above(), foot}) {
                             if (!safe) break;
-                            if (rejected.contains(pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
+                            if (rejected.contains(pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
                             BlockState state = level.getBlockState(pos);
                             if (CompanionWork.isStone(state)) { step.add(pos.immutable()); stepStone++; }
                             else if (soil(state)) step.add(pos.immutable());

@@ -237,6 +237,7 @@ public final class CompanionDialogue {
             case "sort_chests" -> "разложить по сундукам";
             case "take_items" -> "забрать вещи " + CompanionContainers.from(action.location());
             case "build_house" -> "построить дом";
+            case CompanionFoundationOrder.ACTION -> CompanionFoundationOrder.title(action);
             case "build_portal" -> "построить портал в Незер";
             case "open_end_portal" -> "вставить очи в портал Края";
             case "build_cobble_gen" -> "построить генератор булыжника";
@@ -338,7 +339,8 @@ public final class CompanionDialogue {
     }
 
     private static String summarizeReport(List<PlannedAction> actions, String report) {
-        if (report != null && actions.size() == 1 && CompanionSampleOrder.ACTION.equals(actions.getFirst().type())) {
+        if (report != null && actions.size() == 1 && (CompanionSampleOrder.ACTION.equals(actions.getFirst().type())
+                || CompanionFoundationOrder.ACTION.equals(actions.getFirst().type()))) {
             String prefix = "План остановлен: ";
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }

@@ -452,7 +452,7 @@ final class CompanionStoneMining {
     private boolean deepensOwnHole(BlockPos pos) { return w.dug.contains(pos.above()) && pos.getY() < w.owner.getBlockY(); }
 
     private void afterMining() {
-        if (w.job == CompanionWork.Job.CRAFT || w.job == CompanionWork.Job.PLACE_CHEST || w.job == CompanionWork.Job.SMELT || w.job == CompanionWork.Job.ORE || w.job == CompanionWork.Job.HOUSE) {
+        if (w.job == CompanionWork.Job.CRAFT || w.job == CompanionWork.Job.PLACE_CHEST || w.job == CompanionWork.Job.SMELT || w.job == CompanionWork.Job.ORE || w.job == CompanionWork.Job.HOUSE || w.job == CompanionWork.Job.FOUNDATION) {
             w.phase = w.afterStone != null ? w.afterStone : w.job == CompanionWork.Job.CRAFT || w.job == CompanionWork.Job.ORE ? CompanionWork.Phase.CRAFT : w.job == CompanionWork.Job.SMELT ? CompanionWork.Phase.FURNACE : CompanionWork.Phase.STORE;
             w.afterStone = null; w.resetTarget();
         }
@@ -614,7 +614,7 @@ final class CompanionStoneMining {
         return isStone(level.getBlockState(pos)) && safeToMine(level, pos, true);
     }
     private boolean safeToMine(ServerLevel level, BlockPos pos, boolean ignoreOwner) {
-        if (!w.owner.leashAllows(pos)) return false;
+        if (!w.owner.leashAllows(pos) || !w.foundation.allowsDig(level, pos)) return false;
         if (!withinWorkDepth(pos)) return false;
         if (CompanionLighting.supportsLight(level, pos)) return false;
         if (w.quarrySupports.contains(pos)) return false;

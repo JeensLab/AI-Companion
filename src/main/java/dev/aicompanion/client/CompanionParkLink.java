@@ -96,14 +96,18 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, CompanionAskedPoint asked) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
-        return submit(actions, trace, stale, null, asked);
+        return enqueue(actions, trace, stale, null, asked).completion();
     }
 
     public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
-        return submit(offer.steps(), trace, stale, offer, null);
+        return enqueue(offer.steps(), trace, stale, offer, null).completion();
     }
 
-    private CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
+    CompanionTaskQueue.Task enqueue(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
+        return enqueue(actions, trace, stale, null, null);
+    }
+
+    private CompanionTaskQueue.Task enqueue(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
@@ -141,7 +145,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                 case "tame_parrot" -> switchPetQuestion(queued, stale, CompanionPet.PARROT);
             }
         }
-        return queued.completion();
+        return queued;
     }
 
     /** The meal in flight, if any: one answer per meal, so a second «поешь» meanwhile is dropped, not answered again. */

@@ -115,6 +115,13 @@ public final class CompanionTasksScreen extends Screen {
             var site = "build_house".equals(first.type()) ? CompanionBuildPlacement.Site.parse(first.item()) : null;
             String title = site == null ? CompanionDialogue.describe(first) : site.name() + " · " + site.corner().toShortString();
             if (site != null) details.add("Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°");
+            if (CompanionFoundationOrder.ACTION.equals(first.type())) {
+                var foundation = CompanionFoundationOrder.read(first.item(), first.slot(), first.location());
+                if (foundation != null) {
+                    details.add("Место: " + foundation.plan().corner().toShortString());
+                    if (foundation.house() != null) details.add("Под постройку: " + foundation.house().name());
+                }
+            }
             result.add(new Row("queue:" + task.id(), title, state, color,
                     details, task.id(), queued || waiting ? task.priority() : -1,
                     running || queued || waiting ? () -> { CompanionActionExecutor.cancelTask(task.id()); rebuild(); } : null, null, null));

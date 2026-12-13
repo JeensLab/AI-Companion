@@ -187,7 +187,11 @@ final class CompanionHouse {
         if (!confirmed && owner.work.buildPlans.overlaps(level, corner, read)) return "здесь уже запланирована другая постройка.";
         clearing.use(read);
         var edits = owner.work.buildPlans.edits(level, new CompanionBuildPlacement.Site(building.name(), corner, turn.ordinal()));
-        if (clearing.assess(level, corner, true, clearing.playerSites(level), false, edits == null ? Set.of() : edits.hidden()) < 0) return clearing.refusal();
+        var playerSites = clearing.playerSites(level);
+        var hidden = edits == null ? Set.<BlockPos>of() : edits.hidden();
+        if (clearing.assess(level, corner, true, playerSites, false, hidden) < 0
+                && (!owner.work.foundation.supportsHouse(level, corner.below(), read.sizeX(), read.sizeZ())
+                    || clearing.assessFoundation(level, corner, playerSites, hidden, false) < 0)) return clearing.refusal();
         Entity inTheWay = site.standingIn(level, corner, read.sizeX(), read.sizeY(), read.sizeZ());
         if (inTheWay != null) return "на площадке «" + inTheWay.getName().getString() + "» (" + inTheWay.blockPosition().toShortString() + "): рамки, картины и стойки я не трогаю; убери её или сдвинь призрак.";
         loaded = read; rotation = turn; base = corner.immutable(); awaitUntil = -1; unplaced = false;

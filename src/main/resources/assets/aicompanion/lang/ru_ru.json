@@ -17,6 +17,7 @@
   "key.aicompanion.placement_nudge_back": "Место постройки: сдвинуть назад (Page Down)",
   "config.aicompanion.build_live_preview": "Призрак сразу при открытии каталога",
   "config.aicompanion.build_preview_transparency": "Прозрачность призрака, %",
+  "config.aicompanion.build_foundation": "Фундаменты",
   "config.aicompanion.build_show_board": "Доска стройки",
   "config.aicompanion.build_ghost_transparency": "Прозрачность недостроенных блоков, %",
   "config.aicompanion.build_site_chest": "Сундук на стройке",

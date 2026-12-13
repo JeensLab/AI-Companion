@@ -5,11 +5,14 @@ import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionBuildSummary;
+import dev.aicompanion.entity.CompanionFoundation;
 import dev.aicompanion.entity.CompanionBuildSummary.Who;
 import dev.aicompanion.entity.CompanionVillageBuildings;
 import dev.aicompanion.entity.CompanionVillageBuildings.Building;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,28 +35,54 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
     private static final Map<String, String> KIND_NAMES = Map.of("дом", "Дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
-    private static final List<Line> CATALOGUE = catalogueLines();
-    private static final List<String> BUILDINGS = CATALOGUE.stream().map(Line::name).filter(Objects::nonNull).toList();
-
-    private final ListPane catalogue = new ListPane("Постройки", CATALOGUE, true);
+    private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
+    private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
+    private final ListPane catalogue = new ListPane("Постройки", entries, true);
     private final ListPane materials = new ListPane("Материалы", List.of(), false);
     private String chosen;
     private boolean requesting;
     private int summaryDelay, panelWidth, panelBottom, divider;
+    private Button narrower, wider, shorter, longer, material;
 
     CompanionBuildingsScreen(String name) {
-        super(Component.literal("Постройки"));
-        chosen = name != null ? name : BUILDINGS.getFirst();
+        super(Component.literal("Стройка"));
+        chosen = name != null && buildings.contains(name) ? name : buildings.stream().filter(building -> !isFoundation(building)).findFirst().orElseThrow();
     }
 
+    private static boolean isFoundation(String name) { return CompanionFoundation.NAME.equals(name); }
     String chosen() { return chosen; }
     int panelWidth() { return panelWidth; }
 
     @Override protected void init() {
-        layout(width, height);
         addRenderableWidget(catalogue);
         addRenderableWidget(materials);
+        narrower = dimensionButton("−", "Уменьшить ширину", true, -1);
+        wider = dimensionButton("+", "Увеличить ширину", true, 1);
+        shorter = dimensionButton("−", "Уменьшить глубину", false, -1);
+        longer = dimensionButton("+", "Увеличить глубину", false, 1);
+        material = addWidget(new FoundationButton(60, "", CompanionGhostPlacement::changeFoundationMaterial));
+        layout(width, height);
         revealChosen();
+    }
+
+    private Button dimensionButton(String sign, String hint, boolean width, int by) {
+        var button = new FoundationButton(16, sign, () -> CompanionGhostPlacement.adjustFoundation(width, by));
+        button.setTooltip(Tooltip.create(Component.literal(hint)));
+        return addWidget(button);
+    }
+
+    private final class FoundationButton extends Button {
+        FoundationButton(int width, String label, Runnable action) {
+            super(0, 0, width, ROW, Component.literal(label), button -> action.run(), DEFAULT_NARRATION);
+        }
+
+        @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            boolean focused = active && isHoveredOrFocused();
+            drawSurface(graphics, getX(), getY(), getWidth(), getHeight(), focused, focused ? 175 : 68);
+            String label = font.plainSubstrByWidth(getMessage().getString(), getWidth() - 4);
+            graphics.drawCenteredString(font, label, getX() + getWidth() / 2, getY() + (getHeight() - 8) / 2,
+                    !active ? MUTED : focused ? ACCENT : INK);
+        }
     }
 
     @Override protected void setInitialFocus() { setInitialFocus(catalogue); }
@@ -63,6 +92,18 @@ final class CompanionBuildingsScreen extends Screen {
         panelBottom = screenHeight - (panelWidth > screenWidth / 2 - 94 ? 51 : 0);
         int rows = (panelBottom - HEADER - MATERIAL_HEADER - 4) / ROW;
         divider = HEADER + (rows + 1) / 2 * ROW + 2;
+        boolean foundation = isFoundation(chosen);
+        if (foundation) divider = Math.min(divider, panelBottom - 66);
+        boolean sizing = foundation && !CompanionGhostPlacement.foundationLinked();
+        narrower.visible = wider.visible = shorter.visible = longer.visible = sizing;
+        material.visible = foundation;
+        materials.visible = !foundation;
+        narrower.setPosition(6, divider + 12);
+        wider.setPosition(panelWidth - 22, divider + 12);
+        shorter.setPosition(6, divider + 28);
+        longer.setPosition(panelWidth - 22, divider + 28);
+        material.setPosition(6, divider + (sizing ? 44 : 26));
+        material.setWidth(panelWidth - 12);
         catalogue.place(HEADER, divider);
         materials.place(divider + MATERIAL_HEADER, panelBottom);
     }
@@ -81,8 +122,8 @@ final class CompanionBuildingsScreen extends Screen {
     }
 
     void cycle(int steps) {
-        int next = BUILDINGS.indexOf(chosen) - steps;
-        select(BUILDINGS.get(Math.floorMod(next, BUILDINGS.size())), false);
+        int next = buildings.indexOf(chosen) - steps;
+        select(buildings.get(Math.floorMod(next, buildings.size())), false);
         revealChosen();
     }
 
@@ -118,6 +159,7 @@ final class CompanionBuildingsScreen extends Screen {
         graphics.drawCenteredString(font, font.plainSubstrByWidth(key, keyWidth - 4), panelWidth - keyWidth / 2 - 5, 6, ACCENT);
         catalogue.render(graphics, mouseX, mouseY, partialTick);
 
+        if (isFoundation(chosen)) { renderFoundation(graphics, mouseX, mouseY, partialTick); return; }
         graphics.drawString(font, "Материалы", 7, divider + 4, ACCENT, false);
         String counts = "В сумке / нужно";
         if (font.width(counts) + font.width("Материалы") + 20 > panelWidth) counts = "Есть / надо";
@@ -127,10 +169,27 @@ final class CompanionBuildingsScreen extends Screen {
         materials.render(graphics, mouseX, mouseY, partialTick);
     }
 
+    private void renderFoundation(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        int width = CompanionGhostPlacement.foundationWidth(), depth = CompanionGhostPlacement.foundationDepth();
+        int cost = CompanionGhostPlacement.foundationEstimate();
+        String estimate = cost == -2 ? "считаю…" : cost < 0 ? "место не загружено" : "блоков: " + cost;
+        drawLabel(graphics, width + "×" + depth + "×1 · " + estimate, 7, divider + 3, panelWidth - 14, ACCENT);
+        if (!CompanionGhostPlacement.foundationLinked()) {
+            drawLabel(graphics, "Ширина " + width, 26, divider + 15, panelWidth - 50, INK);
+            drawLabel(graphics, "Глубина " + depth, 26, divider + 31, panelWidth - 50, INK);
+            narrower.render(graphics, mouseX, mouseY, partialTick);
+            wider.render(graphics, mouseX, mouseY, partialTick);
+            shorter.render(graphics, mouseX, mouseY, partialTick);
+            longer.render(graphics, mouseX, mouseY, partialTick);
+        } else drawLabel(graphics, "Под выбранный дом", 7, divider + 16, panelWidth - 14, INK);
+        material.setMessage(Component.literal(CompanionGhostPlacement.foundationMaterial().label()));
+        material.render(graphics, mouseX, mouseY, partialTick);
+    }
+
     void revealChosen() { catalogue.reveal(chosen); }
 
     void refreshMaterials() {
-        if (requesting || summaryDelay-- > 0) return;
+        if (isFoundation(chosen) || requesting || summaryDelay-- > 0) return;
         String name = chosen;
         requesting = true;
         boolean sent = CompanionGhostPlacement.onServer(player -> CompanionBuildPlacement.summary(player, name), answer -> {
@@ -152,9 +211,10 @@ final class CompanionBuildingsScreen extends Screen {
             summaryDelay = 0;
             materials.replace(List.of(Line.heading("Читаю материалы…", MUTED)), true);
             CompanionGhostPlacement.choose(name);
+            layout(width, height);
             refreshMaterials();
         }
-        if (aim) CompanionGhostPlacement.aim();
+        if (aim && !isFoundation(name)) CompanionGhostPlacement.aim();
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
@@ -163,6 +223,7 @@ final class CompanionBuildingsScreen extends Screen {
             return false;
         }
         if (CompanionGhostPlacement.previewKey(key, scan)) return true;
+        if (isFoundation(chosen) && getFocused() instanceof Button && super.keyPressed(key, scan, modifiers)) return true;
         if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE) {
             CompanionGhostPlacement.aim();
             return true;
@@ -171,8 +232,8 @@ final class CompanionBuildingsScreen extends Screen {
             switch (key) {
                 case InputConstants.KEY_LEFT -> { cycle(1); return true; }
                 case InputConstants.KEY_RIGHT -> { cycle(-1); return true; }
-                case InputConstants.KEY_HOME -> { select(BUILDINGS.getFirst(), false); revealChosen(); return true; }
-                case InputConstants.KEY_END -> { select(BUILDINGS.getLast(), false); revealChosen(); return true; }
+                case InputConstants.KEY_HOME -> { select(buildings.getFirst(), false); revealChosen(); return true; }
+                case InputConstants.KEY_END -> { select(buildings.getLast(), false); revealChosen(); return true; }
             }
         }
         switch (key) {
@@ -186,8 +247,12 @@ final class CompanionBuildingsScreen extends Screen {
         static Line heading(String label, int color) { return new Line(null, label, "", ItemStack.EMPTY, color, ""); }
     }
 
-    private static List<Line> catalogueLines() {
+    private static List<Line> catalogueLines(boolean foundationEnabled) {
         List<Line> lines = new ArrayList<>();
+        if (foundationEnabled) {
+            lines.add(Line.heading("Конструкции", ACCENT));
+            lines.add(new Line(CompanionFoundation.NAME, "Фундамент", "", ItemStack.EMPTY, INK, ""));
+        }
         for (String kind : CompanionVillageBuildings.kinds()) {
             lines.add(Line.heading(KIND_NAMES.getOrDefault(kind, display(kind)), ACCENT));
             CompanionVillageBuildings.all().stream().filter(building -> building.kind().equals(kind))
@@ -323,7 +388,7 @@ final class CompanionBuildingsScreen extends Screen {
                     boolean focused = selected || choosing && hovered;
                     drawSurface(graphics, getX(), y, right - getX(), row, focused, focused ? 175 : 68);
                 }
-                if (line.name() != null) {
+                if (line.name() != null && !item) {
                     CompanionBuildThumbnails.draw(graphics, line.name(), getX() + 2, y + 1, row - 2);
                 } else if (item) {
                     var pose = graphics.pose();
@@ -350,7 +415,7 @@ final class CompanionBuildingsScreen extends Screen {
                     graphics.drawString(font, fit(line.label().substring(split + 1), room), textX, y + 13, INK, false);
                 } else graphics.drawString(font, label, textX, textY, line.color(), false);
                 graphics.drawString(font, value, valueX, textY, choosing ? ACCENT : INK, false);
-                if (hovered && item) tooltip = line.label() + " · " + line.hint();
+                if (hovered && item && !line.hint().isEmpty()) tooltip = line.label() + " · " + line.hint();
             }
             if (hasBar()) {
                 int y = getY() + thumbTop();
