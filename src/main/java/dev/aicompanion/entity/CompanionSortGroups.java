@@ -96,12 +96,18 @@ public final class CompanionSortGroups {
             int reserve = i + 1 < order.size() ? Math.max(1, (int) Math.ceil(rest / average)) : 0;
             // While there are chests enough for the group to fill its own and one for each group after it, no group shares (issue 266).
             int groupsLeft = order.size() - i - 1;
-            if (free.size() - groupsLeft >= (int) Math.ceil(volume.get(group) / average)) reserve = Math.max(reserve, groupsLeft);
+            int own = 0; double room = 0;
+            for (int size : free.stream().mapToInt(Chest::size).boxed().sorted(Comparator.reverseOrder()).toList()) { own++; room += size; if (room >= volume.get(group)) break; }
+            boolean eachOwn = free.size() - groupsLeft >= own;
+            if (eachOwn) reserve = Math.max(reserve, groupsLeft);
             int limit = Math.max(1, free.size() - reserve);
             double need = volume.get(group);
             List<Integer> mine = new ArrayList<>();
+            // A group held to fewer chests than are free takes the biggest ones, so its last cells do not spill into the chest of another group.
+            boolean binding = eachOwn && limit < free.size();
             while (need > 0 && mine.size() < limit) {
-                Chest best = mine.isEmpty() ? nearestWith(free, group, limit == 1 ? need : 0) : free.stream().max(Comparator.comparingDouble((Chest chest) -> 2 * chest.cells().getOrDefault(group, 0.0)
+                double left = need;
+                Chest best = mine.isEmpty() ? nearestWith(free, group, binding ? need : 0) : free.stream().max(Comparator.comparingDouble((Chest chest) -> binding ? Math.min(chest.size(), left) : 0).thenComparingDouble((Chest chest) -> 2 * chest.cells().getOrDefault(group, 0.0)
                         - chest.cells().values().stream().mapToDouble(Double::doubleValue).sum()).thenComparingDouble(chest -> -chest.distance()).thenComparingInt(chest -> -chest.index())).orElseThrow();
                 free.remove(best); mine.add(best.index()); need -= best.size();
             }

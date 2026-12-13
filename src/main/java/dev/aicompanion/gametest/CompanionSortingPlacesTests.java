@@ -57,4 +57,50 @@ public final class CompanionSortingPlacesTests {
             for (Group group : List.of(Group.STONE, Group.ORE, Group.FOOD, Group.GEAR)) helper.assertTrue(CompanionSortingTests.chestsHolding(chests, group) == 1, group + " is in " + CompanionSortingTests.chestsHolding(chests, group) + " chests: " + companion.getLastTaskResult());
         });
     }
+
+    /** The refusal is about the chests, and a sorting does not touch the travelling bench: it stays in the world and in his list for the next real order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void noChestsRefusalLeavesTheBenchAlone(GameTestHelper helper) throws Exception {
+        CompanionEntity companion = CompanionSortingTests.setup(helper);
+        net.minecraft.core.BlockPos bench = new net.minecraft.core.BlockPos(18, 1, 17);
+        helper.setBlock(bench, net.minecraft.world.level.block.Blocks.CRAFTING_TABLE);
+        var benches = CompanionEntity.class.getDeclaredField("fieldBenches"); benches.setAccessible(true);
+        @SuppressWarnings("unchecked") List<net.minecraft.core.BlockPos> fieldBenches = (List<net.minecraft.core.BlockPos>) benches.get(companion);
+        fieldBenches.add(helper.absolutePos(bench));
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder(), "Still working: " + companion.getLastTaskResult());
+            helper.assertTrue(companion.getLastTaskResult().equals("Рядом с тобой сундуков не вижу."), "Not the plain refusal: " + companion.getLastTaskResult());
+            helper.assertTrue(helper.getBlockState(bench).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE) && fieldBenches.contains(helper.absolutePos(bench)), "The bench was picked up by a sorting");
+        });
+    }
+
+    /** The double chest is the farthest: 35 cells of stone are more than one single chest, but it is one chest of the set, and the small groups keep the singles. */
+    @GameTest(template = "empty")
+    public static void bigGroupTakesTheDoubleChestAloneEvenWhenItIsFarthest(GameTestHelper helper) {
+        var plan = CompanionSortingTests.plan(sized(27, 27, 27, 54), Map.of(Group.STONE, 35.0, Group.ORE, 10.0, Group.FOOD, 5.0, Group.GEAR, 3.0));
+        helper.assertTrue(plan.get(Group.STONE).equals(List.of(3)), "Stone is not alone in the double chest: " + plan);
+        distinct(helper, plan);
+        helper.succeed();
+    }
+
+    /** 100 cells of stone take both doubles, not three singles with the rest spilling into a small group's chest. */
+    @GameTest(template = "empty")
+    public static void hugeGroupTakesTheBiggestChestsFirst(GameTestHelper helper) {
+        var plan = CompanionSortingTests.plan(sized(27, 27, 27, 27, 54, 54), Map.of(Group.STONE, 100.0, Group.ORE, 5.0, Group.FOOD, 5.0, Group.GEAR, 5.0));
+        helper.assertTrue(Set.copyOf(plan.get(Group.STONE)).equals(Set.of(4, 5)), "Stone is not in the two doubles: " + plan);
+        distinct(helper, plan);
+        helper.succeed();
+    }
+
+    private static List<CompanionSortGroups.Chest> sized(int... sizes) {
+        List<CompanionSortGroups.Chest> chests = new java.util.ArrayList<>();
+        for (int i = 0; i < sizes.length; i++) chests.add(new CompanionSortGroups.Chest(i, i + 1, sizes[i], Map.of()));
+        return chests;
+    }
+
+    private static void distinct(GameTestHelper helper, Map<Group, List<Integer>> plan) {
+        Set<Integer> seen = new HashSet<>();
+        for (var entry : plan.entrySet()) for (int chest : entry.getValue()) helper.assertTrue(seen.add(chest), "A chest is shared: " + plan);
+    }
 }
