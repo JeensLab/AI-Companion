@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
+import dev.aicompanion.entity.CompanionSeal;
 import dev.aicompanion.entity.CompanionShaftPlan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +16,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
@@ -55,6 +58,64 @@ public final class CompanionMineSupplyTests {
         start(h, c, 1);
         h.succeedWhen(() -> h.assertTrue(count(c, Items.COAL) >= 1 || !h.getLevel().getBlockState(coal).is(Blocks.COAL_ORE),
                 "The coal in the wall of step " + COAL_STEP + " was passed by | " + report(c)));
+    }
+
+    /**
+     * Ticket 124 (Nurik 06.12): a bag full to the last slot with dirt and coal in a cell of the stairs. The coal is ore, so it needs a slot of its own;
+     * the dirt is thrown out for it, and the trip does not end with «Сумка полна» (it did, and the goal sent him down again a dozen times).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void throwsOutDirtForCoalOnTheStairsWithAFullBag(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.DIRT, 64));
+        BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        BlockPos coal = CompanionShaftPlan.stands(entrance, Direction.NORTH, COAL_STEP).get(COAL_STEP);
+        h.getLevel().setBlock(coal, Blocks.COAL_ORE.defaultBlockState(), 2 | 16);
+        long id = start(h, c, 1);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = c.workResult(id);
+            if (result != null && result.message().contains("Сумка полна")) h.fail("The full bag ended the trip: «" + result.message() + "» | " + report(c));
+            h.assertTrue(count(c, Items.COAL) >= 1, "The coal of step " + COAL_STEP + " is not in the bag yet | " + report(c));
+        });
+    }
+
+    /** Two small stacks of sealing rock, under the reserve, and the rest feathers: coal on the stairs takes one stack, not the whole goal. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void sealingRockUnderTheReserveMakesRoomForCoalOnTheStairs(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        c.setItem(4, new ItemStack(Items.ANDESITE, 20));
+        c.setItem(5, new ItemStack(Items.TUFF, 20));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        BlockPos coal = CompanionShaftPlan.stands(entrance, Direction.NORTH, COAL_STEP).get(COAL_STEP);
+        h.getLevel().setBlock(coal, Blocks.COAL_ORE.defaultBlockState(), 2 | 16);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> h.assertTrue(CompanionSeal.available(c) > 0, "Nothing left to seal with | " + report(c)));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = c.workResult(id);
+            if (result != null && result.message().contains("Сумка полна")) h.fail("The full bag ended the trip: «" + result.message() + "» | " + report(c));
+            h.assertTrue(count(c, Items.COAL) >= 1, "The coal of step " + COAL_STEP + " is not in the bag yet | " + report(c));
+        });
+    }
+
+    /** Dirt is all he seals with, two stacks of it, and the rest of the bag is feathers: coal and then iron on the stairs take one stack, never the last. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void oreOnTheStairsNeverTakesTheLastDirtHeSealsWith(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        c.setItem(4, new ItemStack(Items.DIRT, 64));
+        c.setItem(5, new ItemStack(Items.DIRT, 64));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        List<BlockPos> stands = CompanionShaftPlan.stands(entrance, Direction.NORTH, COAL_STEP + 1);
+        h.getLevel().setBlock(stands.get(COAL_STEP), Blocks.COAL_ORE.defaultBlockState(), 2 | 16);
+        h.getLevel().setBlock(stands.get(COAL_STEP + 1), Blocks.IRON_ORE.defaultBlockState(), 2 | 16);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> h.assertTrue(CompanionSeal.available(c) > 0, "Nothing left to seal with | " + report(c)));
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.COAL) >= 1 && (count(c, Items.RAW_IRON) >= 1 || c.workResult(id) != null),
+                "Neither past the iron nor ended | " + report(c)));
     }
 
     /** Out of torches at the foot of his stairs, with the record that the surface had no coal: he digs on in the dark to the diamonds instead of climbing for light that is not up there. */

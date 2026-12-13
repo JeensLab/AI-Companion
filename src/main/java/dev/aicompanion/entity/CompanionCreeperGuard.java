@@ -73,8 +73,13 @@ final class CompanionCreeperGuard {
      */
     private static final int STALL_TICKS = 12;
     private static final double STALL_GAIN = 1;
-    /** His wall comes down when no lit fuse has burned within this many ticks of it; a creeper's fuse is looked for this far round him. */
-    private static final int WALL_QUIET = 40;
+    /**
+     * His wall comes down when no lit fuse has burned within this many ticks of it; a creeper's fuse is looked for this far round him. A live
+     * creeper with its AI on that the wall hides from him, within {@link #NEAR}, keeps it up for up to {@link #WALL_CEILING} ticks of the last
+     * fuse (it lights again the moment the wall is gone, series t123c-1 08.12): a creeper that lost sight of him gives up the chase in some sixty ticks and wanders off, so
+     * fifteen seconds let it go, and he does not stand behind the wall for ever.
+     */
+    private static final int WALL_QUIET = 40, WALL_CEILING = 300;
     private static final double FUSE_NEAR = NEAR + 3;
     /** The blow that kills a lit creeper ({@link #finishes}) is waited for only with this many ticks of the fuse to spare, and its hurt time down to this. */
     private static final int FINISH_SPARE = 2, HURT_HALF = 10;
@@ -108,10 +113,12 @@ final class CompanionCreeperGuard {
     private static final int[] RING_RADII = {5, 9};
     /** How far the search for a way to a spot may go. */
     private static final float REACH_RANGE = 24;
+    /** A blow this recent from a foe in his reach means it is on him ({@link #strikeBack}): a zombie's blows come twenty ticks apart. */
+    private static final int CAUGHT_TICKS = 20;
 
     private final CompanionEntity owner;
     private boolean active, finished, noBlock, fighting, shielded, dashing, leading, mayStrike, room = true;
-    private long begun, lastSeen, nextLook, nextPlan, nextProbe, lastRetreat, lastFlee, fuseSince, fuseLook, leadAgainAt, runSince, runTick, quietSince;
+    private long begun, lastSeen, fuseAt, nextLook, nextPlan, nextProbe, lastRetreat, lastFlee, fuseSince, fuseLook, leadAgainAt, runSince, runTick, quietSince;
     /** The gap to the creeper when the run last gained on it ({@link #stalled}); below nought before the first step of the run. */
     private double runGap = -1;
     /** What {@link #walksTo} found for a creeper, for which stand, and until when it holds. */
@@ -122,7 +129,7 @@ final class CompanionCreeperGuard {
     private List<BlockPos> cells = List.of();
     private BlockPos stand;
     private Vec3 flee, house;
-    private Creeper watched, fuseOf, runOf, walledOff;
+    private Creeper watched, fuseOf, runOf;
     /** The creepers he opened his block on to fight: his way is not shut on them again while they live. */
     private List<Creeper> fought = List.of();
     private String shown = "";
@@ -182,7 +189,7 @@ final class CompanionCreeperGuard {
         lookAtFuse(creeper, now);
         if (creeper != null && now >= nextProbe && owner.getHealth() > FIGHT_HEALTH) {
             nextProbe = now + PLAN_EVERY;
-            probe.plan(level, threats(level), creeper);
+            probe.plan(level, threats(level), creeper, wall.way(level));
             room = probe.clears();
         }
         shielded = creeper != null && burns(creeper) && shield.covers(level, creeper);
@@ -235,8 +242,9 @@ final class CompanionCreeperGuard {
         escape.reset();
         shown = "";
         if (wall.standing()) {
-            // The wall of an earlier fuse still stands: held behind, then taken down (tickWall).
+            // The wall of an earlier fuse still stands: held behind, then taken down (tickWall). After a reload the last fuse is not known: now.
             quietSince = now;
+            if (fuseAt == 0) fuseAt = now;
             fighting = dashing = leading = mayStrike = shielded = false;
             return;
         }
@@ -245,7 +253,7 @@ final class CompanionCreeperGuard {
         if (fighting || dashing) {
             owner.work.expedition.fight.fightBegan();
             owner.selectWeaponForCombat();
-            path = escape.plan((ServerLevel) owner.level(), threats((ServerLevel) owner.level()), watched);
+            path = escape.plan((ServerLevel) owner.level(), threats((ServerLevel) owner.level()), watched, wall.way((ServerLevel) owner.level()));
         }
         // The blow first only with a way out of the blast after it, and not by the house unless walking it off has failed: the melee goal
         // fights it there then too.
@@ -276,26 +284,33 @@ final class CompanionCreeperGuard {
     /**
      * His wall stands: behind it, no step out and no second wall, while a fuse burns near; with none for a while (the creeper's sight of him is
      * cut, so its hiss goes out, or it is dead or gone) the wall is taken down and its blocks picked up. A creeper still there then is the guard's
-     * again as before. A fuse lit in his sight by another creeper is on his own side of the wall (run b2f-s1031b/descent: two came up from the
-     * open side of the cave while he held, dead at full health): from that one he runs as from any.
+     * again as before. A fuse lit in his sight is on his own side of the wall, whoever lit it (run b2f-s1031b/descent: two came up from the
+     * open side of the cave while he held, dead at full health; series r4 20261031 lava: the one walled out walked round the pillar of the wall
+     * in an open cave, dead at full health): from that one he runs as from any.
      */
     private void tickWall(ServerLevel level, long now) {
         Creeper loose = seen(level);
-        if (loose != null && loose != walledOff && burns(loose)) {
-            quietSince = now;
+        if (loose != null && burns(loose)) {
+            quietSince = fuseAt = now;
             wall.rest();
             lookAtFuse(loose, now);
+            // A run of its own: the stall of the run that raised the wall is no reason to raise another before a step is tried.
+            runGap = -1;
             retreat(level, loose);
             return;
         }
-        boolean burning = !level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), creeper -> creeper.isAlive() && lit(creeper)).isEmpty();
+        List<Creeper> near = level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), Creeper::isAlive);
+        boolean burning = near.stream().anyMatch(CompanionCreeperGuard::lit);
+        // Held for one the wall hides from him: one in his sight is on his own side, and it is the guard's again as before.
+        boolean waiting = now - fuseAt < WALL_CEILING
+                && near.stream().anyMatch(creeper -> !creeper.isNoAi() && creeper.distanceTo(owner) < NEAR && !owner.hasLineOfSight(creeper));
         owner.getNavigation().stop();
         if (burning) {
-            quietSince = now;
+            quietSince = fuseAt = now;
             wall.rest();
             wall.complete(level);
             mention("held", null, null);
-        } else if (now - quietSince >= WALL_QUIET) {
+        } else if (!waiting && now - quietSince >= WALL_QUIET) {
             mention("down", null, null);
             finished = wall.takeDown(level);
         }
@@ -304,6 +319,7 @@ final class CompanionCreeperGuard {
     void tick() {
         if (!(owner.level() instanceof ServerLevel level)) return;
         long now = level.getGameTime();
+        if (!shielded) strikeBack();
         if (wall.standing()) { tickWall(level, now); return; }
         Creeper creeper = seen(level);
         lookAtFuse(creeper, now);
@@ -467,7 +483,7 @@ final class CompanionCreeperGuard {
      */
     private void retreat(ServerLevel level, Creeper creeper) {
         if (finishes(creeper)) { finish(creeper); return; }
-        Vec3 step = escape.step(level, threats(level), creeper);
+        Vec3 step = escape.step(level, threats(level), creeper, () -> wall.way(level));
         if (step != null && !escape.holding() && stalled(creeper) && !byTheHouse() && wallUp(level, creeper)) return;
         if (step != null) {
             mention(escape.holding() ? "hold" : "path", creeper, escape.goal());
@@ -506,8 +522,7 @@ final class CompanionCreeperGuard {
     /** The wall between him and the creeper is set (the first block of it at least); from now on he holds behind it ({@link #tickWall}). */
     private boolean wallUp(ServerLevel level, Creeper creeper) {
         if (!owner.creeperWallOn || !wall.raise(level, creeper)) return false;
-        walledOff = creeper;
-        quietSince = level.getGameTime();
+        quietSince = fuseAt = level.getGameTime();
         mention("wall", creeper, null);
         return true;
     }
@@ -542,16 +557,21 @@ final class CompanionCreeperGuard {
     }
 
     /**
-     * The blow before the run: while the fuse is young and the creeper within a lunge he stands in reach (stepping in when it is not) until
-     * his swing is ready, strikes, and runs that very tick. True while the blow is still to come; once it is struck or its time is gone, the
-     * run ({@link #retreat}) is all there is.
+     * The blow before the run: while the fuse is young, the creeper within a lunge and his swing ready he steps in, strikes, and runs that
+     * very tick. True while the blow is still to come; once it is struck or its time is gone, the run ({@link #retreat}) is all there is.
      */
     private boolean strikeFirst(ServerLevel level, Creeper creeper) {
-        // A blow just dealt by the melee goal leaves no swing ready in time: that blow was the first one, and now he runs.
         float left = STRIKE_BEFORE - creeper.getSwelling(0);
-        if (left <= 0 || owner.distanceTo(creeper) > LUNGE || owner.combat.ticksToSwing() > left * SWELL_TICKS) {
+        if (left <= 0 || owner.distanceTo(creeper) > LUNGE) {
             mayStrike = false;
             event("strike_late", creeper, -1);
+            return false;
+        }
+        // A blow just dealt by the melee goal was the first one. With no swing ready he runs, neither stepping in nor standing by the fuse for it: that lost the way out (run q130a-5 20261031 mobs,
+        // 08.12: six ticks 2.4 blocks off, then a run round the creeper, dead at eighteen health).
+        if (!owner.combat.swingReady()) {
+            mayStrike = false;
+            event("strike_wait", creeper, -1);
             return false;
         }
         if (!owner.isWithinMeleeAttackRange(creeper)) {
@@ -559,10 +579,9 @@ final class CompanionCreeperGuard {
             return true;
         }
         owner.getNavigation().stop();
-        if (!owner.combat.swingReady()) return true;
         mayStrike = false;
         // The way out was judged where the fuse was seen; the step in may have left it behind.
-        if (escape.plan(level, threats(level), creeper) < 0 || !escape.clears()) { event("strike_cornered", creeper, -1); return false; }
+        if (escape.plan(level, threats(level), creeper, wall.way(level)) < 0 || !escape.clears()) { event("strike_cornered", creeper, -1); return false; }
         boolean landed = strike(creeper);
         if (landed) landed();
         event("struck", creeper, -1, "landed", landed);
@@ -662,6 +681,22 @@ final class CompanionCreeperGuard {
     static void faceTowards(CompanionEntity owner, Vec3 spot) {
         float yaw = (float) (Mth.atan2(spot.z - owner.getZ(), spot.x - owner.getX()) * 180 / Math.PI) - 90;
         if (Math.abs(Mth.wrapDegrees(yaw - owner.getYRot())) > TURN_AT) owner.setYRot(yaw);
+    }
+
+    /**
+     * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
+     * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
+     * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
+     */
+    private void strikeBack() {
+        // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
+        if (owner.level() instanceof ServerLevel level && threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
+        if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
+                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.leavesAlone(foe) || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
+        owner.selectWeaponForCombat();
+        owner.combat.swung();
+        owner.swing(InteractionHand.MAIN_HAND);
+        event("struck_back", null, -1, "foe", foe.getType().toShortString(), "landed", owner.doHurtTarget(foe));
     }
 
     /** A blow of his landed on a creeper, the melee goal's or his own: the retreats behind it were a fight, not a flight. */

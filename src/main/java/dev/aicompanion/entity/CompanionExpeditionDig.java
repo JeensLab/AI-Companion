@@ -34,6 +34,8 @@ final class CompanionExpeditionDig {
     private static final int CELL_PATIENCE = 400, UNSEEN_PATIENCE = 40, WALK_PATIENCE = 100, SETTLED = 40, PATH_AFTER = 20;
     /** Wear of the iron pickaxe kept for ore while it digs rock. */
     static final int SPARE_DURABILITY = 60;
+    /** The end of a trip that had a block of ore to take and nothing spare to throw out for it; the goal does not send him down again with it. */
+    static final String BAG_FULL = "Сумка полна, добытое некуда класть.";
     /** {@link #ironReserve} when nothing set it: the wear kept for ore and the way out, see {@link #reserve}. */
     private static final int KEPT = -1;
     private static final double CENTRED = .35, RESTING = .1;
@@ -127,7 +129,8 @@ final class CompanionExpeditionDig {
         ItemStack tool = owner.getMainHandItem();
         boolean ore = state.is(Tags.Blocks.ORES);
         List<ItemStack> drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos), owner, tool);
-        if (ore && !w.items.canStore(drops)) return Status.FULL;
+        // Rubble goes out for ore, as a player would throw it (ticket 124: a bag of dirt ended every trip at the first coal on the stairs).
+        while (ore && !w.items.canStore(drops)) if (!tossSpare(owner, level)) return Status.FULL;
         if (!level.destroyBlock(pos, false, owner, 512)) return stuck("destroy_refused");
         tool.getItem().mineBlock(tool, level, state, pos, owner);
         broken++;
@@ -167,12 +170,17 @@ final class CompanionExpeditionDig {
         return SEALING_ROCK.contains(stack.getItem()) && CompanionSeal.available(owner) - stack.getCount() >= SEAL_RESERVE;
     }
 
+    /** Dirt seals too: a stack of it is no rubble when it is all the sealing he has left (review of ticket 124: a bag of dirt lost it all to ore). */
+    private static boolean lastSeals(CompanionEntity owner, ItemStack stack) {
+        return CompanionSeal.seals(stack) && CompanionSeal.available(owner) - stack.getCount() <= 0;
+    }
+
     /** The slot of the most spare stack ({@link #SPARE}, rubble first), or -1. */
     private static int spareSlot(CompanionEntity owner) {
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
-                if (!owner.carriedForPlayer(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
+                if (!owner.carriedForPlayer(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
             }
         }
         return slot;
