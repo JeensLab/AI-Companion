@@ -157,6 +157,7 @@ final class CompanionSwimming {
     private static final int ALIGN_TICKS = 10;
     private BlockPos alignNode;
     private int alignUntil;
+    private net.minecraft.world.level.pathfinder.Path alignPath;
 
     /**
      * Pressed against the wall under a bank, aimed at its far side, his stroke is split between the wall and the way along it, and a flowing
@@ -165,8 +166,13 @@ final class CompanionSwimming {
      */
     private void alignAlongTheBank(BlockPos bank) {
         double dx = bank.getX() + .5 - c.getX(), dz = bank.getZ() + .5 - c.getZ();
-        if (Math.abs(dx) >= Math.abs(dz) ? Math.abs(dz) > ALIGNED : Math.abs(dx) > ALIGNED)
-            c.getMoveControl().setWantedPosition(Math.abs(dx) >= Math.abs(dz) ? c.getX() : bank.getX() + .5, bank.getY(), Math.abs(dx) >= Math.abs(dz) ? bank.getZ() + .5 : c.getZ(), 1.0);
+        if (Math.abs(dx) >= 1.6 || Math.abs(dz) >= 1.6) return;
+        // The wall is where he is pressed against, not where the bank's centre is nearer: along it only, never into it.
+        boolean wallOnX = Math.abs(dx) > .05 && !c.level().noCollision(c, c.getBoundingBox().move(Math.signum(dx) * .05, 0, 0));
+        boolean wallOnZ = Math.abs(dz) > .05 && !c.level().noCollision(c, c.getBoundingBox().move(0, 0, Math.signum(dz) * .05));
+        if (wallOnX == wallOnZ) return;
+        if (wallOnX ? Math.abs(dz) > ALIGNED : Math.abs(dx) > ALIGNED)
+            c.getMoveControl().setWantedPosition(wallOnX ? c.getX() : bank.getX() + .5, c.getY(), wallOnX ? bank.getZ() + .5 : c.getZ(), 1.0);
     }
     private static final double ALIGNED = .12;
 
@@ -181,7 +187,7 @@ final class CompanionSwimming {
         if (c.tickCount - c.lastInWaterTick > 3) return;
         var path = c.getNavigation().getPath();
         boolean routed = path != null && !path.isDone();
-        if (routed && c.isInWater() && c.tickCount < alignUntil && alignNode != null) alignAlongTheBank(alignNode);
+        if (routed && c.isInWater() && c.tickCount < alignUntil && alignNode != null && path == alignPath) alignAlongTheBank(alignNode);
         // With a route he must be pressing on the bank; without one (see below) he is turned to press on it.
         if (routed && !c.horizontalCollision) return;
         // The bank a node or two ahead counts too: along an island's edge the route often keeps one more cell of water first
@@ -209,7 +215,7 @@ final class CompanionSwimming {
         }
         if (!bank) return;
         if (c.isInWater()) {
-            if (bankNode != null) { alignNode = bankNode; alignUntil = c.tickCount + ALIGN_TICKS; alignAlongTheBank(bankNode); }
+            if (bankNode != null) { alignNode = bankNode; alignPath = path; alignUntil = c.tickCount + ALIGN_TICKS; alignAlongTheBank(bankNode); }
             c.getJumpControl().jump();
             return;
         }
