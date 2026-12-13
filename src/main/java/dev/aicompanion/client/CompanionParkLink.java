@@ -69,6 +69,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void bind(MinecraftServer server, UUID playerId) { binding = new Binding(server, playerId); }
 
     public boolean contains(List<PlannedAction> actions) { return queue.contains(actions); }
+    /** A sorting asked at another place than the queued one is not a repeat of it. */
+    public boolean contains(List<PlannedAction> actions, CompanionAskedPoint asked) {
+        boolean sorts = asked != null && actions.stream().anyMatch(action -> "sort_chests".equals(action.type()));
+        return queue.contains(actions, task -> !sorts || task.asked() == null || !asked.elsewhere(task.asked()));
+    }
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public boolean cancel(long id) { return queue.cancel(id); }
@@ -127,6 +132,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                         "generationCurrent", !stale.getAsBoolean(), "report", report, "exception", error != null);
             });
         });
+        queued.asked(asked);
         if (actions.size() == 1) {
             switch (actions.getFirst().type()) {
                 case "tame_cat" -> switchPetQuestion(queued, stale, CompanionPet.CAT);

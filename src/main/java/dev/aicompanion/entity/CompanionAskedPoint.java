@@ -12,6 +12,8 @@ import net.minecraft.world.phys.Vec3;
  */
 public record CompanionAskedPoint(String dimension, double x, double y, double z) {
     private static final String PREFIX = "asked:";
+    /** Two requests for a sorting from points farther apart than this are two requests (the sorting reaches six blocks around its point). */
+    public static final double SAME_PLACE = 6;
 
     public static CompanionAskedPoint of(ResourceKey<Level> dimension, Vec3 at) {
         return new CompanionAskedPoint(dimension.location().toString(), at.x, at.y, at.z);
@@ -31,6 +33,11 @@ public record CompanionAskedPoint(String dimension, double x, double y, double z
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** Whether the two points are at different places: another dimension, or farther apart than {@link #SAME_PLACE}. */
+    public boolean elsewhere(CompanionAskedPoint other) {
+        return !dimension.equals(other.dimension) || new Vec3(x, y, z).distanceToSqr(other.x, other.y, other.z) > SAME_PLACE * SAME_PLACE;
     }
 
     /** The point as a position in this level, or null when it was asked in another dimension. */

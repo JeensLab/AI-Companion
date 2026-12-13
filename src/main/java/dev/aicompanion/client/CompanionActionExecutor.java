@@ -60,7 +60,7 @@ public final class CompanionActionExecutor {
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
     private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace, CompanionAskedPoint asked) {
         if (generation != planGeneration.get()) return CompletableFuture.completedFuture("План отменён игроком.");
-        if (link.contains(actions)) {
+        if (link.contains(actions, asked)) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "generation", generation);
             return CompletableFuture.completedFuture("Такое поручение уже выполняется или стоит в очереди. Повторно не запускаю.");
         }

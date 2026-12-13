@@ -58,19 +58,78 @@ public final class CompanionSortAskedPointTests {
         });
     }
 
-    /** A step that moves him before the sorting makes the asked point stale: the sorting is where the player is then, as before. */
+    /** Said on the road, then the player went to his chests (another request moved him): the point has no chests, so the sorting is around the player. */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
-    public static void sortAfterAMovingStepIgnoresTheAskedPoint(GameTestHelper helper) {
+    public static void askedOnTheRoadAndPlayerNowAtHisChestsSortsAroundThePlayer(GameTestHelper helper) {
         CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
         Map<Item, Integer> before = totals(companion, chests);
+        var player = helper.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        Vec3 atChests = player.position(), road = helper.absoluteVec(new Vec3(30.5, 1, 30.5));
+        player.teleportTo(road.x, road.y, road.z);
         CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
-        var report = link.submit(List.of(new PlannedAction("come", 0, 1), SORT), "gametest-sort-asked-after-come", () -> false,
-                askedAt(helper, helper.absoluteVec(new Vec3(1000.5, 1, 1000.5))));
+        link.submit(List.of(new PlannedAction("wait", 4, 1)), "gametest-sort-road-first", () -> false);
+        var report = link.submit(List.of(SORT), "gametest-sort-road", () -> false, askedAt(helper, road));
+        boolean[] back = {false};
+        helper.onEachTick(() -> {
+            if (!back[0]) { player.teleportTo(atChests.x, atChests.y, atChests.z); back[0] = true; }
+        });
         helper.succeedWhen(() -> {
-            helper.assertTrue(report.isDone(), "The plan has not finished yet");
+            helper.assertTrue(report.isDone(), "The sorting has not run yet");
             link.close();
             assertSorted(helper, companion, chests, before, "(report: " + report.join() + ")");
         });
+    }
+
+    /** A point far away and in no loaded chunk is no point: the sorting is around the player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void askedPointFarAndUnloadedFallsBackToThePlayer(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
+        Map<Item, Integer> before = totals(companion, chests);
+        CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
+        var report = link.submit(List.of(SORT), "gametest-sort-asked-far", () -> false, askedAt(helper, helper.absoluteVec(new Vec3(1000.5, 1, 1000.5))));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(report.isDone(), "The sorting has not run yet");
+            link.close();
+            assertSorted(helper, companion, chests, before, "(report: " + report.join() + ")");
+        });
+    }
+
+    /** The player is more than 64 blocks from the asked point (with chests) when the order runs: he is the one the sorting is around, and nothing is there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void askedPointBeyondTheCapFromThePlayerIsIgnored(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
+        Map<Item, Integer> before = totals(companion, chests);
+        var player = helper.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
+        CompanionAskedPoint asked = askedAt(helper, player.position());
+        link.submit(List.of(new PlannedAction("wait", 4, 1)), "gametest-sort-cap-first", () -> false);
+        var report = link.submit(List.of(SORT), "gametest-sort-cap", () -> false, asked);
+        boolean[] away = {false};
+        helper.onEachTick(() -> {
+            if (!away[0]) { player.teleportTo(player.getX() + 70, player.getY(), player.getZ()); away[0] = true; }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(report.isDone(), "The sorting has not run yet");
+            link.close();
+            helper.assertTrue(report.join().contains("Рядом с тобой сундуков не вижу"), "The sorting went to a point 70 blocks from the player: " + report.join());
+            helper.assertTrue(totals(companion, chests).equals(before), "Items lost or doubled");
+        });
+    }
+
+    /** «Разложи сундуки» said at two places is two requests, said twice at one place is one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void sortsAskedAtTwoPlacesAreBothQueued(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
+        Vec3 base = helper.absoluteVec(new Vec3(5.5, 1, 5.5));
+        List<PlannedAction> plan = List.of(SORT);
+        link.submit(List.of(new PlannedAction("wait", 4, 1)), "gametest-sort-two-first", () -> false);
+        link.submit(plan, "gametest-sort-two", () -> false, askedAt(helper, base));
+        boolean again = link.contains(plan, askedAt(helper, base.add(2, 0, 0))), other = link.contains(plan, askedAt(helper, base.add(20, 0, 0)));
+        link.cancelAll(false); link.close();
+        helper.assertTrue(again, "The same request from the same place was not taken for a repeat");
+        helper.assertTrue(!other, "The request from another place was taken for a repeat");
+        helper.succeed();
     }
 
     /** The point of another dimension is no point here: the sorting is around the player. */

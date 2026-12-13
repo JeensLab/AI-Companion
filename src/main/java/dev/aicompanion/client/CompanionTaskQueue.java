@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionAskedPoint;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -63,10 +64,14 @@ public final class CompanionTaskQueue {
         private CompletableFuture<Void> resume;
         private Runnable stop = () -> { };
         private Runnable urgentMark = () -> { };
+        /** Where the player stood when he asked, for the orders done around him; null when not taken. */
+        private volatile CompanionAskedPoint asked;
         private Task(long id, List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
             this.id = id; this.original = List.copyOf(steps); this.steps = original; this.runner = runner;
         }
         public boolean cancelled() { return cancelled; }
+        public CompanionAskedPoint asked() { return asked; }
+        public void asked(CompanionAskedPoint point) { asked = point; }
         /** Cancelled for an order that cannot wait: the dig is put aside for later, not ended. */
         public boolean urgent() { return urgent; }
         /** Cancelled by the player's own cancel (the word «отмена», the tasks window), not by the next order. */
@@ -170,11 +175,13 @@ public final class CompanionTaskQueue {
      */
     public CompanionTaskQueue(Predicate<List<PlannedAction>> held, BatchOwner owner) { this.held = held; this.owner = owner; }
 
-    public synchronized boolean contains(List<PlannedAction> actions) {
-        return active != null && !active.cancelled && active.original.equals(actions)
-                || waiting.stream().anyMatch(task -> task.original.equals(actions))
-                || awaiting.stream().anyMatch(task -> task.original.equals(actions))
-                || yielded.stream().anyMatch(task -> task.original.equals(actions));
+    public synchronized boolean contains(List<PlannedAction> actions) { return contains(actions, task -> true); }
+    /** {@code same}: the task also counts as the request (a sorting asked at another place does not). */
+    public synchronized boolean contains(List<PlannedAction> actions, Predicate<Task> same) {
+        return active != null && !active.cancelled && active.original.equals(actions) && same.test(active)
+                || waiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
+                || awaiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
+                || yielded.stream().anyMatch(task -> task.original.equals(actions) && same.test(task));
     }
     public Task submit(List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
         Task task;
