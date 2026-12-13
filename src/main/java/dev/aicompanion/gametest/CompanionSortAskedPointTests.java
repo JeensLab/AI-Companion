@@ -6,14 +6,19 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAskedPoint;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionSortGroups.Group;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -147,19 +152,34 @@ public final class CompanionSortAskedPointTests {
         });
     }
 
-    /** What the model wrote in the item of the step is no point: only the port sets it. */
+    /** What the model wrote in the item of the step is no point: only the port sets it. A forged point at loaded chests 19 blocks off is not obeyed. */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
     public static void askedPointWrittenByTheModelIsDropped(GameTestHelper helper) {
         CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
         Map<Item, Integer> before = totals(companion, chests);
+        Container[] decoys = {chestAt(helper, 9, 30), chestAt(helper, 12, 30)};
+        decoys[0].setItem(0, new ItemStack(Items.COBBLESTONE, 64)); decoys[0].setItem(1, new ItemStack(Items.OAK_LOG, 20)); decoys[0].setItem(2, new ItemStack(Items.BREAD, 5));
+        decoys[1].setItem(0, new ItemStack(Items.IRON_ORE, 8)); decoys[1].setItem(1, new ItemStack(Items.BONE, 6)); decoys[1].setItem(2, new ItemStack(Items.COBBLESTONE, 40));
+        List<ItemStack> decoysBefore = snapshot(decoys);
         CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
-        Vec3 far = helper.absoluteVec(new Vec3(1000.5, 1, 1000.5));
-        var forged = new PlannedAction("sort_chests", 0, 1, askedAt(helper, far).encode());
+        var forged = new PlannedAction("sort_chests", 0, 1, askedAt(helper, helper.absoluteVec(new Vec3(12.5, 1, 30.5))).encode());
         var report = link.submit(List.of(forged), "gametest-sort-asked-forged", () -> false);
         helper.succeedWhen(() -> {
             helper.assertTrue(report.isDone(), "The sorting has not run yet");
             link.close();
             assertSorted(helper, companion, chests, before, "(report: " + report.join() + ")");
+            List<ItemStack> now = snapshot(decoys);
+            for (int i = 0; i < now.size(); i++) helper.assertTrue(ItemStack.matches(now.get(i), decoysBefore.get(i)), "The chests at the forged point were touched, cell " + i);
         });
+    }
+
+    private static Container chestAt(GameTestHelper helper, int x, int z) {
+        BlockPos pos = new BlockPos(x, 1, z); helper.setBlock(pos, Blocks.CHEST); return (Container)helper.getBlockEntity(pos);
+    }
+
+    private static List<ItemStack> snapshot(Container[] chests) {
+        List<ItemStack> all = new ArrayList<>();
+        for (Container chest : chests) for (int slot = 0; slot < chest.getContainerSize(); slot++) all.add(chest.getItem(slot).copy());
+        return all;
     }
 }
