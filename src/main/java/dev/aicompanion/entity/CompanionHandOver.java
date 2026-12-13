@@ -241,9 +241,21 @@ final class CompanionHandOver {
             return;
         }
         w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
-                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног.")
+                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног." + bowNote(shown))
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
+    }
+
+    /** Arrows given away from under his own bow: said how many are left for it, so the shortage is not a surprise in the next fight. */
+    private String bowNote(ItemStack given) {
+        if (!(given.getItem() instanceof net.minecraft.world.item.ArrowItem)) return "";
+        boolean bow = w.owner.getMainHandItem().getItem() instanceof net.minecraft.world.item.BowItem;
+        int arrows = 0;
+        for (ItemStack stack : w.owner.companionInventory) {
+            bow |= stack.getItem() instanceof net.minecraft.world.item.BowItem;
+            if (stack.getItem() instanceof net.minecraft.world.item.ArrowItem) arrows += stack.getCount();
+        }
+        return bow ? (arrows == 0 ? " Для лука у меня стрел не осталось." : " Для лука у меня осталось " + arrows + " стрел.") : "";
     }
 
     void packBench(ServerLevel level) {
