@@ -3,7 +3,6 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -27,7 +26,9 @@ public final class CompanionTntFlee {
     /** A lit TNT this near is a reason to go (its blast hurts to about eight blocks), and the gap he wants from it; tracked from this far at ignition. */
     static final double NEAR = 9, SAFE = 9.5, TRACK = 16;
     private static final double SPEED = 1.3, PASSING = 3, REACHED = 1.5;
-    private static final int REPLAN_TICKS = 10, EPISODE_TICKS = 20 * 8, HEADINGS = 8, AWAY_TRIES = 3;
+    /** Once running he stands aside while a lit TNT is within this far (not just beyond the blast: the work would walk him back into it). */
+    private static final double HOLD = 20, LEVEL = 6;
+    private static final int REPLAN_TICKS = 10, EPISODE_TICKS = 20 * 8, HEADINGS = 8, CLOSEST = 3;
     private static final int[] RADII = {3, 6, 11, 14};
     private static final float REACH_RANGE = 24;
 
@@ -49,13 +50,13 @@ public final class CompanionTntFlee {
     /** The nearest lit TNT within {@link #NEAR}; the ones that blew or went are forgotten. Nothing remembered: nothing to do. */
     private PrimedTnt threat() {
         if (lit.isEmpty()) return null;
-        lit.removeIf(tnt -> !tnt.isAlive() || tnt.level() != owner.level());
+        lit.removeIf(tnt -> !tnt.isAlive() || tnt.level() != owner.level() || ((ServerLevel) tnt.level()).getEntity(tnt.getId()) != tnt);
         PrimedTnt nearest = null;
         for (PrimedTnt tnt : lit) if (tnt.distanceTo(owner) < NEAR && (nearest == null || tnt.distanceToSqr(owner) < nearest.distanceToSqr(owner))) nearest = tnt;
         return nearest;
     }
 
-    private boolean anyLit() { return threat() != null || !lit.isEmpty() && lit.stream().anyMatch(tnt -> tnt.distanceTo(owner) < SAFE); }
+    private boolean anyLit() { return threat() != null || !lit.isEmpty() && lit.stream().anyMatch(tnt -> tnt.distanceTo(owner) < HOLD); }
 
     boolean canStart() { return owner.isAlive() && threat() != null; }
 
@@ -99,28 +100,43 @@ public final class CompanionTntFlee {
 
     private double gap(Vec3 spot) {
         double nearest = Double.MAX_VALUE;
-        for (PrimedTnt tnt : lit) nearest = Math.min(nearest, spot.distanceTo(tnt.position()));
+        for (PrimedTnt tnt : closest()) nearest = Math.min(nearest, spot.distanceTo(tnt.position()));
         return nearest;
     }
 
-    /** The path to the reachable spot beyond the blast whose walk keeps off the TNT, the nearest such; else the reachable one farthest from it, if that gains. */
+    /** The few nearest lit TNTs only: a chain of hundreds must not make the cost of a choice grow with it. */
+    private List<PrimedTnt> closest() {
+        if (lit.size() <= CLOSEST) return lit;
+        return lit.stream().sorted(Comparator.comparingDouble(tnt -> tnt.distanceToSqr(owner))).limit(CLOSEST).toList();
+    }
+
+    /**
+     * The path to the nearest of the standing cells round him beyond the blast whose straight walk keeps off the TNT, in one search; else to
+     * the farthest few that gain on it. At most two searches, each to a set of cells (the ring points dropped to the ground, those not within
+     * a few levels of him left out: in rock the ground over it is another floor), so a choice costs two searches, however many TNTs.
+     */
     private Path choose() {
         Vec3 here = owner.position();
-        List<Vec3> spots = new ArrayList<>();
+        var nav = (CompanionNavigation) owner.getNavigation();
+        List<BlockPos> beyond = new ArrayList<>(), closer = new ArrayList<>();
+        double now = gap(here);
+        record Cell(BlockPos pos, double gap) { }
+        List<Cell> gaining = new ArrayList<>();
         for (int heading = 0; heading < HEADINGS; heading++) for (int radius : RADII) {
             double angle = heading * 2 * Math.PI / HEADINGS;
-            spots.add(here.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
+            Set<BlockPos> cells = nav.cellsOf(BlockPos.containing(here.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius)));
+            if (cells == null) continue;
+            for (BlockPos cell : cells) {
+                Vec3 spot = Vec3.atBottomCenterOf(cell);
+                if (Math.abs(cell.getY() - here.y) > LEVEL || !passesOff(here, spot)) continue;
+                double gap = gap(spot);
+                if (gap >= SAFE) beyond.add(cell); else if (gap > now + 1) gaining.add(new Cell(cell, gap));
+            }
         }
-        for (PrimedTnt tnt : lit) for (int i = 0; i < AWAY_TRIES; i++) {
-            Vec3 spot = LandRandomPos.getPosAway(owner, 14, 6, tnt.position());
-            if (spot != null) spots.add(spot);
-        }
-        List<Vec3> beyond = spots.stream().filter(spot -> gap(spot) >= SAFE).sorted(Comparator.comparingDouble(spot -> spot.distanceToSqr(here))).toList();
-        double now = gap(here);
-        List<Vec3> closer = spots.stream().filter(spot -> gap(spot) < SAFE && gap(spot) > now + 1).sorted(Comparator.comparingDouble(spot -> -gap(spot))).toList();
-        for (List<Vec3> tier : List.of(beyond, closer)) for (Vec3 spot : tier) {
-            if (!passesOff(here, spot)) continue;
-            Path path = reach(spot);
+        for (Cell cell : gaining) closer.add(cell.pos());
+        for (List<BlockPos> tier : List.of(beyond, closer)) {
+            if (tier.isEmpty()) continue;
+            Path path = reach(Set.copyOf(tier));
             if (path != null) return path;
         }
         return null;
@@ -129,7 +145,7 @@ public final class CompanionTntFlee {
     private boolean passesOff(Vec3 from, Vec3 to) {
         Vec3 line = to.subtract(from);
         double length = line.lengthSqr();
-        for (PrimedTnt tnt : lit) {
+        for (PrimedTnt tnt : closest()) {
             double along = length == 0 ? 0 : Math.max(0, Math.min(1, tnt.position().subtract(from).dot(line) / length));
             if (from.add(line.scale(along)).distanceTo(tnt.position()) < Math.min(PASSING, from.distanceTo(tnt.position()))) return false;
         }
@@ -137,8 +153,8 @@ public final class CompanionTntFlee {
     }
 
     /** Searched to its end now (the navigation answers null while a search outlasts this tick's share); null with no way there. */
-    private Path reach(Vec3 spot) {
-        Path path = ((CompanionNavigation) owner.getNavigation()).search(Set.of(BlockPos.containing(spot)), 0, REACH_RANGE, true);
+    private Path reach(Set<BlockPos> cells) {
+        Path path = ((CompanionNavigation) owner.getNavigation()).search(cells, 0, REACH_RANGE, true);
         return path != null && path.canReach() ? path : null;
     }
 
