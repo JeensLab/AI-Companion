@@ -33,6 +33,8 @@ final class CompanionOreMining {
     /** Where the order began, the way out when no tunnel of it set a better exit; the stand the stair dug out of a pit leads to; the steps of that stair so far. */
     private BlockPos home, pitStand, lastPitStand;
     private int pitSteps, dugCells;
+    /** A block was broken since the last look for ore: what it opened is looked at once, when the candidates run out. */
+    private boolean opened;
     /** Whether no walk leads from where he is to {@link #home} (the order ended in a pit); null while that is not known. */
     private Boolean noWalkHome;
     private long homeWork = -1;
@@ -46,7 +48,7 @@ final class CompanionOreMining {
     private void beginOrder() {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
-        homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null;
+        homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null; opened = false;
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
@@ -145,13 +147,20 @@ final class CompanionOreMining {
                 lackedPlugs.clear(); lackedSpringPlugs.clear(); wayWater.clear(); overLava.clear(); lavaFalls.clear();
             }
             if (!w.oreSearch.scan(level)) { w.owner.workStatus("Ищу «" + w.ore.oreName + "» в пределах " + w.oreSearch.radius() + " блоков."); return; }
-            w.oreCandidates = new ArrayList<>(w.oreSearch.results(level)); w.oreCandidates.removeIf(pos -> !w.owner.errand.within(pos)); w.oreFound = w.oreCandidates.size();
+            w.oreCandidates = new ArrayList<>(w.oreSearch.results(level)); w.oreCandidates.removeIf(pos -> !w.owner.errand.within(pos)); w.oreFound += w.oreCandidates.size();
         }
         if (!w.oreTunnel.isEmpty()) { digOreTunnel(level); return; }
         if (w.target == null) {
             w.target = nextOre(level);
             if (w.target == null) {
                 if (w.oreChoosing) { w.owner.workStatus("Ищу подход к «" + w.ore.oreName + "»."); return; }
+                // A block broken since the last look may have opened the line to more ore: look again, once per such break, while the order is short.
+                if (opened && w.oreMined < w.oreWanted) {
+                    opened = false;
+                    w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
+                    w.oreCandidates = null;
+                    return;
+                }
                 w.oreDone = true; climbOutOfOre(level); return;
             }
             if (!w.oreTunnel.isEmpty()) return;
@@ -321,6 +330,7 @@ final class CompanionOreMining {
         CompanionTools.wearOnBreak(tool, level, state, pos, w.owner);
         w.owner.dropHarvest(pos, drops);
         dugCells++;
+        opened = true;
         CompanionLava.plug(w.owner, level, lava);
         CompanionLava.plug(w.owner, level, water);
         if (w.ore.is(state)) {

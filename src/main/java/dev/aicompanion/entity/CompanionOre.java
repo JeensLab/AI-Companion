@@ -243,7 +243,8 @@ public final class CompanionOre {
 
     /**
      * Incremental search of loaded sections for one kind of ore in sight of the companion's eyes: the sections are read a few per call, then
-     * the ore is looked at nearest first, one {@link Look} per call. No ore inside the rock is ever reported.
+     * the ore is looked at nearest first, one {@link Look} per call. No ore inside the rock is ever reported. The sight limit counts from his
+     * eyes, the radius (a work zone, up to the autonomy leash) from {@code origin}: the zone's edge is no edge of his sight.
      */
     static final class Search {
         private record Section(int cx, int cz, int index) { }
@@ -260,11 +261,12 @@ public final class CompanionOre {
         private final List<BlockPos> found = new ArrayList<>();
 
         Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) {
-            this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, SIGHT);
+            this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, CompanionAutonomy.LEASH);
             minY = Math.max(level.getMinBuildHeight(), origin.getY() - MAX_DROP - 1);
             maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 16);
-            for (int cx = (origin.getX() - this.radius) >> 4; cx <= (origin.getX() + this.radius) >> 4; cx++)
-                for (int cz = (origin.getZ() - this.radius) >> 4; cz <= (origin.getZ() + this.radius) >> 4; cz++) {
+            BlockPos eyes = who.blockPosition();
+            for (int cx = (eyes.getX() - SIGHT - 1) >> 4; cx <= (eyes.getX() + SIGHT + 1) >> 4; cx++)
+                for (int cz = (eyes.getZ() - SIGHT - 1) >> 4; cz <= (eyes.getZ() + SIGHT + 1) >> 4; cz++) {
                     var chunk = level.getChunkSource().getChunkNow(cx, cz);
                     if (chunk == null) continue;
                     for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
@@ -310,7 +312,8 @@ public final class CompanionOre {
         List<BlockPos> results(ServerLevel level) {
             return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
         }
-        int radius() { return radius; }
+        /** How far from the origin he looks: his sight is the limit of it. */
+        int radius() { return Math.min(radius, SIGHT); }
         int depth() { return origin.getY() - minY; }
 
         /** Ore of the kind in sight within the radius (dry: with no liquid beside it): all sections read at once, then one look, the nearest first. */

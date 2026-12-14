@@ -636,6 +636,43 @@ public final class CompanionOreTests {
         h.succeedWhen(() -> h.assertTrue(companion.autonomy().deedName().contains("угл") || count(companion, Items.COAL) > 0, "No coal deed: " + companion.autonomy().taskPreview()));
     }
 
+    /**
+     * Review of #405: iron at x=20 and x=22 with air between, the back block's only open face is the west one, shut off by the front block. One
+     * order for two: the first is mined, and the look after that break sees the second one, so the order does not end with «1 из 2».
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void oreOpenedByTheFirstBreakIsMinedInTheSameOrder(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos front = new BlockPos(20, 1, 16), back = new BlockPos(22, 1, 16);
+        h.setBlock(front, Blocks.IRON_ORE); h.setBlock(back, Blocks.IRON_ORE); h.setBlock(new BlockPos(21, 1, 16), Blocks.AIR);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 2, report(companion) + " | " + companion.getLastTaskResult());
+            h.assertTrue(h.getBlockState(front).isAir() && h.getBlockState(back).isAir(), "Ore left in the wall");
+        });
+    }
+
+    /**
+     * Review of #405: the work zone is centred where autonomy was switched on, and the coal lies at its edge (20 blocks off the centre, inside the
+     * radius 24) but five blocks from him. His sight counts from him, the zone from its centre, so the coal errand starts.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void autonomyGoesForCoalInSightAtTheEdgeOfTheWorkZone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, CompanionAutonomy.WOOD_STOCK));
+        companion.setItem(1, new ItemStack(Items.COBBLESTONE, CompanionAutonomy.STONE_STOCK));
+        Vec3 centre = h.absoluteVec(new Vec3(4.5, 1, 16.5)), now = h.absoluteVec(new Vec3(19.5, 1, 16.5));
+        companion.teleportTo(centre.x, centre.y, centre.z);
+        companion.autonomy().setEnabled(true);
+        companion.teleportTo(now.x, now.y, now.z);
+        h.setBlock(new BlockPos(24, 1, 16), Blocks.COAL_ORE);
+        h.succeedWhen(() -> h.assertTrue(companion.autonomy().deedName().contains("угл") || count(companion, Items.COAL) > 0, "No coal deed: " + companion.autonomy().taskPreview()));
+    }
+
     private static CompanionEntity autonomyArena(GameTestHelper h, boolean open) {
         CompanionEntity companion = flat(h);
         wall(h);

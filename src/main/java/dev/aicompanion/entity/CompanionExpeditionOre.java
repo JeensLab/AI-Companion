@@ -173,18 +173,20 @@ final class CompanionExpeditionOre {
 
     /**
      * A diamond the lane he walks does not reach (its drop rests two columns off, or the ceiling hides it) but that lies open on a cell
-     * of his own tunnel beside him: not through the rock, and not into a cave that is shut.
+     * of his own tunnel beside him: not through the rock (a line of sight to its open face, like any ore he picks out), and not into a cave
+     * that is shut.
      */
-    private BlockPos findBesideTunnel(ServerLevel level) {
+    BlockPos findBesideTunnel(ServerLevel level) {
         BlockPos feet = owner.blockPosition();
         Vec3 eye = owner.getEyePosition();
+        CompanionOre.Look look = new CompanionOre.Look(level, eye);
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-SCAN_RADIUS, -SCAN_RADIUS, -SCAN_RADIUS), feet.offset(SCAN_RADIUS, SCAN_RADIUS, SCAN_RADIUS))) {
             if (!level.hasChunkAt(pos) || skipped.contains(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
             double distance = eye.distanceToSqr(pos.getCenter());
             if (distance >= bestDistance || !exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
-            if (!dig.hasTool(level.getBlockState(pos)) || !opensOnTunnel(level, feet, pos)) continue;
+            if (!dig.hasTool(level.getBlockState(pos)) || !opensOnTunnel(level, feet, pos) || !look.sees(pos)) continue;
             best = pos.immutable();
             bestDistance = distance;
         }
