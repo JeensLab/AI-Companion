@@ -18,7 +18,7 @@ final class CompanionComeBack {
         if (player == null) { w.finish(false, "Не вижу тебя в этом измерении."); return; }
         w.owner.movementIntent(player.blockPosition());
         if (w.owner.distanceToSqr(player) <= 9 && Math.abs(w.owner.getY() - player.getY()) <= 1.25 && w.owner.hasLineOfSight(player) && (w.owner.onGround() || !w.owner.onClimbable())) {
-            w.finish(true, "Я рядом."); return;
+            w.owner.travel().arrived(); w.finish(true, "Я рядом."); return;
         }
         // The player in the dragon's breath: to its edge, and the order waits there; no way while it lasts is no stall.
         BlockPos meet = w.owner.dragonBreath.meetingPoint(player, true);

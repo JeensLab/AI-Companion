@@ -63,7 +63,9 @@ final class CompanionTemplates {
         // (the 5×5 house's roof is ordered the same way by hand).
         Set<BlockPos> late = new HashSet<>();
         List<BlockPos> bottomUp = solid.keySet().stream().sorted(Comparator.comparingInt(BlockPos::getY)).toList();
-        for (BlockPos rel : bottomUp) if (rel.getY() > 0 && (!solid.containsKey(rel.below()) || late.contains(rel.below()))) late.add(rel);
+        // Upper floors must be walkable before the next storey closes around them.
+        if (!CompanionVillageBuildings.HOMES.contains(building))
+            for (BlockPos rel : bottomUp) if (rel.getY() > 0 && (!solid.containsKey(rel.below()) || late.contains(rel.below()))) late.add(rel);
         List<Cell> cells = new ArrayList<>();
         for (BlockPos rel : bottomUp) if (!secondHalf(solid.get(rel))) cells.add(new Cell(rel, solid.get(rel), stage(solid.get(rel), rel, late.contains(rel))));
         return turn(new Loaded(size.getInt(0), size.getInt(1), size.getInt(2), List.copyOf(cells)), rotation);
