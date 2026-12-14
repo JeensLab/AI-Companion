@@ -92,9 +92,52 @@ final class CompanionMiningNavigation {
         return null;
     }
 
+    /**
+     * Whether the drop of this block rests where a body can walk to it: on a floor, with room to stand in its cell, no lava
+     * or water there. A player takes a block from a stand up to his own reach away and walks to the drop after it; the drop
+     * need not lie beside the very stand the block was broken from (the owner, 28.11: gold in a portal's corner, four blocks
+     * from the only cell he could stand in, is broken and the drop picked up from the ground).
+     */
+    static boolean dropWalkable(net.minecraft.world.level.Level level, BlockPos block) {
+        BlockPos rest = dropRest(level, block);
+        if (rest == null || CompanionLava.at(level, rest)) return false;
+        if (!level.getFluidState(rest).isEmpty() || !level.getFluidState(rest.above()).isEmpty()) return false;
+        for (BlockPos cell : new BlockPos[]{rest, rest.above()}) {
+            if (cell.equals(block)) continue;
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) return false;
+        }
+        return holds(level, rest.below());
+    }
 
+    /**
+     * Whether the drop of this block is taken from a body standing in this cell: it rests beside him where he steps to it
+     * ({@link #dropCollectable}), or above him within a jump — a drop half a block to three and a fifth over his feet and at
+     * most one and a fifth across, the pickup's own jump (CompanionLoot), as a player jumps for the gold ore of a portal's top
+     * corner on the obsidian under it (the owner's two portals, 30.11). The hand's reach alone is no promise: a drop four across
+     * a trench is inside the eye's reach and still needs the walk over the gap.
+     */
+    /**
+     * The drop is no obstacle to a swing from this cell: it is taken where it rests beside him ({@link #dropFrom}), or it
+     * rests above him — a jump and a step take it, as a player jumps for the gold ore of a portal's top corner on the obsidian
+     * under it. A drop below him is only the swing's business when {@link #dropFrom} says he steps down into it: a hole he
+     * cannot enter keeps the block for a stand he can (the owner, 1.12: «подойти и сломать… подойти ближе и прыгнуть»).
+     */
+    static boolean dropOrAbove(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        if (dropFrom(level, block, stand)) return true;
+        // A drop he walks to once the block is gone — a step aside or a walk of a few blocks — is no obstacle either.
+        if (dropWalkable(level, block)) return true;
+        BlockPos rest = dropRest(level, block);
+        return rest != null && rest.getY() > stand.getY();
+    }
 
-
+    static boolean dropFrom(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        if (dropCollectable(level, block, stand)) return true;
+        BlockPos rest = dropRest(level, block);
+        if (rest == null) return false;
+        double up = rest.getY() - stand.getY();
+        return up > .5 && up <= 3.2
+                && Math.abs(rest.getX() - stand.getX()) <= 1.2 && Math.abs(rest.getZ() - stand.getZ()) <= 1.2;
+    }
 
     /**
      * Like a player who mines for the drop (marathon 23.10: at the bottom of the ravine of game log 05cdd3a7 he mined twenty
@@ -136,9 +179,42 @@ final class CompanionMiningNavigation {
         return !shape.isEmpty() && shape.max(Direction.Axis.Y) > 0;
     }
 
+    /**
+     * Whether the hand swings this block from a body standing here: the swing's own gate, three and eight tenths from the feet
+     * or the eye's reach ({@link CompanionReach#WORK_REACH}), as a player swings. The plans' 3.5 stand is no such gate: a gold
+     * ore of a portal's corner three above the ground is 3.6 from the feet of the cell that sees it while the hand well reaches
+     * it (the owner's two portals, 30.11: the corner was refused as «no stand cell» and swung at with reset every other tick).
+     */
+    static boolean swingReach(Vec3 eye, Vec3 feet, BlockPos block) {
+        return feet.distanceToSqr(block.getCenter()) <= 3.8D * 3.8D
+                || eye.distanceToSqr(block.getCenter()) <= CompanionReach.WORK_REACH * CompanionReach.WORK_REACH;
+    }
 
-
-
+    /**
+     * Cells a player works this block from with the hand: the swing's own reach from the body standing in the cell (the eye on
+     * the floor the cell gives, {@link #swingReach}), the block in sight from there, and not the cell over the block itself.
+     * A block resting on a column — the gold ore of a portal's corner on the obsidian under it — is 3.6 from the feet of the
+     * cell that sees it, past the walk's 3.5 stand and inside the hand's reach (the owner's two portals, 30.11). The drop is
+     * the caller's own question ({@link #dropFrom}): the mine asks it from the same cell.
+     */
+    static Set<BlockPos> handStands(CompanionEntity owner, BlockPos block, double reach) {
+        ServerLevel level = (ServerLevel)owner.level();
+        Set<BlockPos> cells = new HashSet<>();
+        int span = Math.max(3, (int) Math.ceil(reach));
+        for (int dy = -span; dy <= 1; dy++) for (int dx = -span; dx <= span; dx++) for (int dz = -span; dz <= span; dz++) {
+            BlockPos pos = block.offset(dx, dy, dz);
+            double feet = standHeight(owner, pos);
+            if (feet == NO_STAND) continue;
+            // Not from on top of the block itself: the cell over it is its own stand only once it is gone.
+            if (new AABB(pos.getX() + .2, feet, pos.getZ() + .2, pos.getX() + .8, feet + owner.getBbHeight(), pos.getZ() + .8)
+                    .intersects(new AABB(block.above()).inflate(0, .1, 0))) continue;
+            Vec3 eye = new Vec3(pos.getX() + .5, feet + owner.getEyeHeight(), pos.getZ() + .5);
+            if (!swingReach(eye, new Vec3(pos.getX() + .5, feet, pos.getZ() + .5), block)) continue;
+            if (!visible(owner, eye, block)) continue;
+            cells.add(pos);
+        }
+        return cells;
+    }
 
     /**
      * Cells he can stand on and work the block from: within reach, with the block in sight (or behind leaves, if those may go).
