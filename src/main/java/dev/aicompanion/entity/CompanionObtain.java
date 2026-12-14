@@ -275,7 +275,13 @@ public final class CompanionObtain {
         switch (key) {
             case LOGS -> { return addSplit("gather_wood", "", count, 64); }
             case STONE -> { return addSplit("gather_stone", "", count, 64); }
-            case PLANKS -> { return need(LOGS, ceil(count, 4), depth + 1); }               // the craft that needs them makes them
+            case PLANKS -> {                                                               // the craft that needs them makes them
+                // The planks a log makes over the count stay in the bag for the next recipe (sticks and the gate of a fence gate: one log).
+                int logs = ceil(count, 4);
+                if (!need(LOGS, logs, depth + 1)) return false;
+                bag.merge(PLANKS, logs * 4 - count, Integer::sum);
+                return true;
+            }
             case "minecraft:stick" -> { return need(PLANKS, ceil(count, 4) * 2, depth + 1); }
             case "minecraft:dirt" -> { return addSplit("gather_dirt", "", count, 64); }
             case "minecraft:sand", "minecraft:red_sand", "minecraft:gravel" -> { return addSplit("gather_loose", key, count, 64); }

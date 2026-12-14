@@ -136,6 +136,36 @@ public final class CompanionCraftShortageTests {
         });
     }
 
+    /** Task 148, review of #397: a bench by, an empty bag, no trees, one fence gate: the four planks of one log are the sticks and the gate, so one log is the lack. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void gateShortOfLogsCountsLeftoverPlanks(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setSearchRadius(16);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_fence_gate"));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-gate-shortage", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(report.contains("Не хватает брёвен: нужно ещё 1.") && report.contains(CompanionPlanRunner.NO_TREE), report);
+        });
+    }
+
+    /** The same gate with the one log in the bag is made, no tree needed. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void gateFromOneLogIsMade(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setSearchRadius(16);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 1));
+        var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_fence_gate"));
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-gate-one-log", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_FENCE_GATE) == 1, "No gate: " + companion.getStoredItemsSummary() + " | " + run.join().report());
+        });
+    }
+
     private static CompanionActionResult lack(String message, String item) {
         return CompanionActionResult.shortage(message).withEvidence(new CompanionActionResult.Evidence(0, "craft_item", item, 0, null, null, null));
     }
