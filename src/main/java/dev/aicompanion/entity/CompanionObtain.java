@@ -176,9 +176,11 @@ public final class CompanionObtain {
         if (target.equals(STONE) && item != Items.COBBLESTONE)
             return new Plan(List.of(), carried(carried, item) >= count ? null : "Камень копаю какой попадётся: именно «" + name(item) + "» добыть не умею.");
         if (planner.bag.getOrDefault(target, 0) >= count) return new Plan(List.of(), null);
-        // The wood families are named by the exact item at the top: «доски» means real planks in the bag at the end.
+        // The wood families are named by the exact item at the top: «доски» means real planks in the bag at the end. The craft
+        // makes what the bag lacks of them, a stack a step: the second stack of «скрафти 128 досок» short of logs is «get 128»
+        // over 64 carried, and a craft of all 128 was refused as more than a stack and made twice what was missing (#105 UELYJ).
         boolean ok = target.equals(PLANKS) || target.equals("minecraft:stick")
-                ? planner.need(target, count, 1) && planner.add("craft_item", id.toString(), count)
+                ? planner.need(target, count, 1) && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64)
                 : planner.need(target, count, 0);
         if (!ok && planner.errandRefusal != null) return new Plan(List.of(), planner.errandRefusal);
         if (!ok) {
