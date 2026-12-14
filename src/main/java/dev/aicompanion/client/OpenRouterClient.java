@@ -1195,7 +1195,7 @@ public final class OpenRouterClient {
         count.addProperty("type", "integer");
         count.addProperty("minimum", 0);
         count.addProperty("maximum", 640);
-        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items — штуки, 1–640.");
+        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — штуки, 1–640.");
         itemProperties.add("count", count);
         JsonObject itemId = new JsonObject();
         itemId.addProperty("type", "string");
