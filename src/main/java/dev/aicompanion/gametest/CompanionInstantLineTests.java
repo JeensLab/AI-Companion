@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
+import dev.aicompanion.client.CompanionWarningTurns;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionInstantLines;
@@ -279,6 +280,25 @@ public final class CompanionInstantLineTests {
                 h.succeed();
             });
         });
+    }
+
+    /**
+     * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
+     * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
+     * comes after the older one has started still starts, cutting it.
+     */
+    @GameTest(template = "empty")
+    public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) {
+        var oneFrame = new CompanionWarningTurns();
+        int behind = oneFrame.ask(), creeper = oneFrame.ask();
+        h.assertTrue(oneFrame.ready(behind) && oneFrame.ready(creeper), "A warning was dropped before its sound was due");
+        h.assertFalse(oneFrame.startsNow(behind), "The call behind started in the same frame as the creeper warning");
+        h.assertTrue(oneFrame.startsNow(creeper), "The creeper warning did not start");
+        var later = new CompanionWarningTurns();
+        behind = later.ask(); creeper = later.ask();
+        h.assertTrue(later.ready(behind) && later.startsNow(behind), "The call behind did not start while it was the newest");
+        h.assertTrue(later.ready(creeper) && later.startsNow(creeper), "The creeper warning, ready later, did not start");
+        h.succeed();
     }
 
     @GameTest(template = "empty")

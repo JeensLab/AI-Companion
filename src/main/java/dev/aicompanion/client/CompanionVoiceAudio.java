@@ -14,6 +14,7 @@ import javax.sound.sampled.*;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import dev.aicompanion.client.VoicePcm.Pcm;
 import dev.aicompanion.AICompanionMod;
 import com.mojang.blaze3d.audio.Channel;
@@ -54,7 +55,10 @@ public final class CompanionVoiceAudio {
         for (Voice voice : List.copyOf(ACTIVE)) if (!voice.done.isDone()) { client.getSoundManager().stop(voice); voice.finish(); cut++; }
         dev.aicompanion.CompanionDiagnostics.event(null, event, "cut", cut);
     }
-    public static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world) {
+    public static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world) { return play(wav, speakerId, world, () -> true); }
+
+    /** As {@link #play(byte[], UUID, Object)}; {@code mayStart} is asked on the client thread right before the sound starts: false drops it. */
+    static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world, BooleanSupplier mayStart) {
         CompletableFuture<Void> done = new CompletableFuture<>();
         // Decoding and envelope analysis must not stall a client tick or a rendered frame.
         CompletableFuture.supplyAsync(() -> {
@@ -67,6 +71,7 @@ public final class CompanionVoiceAudio {
                 if (hushed) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
                 if (done.isDone() || client.level != world || !audible(speaker) || !speaker.getUUID().equals(speakerId)
                         || client.options.getSoundSourceVolume(SoundSource.VOICE) == 0 || client.options.getSoundSourceVolume(SoundSource.MASTER) == 0) { done.complete(null); return; }
+                if (!mayStart.getAsBoolean()) { done.complete(null); return; }
                 try {
                     Voice voice = new Voice(speaker, prepared, done);
                     ACTIVE.add(voice); client.getSoundManager().play(voice);
