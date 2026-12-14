@@ -26,9 +26,11 @@ final class CompanionPlacement {
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {
-        var atBench = benchPlan(requestedItemId, requestedCount);
-        return atBench != null && atBench.success() && atBench.needsBench();
+        return walksToBench(benchPlan(requestedItemId, requestedCount));
     }
+
+    /** The plan at the bench says walk there: possible at a bench, and the chain makes something on the 3×3 grid. One rule for the order and its test. */
+    private static boolean walksToBench(CompanionCrafting.Plan atBench) { return atBench != null && atBench.success() && atBench.needsBench(); }
 
     /**
      * The plan at the bench he could walk to, or null when there is none to walk to (one in reach, or none known within the trip).
@@ -53,7 +55,7 @@ final class CompanionPlacement {
     /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return atBench != null && atBench.success() && atBench.needsBench() ? null : craftItemResult(requestedItemId, requestedCount, atBench);
+        return walksToBench(atBench) ? null : craftItemResult(requestedItemId, requestedCount, atBench);
     }
 
     /**
