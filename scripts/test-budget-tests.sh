@@ -65,7 +65,7 @@ write_java() {
 # make_share_fixture NAME TOTAL TESTS THRESHOLD - prints the fixture directory.
 make_share_fixture() {
   local name="$1" total="$2" tests="$3" threshold="$4" dir i
-  dir="$(new_fixture "$name" "gameTestClassShareMin=$threshold" "gameTestPoolMin=3133" "unitCoverageMin=0")"
+  dir="$(new_fixture "$name" "gameTestClassShareMin=$threshold" "gameTestPoolMin=3130" "unitCoverageMin=0")"
   for i in $(seq 1 "$total"); do
     if [ "$i" -le "$tests" ]; then
       write_java "$dir/src/main/java/dev/aicompanion/gametest/Fixture$i.java" yes
@@ -98,23 +98,23 @@ commit_all() { # DIR MESSAGE
 
 # --- pool --------------------------------------------------------------------------------------
 
-d="$(new_fixture pool gameTestPoolMin=3133)"
-check "pool pass (3133, floor 3133)" 0 '^PASS: pool 3133 >= 3133' \
-  bash "$budget" --root "$d" --pool 3133
-check "pool pass above floor (3200)" 0 '^PASS: pool 3200 >= 3133' \
+d="$(new_fixture pool gameTestPoolMin=3130)"
+check "pool pass (3130, floor 3130)" 0 '^PASS: pool 3130 >= 3130' \
+  bash "$budget" --root "$d" --pool 3130
+check "pool pass above floor (3200)" 0 '^PASS: pool 3200 >= 3130' \
   bash "$budget" --root "$d" --pool 3200
-check "pool fail (3132, floor 3133)" 1 '^FAIL: pool 3132 < 3133' \
-  bash "$budget" --root "$d" --pool 3132
+check "pool fail (3129, floor 3130)" 1 '^FAIL: pool 3129 < 3130' \
+  bash "$budget" --root "$d" --pool 3129
 
 d="$(new_fixture pool-zero gameTestPoolMin=0)"
 check "pool rejects floor 0" 2 'gameTestPoolMin=0 is not allowed' \
-  bash "$budget" --root "$d" --pool 3133
+  bash "$budget" --root "$d" --pool 3130
 
 d="$(new_fixture pool-nonnumeric gameTestPoolMin=many)"
 check "pool rejects a non-numeric floor" 2 'gameTestPoolMin=many is not a non-negative integer' \
-  bash "$budget" --root "$d" --pool 3133
+  bash "$budget" --root "$d" --pool 3130
 
-d="$(new_fixture pool gameTestPoolMin=3133)"
+d="$(new_fixture pool gameTestPoolMin=3130)"
 check "pool rejects a non-numeric value" 2 'needs a non-negative integer' \
   bash "$budget" --root "$d" --pool many
 
@@ -128,7 +128,7 @@ d="$(make_share_fixture share-fail 10 4 45)"
 check "class share fail (4 of 10, floor 45)" 1 '^FAIL: class share 40% < 45%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(new_fixture share-zero gameTestClassShareMin=0 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(new_fixture share-zero gameTestClassShareMin=0 gameTestPoolMin=3130 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/Fixture.java" yes
 check "class share rejects floor 0" 2 'gameTestClassShareMin=0 is not allowed' \
   bash "$budget" --root "$d" --class-share
@@ -146,27 +146,27 @@ check "class share excludes package-info and module-info (a javadoc mention is n
 
 # --- unit coverage -----------------------------------------------------------------------------
 
-d="$(new_fixture unit-skip gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(new_fixture unit-skip gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 check "unit coverage skips without src/test/java" 0 '^SKIP: .*src/test/java is absent' \
   bash "$budget" --root "$d" --unit-coverage 0
 
-d="$(new_fixture unit-bad-floor gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=3)"
+d="$(new_fixture unit-bad-floor gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=3)"
 check "unit coverage rejects floor 3" 2 'unitCoverageMin=3 is not a multiple of 5' \
   bash "$budget" --root "$d" --unit-coverage 3
 
-d="$(new_fixture unit-pass gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(new_fixture unit-pass gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 mkdir -p "$d/src/test/java"
 check "unit coverage pass (0, floor 0)" 0 '^PASS: unit coverage 0% >= 0%' \
   bash "$budget" --root "$d" --unit-coverage 0
 
-d="$(new_fixture unit-fail gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=10)"
+d="$(new_fixture unit-fail gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=10)"
 mkdir -p "$d/src/test/java"
 check "unit coverage fail (5, floor 10)" 1 '^FAIL: unit coverage 5% < 10%' \
   bash "$budget" --root "$d" --unit-coverage 5
 
 # --- require a new @GameTest -------------------------------------------------------------------
 
-d="$(make_git_fixture new-gametest-pass gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-pass gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -175,7 +175,7 @@ commit_all "$d" "production change with a new test"
 check "new @GameTest pass (production change plus test)" 0 '^PASS: production Java changed and 1 added @GameTest line' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\n/**\n * Mention only: {@code @GameTest} lives in the gametest package.\n */\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -183,7 +183,7 @@ commit_all "$d" "production change without a test"
 check "new @GameTest fail (production change, only a comment mention)" 1 '^FAIL: production Java changed but no @GameTest' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 mkdir -p "$d/docs"
 printf 'note\n' > "$d/docs/note.md"
@@ -191,14 +191,14 @@ commit_all "$d" "docs only"
 check "new @GameTest skip (docs only)" 0 '^SKIP: no production Java files changed' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-skip-tests gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-skip-tests gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/CompanionOnlyTests.java" yes
 commit_all "$d" "tests only"
 check "new @GameTest skip (tests only)" 0 '^SKIP: no production Java files changed' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-holder gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-holder gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -208,7 +208,7 @@ commit_all "$d" "production change and a holder only"
 check "new @GameTest fail (a @GameTestHolder is not a test)" 1 '^FAIL: production Java changed but no @GameTest' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-package-info gameTestClassShareMin=40 gameTestPoolMin=3133 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-package-info gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n' > "$d/src/main/java/dev/aicompanion/entity/package-info.java"
 commit_all "$d" "package metadata only"
@@ -225,7 +225,7 @@ check "missing root exits 2" 2 'root directory not found' bash "$budget" --root 
 # The missing-threshold fixture needs a gradle.properties without the key.
 mkdir -p "$work/missing-key"
 printf '# no thresholds\n' > "$work/missing-key/gradle.properties"
-check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3133
+check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3130
 
 printf '\n%d passed, %d failed\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
