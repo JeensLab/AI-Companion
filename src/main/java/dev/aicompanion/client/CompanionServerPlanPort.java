@@ -410,10 +410,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Boolean> craftLackCounted(String requested, String lack) {
+    @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            return companion == null || dev.aicompanion.entity.CompanionCrafting.lackCounted(companion, requested, lack);
+            return companion == null ? null : dev.aicompanion.entity.CompanionCrafting.lack(companion, requested, count, lacked -> CompanionPlanRunner.haul(chain, lacked));
         });
     }
 

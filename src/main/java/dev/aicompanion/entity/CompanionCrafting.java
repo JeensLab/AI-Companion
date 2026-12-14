@@ -4,8 +4,6 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.ItemTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -145,56 +143,28 @@ public final class CompanionCrafting {
         return materials;
     }
 
-    /** The kind of a wood or stone item: oak for an oak log, stripped oak wood and oak planks alike, so a stack of another kind differs by it. */
-    public static String kindOf(Item item) {
-        return BuiltInRegistries.ITEM.getKey(item).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae|block|planks)$", "");
-    }
+    /** What an order refused for want of material lacks, and whether the bag with what its chain would bring makes it. */
+    public record Lack(Item item, boolean made) { }
 
     /**
-     * Whether the item, or something its chain is made of, takes one kind of the tag only (a door: oak planks; oak wood: oak logs; a
-     * cobblestone wall: cobblestone): the bag's stack of another kind does not serve it. An ingredient that takes any of several kinds
-     * (a ladder's sticks: any planks, a furnace: any stone) is not one, and its alternatives are not looked at: any of them will do.
+     * What the order lacks with the bag as it is now, asked of the planner itself: planned with a bench by, so the bench it would make first
+     * does not stand for the order's own material; an order that lacks only the bench lacks what the bench is made of. Made: the order plans
+     * on the bag with the haul its chain says it brings for that lack (a log of another kind or a stone the order does not take leaves it short).
+     * Null when nothing is lacked or the bag's room, not a material, is in the way. Three plans at most, once for an order given up, never a tick.
      */
-    public static boolean needsOwnKind(ServerLevel level, Item target, TagKey<Item> tag) {
-        if (new ItemStack(target).is(tag)) return true;
-        Set<Item> seen = new HashSet<>(Set.of(target));
-        java.util.Deque<Item> queue = new java.util.ArrayDeque<>(seen);
-        while (!queue.isEmpty()) {
-            Item item = queue.poll();
-            for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-                CraftingRecipe recipe = holder.value();
-                if (recipe.getResultItem(level.registryAccess()).getItem() != item) continue;
-                for (Ingredient ingredient : recipe.getIngredients()) {
-                    ItemStack[] options = ingredient.getItems();
-                    if (options.length == 0 || java.util.Arrays.stream(options).map(o -> kindOf(o.getItem())).distinct().count() != 1) continue;
-                    if (java.util.Arrays.stream(options).allMatch(o -> o.is(tag))) return true;
-                    for (ItemStack option : options) if (seen.add(option.getItem())) queue.add(option.getItem());
-                }
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Whether a count of the lacked log or stone is honest, for the bag as it is now: «get it» counts any log as one and plans only cobblestone for any
-     * stone, so the count is short when the bag holds another kind and the order takes one kind (a door, oak wood, a wall), when the order takes planks of
-     * its own kind and the bag holds others, or when the lacked log or stone is of a kind the chain does not get and the order takes that kind (a blackstone wall: the chain
-     * digs cobblestone; a crimson door: it cuts trees, not stems). A recipe that takes any (a ladder, a furnace) is served by the other kind and keeps its count.
-     */
-    public static boolean lackCounted(CompanionEntity c, String requestedId, String missingId) {
-        var requested = ResourceLocation.tryParse(requestedId);
-        var missingKey = ResourceLocation.tryParse(missingId);
-        if (requested == null || missingKey == null || !(c.level() instanceof ServerLevel level)) return true;
-        Item target = BuiltInRegistries.ITEM.get(requested), missing = BuiltInRegistries.ITEM.get(missingKey);
-        boolean log = missing.builtInRegistryHolder().is(ItemTags.LOGS);
-        var tag = log ? ItemTags.LOGS : ItemTags.STONE_CRAFTING_MATERIALS;
-        if (!missing.builtInRegistryHolder().is(tag)) return true;
-        List<ItemStack> carried = new CompanionBag(c).carriedForPlan();
-        boolean otherKind = carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing)) || (log ? !missing.builtInRegistryHolder().is(ItemTags.LOGS_THAT_BURN) : missing != Items.COBBLESTONE);
-        boolean otherPlanks = log && carried.stream().anyMatch(s -> s.is(ItemTags.PLANKS) && !kindOf(s.getItem()).equals(kindOf(missing)));
-        if (!otherKind && !otherPlanks) return true;
-        boolean ownPlanks = log && needsOwnKind(level, target, ItemTags.PLANKS);
-        return !(ownPlanks || otherKind && needsOwnKind(level, target, tag));
+    public static Lack lack(CompanionEntity c, String requestedId, int count, java.util.function.Function<Item, List<ItemStack>> haul) {
+        if (!(c.level() instanceof ServerLevel level)) return null;
+        List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
+        Plan own = plan(level, bag, requestedId, count, true);
+        if (own.success()) own = plan(level, bag, requestedId, count, false);
+        if (own.success() || !own.shortage() || own.missingItem() == null) return null;
+        Item missing = own.missingItem();
+        List<ItemStack> extra = haul.apply(missing);
+        // A chain that brings none of it has no count to say: the third plan is spared.
+        if (extra.stream().noneMatch(stack -> stack.is(missing))) return new Lack(missing, false);
+        List<ItemStack> brought = new ArrayList<>(bag);
+        brought.addAll(extra);
+        return new Lack(missing, plan(level, brought, requestedId, count, true).success());
     }
 
     /**
