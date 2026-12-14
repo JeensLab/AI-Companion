@@ -50,6 +50,26 @@ public final class CompanionTravelResetTests {
         });
     }
 
+    /** An order cancelled in the middle of its far walk tells the walk at once, with the order's own activity. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void orderCancelledMidWalkTellsAbandonedWithItsActivity(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 28, 1, 16);
+        h.assertTrue(CompanionEvents.executeAction(player, "remember_place", "дом2", 1).success(), "Place not remembered");
+        int before = CompanionSingleRouteTests.routeEvents(c).size();
+        h.assertTrue(CompanionEvents.executeAction(player, "go_to_place", "дому2", 1).success(), "Place walk not accepted");
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(c.isWorking(), "The order ended before the cancel: " + c.getLastTaskResult());
+            c.work.cancel();
+            h.runAfterDelay(10, () -> {
+                List<String> told = CompanionSingleRouteTests.routeEvents(c);
+                told = told.subList(before, told.size());
+                h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"ABANDONED\"") && told.getFirst().contains("\"activity\":\"PLACE\""), "Events: " + told);
+                h.succeed();
+            });
+        });
+    }
+
     /** Following ends within the goal's stop distance: the walk arrived (NEAR), it was not abandoned. */
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void endOfFollowingAStandingPlayerIsNotAbandoned(GameTestHelper h) {
