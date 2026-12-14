@@ -282,6 +282,8 @@ public final class CompanionObtain {
                 bag.merge(PLANKS, logs * 4 - count, Integer::sum);
                 return true;
             }
+            // ponytail: sticks over the count are not put back like planks, so two sibling recipes that each need sticks may ask a log too many;
+            // credit them to the bag the same way if a shortage line or a plan is seen over-counting.
             case "minecraft:stick" -> { return need(PLANKS, ceil(count, 4) * 2, depth + 1); }
             case "minecraft:dirt" -> { return addSplit("gather_dirt", "", count, 64); }
             case "minecraft:sand", "minecraft:red_sand", "minecraft:gravel" -> { return addSplit("gather_loose", key, count, 64); }
