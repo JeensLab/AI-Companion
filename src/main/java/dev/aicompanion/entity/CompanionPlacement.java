@@ -63,7 +63,13 @@ final class CompanionPlacement {
                 requestedCount, hasCraftingTableNearby(), cutter != null);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "craft_decision", "entity", c.getUUID(),
                 "item", requestedItemId, "count", requestedCount, "success", plan.success(), "placeTable", plan.placeTable(), "message", plan.message());
-        if (!plan.success()) return recordCraftResult(plan.shortage() ? CompanionActionResult.shortage(plan.message()) : CompanionActionResult.failed(plan.message()));
+        if (!plan.success()) {
+            if (!plan.shortage()) return recordCraftResult(CompanionActionResult.failed(plan.message()));
+            // What the craft lacked rides along (workId 0: no work to count): a craft that became obtain_item names it if that gives up.
+            CompanionActionResult lack = CompanionActionResult.shortage(plan.message());
+            return recordCraftResult(plan.missingItem() == null ? lack : lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item",
+                    BuiltInRegistries.ITEM.getKey(plan.missingItem()).toString(), 0, null, null, null)));
+        }
         // A remembered bench far away is not worth the walk: a player would set down another one from own wood.
         if (plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK))
             return recordCraftResult(CompanionActionResult.failed("Верстак рядом, но я сейчас не у него. Попроси ещё раз — дойду до него и сделаю."));
