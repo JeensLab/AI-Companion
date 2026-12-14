@@ -47,9 +47,12 @@ public final class CompanionEndCrystals {
      * Too near a tall wide pillar no lob gets over its edge (the pitch stops at 85°), too far the arrow does not reach.
      */
     private static final double[] STANDS = {22, 32, 14};
-    /** What a crystal may cost before he leaves it to the player: arrows, and ticks of this reflex spent on it. */
+    /**
+     * What a crystal may cost before he leaves it to the player: arrows, and ticks of this reflex spent on it. Each arrow waits for the
+     * last to come down, so the ticks hold eight lobs of some eighty ticks (a draw, then seven of flight + 6) and a walk to a stand.
+     */
     private static final int ARROWS_PER_CRYSTAL = 8, TICKS_PER_CRYSTAL = 20 * 40;
-    /** How much later than its worked-out flight an arrow may land: the bow's spread. */
+    /** How much later than its worked-out flight an arrow may land, the bow's spread; one tick more comes with the path's start. */
     private static final int LANDING_SLACK = 5;
     /** The dragon is looked for once a second: the lookup goes over every entity of the world. */
     private static final int FIGHT_CHECK_EVERY = 20;
@@ -189,9 +192,10 @@ public final class CompanionEndCrystals {
         shooting = true;
         if (!chosenTold) { chosenTold = true; event("end_crystal_chosen", ""); }
         if (!toldStart) { toldStart = true; say("Сбиваю кристаллы."); }
+        // Not left while his last arrow flies: it may yet break it, and «не достать» would be said of a crystal he got.
         // Counted here, not by the clock: a fight with an enderman or an order of the player in between costs this crystal nothing.
-        if (spent >= ARROWS_PER_CRYSTAL) { giveUp("arrows"); return; }
-        if (++worked > TICKS_PER_CRYSTAL) { giveUp("time"); return; }
+        if (spent >= ARROWS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("arrows"); return; }
+        if (++worked > TICKS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("time"); return; }
         if (flight == null) { if (c.following) walkToStand(); return; }
         c.travel().reset();
         c.getNavigation().stop();
