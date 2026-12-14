@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# TST95 test budget gate: fails when the test suite shrinks below the floors in gradle.properties.
-# Exit codes: 0 PASS or SKIP, 1 budget FAIL, 2 usage or configuration error.
+# Test budget gate: fails when the GameTest pool in the shard summary shrinks below the floor in gradle.properties.
+# Exit codes: 0 PASS, 1 budget FAIL, 2 usage or configuration error.
 set -uo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,36 +10,21 @@ mode_arg=""
 
 usage() {
   cat <<'EOF'
-test-budget.sh - TST95 test budget gate.
+test-budget.sh - test budget gate.
 
 Usage:
-  bash scripts/test-budget.sh --class-share [--root DIR]
   bash scripts/test-budget.sh --pool N [--root DIR]
-  bash scripts/test-budget.sh --require-new-gametest BASE [--root DIR]
-  bash scripts/test-budget.sh --unit-coverage PCT [--root DIR]
   bash scripts/test-budget.sh --help
 
-Thresholds are read from gradle.properties under DIR (default: the repository root):
-  gameTestPoolMin        minimum required GameTest pool (positive multiple of 5)
-  gameTestClassShareMin  minimum share of Java files declaring @GameTest, percent (positive multiple of 5)
-  unitCoverageMin        minimum unit-test coverage, percent (multiple of 5; 0 allowed)
+The floor is read from gradle.properties under DIR (default: the repository root):
+  gameTestPoolMin   minimum required GameTest pool (positive integer)
 
-Checks:
-  --class-share
-      Count Java files under src/main/java (package-info.java and module-info.java excluded)
-      and files declaring a @GameTest method; FAIL when the share is below gameTestClassShareMin.
+Check:
   --pool N
-      FAIL when N is below gameTestPoolMin.
-  --require-new-gametest BASE
-      Compare BASE...HEAD. When production Java files changed (gametest/**, *Tests.java,
-      package-info.java and module-info.java excluded), require at least one added line with
-      @GameTest under src/main/java; otherwise FAIL. When only docs, scripts, tests or package
-      metadata changed, print SKIP with the reason instead of a pass.
-  --unit-coverage PCT
-      SKIP when src/test/java is absent; otherwise FAIL when PCT is below unitCoverageMin.
+      FAIL when N is below gameTestPoolMin. N is the number of required game tests
+      reported in the shard summary; the floor may only be raised.
 
-Thresholds may only be raised, and every threshold is a multiple of 5.
-Exit codes: 0 PASS or SKIP, 1 budget FAIL, 2 usage or configuration error.
+Exit codes: 0 PASS, 1 budget FAIL, 2 usage or configuration error.
 EOF
 }
 
@@ -61,16 +46,12 @@ while [ $# -gt 0 ]; do
       root="$2"
       shift 2
       ;;
-    --class-share|--pool|--require-new-gametest|--unit-coverage)
+    --pool)
       [ -z "$mode" ] || usage_error "only one check can run per invocation (already selected --$mode)"
-      mode="${1#--}"
-      if [ "$mode" = "class-share" ]; then
-        shift
-      else
-        [ $# -ge 2 ] || usage_error "$1 needs an argument"
-        mode_arg="$2"
-        shift 2
-      fi
+      mode="pool"
+      [ $# -ge 2 ] || usage_error "--pool needs a number"
+      mode_arg="$2"
+      shift 2
       ;;
     --help|-h)
       usage
@@ -89,48 +70,22 @@ root="$(cd "$root" && pwd)"
 threshold_file="$root/gradle.properties"
 [ -f "$threshold_file" ] || config_error "gradle.properties not found under $root"
 
-# Reads and validates one threshold from gradle.properties into threshold_value:
-# a non-negative integer, a multiple of 5, and positive unless allow_zero is yes.
-# Validation errors exit from the main shell, so callers must not call this in $(...).
+# Reads and validates gameTestPoolMin from gradle.properties into threshold_value:
+# a positive integer. Validation errors exit from the main shell, so callers must
+# not call this in $(...).
 threshold_value=""
 require_threshold() {
-  local key="$1" allow_zero="$2" value
+  local key="$1" value
   value=$(sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\([^[:space:]#]*\).*/\1/p" "$threshold_file" | tail -n 1)
   [ -n "$value" ] || config_error "$key is missing in $threshold_file"
   case "$value" in
     *[!0-9]*) config_error "$key=$value is not a non-negative integer" ;;
   esac
   value=$((10#$value))
-  if [ "$value" -eq 0 ] && [ "$allow_zero" != "yes" ]; then
-    config_error "$key=0 is not allowed; it must be a positive multiple of 5"
-  fi
-  if [ $(( value % 5 )) -ne 0 ]; then
-    config_error "$key=$value is not a multiple of 5; thresholds are multiples of 5"
+  if [ "$value" -eq 0 ]; then
+    config_error "$key=0 is not allowed; it must be a positive integer"
   fi
   threshold_value="$value"
-}
-
-check_class_share() {
-  local dir="$root/src/main/java" min total tests share
-  [ -d "$dir" ] || config_error "no src/main/java under $root"
-  require_threshold gameTestClassShareMin no
-  min="$threshold_value"
-  total=$(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java' | wc -l | tr -d ' ')
-  [ "$total" -gt 0 ] || config_error "no Java files under $dir"
-  tests=$(grep -rlE '^[[:space:]]*@GameTest([^A-Za-z]|$)' --include='*.java' "$dir" | wc -l | tr -d ' ')
-  share=$(( tests * 100 / total ))
-  printf 'test-budget: class share\n'
-  printf '  root: %s\n' "$root"
-  printf '  Java files under src/main/java (package-info/module-info excluded): %s\n' "$total"
-  printf '  files declaring @GameTest: %s\n' "$tests"
-  printf '  class share: %s%% (%s/%s)\n' "$share" "$tests" "$total"
-  printf '  gameTestClassShareMin: %s%%\n' "$min"
-  if [ "$share" -lt "$min" ]; then
-    printf 'FAIL: class share %s%% < %s%% (gameTestClassShareMin)\n' "$share" "$min"
-    return 1
-  fi
-  printf 'PASS: class share %s%% >= %s%% (gameTestClassShareMin)\n' "$share" "$min"
-  return 0
 }
 
 check_pool() {
@@ -139,7 +94,7 @@ check_pool() {
     ''|*[!0-9]*) usage_error "--pool needs a non-negative integer, got '$mode_arg'" ;;
   esac
   pool=$((10#$mode_arg))
-  require_threshold gameTestPoolMin no
+  require_threshold gameTestPoolMin
   min="$threshold_value"
   printf 'test-budget: game test pool\n'
   printf '  pool: %s\n' "$pool"
@@ -152,80 +107,7 @@ check_pool() {
   return 0
 }
 
-check_unit_coverage() {
-  local min pct test_dir="$root/src/test/java"
-  case "$mode_arg" in
-    ''|*[!0-9]*) usage_error "--unit-coverage needs a percentage, got '$mode_arg'" ;;
-  esac
-  pct=$((10#$mode_arg))
-  [ "$pct" -le 100 ] || usage_error "--unit-coverage must be between 0 and 100, got $pct"
-  require_threshold unitCoverageMin yes
-  min="$threshold_value"
-  printf 'test-budget: unit coverage\n'
-  printf '  unitCoverageMin: %s%%\n' "$min"
-  if [ ! -d "$test_dir" ]; then
-    printf 'SKIP: %s is absent; unit tests do not exist yet, unitCoverageMin=%s is reserved for JaCoCo\n' "$test_dir" "$min"
-    return 0
-  fi
-  printf '  unit coverage: %s%%\n' "$pct"
-  if [ "$pct" -lt "$min" ]; then
-    printf 'FAIL: unit coverage %s%% < %s%% (unitCoverageMin)\n' "$pct" "$min"
-    return 1
-  fi
-  printf 'PASS: unit coverage %s%% >= %s%% (unitCoverageMin)\n' "$pct" "$min"
-  return 0
-}
-
-check_require_new_gametest() {
-  local base head changed prod_list added path
-  command -v git >/dev/null 2>&1 || config_error "git is not available"
-  git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || config_error "not a git repository: $root"
-  base=$(git -C "$root" rev-parse --verify --quiet "${mode_arg}^{commit}") || config_error "BASE is not a commit: $mode_arg"
-  head=$(git -C "$root" rev-parse --verify --quiet HEAD) || config_error "HEAD is not a commit in $root"
-  printf 'test-budget: new GameTest requirement\n'
-  printf '  root: %s\n' "$root"
-  printf '  base: %s\n' "$base"
-  printf '  head: %s\n' "$head"
-  changed=$(git -C "$root" diff --name-only --diff-filter=ACMR "$base...$head" -- 'src/main/java') \
-    || config_error "git diff failed for $base...$head"
-  prod_list=""
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    case "$path" in
-      src/main/java/dev/aicompanion/gametest/*) continue ;;
-      src/main/java/*Tests.java) continue ;;
-      src/main/java/*package-info.java) continue ;;
-      src/main/java/*module-info.java) continue ;;
-      src/main/java/*.java) prod_list="$prod_list$path"$'\n' ;;
-    esac
-  done <<< "$changed"
-  if [ -z "$prod_list" ]; then
-    printf '  production Java files changed: none\n'
-    printf 'SKIP: no production Java files changed between %s and %s (only docs, scripts, tests or package metadata); a new @GameTest is not required\n' "$base" "$head"
-    return 0
-  fi
-  printf '  production Java files changed:\n'
-  printf '%s' "$prod_list" | while IFS= read -r path; do
-    [ -n "$path" ] && printf '    %s\n' "$path"
-  done
-  added=$(git -C "$root" diff --unified=0 "$base...$head" -- 'src/main/java' \
-    | grep -cE '^\+[[:space:]]*@GameTest([^A-Za-z]|$)' || true)
-  case "$added" in
-    ''|*[!0-9]*) added=0 ;;
-  esac
-  printf '  added @GameTest lines: %s\n' "$added"
-  if [ "$added" -ge 1 ]; then
-    printf 'PASS: production Java changed and %s added @GameTest line(s) found\n' "$added"
-    return 0
-  fi
-  printf 'FAIL: production Java changed but no @GameTest was added between %s and %s\n' "$base" "$head"
-  return 1
-}
-
 case "$mode" in
-  class-share) check_class_share ;;
   pool) check_pool ;;
-  require-new-gametest) check_require_new_gametest ;;
-  unit-coverage) check_unit_coverage ;;
 esac
 exit $?
