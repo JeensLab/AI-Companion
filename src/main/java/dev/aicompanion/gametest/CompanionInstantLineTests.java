@@ -285,7 +285,8 @@ public final class CompanionInstantLineTests {
     /**
      * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
      * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
-     * comes after the older one has started still starts, cutting it.
+     * comes after the older one has started still starts, cutting it. An older warning whose audio is decoded after the newer one's is
+     * not heard at all.
      */
     @GameTest(template = "empty")
     public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) throws Exception {
@@ -298,6 +299,10 @@ public final class CompanionInstantLineTests {
         behind = later.ask(); creeper = later.ask();
         h.assertTrue(later.ready(behind, voice(4800)) != null && later.startsNow(behind), "The call behind did not start while it was the newest");
         h.assertTrue(later.ready(creeper, voice(4800)) != null && later.startsNow(creeper), "The creeper warning, ready later, did not start");
+        var overtaken = new CompanionWarningTurns();
+        behind = overtaken.ask(); creeper = overtaken.ask();
+        h.assertTrue(overtaken.ready(creeper, voice(4800)) != null, "The creeper warning was dropped though it was the newest");
+        h.assertTrue(overtaken.ready(behind, voice(4800)) == null, "The call behind, decoded after the creeper warning, was not dropped");
         h.succeed();
     }
 
