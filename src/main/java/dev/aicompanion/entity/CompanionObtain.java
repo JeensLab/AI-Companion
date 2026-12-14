@@ -381,7 +381,25 @@ public final class CompanionObtain {
             case "minecraft:obsidian" -> {
                 String refusal = CompanionObsidian.refusal(level, carried);
                 if (refusal != null) return refuse(refusal);
-                if (grows != null && about(Items.OBSIDIAN)) return add("mine_obsidian", key, count);
+                CompanionReach.Available found = reachable == null ? null : reachable.apply(Items.OBSIDIAN);
+                noteSeen(Items.OBSIDIAN, found);
+                if (found != null && found.some()) {
+                    // Only what the world really gives is promised: a portal frame's ten from one block above him is one (PATH7).
+                    int promised = Math.min(count, found.count());
+                    // A column or a bridge for it stands on soil he does not carry: the plan digs that soil first.
+                    if (found.soil() > 0) addSplit("gather_dirt", "", found.soil(), 64);
+                    // A promise that counts on cooled lava or on his own lava bucket needs the water for it in the plan.
+                    if (found.water() && !need("minecraft:water_bucket", 1, depth + 1)) return false;
+                    return add("mine_obsidian", key, promised);
+                }
+                // A block of obsidian lies about even where the way search reached none: the work asks the way again (another foot
+                // may do, a floor across the gap), and only when no block is there at all is lava looked for — never «ни обсидиана,
+                // ни лавы» over a block of obsidian in sight (the owner, 25.11). The promise is what the way reached, or the one
+                // block in sight when it reached none; with no way answer asked here, the whole count is promised as before.
+                if (grows != null && about(Items.OBSIDIAN)) return add("mine_obsidian", key, found == null ? count : Math.min(count, 1));
+                // A bucket of lava or water lying on the ground about him is a source as much as one in his bag: within his hand
+                // it is taken up when the work starts (CompanionObsidian.begin), further off within his sight it is walked to and
+                // taken up as the work goes (CompanionObsidian.fetchLoose), so the plan counts it too.
                 CompanionObsidian.Loose lavaLying = lying(Items.LAVA_BUCKET), waterLying = lying(Items.WATER_BUCKET);
                 boolean lavaAbout = grows != null && about(Items.LAVA_BUCKET);
                 int buckets = bag.getOrDefault("minecraft:lava_bucket", 0) + lavaLying.reach() + lavaLying.fetch();
