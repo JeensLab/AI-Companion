@@ -9,16 +9,19 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -51,6 +54,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_follow") public static void afterFollow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_hers") public static void afterHers(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_lob") public static void afterLob(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_nobow") public static void afterNobow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_own") public static void afterOwn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_quiet") public static void afterQuiet(ServerLevel level) { clean(level); }
@@ -75,6 +79,32 @@ public final class CompanionEndCrystalTests {
             h.assertTrue(said(companion, "Сбиваю кристаллы.") == 1 && said(companion, "Кристаллы на колоннах сбил.") == 1,
                     "Said " + CompanionEndCrystals.said(companion));
         });
+    }
+
+    /**
+     * A crystal high on a wide pillar is got only by a lob some eighty ticks long, longer than a draw: no second arrow leaves while his
+     * first is still in the air, or a hit costs two or three arrows (live End 14.12: 51 of 104 arrows went up after the one that broke it).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1100, batch = "crystal_lob")
+    public static void noSecondArrowLeavesWhileHisFirstIsStillInTheAir(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 4, 40);
+        // Behind him, out of the lob's way.
+        dragon(h, GROUND + 30, -20.5);
+        CompanionEntity companion = archer(h, 16, 4);
+        AABB around = new AABB(h.absolutePos(new BlockPos(16, 0, 16))).inflate(160);
+        h.onEachTick(() -> {
+            int flying = 0;
+            for (AbstractArrow arrow : h.getLevel().getEntitiesOfClass(AbstractArrow.class, around, arrow -> arrow.getOwner() == companion)) {
+                CompoundTag state = new CompoundTag();
+                arrow.saveWithoutId(state);
+                if (!state.getBoolean("inGround")) flying++;
+            }
+            if (flying > 1) h.fail(flying + " arrows of his in the air at once; arrows left " + count(companion, Items.ARROW));
+        });
+        // Broken, or three arrows gone one after the other: either way the rule held.
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() || count(companion, Items.ARROW) <= 13,
+                "Neither broken nor three arrows shot; arrows left " + count(companion, Items.ARROW)));
     }
 
     /** The dragon struck him: a foe of a kind no arrow of his can hurt, so no arrow goes to it and it is not his target. */

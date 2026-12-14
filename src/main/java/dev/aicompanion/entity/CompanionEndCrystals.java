@@ -49,6 +49,8 @@ public final class CompanionEndCrystals {
     private static final double[] STANDS = {22, 32, 14};
     /** What a crystal may cost before he leaves it to the player: arrows, and ticks of this reflex spent on it. */
     private static final int ARROWS_PER_CRYSTAL = 8, TICKS_PER_CRYSTAL = 20 * 40;
+    /** How much later than its worked-out flight an arrow may land: the bow's spread. */
+    private static final int LANDING_SLACK = 5;
     /** The dragon is looked for once a second: the lookup goes over every entity of the world. */
     private static final int FIGHT_CHECK_EVERY = 20;
     private static final int LINES_KEPT = 16;
@@ -59,7 +61,7 @@ public final class CompanionEndCrystals {
     private int standIndex;
     private BlockPos stand;
     private CompanionArrowFlight.Flight flight;
-    private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent;
+    private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent, landsAt;
     private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldNoBow;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
     private boolean stopped;
@@ -130,7 +132,7 @@ public final class CompanionEndCrystals {
             return false;
         }
         if (next != crystal) {
-            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; worked = spent = 0;
+            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; worked = spent = landsAt = 0;
             chosenTold = false;
         }
         if (c.tickCount - flightAt >= FLIGHT_EVERY) {
@@ -194,7 +196,14 @@ public final class CompanionEndCrystals {
         c.travel().reset();
         c.getNavigation().stop();
         if (nearBlast()) return;
-        if (c.archery.shootStill(crystal, flight)) { spent++; event("end_crystal_shot", ""); }
+        // His arrow is still on its way: a lob of sixty blocks flies longer than a draw, and another sent now is wasted if this one
+        // hits (live End 14.12: 51 of 104 arrows). He watches it come down first.
+        if (c.tickCount < landsAt) { c.getLookControl().setLookAt(crystal); return; }
+        if (c.archery.shootStill(crystal, flight)) {
+            spent++;
+            landsAt = c.tickCount + flight.path().size() + LANDING_SLACK;
+            event("end_crystal_shot", "");
+        }
     }
 
     /**
