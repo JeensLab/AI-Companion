@@ -71,8 +71,8 @@ public final class CompanionVoiceAudio {
                 if (hushed) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
                 if (done.isDone() || client.level != world || !audible(speaker) || !speaker.getUUID().equals(speakerId)
                         || client.options.getSoundSourceVolume(SoundSource.VOICE) == 0 || client.options.getSoundSourceVolume(SoundSource.MASTER) == 0) { done.complete(null); return; }
-                if (!mayStart.getAsBoolean()) { done.complete(null); return; }
                 try {
+                    if (!mayStart.getAsBoolean()) { done.complete(null); return; }
                     Voice voice = new Voice(speaker, prepared, done);
                     ACTIVE.add(voice); client.getSoundManager().play(voice);
                 } catch (Exception playbackError) { done.completeExceptionally(playbackError); }

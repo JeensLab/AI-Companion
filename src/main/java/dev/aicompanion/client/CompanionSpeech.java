@@ -119,7 +119,7 @@ public final class CompanionSpeech {
                 // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
                 return CompanionVoiceAudio.play(wav, speakerId, world, () -> {
                     if (!WARNINGS.startsNow(mine)) {
-                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
+                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
                         return false;
                     }
                     CompanionVoiceAudio.cut("voice_cut_for_warning");
