@@ -1,2 +1,14 @@
-# Changes are reviewed by the project owner.
-* @JeensLab
+# The team reviews each other's changes: an approval of any of them lets a pull request in (never one's own).
+* @JeensLab @mnimar @de-flandres @Oleg-Soroko
+
+# The checks, these rules, the version, the build and the licence stay with the project owner.
+/.github/ @JeensLab
+/AGENTS.md @JeensLab
+/CLAUDE.md @JeensLab
+/gradle.properties @JeensLab
+/build.gradle @JeensLab
+/settings.gradle @JeensLab
+/gradle/ @JeensLab
+/gradlew @JeensLab
+/gradlew.bat @JeensLab
+/TEMPLATE_LICENSE.txt @JeensLab
