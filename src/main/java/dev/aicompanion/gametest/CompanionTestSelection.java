@@ -17,7 +17,6 @@ import net.minecraft.gametest.framework.GameTestRegistry;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.GameRules;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.util.ObfuscationReflectionHelper;
@@ -67,19 +66,17 @@ public final class CompanionTestSelection {
     }
 
     /**
-     * Every batch starts at the same morning, with the clock stopped. GameTest stops the weather and the spawning but not the clock,
-     * which ran on through a whole shard: a test that leans on the light or the time of day passed or failed with how many tests ran
-     * before it (task 150: a torch set down in the open at 20315). A batch that wants the night sets it in its own before-hook, which
-     * runs after this one; a test that set it and then failed cannot hand it on.
+     * Every batch starts at the same morning. GameTest stops the weather and the spawning but not the clock, which ran on through a
+     * whole shard: a test that leans on the light or the time of day passed or failed with how many tests ran before it (task 150: a
+     * torch set down in the open at 20315). The clock still runs within a batch, for the long sessions live through their nights (the
+     * ninety minutes in a cave light it at dusk). A batch that wants the night sets it in its own before-hook, which runs after this
+     * one; a test that set it and then failed cannot hand it on to the next batch.
      */
     private static void dayBeforeEveryBatch(List<TestFunction> tests) {
         Map<String, Consumer<ServerLevel>> before = ObfuscationReflectionHelper.getPrivateValue(GameTestRegistry.class, null, "BEFORE_BATCH_FUNCTIONS");
         Set<String> batches = new HashSet<>();
         for (TestFunction test : tests) batches.add(test.batchName());
-        Consumer<ServerLevel> morning = level -> {
-            level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, level.getServer());
-            level.setDayTime(MORNING);
-        };
+        Consumer<ServerLevel> morning = level -> level.setDayTime(MORNING);
         for (String batch : batches) before.merge(batch, morning, (own, day) -> day.andThen(own));
     }
 

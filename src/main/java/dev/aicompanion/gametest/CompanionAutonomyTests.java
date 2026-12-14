@@ -26,9 +26,9 @@ import java.util.List;
  * «Порядок и запас» (the player 23.10): with the mode on and nothing asked, Oleg takes up a deed of his own by the player — his bag
  * in order, wood and stone up to his stock, the raw meat cooked. Arena «долина» (a recorded terrain fixture), the player in the
  * forest by the quarry (x 48, z 40): trees and stone both within 24 blocks of him.
- * The clock: the whole test server shares it, and every batch starts at the same morning with the clock stopped
- * (CompanionTestSelection). A test that set the night would hold it for the rest of its batch: each test starts by day and sets
- * the clock back at its end; the night test has a batch of its own.
+ * The clock: the whole test server shares it; every batch starts at the same morning and the day goes on from there
+ * (CompanionTestSelection). These tests take up to thirteen minutes: each starts by day and sets the clock back at its end; the night
+ * test has a batch of its own.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
