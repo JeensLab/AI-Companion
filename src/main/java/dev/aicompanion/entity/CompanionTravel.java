@@ -74,6 +74,7 @@ final class CompanionTravel {
     private long lastFailureEvent = Long.MIN_VALUE;
     private static final int ABANDON_EVENT_GAP = 200;
     private long lastAbandonEvent = Long.MIN_VALUE;
+    private BlockPos lastAbandoned;
     // A walk the caller stops this close to the goal counts as arrived.
     private static final double STOPPED_AT_GOAL = 3;
     private static final int NEAR_EVENT_GAP = 1200;
@@ -260,10 +261,10 @@ final class CompanionTravel {
             if (lastFailureEvent != Long.MIN_VALUE && now - lastFailureEvent < FAILURE_EVENT_GAP) { meter = null; return; }
             lastFailureEvent = now;
         }
-        // Some callers alternate a walk and a reset every tick: one ABANDONED per this many ticks.
+        // Some callers alternate a walk and a reset every tick: one ABANDONED per goal per this many ticks.
         if (outcome.equals("ABANDONED")) {
-            if (lastAbandonEvent != Long.MIN_VALUE && now - lastAbandonEvent < ABANDON_EVENT_GAP) { meter = null; return; }
-            lastAbandonEvent = now;
+            if (lastAbandoned != null && lastAbandoned.distSqr(goal) <= 4 && now - lastAbandonEvent < ABANDON_EVENT_GAP) { meter = null; return; }
+            lastAbandoned = goal; lastAbandonEvent = now;
         }
         // Standing near a player he cannot see, the caller restarts the walk every tick: one NEAR per goal for a while.
         if (outcome.equals("NEAR")) {

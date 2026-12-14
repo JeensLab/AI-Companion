@@ -15,17 +15,54 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionTravelResetTests {
+    /** A caller that alternates walk and reset every tick is told once; a different goal is a different walk. */
     @GameTest(template = "empty")
-    public static void resetOfAFarWalkTellsAbandonedOnce(GameTestHelper h) {
+    public static void resetOfAFarWalkTellsAbandonedOncePerGoal(GameTestHelper h) {
         CompanionEntity c = floor(h);
         h.runAfterDelay(5, () -> {
             int before = CompanionSingleRouteTests.routeEvents(c).size();
-            c.travel().toward(c.blockPosition().offset(20, 0, 0), 2);
-            c.travel().reset();
-            c.travel().reset();
-            List<String> told = CompanionSingleRouteTests.routeEvents(c).subList(before, CompanionSingleRouteTests.routeEvents(c).size());
+            BlockPos a = c.blockPosition().offset(20, 0, 0);
+            for (int i = 0; i < 4; i++) { c.travel().toward(a, 2); c.travel().reset(); c.travel().reset(); }
+            List<String> told = CompanionSingleRouteTests.routeEvents(c);
+            told = told.subList(before, told.size());
             h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"ABANDONED\"") && told.getFirst().contains("\"reason\":\"reset\""), "Events: " + told);
+            c.travel().toward(c.blockPosition().offset(-3, 0, 20), 2);
+            c.travel().reset();
+            told = CompanionSingleRouteTests.routeEvents(c);
+            told = told.subList(before, told.size());
+            h.assertTrue(told.size() == 2 && told.getLast().contains("\"outcome\":\"ABANDONED\""), "Events: " + told);
             h.succeed();
+        });
+    }
+
+    /** «Иди ко мне» ends with «Я рядом.»: that is one NEAR, never an ABANDONED. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void comeToAStandingPlayerEndsWithOneNear(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 20, 1, 16);
+        int before = CompanionSingleRouteTests.routeEvents(c).size();
+        h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking(), "Still coming: " + c.getLastTaskResult());
+            List<String> told = CompanionSingleRouteTests.routeEvents(c);
+            told = told.subList(before, told.size());
+            h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"NEAR\""), "Events: " + told);
+        });
+    }
+
+    /** Following ends within the goal's stop distance: the walk arrived (NEAR), it was not abandoned. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void endOfFollowingAStandingPlayerIsNotAbandoned(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 26, 1, 16);
+        int before = CompanionSingleRouteTests.routeEvents(c).size();
+        c.setFollowing(true);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.distanceToSqr(player) <= 16, "Still walking up");
+            h.assertTrue(h.getTick() > 100, "Settling");
+            List<String> told = CompanionSingleRouteTests.routeEvents(c);
+            told = told.subList(before, told.size());
+            h.assertTrue(!told.isEmpty() && told.stream().noneMatch(line -> line.contains("ABANDONED")), "Events: " + told);
         });
     }
 
@@ -55,6 +92,16 @@ public final class CompanionTravelResetTests {
             h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"NEAR\""), "Events: " + told);
             h.succeed();
         });
+    }
+
+    private static net.minecraft.server.level.ServerPlayer owned(GameTestHelper h, CompanionEntity c, int x, int y, int z) {
+        var player = h.makeMockServerPlayerInLevel();
+        BlockPos at = h.absolutePos(new BlockPos(x, y, z));
+        player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        return player;
     }
 
     private static CompanionEntity floor(GameTestHelper h) {

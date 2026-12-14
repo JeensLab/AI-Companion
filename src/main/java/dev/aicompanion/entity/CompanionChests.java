@@ -188,7 +188,7 @@ final class CompanionChests {
                 if (leg == CompanionTravel.Step.WALKING) return;
                 w.owner.travel().reset();
                 if (leg == CompanionTravel.Step.FAILED) { w.finish(false, "Блок есть в сумке, но не смог вернуться к месту установки на " + w.placementAnchor.toShortString() + "."); return; }
-            }
+            } else if (w.placementAnchor.equals(w.owner.travel().goal())) w.owner.travel().arrived(); // handed over to the plain approach: told once
             if (!w.placementMoving) { w.resetApproach(); w.placementMoving = true; }
             w.owner.movementIntent(w.placementAnchor);
             double distance = w.owner.distanceToSqr(w.placementAnchor.getCenter());
