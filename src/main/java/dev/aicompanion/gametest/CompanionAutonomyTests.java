@@ -26,9 +26,9 @@ import java.util.List;
  * «Порядок и запас» (the player 23.10): with the mode on and nothing asked, Oleg takes up a deed of his own by the player — his bag
  * in order, wood and stone up to his stock, the raw meat cooked. Arena «долина» (a recorded terrain fixture), the player in the
  * forest by the quarry (x 48, z 40): trees and stone both within 24 blocks of him.
- * The clock: the whole test server shares it and in GameTests the day goes on (only mob spawning and weather are off). These
- * tests take up to thirteen minutes, and the marathon batch after them started at night (its hunt-and-cook test failed). Each
- * test starts by day and sets the clock back at its end; the night test has a batch of its own.
+ * The clock: the whole test server shares it, and every batch starts at the same morning with the clock stopped
+ * (CompanionTestSelection). A test that set the night would hold it for the rest of its batch: each test starts by day and sets
+ * the clock back at its end; the night test has a batch of its own.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -42,7 +42,7 @@ public final class CompanionAutonomyTests {
     private static MarathonArena arena(GameTestHelper h) {
         CompanionMarathonValleyTests.valley(h);
         long clock = h.getLevel().getDayTime();
-        // Morning for the long day tests: the day goes on in GameTests, and night is a rule of its own.
+        // Morning for the long day tests: night is a rule of its own.
         h.getLevel().setDayTime(clock - Math.floorMod(clock, 24000L) + 1000);
         var a = new MarathonArena(h, X, Y, Z, PLAYER_X - 2, PLAYER_Z + 1, PLAYER_X, PLAYER_Z, 40);
         a.oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_AXE));
