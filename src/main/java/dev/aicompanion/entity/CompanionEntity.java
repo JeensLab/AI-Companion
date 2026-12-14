@@ -391,8 +391,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     java.util.List<BlockPos> knownCraftingTables() { places.discoverTables(); refreshPlaces(); return places.tables(true); }
     boolean hasKnownCraftingTable() { return !places.tables(false).isEmpty(); }
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
-    final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
-    static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 
     /** Benches set down away from the base during work; the work order picks them up again. Not saved: a reload leaves them standing. */
@@ -1008,20 +1006,16 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
-    public CompanionActionResult alreadyMade(String itemId) {
-        var id = ResourceLocation.tryParse(itemId);
-        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
-        var item = BuiltInRegistries.ITEM.get(id);
-        if (new ItemStack(item).getMaxStackSize() != 1) return null;
-        long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
-        if (level().getGameTime() - at > REPEAT_WINDOW) return null;
-        boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
-        for (ItemStack stack : companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
-        return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
-                + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
-    }
+    public CompanionActionResult alreadyMade(String itemId) { return bag.alreadyMade(this, itemId); }
+    /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
+    public void beginObtain(String item) { bag.beginObtain(item); }
+    /** What the running obtain order itself brought, never what the bag held before it. */
+    public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
+    public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
+    /** How many of the item the bag really holds: a block that makes it counts for what it gives (a redstone block is nine). */
+    public int carriedOfDrop(String item) { return bag.carriedOfDropOf(this, item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }
     public String getStoredItemsForAi() { return bag.getStoredItemsForAi(); }

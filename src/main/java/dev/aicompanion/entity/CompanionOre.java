@@ -83,6 +83,13 @@ public final class CompanionOre {
     static final int MAX_CELLS = 30;
     private CompanionOre() { }
 
+    /** Whether an ore that gives this item lies about him where the mine may dig it: the ore's own scan, never a list of names. */
+    static boolean liesAbout(CompanionEntity c, ServerLevel level, Item drop) {
+        for (Kind ore : Kind.values()) if (ore.drop == drop)
+            return CompanionObsidian.nearest(c, level, CompanionObsidian.DEPTH, ore::is, pos -> true) != null;
+        return false;
+    }
+
     /** Natural ground a tunnel may go through: stone of the world (netherrack and basalt too), soil and any ore. Built blocks are never dug. */
     static boolean tunnelable(BlockState state) {
         return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || CompanionQuarry.soil(state)
@@ -169,53 +176,47 @@ public final class CompanionOre {
     }
 
     /** Incremental search of loaded sections for one kind of ore around the start, nearest first; exposed ore is cheaper. */
-    static final class Search {
-        private record Section(int cx, int cz, int index) { }
+    public static final class Search {
         private final Kind kind;
         private final BlockPos origin;
         private final int radius;
+        private final int depth;
         private final int minY;
-        private final int maxY;
-        private final Deque<Section> pending = new ArrayDeque<>();
+        private final Deque<CompanionSectionScan.Section> pending = new ArrayDeque<>();
         private final List<BlockPos> found = new ArrayList<>();
 
-        Search(ServerLevel level, BlockPos origin, int radius, Kind kind) {
-            this.kind = kind; this.origin = origin.immutable(); this.radius = Math.clamp(radius, 8, 48);
-            minY = Math.max(level.getMinBuildHeight(), origin.getY() - MAX_DROP - 1);
-            maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 16);
-            for (int cx = (origin.getX() - this.radius) >> 4; cx <= (origin.getX() + this.radius) >> 4; cx++)
-                for (int cz = (origin.getZ() - this.radius) >> 4; cz <= (origin.getZ() + this.radius) >> 4; cz++) {
-                    var chunk = level.getChunkSource().getChunkNow(cx, cz);
-                    if (chunk == null) continue;
-                    for (int index = level.getSectionIndex(minY); index <= level.getSectionIndex(maxY); index++) {
-                        var section = chunk.getSection(index);
-                        if (!section.hasOnlyAir() && section.maybeHas(kind::is)) pending.add(new Section(cx, cz, index));
-                    }
-                }
+        public Search(ServerLevel level, BlockPos origin, int radius, Kind kind) {
+            this(level, origin, radius, radius, kind);
         }
 
-        boolean scan(ServerLevel level) {
+        /**
+         * The box across is the caller's own (an autonomy leash, the player's setting); the depth is what he sees, kept apart so
+         * a short leash does not cut the ore above and below him to the leash too — the autonomy's search was 24 deep and missed
+         * ore 25..64 over its centre that it used to see (the judge, 30.11).
+         */
+        public Search(ServerLevel level, BlockPos origin, int radius, int depth, Kind kind) {
+            this.kind = kind; this.origin = origin.immutable();
+            // The same box the general search uses (CompanionWaySearch): the player's own search distance, across and up and
+            // down, capped at the setting's ceiling — what he sees is the horizon he set (the owner, 28.11).
+            this.radius = Math.clamp(radius, 8, CompanionWaySearch.MAX_SPAN);
+            this.depth = Math.clamp(depth, 8, CompanionWaySearch.MAX_SPAN);
+            this.minY = Math.max(level.getMinBuildHeight(), origin.getY() - this.depth);
+            pending.addAll(CompanionSectionScan.sections(level, this.origin, this.radius, this.depth, kind::is));
+        }
+
+        public boolean scan(ServerLevel level) {
             for (int budget = 0; budget < 4 && !pending.isEmpty(); budget++) {
-                Section next = pending.removeFirst();
-                var chunk = level.getChunkSource().getChunkNow(next.cx, next.cz);
-                if (chunk == null) continue;
-                var section = chunk.getSection(next.index);
-                int bottom = level.getSectionYFromSectionIndex(next.index) << 4;
-                for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
-                    if (!kind.is(section.getBlockState(x, y & 15, z))) continue;
-                    BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
-                    long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-                    if (dx * dx + dz * dz <= (long) radius * radius) found.add(pos);
-                }
+                CompanionSectionScan.Section next = pending.removeFirst();
+                found.addAll(CompanionSectionScan.cells(level, next, origin, radius, depth, kind::is));
             }
             return pending.isEmpty();
         }
 
-        List<BlockPos> results(ServerLevel level) {
+        public List<BlockPos> results(ServerLevel level) {
             return found.stream().sorted(Comparator.comparingDouble(pos -> Math.sqrt(pos.distSqr(origin)) + (exposed(level, pos) ? 0 : 6))).limit(512).toList();
         }
-        int radius() { return radius; }
-        int depth() { return origin.getY() - minY; }
+        public int radius() { return radius; }
+        public int depth() { return origin.getY() - minY; }
 
         /** Ore of the kind with a face in the open and no liquid beside it, within the radius: what he can see from outside, not ore inside the rock. */
         boolean anyInSight(ServerLevel level) {

@@ -98,7 +98,7 @@ final class CompanionPlacement {
             var table = Blocks.CRAFTING_TABLE.defaultBlockState(); var sound = table.getSoundType();
             serverLevel.playSound(null, tablePosition, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, .7F, 1F);
         }
-        c.madeAt.put(requestedItemId, c.level().getGameTime());
+        c.bag.madeAt.put(requestedItemId, c.level().getGameTime());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
     }
