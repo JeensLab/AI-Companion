@@ -501,7 +501,7 @@ final class CompanionFarming {
             if (step == CompanionTravel.Step.WALKING) { w.owner.workStatus(tree ? "Иду к саженцу." : harvest || feed ? "Иду к посадкам." : "Иду к воде, где будут грядки."); return; }
             w.owner.travel().reset();
             if (step == CompanionTravel.Step.FAILED) { unreachable++; letGo(); return; }
-        }
+        } else if (soil.equals(w.owner.travel().goal())) w.owner.travel().arrived(); // handed over to the plain approach: told once
         // A pumpkin is a whole block on its soil: he walks up to the fruit he breaks and sees it, as gather_block does, not the soil under it.
         BlockPos aim = harvest && CompanionCrops.onStem(level, soil.above()) ? soil.above() : soil;
         int reach = w.items.reachBlock(level, aim, aim != soil);
