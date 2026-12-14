@@ -82,6 +82,17 @@ final class CompanionHouseSite {
     /** A block is in sight from the eye: the visible faces and edges are looked at, as a player would. */
     boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) { return CompanionSight.visible(level, owner, eye, pos); }
 
+    int lowestStand(BlockPos target) {
+        if (!house.multiLoad()) return 0;
+        int floor = house.scaffold.roof() ? house.building.eaves() : 0;
+        return Math.max(floor, target.getY() - house.base.getY() - 5);
+    }
+
+    int highestStand(BlockPos target) {
+        if (!house.multiLoad()) return 1;
+        return house.scaffold.roof() ? target.getY() - house.base.getY() + 3 : house.building.upperFloor();
+    }
+
     // ---- the cells of the building and what stands in them
 
     boolean replaceable(ServerLevel level, BlockPos pos) {
@@ -92,6 +103,7 @@ final class CompanionHouseSite {
     boolean vacant(ServerLevel level, BlockPos pos) { return replaceable(level, pos) && (!template || level.getBlockState(pos).isAir()); }
     boolean free(ServerLevel level, CompanionHouse.Step step) { return vacant(level, step.pos()) && (step.second() == null || vacant(level, step.second())); }
     boolean supported(ServerLevel level, CompanionHouse.Step step) {
+        if (!step.state().canSurvive(level, step.pos())) return false;
         for (Direction direction : Direction.values()) {
             BlockPos pos = step.pos().relative(direction);
             if (level.hasChunkAt(pos) && !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) return true;

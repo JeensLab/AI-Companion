@@ -130,8 +130,9 @@ final class CompanionBuildDiagnostics {
     private Stand stand(BlockPos pos, BlockPos second) {
         Set<BlockPos> feet = new HashSet<>();
         Map<String, Integer> rejected = new LinkedHashMap<>();
-        for (int y = 0; y <= 1; y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
+        for (int y = house.site.lowestStand(pos); y <= house.site.highestStand(pos); y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos foot = new BlockPos(pos.getX() + dx, house.base.getY() + y, pos.getZ() + dz);
+            if (house.multiLoad() && y > 1 && !house.scaffold.roof() && !CompanionScaffoldColumns.insideBalcony(house, foot)) continue;
             if (!level.hasChunkAt(foot) || !level.hasChunkAt(foot.below())) { rejected.merge("unloaded", 1, Integer::sum); continue; }
             if (!level.getFluidState(foot).isEmpty() || !level.getFluidState(foot.above()).isEmpty()) { rejected.merge("fluid", 1, Integer::sum); continue; }
             if (!level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP)) { rejected.merge("no_floor", 1, Integer::sum); continue; }
@@ -160,8 +161,10 @@ final class CompanionBuildDiagnostics {
         Map<String, Integer> counts = new LinkedHashMap<>();
         List<Ground> grounds = new ArrayList<>();
         int floorY = house.base.getY();
-        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy : new int[]{0, -1, 1, -2}) {
+        int upper = house.multiLoad() ? house.building.upperFloor() : 1;
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -2; dy <= upper; dy++) {
             BlockPos ground = new BlockPos(pos.getX() + dx, floorY + dy, pos.getZ() + dz);
+            if (dy > 1 && !CompanionScaffoldColumns.insideBalcony(house, ground)) continue;
             Ground best = ground(ground, pos, second);
             counts.merge(best.why.split(":")[0], 1, Integer::sum);
             grounds.add(best);
