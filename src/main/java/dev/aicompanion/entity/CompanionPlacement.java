@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -71,6 +72,12 @@ final class CompanionPlacement {
             // «Get it» counts any log (or stone) as one: with another kind of it in the bag its count would be short, so nothing rides along.
             boolean otherKind = missing != null && java.util.stream.Stream.of(net.minecraft.tags.ItemTags.LOGS, net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS)
                     .anyMatch(tag -> missing.builtInRegistryHolder().is(tag) && new CompanionBag(c).carriedForPlan().stream().anyMatch(s -> s.is(tag) && !s.is(missing)));
+            // The same for planks: the planner counts any planks, but a log makes only its own kind (oak planks lack, birch planks in the bag).
+            if (missing != null && !otherKind && missing.builtInRegistryHolder().is(ItemTags.LOGS)) {
+                String species = BuiltInRegistries.ITEM.getKey(missing).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
+                otherKind = new CompanionBag(c).carriedForPlan().stream().anyMatch(st -> st.is(ItemTags.PLANKS)
+                        && !BuiltInRegistries.ITEM.getKey(st.getItem()).getPath().equals(species + "_planks"));
+            }
             return recordCraftResult(missing == null || otherKind ? lack : lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item",
                     BuiltInRegistries.ITEM.getKey(missing).toString(), 0, null, null, null)));
         }

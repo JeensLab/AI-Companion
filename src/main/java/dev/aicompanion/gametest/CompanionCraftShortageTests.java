@@ -166,6 +166,38 @@ public final class CompanionCraftShortageTests {
         });
     }
 
+    /** Review of #397: a bench by, no trees, four birch planks in the bag: they are not oak planks, so no count of oak logs is said (one log is only four planks). */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void otherPlanksInTheBagSayNoCountOfLogs(GameTestHelper h) {
+        shortageWithPlanks(h, Items.BIRCH_PLANKS, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-birch", false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void otherPlanksInTheBagSayNoCountOfLogsForPlanks(GameTestHelper h) {
+        shortageWithPlanks(h, Items.BIRCH_PLANKS, new PlannedAction("craft_item", 0, 8, "minecraft:oak_planks"), "gametest-planks-birch", false);
+    }
+
+    /** The control: four oak planks are oak planks, the door lacks two more, one log, and it is said. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void samePlanksInTheBagKeepTheCountOfLogs(GameTestHelper h) {
+        shortageWithPlanks(h, Items.OAK_PLANKS, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-oak", true);
+    }
+
+    private static void shortageWithPlanks(GameTestHelper h, Item planks, PlannedAction craft, String trace, boolean counted) {
+        CompanionEntity companion = spawn(h);
+        companion.setSearchRadius(16);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(planks, 4));
+        var plan = List.of(craft);
+        var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), trace, () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(report.contains("нужно ещё 1") == counted && (counted || !report.contains("нужно ещё")), report);
+            h.assertTrue(count(companion, planks) == 4, "The planks were spent: " + companion.getStoredItemsSummary());
+        });
+    }
+
     private static CompanionActionResult lack(String message, String item) {
         return CompanionActionResult.shortage(message).withEvidence(new CompanionActionResult.Evidence(0, "craft_item", item, 0, null, null, null));
     }
