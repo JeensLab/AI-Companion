@@ -160,10 +160,13 @@ public final class CompanionCrafting {
     public static Lack lack(CompanionEntity c, String requestedId, int count, java.util.function.Function<Item, List<ItemStack>> haul) {
         if (!(c.level() instanceof ServerLevel level)) return null;
         List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
-        Plan own = plan(level, bag, requestedId, count, true);
+        boolean table = true;
+        Plan own = plan(level, bag, requestedId, count, table);
         if (own.success()) {
             if (c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16)) return null;
-            own = plan(level, bag, requestedId, count, false);
+            // No bench by: the order is judged as it would really be made, the bench first, in every plan below.
+            table = false;
+            own = plan(level, bag, requestedId, count, table);
         }
         if (own.success() || !own.shortage() || own.missingItem() == null) return null;
         Item missing = own.missingItem();
@@ -172,12 +175,12 @@ public final class CompanionCrafting {
         if (extra.stream().noneMatch(stack -> stack.is(missing))) return new Lack(missing, false, false);
         List<ItemStack> brought = new ArrayList<>(bag);
         brought.addAll(extra);
-        if (!plan(level, brought, requestedId, count, true).success()) return new Lack(missing, false, false);
+        if (!plan(level, brought, requestedId, count, table).success()) return new Lack(missing, false, false);
         if (!missing.builtInRegistryHolder().is(ItemTags.LOGS)) return new Lack(missing, true, false);
         Item other = missing == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG;
         List<ItemStack> swapped = new ArrayList<>(bag);
         for (ItemStack stack : extra) swapped.add(stack.is(missing) ? new ItemStack(other, stack.getCount()) : stack);
-        return new Lack(missing, true, plan(level, swapped, requestedId, count, true).success());
+        return new Lack(missing, true, plan(level, swapped, requestedId, count, table).success());
     }
 
     /**

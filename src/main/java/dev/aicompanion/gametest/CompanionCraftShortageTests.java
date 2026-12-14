@@ -362,6 +362,17 @@ public final class CompanionCraftShortageTests {
     }
 
     /**
+     * Review of #397, round 7: no bench by, six oak planks. The planner makes the bench first and is then short of the door's oak planks; the count
+     * and the «брёвен» word are judged by that same bench-first plan. Before, they were planned with a bench, passed on the bag alone and said «брёвен».
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void noBenchSixOakPlanksJudgesTheLogWithTheBenchFirst(GameTestHelper h) {
+        shortageWith(h, false, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-no-bench-oak",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: " + OAK_LOG_SHORT) && !report.contains("брёвен"), report),
+                new ItemStack(Items.OAK_PLANKS, 6));
+    }
+
+    /**
      * Review of #397, round 6: a bench by, an empty bag, no trees, an oak door. The planner lacks oak logs, and no other log makes oak planks: the
      * species is named, never the «брёвен» of an order that takes any. The number is the chain's haul: the two logs of the six planks.
      */
