@@ -363,7 +363,7 @@ public final class CompanionAutonomy {
         for (var kind : List.of(CompanionOre.Kind.COAL, CompanionOre.Kind.IRON)) {
             var search = oreSearches.get(kind);
             if (search == null && level.getGameTime() >= nextOreScan.getOrDefault(kind, Long.MIN_VALUE)) {
-                search = new CompanionOre.Search(level, center(), owner, LEASH, kind); oreSearches.put(kind, search);
+                search = CompanionOre.Search.zone(level, center(), owner, kind); oreSearches.put(kind, search);
             }
             if (search != null && search.scan(level)) {
                 knownOre.put(kind, search.results(level)); oreSearches.remove(kind);

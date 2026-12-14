@@ -674,8 +674,8 @@ public final class CompanionOreTests {
     }
 
     /**
-     * Review of #405: an open flat, the order begins at x=4 and asks for three iron. Iron A lies in the open at x=12, in sight; iron B at x=13 sits
-     * in a stone cage that A shuts, so it is not seen until A is mined; iron C at x=22 is in the open, but 18 blocks from the start (the zone is
+     * Review of #405: an open flat, the order begins at x=4 and asks for three iron. Iron A lies in the open at x=12, in sight; iron B at x=14 sits
+     * in a stone cage with an air gap at x=13 that A shuts (A and B do not touch, so the vein does not take B: only the re-look can), so B is not seen until A is mined; iron C at x=22 is in the open, but 18 blocks from the start (the zone is
      * 16) and out of sight from there. A is mined, and the look after that break, from where he stands now (nearer to C), sees B (inside the zone)
      * and C (in sight, but outside the zone). B is taken, C is not: the re-look counts the zone from the order's start, not from his feet.
      * The same origin bounds the depth below the start.
@@ -685,9 +685,9 @@ public final class CompanionOreTests {
         for (int x = 0; x < 48; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);
         bind(h, companion);
-        BlockPos a = new BlockPos(12, 1, 16), b = new BlockPos(13, 1, 16), c = new BlockPos(22, 1, 16);
+        BlockPos a = new BlockPos(12, 1, 16), gap = new BlockPos(13, 1, 16), b = new BlockPos(14, 1, 16), c = new BlockPos(22, 1, 16);
         h.setBlock(a, Blocks.IRON_ORE); h.setBlock(b, Blocks.IRON_ORE); h.setBlock(c, Blocks.IRON_ORE);
-        for (BlockPos cage : new BlockPos[]{b.above(), b.north(), b.south(), b.east()}) h.setBlock(cage, Blocks.STONE);
+        for (BlockPos cage : new BlockPos[]{gap.above(), gap.north(), gap.south(), b.above(), b.north(), b.south(), b.east()}) h.setBlock(cage, Blocks.STONE);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", 3).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
@@ -695,6 +695,23 @@ public final class CompanionOreTests {
             h.assertTrue(h.getBlockState(a).isAir() && h.getBlockState(b).isAir(), "The ore inside the zone was not mined: " + report(companion) + " | " + companion.getLastTaskResult());
             h.assertTrue(h.getBlockState(c).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 2, "Took the ore outside the zone: " + report(companion));
             h.assertTrue(companion.getLastTaskResult().contains("Добыл 2 из 3"), companion.getLastTaskResult());
+        });
+    }
+
+    /** Review of #405: at the default search radius (64) the zone of an order is still 16 from its start, not the autonomy leash: iron 18 blocks off stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anOrderAtTheDefaultSearchRadiusKeepsTheZoneOfSixteen(GameTestHelper h) {
+        for (int x = 0; x < 48; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);
+        bind(h, companion);
+        companion.setSearchRadius(64);
+        BlockPos a = new BlockPos(12, 1, 16), c = new BlockPos(22, 1, 16);
+        h.setBlock(a, Blocks.IRON_ORE); h.setBlock(c, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(h.getBlockState(a).isAir() && h.getBlockState(c).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 1, "Zone wider than 16: " + report(companion));
         });
     }
 

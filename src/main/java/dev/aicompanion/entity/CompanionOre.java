@@ -244,7 +244,7 @@ public final class CompanionOre {
     /**
      * Incremental search of loaded sections for one kind of ore in sight of the companion's eyes: the sections are read a few per call, then
      * the ore is looked at nearest first, one {@link Look} per call. No ore inside the rock is ever reported. The sight limit counts from his
-     * eyes, the radius (a work zone, up to the autonomy leash) from {@code origin}: the zone's edge is no edge of his sight.
+     * eyes, the radius (up to his sight, a work zone of autonomy up to its leash) from {@code origin}: the zone's edge is no edge of his sight.
      */
     static final class Search {
         private record Section(int cx, int cz, int index) { }
@@ -260,8 +260,15 @@ public final class CompanionOre {
         private int next = -1;
         private final List<BlockPos> found = new ArrayList<>();
 
-        Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) {
-            this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, CompanionAutonomy.LEASH);
+        Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) { this(level, origin, who, radius, SIGHT, kind); }
+
+        /** A work zone of autonomy: the radius counts from the zone's centre, up to the leash. */
+        static Search zone(ServerLevel level, BlockPos centre, Entity who, Kind kind) {
+            return new Search(level, centre, who, CompanionAutonomy.LEASH, CompanionAutonomy.LEASH, kind);
+        }
+
+        private Search(ServerLevel level, BlockPos origin, Entity who, int radius, int cap, Kind kind) {
+            this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, cap);
             minY = Math.max(level.getMinBuildHeight(), origin.getY() - MAX_DROP - 1);
             // Up he looks as far as his eyes reach, from the higher of the zone's centre and where he stands: a hill is no ceiling of his sight.
             maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + SIGHT);
@@ -316,6 +323,8 @@ public final class CompanionOre {
         /** How far from the origin he looks: his sight is the limit of it. */
         int radius() { return Math.min(radius, SIGHT); }
         int depth() { return origin.getY() - minY; }
+        /** Where the look began: a re-look in the same round keeps the zone and the depth of it. */
+        BlockPos origin() { return origin; }
 
         /** Ore of the kind in sight within the radius (dry: with no liquid beside it): all sections read at once, then one look, the nearest first. */
         boolean anyInSight(ServerLevel level, boolean dry) {

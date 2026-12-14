@@ -155,10 +155,10 @@ final class CompanionOreMining {
             if (w.target == null) {
                 if (w.oreChoosing) { w.owner.workStatus("Ищу подход к «" + w.ore.oreName + "»."); return; }
                 // A block broken since the last look may have opened the line to more ore: look again, once per such break, while the order is short.
-                // The zone and the depth stay those of the order's start; only the eyes are where he stands now.
+                // The zone and the depth stay those of the round's own first look (the order's start, or where the iron stage began); only the eyes are where he stands now.
                 if (opened && w.oreMined < w.oreWanted) {
                     opened = false;
-                    w.oreSearch = new CompanionOre.Search(level, home, w.owner, w.owner.getSearchRadius(), w.ore);
+                    w.oreSearch = new CompanionOre.Search(level, w.oreSearch.origin(), w.owner, w.owner.getSearchRadius(), w.ore);
                     w.oreCandidates = null;
                     return;
                 }
