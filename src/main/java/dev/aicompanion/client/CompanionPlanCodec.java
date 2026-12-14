@@ -18,8 +18,6 @@ public final class CompanionPlanCodec {
     /** How many times one walking route may be walked: the written steps stay capped at {@link #MAX_STEPS}. */
     public static final int MAX_REPEAT = 100;
     public static final int WOOD_STEP = 16;
-    /** The most one craft order makes, carried as steps of a stack (Oleg 02.12: ten stacks, as a trade; more is asked again). */
-    public static final int MAX_CRAFT = 640;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
             "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
@@ -211,12 +209,11 @@ public final class CompanionPlanCodec {
                 // stack each, and the plan carries the order in the same steps below.
                 int most = "obtain_item".equals(type) ? dev.aicompanion.entity.CompanionWork.MAX_LEAVES
                         : "trade_items".equals(type) ? dev.aicompanion.entity.CompanionTradeOrder.MAX_COUNT
-                        : "craft_item".equals(type) ? MAX_CRAFT
                         // «Отдай всё» is the whole bag whatever number the model wrote with it (issue 128).
-                        : "give_items".equals(type) && Set.of("all", "minecraft:all").contains(step.has("item") ? step.get("item").getAsString().trim() : "") ? Integer.MAX_VALUE
-                        // «Скрафти мне 128 досок»: the craft is handed over in one order of its count; the hand-over gives what he carries, cell by cell.
-                        : "give_items".equals(type) ? MAX_CRAFT : 64;
-                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS : count < 1 || count > most) throw invalid();
+                        : "give_items".equals(type) && Set.of("all", "minecraft:all").contains(step.has("item") ? step.get("item").getAsString().trim() : "") ? Integer.MAX_VALUE : 64;
+                // obtain_item alone may carry ALL_VISIBLE: every block of the kind in the search box, counted by the server.
+                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS
+                        : count < 1 && !("obtain_item".equals(type) && count == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) || count > most) throw invalid();
                 // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
                 if ("smelt_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
@@ -273,7 +270,7 @@ public final class CompanionPlanCodec {
                         && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 if ("give_items".equals(type) && "minecraft:all".equals(item)) item = "all";
-                // «Всё» sets its own count on the server.
+                // The server takes a count of one to a stack only; «всё» sets its own.
                 if ("give_items".equals(type) && "all".equals(item)) count = 1;
                 if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
@@ -286,7 +283,10 @@ public final class CompanionPlanCodec {
                 if ("fish".equals(type) && item.isEmpty()) item = dev.aicompanion.entity.CompanionFishing.ANY;
                 if ("fish".equals(type) && !dev.aicompanion.entity.CompanionFishing.NAMES.contains(item)) throw invalid();
                 if (("craft_item".equals(type) || "place_block".equals(type) || "equip_item".equals(type) || "smelt_items".equals(type) || "obtain_item".equals(type)
-                        || "pick_up".equals(type) || "break_block".equals(type)) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                        || "pick_up".equals(type) || "break_block".equals(type)) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")
+                        // obtain_item may name a kind («#minecraft:fences»), which the server answers with the member that stands;
+                        // craft_item may name one too («сделай забор»), made as the member the chain can make of what he carries.
+                        && !(("obtain_item".equals(type) || "craft_item".equals(type)) && item.matches("#[a-z0-9_.-]+:[a-z0-9/._-]+"))) throw invalid();
                 // «Сломай печку»: a block the game has, never air; the model cannot make one up.
                 if ("break_block".equals(type)) {
                     var blockId = net.minecraft.resources.ResourceLocation.parse(item);
@@ -345,13 +345,6 @@ public final class CompanionPlanCodec {
                     if (chunks < 1) throw invalid();
                     for (int part = 1; part < chunks; part++) result.add(new PlannedAction(type, 0, 64 * part, item, slot, location));
                     result.add(new PlannedAction(type, 0, count, item, slot, location));
-                    if (result.size() > MAX_STEPS) throw invalid();
-                    continue;
-                }
-                // «Скрафти 128 досок» (#105 UELYJ): steps of a stack each, the last one the rest, so the server plans a stack at a
-                // time as it always did — a step that falls short is the runner's «get it», with the stacks before it made.
-                if ("craft_item".equals(type) && count > 64) {
-                    for (int left = count; left > 0; left -= 64) result.add(new PlannedAction(type, 0, Math.min(64, left), item, slot, location));
                     if (result.size() > MAX_STEPS) throw invalid();
                     continue;
                 }
