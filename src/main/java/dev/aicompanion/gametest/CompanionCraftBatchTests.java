@@ -72,8 +72,8 @@ public final class CompanionCraftBatchTests {
     }
 
     /**
-     * «Скрафти мне 128 досок»: the hand-over of 128 after the two stacks is refused on the server as more than a stack
-     * («За раз можно добыть…») and the planks stay with him. The run goes through the real runner, craft and give.
+     * «Скрафти мне 128 досок»: the hand-over of 128 after the two stacks was refused on the server as more than a stack
+     * («За раз можно добыть…») and the planks stayed with him. The run goes through the real runner, craft and give.
      */
     @GameTest(template = "empty", timeoutTicks = 800)
     public static void a128PlankOrderForTheOwnerIsHandedOver(GameTestHelper h) {
@@ -88,7 +88,7 @@ public final class CompanionCraftBatchTests {
             h.assertTrue(!report.contains("План остановлен"), "The plan stopped: " + report);
             h.assertTrue(count(companion, Items.OAK_PLANKS) == 0, "Planks left with him: " + companion.getStoredItemsSummary());
             int got = owner.getInventory().countItem(Items.OAK_PLANKS) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                    owner.getBoundingBox().inflate(8), e -> e.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+                    owner.getBoundingBox().inflate(8), e -> e.getItem().is(Items.OAK_PLANKS) && e.getPersistentData().getBoolean("aicompanion:gift")).stream().mapToInt(e -> e.getItem().getCount()).sum();
             h.assertTrue(got == 128, got + " of 128 planks reached the player");
         });
     }
