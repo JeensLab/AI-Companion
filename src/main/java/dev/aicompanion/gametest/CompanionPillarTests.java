@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,6 +18,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /** Real movement, finite materials, interruption and ownership checks for temporary tree supports. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -323,7 +326,10 @@ public final class CompanionPillarTests {
         companion.startGatheringLogs(18);
         helper.succeedWhen(() -> {
             helper.assertTrue(!companion.isGatheringTask() && !companion.isRecoveringSupports(), diagnostic(companion));
-            helper.assertTrue(maximumSupports[0] == 6, "The climb did not use six supports: " + diagnostic(companion));
+            // The swing is the hand's from the eye (WORK_REACH), so a vein is reached from lower stands than before: at most the
+            // six the scene was written for, never more, and every support taken back.
+            helper.assertTrue(maximumSupports[0] > 0 && maximumSupports[0] <= 6,
+                    "The climb used more than six supports, or none: " + maximumSupports[0] + ", " + diagnostic(companion));
             helper.assertTrue(companion.getTemporarySupportCount() == 0, "Support ownership was not cleared: " + diagnostic(companion));
             for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 18; y++)
                 helper.assertTrue(!helper.getBlockState(new BlockPos(x, y, z)).is(Blocks.COBBLED_DEEPSLATE), "Deepslate left in the world at " + x + "," + y + "," + z);
@@ -331,6 +337,9 @@ public final class CompanionPillarTests {
             helper.assertTrue(companion.onGround(), "Work completed while companion was still falling");
         });
     }
+
+
+
 
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {
         return setup(helper, TREE_HEIGHT, giveSoil ? SOIL_SUPPLY : 0);

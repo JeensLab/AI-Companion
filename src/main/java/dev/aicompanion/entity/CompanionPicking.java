@@ -361,7 +361,7 @@ final class CompanionPicking {
     }
 
     /** What he leaves where it stands: the player's buildings, and the stone the player set down anywhere (a path, a wall of andesite). */
-    private static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
+    static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
         if (c.getOwnerId() == null) return pos -> false;
         Predicate<BlockPos> site = sites(c, level), stone = CompanionPlayerBuilds.get(level.getServer()).placedStone(c.getOwnerId(), level);
         return pos -> site.test(pos) || stone.test(pos);
