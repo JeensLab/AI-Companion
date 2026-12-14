@@ -82,8 +82,9 @@ public final class CompanionEndCrystalTests {
     }
 
     /**
-     * A crystal high on a wide pillar is got only by a lob some eighty ticks long, longer than a draw: no second arrow leaves while his
-     * first is still in the air, or a hit costs two or three arrows (live End 14.12: 51 of 104 arrows went up after the one that broke it).
+     * A crystal high on a wide pillar is got only by a lob longer than a draw: no second arrow leaves while his first is still on its way,
+     * or a hit costs two or three arrows (live End 14.12: 51 of 104 arrows went up after the one that broke it). An arrow that missed and
+     * flew past the crystal no longer counts: it falls on toward the ground, and the next may go.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 1100, batch = "crystal_lob")
     public static void noSecondArrowLeavesWhileHisFirstIsStillInTheAir(GameTestHelper h) {
@@ -94,13 +95,14 @@ public final class CompanionEndCrystalTests {
         CompanionEntity companion = archer(h, 16, 4);
         AABB around = new AABB(h.absolutePos(new BlockPos(16, 0, 16))).inflate(160);
         h.onEachTick(() -> {
-            int flying = 0;
+            int onTheWay = 0;
             for (AbstractArrow arrow : h.getLevel().getEntitiesOfClass(AbstractArrow.class, around, arrow -> arrow.getOwner() == companion)) {
                 CompoundTag state = new CompoundTag();
                 arrow.saveWithoutId(state);
-                if (!state.getBoolean("inGround")) flying++;
+                Vec3 toCrystal = crystal.position().subtract(arrow.position()), moves = arrow.getDeltaMovement();
+                if (!state.getBoolean("inGround") && moves.x * toCrystal.x + moves.z * toCrystal.z > 0) onTheWay++;
             }
-            if (flying > 1) h.fail(flying + " arrows of his in the air at once; arrows left " + count(companion, Items.ARROW));
+            if (onTheWay > 1) h.fail(onTheWay + " arrows of his on the way at once; arrows left " + count(companion, Items.ARROW));
         });
         // Broken, or three arrows gone one after the other: either way the rule held.
         h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() || count(companion, Items.ARROW) <= 13,

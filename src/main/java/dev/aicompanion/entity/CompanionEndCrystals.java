@@ -196,10 +196,9 @@ public final class CompanionEndCrystals {
         c.travel().reset();
         c.getNavigation().stop();
         if (nearBlast()) return;
-        // His arrow is still on its way: a lob of sixty blocks flies longer than a draw, and another sent now is wasted if this one
-        // hits (live End 14.12: 51 of 104 arrows). He watches it come down first.
-        if (c.tickCount < landsAt) { c.getLookControl().setLookAt(crystal); return; }
-        if (c.archery.shootStill(crystal, flight)) {
+        // Not while his last arrow is still on its way: a lob of sixty blocks flies longer than a draw, and one sent then is wasted if
+        // that one hits (live End 14.12: 51 of 104 arrows). The next is drawn meanwhile and held till it has come down.
+        if (c.archery.shootStill(crystal, flight, landsAt)) {
             spent++;
             landsAt = c.tickCount + flight.path().size() + LANDING_SLACK;
             event("end_crystal_shot", "");
