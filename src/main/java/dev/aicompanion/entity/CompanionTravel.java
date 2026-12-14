@@ -72,6 +72,10 @@ final class CompanionTravel {
     // The caller restarts a failed walk on the next tick: at most one FAILED event per this many ticks.
     private static final int FAILURE_EVENT_GAP = 200;
     private long lastFailureEvent = Long.MIN_VALUE;
+    private static final int ABANDON_EVENT_GAP = 200;
+    private long lastAbandonEvent = Long.MIN_VALUE;
+    // A walk the caller stops this close to the goal counts as arrived.
+    private static final double STOPPED_AT_GOAL = 3;
     private static final int NEAR_EVENT_GAP = 1200;
     private BlockPos lastNear;
     private long lastNearAt;
@@ -95,7 +99,15 @@ final class CompanionTravel {
     /** The leg being walked comes all the way to the goal: a route to it exists. */
     boolean onRoute() { return leg != null && leg.canReach(); }
     /** Also the destination for a self-rescue: a goal given up must not look like a trap afterwards. */
-    void reset() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
+    void reset() {
+        if (meter != null && goal != null) {
+            if (distance() <= STOPPED_AT_GOAL) told("NEAR", "stopped at the goal");
+            else told("ABANDONED", "reset");
+        }
+        clear();
+    }
+    /** The same without telling: a goal that moves on (a hunted mob) starts a new walk at every step, a line per block would be spam. */
+    private void clear() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
 
     /**
      * Towards a goal that moves on (the player walking): the walk keeps its legs and its measure of progress while the goal
@@ -118,7 +130,7 @@ final class CompanionTravel {
         this.near = near;
         if (!(owner.level() instanceof ServerLevel level)) return Step.FAILED;
         long now = level.getGameTime();
-        if (!target.equals(goal)) { reset(); goal = target.immutable(); best = distance(); lastProgress = now; walkUntil = now + (long)(3 * distance() / .19) + 200; from = owner.blockPosition(); began = now; meter = CompanionNavigation.meterOf(owner); }
+        if (!target.equals(goal)) { clear(); goal = target.immutable(); best = distance(); lastProgress = now; walkUntil = now + (long)(3 * distance() / .19) + 200; from = owner.blockPosition(); began = now; meter = CompanionNavigation.meterOf(owner); }
         owner.movementIntent(goal);
         double distance = distance();
         // Not while on a ladder or vine: stopped there he slides down it (game 28.10: «Я рядом.» by the top, then down and up again).
@@ -240,13 +252,18 @@ final class CompanionTravel {
         return null;
     }
 
-    /** The route-outcome event of the journal, once per walk: arrived or failed; a walk dropped by reset() is not told. */
+    /** The route-outcome event of the journal, once per walk: arrived, failed, or dropped by an outside reset(). */
     private void told(String outcome, String reason) {
         if (meter == null || goal == null) return;
         long now = owner.level().getGameTime();
         if (outcome.equals("FAILED")) {
             if (lastFailureEvent != Long.MIN_VALUE && now - lastFailureEvent < FAILURE_EVENT_GAP) { meter = null; return; }
             lastFailureEvent = now;
+        }
+        // Some callers alternate a walk and a reset every tick: one ABANDONED per this many ticks.
+        if (outcome.equals("ABANDONED")) {
+            if (lastAbandonEvent != Long.MIN_VALUE && now - lastAbandonEvent < ABANDON_EVENT_GAP) { meter = null; return; }
+            lastAbandonEvent = now;
         }
         // Standing near a player he cannot see, the caller restarts the walk every tick: one NEAR per goal for a while.
         if (outcome.equals("NEAR")) {
