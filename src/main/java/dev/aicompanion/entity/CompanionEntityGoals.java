@@ -18,12 +18,15 @@ final class CompanionEntityGoals {
     static final class RecoverSupportsGoal extends Goal {
         final CompanionEntity c;
         RecoverSupportsGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return c.temporaryPillar.isRecovering() && c.inventoryViewers == 0 && !c.temporaryPillar.waitsForFight(); }
+        @Override public boolean canUse() { return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight()) || c.temporaryBridge.isRecovering()
+                || c.temporaryDescent.isRecovering()) && c.inventoryViewers == 0; }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); }
         @Override public void tick() {
             if (c.temporaryPillar.tickCleanup()) c.syncWorkState();
+            if (c.temporaryBridge.tickCleanup()) c.syncWorkState();
+            if (c.temporaryDescent.tickCleanup()) c.syncWorkState();
         }
     }
 
@@ -275,12 +278,8 @@ final class CompanionEntityGoals {
 
         @Override
         public void stop() {
-            // Ended within the goal's own stop distance: the walk arrived (told NEAR), else it was dropped.
-            if (travelling) {
-                if (owner != null && companion.distanceToSqr(owner) <= (companion.protecting ? 6.25 : 16.0D)) companion.travel().arrived(); else companion.travel().reset();
-                travelling = false;
-            }
             owner = null; waitingFor = null;
+            if (travelling) { companion.travel().reset(); travelling = false; }
             companion.getNavigation().stop();
         }
         private boolean travelling;
