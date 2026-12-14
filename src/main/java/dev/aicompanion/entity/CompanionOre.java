@@ -263,7 +263,8 @@ public final class CompanionOre {
         Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) {
             this.kind = kind; this.origin = origin.immutable(); this.who = who; this.radius = Math.clamp(radius, 8, CompanionAutonomy.LEASH);
             minY = Math.max(level.getMinBuildHeight(), origin.getY() - MAX_DROP - 1);
-            maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 16);
+            // Up he looks as far as his eyes reach, from the higher of the zone's centre and where he stands: a hill is no ceiling of his sight.
+            maxY = Math.min(level.getMaxBuildHeight() - 1, Math.max(origin.getY(), who.getBlockY()) + SIGHT);
             BlockPos eyes = who.blockPosition();
             for (int cx = (eyes.getX() - SIGHT - 1) >> 4; cx <= (eyes.getX() + SIGHT + 1) >> 4; cx++)
                 for (int cz = (eyes.getZ() - SIGHT - 1) >> 4; cz <= (eyes.getZ() + SIGHT + 1) >> 4; cz++) {

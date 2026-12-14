@@ -36,4 +36,20 @@ public final class CompanionTunnelSightTests {
         h.assertTrue(diamond.equals(open), "The diamond in plain sight is not taken: " + open);
         h.succeed();
     }
+
+    /**
+     * Review of #405: the work zone is centred low (where the order began), he stands on a hill 20 blocks higher, and iron floats 10 above his eyes
+     * (29 above the centre): in plain sight, so the search lists it. The window up follows his eyes, not the zone's centre.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void oreAboveTheZoneCentreButInSightOfHisEyesIsListed(GameTestHelper h) {
+        for (int x = 2; x <= 6; x++) for (int z = 2; z <= 6; z++) h.setBlock(new BlockPos(x, 20, z), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 4, 21, 4);
+        BlockPos ore = h.absolutePos(new BlockPos(6, 31, 4));
+        h.setBlock(new BlockPos(6, 31, 4), Blocks.IRON_ORE);
+        var search = new CompanionOre.Search(h.getLevel(), h.absolutePos(new BlockPos(4, 1, 4)), c, 16, CompanionOre.Kind.IRON);
+        while (!search.scan(h.getLevel())) { /* a few sections, one look */ }
+        h.assertTrue(search.results(h.getLevel()).contains(ore), "The ore in plain sight above the zone is not listed: " + search.results(h.getLevel()));
+        h.succeed();
+    }
 }

@@ -179,18 +179,14 @@ final class CompanionExpeditionOre {
     BlockPos findBesideTunnel(ServerLevel level) {
         BlockPos feet = owner.blockPosition();
         Vec3 eye = owner.getEyePosition();
-        CompanionOre.Look look = new CompanionOre.Look(level, eye);
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
+        List<BlockPos> candidates = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-SCAN_RADIUS, -SCAN_RADIUS, -SCAN_RADIUS), feet.offset(SCAN_RADIUS, SCAN_RADIUS, SCAN_RADIUS))) {
             if (!level.hasChunkAt(pos) || skipped.contains(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
-            double distance = eye.distanceToSqr(pos.getCenter());
-            if (distance >= bestDistance || !exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
-            if (!dig.hasTool(level.getBlockState(pos)) || !opensOnTunnel(level, feet, pos) || !look.sees(pos)) continue;
-            best = pos.immutable();
-            bestDistance = distance;
+            if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
+            if (dig.hasTool(level.getBlockState(pos)) && opensOnTunnel(level, feet, pos)) candidates.add(pos.immutable());
         }
-        return best;
+        // The rays of the look go to the nearest first, like every other look for ore.
+        return new CompanionOre.Look(level, eye).nearest(candidates);
     }
 
     /** An open face on a cell within two blocks of his feet that no cave record has shut. */

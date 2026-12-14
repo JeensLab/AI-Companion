@@ -673,6 +673,48 @@ public final class CompanionOreTests {
         h.succeedWhen(() -> h.assertTrue(companion.autonomy().deedName().contains("угл") || count(companion, Items.COAL) > 0, "No coal deed: " + companion.autonomy().taskPreview()));
     }
 
+    /**
+     * Review of #405: an open flat, the order begins at x=4 and asks for three iron. Iron A lies in the open at x=12, in sight; iron B at x=13 sits
+     * in a stone cage that A shuts, so it is not seen until A is mined; iron C at x=22 is in the open, but 18 blocks from the start (the zone is
+     * 16) and out of sight from there. A is mined, and the look after that break, from where he stands now (nearer to C), sees B (inside the zone)
+     * and C (in sight, but outside the zone). B is taken, C is not: the re-look counts the zone from the order's start, not from his feet.
+     * The same origin bounds the depth below the start.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void relookKeepsTheZoneOfTheOrderAndTakesOreInsideIt(GameTestHelper h) {
+        for (int x = 0; x < 48; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);
+        bind(h, companion);
+        BlockPos a = new BlockPos(12, 1, 16), b = new BlockPos(13, 1, 16), c = new BlockPos(22, 1, 16);
+        h.setBlock(a, Blocks.IRON_ORE); h.setBlock(b, Blocks.IRON_ORE); h.setBlock(c, Blocks.IRON_ORE);
+        for (BlockPos cage : new BlockPos[]{b.above(), b.north(), b.south(), b.east()}) h.setBlock(cage, Blocks.STONE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", 3).success(), "Ore order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(h.getBlockState(a).isAir() && h.getBlockState(b).isAir(), "The ore inside the zone was not mined: " + report(companion) + " | " + companion.getLastTaskResult());
+            h.assertTrue(h.getBlockState(c).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 2, "Took the ore outside the zone: " + report(companion));
+            h.assertTrue(companion.getLastTaskResult().contains("Добыл 2 из 3"), companion.getLastTaskResult());
+        });
+    }
+
+    /** Review of #405: the look after the break finds no more ore: the order ends once, with the honest «1 из 2», and does not look again and again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aReLookThatFindsNothingEndsTheOrder(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(20, 1, 16);
+        h.setBlock(ore, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(!companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 1 && h.getBlockState(ore).isAir(), report(companion) + " | " + said);
+            h.assertTrue(said.contains("Добыл 1 из 2") && said.contains("Больше доступной руды"), said);
+        });
+    }
+
     private static CompanionEntity autonomyArena(GameTestHelper h, boolean open) {
         CompanionEntity companion = flat(h);
         wall(h);
