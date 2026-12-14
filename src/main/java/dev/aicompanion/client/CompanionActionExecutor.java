@@ -2,6 +2,8 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionAskedPoint;
+import dev.aicompanion.entity.CompanionBuildPlacement.Site;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
@@ -16,7 +18,29 @@ public final class CompanionActionExecutor {
     public static long currentPlanGeneration() { return planGeneration.get(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static boolean hasPendingRequests() { return link.busy(); }
-    public static boolean cancelTask(long id) { return link.cancel(id); }
+    public static boolean cancelTask(long id) {
+        var task = tasks().stream().filter(t -> t.id() == id).findFirst().orElse(null);
+        if (!link.cancel(id)) return false;
+        if (task != null) for (var step : task.steps()) {
+            if (!"build_house".equals(step.type())) continue;
+            var site = Site.parse(step.item());
+            if (site != null) CompanionBuildSites.remove(site);
+        }
+        return true;
+    }
+    /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
+    static void stopBuild(Site site, boolean cancel) {
+        for (var task : tasks()) {
+            if (task.steps().size() != 1) continue;
+            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
+                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
+            var step = task.steps().getFirst();
+            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (cancel) link.cancel(task.id());
+            else link.pauseBuild(task.id());
+            return;
+        }
+    }
     public static boolean setPriority(long id, int priority) { return link.priority(id, priority); }
 
     public static CompletableFuture<String> execute(List<PlannedAction> actions, long generation) {
@@ -26,7 +50,21 @@ public final class CompanionActionExecutor {
         return execute(actions, 1, generation, trace);
     }
     /** {@code repeat} copies of a walking route are queued as written steps, so cancel, progress and reporting stay as they are. */
-    public static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace) {
+    public static CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace) {
+        return execute(actions, repeat, generation, trace, askedNow());
+    }
+
+    /**
+     * Where the player stands and in which dimension, read on the client thread: the point his request is made at. A model plan takes it when the
+     * message is sent, not when the reply comes (a minute later); an order that waits in the queue is still done there. Null with no world.
+     */
+    public static CompanionAskedPoint askedNow() {
+        Minecraft client = Minecraft.getInstance();
+        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position());
+    }
+
+    /** {@code asked}: see {@link #askedNow()}. */
+    public static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
         actions = CompanionPlanCodec.repeated(actions, repeat);
         if (actions.isEmpty()) return CompletableFuture.completedFuture("");
         Minecraft client = Minecraft.getInstance();
@@ -39,19 +77,30 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace));
+        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
-    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace) {
+    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace, CompanionAskedPoint asked) {
         if (generation != planGeneration.get()) return CompletableFuture.completedFuture("План отменён игроком.");
-        if (link.contains(actions)) {
+        if (link.contains(actions, asked)) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "generation", generation);
             return CompletableFuture.completedFuture("Такое поручение уже выполняется или стоит в очереди. Повторно не запускаю.");
         }
-        return link.submit(actions, trace, () -> generation != planGeneration.get());
+        return link.submit(actions, trace, () -> generation != planGeneration.get(), asked);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
+
+    static synchronized CompanionTaskQueue.Task executeFoundation(CompanionFoundationOrder order) {
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null) return null;
+        var plan = List.of(order.step());
+        if (link.contains(plan)) return null;
+        long generation = currentPlanGeneration();
+        link.bind(server, client.player.getUUID());
+        return link.enqueue(plan, CompanionDiagnostics.newTrace(), () -> generation != planGeneration.get());
+    }
 
     static synchronized CompletableFuture<String> executeActivity(Offer offer, long generation, String trace) {
         if (generation != planGeneration.get() || link.busy())

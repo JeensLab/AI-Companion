@@ -482,7 +482,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionSwimming.WadingFloatGoal(this));
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
-        this.goalSelector.addGoal(0, new CompanionCreeperGuard.GuardGoal(this));
+        CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
         this.goalSelector.addGoal(1, treeDescent);

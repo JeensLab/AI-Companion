@@ -15,9 +15,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * scout_traders: a walk to every trader within {@link #RADIUS} blocks, nearest first. At each he stops within a hand's reach
@@ -35,13 +35,34 @@ final class CompanionScouting {
     static final int WORK_SECONDS = (CompanionFarWalk.LIMIT + LIMIT) / 20 + 60;
     private static final int LOOK_TICKS = 30;
     private static final int SHOWN_DEALS = 3;
-    private static final Map<String, String> PROFESSIONS = new LinkedHashMap<>();
+    private record Profession(String name, String few, String many) {
+        Profession(String name) { this(name, name + "а", name + "ов"); }
+
+        String count(int n) {
+            int last = n % 10, lastTwo = n % 100;
+            String form = last == 1 && lastTwo != 11 ? name
+                    : last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? few : many;
+            return (n == 1 ? "" : n + " ") + form.toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private static final Profession TRADER = new Profession("Торговец", "торговца", "торговцев");
+    private static final Map<String, Profession> PROFESSIONS = new LinkedHashMap<>();
     static {
-        PROFESSIONS.put("armorer", "Бронник"); PROFESSIONS.put("butcher", "Мясник"); PROFESSIONS.put("cartographer", "Картограф");
-        PROFESSIONS.put("cleric", "Священник"); PROFESSIONS.put("farmer", "Фермер"); PROFESSIONS.put("fisherman", "Рыбак");
-        PROFESSIONS.put("fletcher", "Лучник"); PROFESSIONS.put("leatherworker", "Кожевник"); PROFESSIONS.put("librarian", "Библиотекарь");
-        PROFESSIONS.put("mason", "Каменщик"); PROFESSIONS.put("shepherd", "Пастух"); PROFESSIONS.put("toolsmith", "Инструментальщик");
-        PROFESSIONS.put("weaponsmith", "Оружейник"); PROFESSIONS.put(CompanionTraders.WANDERING, "Странствующий торговец");
+        PROFESSIONS.put("armorer", new Profession("Бронник"));
+        PROFESSIONS.put("butcher", new Profession("Мясник"));
+        PROFESSIONS.put("cartographer", new Profession("Картограф"));
+        PROFESSIONS.put("cleric", new Profession("Священник"));
+        PROFESSIONS.put("farmer", new Profession("Фермер"));
+        PROFESSIONS.put("fisherman", new Profession("Рыбак"));
+        PROFESSIONS.put("fletcher", new Profession("Лучник"));
+        PROFESSIONS.put("leatherworker", new Profession("Кожевник"));
+        PROFESSIONS.put("librarian", new Profession("Библиотекарь", "библиотекаря", "библиотекарей"));
+        PROFESSIONS.put("mason", new Profession("Каменщик"));
+        PROFESSIONS.put("shepherd", new Profession("Пастух"));
+        PROFESSIONS.put("toolsmith", new Profession("Инструментальщик"));
+        PROFESSIONS.put("weaponsmith", new Profession("Оружейник"));
+        PROFESSIONS.put(CompanionTraders.WANDERING, new Profession("Странствующий торговец", "странствующих торговца", "странствующих торговцев"));
     }
 
     final CompanionWork w;
@@ -180,12 +201,8 @@ final class CompanionScouting {
     private String report(ServerLevel level, boolean timeUp, int left) {
         StringBuilder text = new StringBuilder(walked ? "Дошёл до деревни, которую помнил. " : "");
         if (asked.isEmpty()) text.append(asleep > 0 ? "Никого не расспросил." : "Ни до кого не дошёл.");
-        else {
-            Map<String, Integer> kinds = new LinkedHashMap<>();
-            for (var entry : asked) kinds.merge(profession(entry.kind()), 1, Integer::sum);
-            text.append("Торговцев расспросил: ").append(asked.size()).append(" (")
-                    .append(kinds.entrySet().stream().map(kind -> kind.getValue() > 1 ? kind.getKey() + " × " + kind.getValue() : kind.getKey()).collect(Collectors.joining(", "))).append(").");
-        }
+        else text.append("Торговцев расспросил: ").append(asked.size()).append(" (")
+                .append(professionList(asked.stream().map(CompanionTraders.Entry::kind).toList())).append(").");
         if (asleep > 0) text.append(" Ещё ").append(asleep).append(asleep == 1 ? " спит" : " спят").append(", расспрошу утром.");
         if (unreached > 0) text.append(" До ").append(unreached).append(" не добрался.");
         if (timeUp && left > 0) text.append(" Три минуты вышли, остальных не успел.");
@@ -230,5 +247,19 @@ final class CompanionScouting {
         return stack.count() > 1 ? name + " × " + stack.count() : name;
     }
 
-    static String profession(String kind) { return PROFESSIONS.getOrDefault(kind, "Торговец"); }
+    /** In the order met, e.g. «3 фермера и каменщик». */
+    static String professionList(List<String> kinds) {
+        Map<Profession, Integer> counts = new LinkedHashMap<>();
+        for (String kind : kinds) counts.merge(PROFESSIONS.getOrDefault(kind, TRADER), 1, Integer::sum);
+        StringBuilder list = new StringBuilder();
+        int remaining = counts.size();
+        for (var entry : counts.entrySet()) {
+            if (!list.isEmpty()) list.append(remaining == 1 ? " и " : ", ");
+            list.append(entry.getKey().count(entry.getValue()));
+            remaining--;
+        }
+        return list.toString();
+    }
+
+    static String profession(String kind) { return PROFESSIONS.getOrDefault(kind, TRADER).name(); }
 }

@@ -72,6 +72,34 @@ public final class CompanionPillarTests {
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void walksUnderTheSixthLogAndCutsItFromTheGround(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper, 6, 0);
+        double ground = companion.getY();
+        helper.onEachTick(() -> helper.assertTrue(companion.getY() <= ground + .1 && companion.getTemporarySupportCount() == 0,
+                "Climbed for a log reachable from the ground: " + diagnostic(companion)));
+        companion.startGatheringLogs(6);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.isGatheringTask() && !companion.isRecoveringSupports(), diagnostic(companion));
+            helper.assertTrue(remainingLogs(helper) == 0 && count(companion, Items.OAK_LOG) == 6, diagnostic(companion));
+            helper.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            assertCleanGround(helper, companion, 0);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void oneSupportIsEnoughForTheSeventhLog(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper, 7, 1);
+        boolean[] climbed = {false};
+        helper.onEachTick(() -> climbed[0] |= companion.getTemporarySupportCount() == 1);
+        companion.startGatheringLogs(7);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.isGatheringTask() && !companion.isRecoveringSupports(), diagnostic(companion));
+            helper.assertTrue(climbed[0] && remainingLogs(helper) == 0 && count(companion, Items.OAK_LOG) == 7, diagnostic(companion));
+            assertCleanGround(helper, companion, 1);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
     public static void noSoilSkipsUnreachableTreeWithoutInventingBlocks(GameTestHelper helper) {
         CompanionEntity companion = setup(helper, false);
         boolean[] placedSupport = {false};
@@ -126,6 +154,38 @@ public final class CompanionPillarTests {
         helper.assertTrue(!controller.hasSupports() && !controller.isRecovering() && controller.tickCleanup(), "Wrong-dimension ownership was accepted");
         helper.assertTrue(helper.getBlockState(support).is(Blocks.DIRT) && count(companion, Items.DIRT) == 0, "Foreign dirt was removed or refunded");
         helper.succeed();
+    }
+
+    /** Series f16b s7 (09.12): off his column into water, he floated by a wall for 6000 ticks; afloat he is never on the ground. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void afloatOutOfReachOfHisSupportsHeLeavesThemInPlace(GameTestHelper helper) {
+        BlockPos base = new BlockPos(3, 1, 3);
+        helper.setBlock(base, Blocks.DIRT);
+        helper.setBlock(base.above(), Blocks.DIRT);
+        for (int x = 9; x <= 11; x++) for (int z = 9; z <= 11; z++) for (int y = 1; y <= 4; y++) {
+            boolean pool = x == 10 && z == 10;
+            helper.setBlock(new BlockPos(x, y, z), !pool ? Blocks.GLASS : y <= 2 ? Blocks.WATER : Blocks.AIR);
+        }
+        CompanionEntity companion = helper.spawn(AICompanionMod.COMPANION.get(), 10, 2, 10);
+        CompoundTag saved = new CompoundTag();
+        companion.saveWithoutId(saved);
+        saved.putLong("PillarBase", helper.absolutePos(base).asLong());
+        saved.putString("PillarDimension", "minecraft:overworld");
+        ListTag supports = new ListTag();
+        for (BlockPos pos : new BlockPos[]{base, base.above()}) {
+            CompoundTag block = new CompoundTag();
+            block.putLong("Pos", helper.absolutePos(pos).asLong());
+            block.putString("Block", "minecraft:dirt");
+            supports.add(block);
+        }
+        saved.put("PillarSupports", supports);
+        companion.load(saved);
+        helper.assertTrue(companion.isRecoveringSupports(), "The supports were not taken as his: " + diagnostic(companion));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(companion.isInWater() && !companion.isRecoveringSupports(), diagnostic(companion));
+            helper.assertTrue(helper.getBlockState(base).is(Blocks.DIRT) && helper.getBlockState(base.above()).is(Blocks.DIRT)
+                    && count(companion, Items.DIRT) == 0, "Supports out of his reach were taken or refunded");
+        });
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 900)
@@ -194,7 +254,7 @@ public final class CompanionPillarTests {
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aTreeTopOverAnIslandIsNotReachedByDiggingTheIsland(GameTestHelper helper) {
         final int top = 14; // three layers of soil in the air, nothing under them
-        final int trunk = 5; // the oak of the game: only its top log is out of reach from the ground
+        final int trunk = 7; // Only its top log is beyond eye-level reach from the ground.
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 30; y++)
             helper.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : Blocks.AIR);
         for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) for (int y = top - 2; y <= top; y++)
@@ -273,15 +333,19 @@ public final class CompanionPillarTests {
     }
 
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {
+        return setup(helper, TREE_HEIGHT, giveSoil ? SOIL_SUPPLY : 0);
+    }
+
+    private static CompanionEntity setup(GameTestHelper helper, int height, int soil) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
             helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
         }
-        for (int y = 1; y <= TREE_HEIGHT; y++) helper.setBlock(new BlockPos(16, y, 16), Blocks.OAK_LOG);
+        for (int y = 1; y <= height; y++) helper.setBlock(new BlockPos(16, y, 16), Blocks.OAK_LOG);
         // The crown is real collision-bearing foliage, with enough room below it for a short pillar.
-        for (int y = 9; y <= 11; y++) {
-            int radius = y == 11 ? 1 : 2;
+        for (int y = height; y <= height + 2; y++) {
+            int radius = y == height + 2 ? 1 : 2;
             for (int x = 16 - radius; x <= 16 + radius; x++) for (int z = 16 - radius; z <= 16 + radius; z++) {
-                if (x == 16 && z == 16 && y <= TREE_HEIGHT) continue;
+                if (x == 16 && z == 16 && y <= height) continue;
                 helper.setBlock(new BlockPos(x, y, z), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
             }
         }
@@ -293,7 +357,7 @@ public final class CompanionPillarTests {
         CompanionEvents.getOwnedCompanion(owner); // Merge the login-created companion into this test's canonical entity.
         companion.setSearchRadius(16);
         companion.setItem(0, new ItemStack(Items.WOODEN_AXE));
-        if (giveSoil) companion.setItem(1, new ItemStack(Items.DIRT, SOIL_SUPPLY));
+        if (soil > 0) companion.setItem(1, new ItemStack(Items.DIRT, soil));
         return companion;
     }
 

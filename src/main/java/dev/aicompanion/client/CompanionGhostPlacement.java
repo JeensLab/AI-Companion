@@ -6,6 +6,8 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.entity.CompanionFoundation;
+import dev.aicompanion.entity.CompanionFoundation.Material;
 import dev.aicompanion.entity.CompanionVillageBuildings;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
@@ -18,6 +20,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -28,7 +31,11 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -47,7 +54,7 @@ final class CompanionGhostPlacement {
     static final List<KeyMapping> KEYS = List.of(OPEN, CONFIRM, CANCEL, FOLLOW, ROTATE, FORWARD, BACK, LEFT, RIGHT, RAISE, LOWER);
     private static final double LOOK_DISTANCE = 64;
     private static final int POLL_TICKS = 10;
-    private static final CompanionBuildGhost ghost = new CompanionBuildGhost();
+    private static CompanionBuildGhost ghost = new CompanionBuildGhost();
 
     private static CompanionBuildingsScreen menu;
     private static ClientLevel world;
@@ -56,6 +63,39 @@ final class CompanionGhostPlacement {
     private static int rotation, heightOffset, requestId, pollTicks;
     private static BlockPos spot;
     private static boolean locked, confirming, showingPreview;
+    private static int foundationWidth = 5, foundationDepth = 5, foundationEstimate = -2, estimateTicks;
+    private static Material foundationMaterial = Material.DIRT;
+    private static CompanionFoundation.Proposal foundationFor;
+    private static CompanionFoundation.Plan lastEstimate;
+    private static final List<PlacedFoundation> placedFoundations = new ArrayList<>();
+
+    private static final class PlacedFoundation {
+        private final ClientLevel world;
+        private final BlockPos corner;
+        private final AABB bounds;
+        private final CompanionBuildPlacement.Preview preview;
+        private final CompanionBuildGhost mesh;
+        private final Set<BlockPos> hidden = new HashSet<>();
+        private long checked = Long.MIN_VALUE;
+
+        PlacedFoundation(ClientLevel world, BlockPos corner, CompanionBuildPlacement.Preview preview, CompanionBuildGhost mesh) {
+            this.world = world;
+            this.corner = corner;
+            this.bounds = new AABB(corner).expandTowards(preview.sizeX() - 1, preview.sizeY() - 1, preview.sizeZ() - 1);
+            this.preview = preview;
+            this.mesh = mesh;
+        }
+
+        void draw(RenderLevelStageEvent event) {
+            long now = world.getGameTime();
+            if (checked != now) {
+                checked = now;
+                if (preview.refreshHidden(world, corner, Set.of(), hidden))
+                    mesh.bake(preview.blocks().stream().filter(block -> !hidden.contains(block.rel())).toList());
+            }
+            mesh.draw(event, corner, OpenRouterConfig.BUILD_GHOST_TRANSPARENCY.get());
+        }
+    }
 
     private CompanionGhostPlacement() { }
 
@@ -65,8 +105,11 @@ final class CompanionGhostPlacement {
 
     static void forgetWorld() {
         close();
+        CompanionBuildSites.clear();
         CompanionBuildThumbnails.clear();
         lastChosen = hiddenRequest = null;
+        placedFoundations.forEach(placed -> placed.mesh.close());
+        placedFoundations.clear();
     }
 
     private static void close() {
@@ -76,6 +119,9 @@ final class CompanionGhostPlacement {
         world = null;
         preview = null;
         spot = null;
+        foundationFor = null;
+        lastEstimate = null;
+        foundationEstimate = -2;
         rotation = heightOffset = 0;
         locked = confirming = showingPreview = false;
         pollTicks = POLL_TICKS;
@@ -137,7 +183,57 @@ final class CompanionGhostPlacement {
     static void choose(String name) {
         lastChosen = name;
         preview = null;
-        requestPreview();
+        if (foundationSelected()) {
+            foundationPreview();
+        } else {
+            foundationFor = null;
+            requestPreview();
+        }
+    }
+
+    static boolean foundationSelected() { return menu != null && CompanionFoundation.NAME.equals(menu.chosen()); }
+    static boolean foundationLinked() { return foundationFor != null; }
+    static int foundationWidth() { return foundationFor == null ? foundationWidth : foundationFor.plan().width(); }
+    static int foundationDepth() { return foundationFor == null ? foundationDepth : foundationFor.plan().depth(); }
+    static Material foundationMaterial() { return foundationMaterial; }
+    static int foundationEstimate() { return foundationEstimate; }
+
+    static void adjustFoundation(boolean width, int by) {
+        if (!foundationSelected() || foundationLinked() || confirming) return;
+        if (width) foundationWidth = Math.clamp(foundationWidth + by, CompanionFoundation.MIN_SIZE, CompanionFoundation.MAX_SIZE);
+        else foundationDepth = Math.clamp(foundationDepth + by, CompanionFoundation.MIN_SIZE, CompanionFoundation.MAX_SIZE);
+        foundationPreview();
+    }
+
+    static void changeFoundationMaterial() {
+        if (!foundationSelected() || confirming) return;
+        foundationMaterial = foundationMaterial == Material.DIRT ? Material.COBBLESTONE : Material.DIRT;
+        foundationPreview();
+    }
+
+    private static void foundationPreview() {
+        requestId++;
+        estimateTicks = 0;
+        lastEstimate = null;
+        foundationEstimate = -2;
+        preview = CompanionFoundation.preview(foundationWidth(), foundationDepth(), foundationMaterial);
+        ghost.bake(preview.blocks());
+    }
+
+    private static CompanionFoundation.Plan foundationPlan() {
+        return new CompanionFoundation.Plan(corner(), foundationWidth(), foundationDepth(), foundationMaterial);
+    }
+
+    private static void estimateFoundation() {
+        if (estimateTicks-- > 0) return;
+        var plan = foundationPlan();
+        boolean moved = !plan.equals(lastEstimate);
+        lastEstimate = plan;
+        if (moved) foundationEstimate = -2;
+        estimateTicks = moved ? 5 : 20;
+        onServer(player -> CompanionFoundation.estimate(player.serverLevel(), plan), estimate -> {
+            if (foundationSelected() && plan.equals(foundationPlan()) && estimate != null) foundationEstimate = estimate;
+        });
     }
 
     private static void requestPreview() {
@@ -154,19 +250,27 @@ final class CompanionGhostPlacement {
     }
 
     static void scroll(InputEvent.MouseScrollingEvent event) {
-        if (Minecraft.getInstance().screen == null && wheel(event.getScrollDeltaY())) event.setCanceled(true);
+        if (Minecraft.getInstance().screen == null && wheel(event.getScrollDeltaY(), false)) event.setCanceled(true);
     }
 
-    static boolean wheel(double delta) {
-        if (menu == null) return false;
+    static boolean wheel(double delta, boolean overPanel) {
+        if (menu == null) return CompanionBuildSites.scroll(delta);
         if (confirming || delta == 0) return true;
         int steps = (int) Math.copySign(Math.max(1, Math.abs(delta)), delta);
-        if (Screen.hasControlDown()) rotate(steps);
-        else menu.cycle(steps);
+        if (Screen.hasControlDown() && foundationSelected()) {
+            if (!foundationLinked() && foundationWidth != foundationDepth) {
+                int width = foundationWidth;
+                foundationWidth = foundationDepth;
+                foundationDepth = width;
+                foundationPreview();
+            }
+        } else if (Screen.hasControlDown()) rotate(steps);
+        else if (overPanel || !CompanionBuildSites.scroll(delta)) menu.cycle(steps);
         return true;
     }
 
     private static void rotate(int steps) {
+        if (foundationSelected()) return;
         int next = Math.floorMod(rotation + steps, 4);
         if (next == rotation) return;
         rotation = next;
@@ -200,6 +304,7 @@ final class CompanionGhostPlacement {
     /** While the cursor is free the catalogue handles its own keys. */
     static void tick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
+        CompanionBuildSites.tick(minecraft);
         if (menu != null && (minecraft.level != world || minecraft.player == null)) forgetWorld();
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
         if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get());
@@ -208,6 +313,8 @@ final class CompanionGhostPlacement {
             drain();
             return;
         }
+        if (foundationSelected() && !OpenRouterConfig.BUILD_FOUNDATION.get()) { hideCatalogue(); drain(); return; }
+        if (foundationSelected()) estimateFoundation();
         if (minecraft.screen == null || minecraft.screen == menu) menu.refreshMaterials();
         if (minecraft.screen != null) { drain(); return; }
 
@@ -273,10 +380,16 @@ final class CompanionGhostPlacement {
     }
 
     private static BlockPos corner() {
+        if (foundationLinked()) return foundationFor.plan().corner();
         return spot.offset(-preview.sizeX() / 2, heightOffset, -preview.sizeZ() / 2);
     }
 
     private static void confirm() {
+        if (CompanionBuildSites.occupied(corner(), preview)) {
+            Minecraft.getInstance().gui.setOverlayMessage(Component.literal("Здесь уже запланирована постройка. Выбери другое место."), false);
+            return;
+        }
+        if (foundationSelected()) { confirmFoundation(); return; }
         confirming = true;
         var session = menu;
         String name = menu.chosen();
@@ -286,9 +399,15 @@ final class CompanionGhostPlacement {
             if (menu != session) return;
             confirming = false;
             if (answer == null) message("Не смог связаться с миром, нажми ещё раз.");
-            else if (answer.why() != null) message(answer.why());
+            else if (answer.foundation() != null && OpenRouterConfig.BUILD_FOUNDATION.get()) {
+                message(answer.why());
+                foundationFor = answer.foundation();
+                show(CompanionFoundation.NAME, true);
+            } else if (answer.why() != null) message(answer.why());
             else {
                 var confirmedSite = new CompanionBuildPlacement.Site(name, at, turn);
+                CompanionBuildSites.add(world, confirmedSite, preview, ghost);
+                ghost = new CompanionBuildGhost();
                 close();
                 if (!answer.order()) { message("Принято, строю здесь."); return; }
                 order(confirmedSite);
@@ -298,10 +417,52 @@ final class CompanionGhostPlacement {
         if (!sent) confirming = false;
     }
 
+    private static void confirmFoundation() {
+        if (!OpenRouterConfig.BUILD_FOUNDATION.get()) return;
+        var session = menu;
+        var plan = foundationPlan();
+        var house = foundationFor == null ? null : foundationFor.house();
+        confirming = true;
+        if (!onServer(player -> Optional.ofNullable(CompanionBuildPlacement.prepareFoundation(player, plan, house)), answer -> {
+            if (menu != session) return;
+            confirming = false;
+            if (answer == null) { message("Не смог проверить фундамент. Нажми ещё раз."); return; }
+            if (answer.isPresent()) { message(answer.get()); return; }
+            var order = new CompanionFoundationOrder(plan, house, world.dimension().location().toString());
+            var task = CompanionActionExecutor.executeFoundation(order);
+            if (task == null) { message("Такой фундамент уже в списке задач или мир закрыт."); return; }
+            var placed = new PlacedFoundation(world, plan.corner(), preview, ghost);
+            placedFoundations.add(placed);
+            ghost = new CompanionBuildGhost();
+            aim();
+            close();
+            message("Фундамент " + plan.width() + "×" + plan.depth() + " добавлен в задачи.");
+            task.completion().whenComplete((report, error) -> Minecraft.getInstance().execute(() -> finishFoundation(placed, order, task, report, error)));
+        })) confirming = false;
+    }
+
+    private static void finishFoundation(PlacedFoundation placed, CompanionFoundationOrder order, CompanionTaskQueue.Task task,
+                                         String report, Throwable error) {
+        if (!placedFoundations.remove(placed)) return;
+        placed.mesh.close();
+        var minecraft = Minecraft.getInstance();
+        if (minecraft.level != placed.world) return;
+        var house = order.house();
+        if (task.status() == CompanionTaskQueue.Status.COMPLETED && house != null && menu == null && minecraft.screen == null) {
+            rotation = house.rotation();
+            spot = house.corner().offset(order.plan().width() / 2, 0, order.plan().depth() / 2);
+            heightOffset = 0;
+            locked = true;
+            show(house.name(), false);
+            message("Фундамент готов. Подтверди место дома.");
+        } else if (error != null) message("Поручение по фундаменту прервалось.");
+        else if (report != null && !report.isBlank()) message(CompanionDialogue.summarize(List.of(order.step()), report));
+    }
+
     /** A horizontal nudge pins the centre. Height remains relative to the ground while aiming. */
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
-        HitResult hit = player.pick(LOOK_DISTANCE, 1F, false);
+        HitResult hit = player.pick(LOOK_DISTANCE, 1F, foundationSelected());
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
         else if (spot == null) {
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
@@ -319,14 +480,28 @@ final class CompanionGhostPlacement {
 
     static void render(RenderLevelStageEvent event) {
         boolean terrain = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
-        boolean composite = event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL;
-        if (!terrain && !composite) return;
-        // Iris also renders the terrain from the sun's orthographic view.
-        if (terrain && event.getProjectionMatrix().isAffine()
-                && !event.getModelViewMatrix().equals(RenderSystem.getModelViewMatrix())) return;
+        boolean solid = event.getStage() == RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS;
+        // Iris replays the terrain stages with an orthographic light view separate from the camera.
+        if ((solid || terrain) && event.getProjectionMatrix().isAffine()
+                && !event.getModelViewMatrix().equals(RenderSystem.getModelViewMatrix())) {
+            if (solid) CompanionBuildSites.boards(event, true);
+            return;
+        }
+        // Shader packs capture opaque depth before translucent terrain. Late boards show sky fog through the slate.
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            CompanionBuildSites.boards(event, false);
+            return;
+        }
+        // Blend ghosts after shader pack compositing, while scene depth is still available.
         var minecraft = Minecraft.getInstance();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            CompanionBuildSites.render(event, menu);
+            for (var placed : placedFoundations)
+                if (placed.world == minecraft.level && event.getFrustum().isVisible(placed.bounds)) placed.draw(event);
+        } else if (!terrain) return;
         if (preview == null || minecraft.level != world || minecraft.screen != null && minecraft.screen != menu) return;
         BlockPos at = corner();
+        if (CompanionBuildSites.occupied(at, preview)) return;
         if (terrain) CompanionBuildGhost.outline(event, at, preview.sizeX(), preview.sizeZ());
         else ghost.draw(event, at, OpenRouterConfig.BUILD_PREVIEW_TRANSPARENCY.get());
     }

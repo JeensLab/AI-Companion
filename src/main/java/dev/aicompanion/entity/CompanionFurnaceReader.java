@@ -34,10 +34,27 @@ final class CompanionFurnaceReader {
         return level.shouldTickBlocksAt(chunk) && level.areEntitiesLoaded(chunk);
     }
 
-    /** Reads a loaded furnace: new product counts as progress. Ticks in which the furnace could not run don't count towards a stall. */
+    /**
+     * Reads a loaded furnace: new product counts as progress. Ticks in which the furnace could not run don't count towards a stall.
+     * Less in the output than there was is taken by someone (the player): his own items first, then ours, which still count as
+     * smelt (task 101: the product taken halfway left the progress standing, and the rest was called a stuck furnace).
+     */
     static void watch(ServerLevel level, CompanionSmelting.Recipe recipe, CompanionWork.Lot lot) {
         if (!ticking(level, lot)) { lot.progressTick = level.getGameTime(); return; }
-        int ready = product(recipe, lot, oven(level, lot)) / recipe.result().getCount();
+        AbstractFurnaceBlockEntity oven = oven(level, lot);
+        ItemStack out = oven.getItem(2);
+        int lying = ItemStack.isSameItemSameComponents(out, recipe.result()) ? out.getCount() : 0;
+        int gone = lot.outputBefore + Math.max(0, lot.ready * recipe.result().getCount() - lot.tookOut) - lying;
+        if (gone > 0) {
+            int theirs = Math.min(gone, lot.outputBefore);
+            lot.outputBefore -= theirs;
+            // One made and taken between two readings was never seen in the output: the raw material used up counts it, one at most,
+            // so raw material the player took from the top slot at the same time is not counted as smelt (Opus review).
+            int seen = lot.tookOut + gone - theirs, per = recipe.result().getCount();
+            int used = Math.max(0, lot.count - left(recipe, oven)) * per;
+            lot.tookOut = Math.max(seen, Math.min(used - product(recipe, lot, oven), seen + per));
+        }
+        int ready = (product(recipe, lot, oven) + lot.tookOut) / recipe.result().getCount();
         if (ready > lot.ready) { lot.ready = ready; lot.progressTick = level.getGameTime(); }
     }
 

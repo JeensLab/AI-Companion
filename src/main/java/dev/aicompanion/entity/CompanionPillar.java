@@ -32,7 +32,8 @@ import java.util.Set;
 /** A short, inventory-backed dirt pillar. Movement and falling use normal entity physics. */
 public final class CompanionPillar {
     public static final int MAX_SUPPORTS = 6;
-    private static final double REACH_SQR = 16.0D;
+    static final int MAX_FOUNDATION_SUPPORTS = 16;
+    private static final double REACH_SQR = CompanionEntity.LOG_INTERACTION_RANGE_SQR;
     private static final int MAX_ATTEMPT_TICKS = 200;
     private static final int STALLED_TICKS = 80;
     private static final int STEP_INTERVAL = 10;
@@ -97,20 +98,20 @@ public final class CompanionPillar {
     /**
      * The same climb toward a block he breaks — a log of the trunk, or a leaf of a crown that stands above every stand cell
      * (a tree grown with bone meal, the owner 17.11: «он должен понимать что до него можно добраться если прокопать что то
-     * или подстроиться»). A crown of leaves has no branch to switch to, so {@code wood} only decides what a swing over the
-     * column means.
+     * или подстроиться»). Only chopping works from eye height and switches to branches over the column.
      */
-    public Outcome tickToward(BlockPos block, boolean wood) {
+    public Outcome tickToward(BlockPos block, boolean wood) { return tickToward(block, wood, MAX_SUPPORTS); }
+
+    Outcome tickToward(BlockPos block, boolean wood, int limit) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         // The stand of a fight is not a column for a tree or a leaf: it waits for the goal that raised it to take it down.
         if (stand) return Outcome.WORKING;
         if (!level.hasChunkAt(block) || (wood ? !level.getBlockState(block).is(BlockTags.LOGS) : level.getBlockState(block).isAir())) return Outcome.FAILED;
-        if (owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR) {
-            if (jumpCell == null && owner.onGround()) return Outcome.READY;
-        }
+        double height = wood ? owner.getEyeHeight() : 0;
+        if (jumpCell == null && owner.onGround() && withinReach(block, wood)) return Outcome.READY;
         if (base == null) {
             int busy = owner.work.route.busyAnswers();
-            Column column = planColumn(level, block);
+            Column column = planColumn(level, block, height, limit);
             // A column it could not search to for want of this tick's cells is not one without a way: planned again next tick.
             if (column == null) return owner.work.route.busyAnswers() != busy ? Outcome.WORKING : Outcome.FAILED;
             base = column.feet();
@@ -120,11 +121,11 @@ public final class CompanionPillar {
             resetWatchdog(block);
         }
 
-        int needed = requiredSteps(block, base);
+        int needed = requiredSteps(block, base, height);
         if (needed < 0) return fail("С этой опоры не достану до соседней ветки");
-        if (needed > MAX_SUPPORTS) return fail("Верхушка слишком высокая для короткой опоры");
+        if (needed > limit) return fail("Верхушка слишком высокая для этой опоры");
         if (soilCount() < Math.max(0, needed - supports.size())) return fail("Для подъёма не хватает земли в сумке");
-        if (++attemptTicks > MAX_ATTEMPT_TICKS || !level.hasChunkAt(base)) return fail("Не получилось подняться, поищу дерево пониже");
+        if (++attemptTicks > MAX_ATTEMPT_TICKS + (limit - MAX_SUPPORTS) * 20 || !level.hasChunkAt(base)) return fail("Не получилось подняться, поищу дерево пониже");
         if (lastProgress == null || owner.position().distanceToSqr(lastProgress) >= 0.0025D) {
             lastProgress = owner.position();
             stalledTicks = 0;
@@ -158,8 +159,8 @@ public final class CompanionPillar {
         owner.getNavigation().stop();
         if (!owner.onGround()) return Outcome.WORKING;
         if (Math.abs(owner.getY() - surfaceY) > 0.2D) return fail("Здесь неудобно подниматься, поищу другое место");
-        if (owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR) return Outcome.READY;
-        if (supports.size() >= needed || supports.size() >= MAX_SUPPORTS || cooldown > 0) return Outcome.WORKING;
+        if (withinReach(block, wood)) return Outcome.READY;
+        if (supports.size() >= needed || cooldown > 0) return Outcome.WORKING;
 
         BlockPos placement = base.above(supports.size());
         // A branch of the same crown hanging over the column is not an obstacle: it is the next log to chop from here.
@@ -356,9 +357,11 @@ public final class CompanionPillar {
         if (!recovering) return true;
         cleanupTicks++;
         if (cooldown > 0) cooldown--;
+        // Afloat he is never on the ground: off the column into water he would wait out no budget at all (series f16b s7, 09.12).
+        boolean settled = owner.onGround() || owner.isInWater();
 
         // The budget is per support (reset at each one taken): six stones with a wooden pickaxe take longer than one budget.
-        if (cleanupTicks > MAX_ATTEMPT_TICKS && owner.onGround()) {
+        if (cleanupTicks > MAX_ATTEMPT_TICKS && settled) {
             // Another player may now be using this soil. Leave it without issuing any refund.
             // Relinquishing only this bounded list also prevents an endless recovery-goal loop.
             supports.clear();
@@ -375,14 +378,14 @@ public final class CompanionPillar {
             supports.removeLast();
         }
         if (supports.isEmpty()) {
-            if (!owner.onGround()) return false;
+            if (!settled) return false;
             clearColumn();
             return true;
         }
 
         Support highest = supports.getLast();
         BlockPos pos = highest.pos();
-        if (!owner.onGround()) return false;
+        if (!settled) return false;
         if (cooldown > 0) return false;
         boolean standingOnTop = Math.abs(owner.getBoundingBox().minY - (pos.getY() + 1.0D)) < 0.15D
                 && overlapsColumn(owner.getBoundingBox(), pos);
@@ -464,7 +467,7 @@ public final class CompanionPillar {
         for (int down = 1; down <= MAX_SUPPORTS + 2; down++) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
             BlockPos feet = block.offset(dx, -down, dz);
             if (!safeFoundation(level, feet.below())) continue;
-            int steps = requiredSteps(block, feet);
+            int steps = requiredSteps(block, feet, 0);
             if (steps < 0 || steps > MAX_SUPPORTS || !columnClearable(level, feet, steps)) continue;
             cells.put(feet.immutable(), steps);
         }
@@ -476,14 +479,17 @@ public final class CompanionPillar {
 
     /** Whether a swing from where he stands now reaches this block: the same reach the climb works to. */
     public boolean inReach(BlockPos block) {
-        return jumpCell == null && owner.onGround()
-                && owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR;
+        return jumpCell == null && owner.onGround() && withinReach(block, false);
     }
 
-    private Column planColumn(ServerLevel level, BlockPos log) {
+    private boolean withinReach(BlockPos block, boolean wood) {
+        return (wood ? owner.getEyePosition() : owner.position()).distanceToSqr(block.getCenter()) <= REACH_SQR;
+    }
+
+    private Column planColumn(ServerLevel level, BlockPos log, double height, int limit) {
         int supply = soilCount();
         if (supply == 0) { failureReason = "Для подъёма не хватает земли в сумке"; return null; }
-        failureReason = log.getY() + 0.5D - owner.getY() > MAX_SUPPORTS + 5.0D
+        failureReason = log.getY() + 0.5D - owner.getY() - height > limit + 5.0D
                 ? "Верхушка слишком высокая для короткой опоры" : "Не нашёл безопасного места для подъёма";
         Column best = null;
         BlockPos origin = owner.blockPosition();
@@ -493,9 +499,9 @@ public final class CompanionPillar {
             for (int dy = -2; dy <= 2; dy++) {
                 BlockPos feet = new BlockPos(log.getX() + dx, origin.getY() + dy, log.getZ() + dz);
                 if (feet.distSqr(origin) > 100.0D || !safeFoundation(level, feet.below())) continue;
-                int steps = requiredSteps(log, feet);
-                if (steps > supply && steps <= MAX_SUPPORTS) failureReason = "Для подъёма не хватает земли в сумке";
-                if (steps <= 0 || steps > MAX_SUPPORTS || steps > supply || !columnClearable(level, feet, steps)) continue;
+                int steps = requiredSteps(log, feet, height);
+                if (steps > supply && steps <= limit) failureReason = "Для подъёма не хватает земли в сумке";
+                if (steps <= 0 || steps > limit || steps > supply || !columnClearable(level, feet, steps)) continue;
                 if (!level.getEntities(owner, new AABB(feet).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
                 Path path = owner.work.route.toCells(Set.of(feet));
                 if (path == null) continue;
@@ -506,12 +512,12 @@ public final class CompanionPillar {
         return best;
     }
 
-    private int requiredSteps(BlockPos log, BlockPos feet) {
+    private int requiredSteps(BlockPos log, BlockPos feet, double height) {
         double dx = log.getX() - feet.getX();
         double dz = log.getZ() - feet.getZ();
         double horizontal = dx * dx + dz * dz;
         if (horizontal > 8.0D) return -1;
-        return Math.max(0, (int) Math.ceil(log.getY() + 0.5D - feet.getY() - Math.sqrt(REACH_SQR - horizontal)));
+        return Math.max(0, (int) Math.ceil(log.getY() + 0.5D - feet.getY() - height - Math.sqrt(REACH_SQR - horizontal)));
     }
 
     private boolean columnClearable(ServerLevel level, BlockPos feet, int steps) {
@@ -557,7 +563,7 @@ public final class CompanionPillar {
         for (int dy = 1; dy <= 3; dy++) {
             BlockPos pos = feet.above(dy);
             BlockState state = level.getBlockState(pos);
-            if (state.is(BlockTags.LOGS)) return owner.distanceToSqr(pos.getX() + .5D, pos.getY() + .5D, pos.getZ() + .5D) <= REACH_SQR ? pos.immutable() : null;
+            if (state.is(BlockTags.LOGS)) return withinReach(pos, true) ? pos.immutable() : null;
             if (!state.getCollisionShape(level, pos).isEmpty() && !isFoliage(state)) return null;
         }
         return null;
@@ -730,7 +736,7 @@ public final class CompanionPillar {
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
         ListTag saved = tag.getList("PillarSupports", Tag.TAG_COMPOUND);
-        for (int index = 0; index < saved.size() && supports.size() < MAX_SUPPORTS; index++) {
+        for (int index = 0; index < saved.size() && supports.size() < MAX_FOUNDATION_SUPPORTS; index++) {
             CompoundTag entry = saved.getCompound(index);
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));

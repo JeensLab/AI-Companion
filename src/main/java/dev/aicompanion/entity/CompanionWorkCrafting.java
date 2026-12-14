@@ -15,7 +15,14 @@ final class CompanionWorkCrafting {
 
     CompanionWorkCrafting(CompanionWork w) { this.w = w; }
 
-    void prepareShovel() {
+    void digStage(CompanionWork.Phase phase) {
+        if (phase == CompanionWork.Phase.SHOVEL) prepareShovel();
+        else if (w.job == CompanionWork.Job.FOUNDATION) w.foundation.endSupply(w.owner.getLastTaskResult());
+        else if (w.job == CompanionWork.Job.HOUSE) { w.phase = CompanionWork.Phase.BUILD; w.resetTarget(); }
+        else w.finish(w.owner.didLastTaskSucceed(), w.owner.getLastTaskResult());
+    }
+
+    private void prepareShovel() {
         if (CompanionTools.equip(w.owner, ItemTags.SHOVELS, Blocks.DIRT.defaultBlockState())) { startDigging(); return; }
         if (approachCraftingTable()) return;
         if (!w.items.moveHandMaterialsToBag()) return;
@@ -109,10 +116,12 @@ final class CompanionWorkCrafting {
     }
 
     /** A building's round: the stone it lacks, a pickaxe made first if he has none; the work goes back to the building once it is mined. */
-    void requestStone(int count) {
+    void requestStone(int count) { requestStone(count, CompanionWork.Phase.BUILD); }
+
+    void requestStone(int count, CompanionWork.Phase resume) {
         w.wantedStone = count; w.gathered = 0; w.stoneCollectedBefore = w.owner.collectedStone(); w.stoneLootRetried = false;
         w.stoneSearch = null; w.stoneCandidates = null; w.rejected.clear(); w.quarrySoil.clear(); w.quarryTried = w.selectingStone = false; w.exitCell = null; w.stairs = 0;
-        w.afterStone = CompanionWork.Phase.BUILD; w.phase = CompanionWork.Phase.PICKAXE;
+        w.afterStone = resume; w.phase = CompanionWork.Phase.PICKAXE;
     }
 
     /** A building's round: soil, sand or gravel dug where it lies. */

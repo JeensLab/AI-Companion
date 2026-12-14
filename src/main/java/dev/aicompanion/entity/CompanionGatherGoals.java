@@ -44,7 +44,7 @@ final class CompanionGatherGoals {
         /** Farther than this a tree with no route yet is walked to, nearer it is climbed or skipped as before. */
         private static final int FAR_TREE = 12;
         /** Where a trunk is chopped from: within reach, leaves cleared or in the way. */
-        private static final CompanionRoute.Need TRUNK = new CompanionRoute.Need(3.7, true, false, false);
+        private static final CompanionRoute.Need TRUNK = new CompanionRoute.Need(Math.sqrt(CompanionEntity.LOG_INTERACTION_RANGE_SQR), true, false, false);
         /** Most logs a bench and an axe cost. */
         private static final int AXE_WOOD = 3;
         private int crownFailures;
@@ -192,9 +192,10 @@ final class CompanionGatherGoals {
                 }
                 if (outcome == CompanionPillar.Outcome.WORKING) return;
             }
-            double distance = c.distanceToSqr(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
+            var eye = c.getEyePosition();
+            double distance = eye.distanceToSqr(target.getCenter());
             BlockPos leaves = CompanionMiningNavigation.obstructingLeaves(c, target);
-            if (leaves != null && c.distanceToSqr(leaves.getCenter()) <= CompanionEntity.LOG_INTERACTION_RANGE_SQR) {
+            if (leaves != null && eye.distanceToSqr(leaves.getCenter()) <= CompanionEntity.LOG_INTERACTION_RANGE_SQR) {
                 c.work.route.stop();
                 // The tool of the leaf in his hand before the first swing: the cracks and the break's own time are the shears', not the
                 // axe's for the trunk (a leaf comes down in one tick with them, six with whatever he holds).
@@ -204,7 +205,7 @@ final class CompanionGatherGoals {
                 }
                 return;
             }
-            if (distance <= CompanionEntity.LOG_INTERACTION_RANGE_SQR && CompanionMiningNavigation.visible(c, c.getEyePosition(), target)) {
+            if (distance <= CompanionEntity.LOG_INTERACTION_RANGE_SQR && CompanionMiningNavigation.visible(c, eye, target)) {
                 c.work.route.stop();
                 // With no axe, put away held building supplies and use a real empty hand.
                 if (c.getOffhandItem().is(ItemTags.AXES)) c.unequipForSupport("offhand");

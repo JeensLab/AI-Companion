@@ -32,7 +32,9 @@ import java.util.TreeSet;
  * the rest is left to the next sorting); his own things in the bag are never touched: only what he carries is put back.
  */
 final class CompanionSorting {
-    private static final double RADIUS = 6;
+    private static final double RADIUS = CompanionAskedPoint.SAME_PLACE;
+    /** How far from the player an asked point may be and still count: past it the player has gone elsewhere, and the sorting is around him. */
+    private static final double MAX_ASKED_DISTANCE = 64;
     /** How far he puts things back at a stop: the reach of a player's arm. */
     private static final double REACH = 4.5;
     private static final int MAX_CHESTS = 9;
@@ -69,7 +71,7 @@ final class CompanionSorting {
 
     /**
      * The set is fixed at the request: ordinary chests, and barrels while the setting allows other containers (not trapped, not under a block),
-     * within six blocks of the player, nearest first, a double one once.
+     * within six blocks of the player (where he stood at the request), nearest first, a double one once.
      */
     void begin(ServerLevel level) {
         // What a stopped sorting left in his bag is still the player's: this one puts it away too, as much of it as the bag still holds (review round 4, finding 3).
@@ -78,7 +80,22 @@ final class CompanionSorting {
         chests.clear(); places.clear(); opened.clear(); closing = false; started = false; tidyOnly = false; reordered = false; idle = 0; trips = 0; tripLimit = 0; shown = ItemStack.EMPTY; left = false;
         kinds = List.of(); keep = null; liveMask = 0;
         var player = w.owner.getOwnerPlayer();
-        Vec3 from = player == null ? w.owner.position() : player.position();
+        Vec3 here = player == null ? w.owner.position() : player.position();
+        // Where he was asked (a long job before it let the player walk away), if that is this dimension, loaded, not far from the player now and has
+        // chests; else around the player as ever (he may have said «разложи там» on the road and stand at his chests now).
+        CompanionAskedPoint asked = CompanionAskedPoint.parse(w.requestedItem);
+        Vec3 askedAt = asked == null ? null : asked.in(level);
+        List<BlockPos> found = askedAt == null || !level.hasChunkAt(BlockPos.containing(askedAt)) || askedAt.distanceToSqr(here) > MAX_ASKED_DISTANCE * MAX_ASKED_DISTANCE
+                ? List.of() : chestsAround(level, askedAt);
+        if (found.isEmpty()) found = chestsAround(level, here);
+        chests.addAll(found);
+        // The player counts chests, not containers: a double chest fills two places of the answer (BG266).
+        for (BlockPos pos : chests) places.add(placesAt(level, pos));
+        barrels = chests.stream().anyMatch(pos -> level.getBlockState(pos).is(Blocks.BARREL));
+    }
+
+    /** The sortable containers within reach of the point, nearest first, a double chest once, at most nine. */
+    private List<BlockPos> chestsAround(ServerLevel level, Vec3 from) {
         List<BlockPos> found = new ArrayList<>();
         for (BlockPos pos : w.chests.blockEntitiesNear(level, BlockPos.containing(from), (int) RADIUS + 1)) {
             BlockState state = level.getBlockState(pos);
@@ -87,10 +104,7 @@ final class CompanionSorting {
             found.add(pos.immutable());
         }
         found.sort(Comparator.comparingDouble(pos -> pos.getCenter().distanceToSqr(from)));
-        chests.addAll(found.subList(0, Math.min(MAX_CHESTS, found.size())));
-        // The player counts chests, not containers: a double chest fills two places of the answer (BG266).
-        for (BlockPos pos : chests) places.add(placesAt(level, pos));
-        barrels = chests.stream().anyMatch(pos -> level.getBlockState(pos).is(Blocks.BARREL));
+        return found.subList(0, Math.min(MAX_CHESTS, found.size()));
     }
 
     /** A double chest is two chests to the player, its left and right halves; a single one or a barrel is one. */

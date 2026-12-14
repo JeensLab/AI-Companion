@@ -42,10 +42,21 @@ final class CompanionExtinguish extends Goal {
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
+        path = plan(level);
+        return path != null;
+    }
+
+    /** Whether a run to the water would be taken now, for the goal of equal rank that waits in a cover (CompanionCover yields to it). */
+    boolean wouldRun(ServerLevel level) {
+        return c.waterBucket.extinguishOn && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level) && plan(level) != null;
+    }
+
+    /** The way out of the fire, if he gets there before the fire is out of itself. */
+    private Path plan(ServerLevel level) {
         Set<BlockPos> cells = cellsOut(level);
-        if (cells.isEmpty()) return false;
-        path = c.work.route.toCells(cells);
-        return path != null && path.getNodeCount() * STEP < c.getRemainingFireTicks();
+        if (cells.isEmpty()) return null;
+        Path way = c.work.route.toCells(cells);
+        return way != null && way.getNodeCount() * STEP < c.getRemainingFireTicks() ? way : null;
     }
 
     @Override public boolean canContinueToUse() {
@@ -93,7 +104,7 @@ final class CompanionExtinguish extends Goal {
     }
 
     /** Room for his body and a floor under it, nothing there that burns or hurts him (a fire, a campfire, magma). */
-    private static boolean standable(ServerLevel level, BlockPos cell) {
+    static boolean standable(ServerLevel level, BlockPos cell) {
         if (CompanionFootwork.hurts(level.getBlockState(cell)) || level.getBlockState(cell.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) return false;
         return level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() && level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()
                 && !level.getBlockState(cell.below()).getCollisionShape(level, cell.below()).isEmpty() && level.getFluidState(cell).isEmpty();

@@ -138,7 +138,8 @@ final class CompanionExpeditionStep {
             case DONE -> { if (++index == limit) dig.flush(); }
             case NO_TOOL -> { return Result.NO_TOOL; }
             case NO_HAND -> { return fail("не смог взять кирку в руку"); }
-            case FULL -> { return Result.FULL; }
+            // Ore in a cell of his way: a sealing rock goes before the trip ends on a full bag, never the last of them (as for a diamond).
+            case FULL -> { if (!dig.makeRoom(level)) return Result.FULL; }
             case STUCK -> {
                 dig.diagnoseDig(cells.get(index));
                 return fail("клетку не удалось разобрать: не вижу её, не дотягиваюсь или в ней жидкость");

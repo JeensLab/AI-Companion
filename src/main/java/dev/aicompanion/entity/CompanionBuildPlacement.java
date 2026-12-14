@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.Rotation;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,6 +32,7 @@ public final class CompanionBuildPlacement {
     public static final int TIMEOUT_TICKS = 20 * 120;
     /** The end of an order dropped while it waited for its place (given up, or another building chosen): nothing was done, the client does not say it. */
     public static final String DROPPED = "Место не выбрано: заказ снят, ничего не тронуто.";
+    public static final String PAUSED = "Стройка на паузе.";
     /** The end of an order nobody placed in time. */
     static final String TIMED_OUT = "строить не буду. Ничего не тронул.";
     /** A report of an order for a building that ended before its place was set: such an order is not kept among the tasks done. */
@@ -40,16 +43,43 @@ public final class CompanionBuildPlacement {
 
     /** One block of the building relative to its lowest corner (both halves of a door or a bed), for the ghost. */
     public record Block(BlockPos rel, BlockState state) { }
-    public record Preview(String name, int sizeX, int sizeY, int sizeZ, List<Block> blocks) { }
+    public record Preview(String name, int sizeX, int sizeY, int sizeZ, List<Block> blocks) {
+        /** Visual coverage only. An obstruction can hide a ghost without counting as a supplied material. */
+        public boolean refreshHidden(Level level, BlockPos corner, Set<BlockPos> replacements, Set<BlockPos> hidden) {
+            boolean changed = false;
+            var pos = new BlockPos.MutableBlockPos();
+            for (var block : blocks) {
+                var rel = block.rel();
+                pos.setWithOffset(corner, rel);
+                if (!level.hasChunkAt(pos)) continue;
+                var actual = level.getBlockState(pos);
+                boolean covered = replacements.contains(rel) || actual.is(block.state().getBlock())
+                        || !actual.isAir() && !actual.canBeReplaced();
+                changed |= covered ? hidden.add(rel) : hidden.remove(rel);
+            }
+            return changed;
+        }
+    }
     /**
      * A building with the place the player set for it in the window, as the order carries it: «name@x,y,z,turn». Only the client's own
      * order has it (the plan codec lets no such name through from the model), and the server checks the place again when the order begins.
      */
     public record Site(String name, BlockPos corner, int rotation) {
+        boolean contains(BlockPos pos) { return intersects(pos, 1, 1, 1); }
+
+        boolean intersects(BlockPos pos, int width, int height, int depth) {
+            int x = pos.getX() - corner.getX(), y = pos.getY() - corner.getY(), z = pos.getZ() - corner.getZ();
+            if (x <= -width || y <= -height || z <= -depth) return false;
+            var building = CompanionVillageBuildings.find(name);
+            boolean turn = rotation % 2 != 0;
+            return building != null && y < building.height() && x < (turn ? building.depth() : building.width())
+                    && z < (turn ? building.width() : building.depth());
+        }
+
         public String item() { return name + "@" + corner.getX() + "," + corner.getY() + "," + corner.getZ() + "," + rotation; }
         /** The name alone, for what is said and shown. */
         public static String nameOf(String item) { return item == null || item.indexOf('@') < 0 ? item : item.substring(0, item.indexOf('@')); }
-        static Site parse(String item) {
+        public static Site parse(String item) {
             if (item == null || item.indexOf('@') < 0) return null;
             String[] parts = item.substring(item.indexOf('@') + 1).split(",");
             try {
@@ -63,8 +93,13 @@ public final class CompanionBuildPlacement {
      * The answer to the player's Enter: the reason the building cannot go there, else whether the client is to make the order (false: the
      * order that waited took the place) and whether that order will wait for a work of his that is under way.
      */
-    public record Settled(String why, boolean order, boolean queued) {
+    public record Settled(String why, boolean order, boolean queued, CompanionFoundation.Proposal foundation) {
         Settled(String why) { this(why, false, false); }
+        Settled(String why, boolean order, boolean queued) { this(why, order, queued, null); }
+    }
+
+    public record FoundationOrder(long workId, String refusal) {
+        FoundationOrder(String refusal) { this(0, refusal); }
     }
 
     private CompanionBuildPlacement() { }
@@ -87,7 +122,7 @@ public final class CompanionBuildPlacement {
         var read = CompanionTemplates.load(level, house.building(), Rotation.NONE);
         if (read == null) return;
         if (site != null) {
-            String why = house.place(level, site.corner(), Rotation.values()[site.rotation()]);
+            String why = house.place(level, site.corner(), Rotation.values()[site.rotation()], true);
             if (why == null) {
                 house.takeDropNote();
                 if (player != null) player.sendSystemMessage(Component.literal(owner.getName().getString() + ": " + CompanionBuildSummary.of(level, owner, house.building(), read).line()));
@@ -123,19 +158,105 @@ public final class CompanionBuildPlacement {
         if (companion == null) return new Settled("Меня сейчас нет в мире.");
         if (building == null) return new Settled("Такой постройки я не знаю.");
         CompanionHouse waits = companion.work.awaitingHouse();
-        if (waits != null && waits.building().equals(building)) return new Settled(confirm(player, name, rotation, corner));
-        if (rotation < 0 || rotation >= Rotation.values().length) return new Settled("Не понял, как повернуть постройку.");
-        if (corner == null || companion.level() != player.level() || !(player.level() instanceof ServerLevel level)) return new Settled("Отсюда не получится построить.");
-        if (corner.distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE) return new Settled("Это дальше " + MAX_DISTANCE + " блоков от тебя, так далеко не строю.");
-        String why = CompanionHouse.refusalAt(companion, level, building, corner, Rotation.values()[rotation]);
-        if (why != null) return new Settled("Здесь строить нельзя: " + why + " Сдвинь призрак.");
+        if (waits != null && waits.building().equals(building)) {
+            String why = confirm(player, name, rotation, corner);
+            if (why == null) companion.work.buildPlans.confirm(waits.siteId());
+            return settlement(player, companion, building, rotation, corner, why);
+        }
+        var probe = new CompanionHouse(companion, true);
+        probe.building = building;
+        String why = placeNew(player, companion, probe, rotation, corner);
+        if (why != null) return settlement(player, companion, building, rotation, corner, why);
         if (waits != null) drop(companion, waits);
+        companion.work.buildPlans.confirm(new Site(building.name(), corner.immutable(), rotation));
         return new Settled(null, true, waits == null && companion.hasActiveWorkOrder());
+    }
+
+    private static Settled settlement(ServerPlayer player, CompanionEntity companion, CompanionVillageBuildings.Building building,
+                                      int turn, BlockPos corner, String why) {
+        if (why == null || !why.startsWith("Здесь строить нельзя: ") || !companion.work.foundation.enabled()
+                || "мостик".equals(building.kind())) return new Settled(why);
+        ServerLevel level = player.serverLevel();
+        var read = CompanionTemplates.load(level, building, Rotation.values()[turn]);
+        if (read == null) return new Settled(why);
+        for (int offset : new int[]{0, -1, 1, -2, 2, 3, 4, 5, 6}) {
+            var floor = corner.above(offset);
+            var house = new Site(building.name(), floor.above(), turn);
+            var plan = new CompanionFoundation.Plan(floor, read.sizeX(), read.sizeZ(), CompanionFoundation.Material.DIRT);
+            if (!validFoundationHouse(level, companion, plan, house, read)) continue;
+            if (companion.work.foundation.survey(level, plan, CompanionFoundation.headroom(read.sizeY())).refusal() != null) continue;
+            return new Settled("Здесь нужна ровная площадка. Выбери «Фундамент» в стройке.",
+                    false, false, new CompanionFoundation.Proposal(plan, house));
+        }
+        return new Settled(why);
+    }
+
+    private static boolean validFoundationHouse(ServerLevel level, CompanionEntity owner, CompanionFoundation.Plan plan,
+                                                Site house, CompanionTemplates.Loaded read) {
+        if (!plan.corner().above().equals(house.corner()) || plan.width() != read.sizeX() || plan.depth() != read.sizeZ()
+                || owner.work.buildPlans.overlaps(level, house.corner(), read)) return false;
+        var check = new CompanionSiteClearing(owner, owner.work.templateHouse);
+        check.use(read);
+        return check.assessFoundation(level, house.corner(), check.playerSites(level), Set.of(), true) >= 0;
+    }
+
+    public static void setFoundationEnabled(CompanionEntity companion, boolean enabled) { companion.work.foundation.enabled(enabled); }
+
+    private record FoundationSite(CompanionEntity owner, int headroom, CompanionFoundation.Survey survey, String refusal) {
+        FoundationSite(String refusal) { this(null, 0, null, refusal); }
+    }
+
+    /** The new confirmed site releases a house order still waiting for a corner, so the foundation can take its turn in the queue. */
+    public static String prepareFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return checked.refusal();
+        var waiting = checked.owner().work.awaitingHouse();
+        if (waiting != null) drop(checked.owner(), waiting);
+        return null;
+    }
+
+    public static FoundationOrder startFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var checked = checkFoundation(player, plan, house);
+        if (checked.refusal() != null) return new FoundationOrder(checked.refusal());
+        var companion = checked.owner();
+        var waiting = companion.work.awaitingHouse();
+        if (companion.fighting() || companion.isSelfRescuing()
+                || companion.hasActiveWorkOrder() && (waiting == null || house == null || !waiting.building().name().equals(house.name())))
+            return new FoundationOrder("Я сейчас занят. Подтверди фундамент, когда освобожусь.");
+        if (waiting != null) drop(companion, waiting);
+        return new FoundationOrder(companion.work.foundation.start(player.serverLevel(), plan, checked.headroom(), checked.survey()), null);
+    }
+
+    private static FoundationSite checkFoundation(ServerPlayer player, CompanionFoundation.Plan plan, Site house) {
+        var companion = CompanionEvents.getOwnedCompanion(player);
+        if (companion == null || companion.level() != player.level()) return new FoundationSite("Меня сейчас нет в этом мире.");
+        if (!companion.work.foundation.enabled()) return new FoundationSite("Фундаменты выключены в настройках стройки.");
+        if (plan == null || !plan.valid() || plan.corner().distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE)
+            return new FoundationSite("Размер или место фундамента вне доступной области.");
+        var level = player.serverLevel();
+        int headroom = CompanionFoundation.headroom(0);
+        if (house != null) {
+            var building = CompanionVillageBuildings.find(house.name());
+            if (building == null || house.rotation() < 0 || house.rotation() >= Rotation.values().length)
+                return new FoundationSite("Не удалось прочитать чертёж над фундаментом.");
+            var read = CompanionTemplates.load(level, building, Rotation.values()[house.rotation()]);
+            if (read == null || !validFoundationHouse(level, companion, plan, house, read))
+                return new FoundationSite("Для дома на этом фундаменте не осталось прохода или места.");
+            headroom = CompanionFoundation.headroom(read.sizeY());
+        }
+        var survey = companion.work.foundation.survey(level, plan, headroom);
+        return new FoundationSite(companion, headroom, survey, survey.refusal());
+    }
+
+    public static CompanionActionResult foundationResult(ServerPlayer player, long id) {
+        var owner = CompanionEvents.getOwnedCompanion(player);
+        return owner == null || owner.level() != player.level()
+                ? CompanionActionResult.cancelled("Не могу проверить работу: меня нет рядом.") : owner.workResult(id);
     }
 
     /** An order that waits for its place ends without one: its end is {@link #DROPPED}, not «work interrupted». */
     private static void drop(CompanionEntity companion, CompanionHouse house) {
-        house.replacing();
+        house.stopReason = DROPPED;
         companion.stopGatheringForPlayer();
         // Given up: «дострой» does not ask for the place again (an unfinished building the order was to replace is his to finish).
         house.forgetPlacement();
@@ -150,6 +271,28 @@ public final class CompanionBuildPlacement {
     public static String pendingName(ServerPlayer player) {
         CompanionHouse house = pending(player);
         return house == null ? null : house.building().name();
+    }
+
+    /** Compare the complete site, since several copies of the same building can be in the queue. */
+    public static Site activeSite(ServerPlayer player) {
+        CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+        if (companion == null || companion.level() != player.level()) return null;
+        CompanionHouse house = companion.work.building();
+        return house == null || !house.sited() ? null : house.siteId();
+    }
+
+    /** Inspect the unbuilt steps without advancing the live house's gathering limit. */
+    public static List<CompanionBuildSummary.Row> remaining(ServerPlayer player, Site site) {
+        CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+        if (companion == null || companion.level() != player.level()) return null;
+        CompanionHouse house = companion.work.building();
+        if (house != null && site.equals(activeSite(player)) && !house.steps.isEmpty()) {
+            var needs = house.remainingMaterials();
+            var brings = house.materials.plan(player.serverLevel(), needs).lacking().keySet();
+            return companion.work.buildPlans.rows(site, needs, brings);
+        }
+        var summary = summary(player, site.name());
+        return summary == null ? null : summary.rows();
     }
 
     /** The building of the catalogue turned {@code rotation} quarter-turns clockwise, for the ghost; null for a name not in the catalogue or a turn that is none. */
@@ -179,13 +322,20 @@ public final class CompanionBuildPlacement {
         CompanionHouse house = companion == null ? null : companion.work.awaitingHouse();
         if (house == null) return "Я сейчас не жду места для постройки.";
         if (name == null || !house.building().equals(CompanionVillageBuildings.find(name))) return "Я жду место для «" + house.building().name() + "», а не для другой постройки.";
+        String why = placeNew(player, companion, house, rotation, corner);
+        if (why != null) return why;
+        companion.workStatus(house.takeDropNote() + "Строю «" + house.building().name() + "» на " + corner.toShortString() + ", поворот " + rotation * 90 + "°.");
+        return null;
+    }
+
+    private static String placeNew(ServerPlayer player, CompanionEntity companion, CompanionHouse house, int rotation, BlockPos corner) {
         if (rotation < 0 || rotation >= Rotation.values().length) return "Не понял, как повернуть постройку.";
         if (corner == null || companion.level() != player.level() || !(player.level() instanceof ServerLevel level)) return "Отсюда не получится построить.";
         if (corner.distSqr(player.blockPosition()) > (double) MAX_DISTANCE * MAX_DISTANCE) return "Это дальше " + MAX_DISTANCE + " блоков от тебя, так далеко не строю.";
-        String why = house.place(level, corner, Rotation.values()[rotation]);
-        if (why != null) return "Здесь строить нельзя: " + why + " Сдвинь призрак.";
-        companion.workStatus(house.takeDropNote() + "Строю «" + house.building().name() + "» на " + corner.toShortString() + ", поворот " + rotation * 90 + "°.");
-        return null;
+        if (companion.work.buildPlans.hasLeftovers(new Site(house.building().name(), corner, rotation)))
+            return "Забери остатки из сундука прошлой стройки или сдвинь призрак.";
+        String why = house.place(level, corner, Rotation.values()[rotation], false);
+        return why == null ? null : "Здесь строить нельзя: " + why + " Сдвинь призрак.";
     }
 
     /** The player gives the placement up: the order is dropped, the world and the bag are as they were. */

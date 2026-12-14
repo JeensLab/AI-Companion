@@ -251,11 +251,22 @@ final class CompanionLava {
         return lava;
     }
 
-    /** Where his things lie they are safe to fetch: not in lava, and no lava running within two blocks of them. */
+    /** A steady flow or fall still makes the things beside it unsafe. Only a settled lake is a safe shore. */
     static boolean safeToFetch(Level level, BlockPos pos) {
-        if (level.getFluidState(pos).is(FluidTags.LAVA)) return false;
-        for (BlockPos near : BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2)))
-            if (level.isLoaded(near) && spreading(level, near)) return false;
+        return safeBank(level, pos, false);
+    }
+
+    /** A bucket leaves a flow in the hole it made. He can fill the next bucket once that flow stops changing. */
+    static boolean safeToScoop(Level level, BlockPos pos) {
+        return safeBank(level, pos, true);
+    }
+
+    private static boolean safeBank(Level level, BlockPos pos, boolean scooping) {
+        if (at(level, pos)) return false;
+        for (BlockPos near : BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))) {
+            if (!level.isLoaded(near)) continue;
+            if (scooping ? spreading(level, near) : at(level, near) && !lake(level, near)) return false;
+        }
         return true;
     }
 }

@@ -169,15 +169,32 @@ public final class CompanionWoodcutterTests {
         companion.setItem(0, new ItemStack(Items.DIRT, 6));
         // A stone ceiling with one hole: every side column is blocked, only the cell under the logs stays open.
         for (int x = 16; x <= 20; x++) for (int z = 14; z <= 18; z++) if (x != 18 || z != 16) h.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
-        h.setBlock(new BlockPos(18, 5, 16), Blocks.OAK_LOG); h.setBlock(new BlockPos(18, 6, 16), Blocks.OAK_LOG);
+        BlockPos lower = new BlockPos(18, 7, 16);
+        h.setBlock(lower, Blocks.OAK_LOG); h.setBlock(lower.above(), Blocks.OAK_LOG);
         boolean[] climbed = {false};
         h.onEachTick(() -> climbed[0] |= companion.getTemporarySupportCount() > 0);
         companion.startGatheringLogs(2);
         h.succeedWhen(() -> {
             done(h, companion);
-            h.assertTrue(h.getBlockState(new BlockPos(18, 5, 16)).isAir() && h.getBlockState(new BlockPos(18, 6, 16)).isAir(), "Hanging logs left: " + companion.getLastTaskResult());
+            h.assertTrue(h.getBlockState(lower).isAir() && h.getBlockState(lower.above()).isAir(), "Hanging logs left: " + companion.getLastTaskResult());
             h.assertTrue(climbed[0] && count(companion, Items.OAK_LOG) == 2, "No real climb or logs lost: " + companion.getStoredItemsSummary());
             h.assertTrue(companion.getTemporarySupportCount() == 0 && count(companion, Items.DIRT) == 6, "Supports not recovered: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** TREE5: within four blocks of his eyes, but the stone ceiling leaves no line of sight. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void doesNotCutAnOverheadLogThroughStone(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        BlockPos log = new BlockPos(16, 5, 16);
+        for (int x = 13; x <= 19; x++) for (int z = 13; z <= 19; z++) h.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+        h.setBlock(log, Blocks.OAK_LOG);
+        companion.startGatheringLogs(1);
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(!companion.didLastTaskSucceed() && h.getBlockState(log).is(Blocks.OAK_LOG)
+                    && count(companion, Items.OAK_LOG) == 0, companion.getLastTaskResult());
         });
     }
 

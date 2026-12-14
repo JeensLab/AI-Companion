@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -80,6 +81,155 @@ public final class CompanionBuildFarTests {
         companion.setFollowing(false);
         CompanionBuildPlacement.clientReady(player);
         return new Setup(companion, player);
+    }
+
+    /** The stock row is 41 blocks east and two south of the cottage centre, behind a neighbouring house. */
+    @GameTest(template = "large_search", timeoutTicks = 8500)
+    public static void resumedCottageUsesTheConfiguredChestRadius(GameTestHelper h) {
+        var corner = new BlockPos(38, GROUND, 54);
+        var stock = corner.offset(43, 1, 4);
+        resumeFromStock(h, corner, stock, stock.east(12), 64);
+    }
+
+    /** A short roaming range must not prevent a trip to a loaded warehouse beyond a single path search. */
+    @GameTest(template = "large_search", timeoutTicks = 11000)
+    public static void constructionStockBeyondOnePathSearchIsCollected(GameTestHelper h) {
+        var corner = new BlockPos(7, GROUND, 12);
+        var stock = corner.offset(111, 1, 4);
+        resumeFromStock(h, corner, stock, stock.south(54), 128);
+    }
+
+    private static void resumeFromStock(GameTestHelper h, BlockPos corner, BlockPos stock, BlockPos slabs, int radius) {
+        Setup s = farSetup(h, false, false, 64);
+        var c = s.companion;
+        var site = new CompanionBuildPlacement.Site("компактный дом", h.absolutePos(corner), 0);
+        // The cottage roof is one block higher than the large_search arena's barrier ceiling.
+        for (var pos : BlockPos.betweenClosed(corner.offset(-1, 5, -1), corner.offset(5, 5, 4))) h.setBlock(pos, Blocks.AIR);
+        var start = site.corner().offset(6, 1, -4);
+        c.moveTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+        s.player.teleportTo(start.getX() - 4, start.getY(), start.getZ());
+        h.setBlock(stock, Blocks.CHEST);
+        h.setBlock(stock.south(), Blocks.SPRUCE_PLANKS);
+        h.setBlock(stock.south().above(), Blocks.SPRUCE_PLANKS);
+        h.setBlock(stock.above(), Blocks.OAK_WALL_SIGN);
+        var chest = (Container) h.getLevel().getBlockEntity(h.absolutePos(stock));
+        h.setBlock(slabs, Blocks.CHEST);
+        var second = (Container) h.getLevel().getBlockEntity(h.absolutePos(slabs));
+        second.setItem(0, new ItemStack(Items.OAK_SLAB, 64));
+        int slot = 0;
+        for (var row : CompanionBuildPlacement.summary(s.player, site.name()).rows())
+            if (row.item() != Items.OAK_SLAB) chest.setItem(slot++, new ItemStack(row.item(), 64));
+        for (int z = -2; z <= 5; z++) for (int y = 1; y <= 3; y++)
+            h.setBlock(corner.offset(15, y, z), Blocks.WHITE_TERRACOTTA);
+        boolean[] started = {false}, resumed = {false}, visited = {false, false};
+        h.runAfterDelay(5, () -> {
+            var placement = CompanionBuildPlacement.settle(s.player, site.name(), 0, site.corner());
+            h.assertTrue(placement.why() == null, "Site refused: " + placement.why());
+            // Resume an older 3/87 save with the workbench already covering an unfinished floor cell.
+            h.setBlock(corner.offset(2, 0, 1), Blocks.OAK_PLANKS);
+            h.setBlock(corner.offset(3, 0, 1), Blocks.OAK_PLANKS);
+            h.setBlock(corner.offset(1, 1, 2), Blocks.CRAFTING_TABLE);
+            var data = new net.minecraft.nbt.CompoundTag();
+            c.addAdditionalSaveData(data);
+            var plan = data.getList("ConstructionSites", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+            plan.putInt("Total", 87);
+            plan.putLongArray("Placed", new long[]{(1L << 13) | (1L << 15) | (1L << 24)});
+            c.readAdditionalSaveData(data);
+            c.setSearchRadius(64);
+            CompanionBuildPlans.siteChests(c, true, 32);
+            h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Cottage refused");
+            started[0] = true;
+        });
+        h.onEachTick(() -> {
+            if (!started[0]) return;
+            if (!visited[0] && chest.countItem(Items.COBBLESTONE) < 64) {
+                h.assertTrue(resumed[0] && c.distanceToSqr(h.absolutePos(stock).getCenter()) <= 11, "Took supplies outside reach or radius");
+                visited[0] = true;
+            }
+            if (!visited[1] && second.countItem(Items.OAK_SLAB) < 64) {
+                h.assertTrue(resumed[0] && c.distanceToSqr(h.absolutePos(slabs).getCenter()) <= 11, "Remote slab withdrawal");
+                visited[1] = true;
+            }
+            if (c.hasActiveWorkOrder()) return;
+            if (!resumed[0]) {
+                h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("3 из 87")
+                        && c.getLastTaskResult().contains("32 бл."), c.getLastTaskResult());
+                var tag = new net.minecraft.nbt.CompoundTag();
+                c.addAdditionalSaveData(tag);
+                c.readAdditionalSaveData(tag);
+                c.setSearchRadius(16);
+                CompanionBuildPlans.siteChests(c, true, radius);
+                resumed[0] = true;
+                h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Resume rejected");
+                return;
+            }
+            h.assertTrue(c.didLastTaskSucceed() && visited[0] && visited[1], c.getLastTaskResult());
+            h.assertTrue(chest.countItem(Items.COBBLESTONE) == 50 && chest.countItem(Items.OAK_PLANKS) == 23
+                    && chest.countItem(Items.CRAFTING_TABLE) == 64 && second.countItem(Items.OAK_SLAB) == 60,
+                    "Wrong stock remaining after the build");
+            for (var b : CompanionBuildPlacement.preview(h.getLevel(), site.name(), 0).blocks())
+                h.assertTrue(h.getLevel().getBlockState(site.corner().offset(b.rel())).is(b.state().getBlock()), "Missing " + b.rel());
+            h.assertTrue(CompanionBuildPlans.read(s.player, Set.of()).isEmpty(), "Site not released");
+            h.succeed();
+        });
+    }
+
+    /** A saved bench by the warehouse used to pull him out of the site's walking radius on every return. */
+    @GameTest(template = "large_search", timeoutTicks = 3200)
+    public static void resumeWithoutStrippedLogsDoesNotShuttleToTheOldBench(GameTestHelper h) {
+        Setup s = farSetup(h, false, false, 64);
+        var c = s.companion;
+        var corner = new BlockPos(12, GROUND, 12);
+        var site = new CompanionBuildPlacement.Site("деревенский дом", h.absolutePos(corner), 1);
+        var bench = corner.offset(5, 1, 32);
+        var start = site.corner().offset(2, 1, 9);
+        c.moveTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+        s.player.teleportTo(start.getX() - 4, start.getY(), start.getZ());
+        for (var pos : BlockPos.betweenClosed(corner.offset(-1, 5, -1), corner.offset(7, 5, 7))) h.setBlock(pos, Blocks.AIR);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        h.setBlock(bench.east(), Blocks.CHEST);
+        var chest = (Container) h.getLevel().getBlockEntity(h.absolutePos(bench.east()));
+        chest.setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        c.setItem(0, new ItemStack(Items.OAK_DOOR));
+        var placement = CompanionBuildPlacement.settle(s.player, site.name(), site.rotation(), site.corner());
+        h.assertTrue(placement.why() == null, "Site refused: " + placement.why());
+        for (var block : CompanionBuildPlacement.preview(h.getLevel(), site.name(), site.rotation()).blocks()) {
+            if (block.state().is(Blocks.STRIPPED_OAK_LOG) || block.state().is(Blocks.OAK_DOOR)) continue;
+            h.getLevel().setBlock(site.corner().offset(block.rel()), block.state(), 2);
+        }
+        var data = CompanionHouseTests.saved(c);
+        var build = data.getCompound("TemplateBuild");
+        build.putString("Building", site.name());
+        build.putLong("Base", site.corner().asLong());
+        build.putInt("Rotation", site.rotation());
+        build.putString("Dimension", h.getLevel().dimension().location().toString());
+        build.putLong("Workbench", h.absolutePos(bench).asLong());
+        build.putInt("Total", 149);
+        build.put("Woods", new net.minecraft.nbt.CompoundTag());
+        data.put("TemplateBuild", build);
+        c.readAdditionalSaveData(data);
+        CompanionBuildPlans.siteChests(c, true, 64);
+        h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Resume refused");
+        boolean[] supplied = {false};
+        h.onEachTick(() -> {
+            if (!supplied[0]) h.assertTrue(h.getTick() < 400 && c.distanceToSqr(h.absolutePos(bench).getCenter()) > 6 * 6,
+                    "Left for the bench without a recipe: " + c.getLastTaskResult());
+            if (c.hasActiveWorkOrder()) return;
+            if (!supplied[0]) {
+                h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("16 × " + Items.STRIPPED_OAK_LOG.getDescription().getString()),
+                        c.getLastTaskResult());
+                var rows = CompanionBuildPlans.read(s.player, Set.of(site)).getFirst().rows();
+                h.assertTrue(rows.size() == 1 && rows.getFirst().item() == Items.STRIPPED_OAK_LOG, "Door still pending: " + rows);
+                chest.setItem(1, new ItemStack(Items.STRIPPED_OAK_LOG, 20));
+                supplied[0] = true;
+                h.assertTrue(c.startWork("build_house", site.item(), 1).success(), "Supplied resume refused");
+                return;
+            }
+            h.assertTrue(c.didLastTaskSucceed(), c.getLastTaskResult());
+            h.assertTrue(chest.countItem(Items.OAK_LOG) == 64 && chest.countItem(Items.STRIPPED_OAK_LOG) == 4, "Wrong logs used");
+            h.assertTrue(CompanionBuildPlans.read(s.player, Set.of()).isEmpty(), "Finished site still present");
+            h.succeed();
+        });
     }
 
     /** Two trees on the site, to be cleared once he is there. */

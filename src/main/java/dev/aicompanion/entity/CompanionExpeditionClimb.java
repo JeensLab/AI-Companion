@@ -20,7 +20,7 @@ final class CompanionExpeditionClimb {
     private enum Phase { WALK, TRAVEL, UNPLUG, CUT_OUT, STAIRS_TO_WAY, STAIRS_UP }
 
     /** Two cells of the way further apart than this (squared) are not neighbours: the record has a gap between them. */
-    private static final double GAP = 9;
+    static final double GAP = 9;
     private static final int OWN_STEPS = 4, MAX_PLUGS = 8, IRON_FOR_PLUGS = 8;
     private static final double TRAVEL_NEAR = 1.0;
     /** Rescues to try for one climb, and the ticks given to all of them to start: the rescue waits a standstill of three seconds and an answer of the route search. */

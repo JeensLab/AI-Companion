@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
+import dev.aicompanion.entity.CompanionAskedPoint;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionCourse;
 import dev.aicompanion.entity.CompanionEntity;
@@ -35,7 +36,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     public static final int WORK_LIMIT_SECONDS = 660;
     private static final int DIG_RETREAT_SECONDS = 360;
     public static final int GATHER_LIMIT_SECONDS = 185;
-    private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
+    private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
             "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
@@ -70,6 +71,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final boolean goal;
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
+    /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
+    private volatile CompanionAskedPoint asked;
 
     public CompanionServerPlanPort(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         this(server, playerId, trace, cancelled, (plan, index) -> { });
@@ -109,6 +112,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** Whether a step of this kind is waited for by its own work id (the plan must not report it before the walk ends). */
     public static boolean tracksWork(String action) { return TRACKED_WORK.contains(action) || "fish".equals(action) || "break_block".equals(action) || "open_end_portal".equals(action) || "sleep".equals(action); }
+
+    /** The point the player asked at, for the steps done around him (sort_chests). Returns this. */
+    CompanionServerPlanPort askedAt(CompanionAskedPoint point) { asked = point; return this; }
+
+    /** What a sort_chests step carries as its item: the point it was asked at (the sorting checks it), never what the model wrote. */
+    private String sortItem() { return asked == null ? "" : asked.encode(); }
 
     @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
 
@@ -285,7 +294,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             try {
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
-                else result = CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem() : action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }

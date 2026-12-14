@@ -117,6 +117,7 @@ public final class CompanionChatScreen extends Screen {
         announceThinking(OpenRouterClient.isBusy());
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
         float viewYaw = viewYaw();
+        var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
 
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
@@ -148,7 +149,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionAmbientClient.replyDelivered(replyText);
                 if (!reply.actions().isEmpty()) {
                     long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                    CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace).whenComplete((actionReport, actionError) ->
+                    CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
@@ -424,6 +425,12 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
+    static void resumeBuild(String order, boolean byPlayer) {
+        var trace = CompanionDiagnostics.newTrace();
+        if (byPlayer) addVoiceReply(CompanionDialogue.RESUME_BUILD, trace, "local_acknowledgement");
+        runLocalActions(List.of(new PlannedAction("build_house", 0, 1, order)), trace);
+    }
+
     private static void runLocalActions(List<PlannedAction> actions, String trace) {
         runLocalActions(actions, null, trace);
     }
@@ -665,6 +672,7 @@ public final class CompanionChatScreen extends Screen {
 
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
         float viewYaw = viewYaw();
+        var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
@@ -698,7 +706,7 @@ public final class CompanionChatScreen extends Screen {
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty()) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace).whenComplete((report, actionError) -> minecraft.execute(() -> {
+                CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
                 }));
             }
@@ -967,7 +975,8 @@ public final class CompanionChatScreen extends Screen {
     private static boolean answerAbilities(String action, String text, String trace) {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
-                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get());
+                OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
+                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;

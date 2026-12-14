@@ -86,6 +86,9 @@ final class CompanionArchery {
         return target instanceof FlyingMob || distance >= (aiming ? BLADE_RANGE : BOW_RANGE);
     }
 
+    /** Whether the bow would take this foe, without touching the hand-over between bow and blade (CompanionCover asks of another foe). */
+    boolean wouldShoot(LivingEntity target) { return aiming(target); }
+
     /** While the bow is out the shield stays down: both are held with the same use of the hands. */
     boolean aiming() { return aiming; }
 

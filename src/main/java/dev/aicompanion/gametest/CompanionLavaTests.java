@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionDeathTrip;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -138,6 +139,39 @@ public final class CompanionLavaTests {
         });
     }
 
+    /** LVFLW: a fall that has stopped spreading is still running lava, even with no fluid tick pending. */
+    @GameTest(template = "tall_tree", batch = "lava_fall_goal", timeoutTicks = 600)
+    public static void aGoalLeavesThingsBesideASteadyLavaFall(GameTestHelper h) {
+        var f = deathByFall(h);
+        ItemEntity things = drop(h, f, Items.DIAMOND, 3, 9.5, 2.5, 16.5);
+        died(h, f, new BlockPos(9, 2, 16));
+        h.succeedWhen(() -> {
+            h.assertTrue(f.c.autonomy().said().stream().anyMatch(line -> line.contains("Мои вещи остались там") && line.contains("лав")),
+                    "No refusal at the fall: " + f.c.autonomy().said());
+            h.assertTrue(things.isAlive() && things.getItem().getCount() == 3 && count(f.c, Items.DIAMOND) == 0, "Took the diamonds by the fall");
+        });
+    }
+
+    /** Outside a goal the walk judges each stack: two blocks from the fall is still unsafe, three is clear. */
+    @GameTest(template = "tall_tree", batch = "lava_fall_walk", timeoutTicks = 1200)
+    public static void aDeathWalkTakesOnlyThingsClearOfASteadyLavaFall(GameTestHelper h) {
+        var f = deathByFall(h);
+        h.runAfterDelay(SETTLE, () -> {
+            ItemEntity near = drop(h, f, Items.DIAMOND, 2, 10.5, 2.2, 16.5);
+            ItemEntity far = drop(h, f, Items.EMERALD, 3, 11.5, 2.2, 14.5);
+            DeathTestKit.place(h, f.c, near.blockPosition(), 20, near, far);
+            h.assertTrue(DeathTestKit.setOut(h, f.c), "Did not set out for the safe stack");
+            h.succeedWhen(() -> {
+                h.assertTrue(!f.c.deathTrip.active(), "Still walking");
+                var left = f.c.deathTrip.verdict(near.getUUID());
+                h.assertTrue(left != null && left.fate() == CompanionDeathTrip.Fate.UNREACHABLE && left.reason().contains("лав"),
+                        "Walked to the stack by the fall: " + left);
+                h.assertTrue(near.isAlive() && near.getItem().getCount() == 2 && count(f.c, Items.DIAMOND) == 0, "Took the unsafe stack");
+                h.assertTrue(!far.isAlive() && count(f.c, Items.EMERALD) == 3, "Did not fetch the safe stack");
+            });
+        });
+    }
+
     // ---- Arenas ----
 
     /**
@@ -197,6 +231,22 @@ public final class CompanionLavaTests {
         p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID()); CompanionEvents.getOwnedCompanion(p);
         c.setItem(0, new ItemStack(Items.IRON_INGOT, 29)); c.setItem(1, new ItemStack(Items.STICK, 3));
         return new Fixture(h, c, p);
+    }
+
+    /** A spring in the wall pours down its face into a pit at x 8. The open bank begins at x 9. */
+    private static Fixture deathByFall(GameTestHelper h) {
+        var f = deathArena(h);
+        box(h, 7, 1, 15, 8, 4, 17, Blocks.STONE);
+        h.setBlock(new BlockPos(9, 4, 16), Blocks.STONE);
+        h.setBlock(new BlockPos(8, 4, 16), Blocks.LAVA);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(8, y, 16), Fluids.FLOWING_LAVA.getFlowing(8, true).createLegacyBlock());
+        h.runAfterDelay(SETTLE - 1, () -> {
+            BlockPos fall = h.absolutePos(new BlockPos(8, 2, 16));
+            var fluid = h.getLevel().getFluidState(fall);
+            h.assertTrue(fluid.is(Fluids.FLOWING_LAVA) && !h.getLevel().getFluidTicks().hasScheduledTick(fall, fluid.getType()),
+                    "Expected a steady lava fall: " + fluid);
+        });
+        return f;
     }
 
     private static ItemEntity drop(GameTestHelper h, Fixture f, Item item, int count, double x, double y, double z) {

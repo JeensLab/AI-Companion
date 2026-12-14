@@ -6,10 +6,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What a building of the catalogue takes, as the bag stands: one row per material with what it needs, what the bag holds and who gets
@@ -20,7 +22,16 @@ public final class CompanionBuildSummary {
     /** Who provides the missing part of a row: nobody (the bag covers it), he (gets or makes it) or the player (he cannot). */
     public enum Who { COVERED, COMPANION, PLAYER }
 
-    public record Row(Item item, int need, int have, Who who) { }
+    public record Row(Item item, int need, int have, Who who) {
+        public String hint(String companion, boolean chest) {
+            int missing = Math.max(0, need - have);
+            return switch (who) {
+                case COVERED -> "Материалов хватает.";
+                case COMPANION -> companion + " добудет ещё " + missing + ".";
+                case PLAYER -> "Положи ещё " + missing + (chest ? " в сундук рядом со стройкой или в сумку." : " в сумку компаньона.");
+            };
+        }
+    }
 
     /** {@code width x depth x height} are the template's own size. */
     public record Summary(String name, int width, int depth, int height, List<Row> rows) {
@@ -41,18 +52,27 @@ public final class CompanionBuildSummary {
         var materials = new CompanionHouseMaterials(owner);
         materials.chooseWoods(level, read.cells());
         Map<Item, Integer> required = required(materials, read);
-        var lacking = materials.next(level, required).lacking();
+        var player = materials.plan(level, required).lacking().keySet();
+        return new Summary(building.name(), read.sizeX(), read.sizeZ(), read.sizeY(), rows(owner, required, player, null));
+    }
+
+    static List<Row> rows(CompanionEntity owner, Map<Item, Integer> required, Set<Item> player, CompanionSiteChest chest) {
         List<Row> rows = new ArrayList<>();
         required.forEach((item, need) -> {
-            int have = carried(owner, item);
-            rows.add(new Row(item, need, have, have >= need ? Who.COVERED : lacking.containsKey(item) ? Who.PLAYER : Who.COMPANION));
+            int have = carried(owner, item) + (chest == null ? 0 : chest.countItem(item));
+            rows.add(new Row(item, need, have, have >= need ? Who.COVERED : player.contains(item) ? Who.PLAYER : Who.COMPANION));
         });
-        return new Summary(building.name(), read.sizeX(), read.sizeZ(), read.sizeY(), List.copyOf(rows));
+        return List.copyOf(rows);
     }
 
     /** The items the building takes, as it would be built with these materials, by the layer they are first needed in (planks last, as the building plans its materials). */
     static Map<Item, Integer> required(CompanionHouseMaterials materials, CompanionTemplates.Loaded read) {
-        var cells = read.cells().stream().sorted(Comparator.comparingInt(CompanionTemplates.Cell::stage)).toList();
+        return required(materials, read, new BitSet());
+    }
+
+    static Map<Item, Integer> required(CompanionHouseMaterials materials, CompanionTemplates.Loaded read, BitSet placed) {
+        var cells = java.util.stream.IntStream.range(0, read.cells().size()).filter(i -> !placed.get(i))
+                .mapToObj(read.cells()::get).sorted(Comparator.comparingInt(CompanionTemplates.Cell::stage)).toList();
         Map<Item, Integer> required = new LinkedHashMap<>();
         for (boolean last : new boolean[]{false, true}) for (var cell : cells) {
             Item item = materials.adapt(cell.state()).getBlock().asItem();
@@ -61,7 +81,7 @@ public final class CompanionBuildSummary {
         return required;
     }
 
-    private static int carried(CompanionEntity owner, Item item) {
+    static int carried(CompanionEntity owner, Item item) {
         int count = owner.getMainHandItem().is(item) ? owner.getMainHandItem().getCount() : 0;
         if (owner.getOffhandItem().is(item)) count += owner.getOffhandItem().getCount();
         for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(item)) count += owner.getItem(slot).getCount();

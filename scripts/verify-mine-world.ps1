@@ -17,7 +17,7 @@ if(-not $env:JAVA_HOME){
     $taskJdk=Get-ChildItem -LiteralPath (Join-Path $taskGradleHome 'jdks') -Directory -Filter '*-21-*' -ErrorAction SilentlyContinue | Select-Object -First 1
     if($taskJdk){$env:JAVA_HOME=$taskJdk.FullName}
 }
-$taskProps="online-mode=false`nserver-port=0`nlevel-type=minecraft:normal`nlevel-seed=$Seed`nspawn-protection=0`nmax-tick-time=-1`nview-distance=4`nsimulation-distance=4`nspawn-monsters=true`nspawn-animals=false`nspawn-npcs=false`ngenerate-structures=true`n"
+$taskProps="online-mode=false`nserver-port=0`nlevel-type=minecraft:normal`nlevel-seed=$Seed`nspawn-protection=0`nmax-tick-time=-1`nview-distance=4`nsimulation-distance=4`nspawn-monsters=true`nspawn-animals=true`nspawn-npcs=false`ngenerate-structures=true`n"
 $taskDiagnostics=Join-Path $taskRoot 'build/diagnostics'
 $taskSummary=Join-Path $taskDiagnostics "$RunName-summary.json"
 New-Item -ItemType Directory -Force -Path $taskDiagnostics | Out-Null

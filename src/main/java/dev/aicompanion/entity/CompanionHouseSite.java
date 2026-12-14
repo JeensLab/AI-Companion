@@ -57,6 +57,17 @@ final class CompanionHouseSite {
         return level.getEntities(owner, new AABB(pos).minmax(new AABB(second)), entity -> entity.isAlive() && entity.blocksBuilding).stream().findFirst().orElse(null);
     }
 
+    // Gathering starts from the local bench. Outside the site, only take a short trip for an actual recipe.
+    // Otherwise the walk to the site turns him back halfway to a remembered bench (e.g. for stripped logs).
+    boolean shouldReturnToBench(ServerLevel level, BlockPos bench) {
+        if (!template) return true;
+        var size = house.loaded;
+        AABB box = new AABB(house.base).expandTowards(size.sizeX() - 1, size.sizeY() - 1, size.sizeZ() - 1);
+        if (box.distanceToSqr(bench.getCenter()) <= CompanionSiteWalk.START * CompanionSiteWalk.START) return true;
+        return bench.distSqr(owner.blockPosition()) <= CompanionWork.BENCH_TRIP * CompanionWork.BENCH_TRIP
+                && owner.work.buildPlans.needsBench(level, house);
+    }
+
     /** A cell near him for a bench, off the building's own ground and its margin of a block. */
     BlockPos tableSite(ServerLevel level, BlockPos base, int width, int depth) {
         for (int radius = 1; radius <= 4; radius++) for (int dy : new int[]{0, -1, 1}) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
@@ -117,7 +128,7 @@ final class CompanionHouseSite {
 
     private boolean clear(ServerLevel level, BlockPos corner, int width, int depth, int height, boolean digging, Predicate<BlockPos> players) {
         // Nobody placed it (no ghost): only plants, trees and the ground are broken for it, nothing that might be a player's.
-        if (template) { if (clearing.assess(level, corner, digging, players, true) < 0) return false; }
+        if (template) { if (clearing.assess(level, corner, digging, players, true, java.util.Set.of()) < 0) return false; }
         else for (int x = -1; x <= width; x++) for (int z = -1; z <= depth; z++) {
             BlockPos floor = corner.offset(x, -1, z);
             if (!level.hasChunkAt(floor) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || !level.getFluidState(floor).isEmpty()) return false;

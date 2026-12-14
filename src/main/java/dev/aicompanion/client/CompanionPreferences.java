@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.Minecraft;
 
@@ -32,12 +33,17 @@ public final class CompanionPreferences {
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
         boolean caveExit = OpenRouterConfig.CAVE_EXIT.get(), deathPlaces = OpenRouterConfig.PLAYER_DEATH_PLACES.get();
         boolean activityOffers = CompanionActivityClient.enabled();
+        boolean playerBlocks = OpenRouterConfig.BUILD_PLAYER_BLOCKS.get();
+        boolean siteChest = OpenRouterConfig.BUILD_SITE_CHEST.get();
+        boolean foundation = OpenRouterConfig.BUILD_FOUNDATION.get();
+        int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
         CompanionMemoryFlow.bind(server, playerId, longTerm);
         CompanionMemoryFlow.shortMurmurs(OpenRouterConfig.SHORT_MURMURS.get());
         long session = OpenRouterClient.generation();
+        long generation = CompanionActionExecutor.currentPlanGeneration();
         long forgetEpoch = CompanionMemoryView.forgetEpoch();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
@@ -74,6 +80,16 @@ public final class CompanionPreferences {
                 companion.autonomy().setStoresInPlayersChests(OpenRouterConfig.PLAYERS_CHESTS.get());
                 companion.setPickUpNearby(OpenRouterConfig.PICK_UP_NEARBY.get(), OpenRouterConfig.PICK_UP_RADIUS.get());
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
+                CompanionBuildPlans.acceptPlayerBlocks(companion, playerBlocks);
+                CompanionBuildPlans.siteChests(companion, siteChest, chestRadius);
+                dev.aicompanion.entity.CompanionBuildPlacement.setFoundationEnabled(companion, foundation);
+                if (companion.level() == player.level()) {
+                    String order = CompanionBuildPlans.takeInterrupted(companion);
+                    if (order != null) client.execute(() -> {
+                        if (client.level == clientWorld && generation == CompanionActionExecutor.currentPlanGeneration()
+                                && !CompanionActionExecutor.hasPendingRequests()) CompanionChatScreen.resumeBuild(order, false);
+                    });
+                }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
