@@ -32,11 +32,11 @@ final class CompanionPlacement {
         if (c.knownCraftingTables().stream().noneMatch(pos -> pos.distSqr(c.blockPosition()) <= CompanionWork.BENCH_TRIP * CompanionWork.BENCH_TRIP)) return false;
         // At a stonecutter in reach its recipes count here and at the bench alike: stairs are cut here, not made from six at the bench.
         boolean cutter = inReach(Blocks.STONECUTTER) != null;
+        // One plan, the one at a bench (the other makes a bench first and costs more), answers the whole question: a plan
+        // of 64 chests costs 7-15 ms in the tick of the order (#149). Possible at a bench, and the chain makes something at the 3×3 grid,
+        // so here it needs a bench set down (or cannot be made without one): walk to the one known.
         var atBench = CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, true, cutter);
-        if (!atBench.success()) return false;
-        // Possible at a bench, and here it either needs one set down or is impossible without one.
-        var here = CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, false, cutter);
-        return here.placeTable() || !here.success();
+        return atBench.success() && atBench.needsBench();
     }
 
     public CompanionActionResult craftItemResult(String requestedItemId, int requestedCount) {

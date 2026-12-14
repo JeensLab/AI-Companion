@@ -43,9 +43,26 @@ public final class CompanionCrafting {
 
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
-    /** cutter: some step was cut at the stonecutter, so the gesture and the sound are made there. */
+    /** The crafting recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
+    private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> craftingByResult;
+
+    private List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>> craftingFor(Item item) {
+        if (craftingByResult == null) {
+            craftingByResult = new java.util.HashMap<>();
+            for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING))
+                craftingByResult.computeIfAbsent(holder.value().getResultItem(level.registryAccess()).getItem(), made -> new ArrayList<>()).add(holder);
+        }
+        return craftingByResult.getOrDefault(item, List.of());
+    }
+
+    /** cutter: some step was cut at the stonecutter, so the gesture and the sound are made there. needsBench: the chain makes something at the 3×3 grid, a bench set down or one at hand. */
     public record Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable,
-                       boolean shortage, boolean cutter, Item missingItem) {
+                       boolean shortage, boolean cutter, Item missingItem, boolean needsBench) {
+        public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable,
+                    boolean shortage, boolean cutter, Item missingItem) {
+            this(success, message, inventory, placeTable, shortage, cutter, missingItem, false);
+        }
+
         public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable) {
             this(success, message, inventory, placeTable, false, false, null);
         }
@@ -89,7 +106,7 @@ public final class CompanionCrafting {
         // The same step in a row (four stairs cut one by one) is said once with the counts added; a cut step says where it was cut.
         String chain = String.join("; ", merged(planner.steps));
         return new Plan(true, (planner.usedCutter ? "Нарезал на камнерезе " : "Скрафтил ") + made + " «" + target.getDescription().getString() + "»."
-                + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null);
+                + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null, benchFirst || planner.needsTable);
     }
 
     /** A bench made and taken out of the bag before the chain: the cell it was made in is free again for what follows. */
@@ -181,9 +198,8 @@ public final class CompanionCrafting {
             while (count(bag, target) < wanted) {
                 int before = count(bag, target);
                 boolean crafted = cutterNearby && cut(bag, target);
-                if (!crafted) for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
+                if (!crafted) for (var holder : craftingFor(target)) {
                     CraftingRecipe recipe = holder.value();
-                    if (recipe.getResultItem(level.registryAccess()).getItem() != target) continue;
                     NonNullList<ItemStack> trial = copy(bag);
                     int checkpoint = steps.size();
                     boolean previousTable = needsTable, previousCutter = usedCutter;
