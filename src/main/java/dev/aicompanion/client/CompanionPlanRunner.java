@@ -465,10 +465,10 @@ public final class CompanionPlanRunner {
         if (run.craftLack != null && run.obtain != null && !run.port.cancelled()) {
             String lack = run.craftLack;
             run.craftLack = null;
-            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenCompose(have -> {
-                String line = lackLine(lack, fresh, have);
-                return giveUpObtain(run, index, line == null ? reason : line + " " + reason);
-            }));
+            // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
+            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenApply(have -> lackLine(lack, fresh, have)))
+                    .handle((line, failure) -> failure == null ? line : null)
+                    .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
         PlannedAction obtain = run.obtain;
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made. Read before builtAfter is cleared below.

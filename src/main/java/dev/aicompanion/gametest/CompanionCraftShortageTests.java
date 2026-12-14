@@ -51,7 +51,32 @@ public final class CompanionCraftShortageTests {
         String ironSpoken = CompanionDialogue.summarize(buckets, CompanionPlanRunner.run(buckets, ironPort).join().report());
         String ironLine = "Не хватает «" + CompanionDialogue.itemName(INGOT) + "»: нужно ещё 1, у меня 5.";
         h.assertTrue(ironSpoken.startsWith(ironLine), ironSpoken);
+        // The torches are got after all; a later obtain of the plan given up is not the craft's: the coal is not said of it.
+        var then = List.of(new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("obtain_item", 0, 10, "minecraft:obsidian"));
+        String thenReport = CompanionPlanRunner.run(then, new GotThenRefusedPort()).join().report();
+        h.assertTrue(thenReport.contains("План остановлен: ") && !thenReport.contains("Не хватает"), thenReport);
         h.succeed();
+    }
+
+    /** The torches' chain is got (each plan after a step is what is left of it); any other obtain is refused by the planner. */
+    private static final class GotThenRefusedPort implements CompanionPlanRunner.Port {
+        private boolean refused, mined, crafted;
+        @Override public String trace() { return "gametest-lack-then"; }
+        @Override public boolean cancelled() { return false; }
+        @Override public CompletableFuture<State> state(PlannedAction action) { return CompletableFuture.completedFuture(IDLE); }
+        @Override public CompletableFuture<Void> pause(int seconds) { return CompletableFuture.completedFuture(null); }
+        @Override public CompletableFuture<Expansion> expand(PlannedAction action) {
+            var craft = new PlannedAction("craft_item", 0, 16, TORCH);
+            var verify = new PlannedAction("verify_item", 0, 16, TORCH);
+            return CompletableFuture.completedFuture(!TORCH.equals(action.item()) ? new Expansion(List.of(), "Рядом не вижу, где взять «Обсидиан».")
+                    : crafted ? steps(verify) : mined ? steps(craft, verify) : steps(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), craft, verify));
+        }
+        @Override public CompletableFuture<Attempt> run(PlannedAction action) {
+            if (action.type().equals("craft_item") && !refused) { refused = true; return CompletableFuture.completedFuture(new Attempt(lack("Не могу сделать «Факел»: не хватает «Уголь». Материалы сохранены.", COAL), false)); }
+            mined |= action.type().equals("mine_ore");
+            crafted |= action.type().equals("craft_item");
+            return CompletableFuture.completedFuture(new Attempt(CompanionActionResult.ok("Готово."), true));
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
@@ -59,7 +84,7 @@ public final class CompanionCraftShortageTests {
         // The planner refuses (no spider about for the string), nothing of it in the bag: the name alone, no count and no «не знаю, как сделать лук».
         var bow = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:bow"));
         var refused = new LackPort(lack("Не могу сделать «Лук»: не хватает «Нить». Материалы сохранены.", STRING),
-                new Expansion(List.of(), "Не знаю, где взять «Bow»: копать, охотиться, плавить и крафтить его я не умею. Рядом не вижу: String."), Map.of());
+                new Expansion(List.of(), "Не знаю, где взять «Лук»: копать, охотиться, плавить и крафтить его я не умею."), Map.of());
         String spoken = CompanionDialogue.summarize(bow, CompanionPlanRunner.run(bow, refused).join().report());
         h.assertTrue(spoken.equals("Не хватает «" + CompanionDialogue.itemName(STRING) + "».") && !spoken.contains("Не знаю"), spoken);
         // The coal is no longer what the chain gets (it cuts wood now): nothing is said of it, the old reason stands.
@@ -95,6 +120,8 @@ public final class CompanionCraftShortageTests {
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void planksShortOfLogsSayHowManyLogs(GameTestHelper h) {
         CompanionEntity companion = spawn(h);
+        // Trees of the tests beside this one, walled off, are not to be looked at for twelve hundred ticks.
+        companion.setSearchRadius(16);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 2));
         var plan = List.of(new PlannedAction("craft_item", 0, 16, "minecraft:oak_planks"));
         var run = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-shortage", () -> false));

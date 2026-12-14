@@ -67,8 +67,12 @@ final class CompanionPlacement {
             if (!plan.shortage()) return recordCraftResult(CompanionActionResult.failed(plan.message()));
             // What the craft lacked rides along (workId 0: no work to count): a craft that became obtain_item names it if that gives up.
             CompanionActionResult lack = CompanionActionResult.shortage(plan.message());
-            return recordCraftResult(plan.missingItem() == null ? lack : lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item",
-                    BuiltInRegistries.ITEM.getKey(plan.missingItem()).toString(), 0, null, null, null)));
+            var missing = plan.missingItem();
+            // «Get it» counts any log (or stone) as one: with another kind of it in the bag its count would be short, so nothing rides along.
+            boolean otherKind = missing != null && java.util.stream.Stream.of(net.minecraft.tags.ItemTags.LOGS, net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS)
+                    .anyMatch(tag -> missing.builtInRegistryHolder().is(tag) && new CompanionBag(c).carriedForPlan().stream().anyMatch(s -> s.is(tag) && !s.is(missing)));
+            return recordCraftResult(missing == null || otherKind ? lack : lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item",
+                    BuiltInRegistries.ITEM.getKey(missing).toString(), 0, null, null, null)));
         }
         // A remembered bench far away is not worth the walk: a player would set down another one from own wood.
         if (plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK))

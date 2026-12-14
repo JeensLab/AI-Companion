@@ -580,7 +580,7 @@ public final class CompanionDialogue {
             if (lack.find()) {
                 String reason = failure.substring(lack.end()).strip();
                 String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
-                return GENERAL.contains(why) ? lack.group() : (lack.group() + " " + why).strip();
+                return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
             }
             if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
             // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
