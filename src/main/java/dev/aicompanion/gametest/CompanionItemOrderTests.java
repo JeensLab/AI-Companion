@@ -135,9 +135,9 @@ public final class CompanionItemOrderTests {
     }
 
     /**
-     * A reply in words to an order is the engine's own action, never only a sentence: the thing the player named (or the one
-     * the model's reply names, when the registry cannot answer the player's word) is obtained. The order_no_step line is no
-     * longer said over it: the step was found, so there is no «шага нет».
+     * A reply in words to an order the local router could not take is the engine's own action when the player's own word names a
+     * thing of the game: that thing is obtained. The model's reply is untrusted data and names nothing by itself, so an order
+     * whose word the game cannot answer gets no step, and the journal says so.
      */
     @GameTest(template = "empty")
     public static void aWordsOnlyReplyBecomesTheObtain(GameTestHelper h) {
@@ -145,14 +145,13 @@ public final class CompanionItemOrderTests {
         h.assertTrue(known.actions().size() == 1 && known.actions().getFirst().type().equals("obtain_item")
                         && known.actions().getFirst().item().equals("minecraft:pumpkin") && known.actions().getFirst().count() == 2,
                 "A words-only reply to «добудь 2 тыквы и вернись» left no obtain: " + known.actions());
-        // «тухлое мясо» is no name of the registry: the reply's own word names the pork the model meant.
+        // «тухлое мясо» is no name of the registry: the model's reply names the pork it meant, and that is no step — the reply
+        // is untrusted data. The order stays words only, and the journal says why.
         var byReply = CompanionPlanRequirements.apply("добудь тухлое мясо", new CompanionReply("Сейчас добуду свинину", List.of()), RU);
-        h.assertTrue(byReply.actions().size() == 1 && byReply.actions().getFirst().type().equals("obtain_item")
-                        && byReply.actions().getFirst().item().equals("minecraft:porkchop"),
-                "A words-only reply to an unnamable order left no obtain: " + byReply.actions());
+        h.assertTrue(byReply.actions().isEmpty(),
+                "A step was invented from the model's reply: " + byReply.actions());
         List<String> lines = journal("order_no_step", "добудь тухлое мясо");
-        h.assertTrue(lines.isEmpty(),
-                "«шага нет» was said over an order the reply's own word gave a step: " + lines);
+        h.assertTrue(!lines.isEmpty(), "«шага нет» was not said over an order the game cannot name");
         // A talk is still a talk: no step is invented for it.
         h.assertTrue(CompanionPlanRequirements.apply("привет, как дела", new CompanionReply("Хорошо", List.of()), RU).actions().isEmpty(),
                 "A talk became an order");
