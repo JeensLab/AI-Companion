@@ -26,7 +26,7 @@ public final class CompanionTravelResetTests {
             List<String> told = CompanionSingleRouteTests.routeEvents(c);
             told = told.subList(before, told.size());
             h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"ABANDONED\"") && told.getFirst().contains("\"reason\":\"reset\""), "Events: " + told);
-            c.travel().toward(c.blockPosition().offset(-3, 0, 20), 2);
+            c.travel().toward(c.blockPosition().offset(20, 0, 10), 2);
             c.travel().reset();
             told = CompanionSingleRouteTests.routeEvents(c);
             told = told.subList(before, told.size());
@@ -46,7 +46,7 @@ public final class CompanionTravelResetTests {
             h.assertTrue(!c.isWorking(), "Still coming: " + c.getLastTaskResult());
             List<String> told = CompanionSingleRouteTests.routeEvents(c);
             told = told.subList(before, told.size());
-            h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"NEAR\""), "Events: " + told);
+            h.assertTrue(told.size() == 1 && told.getFirst().contains("\"outcome\":\"NEAR\"") && told.getFirst().contains("\"reason\":\"arrived\""), "Events: " + told);
         });
     }
 
