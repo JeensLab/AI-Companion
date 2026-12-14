@@ -34,7 +34,7 @@ import java.util.function.ToIntFunction;
  */
 final class CompanionScaffold {
     enum Outcome { WORKING, READY, FAILED }
-    static final int MAX_HEIGHT = 10;
+    static final int MAX_HEIGHT = CompanionVillageBuildings.MAX_HEIGHT;
     static final List<Item> MATERIALS = List.of(Items.DIRT, Items.COARSE_DIRT);
     private static final int CLIMB_TICKS = 20 * 45;
     private final CompanionEntity owner;
@@ -48,6 +48,8 @@ final class CompanionScaffold {
     private int jumpTicks, failedJumps, cooldown, ticks, idle, walkTicks;
     private Path approach;
     private boolean descending;
+    private boolean roof;
+    private boolean walkingDownFromRoof;
     private String failure = "";
     /** The last climb ended because he was found below the column (pushed, fell, knocked off): the building goes on. */
     private boolean slipped, elsewhere;
@@ -61,6 +63,17 @@ final class CompanionScaffold {
 
     boolean climbing() { return base != null && !descending; }
     boolean descending() { return descending; }
+    boolean roof() { return roof && hasBlocks(); }
+
+    /** A shortcut through a gap in the unfinished roof can strand him downstairs. */
+    boolean canReturn(Path path) {
+        for (int i = 1; i < path.getNodeCount(); i++) {
+            BlockPos a = path.getNodePos(i - 1), b = path.getNodePos(i);
+            if (Math.abs(a.getX() - b.getX()) > 1 || Math.abs(a.getZ() - b.getZ()) > 1
+                    || b.getY() < blocks.getLast().getY() || a.getY() - b.getY() > 1) return false;
+        }
+        return owner.getNavigation() instanceof CompanionNavigation nav && nav.canRetrace(path, path.getNodeCount() + 2);
+    }
     boolean hasBlocks() { return !blocks.isEmpty(); }
     /** True while the climb or the descent runs: it needs a tick even in the air, between two jumps. */
     boolean busy() { return base != null || descending; }
@@ -92,17 +105,28 @@ final class CompanionScaffold {
 
     /** Starts a column of {@code levels} blocks whose first block stands on the ground cell {@code feet}. */
     void begin(BlockPos feet, int levels, ToIntFunction<Item> reserve) {
+        roof = false;
         reserved = reserve;
         base = feet.immutable(); height = Math.min(MAX_HEIGHT, levels);
         jumpCell = null; jumpTicks = failedJumps = cooldown = ticks = 0; approach = null; descending = false; failure = ""; slipped = false; elsewhere = false;
     }
 
-    void startDescend() { descending = !blocks.isEmpty(); base = descending ? blocks.getFirst() : null; jumpCell = null; approach = null; idle = walkTicks = 0; breaking.reset(); }
+    void climbToRoof(BlockPos feet, int levels, ToIntFunction<Item> reserve) {
+        begin(feet, levels, reserve);
+        roof = true;
+    }
+
+    void startDescend() {
+        descending = !blocks.isEmpty(); base = descending ? blocks.getFirst() : null;
+        jumpCell = null; approach = null; idle = walkTicks = 0; walkingDownFromRoof = false;
+        breaking.reset();
+    }
 
     void reset() { breaking.reset(); jumpCell = null; approach = null; if (blocks.isEmpty()) { base = null; descending = false; } }
 
     Outcome climb(ServerLevel level) {
-        if (++ticks > CLIMB_TICKS) return fail("Не получилось подняться на леса.");
+        if (roof && blocks.size() == height) return Outcome.READY;
+        if (++ticks > CLIMB_TICKS) { elsewhere = true; return fail("Не получилось подняться на леса."); }
         int surface = base.getY() + blocks.size();
         if (cooldown > 0) cooldown--;
         if (jumpCell != null) return jump(level);
@@ -190,6 +214,16 @@ final class CompanionScaffold {
         }
         if (blocks.isEmpty()) { descending = false; base = null; breaking.reset(); return Outcome.READY; }
         if (!owner.onGround()) return Outcome.WORKING;
+        if (roof) {
+            if (owner.getY() >= blocks.getLast().getY()) {
+                Outcome returned = returnToRoofColumn(level);
+                if (returned != Outcome.READY) return returned;
+            } else walkingDownFromRoof = true;
+            // A slip below the roof landing leaves the column to dismantle from the side.
+            roof = false;
+            approach = null;
+            walkTicks = idle = 0;
+        }
         if (cooldown > 0) { cooldown--; return Outcome.WORKING; }
         int reach = -1;
         for (int index = blocks.size() - 1; index >= 0; index--)
@@ -226,6 +260,54 @@ final class CompanionScaffold {
         return Outcome.WORKING;
     }
 
+    private Outcome returnToRoofColumn(ServerLevel level) {
+        BlockPos top = blocks.getLast().above();
+        // A failed roof route can still leave a way down the building to the foot of the column.
+        if (++walkTicks > CLIMB_TICKS) {
+            walkingDownFromRoof = true;
+            return Outcome.READY;
+        }
+        if (owner.blockPosition().equals(top) && horizontalDistanceSqr() <= .0144D) {
+            owner.getNavigation().stop();
+            return Outcome.READY;
+        }
+        if (stepOntoRoofColumn(level, top)) return Outcome.WORKING;
+        if (approach == null || owner.getNavigation().isDone()) {
+            if (++idle % 10 != 1) return Outcome.WORKING;
+            approach = owner.work.route.toCells(Set.of(top));
+            if (approach == null) {
+                // A stair edge can be a valid place to step from even if the exact top is not a route target.
+                Set<BlockPos> edges = new HashSet<>();
+                for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                    BlockPos next = top.relative(side);
+                    edges.add(next.below());
+                    edges.add(next);
+                    edges.add(next.above());
+                }
+                approach = owner.work.route.toCells(edges);
+            }
+            if (approach == null) return Outcome.WORKING;
+        }
+        idle = 0;
+        owner.getNavigation().moveTo(approach, .85D);
+        return Outcome.WORKING;
+    }
+
+    /** The last step touches the adjacent column. Never jump across a gap to get to the soil. */
+    private boolean stepOntoRoofColumn(ServerLevel level, BlockPos top) {
+        BlockPos from = owner.blockPosition();
+        int horizontal = Math.abs(from.getX() - top.getX()) + Math.abs(from.getZ() - top.getZ());
+        double rise = top.getY() - owner.getY();
+        if (horizontal > 1 || Math.abs(rise) > 1.01D) return false;
+        Vec3 feet = Vec3.atBottomCenterOf(top);
+        AABB landing = owner.getBoundingBox().move(feet.subtract(owner.position())).expandTowards(0, rise > .1D ? .35D : 0, 0);
+        if (!level.hasChunkAt(top) || !level.noCollision(owner, landing)) return false;
+        owner.getNavigation().stop();
+        owner.getMoveControl().setWantedPosition(feet.x, feet.y, feet.z, .5D);
+        if (rise > .1D) owner.getJumpControl().jump();
+        return true;
+    }
+
     /** Dirt, or what grows over it (grass, mycelium): a column's block may have turned into it. */
     private static boolean spreads(BlockState state) { return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.MYCELIUM); }
 
@@ -242,10 +324,16 @@ final class CompanionScaffold {
                 if (!level.noCollision(owner, new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2, pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8))) continue;
                 cells.add(pos);
             }
-            int busy = owner.work.route.busyAnswers();
-            approach = owner.work.route.toCells(cells);
-            // This tick's cells went elsewhere: asked again next tick, not a failure.
-            if (approach == null && owner.work.route.busyAnswers() != busy) return Outcome.WORKING;
+            if (walkingDownFromRoof) {
+                // From a high roof the way down can go through the house and back out to the column.
+                var route = owner.work.route.cells(cells, 0);
+                if (route.busy()) return Outcome.WORKING;
+                approach = route.path();
+            } else {
+                int busy = owner.work.route.busyAnswers();
+                approach = owner.work.route.toCells(cells);
+                if (approach == null && owner.work.route.busyAnswers() != busy) return Outcome.WORKING;
+            }
             if (approach == null) return giveUp();
         }
         owner.work.route.walk(approach);
@@ -285,9 +373,11 @@ final class CompanionScaffold {
         ListTag list = new ListTag();
         for (BlockPos pos : blocks) list.add(LongTag.valueOf(pos.asLong()));
         tag.put("Scaffold", list);
+        if (roof()) tag.putBoolean("RoofAccess", true);
     }
     void load(CompoundTag tag) {
         forget();
+        roof = tag.getBoolean("RoofAccess");
         for (Tag entry : tag.getList("Scaffold", Tag.TAG_LONG)) { blocks.add(BlockPos.of(((LongTag) entry).getAsLong())); states.add(null); }
     }
     void forget() { blocks.clear(); states.clear(); base = null; descending = false; jumpCell = null; breaking.reset(); }

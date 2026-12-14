@@ -170,8 +170,11 @@ final class CompanionHouseMaterials {
         int kinds = 0;
         for (var entry : required.entrySet()) {
             Item item = entry.getKey();
-            if (entry.getValue() <= count(virtual, item)) continue;
-            int missing = entry.getValue() - count(virtual, item);
+            int carried = count(virtual, item);
+            int missing = entry.getValue() - carried;
+            if (missing <= 0) continue;
+            // A chalet can use more material than one obtain plan can make. Plan only the next stack.
+            int target = carried + Math.min(missing, item.getDefaultMaxStackSize());
             String wood = species(path(item));
             // Wood of another species is no use for this one: it is neither counted nor spent, and stays in the bag.
             List<ItemStack> usable = new ArrayList<>(), apart = new ArrayList<>();
@@ -181,10 +184,10 @@ final class CompanionHouseMaterials {
             }
             String id = BuiltInRegistries.ITEM.getKey(item).toString();
             List<Gather> gathers = new ArrayList<>();
-            if (!obtainable(CompanionObtain.plan(level, usable, table, id, entry.getValue()), wood == null ? main : wood, gathers)) { lacking.put(item, missing); continue; }
+            if (!obtainable(CompanionObtain.plan(level, usable, table, id, target), wood == null ? main : wood, gathers)) { lacking.put(item, missing); continue; }
             if (++kinds > MAX_KINDS) continue;
             for (Gather gather : gathers) usable = with(usable, rawItem(gather), gather.count());
-            int still = entry.getValue() - count(usable, item);
+            int still = target - count(usable, item);
             if (still > 0) {
                 var crafted = CompanionCrafting.plan(level, usable, id, Math.min(64, still), table);
                 // The recipes do not make it from what the plan gathers: not something to go for.
