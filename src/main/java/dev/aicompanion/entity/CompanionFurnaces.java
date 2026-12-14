@@ -257,7 +257,11 @@ final class CompanionFurnaces {
     /** A furnace far off, or in a chunk nobody has loaded yet, is walked to leg by leg: the plain approach only knows the loaded neighbourhood. */
     private boolean travelTo(ServerLevel level, CompanionWork.Lot lot) {
         boolean far = !level.hasChunkAt(lot.pos) || w.owner.distanceToSqr(lot.pos.getCenter()) > FAR_LOT * FAR_LOT;
-        if (!far) { if (w.owner.travel().goal() != null) w.owner.travel().reset(); return false; }
+        if (!far) {
+            var travel = w.owner.travel();
+            if (lot.pos.equals(travel.goal())) travel.arrived(); else if (travel.goal() != null) travel.reset();
+            return false;
+        }
         var step = w.owner.travel().toward(lot.pos, FAR_LOT - 8);
         if (step == CompanionTravel.Step.WALKING) { w.owner.workStatus("Иду к печи на " + lot.pos.toShortString() + "."); return true; }
         w.owner.travel().reset();
