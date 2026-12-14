@@ -5,6 +5,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -144,12 +145,18 @@ public final class CompanionCrafting {
         return materials;
     }
 
+    /** The kind of a wood or stone item: oak for an oak log, stripped oak wood and oak planks alike, so a stack of another kind differs by it. */
+    public static String kindOf(Item item) {
+        return BuiltInRegistries.ITEM.getKey(item).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae|block|planks)$", "");
+    }
+
     /**
-     * Whether the item, or something its chain is made of, takes planks of one kind only (a door, a gate, oak planks themselves):
-     * planks of another kind in the bag do not serve it. A recipe that takes any planks (a chest, sticks) or none does not count.
+     * Whether the item, or something its chain is made of, takes one kind of the tag only (a door: oak planks; oak wood: oak logs; a
+     * cobblestone wall: cobblestone): the bag's stack of another kind does not serve it. An ingredient that takes any of several kinds
+     * (a ladder's sticks: any planks, a furnace: any stone) is not one, and its alternatives are not looked at: any of them will do.
      */
-    public static boolean needsOwnPlanks(ServerLevel level, Item target) {
-        if (new ItemStack(target).is(ItemTags.PLANKS)) return true;
+    public static boolean needsOwnKind(ServerLevel level, Item target, TagKey<Item> tag) {
+        if (new ItemStack(target).is(tag)) return true;
         Set<Item> seen = new HashSet<>(Set.of(target));
         java.util.Deque<Item> queue = new java.util.ArrayDeque<>(seen);
         while (!queue.isEmpty()) {
@@ -159,7 +166,8 @@ public final class CompanionCrafting {
                 if (recipe.getResultItem(level.registryAccess()).getItem() != item) continue;
                 for (Ingredient ingredient : recipe.getIngredients()) {
                     ItemStack[] options = ingredient.getItems();
-                    if (options.length > 0 && java.util.Arrays.stream(options).allMatch(o -> o.is(ItemTags.PLANKS) && o.is(options[0].getItem()))) return true;
+                    if (options.length == 0 || java.util.Arrays.stream(options).map(o -> kindOf(o.getItem())).distinct().count() != 1) continue;
+                    if (java.util.Arrays.stream(options).allMatch(o -> o.is(tag))) return true;
                     for (ItemStack option : options) if (seen.add(option.getItem())) queue.add(option.getItem());
                 }
             }

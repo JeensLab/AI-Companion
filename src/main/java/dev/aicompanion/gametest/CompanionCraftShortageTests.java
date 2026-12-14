@@ -211,6 +211,45 @@ public final class CompanionCraftShortageTests {
         shortageWith(h, new PlannedAction("craft_item", 0, 3, "minecraft:oak_wood"), "gametest-wood-birch", named(OAK_LOG_LACK), new ItemStack(Items.BIRCH_LOG, 2), new ItemStack(Items.WOODEN_AXE));
     }
 
+    /**
+     * Review of #397, round 3: a ladder takes any planks, so a birch log in the bag is a log that serves: the count is said (one more, the birch log is
+     * four of the eight planks' worth), and the species the search tried first (oak) is not named.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void anyWoodRecipeKeepsTheCountWithALogOfAnotherKind(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 6, "minecraft:ladder"), "gametest-ladder-birch-log",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает брёвен: нужно ещё 1.") && !report.contains(CompanionDialogue.itemName("minecraft:oak_log")), report),
+                new ItemStack(Items.BIRCH_LOG, 1), new ItemStack(Items.WOODEN_AXE));
+    }
+
+    /** A barrel takes any planks (and slabs of any): planks of another kind do not unsay the count. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void barrelFromOtherPlanksKeepsTheCountOfLogs(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:barrel"), "gametest-barrel-birch",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает брёвен: нужно ещё ") && !report.contains(CompanionDialogue.itemName("minecraft:oak_log")), report),
+                new ItemStack(Items.BIRCH_PLANKS, 6), new ItemStack(Items.WOODEN_AXE));
+    }
+
+    /** A furnace takes any of the stone family: blackstone in the bag is stone that serves, so the lack is counted. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void anyStoneRecipeKeepsTheCountWithOtherStone(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.BLACKSTONE, 3));
+        var result = companion.craftItemResult("minecraft:furnace", 1);
+        var lacked = result.evidence();
+        h.assertTrue(result.status() == CompanionActionResult.Status.SHORTAGE && lacked != null && lacked.count() != CompanionActionResult.LACK_UNCOUNTED,
+                "Named uncounted though blackstone serves: " + result + " " + lacked);
+        h.succeed();
+    }
+
+    /** The line the player hears for the wall: the cobblestone, no number, through the plan runner. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void wallWithBlackstoneInTheBagSaysTheStoneWithoutCount(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:cobblestone_wall"), "gametest-wall-blackstone",
+                named("Не хватает «" + CompanionDialogue.itemName("minecraft:cobblestone") + "»."), new ItemStack(Items.BLACKSTONE, 3));
+    }
+
     /** And stone of another kind: a cobblestone wall takes cobblestone only, blackstone is not it. The craft's refusal names the stone and marks it uncounted. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void otherStoneInTheBagIsAnUncountedLack(GameTestHelper h) {

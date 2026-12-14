@@ -71,16 +71,7 @@ final class CompanionPlacement {
             var missing = plan.missingItem();
             if (missing == null) return recordCraftResult(lack);
             var carried = new CompanionBag(c).carriedForPlan();
-            // «Get it» counts any log (or stone) as one: with another kind of it in the bag its count would be short, so the lack is named without one.
-            boolean otherKind = java.util.stream.Stream.of(ItemTags.LOGS, ItemTags.STONE_CRAFTING_MATERIALS)
-                    .anyMatch(tag -> missing.builtInRegistryHolder().is(tag) && carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing)));
-            // The same for planks, when the order takes planks of one kind only (a door, oak planks): a log makes only its own kind, and any planks the
-            // planner counts. A recipe that takes any planks (a chest, sticks) or none (oak wood) keeps its count.
-            if (!otherKind && missing.builtInRegistryHolder().is(ItemTags.LOGS)
-                    && CompanionCrafting.needsOwnPlanks(serverLevel, BuiltInRegistries.ITEM.get(ResourceLocation.parse(requestedItemId)))) {
-                String species = BuiltInRegistries.ITEM.getKey(missing).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae|block)$", "");
-                otherKind = carried.stream().anyMatch(st -> st.is(ItemTags.PLANKS) && !BuiltInRegistries.ITEM.getKey(st.getItem()).getPath().equals(species + "_planks"));
-            }
+            boolean otherKind = otherKindFailsTheCount(serverLevel, BuiltInRegistries.ITEM.get(ResourceLocation.parse(requestedItemId)), missing, carried);
             return recordCraftResult(lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item", BuiltInRegistries.ITEM.getKey(missing).toString(),
                     otherKind ? CompanionActionResult.LACK_UNCOUNTED : 0, null, null, null)));
         }
@@ -121,6 +112,22 @@ final class CompanionPlacement {
         c.madeAt.put(requestedItemId, c.level().getGameTime());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
+    }
+
+    /**
+     * «Get it» counts any log (or stone) as one, so a bag with another kind of it makes the count short, but only when the order takes one kind
+     * (a door, oak wood, a wall): a recipe that takes any (a ladder, a furnace) is served by the other kind and keeps its count. Planks the same
+     * way: a log makes only its own kind of them.
+     */
+    private static boolean otherKindFailsTheCount(ServerLevel level, net.minecraft.world.item.Item requested, net.minecraft.world.item.Item missing, java.util.List<ItemStack> carried) {
+        boolean log = missing.builtInRegistryHolder().is(ItemTags.LOGS);
+        var tag = log ? ItemTags.LOGS : ItemTags.STONE_CRAFTING_MATERIALS;
+        if (!missing.builtInRegistryHolder().is(tag)) return false;
+        boolean otherKind = carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing));
+        boolean otherPlanks = log && carried.stream().anyMatch(s -> s.is(ItemTags.PLANKS) && !CompanionCrafting.kindOf(s.getItem()).equals(CompanionCrafting.kindOf(missing)));
+        if (!otherKind && !otherPlanks) return false;
+        boolean ownPlanks = log && CompanionCrafting.needsOwnKind(level, requested, ItemTags.PLANKS);
+        return ownPlanks || otherKind && CompanionCrafting.needsOwnKind(level, requested, tag);
     }
 
     private CompanionActionResult recordCraftResult(CompanionActionResult result) {
