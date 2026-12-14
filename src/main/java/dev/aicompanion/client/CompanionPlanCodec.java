@@ -211,7 +211,9 @@ public final class CompanionPlanCodec {
                         : "trade_items".equals(type) ? dev.aicompanion.entity.CompanionTradeOrder.MAX_COUNT
                         // «Отдай всё» is the whole bag whatever number the model wrote with it (issue 128).
                         : "give_items".equals(type) && Set.of("all", "minecraft:all").contains(step.has("item") ? step.get("item").getAsString().trim() : "") ? Integer.MAX_VALUE : 64;
-                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS : count < 1 || count > most) throw invalid();
+                // obtain_item alone may carry ALL_VISIBLE: every block of the kind in the search box, counted by the server.
+                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS
+                        : count < 1 && !("obtain_item".equals(type) && count == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) || count > most) throw invalid();
                 // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
                 if ("smelt_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
@@ -281,7 +283,10 @@ public final class CompanionPlanCodec {
                 if ("fish".equals(type) && item.isEmpty()) item = dev.aicompanion.entity.CompanionFishing.ANY;
                 if ("fish".equals(type) && !dev.aicompanion.entity.CompanionFishing.NAMES.contains(item)) throw invalid();
                 if (("craft_item".equals(type) || "place_block".equals(type) || "equip_item".equals(type) || "smelt_items".equals(type) || "obtain_item".equals(type)
-                        || "pick_up".equals(type) || "break_block".equals(type)) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                        || "pick_up".equals(type) || "break_block".equals(type)) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")
+                        // obtain_item may name a kind («#minecraft:fences»), which the server answers with the member that stands;
+                        // craft_item may name one too («сделай забор»), made as the member the chain can make of what he carries.
+                        && !(("obtain_item".equals(type) || "craft_item".equals(type)) && item.matches("#[a-z0-9_.-]+:[a-z0-9/._-]+"))) throw invalid();
                 // «Сломай печку»: a block the game has, never air; the model cannot make one up.
                 if ("break_block".equals(type)) {
                     var blockId = net.minecraft.resources.ResourceLocation.parse(item);

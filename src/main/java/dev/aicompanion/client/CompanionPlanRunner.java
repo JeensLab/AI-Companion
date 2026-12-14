@@ -59,6 +59,14 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Expansion> expand(PlannedAction action) {
             return CompletableFuture.completedFuture(new Expansion(List.of(), "Не умею добывать этот предмет."));
         }
+        /**
+         * A new obtain_item order begins: what the bag holds of the item now is no part of what the order brings, so a gate
+         * taken by the order before is no answer for this one (the owner, 28.11). Called once for a new order, never for its
+         * replans — those must count what the order itself gathered.
+         */
+        default CompletableFuture<Void> beginObtain(PlannedAction action) {
+            return CompletableFuture.completedFuture(null);
+        }
         /** True when the queue lets this plan's long smelt park; a port without a queue never parks, so everything stands at the furnace as before. */
         default boolean parkable() { return false; }
         /** The plan owns the parked batch from now on, even if it is cancelled before it ever waits for it. */
@@ -153,7 +161,7 @@ public final class CompanionPlanRunner {
         });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
-        if ("obtain_item".equals(action.type())) return port.expand(action).thenCompose(expansion -> {
+        if ("obtain_item".equals(action.type())) return port.beginObtain(action).thenCompose(began -> port.expand(action)).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_planned", "step", number, "action", action, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) {
                 run.obtain = action; run.obtainEnd = index + 1;
@@ -165,9 +173,30 @@ public final class CompanionPlanRunner {
             }
             run.plan.remove(index);
             run.plan.addAll(index, expansion.steps());
-            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
+            // The chain's own promise is what the world really gives (a portal frame's ten from one block above him is one):
+            // the replan after each of its steps asks for that part only, so a shortage the world cannot fill is not asked
+            // again and the order ends with the honest count (PATH7).
+            PlannedAction promised = action;
+            for (int at = expansion.steps().size() - 1; at >= 0; at--) {
+                PlannedAction step = expansion.steps().get(at);
+                if ("verify_item".equals(step.type())) { promised = new PlannedAction(action.type(), action.seconds(), step.count(), action.item(), action.slot(), action.location()); break; }
+            }
+            run.obtain = promised; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
             run.gathered.clear();
             return step(run, index, run.plan.get(index), false);
+        });
+        // An ore order's number is the promise the world really gives, not the wish: the step is resolved once against the world
+        // before it runs, so the task line, the promise and the report say one count (the owner, 27.11: sixteen on the line over
+        // ten blocks, and «накопал только 3 из 10»).
+        if ("mine_ore".equals(action.type()) && run.oreResolved.add(index)) return port.expand(action).thenCompose(expansion -> {
+            // A port that does not know ore orders (a test stub) leaves the step as the plan has it.
+            if (expansion.refusal() != null || expansion.steps().size() != 1 || !"mine_ore".equals(expansion.steps().getFirst().type()))
+                return step(run, index, action, retried);
+            PlannedAction resolved = expansion.steps().getFirst();
+            CompanionDiagnostics.event(port.trace(), "ore_promise", "step", number, "asked", action.count(), "promise", resolved.count());
+            if (resolved.count() == action.count()) return step(run, index, action, retried);
+            run.plan.set(index, resolved);
+            return step(run, index, resolved, retried);
         });
         // A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint).
         if (checkpointOpen(run, index, action, retried))
@@ -564,6 +593,8 @@ public final class CompanionPlanRunner {
         /** The build_portal step put back after the obtain_item inserted for it, and the item it lacked. */
         PlannedAction builtAfter;
         String builtFor;
+        /** The ore steps whose count was already resolved against the world: asked once each, not again at every retry. */
+        final java.util.Set<Integer> oreResolved = new java.util.HashSet<>();
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
