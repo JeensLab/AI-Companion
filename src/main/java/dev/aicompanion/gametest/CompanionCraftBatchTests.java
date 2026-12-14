@@ -72,6 +72,28 @@ public final class CompanionCraftBatchTests {
     }
 
     /**
+     * «Скрафти мне 128 досок»: the hand-over of 128 after the two stacks is refused on the server as more than a stack
+     * («За раз можно добыть…») and the planks stay with him. The run goes through the real runner, craft and give.
+     */
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void a128PlankOrderForTheOwnerIsHandedOver(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        var run = CompanionPlanRunner.run(decode(craft(128) + ",{\"action\":\"give_items\",\"item\":\"minecraft:oak_planks\",\"count\":128}"),
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-craft-give-128", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs");
+            String report = run.join().report();
+            h.assertTrue(!report.contains("План остановлен"), "The plan stopped: " + report);
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 0, "Planks left with him: " + companion.getStoredItemsSummary());
+            int got = owner.getInventory().countItem(Items.OAK_PLANKS) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    owner.getBoundingBox().inflate(8), e -> e.getItem().is(Items.OAK_PLANKS)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(got == 128, got + " of 128 planks reached the player");
+        });
+    }
+
+    /**
      * The second stack short of logs is the runner's «get it» for 128 over the 64 made: the chain gathers the logs for the 64
      * missing and crafts those 64. It crafted all 128 — refused as more than a stack, and twice what was missing. Sticks alike.
      */
