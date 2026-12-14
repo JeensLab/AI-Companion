@@ -68,7 +68,7 @@ final class CompanionSocial {
         if (!behind) fuseHeardThrough = now + 60;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
+        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
         return true;
     }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
@@ -82,7 +82,7 @@ final class CompanionSocial {
         offer("line:" + event.name(), () -> CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
         if (socialSequence() == before) return false;
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "event", event.name());
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
     void inheritLines(CompoundTag memory) { lines.load(memory); }
