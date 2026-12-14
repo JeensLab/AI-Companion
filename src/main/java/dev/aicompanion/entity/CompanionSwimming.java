@@ -153,6 +153,29 @@ final class CompanionSwimming {
         holdOnLedge();
     }
 
+    /** How long the side-on approach to a bank is kept after the wall was touched: the collision flickers as he is pushed back. */
+    private static final int ALIGN_TICKS = 10;
+    private BlockPos alignNode;
+    private int alignUntil;
+    private net.minecraft.world.level.pathfinder.Path alignPath;
+
+    /**
+     * Pressed against the wall under a bank, aimed at its far side, his stroke is split between the wall and the way along it, and a flowing
+     * cell's current (0.014 a tick against his 0.02) carries him down the wall into a dead end: a flooded ore hole under a roof, where there is
+     * no head room to rise to the bank (#106). Along the wall first, until he is in line with the bank, then onto it.
+     */
+    private void alignAlongTheBank(BlockPos bank) {
+        double dx = bank.getX() + .5 - c.getX(), dz = bank.getZ() + .5 - c.getZ();
+        if (Math.abs(dx) >= 1.6 || Math.abs(dz) >= 1.6) return;
+        // The wall is where he is pressed against, not where the bank's centre is nearer: along it only, never into it.
+        boolean wallOnX = Math.abs(dx) > .05 && !c.level().noCollision(c, c.getBoundingBox().move(Math.signum(dx) * .05, 0, 0));
+        boolean wallOnZ = Math.abs(dz) > .05 && !c.level().noCollision(c, c.getBoundingBox().move(0, 0, Math.signum(dz) * .05));
+        if (wallOnX == wallOnZ) return;
+        if (wallOnX ? Math.abs(dz) > ALIGNED : Math.abs(dx) > ALIGNED)
+            c.getMoveControl().setWantedPosition(wallOnX ? c.getX() : bank.getX() + .5, c.getY(), wallOnX ? bank.getZ() + .5 : c.getZ(), 1.0);
+    }
+    private static final double ALIGNED = .12;
+
     /**
      * At a bank a block over the water, like a player: hold the jump while pressing against it, until out (marathon 23.10,
      * «берег»: the game's float stops pushing once the head is out, the lift of the water reached half a block short of the bank,
@@ -164,11 +187,13 @@ final class CompanionSwimming {
         if (c.tickCount - c.lastInWaterTick > 3) return;
         var path = c.getNavigation().getPath();
         boolean routed = path != null && !path.isDone();
+        if (routed && c.isInWater() && c.tickCount < alignUntil && alignNode != null && path == alignPath) alignAlongTheBank(alignNode);
         // With a route he must be pressing on the bank; without one (see below) he is turned to press on it.
         if (routed && !c.horizontalCollision) return;
         // The bank a node or two ahead counts too: along an island's edge the route often keeps one more cell of water first
         // (marathon 23.10: he bobbed along the shore of the island and never got out).
         boolean bank = false;
+        BlockPos bankNode = null;
         // Lifted out by the water, his feet are already less than half a block under the bank, and it is still the bank (28.10:
         // with the half block asked there too, the push off came only on the fourth lift — three seconds of bobbing at the edge).
         double above = c.isInWater() ? .5 : 0;
@@ -176,6 +201,7 @@ final class CompanionSwimming {
             for (int index = path.getNextNodeIndex(); index < Math.min(path.getNodeCount(), path.getNextNodeIndex() + 3) && !bank; index++) {
                 BlockPos node = path.getNodePos(index);
                 bank = node.getY() > c.getY() + above && Math.abs(node.getX() + .5 - c.getX()) < 1.6 && Math.abs(node.getZ() + .5 - c.getZ()) < 1.6;
+                if (bank) bankNode = node;
             }
         // Bobbing at the bank, the game's navigation gives the route up as «stuck»: then the bank in front of him, if where he is
         // going (the player, the work) lies higher than the water.
@@ -188,7 +214,11 @@ final class CompanionSwimming {
             if (bank) c.getMoveControl().setWantedPosition(front.getX() + .5, front.getY() + 1, front.getZ() + .5, 1.0);
         }
         if (!bank) return;
-        if (c.isInWater()) { c.getJumpControl().jump(); return; }
+        if (c.isInWater()) {
+            if (bankNode != null) { alignNode = bankNode; alignPath = path; alignUntil = c.tickCount + ALIGN_TICKS; alignAlongTheBank(bankNode); }
+            c.getJumpControl().jump();
+            return;
+        }
         if (!c.horizontalCollision) return;
         // Lifted out at the edge, the push off is a player's ordinary jump: the water's push alone stops some way short of a block.
         if (c.getDeltaMovement().y < .2 && c.tickCount >= c.nextWaterJump) {

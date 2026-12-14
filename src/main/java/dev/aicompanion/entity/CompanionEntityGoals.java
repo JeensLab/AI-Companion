@@ -275,8 +275,12 @@ final class CompanionEntityGoals {
 
         @Override
         public void stop() {
+            // Ended within the goal's own stop distance: the walk arrived (told NEAR), else it was dropped.
+            if (travelling) {
+                if (owner != null && companion.distanceToSqr(owner) <= (companion.protecting ? 6.25 : 16.0D)) companion.travel().arrived(); else companion.travel().reset();
+                travelling = false;
+            }
             owner = null; waitingFor = null;
-            if (travelling) { companion.travel().reset(); travelling = false; }
             companion.getNavigation().stop();
         }
         private boolean travelling;
