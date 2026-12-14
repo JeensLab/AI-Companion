@@ -35,6 +35,8 @@ final class CompanionEntityNbt {
         ContainerHelper.saveAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.save(tag);
         c.temporaryPillar.save(tag);
+        c.temporaryBridge.save(tag);
+        c.temporaryDescent.save(tag);
         c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
         c.work.save(tag);
@@ -58,6 +60,7 @@ final class CompanionEntityNbt {
         tag.putBoolean("PlaysByTheFire", c.playsByTheFire());
         tag.putBoolean("Replant", c.replantSaplings());
         tag.putBoolean("RightTool", c.rightToolForBlock());
+        tag.putBoolean("BuildWay", c.buildWay());
         tag.putInt("DeathRecoveryAttempts", c.deathRecoveryAttempts());
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
@@ -107,6 +110,7 @@ final class CompanionEntityNbt {
         c.setPlaysByTheFire(!tag.contains("PlaysByTheFire") || tag.getBoolean("PlaysByTheFire"));
         c.setReplantSaplings(!tag.contains("Replant") || tag.getBoolean("Replant"));
         c.setRightToolForBlock(!tag.contains("RightTool") || tag.getBoolean("RightTool"));
+        c.setBuildWay(!tag.contains("BuildWay") || tag.getBoolean("BuildWay"));
         c.setDeathRecoveryLimits(tag.contains("DeathRecoveryAttempts") ? tag.getInt("DeathRecoveryAttempts") : 5,
                 tag.contains("DeathRecoveryDeaths") ? tag.getInt("DeathRecoveryDeaths") : 10); c.refreshPlaces();
         c.social.load(tag);
@@ -121,6 +125,8 @@ final class CompanionEntityNbt {
         c.getEntityData().set(CompanionEntity.DATA_PROTECTING, c.protecting);
         c.getEntityData().set(CompanionEntity.DATA_GATHERING_LOGS, c.gatheringLogs || c.gatheringDirt);
         c.temporaryPillar.load(tag);
+        c.temporaryBridge.load(tag);
+        c.temporaryDescent.load(tag);
         c.creeperGuard.loadWall(tag);
         c.work.load(tag);
         c.parked.load(tag);

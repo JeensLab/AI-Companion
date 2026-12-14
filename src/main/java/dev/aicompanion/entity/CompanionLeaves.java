@@ -60,7 +60,7 @@ public final class CompanionLeaves {
             var id = net.minecraft.resources.ResourceLocation.tryParse(requested);
             named = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         }
-        return leafAt(level, CompanionPicking.firstLeaf(c, level, named, count));
+        return leafAt(level, CompanionPickingSearch.firstLeaf(c, level, named, count));
     }
 
     /**
@@ -107,7 +107,7 @@ public final class CompanionLeaves {
 
     /** Whether the leaves are there but the soil is not: a crown above every stand cell that a short column of his would reach. */
     public static boolean soilForACrown(CompanionEntity c, ServerLevel level) {
-        return CompanionPicking.soilForACrown(c, level);
+        return CompanionPickingSearch.soilForACrown(c, level);
     }
 
     /**
@@ -117,11 +117,11 @@ public final class CompanionLeaves {
      * owner, 18.11). A stair that serves only part of a crown is sized for the far leaves too (19.11).
      */
     public static int soilToDig(CompanionEntity c, ServerLevel level, String item, int count) {
-        return CompanionPicking.soilToDig(c, level, item, count);
+        return CompanionPickingSearch.soilToDig(c, level, item, count);
     }
 
     /** Whether the leaves are above even the longest column of his: not out of reach for want of soil, but too high to climb to. */
     public static boolean aboveAnyColumn(CompanionEntity c, ServerLevel level) {
-        return CompanionPicking.aboveAnyColumn(c, level);
+        return CompanionPickingSearch.aboveAnyColumn(c, level);
     }
 }
