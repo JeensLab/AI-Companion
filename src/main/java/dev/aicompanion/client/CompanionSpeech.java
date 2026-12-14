@@ -110,14 +110,14 @@ public final class CompanionSpeech {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
-                // A creeper hissing right after «behind you»: the call behind, synthesized later, must not cut the fuse warning.
-                if (!WARNINGS.ready(mine)) {
-                    CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
-                    return CompletableFuture.<Void>completedFuture(null);
-                }
+                // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
                 // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
                 // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
-                return CompanionVoiceAudio.play(wav, speakerId, world, () -> {
+                return CompanionVoiceAudio.play(() -> {
+                    VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
+                    if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
+                    return pcm;
+                }, speakerId, world, () -> {
                     if (!WARNINGS.startsNow(mine)) {
                         CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
                         return false;

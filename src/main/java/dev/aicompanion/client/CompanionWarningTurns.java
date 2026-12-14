@@ -3,12 +3,12 @@ package dev.aicompanion.client;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Which of two warnings close together is heard: the one asked for last. Each is numbered when asked; its audio may be synthesized,
- * and its sound start on the client thread, before or after an older one's. An older warning is dropped once a newer one's audio is
- * ready: when its own audio comes, and again right before its sound starts, for two sounds started in one frame play together.
- * Ready, not started: a short «Сзади!» decodes faster than the creeper line asked after it, and would be heard for a frame or two
- * before the creeper warning cut it. So if the newer one's audio then fails to decode, neither is heard; that does not happen to
- * audio the voice service gave whole. No client classes here: the server's GameTest checks it.
+ * Which of two warnings close together is heard: the one asked for last. Each is numbered when asked; its audio may be synthesized and
+ * decoded, and its sound start on the client thread, before or after an older one's. An older warning is dropped once a newer one's
+ * audio is ready: when its own audio is decoded, and again right before its sound starts, for two sounds started in one frame play
+ * together. Ready, not started: a short «Сзади!» decodes faster than the creeper line asked after it, and would be heard for a frame or
+ * two before the creeper warning cut it. Ready means decoded: a newer warning whose audio does not decode leaves the older one to be
+ * heard (#417). No client classes here: the server's GameTest checks it.
  */
 public final class CompanionWarningTurns {
     private final AtomicInteger asked = new AtomicInteger(), newestReady = new AtomicInteger();
@@ -16,8 +16,14 @@ public final class CompanionWarningTurns {
     /** The number of a warning asked for now. */
     public int ask() { return asked.incrementAndGet(); }
 
-    /** Its audio is synthesized: false when a newer warning's already was. */
-    public boolean ready(int turn) { return newestReady.getAndAccumulate(turn, Math::max) <= turn; }
+    /**
+     * Its audio is synthesized: decodes it, off the client thread. Null when a newer warning's audio was ready first; audio that does
+     * not decode throws, and the warning does not count as ready.
+     */
+    public VoicePcm.Pcm ready(int turn, byte[] wav) throws Exception {
+        VoicePcm.Pcm pcm = VoicePcm.decode(wav);
+        return newestReady.getAndAccumulate(turn, Math::max) <= turn ? pcm : null;
+    }
 
     /** On the client thread, right before its sound starts: false when a newer warning's audio got ready meanwhile. */
     public boolean startsNow(int turn) { return newestReady.get() <= turn; }

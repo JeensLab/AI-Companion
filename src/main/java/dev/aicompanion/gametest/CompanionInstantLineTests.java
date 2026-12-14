@@ -288,17 +288,39 @@ public final class CompanionInstantLineTests {
      * comes after the older one has started still starts, cutting it.
      */
     @GameTest(template = "empty")
-    public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) {
+    public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) throws Exception {
         var oneFrame = new CompanionWarningTurns();
         int behind = oneFrame.ask(), creeper = oneFrame.ask();
-        h.assertTrue(oneFrame.ready(behind) && oneFrame.ready(creeper), "A warning was dropped before its sound was due");
+        h.assertTrue(oneFrame.ready(behind, voice(4800)) != null && oneFrame.ready(creeper, voice(4800)) != null, "A warning was dropped before its sound was due");
         h.assertFalse(oneFrame.startsNow(behind), "The call behind started in the same frame as the creeper warning");
         h.assertTrue(oneFrame.startsNow(creeper), "The creeper warning did not start");
         var later = new CompanionWarningTurns();
         behind = later.ask(); creeper = later.ask();
-        h.assertTrue(later.ready(behind) && later.startsNow(behind), "The call behind did not start while it was the newest");
-        h.assertTrue(later.ready(creeper) && later.startsNow(creeper), "The creeper warning, ready later, did not start");
+        h.assertTrue(later.ready(behind, voice(4800)) != null && later.startsNow(behind), "The call behind did not start while it was the newest");
+        h.assertTrue(later.ready(creeper, voice(4800)) != null && later.startsNow(creeper), "The creeper warning, ready later, did not start");
         h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNewerWarningWhoseAudioDoesNotDecodeLeavesTheOlderOneHeard(GameTestHelper h) throws Exception {
+        // Both synthesized before the client's next frame; the creeper line came back as a WAV header without samples (#417).
+        var turns = new CompanionWarningTurns();
+        int behind = turns.ask(), creeper = turns.ask();
+        h.assertTrue(turns.ready(behind, voice(4800)) != null, "The call behind was dropped before the creeper audio came");
+        try { turns.ready(creeper, voice(0)); h.fail("Audio without samples decoded"); }
+        catch (java.io.IOException empty) { }
+        h.assertTrue(turns.startsNow(behind), "Neither is heard: the creeper audio did not decode, yet it dropped the call behind");
+        h.succeed();
+    }
+
+    /** A voice WAV of so many bytes of silent 16-bit samples; 0 gives a whole header with no samples. */
+    private static byte[] voice(int bytes) throws java.io.IOException {
+        var format = new javax.sound.sampled.AudioFormat(24000, 16, 1, true, false);
+        var wav = new java.io.ByteArrayOutputStream();
+        try (var samples = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[bytes]), format, bytes / 2)) {
+            javax.sound.sampled.AudioSystem.write(samples, javax.sound.sampled.AudioFileFormat.Type.WAVE, wav);
+        }
+        return wav.toByteArray();
     }
 
     @GameTest(template = "empty")
