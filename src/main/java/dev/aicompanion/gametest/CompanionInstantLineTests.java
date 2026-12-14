@@ -142,7 +142,6 @@ public final class CompanionInstantLineTests {
         h.succeed();
     }
 
-
     /** The player faces +z (yRot 0); a zombie after him stands at the given offset, Oleg beside him. */
     private static net.minecraft.world.entity.monster.Zombie zombieAfter(GameTestHelper h, Rig rig, double dx, double dz) {
         var c = rig.companion(); var p = rig.player();
@@ -185,6 +184,22 @@ public final class CompanionInstantLineTests {
         });
     }
 
+    @GameTest(template = "tall_tree", batch = "instant_not_after", timeoutTicks = 100)
+    public static void noCallForAMonsterBehindNotAfterThePlayerOrTooFar(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        var idle = zombieAfter(h, rig, 0, -4);
+        idle.setTarget(null);
+        var far = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+        far.setNoAi(true);
+        far.moveTo(p.getX() + 1, p.getY(), p.getZ() - 9);
+        far.setTarget(p);
+        h.runAfterDelay(5, () -> {
+            idle.discard(); far.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster not after the player or too far: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "instant_wall", timeoutTicks = 100)
     public static void noCallForAMonsterBehindAWallHeCannotSee(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
@@ -201,8 +216,11 @@ public final class CompanionInstantLineTests {
     public static void eachMonsterBehindIsCalledOutOnlyOnceHoweverLongItStays(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
         var first = zombieAfter(h, rig, 0, -4);
+        // Oleg hits it and the sun burns it: it must still stand there for the test to mean anything.
+        first.setInvulnerable(true);
         // Past several social ticks and the five-second interval: still one line for the same zombie.
         h.runAfterDelay(300, () -> {
+            h.assertTrue(first.isAlive(), "The zombie behind did not live to the check");
             h.assertTrue(c.socialSequence() == 1, "The same monster was called out again: " + c.socialSequence());
             var p = rig.player();
             var second = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
@@ -242,7 +260,7 @@ public final class CompanionInstantLineTests {
         });
     }
 
-    @GameTest(template = "tall_tree", batch = "instant_fuse_first", timeoutTicks = 120)
+    @GameTest(template = "tall_tree", batch = "instant_behind_first", timeoutTicks = 120)
     public static void aCreeperHissRightAfterABehindCallIsStillWarnedOf(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
         var zombie = zombieAfter(h, rig, 0, -4);
