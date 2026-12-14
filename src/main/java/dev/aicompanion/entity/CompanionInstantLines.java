@@ -37,6 +37,7 @@ public final class CompanionInstantLines {
     public enum Event {
         CREEPER(true, 0, null, List.of("Крипер шипит! Назад!", "Крипер! Отходи, сейчас рванёт!", "Шипение! Беги от крипера!",
                 "Шипит рядом, крипер! Отходим!")),
+        BEHIND(true, 0, null, List.of("Сзади!", "Сзади монстр, обернись!", "Оглянись, он за спиной!", "За спиной, берегись!")),
         TNT(true, 0, null, List.of("Динамит горит! Уходим!", "Фитиль шипит, прочь от динамита!", "Динамит! Беги отсюда!",
                 "Подожгли динамит, отходим живо!")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
@@ -104,7 +105,7 @@ public final class CompanionInstantLines {
         if (warning == null) return;
         var at = event.getPosition();
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(HEARING),
-                companion -> companion.position().distanceToSqr(at) <= HEARING * HEARING)) companion.social.warn(warning);
+                companion -> companion.position().distanceToSqr(at) <= HEARING * HEARING)) companion.social.shout(warning);
     }
 
     /** Nothing solid over his head but leaves, by the height map: no light lookup, and right in the tick the roof was built. */
