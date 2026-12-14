@@ -42,6 +42,12 @@ public final class CompanionPickUp {
     public static final String EXCEPT = "!";
     /** On a drop such an order named: it is left lying when he passes too, until an order takes it. */
     static final String LEFT = "aicompanion:left_lying";
+    /** When a drop he could not reach was given up (game time): the planner does not count it again for a while. */
+    private static final String UNREACHED = "aicompanion:unreached";
+    private static final int UNREACHED_TICKS = 20 * 120;
+    /** The planner's «пустое ведро»: exactly an empty bucket, never the full one of the player's that «ведро» also means. */
+    public static final String EMPTY_BUCKET = "aicompanion:empty_bucket";
+    private static final Meaning EMPTY = new Meaning("пустое ведро", "пустое ведро", "пустого ведра", stack -> stack.is(Items.BUCKET), null, null, 0, "");
 
     /**
      * A named meaning: what counts as it, how to call it in the three cases the lines need («предмет «…» лежит»,
@@ -101,6 +107,7 @@ public final class CompanionPickUp {
         if (CompanionGame.ANY_MEAT.equals(id)) {
             return new Meaning("мясо", "мясо", "мяса", CompanionPickUp::anyMeat, "hunt_animals", "food", 1, "Иду охотиться.");
         }
+        if (EMPTY_BUCKET.equals(id)) return EMPTY;
         Item named = itemObject(id);
         if (named == null) return null;
         Meaning meat = meat(named);
@@ -290,6 +297,20 @@ public final class CompanionPickUp {
         }
         found.sort(Comparator.comparingDouble(drop -> drop.distanceToSqr(center.getCenter())));
         return found.size() > limit ? new ArrayList<>(found.subList(0, limit)) : found;
+    }
+
+    /**
+     * The empty buckets the planner may count: within the radius a pick_up searches, not given up as out of reach (the plan then
+     * makes one). Reach carries the count; no walk is planned apart from the pick_up itself.
+     */
+    static CompanionObsidian.Loose emptyBuckets(CompanionEntity c, ServerLevel level) {
+        long now = level.getGameTime();
+        int count = 0;
+        for (ItemEntity drop : find(level, c.blockPosition(), c.pickUpRadius(), EMPTY, ALL_AT_ONCE, c.getOwnerId())) {
+            long given = drop.getPersistentData().getLong(UNREACHED);
+            if (given == 0 || now - given > UNREACHED_TICKS) count += drop.getItem().getCount();
+        }
+        return new CompanionObsidian.Loose(count, 0, false);
     }
 
     /** How many items those drops hold: «Лежит рядом: курица (2), но сумка полна.» */
@@ -487,6 +508,7 @@ public final class CompanionPickUp {
                 w.finish(false, "Не смог подобрать " + w.pickUp.accusative() + ".");
                 return;
             }
+            if (gained == 0) giveUp(w, level);
             if (left == 0) {
                 w.finish(true, "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.).");
                 return;
@@ -498,10 +520,18 @@ public final class CompanionPickUp {
             return;
         }
         if (level.getGameTime() - w.pickUpSince > ORDER_TICKS) {
+            giveUp(w, level);
             w.finish(false, "Не успел подобрать " + w.pickUp.accusative() + ".");
             return;
         }
         w.owner.workStatus("Подбираю " + w.pickUp.accusative() + ".");
+    }
+
+    /** An empty bucket no way led to is marked, so the next plan of the order makes one instead of asking for it again. */
+    private static void giveUp(CompanionWork w, ServerLevel level) {
+        if (w.pickUp != EMPTY) return;
+        for (ItemEntity drop : find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), EMPTY, ALL_AT_ONCE, w.owner.getOwnerId()))
+            drop.getPersistentData().putLong(UNREACHED, level.getGameTime());
     }
 
     /** What of the meaning still lies within the scan radius: the honest count of what the order left behind. */
