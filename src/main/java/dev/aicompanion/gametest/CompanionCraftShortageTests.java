@@ -37,7 +37,7 @@ public final class CompanionCraftShortageTests {
     public static void craftShortageGivenUpSaysWhatAndHowMany(GameTestHelper h) {
         // Torches, no coal and no coal ore about: the chain's four ore blocks are the count.
         var torches = List.of(new PlannedAction("craft_item", 0, 16, TORCH));
-        var port = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true),
+        var port = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true, false),
                 steps(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("verify_item", 0, 16, TORCH)), Map.of());
         String report = CompanionPlanRunner.run(torches, port).join().report();
         String line = "Не хватает «" + CompanionDialogue.itemName(COAL) + "»: нужно ещё 4.";
@@ -46,7 +46,7 @@ public final class CompanionCraftShortageTests {
         h.assertTrue(spoken.startsWith(line) && !spoken.contains("материал") && !spoken.contains("у меня"), spoken);
         // A bucket, five ingots in the bag: the smelt counts (it makes ingots), the iron ore does not (it drops raw iron), so one more, and the five are said.
         var buckets = List.of(new PlannedAction("craft_item", 0, 2, "minecraft:bucket"));
-        var ironPort = new LackPort("Не могу сделать «Ведро»: не хватает «Железный слиток». Материалы сохранены.", new CompanionCrafting.Lack(Items.IRON_INGOT, true),
+        var ironPort = new LackPort("Не могу сделать «Ведро»: не хватает «Железный слиток». Материалы сохранены.", new CompanionCrafting.Lack(Items.IRON_INGOT, true, false),
                 steps(new PlannedAction("mine_ore", 0, 1, "minecraft:iron_ore"), new PlannedAction("smelt_items", 0, 1, INGOT),
                         new PlannedAction("craft_item", 0, 2, "minecraft:bucket"), new PlannedAction("verify_item", 0, 2, "minecraft:bucket")), Map.of(INGOT, 5));
         String ironSpoken = CompanionDialogue.summarize(buckets, CompanionPlanRunner.run(buckets, ironPort).join().report());
@@ -64,7 +64,7 @@ public final class CompanionCraftShortageTests {
         private boolean refused, mined, crafted;
         @Override public String trace() { return "gametest-lack-then"; }
         @Override public CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) {
-            return CompletableFuture.completedFuture(new CompanionCrafting.Lack(Items.COAL, true));
+            return CompletableFuture.completedFuture(new CompanionCrafting.Lack(Items.COAL, true, false));
         }
         @Override public boolean cancelled() { return false; }
         @Override public CompletableFuture<State> state(PlannedAction action) { return CompletableFuture.completedFuture(IDLE); }
@@ -87,13 +87,13 @@ public final class CompanionCraftShortageTests {
     public static void craftShortageSaysNoNumberNoStepCarries(GameTestHelper h) {
         // The planner refuses (no spider about for the string), nothing of it in the bag: the name alone, no count and no «не знаю, как сделать лук».
         var bow = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:bow"));
-        var refused = new LackPort("Не могу сделать «Лук»: не хватает «Нить». Материалы сохранены.", new CompanionCrafting.Lack(Items.STRING, false),
+        var refused = new LackPort("Не могу сделать «Лук»: не хватает «Нить». Материалы сохранены.", new CompanionCrafting.Lack(Items.STRING, false, false),
                 new Expansion(List.of(), "Не знаю, где взять «Лук»: копать, охотиться, плавить и крафтить его я не умею."), Map.of());
         String spoken = CompanionDialogue.summarize(bow, CompanionPlanRunner.run(bow, refused).join().report());
         h.assertTrue(spoken.equals("Не хватает «" + CompanionDialogue.itemName(STRING) + "».") && !spoken.contains("Не знаю"), spoken);
         // The coal is lacked but no step of the chain brings it (it cuts wood now): the coal is named without a number, the old reason after it.
         var torches = List.of(new PlannedAction("craft_item", 0, 16, TORCH));
-        var other = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true),
+        var other = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true, false),
                 steps(new PlannedAction("gather_wood", 0, 1, ""), new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("verify_item", 0, 16, TORCH)), Map.of(COAL, 1));
         String report = CompanionPlanRunner.run(torches, other).join().report();
         String said = CompanionDialogue.summarize(torches, report);
@@ -106,7 +106,7 @@ public final class CompanionCraftShortageTests {
     public static void craftShortageReachesPartAndChainLines(GameTestHelper h) {
         // The plan goes on after the craft given up: «Не вышло» names what was missing.
         var plan = List.of(new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("follow", 0, 1));
-        var port = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true),
+        var port = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true, false),
                 steps(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("verify_item", 0, 16, TORCH)), Map.of());
         String spoken = CompanionDialogue.summarize(plan, CompanionPlanRunner.run(plan, port).join().report());
         String part = "Не вышло: «" + CompanionDialogue.itemName(TORCH) + "» — не хватает «" + CompanionDialogue.itemName(COAL) + "»: нужно ещё 4.";
@@ -135,7 +135,7 @@ public final class CompanionCraftShortageTests {
         h.succeed();
     }
 
-    /** The real planner and the real craft: two logs, no trees, sixteen planks asked for. The logs are kept and the missing two are said. */
+    /** The real planner and the real craft: two logs, no trees, sixteen oak planks asked for. The logs are kept and the two missing oak logs are said, by name: no other log makes oak planks. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void planksShortOfLogsSayHowManyLogs(GameTestHelper h) {
         CompanionEntity companion = spawn(h);
@@ -147,10 +147,10 @@ public final class CompanionCraftShortageTests {
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();
-            String line = "Не хватает брёвен: нужно ещё 2.";
+            String line = OAK_LOG_SHORT + ": нужно ещё 2, у меня 2.";
             String spoken = CompanionDialogue.summarize(plan, report);
             h.assertTrue(report.contains(line) && report.contains(CompanionPlanRunner.NO_TREE), report);
-            h.assertTrue(spoken.startsWith(line) && !spoken.contains("у меня"), spoken);
+            h.assertTrue(spoken.startsWith(line), spoken);
             h.assertTrue(count(companion, Items.OAK_LOG) == 2, "The logs were spent: " + companion.getStoredItemsSummary());
         });
     }
@@ -166,7 +166,7 @@ public final class CompanionCraftShortageTests {
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();
-            h.assertTrue(report.contains("Не хватает брёвен: нужно ещё 1.") && report.contains(CompanionPlanRunner.NO_TREE), report);
+            h.assertTrue(report.contains(OAK_LOG_SHORT + ": нужно ещё 1.") && report.contains(CompanionPlanRunner.NO_TREE), report);
         });
     }
 
@@ -185,6 +185,7 @@ public final class CompanionCraftShortageTests {
         });
     }
 
+    private static final String OAK_LOG_SHORT = "Не хватает «" + CompanionDialogue.itemName("minecraft:oak_log") + "»";
     private static final String OAK_LOG_LACK = "Не хватает «" + CompanionDialogue.itemName("minecraft:oak_log") + "».";
 
     /**
@@ -204,7 +205,7 @@ public final class CompanionCraftShortageTests {
     /** The control: four oak planks are oak planks, the door lacks two more, one log, and it is said. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void samePlanksInTheBagKeepTheCountOfLogs(GameTestHelper h) {
-        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-oak", counted("Не хватает брёвен: нужно ещё 1."), new ItemStack(Items.OAK_PLANKS, 4));
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-oak", counted(OAK_LOG_SHORT + ": нужно ещё 1."), new ItemStack(Items.OAK_PLANKS, 4));
     }
 
     /**
@@ -217,10 +218,10 @@ public final class CompanionCraftShortageTests {
                 new ItemStack(Items.OAK_PLANKS, 2), new ItemStack(Items.BIRCH_PLANKS, 1), new ItemStack(Items.WOODEN_AXE));
     }
 
-    /** Oak wood is made of logs and no planks at all: planks carried by the way change nothing, a count of logs is still said. */
+    /** Oak wood is made of oak logs and no planks at all: planks carried by the way change nothing, a count of oak logs is still said. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void logOnlyRecipeKeepsTheCountWithPlanksCarried(GameTestHelper h) {
-        shortageWith(h, new PlannedAction("craft_item", 0, 3, "minecraft:oak_wood"), "gametest-wood-planks", counted("Не хватает брёвен: нужно ещё "),
+        shortageWith(h, new PlannedAction("craft_item", 0, 3, "minecraft:oak_wood"), "gametest-wood-planks", counted(OAK_LOG_SHORT + ": нужно ещё "),
                 new ItemStack(Items.BIRCH_PLANKS, 2));
     }
 
@@ -230,7 +231,7 @@ public final class CompanionCraftShortageTests {
      */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void otherLogsInTheBagAreNotCountedForOakWood(GameTestHelper h) {
-        shortageWith(h, new PlannedAction("craft_item", 0, 3, "minecraft:oak_wood"), "gametest-wood-birch", counted("Не хватает брёвен: нужно ещё 4."),
+        shortageWith(h, new PlannedAction("craft_item", 0, 3, "minecraft:oak_wood"), "gametest-wood-birch", counted(OAK_LOG_SHORT + ": нужно ещё 4."),
                 new ItemStack(Items.BIRCH_LOG, 2), new ItemStack(Items.WOODEN_AXE));
     }
 
@@ -355,9 +356,56 @@ public final class CompanionCraftShortageTests {
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void noBenchByNamesTheOrdersOwnLog(GameTestHelper h) {
         shortageWith(h, false, new PlannedAction("craft_item", 0, 1, "minecraft:birch_door"), "gametest-door-no-bench",
-                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает ") && !report.contains(CompanionDialogue.itemName("minecraft:oak_log"))
-                        && (report.contains("Не хватает «" + CompanionDialogue.itemName("minecraft:birch_log") + "»") || report.contains("Не хватает брёвен: нужно ещё ")), report),
+                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает «" + CompanionDialogue.itemName("minecraft:birch_log") + "»: нужно ещё 2.")
+                        && !report.contains(CompanionDialogue.itemName("minecraft:oak_log")), report),
                 new ItemStack(Items.BIRCH_PLANKS, 2));
+    }
+
+    /**
+     * Review of #397, round 6: a bench by, an empty bag, no trees, an oak door. The planner lacks oak logs, and no other log makes oak planks: the
+     * species is named, never the «брёвен» of an order that takes any. The number is the chain's haul: the two logs of the six planks.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void emptyBagDoorNamesTheOakLog(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-empty",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: " + OAK_LOG_SHORT + ": нужно ещё 2.") && !report.contains("брёвен"), report));
+    }
+
+    /**
+     * Review of #397, round 6: four oak planks and a bench by; the chain's wood brings the rest of the planks and then the search ends for want of a
+     * tree. Nothing is missing then, so no «Не хватает» is said (the bench is not made again and does not stand for a lack).
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void giveUpForAnotherReasonWithTheMaterialInTheBagSaysNoLack(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setSearchRadius(16);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 4));
+        var server = h.getLevel().getServer();
+        var real = new CompanionServerPlanPort(server, companion.getOwnerId(), "gametest-door-not-a-lack", () -> false);
+        var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"));
+        var run = CompanionPlanRunner.run(plan, new CompanionPlanRunner.Port() {
+            @Override public String trace() { return real.trace(); }
+            @Override public boolean cancelled() { return real.cancelled(); }
+            @Override public CompletableFuture<State> state(PlannedAction action) { return real.state(action); }
+            @Override public CompletableFuture<Void> pause(int seconds) { return real.pause(seconds); }
+            @Override public CompletableFuture<Integer> carried(String item) { return real.carried(item); }
+            @Override public CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return real.craftLack(requested, count, chain); }
+            @Override public CompletableFuture<Expansion> expand(PlannedAction action) { return real.expand(action); }
+            @Override public CompletableFuture<Attempt> run(PlannedAction action) {
+                if (!action.type().equals("gather_wood")) return real.run(action);
+                return CompletableFuture.supplyAsync(() -> {
+                    companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 8));
+                    return new Attempt(CompanionActionResult.noTree("Не нашёл доступного дерева рядом."), true);
+                }, server);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(report.contains("План остановлен: ") && !report.contains("Не хватает"), report);
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 8, "The bag was spent: " + companion.getStoredItemsSummary());
+        });
     }
 
     /** No bench about, an empty bag, a cobblestone wall: the six cobblestone are the lack, not the log of a bench. */
@@ -367,10 +415,10 @@ public final class CompanionCraftShortageTests {
                 (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает булыжника") || report.contains("План остановлен: Не хватает «" + CompanionDialogue.itemName("minecraft:cobblestone") + "»"), report));
     }
 
-    /** A stripped oak log is an oak log for oak planks: the door lacks one log more, and that is said. */
+    /** A stripped oak log is an oak log for oak planks: the door lacks one oak log more, and that is said. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void strippedLogOfTheSameKindKeepsTheCount(GameTestHelper h) {
-        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-stripped", counted("Не хватает брёвен: нужно ещё 1."),
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-stripped", counted(OAK_LOG_SHORT + ": нужно ещё 1."),
                 new ItemStack(Items.STRIPPED_OAK_LOG, 1));
     }
 

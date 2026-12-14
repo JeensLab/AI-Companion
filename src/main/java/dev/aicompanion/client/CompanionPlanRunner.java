@@ -7,10 +7,11 @@ import dev.aicompanion.entity.CompanionWoodKind;
 import dev.aicompanion.entity.CompanionActionResult.Status;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -532,15 +533,16 @@ public final class CompanionPlanRunner {
 
     /**
      * What a craft lacks, from its order planned afresh (Port.craftLack): «Не хватает «Уголь»: нужно ещё 4.», with what the bag holds of an item
-     * that is no family («…, у меня 5»), «Не хватает брёвен: нужно ещё 2.» for logs and cobblestone. The number is what the chain brings of it, said
-     * only when the bag with the chain's haul makes the order; else the material without a number, «Не хватает «Дубовое бревно».»
+     * that is no family («…, у меня 5»), «Не хватает брёвен: нужно ещё 2.» for cobblestone and for logs of an order that takes any kind (a ladder; an
+     * oak door names «Дубовое бревно»). The number is what the chain brings of it, said only when the bag with the chain's haul makes the order;
+     * else the material without a number, «Не хватает «Дубовое бревно».»
      */
     private static String lackLine(CompanionCrafting.Lack lack, List<PlannedAction> steps, int have) {
         int more = 0;
         if (lack.made()) for (ItemStack brought : haul(steps, lack.item())) if (brought.is(lack.item())) more += brought.getCount();
         String name = "«" + CompanionDialogue.itemName(BuiltInRegistries.ITEM.getKey(lack.item()).toString()) + "»";
         if (more == 0) return "Не хватает " + name + ".";
-        String word = lack.item().builtInRegistryHolder().is(ItemTags.LOGS) ? "брёвен" : lack.item() == Items.COBBLESTONE ? "булыжника" : null;
+        String word = lack.anyKind() ? "брёвен" : lack.item() == Items.COBBLESTONE ? "булыжника" : null;
         return "Не хватает " + (word == null ? name : word) + ": нужно ещё " + more + (word == null && have > 0 ? ", у меня " + have : "") + ".";
     }
 
@@ -554,7 +556,7 @@ public final class CompanionPlanRunner {
         for (PlannedAction step : steps) {
             Item item = switch (step.type()) {
                 case "gather_wood" -> step.item() != null && !step.item().isEmpty() ? item(step.item())
-                        : lacked.builtInRegistryHolder().is(ItemTags.LOGS_THAT_BURN) ? lacked : Items.OAK_LOG;
+                        : Block.byItem(lacked).defaultBlockState().is(BlockTags.OVERWORLD_NATURAL_LOGS) ? lacked : Items.OAK_LOG;
                 case "gather_stone" -> Items.COBBLESTONE;
                 case "mine_ore" -> {
                     var kind = dev.aicompanion.entity.CompanionOre.Kind.of(step.item());

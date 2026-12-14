@@ -4,6 +4,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -143,28 +144,40 @@ public final class CompanionCrafting {
         return materials;
     }
 
-    /** What an order refused for want of material lacks, and whether the bag with what its chain would bring makes it. */
-    public record Lack(Item item, boolean made) { }
+    /**
+     * What an order refused for want of material lacks, and whether the bag with what its chain would bring makes it. AnyKind: for a log, whether
+     * a log of another kind brought in its place makes it too (a ladder; not an oak door or a crimson one), so that «брёвен» is honest.
+     */
+    public record Lack(Item item, boolean made, boolean anyKind) { }
 
     /**
-     * What the order lacks with the bag as it is now, asked of the planner itself: planned with a bench by, so the bench it would make first
-     * does not stand for the order's own material; an order that lacks only the bench lacks what the bench is made of. Made: the order plans
+     * What the order lacks with the bag as it is now, asked of the planner itself: with no bench by, planned with one first, so the bench it would
+     * make does not stand for the order's own material; an order that lacks only the bench lacks what the bench is made of. Made: the order plans
      * on the bag with the haul its chain says it brings for that lack (a log of another kind or a stone the order does not take leaves it short).
-     * Null when nothing is lacked or the bag's room, not a material, is in the way. Three plans at most, once for an order given up, never a tick.
+     * Null when nothing is lacked (with a bench by, an order that plans is not short of material: it was given up for another reason) or the
+     * bag's room, not a material, is in the way. Four plans at most, once for an order given up, never a tick.
      */
     public static Lack lack(CompanionEntity c, String requestedId, int count, java.util.function.Function<Item, List<ItemStack>> haul) {
         if (!(c.level() instanceof ServerLevel level)) return null;
         List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
         Plan own = plan(level, bag, requestedId, count, true);
-        if (own.success()) own = plan(level, bag, requestedId, count, false);
+        if (own.success()) {
+            if (c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16)) return null;
+            own = plan(level, bag, requestedId, count, false);
+        }
         if (own.success() || !own.shortage() || own.missingItem() == null) return null;
         Item missing = own.missingItem();
         List<ItemStack> extra = haul.apply(missing);
-        // A chain that brings none of it has no count to say: the third plan is spared.
-        if (extra.stream().noneMatch(stack -> stack.is(missing))) return new Lack(missing, false);
+        // A chain that brings none of it has no count to say: the other plans are spared.
+        if (extra.stream().noneMatch(stack -> stack.is(missing))) return new Lack(missing, false, false);
         List<ItemStack> brought = new ArrayList<>(bag);
         brought.addAll(extra);
-        return new Lack(missing, plan(level, brought, requestedId, count, true).success());
+        if (!plan(level, brought, requestedId, count, true).success()) return new Lack(missing, false, false);
+        if (!missing.builtInRegistryHolder().is(ItemTags.LOGS)) return new Lack(missing, true, false);
+        Item other = missing == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG;
+        List<ItemStack> swapped = new ArrayList<>(bag);
+        for (ItemStack stack : extra) swapped.add(stack.is(missing) ? new ItemStack(other, stack.getCount()) : stack);
+        return new Lack(missing, true, plan(level, swapped, requestedId, count, true).success());
     }
 
     /**
