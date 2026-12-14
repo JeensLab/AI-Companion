@@ -70,10 +70,7 @@ final class CompanionPlacement {
             CompanionActionResult lack = CompanionActionResult.shortage(plan.message());
             var missing = plan.missingItem();
             if (missing == null) return recordCraftResult(lack);
-            var carried = new CompanionBag(c).carriedForPlan();
-            boolean otherKind = otherKindFailsTheCount(serverLevel, BuiltInRegistries.ITEM.get(ResourceLocation.parse(requestedItemId)), missing, carried);
-            return recordCraftResult(lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item", BuiltInRegistries.ITEM.getKey(missing).toString(),
-                    otherKind ? CompanionActionResult.LACK_UNCOUNTED : 0, null, null, null)));
+            return recordCraftResult(lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item", BuiltInRegistries.ITEM.getKey(missing).toString(), 0, null, null, null)));
         }
         // A remembered bench far away is not worth the walk: a player would set down another one from own wood.
         if (plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK))
@@ -112,22 +109,6 @@ final class CompanionPlacement {
         c.madeAt.put(requestedItemId, c.level().getGameTime());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
-    }
-
-    /**
-     * «Get it» counts any log (or stone) as one, so a bag with another kind of it makes the count short, but only when the order takes one kind
-     * (a door, oak wood, a wall): a recipe that takes any (a ladder, a furnace) is served by the other kind and keeps its count. Planks the same
-     * way: a log makes only its own kind of them.
-     */
-    private static boolean otherKindFailsTheCount(ServerLevel level, net.minecraft.world.item.Item requested, net.minecraft.world.item.Item missing, java.util.List<ItemStack> carried) {
-        boolean log = missing.builtInRegistryHolder().is(ItemTags.LOGS);
-        var tag = log ? ItemTags.LOGS : ItemTags.STONE_CRAFTING_MATERIALS;
-        if (!missing.builtInRegistryHolder().is(tag)) return false;
-        boolean otherKind = carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing));
-        boolean otherPlanks = log && carried.stream().anyMatch(s -> s.is(ItemTags.PLANKS) && !CompanionCrafting.kindOf(s.getItem()).equals(CompanionCrafting.kindOf(missing)));
-        if (!otherKind && !otherPlanks) return false;
-        boolean ownPlanks = log && CompanionCrafting.needsOwnKind(level, requested, ItemTags.PLANKS);
-        return ownPlanks || otherKind && CompanionCrafting.needsOwnKind(level, requested, tag);
     }
 
     private CompanionActionResult recordCraftResult(CompanionActionResult result) {

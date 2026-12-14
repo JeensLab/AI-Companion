@@ -9,6 +9,7 @@ import dev.aicompanion.client.CompanionPlanRunner.State;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionCrafting;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -238,7 +239,7 @@ public final class CompanionCraftShortageTests {
         companion.setItem(0, new ItemStack(Items.BLACKSTONE, 3));
         var result = companion.craftItemResult("minecraft:furnace", 1);
         var lacked = result.evidence();
-        h.assertTrue(result.status() == CompanionActionResult.Status.SHORTAGE && lacked != null && lacked.count() != CompanionActionResult.LACK_UNCOUNTED,
+        h.assertTrue(result.status() == CompanionActionResult.Status.SHORTAGE && lacked != null && CompanionCrafting.lackCounted(companion, "minecraft:furnace", lacked.item()),
                 "Named uncounted though blackstone serves: " + result + " " + lacked);
         h.succeed();
     }
@@ -259,8 +260,81 @@ public final class CompanionCraftShortageTests {
         var result = companion.craftItemResult("minecraft:cobblestone_wall", 1);
         var lacked = result.evidence();
         h.assertTrue(result.status() == CompanionActionResult.Status.SHORTAGE && lacked != null && "minecraft:cobblestone".equals(lacked.item())
-                && lacked.count() == CompanionActionResult.LACK_UNCOUNTED, "Not named uncounted: " + result + " " + lacked);
+                && !CompanionCrafting.lackCounted(companion, "minecraft:cobblestone_wall", lacked.item()), "Not named uncounted: " + result + " " + lacked);
         h.succeed();
+    }
+
+    private static final String BLACKSTONE_LACK = "Не хватает «" + CompanionDialogue.itemName("minecraft:blackstone") + "».";
+
+    /**
+     * Review of #397, round 4: blackstone is in the stone family, but the chain digs cobblestone, which a blackstone wall does not take: the stone
+     * is named, never «булыжника» and never a number, with the bag empty and with some blackstone in it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void blackstoneWallWithAnEmptyBagNamesTheBlackstone(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 6, "minecraft:blackstone_wall"), "gametest-blackstone-empty",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: " + BLACKSTONE_LACK) && !report.contains("булыжника") && !report.contains("нужно ещё"), report));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void blackstoneWallWithSomeBlackstoneNamesTheBlackstone(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 6, "minecraft:blackstone_wall"), "gametest-blackstone-some",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: " + BLACKSTONE_LACK) && !report.contains("булыжника") && !report.contains("нужно ещё"), report),
+                new ItemStack(Items.BLACKSTONE, 3));
+    }
+
+    /**
+     * One oak log and four birch planks: the planner counts the planks as planks and sees enough, so no count of logs can be said, and the craft's own
+     * refusal names the material.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void oneKindOrderWithAMixedBagFallsBackToTheCraftsOwnLine(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-mixed",
+                (t, report) -> t.assertTrue(report.contains(CompanionDialogue.itemName("minecraft:oak_log")) && !report.contains("нужно ещё"), report),
+                new ItemStack(Items.OAK_LOG, 1), new ItemStack(Items.BIRCH_PLANKS, 4));
+    }
+
+    /** The nether's stems are logs of a kind no tree here gives: no count of «брёвен» is said for a crimson door. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void crimsonDoorDoesNotCountOverworldLogs(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:crimson_door"), "gametest-door-crimson",
+                (t, report) -> t.assertTrue(!report.contains("нужно ещё") && !report.contains("брёвен"), report));
+    }
+
+    /**
+     * Review of #397, round 4: the bag changes between the refusal and the give-up. An oak door, an empty bag, only a birch tree about: the chain chops
+     * one birch log and finds no more. The count is judged against the bag then (a birch log is no log for this door), so no «ещё 1».
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void bagChangedByTheChainIsJudgedAtGiveUp(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setSearchRadius(16);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
+        var server = h.getLevel().getServer();
+        var real = new CompanionServerPlanPort(server, companion.getOwnerId(), "gametest-door-birch-chain", () -> false);
+        var plan = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"));
+        var run = CompanionPlanRunner.run(plan, new CompanionPlanRunner.Port() {
+            @Override public String trace() { return real.trace(); }
+            @Override public boolean cancelled() { return real.cancelled(); }
+            @Override public CompletableFuture<State> state(PlannedAction action) { return real.state(action); }
+            @Override public CompletableFuture<Void> pause(int seconds) { return real.pause(seconds); }
+            @Override public CompletableFuture<Integer> carried(String item) { return real.carried(item); }
+            @Override public CompletableFuture<Boolean> craftLackCounted(String requested, String lack) { return real.craftLackCounted(requested, lack); }
+            @Override public CompletableFuture<Expansion> expand(PlannedAction action) { return real.expand(action); }
+            @Override public CompletableFuture<Attempt> run(PlannedAction action) {
+                if (!action.type().equals("gather_wood")) return real.run(action);
+                return CompletableFuture.supplyAsync(() -> {
+                    companion.setItem(0, new ItemStack(Items.BIRCH_LOG, 1));
+                    return new Attempt(CompanionActionResult.noTree("Не нашёл доступного дерева рядом."), true);
+                }, server);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(report.contains("План остановлен: " + OAK_LOG_LACK) && !report.contains("нужно ещё"), report);
+            h.assertTrue(count(companion, Items.BIRCH_LOG) == 1, "The bag was spent: " + companion.getStoredItemsSummary());
+        });
     }
 
     private static java.util.function.BiConsumer<GameTestHelper, String> named(String line) {
@@ -283,7 +357,7 @@ public final class CompanionCraftShortageTests {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             String report = run.join().report();
             judge.accept(h, report);
-            h.assertTrue(CompanionDialogue.summarize(plan, report).startsWith("Не хватает"), "Not spoken: " + CompanionDialogue.summarize(plan, report));
+            h.assertTrue(CompanionDialogue.summarize(plan, report).toLowerCase().contains("не хватает"), "Not spoken: " + CompanionDialogue.summarize(plan, report));
             for (ItemStack kept : bag) if (!kept.is(Items.WOODEN_AXE)) h.assertTrue(count(companion, kept.getItem()) == kept.getCount(), "The bag was spent: " + companion.getStoredItemsSummary());
         });
     }

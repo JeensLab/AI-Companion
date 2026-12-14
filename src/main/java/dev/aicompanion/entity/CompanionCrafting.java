@@ -176,6 +176,28 @@ public final class CompanionCrafting {
     }
 
     /**
+     * Whether a count of the lacked log or stone is honest, for the bag as it is now: «get it» counts any log as one and plans only cobblestone for any
+     * stone, so the count is short when the bag holds another kind and the order takes one kind (a door, oak wood, a wall), when the order takes planks of
+     * its own kind and the bag holds others, or when the lacked log or stone is of a kind the chain does not get and the order takes that kind (a blackstone wall: the chain
+     * digs cobblestone; a crimson door: it cuts trees, not stems). A recipe that takes any (a ladder, a furnace) is served by the other kind and keeps its count.
+     */
+    public static boolean lackCounted(CompanionEntity c, String requestedId, String missingId) {
+        var requested = ResourceLocation.tryParse(requestedId);
+        var missingKey = ResourceLocation.tryParse(missingId);
+        if (requested == null || missingKey == null || !(c.level() instanceof ServerLevel level)) return true;
+        Item target = BuiltInRegistries.ITEM.get(requested), missing = BuiltInRegistries.ITEM.get(missingKey);
+        boolean log = missing.builtInRegistryHolder().is(ItemTags.LOGS);
+        var tag = log ? ItemTags.LOGS : ItemTags.STONE_CRAFTING_MATERIALS;
+        if (!missing.builtInRegistryHolder().is(tag)) return true;
+        List<ItemStack> carried = new CompanionBag(c).carriedForPlan();
+        boolean otherKind = carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing)) || (log ? !missing.builtInRegistryHolder().is(ItemTags.LOGS_THAT_BURN) : missing != Items.COBBLESTONE);
+        boolean otherPlanks = log && carried.stream().anyMatch(s -> s.is(ItemTags.PLANKS) && !kindOf(s.getItem()).equals(kindOf(missing)));
+        if (!otherKind && !otherPlanks) return true;
+        boolean ownPlanks = log && needsOwnKind(level, target, ItemTags.PLANKS);
+        return !(ownPlanks || otherKind && needsOwnKind(level, target, tag));
+    }
+
+    /**
      * What the player hears when the craft did not happen: the thing that was in the way, in plain words — the cell the bag
      * had none of, or the material the chain ran out of — never a «chain» that says nothing about what to bring or free.
      */

@@ -55,6 +55,8 @@ public final class CompanionPlanRunner {
         default void progress(List<PlannedAction> plan, int index) { }
         /** How many of the item he carries now. */
         default CompletableFuture<Integer> carried(String item) { return CompletableFuture.completedFuture(0); }
+        /** Whether a count of the lacked item is honest for the bag as it is now (the bag of another kind of it, or a stone the chain does not dig, make it short). */
+        default CompletableFuture<Boolean> craftLackCounted(String requested, String lack) { return CompletableFuture.completedFuture(true); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
         default CompletableFuture<Expansion> expand(PlannedAction action) {
             return CompletableFuture.completedFuture(new Expansion(List.of(), "Не умею добывать этот предмет."));
@@ -256,7 +258,7 @@ public final class CompanionPlanRunner {
                     run.plan.set(index, obtain);
                     var lacked = result.evidence();
                     run.craftLack = lacked != null && "craft_item".equals(lacked.action()) && lacked.item() != null && !lacked.item().isEmpty() ? lacked.item() : null;
-                    run.craftLackCounted = lacked == null || lacked.count() != CompanionActionResult.LACK_UNCOUNTED;
+                    run.craftRequested = action.item();
                     return step(run, index, obtain, false);
                 });
             }
@@ -465,10 +467,12 @@ public final class CompanionPlanRunner {
         // A craft that became this obtain says what it lacked, counted by the chain planned afresh from the bag as it is now.
         if (run.craftLack != null && run.obtain != null && !run.port.cancelled()) {
             String lack = run.craftLack;
-            boolean counted = run.craftLackCounted;
+            String requested = run.craftRequested;
             run.craftLack = null;
             // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
-            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenApply(have -> lackLine(lack, fresh, have, counted)))
+            // Counted against the bag at this moment: the chain may have brought logs of another kind since the craft was refused.
+            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenCompose(have -> run.port.craftLackCounted(requested, lack)
+                            .thenApply(counted -> lackLine(lack, fresh, have, counted))))
                     .handle((line, failure) -> failure == null ? line : null)
                     .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
@@ -626,8 +630,8 @@ public final class CompanionPlanRunner {
          * to keep it, put the lack into the obtain_item that keepRest puts aside.
          */
         String craftLack;
-        /** False when the lack was named without a count (CompanionActionResult.LACK_UNCOUNTED): the line then says the item and no number. */
-        boolean craftLackCounted = true;
+        /** The item the craft asked for: what Port.craftLackCounted judges the lack against when the obtain is given up. */
+        String craftRequested;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {
