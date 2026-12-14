@@ -835,7 +835,11 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether he builds a way up to a block no walk reaches (the player can turn it off in the settings). */
     public boolean buildWay() { return buildWayOn; }
-    public void setBuildWay(boolean on) { buildWayOn = on; }
+    public void setBuildWay(boolean on) {
+        // The way is on again: the drops given up for want of it are looked at once more (a bridge or a column may reach them now).
+        if (on && !buildWayOn) loot.beginCollection();
+        buildWayOn = on;
+    }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */
     public boolean pickUpNearby() { return pickUpNearby; }
     public int pickUpRadius() { return pickUpRadius; }
@@ -1027,6 +1031,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void beginObtain(String item) { bag.beginObtain(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    /** What an ore order really promises, from the bag, the drops on the ground and the ore blocks about him (CompanionWork). */
+    public int orePromise(String item, int count) { return work.orePromise(item, count); }
     /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
     public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
     public int carriedCount(String item) { return bag.carriedCount(item); }

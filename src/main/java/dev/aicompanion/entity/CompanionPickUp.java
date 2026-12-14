@@ -313,6 +313,16 @@ public final class CompanionPickUp {
         return new CompanionObsidian.Loose(count, 0, false);
     }
 
+    /**
+     * How many of this item lie on the ground about a point, as the order's own pickup would take them: the count a drop still
+     * waiting holds, asked by a plan before it decides the world has nothing left (the owner, 25.11: the block was gone and its
+     * drop lay there, and the order was given up as a failure).
+     */
+    public static int lying(ServerLevel level, BlockPos center, int radius, String item, java.util.UUID playerId) {
+        Meaning meaning = of(item);
+        return meaning == null ? 0 : total(find(level, center, radius, meaning, ALL_AT_ONCE, playerId));
+    }
+
     /** How many items those drops hold: «Лежит рядом: курица (2), но сумка полна.» */
     static int total(List<ItemEntity> drops) {
         int count = 0;
