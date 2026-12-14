@@ -43,24 +43,39 @@ public final class CompanionCrafting {
 
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
-    /** The crafting recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
+    /** The recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
     private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> craftingByResult;
+    private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.StonecutterRecipe>>> cuttingByResult;
+
+    private <I extends net.minecraft.world.item.crafting.RecipeInput, T extends net.minecraft.world.item.crafting.Recipe<I>> java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<T>>> byResult(RecipeType<T> type) {
+        var index = new java.util.HashMap<Item, List<net.minecraft.world.item.crafting.RecipeHolder<T>>>();
+        for (var holder : level.getRecipeManager().getAllRecipesFor(type))
+            index.computeIfAbsent(holder.value().getResultItem(level.registryAccess()).getItem(), made -> new ArrayList<>()).add(holder);
+        return index;
+    }
 
     private List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>> craftingFor(Item item) {
-        if (craftingByResult == null) {
-            craftingByResult = new java.util.HashMap<>();
-            for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING))
-                craftingByResult.computeIfAbsent(holder.value().getResultItem(level.registryAccess()).getItem(), made -> new ArrayList<>()).add(holder);
-        }
+        if (craftingByResult == null) craftingByResult = byResult(RecipeType.CRAFTING);
         return craftingByResult.getOrDefault(item, List.of());
+    }
+
+    private List<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.StonecutterRecipe>> cuttingFor(Item item) {
+        if (cuttingByResult == null) cuttingByResult = byResult(RecipeType.STONECUTTING);
+        return cuttingByResult.getOrDefault(item, List.of());
     }
 
     /** cutter: some step was cut at the stonecutter, so the gesture and the sound are made there. needsBench: the chain makes something at the 3×3 grid, a bench set down or one at hand. */
     public record Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable,
                        boolean shortage, boolean cutter, Item missingItem, boolean needsBench) {
+        /** The short forms are for a plan that failed: a successful one states needsBench itself, so a forgotten value cannot pass as "no bench". */
         public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable,
                     boolean shortage, boolean cutter, Item missingItem) {
-            this(success, message, inventory, placeTable, shortage, cutter, missingItem, false);
+            this(success, message, inventory, placeTable, shortage, cutter, missingItem, failed(success));
+        }
+
+        private static boolean failed(boolean success) {
+            if (success) throw new IllegalArgumentException("A successful plan has to say whether it needs a bench");
+            return false;
         }
 
         public Plan(boolean success, String message, NonNullList<ItemStack> inventory, boolean placeTable) {
@@ -310,9 +325,8 @@ public final class CompanionCrafting {
 
     /** At the stonecutter: one block in, the recipe's count out. Never costs more than the bench, often less (stairs). */
     private boolean cut(NonNullList<ItemStack> bag, Item target) {
-        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.STONECUTTING)) {
+        for (var holder : cuttingFor(target)) {
             ItemStack output = holder.value().getResultItem(level.registryAccess());
-            if (output.getItem() != target) continue;
             Ingredient ingredient = holder.value().getIngredients().getFirst();
             for (ItemStack option : ingredient.getItems()) {
                 NonNullList<ItemStack> trial = copy(bag);
