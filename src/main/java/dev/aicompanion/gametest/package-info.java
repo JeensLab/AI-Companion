@@ -8,6 +8,8 @@
  *
  * <p>The test budget keeps the pool from shrinking: CI compares the number of required tests
  * in the shard summary with {@code gameTestPoolMin} in {@code gradle.properties}; the floor
- * may only be raised.
+ * may only be raised. It also checks the share of Java files declaring {@code @GameTest}
+ * against {@code gameTestClassShareMin}, and can require a new test in a pull request that
+ * changes production code.
  */
 package dev.aicompanion.gametest;
