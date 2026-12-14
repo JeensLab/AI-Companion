@@ -246,6 +246,7 @@ final class CompanionBag {
 
     /** The same, {@code own} false for an item the chain only passes through: the player's own build keeps its blocks. */
     CompanionReach.Available available(ServerLevel level, net.minecraft.world.item.Item wanted, boolean own) {
+        if (wanted == net.minecraft.world.item.Items.OBSIDIAN) return CompanionObsidian.available(c, level, c.work.portal::laid);
         if (CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(wanted).toString())) {
             CompanionWaySearch.skipped(c.diagnosticTrace(), wanted, "листва — своё дело листвы (CompanionLeaves)");
             return null;
@@ -265,7 +266,9 @@ final class CompanionBag {
     String whyNot(ServerLevel level, net.minecraft.world.item.Item wanted, boolean own) {
         // Obsidian is his only where it may be mined: never a portal's frame, never beside lava — and a block the player set down
         // himself is his, the order named it.
-        CompanionWaySearch.Mine mine = CompanionPickingSearch.requested(c, level, wanted, own);
+        CompanionWaySearch.Mine mine = wanted == net.minecraft.world.item.Items.OBSIDIAN
+                ? CompanionObsidian.requested(c, level, c.work.portal::laid)
+                : CompanionPickingSearch.requested(c, level, wanted, own);
         BlockPos nearest = CompanionWaySearch.nearestBlock(c, level, wanted, mine);
         if (nearest == null) return "";
         return CompanionReach.distance(c, nearest);

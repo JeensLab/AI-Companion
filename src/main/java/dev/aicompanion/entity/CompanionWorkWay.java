@@ -65,7 +65,7 @@ final class CompanionWorkWay {
         // Coming down his own column, walking to the drop of what he just broke, or holding that column standing under the drop it
         // was the way to, is not standing still (PATH7: the order stood on top of its column for ninety seconds waiting for a drop
         // that lay below).
-        if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryPillar.isHeld() || w.owner.temporaryPillar.waitingForFight()) { w.stallTicks = 0; return false; }
+        if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryPillar.isHeld() || w.owner.temporaryPillar.waitingForFight() || w.owner.temporaryBridge.isRecovering() || w.obsidian.waitingForHisDrop() || w.picking.waitingForHisDrop()) { w.stallTicks = 0; return false; }
         long signature = w.progressSignature();
         boolean news = w.stallSeen.size() < 256 && w.stallSeen.add(w.phase + "|" + w.owner.getLastTaskResult());
         if (news || signature != w.stallSignature || w.stallAnchor == null || w.owner.position().distanceToSqr(w.stallAnchor) >= 2 * 2) {
