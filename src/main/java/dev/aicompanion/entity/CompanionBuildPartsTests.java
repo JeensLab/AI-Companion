@@ -106,6 +106,36 @@ public final class CompanionBuildPartsTests {
         });
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 1400)
+    public static void returnsFromALowerRoofStepAndTakesTheColumnDown(GameTestHelper h) {
+        BlockState[] dirt = new BlockState[10];
+        java.util.Arrays.fill(dirt, Blocks.DIRT.defaultBlockState());
+        var column = column(h, dirt);
+        var saved = new CompoundTag();
+        column.scaffold().save(saved);
+        saved.putBoolean("RoofAccess", true);
+        column.scaffold().load(saved);
+        column.scaffold().startDescend();
+        var stair = Blocks.DARK_OAK_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST);
+        var edge = new BlockPos(18, 11, 17);
+        h.setBlock(edge, stair);
+        var at = h.absolutePos(edge);
+        column.oleg().teleportTo(at.getX() + .2, at.getY() + .5, at.getZ() + .5);
+        CompanionScaffold.Outcome[] outcome = {CompanionScaffold.Outcome.WORKING};
+        h.onEachTick(() -> {
+            if (outcome[0] != CompanionScaffold.Outcome.WORKING) return;
+            outcome[0] = column.scaffold().descend(h.getLevel());
+            h.assertTrue(outcome[0] != CompanionScaffold.Outcome.FAILED, column.scaffold().failure());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome[0] == CompanionScaffold.Outcome.READY, "The roof column is not down");
+            h.assertTrue(h.getBlockState(edge).is(Blocks.DARK_OAK_STAIRS), "The roof lost its stair");
+            for (int height = 2; height <= 11; height++)
+                h.assertTrue(h.getBlockState(new BlockPos(18, height, 16)).isAir(), "A block of the roof column is still standing");
+        });
+    }
+
     /** A full bag: the dirt of the column would lie on the ground and go. He stops with the reason, the column stays, saved for «дострой». */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aFullBagStopsTheDescentInsteadOfDroppingTheDirtOnTheGround(GameTestHelper h) {

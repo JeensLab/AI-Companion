@@ -210,22 +210,8 @@ final class CompanionScaffold {
         if (blocks.isEmpty()) { descending = false; base = null; breaking.reset(); return Outcome.READY; }
         if (!owner.onGround()) return Outcome.WORKING;
         if (roof && owner.getY() >= blocks.getLast().getY() - 1) {
-            BlockPos top = blocks.getLast().above();
-            if (++walkTicks > CLIMB_TICKS) return giveUp();
-            if (!owner.blockPosition().equals(top)) {
-                if (approach == null || owner.getNavigation().isDone()) {
-                    int busy = owner.work.route.busyAnswers();
-                    approach = owner.work.route.toCells(Set.of(top));
-                    if (approach == null) return owner.work.route.busyAnswers() != busy ? Outcome.WORKING : giveUp();
-                }
-                owner.work.route.walk(approach, .65D);
-                return Outcome.WORKING;
-            }
-            owner.getNavigation().stop();
-            if (horizontalDistanceSqr() > .0144D) {
-                owner.getMoveControl().setWantedPosition(top.getX() + .5D, top.getY(), top.getZ() + .5D, .5D);
-                return Outcome.WORKING;
-            }
+            Outcome returned = returnToRoofColumn(level);
+            if (returned != Outcome.READY) return returned;
             roof = false;
         }
         if (cooldown > 0) { cooldown--; return Outcome.WORKING; }
@@ -262,6 +248,50 @@ final class CompanionScaffold {
         blocks.remove(reach); states.remove(reach);
         cooldown = 4;
         return Outcome.WORKING;
+    }
+
+    private Outcome returnToRoofColumn(ServerLevel level) {
+        BlockPos top = blocks.getLast().above();
+        if (++walkTicks > CLIMB_TICKS) return giveUp();
+        if (owner.blockPosition().equals(top) && horizontalDistanceSqr() <= .0144D) {
+            owner.getNavigation().stop();
+            return Outcome.READY;
+        }
+        if (stepOntoRoofColumn(level, top)) return Outcome.WORKING;
+        if (approach == null || owner.getNavigation().isDone()) {
+            if (++idle % 10 != 1) return Outcome.WORKING;
+            approach = owner.work.route.toCells(Set.of(top));
+            if (approach == null) {
+                // A stair edge can be a valid place to step from even if the exact top is not a route target.
+                Set<BlockPos> edges = new HashSet<>();
+                for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                    BlockPos next = top.relative(side);
+                    edges.add(next.below());
+                    edges.add(next);
+                    edges.add(next.above());
+                }
+                approach = owner.work.route.toCells(edges);
+            }
+            if (approach == null) return Outcome.WORKING;
+        }
+        idle = 0;
+        owner.work.route.walk(approach, .65D);
+        return Outcome.WORKING;
+    }
+
+    /** The last step touches the adjacent column. Never jump across a gap to get to the soil. */
+    private boolean stepOntoRoofColumn(ServerLevel level, BlockPos top) {
+        BlockPos from = owner.blockPosition();
+        int horizontal = Math.abs(from.getX() - top.getX()) + Math.abs(from.getZ() - top.getZ());
+        double rise = top.getY() - owner.getY();
+        if (horizontal > 1 || Math.abs(rise) > 1.01D) return false;
+        Vec3 feet = Vec3.atBottomCenterOf(top);
+        AABB landing = owner.getBoundingBox().move(feet.subtract(owner.position())).expandTowards(0, rise > .1D ? .35D : 0, 0);
+        if (!level.hasChunkAt(top) || !level.noCollision(owner, landing)) return false;
+        owner.getNavigation().stop();
+        owner.getMoveControl().setWantedPosition(feet.x, feet.y, feet.z, .5D);
+        if (rise > .1D) owner.getJumpControl().jump();
+        return true;
     }
 
     /** Dirt, or what grows over it (grass, mycelium): a column's block may have turned into it. */
