@@ -136,6 +136,41 @@ public final class CompanionBuildPartsTests {
         });
     }
 
+    @GameTest(template = "house_roof_return", timeoutTicks = 2400)
+    public static void returnsToTheScaffoldAcrossTheGrandChaletRoof(GameTestHelper h) {
+        BlockPos start = h.absolutePos(new BlockPos(12, 11, 9));
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 12, 11, 9);
+        oleg.teleportTo(start.getX() + .505, start.getY(), start.getZ() + .7);
+        oleg.setFollowing(false);
+        oleg.setItem(oleg.getContainerSize() - 2, new ItemStack(Items.DIAMOND_SHOVEL));
+        ListTag cells = new ListTag();
+        h.assertTrue(h.getBlockState(new BlockPos(25, 12, 4)).isAir(), "The roof scaffold needs a free landing");
+        for (int y = 3; y <= 11; y++) {
+            BlockPos cell = new BlockPos(25, y, 4);
+            h.assertTrue(h.getBlockState(cell).is(Blocks.DIRT), "The roof scaffold is missing a block at height " + y);
+            cells.add(LongTag.valueOf(h.absolutePos(cell).asLong()));
+        }
+        CompoundTag saved = new CompoundTag();
+        saved.put("Scaffold", cells);
+        saved.putBoolean("RoofAccess", true);
+        var scaffold = new CompanionScaffold(oleg);
+        scaffold.load(saved);
+        scaffold.startDescend();
+        CompanionScaffold.Outcome[] outcome = {CompanionScaffold.Outcome.WORKING};
+        h.onEachTick(() -> {
+            if (outcome[0] != CompanionScaffold.Outcome.WORKING) return;
+            outcome[0] = scaffold.descend(h.getLevel());
+            h.assertTrue(outcome[0] != CompanionScaffold.Outcome.FAILED, scaffold.failure());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome[0] == CompanionScaffold.Outcome.READY,
+                    "The roof column is not down; Oleg at " + oleg.position() + ", motion " + oleg.getDeltaMovement()
+                            + ", grounded " + oleg.onGround() + ", scaffold " + scaffold.blocks());
+            for (int y = 3; y <= 11; y++) h.assertTrue(h.getBlockState(new BlockPos(25, y, 4)).isAir(), "A roof column block was left behind at height " + y);
+            h.assertTrue(!h.getBlockState(new BlockPos(25, 2, 4)).isAir(), "The ground under the column was removed");
+        });
+    }
+
     /** A full bag: the dirt of the column would lie on the ground and go. He stops with the reason, the column stays, saved for «дострой». */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aFullBagStopsTheDescentInsteadOfDroppingTheDirtOnTheGround(GameTestHelper h) {

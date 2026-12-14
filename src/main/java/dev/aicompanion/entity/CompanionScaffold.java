@@ -49,6 +49,7 @@ final class CompanionScaffold {
     private Path approach;
     private boolean descending;
     private boolean roof;
+    private boolean walkingDownFromRoof;
     private String failure = "";
     /** The last climb ended because he was found below the column (pushed, fell, knocked off): the building goes on. */
     private boolean slipped, elsewhere;
@@ -115,7 +116,11 @@ final class CompanionScaffold {
         roof = true;
     }
 
-    void startDescend() { descending = !blocks.isEmpty(); base = descending ? blocks.getFirst() : null; jumpCell = null; approach = null; idle = walkTicks = 0; breaking.reset(); }
+    void startDescend() {
+        descending = !blocks.isEmpty(); base = descending ? blocks.getFirst() : null;
+        jumpCell = null; approach = null; idle = walkTicks = 0; walkingDownFromRoof = false;
+        breaking.reset();
+    }
 
     void reset() { breaking.reset(); jumpCell = null; approach = null; if (blocks.isEmpty()) { base = null; descending = false; } }
 
@@ -209,10 +214,15 @@ final class CompanionScaffold {
         }
         if (blocks.isEmpty()) { descending = false; base = null; breaking.reset(); return Outcome.READY; }
         if (!owner.onGround()) return Outcome.WORKING;
-        if (roof && owner.getY() >= blocks.getLast().getY() - 1) {
-            Outcome returned = returnToRoofColumn(level);
-            if (returned != Outcome.READY) return returned;
+        if (roof) {
+            if (owner.getY() >= blocks.getLast().getY()) {
+                Outcome returned = returnToRoofColumn(level);
+                if (returned != Outcome.READY) return returned;
+            } else walkingDownFromRoof = true;
+            // A slip below the roof landing leaves the column to dismantle from the side.
             roof = false;
+            approach = null;
+            walkTicks = idle = 0;
         }
         if (cooldown > 0) { cooldown--; return Outcome.WORKING; }
         int reach = -1;
@@ -252,7 +262,11 @@ final class CompanionScaffold {
 
     private Outcome returnToRoofColumn(ServerLevel level) {
         BlockPos top = blocks.getLast().above();
-        if (++walkTicks > CLIMB_TICKS) return giveUp();
+        // A failed roof route can still leave a way down the building to the foot of the column.
+        if (++walkTicks > CLIMB_TICKS) {
+            walkingDownFromRoof = true;
+            return Outcome.READY;
+        }
         if (owner.blockPosition().equals(top) && horizontalDistanceSqr() <= .0144D) {
             owner.getNavigation().stop();
             return Outcome.READY;
@@ -275,7 +289,7 @@ final class CompanionScaffold {
             if (approach == null) return Outcome.WORKING;
         }
         idle = 0;
-        owner.work.route.walk(approach, .65D);
+        owner.getNavigation().moveTo(approach, .85D);
         return Outcome.WORKING;
     }
 
@@ -310,10 +324,16 @@ final class CompanionScaffold {
                 if (!level.noCollision(owner, new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2, pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8))) continue;
                 cells.add(pos);
             }
-            int busy = owner.work.route.busyAnswers();
-            approach = owner.work.route.toCells(cells);
-            // This tick's cells went elsewhere: asked again next tick, not a failure.
-            if (approach == null && owner.work.route.busyAnswers() != busy) return Outcome.WORKING;
+            if (walkingDownFromRoof) {
+                // From a high roof the way down can go through the house and back out to the column.
+                var route = owner.work.route.cells(cells, 0);
+                if (route.busy()) return Outcome.WORKING;
+                approach = route.path();
+            } else {
+                int busy = owner.work.route.busyAnswers();
+                approach = owner.work.route.toCells(cells);
+                if (approach == null && owner.work.route.busyAnswers() != busy) return Outcome.WORKING;
+            }
             if (approach == null) return giveUp();
         }
         owner.work.route.walk(approach);
