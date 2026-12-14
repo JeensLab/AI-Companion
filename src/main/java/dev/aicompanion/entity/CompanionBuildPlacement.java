@@ -287,7 +287,7 @@ public final class CompanionBuildPlacement {
         if (companion == null || companion.level() != player.level()) return null;
         CompanionHouse house = companion.work.building();
         if (house != null && site.equals(activeSite(player)) && !house.steps.isEmpty()) {
-            var needs = house.remainingMaterials();
+            var needs = house.order.remainingMaterials();
             var brings = house.materials.plan(player.serverLevel(), needs).lacking().keySet();
             return companion.work.buildPlans.rows(site, needs, brings);
         }

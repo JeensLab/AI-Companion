@@ -95,7 +95,7 @@ final class CompanionPen {
             if (step == CompanionTravel.Step.WALKING) { w.owner.workStatus("Иду к месту загона на " + base.toShortString() + "."); return; }
             w.owner.travel().reset();
             if (step == CompanionTravel.Step.FAILED) { w.finish(false, "Не смог дойти до места загона на " + base.toShortString() + ". Материалы сохранил."); return; }
-        }
+        } else if (base.equals(w.owner.travel().goal())) w.owner.travel().arrived(); // handed over to the plain approach: told once
         List<BlockPos> missing = new ArrayList<>();
         for (BlockPos cell : ring()) {
             if (!level.hasChunkAt(cell)) { w.finish(false, "Место загона сейчас за пределами загруженной области. Вернёмся поближе и продолжим."); return; }
