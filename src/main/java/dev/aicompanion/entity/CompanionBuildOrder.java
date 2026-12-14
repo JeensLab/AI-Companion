@@ -4,12 +4,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Which block of a building he sets down next. The blocks go layer by layer (stage by stage), the lowest first; a layer none of whose blocks
@@ -35,6 +38,40 @@ final class CompanionBuildOrder {
     CompanionBuildOrder(CompanionHouse house, CompanionEntity owner) { this.house = house; this.owner = owner; }
 
     // ---- what the bag allows
+
+    private List<CompanionHouse.Step> pending() {
+        List<CompanionHouse.Step> steps = new ArrayList<>();
+        for (int i = 0; i < house.steps.size(); i++) if (!house.placed.get(i)) steps.add(house.steps.get(i));
+        steps.sort(Comparator.comparingInt(CompanionHouse.Step::stage));
+        return steps;
+    }
+
+    /** Keep room for tools, excavated soil and partial stacks carried over from earlier floors. */
+    Map<Item, Integer> shipment() {
+        if (!house.multiLoad()) return remainingMaterials();
+        Map<Item, Integer> batch = new LinkedHashMap<>();
+        int capacity = owner.getContainerSize() - 4;
+        for (int i = 0; i < owner.getContainerSize(); i++)
+            if (CompanionScaffold.MATERIALS.contains(owner.getItem(i).getItem())) capacity--;
+        int limit = Math.clamp(capacity, 1, 14);
+        int slots = 0;
+        for (var step : pending()) {
+            Item item = step.item();
+            int count = batch.getOrDefault(item, 0);
+            if (count % item.getDefaultMaxStackSize() == 0 && ++slots > limit) break;
+            batch.put(item, count + 1);
+        }
+        return batch;
+    }
+
+    /** The board and gathering rounds show the whole job. Plan planks last as recipes consume them. */
+    Map<Item, Integer> remainingMaterials() {
+        var pending = pending();
+        Map<Item, Integer> required = new LinkedHashMap<>();
+        for (boolean last : new boolean[]{false, true}) for (var step : pending)
+            if (house.planks(step.item()) == last) required.merge(step.item(), 1, Integer::sum);
+        return required;
+    }
 
     /** The block has its material in the bag or the hands. */
     boolean affordable(CompanionHouse.Step step) {
@@ -94,14 +131,20 @@ final class CompanionBuildOrder {
         for (int index = 0; index < steps.size(); index++)
             if (!house.placed.get(index) && !house.room.skips(index, steps) && (!house.template || buildable(index, gate))) open.add(index);
         if (open.isEmpty()) return Choice.NO_BLOCK;
-        open.sort(Comparator.<Integer>comparingInt(index -> steps.get(index).stage()).thenComparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter())));
+        // On a column the nearest roof tile can hide the rest of its row. Work back towards the column.
+        var distance = Comparator.<Integer>comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter()));
+        open.sort(Comparator.<Integer>comparingInt(index -> steps.get(index).stage()).thenComparing(house.multiLoad() && house.onScaffold && !house.scaffold.roof() ? distance.reversed() : distance));
         noDirt = null;
         int from = 0;
         while (from < open.size()) {
             int stage = steps.get(open.get(from)).stage();
             int to = from;
             while (to < open.size() && steps.get(open.get(to)).stage() == stage) to++;
-            Choice choice = inStage(level, open.subList(from, to), stage, gate);
+            var layer = open.subList(from, to);
+            Choice choice = inStage(level, layer, open);
+            // Once up, finish nearby roof pieces before coming down for a different part of the same row.
+            if (choice == Choice.NONE && house.onScaffold && !house.scaffold.roof()
+                    && roofLayer(steps.get(layer.getFirst()))) choice = null;
             if (choice != null) return choice;
             from = to;
         }
@@ -112,7 +155,7 @@ final class CompanionBuildOrder {
      * A block of this layer to go on with. NONE: nothing above this layer is asked (the plank house; on a column, a block of the layer waits for
      * the ground). Null: no block of the layer can be set down, the layers above are asked.
      */
-    private Choice inStage(ServerLevel level, List<Integer> blocks, int stage, int gate) {
+    private Choice inStage(ServerLevel level, List<Integer> blocks, List<Integer> open) {
         var steps = house.steps;
         boolean forTheGround = false;
         for (int index : blocks) {
@@ -129,7 +172,7 @@ final class CompanionBuildOrder {
             if (!house.site.supported(level, step)) continue;
             if (house.canPlaceFromHere(level, step)) return new Choice(index, null, null);
             // From the column only what is within reach is placed; the rest waits for the descent.
-            if (house.onScaffold) { forTheGround |= !house.noColumn.contains(index); continue; }
+            if (house.onScaffold && !house.scaffold.roof()) { forTheGround |= !house.noColumn.contains(index); continue; }
             Path route = house.route(level, step);
             if (route != null && route.canReach()) return new Choice(index, route, null);
             // The tick's cells went elsewhere: the rest of the steps are asked next tick, none is written off.
@@ -142,7 +185,7 @@ final class CompanionBuildOrder {
             house.unreachable.clear();
             return Choice.WORKING;
         }
-        CompanionHouse.Result up = scaffoldFor(level, stage, gate);
+        CompanionHouse.Result up = scaffoldFor(level, blocks, open);
         if (up == null) return null;
         if (up.state() != CompanionHouse.State.FAILED) return new Choice(-1, null, up);
         // No dirt for a column is the refusal of this layer only: the layers above go on, and it is said if nothing else can be set down.
@@ -151,23 +194,42 @@ final class CompanionBuildOrder {
     }
 
     /** Nothing of this stage is reached from the ground: a column of dirt for the nearest block that one reaches. Null when no column helps. */
-    private CompanionHouse.Result scaffoldFor(ServerLevel level, int stage, int gate) {
+    private CompanionHouse.Result scaffoldFor(ServerLevel level, List<Integer> blocks, List<Integer> open) {
         if (house.scaffolds >= CompanionHouse.MAX_SCAFFOLDS) return null;
         var steps = house.steps;
         List<Integer> unreached = new ArrayList<>();
-        for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && steps.get(index).stage() == stage && house.site.free(level, steps.get(index)) && house.site.supported(level, steps.get(index)) && buildable(index, gate)) unreached.add(index);
-        unreached.sort(Comparator.comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter())));
+        for (int index : blocks)
+            if (house.site.free(level, steps.get(index)) && house.site.supported(level, steps.get(index))) unreached.add(index);
+        if (!unreached.isEmpty() && house.scaffolds == 0 && roofLayer(steps.get(unreached.getFirst()))
+                && CompanionScaffoldColumns.toRoof(house, owner, level)) return CompanionHouse.Result.working();
         int searched = 0;
         for (int index : unreached) {
             if (house.noColumn.contains(index)) continue;
             // Each search is many ray casts, and no column may help any block of the stage: a few per tick, the rest the next tick.
             if (searched++ >= COLUMN_SEARCHES_PER_TICK) return CompanionHouse.Result.working();
-            CompanionHouse.Result up = house.columnFor(level, steps.get(index).pos(), steps.get(index).second());
+            var step = steps.get(index);
+            var neighbours = roofLayer(step) ? roofNeighbours(level, step, open) : unreached;
+            CompanionHouse.Result up = house.columnFor(level, step.pos(), step.second(), neighbours);
             if (up == null) { house.noColumn.add(index); continue; }
             return up;
         }
         return null;
+    }
+
+    private boolean roofLayer(CompanionHouse.Step step) {
+        return house.multiLoad() && step.pos().getY() > house.base.getY() + house.building.eaves();
+    }
+
+    private List<Integer> roofNeighbours(ServerLevel level, CompanionHouse.Step first, List<Integer> open) {
+        List<Integer> neighbours = new ArrayList<>();
+        for (int index : open) {
+            var step = house.steps.get(index);
+            if (step == first || !roofLayer(step) || step.pos().distSqr(first.pos()) > 36
+                    || Math.abs(step.pos().getY() - first.pos().getY()) > 2) continue;
+            if (house.site.free(level, step) && house.site.supported(level, step)) neighbours.add(index);
+        }
+        neighbours.sort(Comparator.comparingDouble(index -> house.steps.get(index).pos().distSqr(first.pos())));
+        return neighbours.subList(0, Math.min(16, neighbours.size()));
     }
 
     // ---- when nothing can be set down

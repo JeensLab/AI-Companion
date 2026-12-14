@@ -23,8 +23,10 @@ final class CompanionSocial {
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
-    private long nextWarning;
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; }
+    private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
+    private long fuseHeardThrough;
+    private final CompanionFightTalk fightTalk;
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
@@ -49,19 +51,25 @@ final class CompanionSocial {
         owner.socialEvent(fact);
     }
     /**
-     * A fuse heard (creeper, TNT): his ready warning at once, over the pacing, a fight and the client being busy, but only with the
-     * owner within earshot and one in five seconds.
+     * His ready warning at a fuse heard (creeper, TNT) or a monster behind the player, at once with no model request, over the pacing
+     * and the client being busy, but only with the owner within earshot. Once in five seconds per event. A fuse is heard only once,
+     * so its warning never waits; a monster behind is looked for again every social tick, so its call waits a little for a fuse
+     * warning to be heard through.
      */
-    void warn(CompanionInstantLines.Event event) {
+    boolean shout(CompanionInstantLines.Event event) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextWarning || player == null || player.level() != owner.level()
-                || owner.distanceToSqr(player) > voice * voice) return;
-        nextWarning = now + 100;
+        boolean behind = event == CompanionInstantLines.Event.BEHIND;
+        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
+                || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
+                || behind && now < fuseHeardThrough) return false;
+        nextShout.put(event, now + 100);
+        if (!behind) fuseHeardThrough = now + 60;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
+        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        return true;
     }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
     boolean line(CompanionInstantLines.Event event) {
@@ -74,7 +82,7 @@ final class CompanionSocial {
         offer("line:" + event.name(), () -> CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()), event.gap, true);
         if (socialSequence() == before) return false;
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "event", event.name());
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
     void inheritLines(CompoundTag memory) { lines.load(memory); }
@@ -109,6 +117,7 @@ final class CompanionSocial {
         if (!environmentInitialized) { timeBand = band; rain = owner.level().isRaining(); environmentInitialized = true; }
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
+        fightTalk.tick(this);
         if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
         rain = owner.level().isRaining();
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),

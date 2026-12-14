@@ -142,6 +142,145 @@ public final class CompanionInstantLineTests {
         h.succeed();
     }
 
+    /** The player faces +z (yRot 0); a zombie after him stands at the given offset, Oleg beside him. */
+    private static net.minecraft.world.entity.monster.Zombie zombieAfter(GameTestHelper h, Rig rig, double dx, double dz) {
+        var c = rig.companion(); var p = rig.player();
+        p.teleportTo(c.getX() + 1, c.getY(), c.getZ()); p.setYRot(0); p.setXRot(0);
+        var zombie = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+        zombie.setNoAi(true);
+        zombie.moveTo(p.getX() + dx, p.getY(), p.getZ() + dz);
+        zombie.setTarget(p);
+        readyToTalk(h, c, null);
+        c.tickCount = 398;
+        return zombie;
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_behind", timeoutTicks = 120)
+    public static void monsterBehindThePlayerIsCalledOutAtOnceAndOnlyOnceInAWhile(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            String said = c.socialObservation();
+            h.assertTrue(c.socialSequence() == 1 && CompanionConversation.isWarning(said), "No call behind the player: " + said);
+            h.assertTrue(Event.BEHIND.lines().contains(CompanionConversation.stripLine(said)), "Not a behind line: " + said);
+            // The next social tick, a few seconds on: inside the interval, so no second call.
+            c.tickCount = 438;
+            h.runAfterDelay(5, () -> {
+                zombie.discard();
+                h.assertTrue(c.socialSequence() == 1, "A second call inside the interval: " + c.socialObservation());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_front", timeoutTicks = 100)
+    public static void noCallForAMonsterInFrontOfThePlayer(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, 4);
+        h.runAfterDelay(5, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster in front: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_not_after", timeoutTicks = 100)
+    public static void noCallForAMonsterBehindNotAfterThePlayerOrTooFar(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        var idle = zombieAfter(h, rig, 0, -4);
+        idle.setTarget(null);
+        var far = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+        far.setNoAi(true);
+        far.moveTo(p.getX() + 1, p.getY(), p.getZ() - 9);
+        far.setTarget(p);
+        h.runAfterDelay(5, () -> {
+            idle.discard(); far.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster not after the player or too far: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_wall", timeoutTicks = 100)
+    public static void noCallForAMonsterBehindAWallHeCannotSee(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        for (int y = 1; y < 4; y++) for (int x = 10; x < 24; x++) h.setBlock(new BlockPos(x, y, 14), Blocks.STONE);
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster he cannot see: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_once", timeoutTicks = 500)
+    public static void eachMonsterBehindIsCalledOutOnlyOnceHoweverLongItStays(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var first = zombieAfter(h, rig, 0, -4);
+        // Oleg hits it and the sun burns it: it must still stand there for the test to mean anything.
+        first.setInvulnerable(true);
+        // Past several social ticks and the five-second interval: still one line for the same zombie.
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(first.isAlive(), "The zombie behind did not live to the check");
+            h.assertTrue(c.socialSequence() == 1, "The same monster was called out again: " + c.socialSequence());
+            var p = rig.player();
+            var second = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+            second.setNoAi(true);
+            second.moveTo(p.getX() + 1, p.getY(), p.getZ() - 4);
+            second.setTarget(p);
+            h.runAfterDelay(50, () -> {
+                first.discard(); second.discard();
+                h.assertTrue(c.socialSequence() == 2, "A second monster got no call: " + c.socialSequence());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_gap", timeoutTicks = 200)
+    public static void aCallBehindWaitsForACreeperWarningToBeHeardThrough(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+        creeper.setNoAi(false);
+        creeper.ignite();
+        h.runAfterDelay(3, () -> {
+            creeper.discard();
+            h.assertTrue(c.socialSequence() == 1, "No creeper warning: " + c.socialSequence());
+            var zombie = zombieAfter(h, rig, 0, -4);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(c.socialSequence() == 1, "Cut the creeper warning off at once: " + c.socialObservation());
+                h.runAfterDelay(70, () -> {
+                    c.tickCount = 398;
+                    h.runAfterDelay(5, () -> {
+                        zombie.discard();
+                        h.assertTrue(c.socialSequence() == 2 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                                "No call once the gap was over: " + c.socialObservation());
+                        h.succeed();
+                    });
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_behind_first", timeoutTicks = 120)
+    public static void aCreeperHissRightAfterABehindCallIsStillWarnedOf(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 1 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                    "No call behind the player: " + c.socialObservation());
+            // The hiss is heard once: a warning held back now would never come.
+            var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+            creeper.setNoAi(false);
+            creeper.ignite();
+            h.runAfterDelay(3, () -> {
+                creeper.discard(); zombie.discard();
+                String said = c.socialObservation();
+                h.assertTrue(c.socialSequence() == 2 && Event.CREEPER.lines().contains(CompanionConversation.stripLine(said)),
+                        "The hiss after a call behind was lost: " + said);
+                h.succeed();
+            });
+        });
+    }
+
     @GameTest(template = "empty")
     public static void everyLineIsAMurmurAndADeckNeverRepeatsInARow(GameTestHelper h) {
         var lines = new CompanionInstantLines();
@@ -153,6 +292,8 @@ public final class CompanionInstantLineTests {
                 h.assertTrue(CompanionConversation.fitsMurmur(line) && !line.contains("?"), "Not a murmur without a question: " + line);
             if (event.first() != null) h.assertTrue(CompanionConversation.fitsMurmur(event.first()), "Not a murmur: " + event.first());
             String previous = null;
+            // The first-time line is no card of the deck: say it up front so the rounds below are whole decks.
+            if (event.first() != null) { h.assertTrue(event.first().equals(lines.next(event, random)), "No first-time line first"); lines.said(event); previous = event.first(); }
             for (int round = 0; round < 5; round++) {
                 var seen = new HashSet<String>();
                 for (int i = 0; i < event.lines().size(); i++) {
