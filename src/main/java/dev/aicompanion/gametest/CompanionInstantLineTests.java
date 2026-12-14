@@ -218,7 +218,7 @@ public final class CompanionInstantLineTests {
     }
 
     @GameTest(template = "tall_tree", batch = "instant_gap", timeoutTicks = 200)
-    public static void differentWarningsDoNotCutEachOtherOffBackToBack(GameTestHelper h) {
+    public static void aCallBehindWaitsForACreeperWarningToBeHeardThrough(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
         var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
         creeper.setNoAi(false);
@@ -238,6 +238,27 @@ public final class CompanionInstantLineTests {
                         h.succeed();
                     });
                 });
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_fuse_first", timeoutTicks = 120)
+    public static void aCreeperHissRightAfterABehindCallIsStillWarnedOf(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 1 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                    "No call behind the player: " + c.socialObservation());
+            // The hiss is heard once: a warning held back now would never come.
+            var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+            creeper.setNoAi(false);
+            creeper.ignite();
+            h.runAfterDelay(3, () -> {
+                creeper.discard(); zombie.discard();
+                String said = c.socialObservation();
+                h.assertTrue(c.socialSequence() == 2 && Event.CREEPER.lines().contains(CompanionConversation.stripLine(said)),
+                        "The hiss after a call behind was lost: " + said);
+                h.succeed();
             });
         });
     }

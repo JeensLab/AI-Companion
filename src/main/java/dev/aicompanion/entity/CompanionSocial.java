@@ -24,8 +24,7 @@ final class CompanionSocial {
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
-    private CompanionInstantLines.Event lastShout;
-    private long lastShoutTime;
+    private long fuseHeardThrough;
     private final CompanionFightTalk fightTalk;
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
@@ -53,18 +52,20 @@ final class CompanionSocial {
     }
     /**
      * His ready warning at a fuse heard (creeper, TNT) or a monster behind the player, at once with no model request, over the pacing
-     * and the client being busy, but only with the owner within earshot. Once in five seconds per event, and a different warning
-     * waits a little for the one before it to be heard through.
+     * and the client being busy, but only with the owner within earshot. Once in five seconds per event. A fuse is heard only once,
+     * so its warning never waits; a monster behind is looked for again every social tick, so its call waits a little for a fuse
+     * warning to be heard through.
      */
     boolean shout(CompanionInstantLines.Event event) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
+        boolean behind = event == CompanionInstantLines.Event.BEHIND;
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || lastShout != event && now - lastShoutTime < 60) return false;
+                || behind && now < fuseHeardThrough) return false;
         nextShout.put(event, now + 100);
-        lastShout = event; lastShoutTime = now;
+        if (!behind) fuseHeardThrough = now + 60;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "event", event.name(), "warning", "true");
