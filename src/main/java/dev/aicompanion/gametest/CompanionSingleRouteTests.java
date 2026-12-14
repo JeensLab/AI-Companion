@@ -653,7 +653,7 @@ public final class CompanionSingleRouteTests {
     }
 
     /** The journal lines of route_outcome written by this companion. */
-    static List<String> routeEvents(CompanionEntity c) {
+    public static List<String> routeEvents(CompanionEntity c) {
         CompanionDiagnostics.flush();
         // The journal rotates at 8 MB, and a long GameTest run does it between a walk and its check: the file before it is read too.
         var directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
