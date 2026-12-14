@@ -27,14 +27,18 @@ import java.util.TreeSet;
 @PrefixGameTestTemplate(false)
 public final class CompanionBuildPartsTests {
     /**
-     * What the sixteen buildings hold that no skill of his makes (glass and bricks and stone need a furnace, a torch coal, a bed wool,
+     * What the buildings hold that no skill of his makes (glass and bricks and stone need a furnace, a torch coal, a bed wool,
      * a smithing table and a blast furnace iron, a brewing stand a blaze rod, ice is had with silk touch, a stripped log with an axe and
      * dyed or baked clay in a furnace): the player brings these. Wood blocks (acacia_wood) too: a round plans a log for each, the recipe
      * takes four logs for three, so the round never makes enough. A new building with anything else on its palette fails the test.
      */
     private static final Set<String> PLAYER_BRINGS = Set.of("glass_pane", "torch", "white_bed", "yellow_bed", "cyan_bed", "orange_bed", "blue_bed", "purple_bed",
             "blast_furnace", "smithing_table", "brewing_stand", "bricks", "smooth_stone", "smooth_sandstone", "smooth_sandstone_slab", "smooth_sandstone_stairs",
-            "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log");
+            "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log",
+            "anvil", "barrel", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
+            "enchanting_table", "ender_chest", "glass", "green_wool", "grindstone", "lantern", "lectern", "light_gray_wool", "loom",
+            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "smoker", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
+            "stone_bricks", "stonecutter", "stripped_dark_oak_log", "stripped_spruce_log", "stripped_spruce_wood", "yellow_wool");
 
     @GameTest(template = "empty")
     public static void everyBlockOfTheCatalogueIsGettableOrOnTheListOfWhatThePlayerBrings(GameTestHelper h) {

@@ -24,7 +24,7 @@ import java.util.function.Predicate;
 /** A single level surface with shallow fill underneath wherever the ground dips. */
 public final class CompanionFoundation {
     public static final String NAME = "фундамент";
-    public static final int MIN_SIZE = 2, MAX_SIZE = 24;
+    public static final int MIN_SIZE = 2, MAX_SIZE = 35;
     private static final int MAX_GRADE = 3, TREE_HEIGHT = 24, MAX_SURFACES = 32, SUPPLY_BATCH = 64;
     private static final CompanionRoute.Need REACH = new CompanionRoute.Need(3.8, false, false, false);
 
@@ -87,7 +87,7 @@ public final class CompanionFoundation {
     private boolean noMaterial, noScaffoldSoil;
 
     static int headroom(int buildingHeight) {
-        return Math.max(buildingHeight, CompanionVillageBuildings.MAX_HEIGHT) + CompanionSiteClearing.HEADROOM;
+        return Math.max(buildingHeight, 11) + CompanionSiteClearing.HEADROOM;
     }
 
     CompanionFoundation(CompanionWork work, CompanionEntity owner) { this.work = work; this.owner = owner; }
@@ -197,7 +197,7 @@ public final class CompanionFoundation {
     }
 
     Survey survey(ServerLevel level, Plan candidate, int room) {
-        if (!candidate.valid()) return Survey.blocked("Размер фундамента должен быть от 2 до 24 блоков по каждой стороне.");
+        if (!candidate.valid()) return Survey.blocked("Размер фундамента должен быть от " + MIN_SIZE + " до " + MAX_SIZE + " блоков по каждой стороне.");
         var buildings = CompanionPlayerBuilds.get(level.getServer());
         var player = owner.getOwnerId();
         Predicate<BlockPos> placed = player == null ? pos -> false : buildings.placedNatural(player, level);

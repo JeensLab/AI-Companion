@@ -34,7 +34,7 @@ import java.util.function.ToIntFunction;
  */
 final class CompanionScaffold {
     enum Outcome { WORKING, READY, FAILED }
-    static final int MAX_HEIGHT = 10;
+    static final int MAX_HEIGHT = CompanionVillageBuildings.MAX_HEIGHT;
     static final List<Item> MATERIALS = List.of(Items.DIRT, Items.COARSE_DIRT);
     private static final int CLIMB_TICKS = 20 * 45;
     private final CompanionEntity owner;
@@ -48,6 +48,7 @@ final class CompanionScaffold {
     private int jumpTicks, failedJumps, cooldown, ticks, idle, walkTicks;
     private Path approach;
     private boolean descending;
+    private boolean roof;
     private String failure = "";
     /** The last climb ended because he was found below the column (pushed, fell, knocked off): the building goes on. */
     private boolean slipped, elsewhere;
@@ -61,6 +62,17 @@ final class CompanionScaffold {
 
     boolean climbing() { return base != null && !descending; }
     boolean descending() { return descending; }
+    boolean roof() { return roof && hasBlocks(); }
+
+    /** A shortcut through a gap in the unfinished roof can strand him downstairs. */
+    boolean canReturn(Path path) {
+        for (int i = 1; i < path.getNodeCount(); i++) {
+            BlockPos a = path.getNodePos(i - 1), b = path.getNodePos(i);
+            if (Math.abs(a.getX() - b.getX()) > 1 || Math.abs(a.getZ() - b.getZ()) > 1
+                    || b.getY() < blocks.getLast().getY() || a.getY() - b.getY() > 1) return false;
+        }
+        return owner.getNavigation() instanceof CompanionNavigation nav && nav.canRetrace(path, path.getNodeCount() + 2);
+    }
     boolean hasBlocks() { return !blocks.isEmpty(); }
     /** True while the climb or the descent runs: it needs a tick even in the air, between two jumps. */
     boolean busy() { return base != null || descending; }
@@ -92,9 +104,15 @@ final class CompanionScaffold {
 
     /** Starts a column of {@code levels} blocks whose first block stands on the ground cell {@code feet}. */
     void begin(BlockPos feet, int levels, ToIntFunction<Item> reserve) {
+        roof = false;
         reserved = reserve;
         base = feet.immutable(); height = Math.min(MAX_HEIGHT, levels);
         jumpCell = null; jumpTicks = failedJumps = cooldown = ticks = 0; approach = null; descending = false; failure = ""; slipped = false; elsewhere = false;
+    }
+
+    void climbToRoof(BlockPos feet, int levels, ToIntFunction<Item> reserve) {
+        begin(feet, levels, reserve);
+        roof = true;
     }
 
     void startDescend() { descending = !blocks.isEmpty(); base = descending ? blocks.getFirst() : null; jumpCell = null; approach = null; idle = walkTicks = 0; breaking.reset(); }
@@ -102,7 +120,8 @@ final class CompanionScaffold {
     void reset() { breaking.reset(); jumpCell = null; approach = null; if (blocks.isEmpty()) { base = null; descending = false; } }
 
     Outcome climb(ServerLevel level) {
-        if (++ticks > CLIMB_TICKS) return fail("Не получилось подняться на леса.");
+        if (roof && blocks.size() == height) return Outcome.READY;
+        if (++ticks > CLIMB_TICKS) { elsewhere = true; return fail("Не получилось подняться на леса."); }
         int surface = base.getY() + blocks.size();
         if (cooldown > 0) cooldown--;
         if (jumpCell != null) return jump(level);
@@ -190,6 +209,25 @@ final class CompanionScaffold {
         }
         if (blocks.isEmpty()) { descending = false; base = null; breaking.reset(); return Outcome.READY; }
         if (!owner.onGround()) return Outcome.WORKING;
+        if (roof && owner.getY() >= blocks.getLast().getY() - 1) {
+            BlockPos top = blocks.getLast().above();
+            if (++walkTicks > CLIMB_TICKS) return giveUp();
+            if (!owner.blockPosition().equals(top)) {
+                if (approach == null || owner.getNavigation().isDone()) {
+                    int busy = owner.work.route.busyAnswers();
+                    approach = owner.work.route.toCells(Set.of(top));
+                    if (approach == null) return owner.work.route.busyAnswers() != busy ? Outcome.WORKING : giveUp();
+                }
+                owner.work.route.walk(approach, .65D);
+                return Outcome.WORKING;
+            }
+            owner.getNavigation().stop();
+            if (horizontalDistanceSqr() > .0144D) {
+                owner.getMoveControl().setWantedPosition(top.getX() + .5D, top.getY(), top.getZ() + .5D, .5D);
+                return Outcome.WORKING;
+            }
+            roof = false;
+        }
         if (cooldown > 0) { cooldown--; return Outcome.WORKING; }
         int reach = -1;
         for (int index = blocks.size() - 1; index >= 0; index--)
@@ -285,9 +323,11 @@ final class CompanionScaffold {
         ListTag list = new ListTag();
         for (BlockPos pos : blocks) list.add(LongTag.valueOf(pos.asLong()));
         tag.put("Scaffold", list);
+        if (roof()) tag.putBoolean("RoofAccess", true);
     }
     void load(CompoundTag tag) {
         forget();
+        roof = tag.getBoolean("RoofAccess");
         for (Tag entry : tag.getList("Scaffold", Tag.TAG_LONG)) { blocks.add(BlockPos.of(((LongTag) entry).getAsLong())); states.add(null); }
     }
     void forget() { blocks.clear(); states.clear(); base = null; descending = false; jumpCell = null; breaking.reset(); }
