@@ -5,6 +5,8 @@ public record CompanionActionResult(boolean success, String message, Status stat
     /** Facts of a completed server operation; ACCEPTED and speech carry no proof of completion. */
     public record Evidence(long workId, String action, String item, int count, java.util.UUID recipient,
                            java.util.UUID operation, java.util.UUID itemEntity) { }
+    /** The count of a craft shortage's Evidence when what it lacked cannot be counted (any log counts as one, planks of another kind do not make this one). */
+    public static final int LACK_UNCOUNTED = -1;
     public enum Status { ACCEPTED, SUCCESS, FAILED, BLOCKED, TIMEOUT, CANCELLED,
         /** A craft refused at once for lack of materials (not a full bag, not a too long chain): the plan may get them instead. */
         SHORTAGE,

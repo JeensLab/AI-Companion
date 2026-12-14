@@ -4,6 +4,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -141,6 +142,29 @@ public final class CompanionCrafting {
             }
         }
         return materials;
+    }
+
+    /**
+     * Whether the item, or something its chain is made of, takes planks of one kind only (a door, a gate, oak planks themselves):
+     * planks of another kind in the bag do not serve it. A recipe that takes any planks (a chest, sticks) or none does not count.
+     */
+    public static boolean needsOwnPlanks(ServerLevel level, Item target) {
+        if (new ItemStack(target).is(ItemTags.PLANKS)) return true;
+        Set<Item> seen = new HashSet<>(Set.of(target));
+        java.util.Deque<Item> queue = new java.util.ArrayDeque<>(seen);
+        while (!queue.isEmpty()) {
+            Item item = queue.poll();
+            for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
+                CraftingRecipe recipe = holder.value();
+                if (recipe.getResultItem(level.registryAccess()).getItem() != item) continue;
+                for (Ingredient ingredient : recipe.getIngredients()) {
+                    ItemStack[] options = ingredient.getItems();
+                    if (options.length > 0 && java.util.Arrays.stream(options).allMatch(o -> o.is(ItemTags.PLANKS) && o.is(options[0].getItem()))) return true;
+                    for (ItemStack option : options) if (seen.add(option.getItem())) queue.add(option.getItem());
+                }
+            }
+        }
+        return false;
     }
 
     /**

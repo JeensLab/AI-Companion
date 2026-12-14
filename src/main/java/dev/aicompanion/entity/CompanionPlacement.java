@@ -3,9 +3,9 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
@@ -69,17 +69,20 @@ final class CompanionPlacement {
             // What the craft lacked rides along (workId 0: no work to count): a craft that became obtain_item names it if that gives up.
             CompanionActionResult lack = CompanionActionResult.shortage(plan.message());
             var missing = plan.missingItem();
-            // «Get it» counts any log (or stone) as one: with another kind of it in the bag its count would be short, so nothing rides along.
-            boolean otherKind = missing != null && java.util.stream.Stream.of(net.minecraft.tags.ItemTags.LOGS, net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS)
-                    .anyMatch(tag -> missing.builtInRegistryHolder().is(tag) && new CompanionBag(c).carriedForPlan().stream().anyMatch(s -> s.is(tag) && !s.is(missing)));
-            // The same for planks: the planner counts any planks, but a log makes only its own kind (oak planks lack, birch planks in the bag).
-            if (missing != null && !otherKind && missing.builtInRegistryHolder().is(ItemTags.LOGS)) {
-                String species = BuiltInRegistries.ITEM.getKey(missing).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
-                otherKind = new CompanionBag(c).carriedForPlan().stream().anyMatch(st -> st.is(ItemTags.PLANKS)
-                        && !BuiltInRegistries.ITEM.getKey(st.getItem()).getPath().equals(species + "_planks"));
+            if (missing == null) return recordCraftResult(lack);
+            var carried = new CompanionBag(c).carriedForPlan();
+            // «Get it» counts any log (or stone) as one: with another kind of it in the bag its count would be short, so the lack is named without one.
+            boolean otherKind = java.util.stream.Stream.of(ItemTags.LOGS, ItemTags.STONE_CRAFTING_MATERIALS)
+                    .anyMatch(tag -> missing.builtInRegistryHolder().is(tag) && carried.stream().anyMatch(s -> s.is(tag) && !s.is(missing)));
+            // The same for planks, when the order takes planks of one kind only (a door, oak planks): a log makes only its own kind, and any planks the
+            // planner counts. A recipe that takes any planks (a chest, sticks) or none (oak wood) keeps its count.
+            if (!otherKind && missing.builtInRegistryHolder().is(ItemTags.LOGS)
+                    && CompanionCrafting.needsOwnPlanks(serverLevel, BuiltInRegistries.ITEM.get(ResourceLocation.parse(requestedItemId)))) {
+                String species = BuiltInRegistries.ITEM.getKey(missing).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae|block)$", "");
+                otherKind = carried.stream().anyMatch(st -> st.is(ItemTags.PLANKS) && !BuiltInRegistries.ITEM.getKey(st.getItem()).getPath().equals(species + "_planks"));
             }
-            return recordCraftResult(missing == null || otherKind ? lack : lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item",
-                    BuiltInRegistries.ITEM.getKey(missing).toString(), 0, null, null, null)));
+            return recordCraftResult(lack.withEvidence(new CompanionActionResult.Evidence(0, "craft_item", BuiltInRegistries.ITEM.getKey(missing).toString(),
+                    otherKind ? CompanionActionResult.LACK_UNCOUNTED : 0, null, null, null)));
         }
         // A remembered bench far away is not worth the walk: a player would set down another one from own wood.
         if (plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK))

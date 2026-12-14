@@ -256,6 +256,7 @@ public final class CompanionPlanRunner {
                     run.plan.set(index, obtain);
                     var lacked = result.evidence();
                     run.craftLack = lacked != null && "craft_item".equals(lacked.action()) && lacked.item() != null && !lacked.item().isEmpty() ? lacked.item() : null;
+                    run.craftLackCounted = lacked == null || lacked.count() != CompanionActionResult.LACK_UNCOUNTED;
                     return step(run, index, obtain, false);
                 });
             }
@@ -464,9 +465,10 @@ public final class CompanionPlanRunner {
         // A craft that became this obtain says what it lacked, counted by the chain planned afresh from the bag as it is now.
         if (run.craftLack != null && run.obtain != null && !run.port.cancelled()) {
             String lack = run.craftLack;
+            boolean counted = run.craftLackCounted;
             run.craftLack = null;
             // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
-            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenApply(have -> lackLine(lack, fresh, have)))
+            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.carried(lack).thenApply(have -> lackLine(lack, fresh, have, counted)))
                     .handle((line, failure) -> failure == null ? line : null)
                     .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
@@ -521,8 +523,9 @@ public final class CompanionPlanRunner {
      * What a craft lacked and how many of it the fresh chain still has to get: «Не хватает «Уголь»: нужно ещё 4.», with what the bag
      * holds for an item that is no family («…, у меня 5»), «Не хватает брёвен: нужно ещё 2.» for wood and stone; the bare name when the
      * planner refused and the bag has none. Null when nothing honest can be said (the chain no longer gets it, or its count is not the item's).
+     * Not counted (the bag holds another kind of it, so the chain's count would be short): the item itself without a number, «Не хватает «Дубовое бревно».»
      */
-    private static String lackLine(String lack, Expansion fresh, int have) {
+    private static String lackLine(String lack, Expansion fresh, int have, boolean counted) {
         var key = net.minecraft.resources.ResourceLocation.tryParse(lack);
         var item = key == null ? java.util.Optional.<net.minecraft.world.item.Item>empty() : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key);
         var stack = item.map(found -> new net.minecraft.world.item.ItemStack(found)).orElse(net.minecraft.world.item.ItemStack.EMPTY);
@@ -532,9 +535,9 @@ public final class CompanionPlanRunner {
         int more = 0;
         for (PlannedAction step : fresh.steps())
             more += gather == null ? producedCount(step, lack) : gather.equals(step.type()) ? step.count() : 0;
-        String what = word != null ? word : "«" + CompanionDialogue.itemName(lack) + "»";
-        if (more > 0) return "Не хватает " + what + ": нужно ещё " + more + (word == null && have > 0 ? ", у меня " + have : "") + ".";
-        return fresh.refusal() != null && word == null && have == 0 ? "Не хватает " + what + "." : null;
+        String what = word != null && counted ? word : "«" + CompanionDialogue.itemName(lack) + "»";
+        if (more > 0) return "Не хватает " + what + (counted ? ": нужно ещё " + more + (word == null && have > 0 ? ", у меня " + have : "") : "") + ".";
+        return fresh.refusal() != null && (word == null || !counted) && have == 0 ? "Не хватает " + what + "." : null;
     }
 
     /** How many of the item the step brings to the bag, as its count says; 0 for a step that does not count in items. */
@@ -623,6 +626,8 @@ public final class CompanionPlanRunner {
          * to keep it, put the lack into the obtain_item that keepRest puts aside.
          */
         String craftLack;
+        /** False when the lack was named without a count (CompanionActionResult.LACK_UNCOUNTED): the line then says the item and no number. */
+        boolean craftLackCounted = true;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {
