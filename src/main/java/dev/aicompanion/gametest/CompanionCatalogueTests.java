@@ -6,6 +6,8 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.OpenRouterClient;
+import dev.aicompanion.entity.CompanionBuildPlacement;
+import dev.aicompanion.entity.CompanionFoundation;
 import dev.aicompanion.entity.CompanionVillageBuildings;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -22,6 +24,8 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.StemBlock;
@@ -41,6 +45,27 @@ import java.util.Set;
 @PrefixGameTestTemplate(false)
 public final class CompanionCatalogueTests {
     @GameTest(template = "empty")
+    public static void fiveHomesFollowTheFoundationAndTurnWithTheirPreviews(GameTestHelper h) {
+        var homes = java.util.List.of("стартовый дом", "еловый дом на двоих", "дом-мастерская", "альпийское шале", "большое шале");
+        var menu = CompanionVillageBuildings.menu(true);
+        h.assertTrue(menu.getFirst().equals(CompanionFoundation.NAME) && menu.subList(1, 6).equals(homes), menu.toString());
+        h.assertTrue(menu.subList(1, menu.size()).equals(CompanionVillageBuildings.menu(false)), "Foundation toggle moved the homes");
+        h.assertTrue(new HashSet<>(menu).size() == menu.size() && menu.size() == CompanionVillageBuildings.all().size() + 1, "Duplicate or missing row");
+        for (String name : homes) {
+            var home = CompanionVillageBuildings.find(name);
+            h.assertTrue(CompanionVillageBuildings.find(home.englishName()) == home, "The menu label must resolve to the same home");
+            var original = CompanionBuildPlacement.preview(h.getLevel(), name, 0);
+            for (int turn = 0; turn < 4; turn++) {
+                var model = CompanionBuildPlacement.preview(h.getLevel(), name, turn);
+                h.assertTrue(model.sizeX() == (turn % 2 == 0 ? home.width() : home.depth())
+                        && model.sizeZ() == (turn % 2 == 0 ? home.depth() : home.width()) && model.sizeY() == home.height()
+                        && !model.blocks().isEmpty() && model.blocks().size() == original.blocks().size(), name + " rotation " + turn);
+            }
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void everyBuildingOfTheCatalogueIsAFittingTemplateOfTheGame(GameTestHelper h) {
         Set<String> names = new HashSet<>();
         for (var building : CompanionVillageBuildings.all()) {
@@ -58,6 +83,9 @@ public final class CompanionCatalogueTests {
             for (Tag entry : tag.getList("palette", Tag.TAG_COMPOUND)) {
                 BlockState state = NbtUtils.readBlockState(h.getLevel().holderLookup(Registries.BLOCK), (CompoundTag) entry);
                 if (state.isAir() || state.is(Blocks.STRUCTURE_VOID) || state.is(Blocks.JIGSAW)) continue;
+                if (CompanionVillageBuildings.HOMES.contains(building))
+                    h.assertTrue(!(state.getBlock() instanceof FenceBlock) && !(state.getBlock() instanceof FenceGateBlock),
+                            at + "a fence blocks a passage");
                 h.assertTrue(state.getBlock().asItem() != Items.AIR, at + state.getBlock() + " has no item");
                 h.assertTrue("minecraft".equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace()) && state.getBlock().defaultDestroyTime() >= 0
                         && !state.is(Blocks.SPAWNER), at + state.getBlock() + " is not a survival block of the game");

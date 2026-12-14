@@ -140,7 +140,7 @@ public final class CompanionBuildPlans {
     }
 
     private Map<Item, Integer> missing(CompanionHouse house) {
-        var need = house.remainingMaterials();
+        var need = house.order.shipment();
         need.replaceAll((item, amount) -> amount - CompanionBuildSummary.carried(owner, item));
         need.values().removeIf(amount -> amount <= 0);
         return need;
@@ -148,6 +148,7 @@ public final class CompanionBuildPlans {
 
     /** A remembered bench in a previous house is irrelevant when the chest supplied finished blocks. */
     boolean needsBench(ServerLevel level, CompanionHouse house) {
+        if (house.multiLoad() && !house.skipAffordable && house.order.anyBuildable()) return false;
         return missing(house).keySet().stream().anyMatch(item -> CompanionCrafting.needsBench(level, item));
     }
 
