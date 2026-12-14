@@ -76,8 +76,9 @@ public final class CompanionDiamondGoalFlowTests {
     }
 
     /**
-     * Two worn stone pickaxes break on the first stairs, he climbs, tops up the stone pickaxes and the torches on the surface and goes
-     * back down the same staircase: the stands of the first step stay the prefix of the mine and the goal is never blocked.
+     * Two worn stone pickaxes break on the first stairs: the supplies are topped up — the bench the goal takes from the world lets
+     * the mine make its stone pickaxe on the spot, and the torches are made from the coal — and the step goes on down the same
+     * staircase: the stands of the first step stay the prefix of the mine and the goal is never blocked.
      */
     @GameTest(template = "marathon_cave", batch = "flow_second_step", timeoutTicks = TIMEOUT)
     public static void aSecondStepAfterTheSuppliesRanOutTopsUpAndGoesDown(GameTestHelper h) {
@@ -105,15 +106,16 @@ public final class CompanionDiamondGoalFlowTests {
                 return;
             }
             if (phase[0] == 1) {
-                if (count(c, Items.STONE_PICKAXE) < STONE_PICKAXES) return;
-                h.assertTrue(y >= GROUND, "The stone pickaxes were topped up underground, at " + y + " | " + report(h, r));
+                // PATH7: the bench the goal takes from the world lets the mine make its stone pickaxe on the spot, so the
+                // top-up happens where he stands, not only on the surface; the step goes on with the new pickaxe and torches.
+                if (count(c, Items.STONE_PICKAXE) < 1) return;
                 h.assertTrue(count(c, Items.TORCH) >= TORCHES_TOPPED, "The torches were not topped up from the coal: " + count(c, Items.TORCH) + " | " + report(h, r));
                 phase[0] = 2;
             }
             var stands = c.mineSite().stands();
             h.assertTrue(entrance[0].equals(c.mineSite().entrance()) && stands.size() >= firstStands.size() && stands.subList(0, firstStands.size()).equals(firstStands),
                     "A new staircase instead of the old one | " + report(h, r));
-            if (y < GROUND) h.assertTrue(count(c, Items.TORCH) >= TORCHES && count(c, Items.STONE_PICKAXE) >= STONE_PICKAXES,
+            if (y < GROUND) h.assertTrue(count(c, Items.TORCH) >= TORCHES && count(c, Items.STONE_PICKAXE) >= 1,
                     "Went down again with " + count(c, Items.TORCH) + " torches and " + count(c, Items.STONE_PICKAXE) + " stone pickaxes | " + report(h, r));
             if (y <= deepest[0] && c.mineSite().opened() > openedAfterFirst[0]) h.succeed();
         });
