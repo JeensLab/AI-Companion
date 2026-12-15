@@ -45,10 +45,12 @@ public final class CompanionAbilities {
     private static final String SITE_CHEST_PHRASE = "беру материалы из сундуков на стройке и рядом с ней";
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
+    private static final String BUILD_WAY_PHRASE = "строю себе путь к недоступному блоку: столб, мост или ступени";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
                     List.of("WOOD", "STONE", "COAL", "IRON")),
+            new Ability(BUILD_WAY_PHRASE, List.of("obtain_item"), List.of()),
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
             new Ability("строю дом, загон для животных и деревенские постройки", List.of("build_house", "build_pen"), List.of()),
@@ -155,12 +157,22 @@ public final class CompanionAbilities {
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
+                foundationEnabled, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
+                         boolean buildWayEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
                 .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))
                 .filter(ability -> siteChestEnabled || !ability.phrase().equals(SITE_CHEST_PHRASE))
                 .filter(ability -> playerBlocksEnabled || !ability.phrase().equals(PLAYER_BLOCKS_PHRASE))
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
+                .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))

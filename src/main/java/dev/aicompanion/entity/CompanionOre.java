@@ -16,7 +16,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -215,6 +217,36 @@ public final class CompanionOre {
         public List<BlockPos> results(ServerLevel level) {
             return found.stream().sorted(Comparator.comparingDouble(pos -> Math.sqrt(pos.distSqr(origin)) + (exposed(level, pos) ? 0 : 6))).limit(512).toList();
         }
+        /**
+         * The ore he can see from outside, with the vein it opens: an exposed ore and every ore joined to it are counted, a vein
+         * sealed in stone with no face open is not (the review, 412). A vein with one face open is still the whole vein a tunnel
+         * from that face reaches, so the promise is no single block of it.
+         */
+        public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
+            Set<BlockPos> ore = new HashSet<>();
+            for (BlockPos pos : found) if (within.test(pos)) ore.add(pos);
+            Set<BlockPos> seen = new HashSet<>();
+            int count = 0;
+            for (BlockPos start : ore) {
+                if (!seen.add(start)) continue;
+                Deque<BlockPos> vein = new ArrayDeque<>();
+                vein.add(start);
+                boolean exposed = false;
+                int size = 0;
+                while (!vein.isEmpty()) {
+                    BlockPos pos = vein.removeFirst();
+                    size++;
+                    exposed |= exposed(level, pos);
+                    for (Direction side : Direction.values()) {
+                        BlockPos next = pos.relative(side);
+                        if (ore.contains(next) && seen.add(next)) vein.addLast(next);
+                    }
+                }
+                if (exposed) count += size;
+            }
+            return count;
+        }
+
         public int radius() { return radius; }
         public int depth() { return origin.getY() - minY; }
 
@@ -224,7 +256,7 @@ public final class CompanionOre {
             return found.stream().anyMatch(pos -> exposed(level, pos) && !liquidNear(level, pos));
         }
 
-        private static boolean exposed(ServerLevel level, BlockPos pos) {
+        static boolean exposed(ServerLevel level, BlockPos pos) {
             for (Direction side : Direction.values())
                 if (level.getBlockState(pos.relative(side)).getCollisionShape(level, pos.relative(side)).isEmpty()) return true;
             return false;
