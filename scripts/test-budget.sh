@@ -146,44 +146,145 @@ has_gametest_annotation() {
   ' "$1"
 }
 
-# Count added test methods in BASE...HEAD: an added @GameTest annotation followed by an
-# added void method declaration. Commented annotations and annotation-only changes do not count.
-added_gametest_methods() {
-  git -C "$1" diff --unified=0 "$2...$3" -- 'src/main/java' | awk '
-    BEGIN { in_block = 0; pending = 0; count = 0 }
-    /^\+\+\+/ { next }
-    /^\+/ {
-      line = substr($0, 2); code = ""; i = 1
-      while (i <= length(line)) {
-        c = substr(line, i, 1); n = substr(line, i + 1, 1)
-        if (in_block) {
-          if (c == "*" && n == "/") { in_block = 0; i += 2 } else { i++ }
-        } else if (c == "/" && n == "*") { in_block = 1; i += 2 }
-        else if (c == "/" && n == "/") { break }
-        else if (c == "\"") {
-          code = code c; i++
-          while (i <= length(line)) {
-            c = substr(line, i, 1); code = code c
-            if (c == "\\") { i++; code = code substr(line, i, 1); i++ }
-            else if (c == "\"") { i++; break }
-            else { i++ }
-          }
-        } else { code = code c; i++ }
-      }
-      if (code ~ /^[[:space:]]*@(net\.minecraft\.gametest\.framework\.)?GameTest([^A-Za-z]|$)/) {
-        pending = 1
-        if (code ~ /void[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*\(/) {
-          count++; pending = 0
-        }
-        next
-      }
-      if (pending && code ~ /^[[:space:]]*((public|protected|private|static|final|abstract|synchronized|native|strictfp)[[:space:]]+)*void[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*\(/) {
-        count++; pending = 0; next
-      }
-      if (code !~ /^[[:space:]]*$/ && code !~ /^[[:space:]]*@/) { pending = 0 }
-    }
-    END { print count + 0 }
-  '
+# Count the @GameTest methods present in one production file at a revision. The source is
+# parsed as Java, so block comments, line comments, strings and multiline annotation
+# arguments are handled. A method is keyed by its name and parameter list; an annotation-only
+# change keeps the same key and does not count as a new test.
+new_test_methods_for_path() {
+  python3 - "$1" "$2" "$3" "$4" <<'PY'
+import re
+import subprocess
+import sys
+
+root, base, head, path = sys.argv[1:5]
+
+def read(rev):
+    try:
+        data = subprocess.check_output(
+            ["git", "-C", root, "show", f"{rev}:{path}"],
+            stderr=subprocess.DEVNULL,
+        )
+        return data.decode("utf-8", "replace")
+    except subprocess.CalledProcessError:
+        return ""
+
+def strip_comments(src):
+    out = []
+    i = 0
+    n = len(src)
+    in_block = False
+    while i < n:
+        c = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if in_block:
+            if c == "*" and nxt == "/":
+                in_block = False
+                i += 2
+            else:
+                i += 1
+        elif c == "/" and nxt == "*":
+            in_block = True
+            i += 2
+        elif c == "/" and nxt == "/":
+            while i < n and src[i] != "\n":
+                i += 1
+        elif c == '"':
+            out.append('""')
+            i += 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                elif src[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+def parse_params(lines, line_no, start):
+    depth = 0
+    params = []
+    i = line_no
+    pos = start
+    while i < len(lines):
+        line = lines[i]
+        while pos < len(line):
+            ch = line[pos]
+            if ch == "(":
+                depth += 1
+                if depth == 1:
+                    pos += 1
+                    continue
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return "".join(params), i, pos + 1
+            params.append(ch)
+            pos += 1
+        params.append(" ")
+        i += 1
+        pos = 0
+    return "".join(params), i, 0
+
+def methods(src):
+    code = strip_comments(src)
+    lines = code.splitlines()
+    found = set()
+    pending = False
+    ann_depth = 0
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if ann_depth > 0:
+            ann_depth += line.count("(") - line.count(")")
+            if ann_depth <= 0:
+                ann_depth = 0
+                pending = True
+                # A method may follow the closing parenthesis on the same line.
+                mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", line)
+                if mm:
+                    params, _, _ = parse_params([line], 0, mm.end() - 1)
+                    found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
+                    pending = False
+            i += 1
+            continue
+        m = re.search(r"@(?:net\.minecraft\.gametest\.framework\.)?GameTest(?![A-Za-z])", line)
+        if m:
+            pending = True
+            after = line[m.end():]
+            ann_depth = after.count("(") - after.count(")")
+            if ann_depth < 0:
+                ann_depth = 0
+            if ann_depth == 0:
+                mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", after)
+                if mm:
+                    params, _, _ = parse_params([after], 0, mm.end() - 1)
+                    found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
+                    pending = False
+            i += 1
+            continue
+        if pending:
+            if line.strip() == "" or line.lstrip().startswith("@"):
+                i += 1
+                continue
+            mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", line)
+            if mm:
+                params, end_i, _ = parse_params(lines, i, mm.end() - 1)
+                found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
+                pending = False
+                i = end_i
+                continue
+            pending = False
+        i += 1
+    return found
+
+before = methods(read(base))
+after = methods(read(head))
+print(len(after - before))
+PY
 }
 
 check_class_share() {
@@ -258,8 +359,9 @@ check_unit_coverage() {
 }
 
 check_require_new_gametest() {
-  local base head changed prod_list added path
+  local base head changed prod_list added path n
   command -v git >/dev/null 2>&1 || config_error "git is not available"
+  command -v python3 >/dev/null 2>&1 || config_error "python3 is required for --require-new-gametest"
   git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || config_error "not a git repository: $root"
   base=$(git -C "$root" rev-parse --verify --quiet "${mode_arg}^{commit}") || config_error "BASE is not a commit: $mode_arg"
   head=$(git -C "$root" rev-parse --verify --quiet HEAD) || config_error "HEAD is not a commit in $root"
@@ -289,10 +391,20 @@ check_require_new_gametest() {
   printf '%s' "$prod_list" | while IFS= read -r path; do
     [ -n "$path" ] && printf '    %s\n' "$path"
   done
-  added=$(added_gametest_methods "$root" "$base" "$head")
-  case "$added" in
-    ''|*[!0-9]*) added=0 ;;
-  esac
+  added=0
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in
+      *.java) ;;
+      *) continue ;;
+    esac
+    n=$(new_test_methods_for_path "$root" "$base" "$head" "$path") \
+      || config_error "could not parse test methods in $path"
+    case "$n" in
+      ''|*[!0-9]*) config_error "could not count test methods in $path" ;;
+    esac
+    added=$((added + n))
+  done <<< "$changed"
   printf '  added test methods: %s\n' "$added"
   if [ "$added" -ge 1 ]; then
     printf 'PASS: production Java changed and %s added test method(s) found\n' "$added"

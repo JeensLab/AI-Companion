@@ -300,6 +300,70 @@ EOF
 check "class share recognizes a qualified @GameTest" 0 '^PASS: class share 50% >= 50%' \
   bash "$budget" --root "$d" --class-share
 
+d="$(make_git_fixture new-gametest-comment-boundaries gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCommentedTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class CompanionCommentedTests {
+    /*
+     * Existing comment.
+     */
+    void existing() {}
+}
+EOF
+commit_all "$d" "existing test file with a block comment"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 5; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCommentedTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class CompanionCommentedTests {
+    /*
+     * @GameTest(template = "empty")
+     * public static void example(GameTestHelper h) { h.succeed(); }
+     */
+    void existing() {}
+}
+EOF
+commit_all "$d" "production change with a commented example"
+check "new @GameTest fail (annotation and method inside an existing block comment)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-multiline gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 6; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionMultilineTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class CompanionMultilineTests {
+    @net.minecraft.gametest.framework.GameTest(
+        template = "empty",
+        timeoutTicks = 200
+    )
+    public static void real(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "production change with a multiline annotation"
+check "new @GameTest pass (multiline qualified annotation)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-parent gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+main_base="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" switch -c parent
+write_java "$d/src/main/java/dev/aicompanion/gametest/CompanionParentTests.java" yes
+commit_all "$d" "parent test"
+parent="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" switch -c child
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 7; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+commit_all "$d" "child production change"
+check "new @GameTest fail (parent branch test is not credited to the child)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$parent"
+check "new @GameTest pass (main base sees the parent test)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$main_base"
+
 # --- usage and configuration -------------------------------------------------------------------
 
 check "--help exits 0" 0 '^Usage:' bash "$budget" --help
