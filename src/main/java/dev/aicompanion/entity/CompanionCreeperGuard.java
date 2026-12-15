@@ -181,10 +181,10 @@ final class CompanionCreeperGuard {
     boolean canStart() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive()) return false;
         boolean walled = wall.standing();
+        long now = level.getGameTime();
         // A creeper he is not fit to fight (hurt mid-fight) is let go: the melee goal would lead him back to it after every run (CREEP). So is the one he has walled out.
         if (owner.getTarget() instanceof Creeper held && (!willing() || walled && !owner.hasLineOfSight(held))) owner.setTarget(null);
-        if (walled) return !wall.pressed();
-        long now = level.getGameTime();
+        if (walled) { lookAtFuse(seen(level), now); return !wall.pressed(); }
         if (now < nextLook) return false;
         nextLook = now + (fights() ? FIGHT_LOOK_EVERY : LOOK_EVERY);
         Creeper creeper = seen(level);
@@ -294,10 +294,10 @@ final class CompanionCreeperGuard {
      */
     private void tickWall(ServerLevel level, long now) {
         Creeper loose = seen(level);
+        lookAtFuse(loose, now);
         if (loose != null && burns(loose)) {
             quietSince = fuseAt = now;
             wall.rest();
-            lookAtFuse(loose, now);
             // A run of its own: the stall of the run that raised the wall is no reason to raise another before a step is tried.
             runGap = -1;
             retreat(level, loose);

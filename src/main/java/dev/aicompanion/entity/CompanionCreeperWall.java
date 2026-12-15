@@ -110,8 +110,9 @@ final class CompanionCreeperWall {
      * turn is the fight's or the retreat's (series h2c 20261031/descent: held behind it for 128 ticks under four zombies, dead there at twenty health).
      */
     boolean pressed() {
+        var by = c.getLastHurtByMob();
         boolean at = c.work.expedition.fleeing()
-                || c.getLastHurtByMob() instanceof Monster by && !(by instanceof Creeper) && by.isAlive() && c.tickCount - c.getLastHurtByMobTimestamp() < STRUCK_TICKS
+                || !(by instanceof Creeper) && c.tickCount - c.getLastHurtByMobTimestamp() < STRUCK_TICKS && c.fairTarget(by, true)
                 || !c.level().getEntitiesOfClass(Monster.class, c.getBoundingBox().inflate(AT_HIM), foe -> !(foe instanceof Creeper) && foe.isAlive() && !foe.isNoAi()
                         && foe.getTarget() == c && c.distanceTo(foe) <= AT_HIM && c.hasLineOfSight(foe)).isEmpty();
         return at && c.level().getEntitiesOfClass(Creeper.class, c.getBoundingBox().inflate(CompanionCreeperGuard.FUSE_NEAR),
