@@ -359,7 +359,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
             // A leaf order is answered by the leaves in the bag, as before: only a real obtain order counts new ones.
-            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item()) && companion.hasBlockItem(action.item());
+            var availableNow = companion.obtainAvailable(action.item());
+            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item())
+                    && companion.hasBlockItem(action.item()) && (availableNow == null || !availableNow.some());
             String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
             boolean byTheBag = item != null;
             if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
