@@ -97,6 +97,9 @@ final class CompanionMiningNavigation {
      * or water there. A player takes a block from a stand up to his own reach away and walks to the drop after it; the drop
      * need not lie beside the very stand the block was broken from (the owner, 28.11: gold in a portal's corner, four blocks
      * from the only cell he could stand in, is broken and the drop picked up from the ground).
+     *
+     * The rest is geometry only: that the walk really comes to it from the stand is {@link #dropWalkable(CompanionEntity, BlockPos, BlockPos)}'s
+     * question — a drop at the bottom of a shaft of four has a floor of its own and no step down into it.
      */
     static boolean dropWalkable(net.minecraft.world.level.Level level, BlockPos block) {
         BlockPos rest = dropRest(level, block);
@@ -107,6 +110,18 @@ final class CompanionMiningNavigation {
             if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) return false;
         }
         return holds(level, rest.below());
+    }
+
+    /**
+     * Whether the drop of this block is taken by walking from this stand to where it rests: the rest is a place of his at all
+     * ({@link #dropWalkable(Level, BlockPos)}) and the walk comes to its cell, as if the block were already gone — a pumpkin over
+     * a shaft of four drops to a bottom four below his feet, deeper than the drop a walk takes, and that is no walk to it
+     * (the review, 409).
+     */
+    static boolean dropWalkable(CompanionEntity owner, BlockPos block, BlockPos stand) {
+        if (!dropWalkable(owner.level(), block)) return false;
+        BlockPos rest = dropRest(owner.level(), block);
+        return rest != null && canWalkToDrop(owner, stand, Set.of(rest), block);
     }
 
     /**
@@ -300,13 +315,24 @@ final class CompanionMiningNavigation {
      * through cells with room for a body, within a few thousand cells round him. A stair whose steps are two high is no way
      * up it (the owner, 18.11).
      */
-    static boolean canWalkTo(CompanionEntity owner, BlockPos from, Set<BlockPos> cells) { return walksFrom(owner, from, cells::contains, null, null); }
+    static boolean canWalkTo(CompanionEntity owner, BlockPos from, Set<BlockPos> cells) { return walksFrom(owner, from, cells::contains, null, null, false); }
 
-    private static boolean canWalkBackUp(CompanionEntity owner, BlockPos from, int toY, BlockPos removed, BlockPos filled) {
-        return walksFrom(owner, from, at -> at.getY() >= toY, removed, filled);
+    /**
+     * Whether he walks from this stand to one of these cells as if the block {@code removed} were already mined: its own cell is a
+     * cell he may then stand in, the drop's rest on the floor under it (the room and the floor of that cell are
+     * {@link #dropWalkable(Level, BlockPos)}'s question). A drop four below his feet in a shaft of one is still no cell of the
+     * walk: the drop of a walk is three blocks at most.
+     */
+    static boolean canWalkToDrop(CompanionEntity owner, BlockPos from, Set<BlockPos> cells, BlockPos removed) {
+        return walksFrom(owner, from, cells::contains, removed, null, true);
     }
 
-    private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled) {
+    private static boolean canWalkBackUp(CompanionEntity owner, BlockPos from, int toY, BlockPos removed, BlockPos filled) {
+        return walksFrom(owner, from, at -> at.getY() >= toY, removed, filled, false);
+    }
+
+    private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled,
+                                     boolean enterRemoved) {
         if (goal.test(from)) return true;
         java.util.ArrayDeque<BlockPos> open = new java.util.ArrayDeque<>();
         Set<BlockPos> seen = new HashSet<>();
@@ -326,7 +352,7 @@ final class CompanionMiningNavigation {
                 }
                 // A rejected transition (e.g. a low ceiling over this side) must not blacklist a cell that another side reaches.
                 if (!next.below().equals(removed) && !next.equals(filled) && !next.above().equals(filled)
-                        && standable(owner, next)) { seen.add(next); open.addLast(next); break; }
+                        && (standable(owner, next) || enterRemoved && next.equals(removed))) { seen.add(next); open.addLast(next); break; }
             }
         }
         return false;

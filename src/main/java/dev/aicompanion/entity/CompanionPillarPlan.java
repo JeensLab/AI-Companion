@@ -82,14 +82,14 @@ final class CompanionPillarPlan {
     }
 
     /**
-     * The fewest steps of a column whose foot he can walk to reaches this block, at most {@code limit}: the same feet the climb
-     * itself plans from (beside the block, level with him, within the way's own span), so the answer is no promise the climb
-     * cannot keep. 0 when no such column reaches it.
+     * The feet a column to this block could stand at, each with the steps it asks, at most {@code limit}: the same feet the climb
+     * itself plans from (beside the block, within the way's own span, ground under them and the column clear through), so a caller
+     * may walk to them and answer with the steps of the foot it really comes to.
      */
-    static int leastStepsNear(CompanionPillar pillar, BlockPos block, int limit) {
-        if (!(pillar.owner.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return 0;
+    static java.util.Map<BlockPos, Integer> feetFor(CompanionPillar pillar, BlockPos block, int limit) {
+        java.util.Map<BlockPos, Integer> cells = new java.util.LinkedHashMap<>();
+        if (!(pillar.owner.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return cells;
         BlockPos origin = pillar.owner.blockPosition();
-        int least = 0;
         // The feet are searched down the whole span a column may stand below him, not only beside his own level: standing on a
         // column of four, every foot on the ground is four below his feet, and the way was refused for want of them.
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -CompanionPillarPlan.feetBelow(pillar); dy <= 2; dy++) {
@@ -97,9 +97,18 @@ final class CompanionPillarPlan {
             if (feet.distSqr(origin) > (double) pillar.waySpan() * pillar.waySpan() || !CompanionPillarPlan.footForColumn(pillar, feet)) continue;
             int steps = CompanionPillarPlan.requiredSteps(pillar, block, feet);
             if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps)) continue;
-            if (least == 0 || steps < least) least = steps;
+            cells.put(feet.immutable(), steps);
         }
-        return least;
+        return cells;
+    }
+
+    /**
+     * The fewest steps of a column whose foot he can walk to reaches this block, at most {@code limit}: the same feet the climb
+     * itself plans from (beside the block, level with him, within the way's own span), so the answer is no promise the climb
+     * cannot keep. 0 when no such column reaches it.
+     */
+    static int leastStepsNear(CompanionPillar pillar, BlockPos block, int limit) {
+        return CompanionPillarPlan.feetFor(pillar, block, limit).values().stream().mapToInt(Integer::intValue).min().orElse(0);
     }
 
     /**
