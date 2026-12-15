@@ -194,17 +194,27 @@ final class CompanionPillarPlan {
         pillar.failureReason = log.getY() + 0.5D - pillar.owner.getY() > pillar.limit + 5.0D
                 ? "Верхушка слишком высокая для короткой опоры" : "Не нашёл безопасного места для подъёма";
         BlockPos origin = pillar.owner.blockPosition();
+        // A leaf crown's (or a log's) climb is planned as main planned it: the feet two below him and two above, on safe ground,
+        // every one asked of the route in this tick, and the best score among those a walk reaches. The plate is cut from that
+        // column's top and the shears keep their hand through its descent (the owner, 18.11, 19.11).
+        if (!pillar.way) return CompanionPillarPlan.planNearColumn(pillar, level, log, supply);
         // The candidates of one target are kept while they are asked, a few feet a tick: a search is not free, and the feet after
         // the first six are asked at the next tick rather than dropped.
         if (!log.equals(pillar.feetTarget)) {
             List<CompanionPillar.Column> candidates = new ArrayList<>();
+            // A way up (PATH7) searches the whole span and trades the feet best first: a block no walk reaches may stand far
+            // over the ground under his own column.
+            int below = CompanionPillarPlan.feetBelow(pillar);
+            double spanSqr = (double) pillar.waySpan() * pillar.waySpan();
             // Directly under the log is allowed: with the trunk chopped away, that is where a hanging crown is reached from.
             // While the trunk still stands, columnClearable rejects that column because the trunk itself is solid.
             for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-                for (int dy = -CompanionPillarPlan.feetBelow(pillar); dy <= 2; dy++) {
+                for (int dy = -below; dy <= 2; dy++) {
                     BlockPos foot = new BlockPos(log.getX() + dx, origin.getY() + dy, log.getZ() + dz);
+                    if (foot.distSqr(origin) > spanSqr) continue;
                     // A foot a player walks on is a foot: the ground, a stair, a path (CompanionMiningNavigation.standable).
-                    if (foot.distSqr(origin) > (double) pillar.waySpan() * pillar.waySpan() || !CompanionPillarPlan.footForColumn(pillar, foot)) continue;
+                    // A way also takes a foot that holds one of his own blocks.
+                    if (!CompanionPillarPlan.footForColumn(pillar, foot)) continue;
                     int steps = CompanionPillarPlan.requiredSteps(pillar, log, foot);
                     if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
                     if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
@@ -219,6 +229,30 @@ final class CompanionPillarPlan {
     }
 
     /**
+     * The column of a crown or a log, as main's own climb planned it: every foot about the block asked of the route in one tick,
+     * the best score among those a walk reaches. Kept apart from the way's own trade of the feet so a crown's choice is main's.
+     */
+    static CompanionPillar.Column planNearColumn(CompanionPillar pillar, ServerLevel level, BlockPos log, int supply) {
+        CompanionPillar.Column best = null;
+        BlockPos origin = pillar.owner.blockPosition();
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                BlockPos foot = new BlockPos(log.getX() + dx, origin.getY() + dy, log.getZ() + dz);
+                if (foot.distSqr(origin) > 100.0D || !CompanionPillarPlan.safeFoundation(level, foot.below())) continue;
+                int steps = CompanionPillarPlan.requiredSteps(pillar, log, foot);
+                if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
+                if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
+                if (!level.getEntities(pillar.owner, new AABB(foot).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
+                Path path = pillar.owner.work.route.toCells(Set.of(foot));
+                if (path == null) continue;
+                double score = foot.distSqr(origin) + steps * 4.0D + dx * dx + dz * dz;
+                if (best == null || score < best.score()) best = new CompanionPillar.Column(foot.immutable(), path, steps, score);
+            }
+        }
+        return best;
+    }
+
+    /**
      * The next foot of this column, asked of the route: the candidates best first, and a foot no walk reaches is passed over for
      * the next one. Null when none of them is reached — or when this tick's search cells went elsewhere, which is no answer at
      * all ({@link #footUnknown}).
@@ -228,11 +262,14 @@ final class CompanionPillarPlan {
         for (int asked = 0; asked < FEET_TRIES && pillar.feetAsked < pillar.feet.size(); asked++) {
             CompanionPillar.Column candidate = pillar.feet.get(pillar.feetAsked);
             int busy = pillar.owner.work.route.busyAnswers();
+            int notSearched = pillar.owner.work.route.notSearchedAnswers();
             Path path = pillar.owner.work.route.toCells(Set.of(candidate.feet()));
             if (path == null) {
-                // A foot the route could not answer for this tick (the cells went elsewhere, no search came about) is no foot
-                // refused: it is asked again next tick, as the column's own planning does (tickToward).
-                if (pillar.owner.work.route.busyAnswers() != busy) { pillar.footUnknown = true; return null; }
+                // A foot the route could not answer for this tick (the cells went elsewhere, no search came about — he is in a
+                // jump, in a one-cell chimney) is no foot refused: it is asked again next tick, as the column's own planning does.
+                if (pillar.owner.work.route.busyAnswers() != busy || pillar.owner.work.route.notSearchedAnswers() != notSearched) {
+                    pillar.footUnknown = true; return null;
+                }
                 CompanionPillarPlan.sayFoot(pillar, targetPos, candidate.feet(), "к опоре не пройти");
                 pillar.feetAsked++;
                 continue;

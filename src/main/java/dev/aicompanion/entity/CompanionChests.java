@@ -78,10 +78,12 @@ final class CompanionChests {
         return CompanionActionResult.failed("Бочки, шалкеры, печи, варочные стойки, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
     }
 
-    /** 1 to 64; smelt_items, fish, and store_items into a named container, also take ALL_CARRIED: everything (until «стоп»), no number said. */
+    /** 1 to 64 (give_items: to MAX_CRAFT); smelt_items, fish, and store_items into a named container, also take ALL_CARRIED: everything (until «стоп»), no number said. */
     static boolean countOk(String action, int count, String location) {
         boolean everything = "smelt_items".equals(action) || "compost_items".equals(action) || "fish".equals(action) || "store_items".equals(action) && kindFor(action, location) != null;
-        return count == CompanionWork.ALL_CARRIED && everything || count >= 1 && count <= ORDER_MAX;
+        // A hand-over may carry what a craft plan made (up to MAX_CRAFT): the throw goes stack by stack, so the count is no stack limit.
+        int max = "give_items".equals(action) ? dev.aicompanion.client.CompanionPlanCodec.MAX_CRAFT : ORDER_MAX;
+        return count == CompanionWork.ALL_CARRIED && everything || count >= 1 && count <= max;
     }
 
     void store(ServerLevel level) {

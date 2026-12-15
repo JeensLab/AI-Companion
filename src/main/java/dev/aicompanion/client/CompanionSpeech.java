@@ -10,12 +10,15 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Routes cloud speech and plays replies through the shared positional audio queue. */
 public final class CompanionSpeech {
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
     private static CompletableFuture<Void> playbackQueue = CompletableFuture.completedFuture(null);
+    /** Warnings asked for, and the newest one whose audio has started: an older warning whose audio comes later stays silent. */
+    private static final AtomicInteger warningsAsked = new AtomicInteger(), warningStarted = new AtomicInteger();
 
     private CompanionSpeech() {
     }
@@ -102,9 +105,15 @@ public final class CompanionSpeech {
         } else synthesis = synthesize(engine, line, key, voiceId, trace);
         if (warning) {
             long asked = System.currentTimeMillis();
+            int mine = warningsAsked.incrementAndGet();
             return synthesis.thenCompose(wav -> {
                 if (System.currentTimeMillis() - asked > 3000) {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
+                    return CompletableFuture.<Void>completedFuture(null);
+                }
+                // A creeper hissing right after «behind you»: the call behind, synthesized later, must not cut the fuse warning.
+                if (warningStarted.getAndAccumulate(mine, Math::max) > mine) {
+                    CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
                 CompanionVoiceAudio.cut("voice_cut_for_warning");
