@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Monster;
 
@@ -12,7 +13,7 @@ import java.util.UUID;
 /**
  * His ready «Зомби!» with no model request: a monster he newly sees is named, and he glances at it. No look round of its own: the
  * monsters come from the one made for his face every second (CompanionSocial.updateExpression). Of a crowd only the first is named,
- * then nothing for a minute (CompanionInstantLines.Event.FOE). A neutral one (an enderman, a piglin, a spider) set on neither of
+ * then nothing for the player's pause, a minute unless set otherwise (CompanionInstantLines.Event.FOE). A neutral one (an enderman, a piglin, a spider) set on neither of
  * them is no foe, as he would not fight it either. One close behind the player is left to «behind you» and counts as seen, and
  * so does one he has called out behind, and a creeper whose hiss he has warned of: the player turning to it brings no second word on it
  * while it stays in view.
@@ -38,8 +39,35 @@ final class CompanionFoeSight {
     private final Set<UUID> seen = new HashSet<>();
     private Monster glancedAt;
     private int glanceLeft;
+    private boolean on = true;
+    private int gap = CompanionInstantLines.Event.FOE.gap;
+
+    /** Saved beside AutonomousSpeech and kept over a death (CompanionEntityNbt.memory): a new body speaks by the setting before the client's next sync. */
+    static final String KEY = "FoeCall";
 
     CompanionFoeSight(CompanionEntity owner) { this.owner = owner; }
+
+    /** The player's setting: whether he names a newcomer at all, and the pause in seconds between two names. */
+    void configure(boolean on, int seconds) {
+        this.on = on; gap = 20 * seconds;
+        if (!on) { seen.clear(); glancedAt = null; glanceLeft = 0; }
+    }
+
+    /** Ticks between two names (CompanionSocial.shout). */
+    int gap() { return gap; }
+
+    void save(CompoundTag tag) {
+        CompoundTag setting = new CompoundTag();
+        setting.putBoolean("On", on); setting.putInt("Seconds", gap / 20);
+        tag.put(KEY, setting);
+    }
+
+    /** An old save has no record: on, and the minute it was. */
+    void load(CompoundTag tag) {
+        if (!tag.contains(KEY)) return;
+        CompoundTag setting = tag.getCompound(KEY);
+        configure(!setting.contains("On") || setting.getBoolean("On"), Math.max(10, Math.min(600, setting.contains("Seconds") ? setting.getInt("Seconds") : 60)));
+    }
 
     /**
      * Every second, the monsters within twelve blocks that he or the owner sees: the nearest one new to his own eyes is called out.
@@ -49,7 +77,7 @@ final class CompanionFoeSight {
      * named: a newcomer stays new, to be named after it.
      */
     void look(List<Monster> threats, CompanionSocial social) {
-        if (owner.tickCount % 40 != 20) return;
+        if (!on || owner.tickCount % 40 != 20) return;
         boolean waiting = social.warningHeard();
         var player = owner.getOwnerPlayer();
         Set<UUID> still = new HashSet<>();
@@ -69,7 +97,7 @@ final class CompanionFoeSight {
     }
 
     /** A monster he has just warned of (called out behind the player, a creeper heard hissing): seen, no second word on it while it stays in view. */
-    void seen(Monster monster) { seen.add(monster.getUUID()); }
+    void seen(Monster monster) { if (on) seen.add(monster.getUUID()); }
 
     /** Every tick: his eyes on the monster he called out, for half a second. */
     void glance() {

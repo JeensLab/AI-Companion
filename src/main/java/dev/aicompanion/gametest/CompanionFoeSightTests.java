@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionInstantLines;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -157,6 +158,113 @@ public final class CompanionFoeSightTests {
                     "No word for the quiet creeper after the warning: " + c.socialSequence() + ", " + said);
             h.assertTrue("the quiet one".equals(named[0]), "The creeper named is not the quiet one: he looks at " + named[0]);
             hissing.discard(); quiet.discard();
+        });
+    }
+
+    /** The reviewers' scene: the switch for the name is off, a zombie he sees stands in the open: no word, and his eyes stay off it. */
+    @GameTest(template = "tall_tree", batch = "foe_switch_off", timeoutTicks = 100)
+    public static void withTheNameSwitchOffNoWordNorGlanceForAMonsterHeSees(GameTestHelper h) {
+        var c = rig(h).companion();
+        CompanionInstantLines.setFoeCalls(c, false, 60);
+        var zombie = zombie(h, c, 0, 10);
+        boolean[] glanced = {false};
+        h.onEachTick(() -> glanced[0] |= c.getLookControl().isLookingAtTarget() && looksAt(c.getLookControl(), zombie));
+        h.runAfterDelay(80, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "A word for the zombie with the switch off: " + c.socialObservation());
+            h.assertTrue(!glanced[0], "He looked at the zombie with the switch off");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The switch off leaves the rest as it was: a zombie after the player behind him is called out, and a creeper's fuse is warned of,
+     * while a skeleton in front of him and a quiet creeper are not named.
+     */
+    @GameTest(template = "tall_tree", batch = "foe_switch_off_rest", timeoutTicks = 300)
+    public static void withTheNameSwitchOffTheCallBehindAndTheFuseWarningStay(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        CompanionInstantLines.setFoeCalls(c, false, 60);
+        p.teleportTo(c.getX() + 1, c.getY(), c.getZ()); p.setYRot(0); p.setXRot(0);
+        var behind = zombie(h, c, 1, -4);
+        behind.setTarget(p);
+        behind.setInvulnerable(true);
+        var ahead = h.spawn(EntityType.SKELETON, 16, 1, 16);
+        ahead.setNoAi(true);
+        ahead.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        ahead.moveTo(c.getX() - 1, c.getY(), c.getZ() + 6);
+        var hissing = h.spawn(EntityType.CREEPER, 16, 1, 16);
+        hissing.setNoAi(true);
+        hissing.moveTo(c.getX() + 4, c.getY(), c.getZ());
+        h.runAfterDelay(140, () -> hissing.setSwellDir(1));
+        h.runAfterDelay(143, () -> hissing.setSwellDir(-1));
+        var heard = new java.util.ArrayList<String>();
+        int[] last = {c.socialSequence()};
+        h.onEachTick(() -> {
+            int now = c.socialSequence();
+            if (now == last[0]) return;
+            heard.add(CompanionConversation.stripLine(c.socialObservation()));
+            last[0] = now;
+        });
+        h.runAfterDelay(240, () -> {
+            behind.discard(); ahead.discard(); hissing.discard();
+            h.assertTrue(heard.size() == 2 && Event.BEHIND.lines().contains(heard.get(0)) && Event.CREEPER.lines().contains(heard.get(1)),
+                    "Not «behind you», then the fuse warning, and nothing named: " + heard);
+            h.succeed();
+        });
+    }
+
+    /** The pause between two names is the player's: ten seconds, and a second zombie a quarter of a minute after the first is named too. */
+    @GameTest(template = "tall_tree", batch = "foe_gap", timeoutTicks = 500)
+    public static void thePauseBetweenNamesIsTheSetting(GameTestHelper h) {
+        var c = rig(h).companion();
+        h.assertTrue(dev.aicompanion.OpenRouterConfig.FOE_CALL.getDefault() && dev.aicompanion.OpenRouterConfig.FOE_CALL_SECONDS.getDefault() == 60,
+                "The settings do not open on a name in a minute, as it was");
+        CompanionInstantLines.setFoeCalls(c, true, 10);
+        var zombies = new java.util.ArrayList<Zombie>();
+        zombies.add(zombie(h, c, -3, 10));
+        h.runAfterDelay(300, () -> zombies.add(zombie(h, c, 3, 10)));
+        h.runAfterDelay(380, () -> {
+            zombies.forEach(Zombie::discard);
+            h.assertTrue(c.socialSequence() == 2, "Not a word for each zombie with a pause of ten seconds: " + c.socialSequence() + ", " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    /** A pause of ten minutes is cut to ten seconds in the middle of the game: it counts from the last name, so a second zombie a quarter of a minute later is named. */
+    @GameTest(template = "tall_tree", batch = "foe_gap_cut", timeoutTicks = 500)
+    public static void aShorterPauseSetDuringTheGameAppliesAtOnce(GameTestHelper h) {
+        var c = rig(h).companion();
+        CompanionInstantLines.setFoeCalls(c, true, 600);
+        var zombies = new java.util.ArrayList<Zombie>();
+        zombies.add(zombie(h, c, -3, 10));
+        h.runAfterDelay(80, () -> {
+            h.assertTrue(c.socialSequence() == 1, "The first zombie is not named: " + c.socialSequence());
+            CompanionInstantLines.setFoeCalls(c, true, 10);
+        });
+        h.runAfterDelay(300, () -> zombies.add(zombie(h, c, 3, 10)));
+        h.runAfterDelay(400, () -> {
+            zombies.forEach(Zombie::discard);
+            h.assertTrue(c.socialSequence() == 2, "The shorter pause waits for the old one to run out: " + c.socialSequence() + ", " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    /** A body made anew (a portal, a reload) reads the setting from its save, not from the client's next sync: with the switch off a zombie in the open is not named. */
+    @GameTest(template = "tall_tree", batch = "foe_switch_saved", timeoutTicks = 100)
+    public static void theSwitchIsKeptThroughASaveAndLoad(GameTestHelper h) {
+        var c = rig(h).companion();
+        CompanionInstantLines.setFoeCalls(c, false, 30);
+        var tag = new net.minecraft.nbt.CompoundTag();
+        c.addAdditionalSaveData(tag);
+        // A new body has the defaults until the client's sync reaches it.
+        CompanionInstantLines.setFoeCalls(c, true, 60);
+        c.readAdditionalSaveData(tag);
+        var zombie = zombie(h, c, 0, 10);
+        h.runAfterDelay(80, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "A word for the zombie after the load, though the save has the switch off: " + c.socialObservation());
+            h.succeed();
         });
     }
 

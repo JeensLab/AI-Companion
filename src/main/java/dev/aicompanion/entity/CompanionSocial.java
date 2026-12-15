@@ -23,6 +23,7 @@ final class CompanionSocial {
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
+    /** The tick a call was last said at (a monster's name) or may next be said at (the others): the name's pause is the player's, changed any time. */
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
     private long warningHeardThrough;
@@ -55,8 +56,9 @@ final class CompanionSocial {
     /**
      * His ready warning at a fuse heard (creeper, TNT), a monster behind the player or one he newly sees, at once with no model request,
      * over the pacing and the client being busy, but only with the owner within earshot. Once in five seconds per event, or its own
-     * longer pause. A fuse is heard only once, so its warning never waits; a monster is looked for again in a second or two, so its
-     * call waits a little for a fuse warning, and a monster's name also for a call behind, to be heard through.
+     * longer pause (a monster's name: the player's setting). A fuse is heard only once, so its warning never waits; a monster is looked
+     * for again in a second or two, so its call waits a little for a fuse warning, and a monster's name also for a call behind, to be
+     * heard through.
      */
     boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
 
@@ -66,10 +68,10 @@ final class CompanionSocial {
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
-        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
+        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < shoutDue(event) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
                 || !fuse && now < warningHeardThrough) return false;
-        nextShout.put(event, now + Math.max(100, event.gap));
+        nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, event.gap));
         if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
         String line = lines.next(event, owner.getRandom());
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
@@ -77,6 +79,12 @@ final class CompanionSocial {
         if (mob == null) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
+    }
+    /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
+    private long shoutDue(CompanionInstantLines.Event event) {
+        Long last = nextShout.get(event);
+        if (last == null) return 0;
+        return event == CompanionInstantLines.Event.FOE ? last + Math.max(100, foeSight.gap()) : last;
     }
     /** A fuse warning or a call behind is still being heard: no monster's name over it. */
     boolean warningHeard() { return owner.level().getGameTime() < warningHeardThrough; }
@@ -94,7 +102,7 @@ final class CompanionSocial {
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
-    void inheritLines(CompoundTag memory) { lines.load(memory); }
+    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
         urgentKey = key;
@@ -212,7 +220,7 @@ final class CompanionSocial {
     void socialEvent(String fact) { owner.getEntityData().set(CompanionEntity.DATA_SOCIAL, fact); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SERIAL, socialSequence() + 1); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_TIME, owner.level().getGameTime()); }
 
     void save(CompoundTag tag) {
-        lines.save(tag);
+        lines.save(tag); foeSight.save(tag);
         if (!initialized) return;
         CompoundTag social = new CompoundTag(); social.putLong("Next", nextSpeech);
         ListTag entries = new ListTag();
@@ -220,7 +228,7 @@ final class CompanionSocial {
         social.put("Seen", entries); tag.put("SocialCadence", social);
     }
     void load(CompoundTag tag) {
-        lines.load(tag);
+        lines.load(tag); foeSight.load(tag);
         seen.clear(); initialized = tag.contains("SocialCadence");
         if (!initialized) { nextSpeech = 0; return; }
         CompoundTag social = tag.getCompound("SocialCadence");

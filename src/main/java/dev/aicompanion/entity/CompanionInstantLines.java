@@ -42,7 +42,7 @@ public final class CompanionInstantLines {
         BEHIND(true, 0, null, List.of("Сзади!", "Сзади монстр, обернись!", "Оглянись, он за спиной!", "За спиной, берегись!")),
         TNT(true, 0, null, List.of("Динамит горит! Уходим!", "Фитиль шипит, прочь от динамита!", "Динамит! Беги отсюда!",
                 "Подожгли динамит, отходим живо!")),
-        /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute, however many come. */
+        /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute unless the player sets another pause, however many come. */
         FOE(true, 20 * 60, null, List.of("%s!", "Там %s!", "Гляди, %s!", "Осторожно, %s!")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
@@ -88,6 +88,9 @@ public final class CompanionInstantLines {
         String said = String.format(java.util.Locale.ROOT, line, name);
         return Character.toUpperCase(said.charAt(0)) + said.substring(1);
     }
+
+    /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
+    public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }
 
     public boolean firstAhead(Event event) { return event.first != null && !firsts.contains(event); }
 
