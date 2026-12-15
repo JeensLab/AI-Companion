@@ -70,7 +70,7 @@ final class CompanionHouseSite {
 
     /**
      * A cell near him for a bench, off the building's own ground and its margin of a block: a block up or down first, only then two, those
-     * within his reach as for any block of his (CompanionPlacement.inReach). Afloat the bank is two up from his feet, and
+     * within his reach and in his sight as for any block of his (CompanionPlacement.inReach, lineClear). Afloat the bank is two up from his feet, and
      * CompanionWorkCrafting.ashore keeps him in the water for one in reach so.
      */
     BlockPos tableSite(ServerLevel level, BlockPos base, int width, int depth) {
@@ -79,7 +79,8 @@ final class CompanionHouseSite {
                 BlockPos pos = owner.blockPosition().offset(dx, dy, dz);
                 boolean reserved = pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width && pos.getZ() >= base.getZ() - 1 && pos.getZ() <= base.getZ() + depth;
                 if (reserved || Math.abs(dy) == 2 && !CompanionPlacement.inReach(owner, pos, dy) || !replaceable(level, pos) || !level.hasChunkAt(pos.below())) continue;
-                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))) return pos;
+                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))
+                        && (Math.abs(dy) != 2 || CompanionPlacement.lineClear(level, owner, pos))) return pos;
             }
         return null;
     }

@@ -283,6 +283,13 @@ final class CompanionPlacement {
     /** A cell {@code dy} blocks above or below his feet that a block of his can go in from where he is: two up or down only as near as a player reaches. */
     static boolean inReach(CompanionEntity c, BlockPos pos, int dy) { return c.distanceToSqr(pos.getCenter()) <= (Math.abs(dy) == 2 ? 3.2 * 3.2 : 16); }
 
+    /** Nothing but the cell itself stands on the line from his eyes to its centre. */
+    static boolean lineClear(ServerLevel level, CompanionEntity c, BlockPos pos) {
+        var hit = level.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {
         BlockState state = block.defaultBlockState();
         int returnHeight = CompanionMiningNavigation.provenReturnHeight(c);
@@ -307,9 +314,7 @@ final class CompanionPlacement {
                 if (!serverLevel.getBlockState(pos.below()).isFaceSturdy(serverLevel, pos.below(), Direction.UP)) continue;
                 if (!state.canSurvive(serverLevel, pos)) continue;
                 if (!inReach(c, pos, dy)) continue;
-                var hit = serverLevel.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
-                        net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
-                if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && !hit.getBlockPos().equals(pos)) continue;
+                if (!lineClear(serverLevel, c, pos)) continue;
                 if (block instanceof net.minecraft.world.level.block.ChestBlock) {
                     if (!serverLevel.getBlockState(pos.above()).getCollisionShape(serverLevel, pos.above()).isEmpty()) continue;
                     boolean adjacentChest = false;
