@@ -280,6 +280,9 @@ final class CompanionPlacement {
         if (CompanionMineSite.mineCells(c.mineSite()).contains(cell)) c.mineSite().temporary(cell);
     }
 
+    /** A cell {@code dy} blocks above or below his feet that a block of his can go in from where he is: two up or down only as near as a player reaches. */
+    static boolean inReach(CompanionEntity c, BlockPos pos, int dy) { return c.distanceToSqr(pos.getCenter()) <= (Math.abs(dy) == 2 ? 3.2 * 3.2 : 16); }
+
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {
         BlockState state = block.defaultBlockState();
         int returnHeight = CompanionMiningNavigation.provenReturnHeight(c);
@@ -303,7 +306,7 @@ final class CompanionPlacement {
                 if (!serverLevel.getFluidState(pos).isEmpty() || !serverLevel.getWorldBorder().isWithinBounds(pos)) continue;
                 if (!serverLevel.getBlockState(pos.below()).isFaceSturdy(serverLevel, pos.below(), Direction.UP)) continue;
                 if (!state.canSurvive(serverLevel, pos)) continue;
-                if (c.distanceToSqr(pos.getCenter()) > (Math.abs(dy) == 2 ? 3.2 * 3.2 : 16)) continue;
+                if (!inReach(c, pos, dy)) continue;
                 var hit = serverLevel.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
                         net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
                 if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && !hit.getBlockPos().equals(pos)) continue;

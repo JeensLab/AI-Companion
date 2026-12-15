@@ -68,18 +68,19 @@ final class CompanionHouseSite {
                 && owner.work.buildPlans.needsBench(level, house);
     }
 
-    /** A cell near him for a bench, off the building's own ground and its margin of a block. */
+    /**
+     * A cell near him for a bench, off the building's own ground and its margin of a block, within his reach as for any block of his
+     * (CompanionPlacement.inReach): a block up or down first, only then two. Afloat the bank is two up from his feet, and
+     * CompanionWorkCrafting.ashore keeps him in the water for one in reach so.
+     */
     BlockPos tableSite(ServerLevel level, BlockPos base, int width, int depth) {
-        BlockPos at = owner.blockPosition();
-        // Afloat his feet hang a block under the water's top, two under the bank he stays in the water for (CompanionWorkCrafting.ashore):
-        // looked for from the top.
-        if (owner.isInWater() && !owner.onGround()) while (!level.getFluidState(at.above()).isEmpty()) at = at.above();
-        for (int radius = 1; radius <= 4; radius++) for (int dy : new int[]{0, -1, 1}) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
-            BlockPos pos = at.offset(dx, dy, dz);
-            boolean reserved = pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width && pos.getZ() >= base.getZ() - 1 && pos.getZ() <= base.getZ() + depth;
-            if (reserved || !replaceable(level, pos) || !level.hasChunkAt(pos.below())) continue;
-            if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))) return pos;
-        }
+        for (int[] levels : new int[][]{{0, -1, 1}, {2, -2}}) for (int radius = 1; radius <= 4; radius++) for (int dy : levels)
+            for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+                BlockPos pos = owner.blockPosition().offset(dx, dy, dz);
+                boolean reserved = pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width && pos.getZ() >= base.getZ() - 1 && pos.getZ() <= base.getZ() + depth;
+                if (reserved || !CompanionPlacement.inReach(owner, pos, dy) || !replaceable(level, pos) || !level.hasChunkAt(pos.below())) continue;
+                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))) return pos;
+            }
         return null;
     }
 

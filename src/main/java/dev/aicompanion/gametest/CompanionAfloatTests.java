@@ -81,6 +81,25 @@ public final class CompanionAfloatTests {
         });
     }
 
+    /** As above by a bank a block higher than the water, his feet in its top block: the bench is still two blocks up, on the bank. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void afloatByABankABlockAboveTheWaterHeStillBuildsTheHouse(GameTestHelper h) {
+        CompanionEntity companion = pond(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) if (Math.abs(x - 26) > 2 || Math.abs(z - 26) > 2) h.setBlock(new BlockPos(x, DEPTH + 1, z), Blocks.STONE);
+        BlockPos bank = h.absolutePos(new BlockPos(26, DEPTH + 2, 21));
+        owner(h, companion).teleportTo(bank.getX() + .5, bank.getY(), bank.getZ() + .5);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        h.runAfterDelay(40, () -> {
+            BlockPos floating = h.absolutePos(new BlockPos(24, DEPTH, 25));
+            companion.teleportTo(floating.getX() + .5, floating.getY() + .05, floating.getZ() + .5);
+            h.assertTrue(companion.startWork("build_house", "", 1).success(), "House order refused");
+        });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.getLastTaskResult().startsWith("Дом готов"), companion.getLastTaskResult());
+        });
+    }
+
     /** His own furnace from the bag, the bank out of reach and the owner swimming beside him: he climbs out and sets it down there. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void afloatHeTakesHisOwnFurnaceAshore(GameTestHelper h) {
