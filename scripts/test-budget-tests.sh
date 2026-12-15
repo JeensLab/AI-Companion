@@ -172,7 +172,7 @@ printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
 write_java "$d/src/main/java/dev/aicompanion/gametest/CompanionNewTests.java" yes
 commit_all "$d" "production change with a new test"
-check "new @GameTest pass (production change plus test)" 0 '^PASS: production Java changed and 1 added @GameTest line' \
+check "new @GameTest pass (production change plus test)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
@@ -180,7 +180,7 @@ base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\n/**\n * Mention only: {@code @GameTest} lives in the gametest package.\n */\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
 commit_all "$d" "production change without a test"
-check "new @GameTest fail (production change, only a comment mention)" 1 '^FAIL: production Java changed but no @GameTest' \
+check "new @GameTest fail (production change, only a comment mention)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
@@ -205,7 +205,7 @@ printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int
 printf 'package dev.aicompanion.gametest;\n\n@GameTestHolder(AICompanionMod.MOD_ID)\nfinal class CompanionHolder {}\n' \
   > "$d/src/main/java/dev/aicompanion/gametest/CompanionHolder.java"
 commit_all "$d" "production change and a holder only"
-check "new @GameTest fail (a @GameTestHolder is not a test)" 1 '^FAIL: production Java changed but no @GameTest' \
+check "new @GameTest fail (a @GameTestHolder is not a test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 d="$(make_git_fixture new-gametest-package-info gameTestClassShareMin=40 gameTestPoolMin=3130 unitCoverageMin=0)"
@@ -214,6 +214,91 @@ printf 'package dev.aicompanion.entity;\n' > "$d/src/main/java/dev/aicompanion/e
 commit_all "$d" "package metadata only"
 check "new @GameTest skip (package-info only)" 0 '^SKIP: no production Java files changed' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
+
+# --- edge cases from review ---------------------------------------------------------------
+
+d="$(make_git_fixture new-gametest-delete gameTestClassShareMin=40 gameTestPoolMin=3158 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" rm -q src/main/java/dev/aicompanion/entity/CompanionThing.java
+commit_all "$d" "delete production file"
+check "new @GameTest fail (deleted production file counts)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-timeout gameTestClassShareMin=40 gameTestPoolMin=3158 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionExistingTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class CompanionExistingTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    void existing() {}
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 2; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+sed -i 's/timeoutTicks = 100/timeoutTicks = 200/' "$d/src/main/java/dev/aicompanion/gametest/CompanionExistingTests.java"
+commit_all "$d" "production change and annotation timeout change"
+check "new @GameTest fail (only an annotation timeout changed)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-comment gameTestClassShareMin=40 gameTestPoolMin=3158 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 3; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCommentedTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+/*
+ * @GameTest(template = "empty")
+ */
+final class CompanionCommentedTests {}
+EOF
+commit_all "$d" "production change and a commented annotation"
+check "new @GameTest fail (annotation inside a block comment)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-qualified gameTestClassShareMin=40 gameTestPoolMin=3158 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 4; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionQualifiedTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class CompanionQualifiedTests {
+    @net.minecraft.gametest.framework.GameTest(template = "empty")
+    void qualified() {}
+}
+EOF
+commit_all "$d" "production change and a qualified annotation"
+check "new @GameTest pass (qualified annotation)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(new_fixture share-comment gameTestClassShareMin=60 gameTestPoolMin=3158 unitCoverageMin=0)"
+write_java "$d/src/main/java/dev/aicompanion/gametest/RealTests.java" yes
+cat > "$d/src/main/java/dev/aicompanion/gametest/CommentOnly.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+/*
+ * @GameTest(template = "empty")
+ */
+final class CommentOnly {}
+EOF
+check "class share ignores an annotation inside a block comment" 1 '^FAIL: class share 50% < 60%' \
+  bash "$budget" --root "$d" --class-share
+
+d="$(new_fixture share-qualified gameTestClassShareMin=50 gameTestPoolMin=3158 unitCoverageMin=0)"
+write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
+cat > "$d/src/main/java/dev/aicompanion/gametest/QualifiedTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class QualifiedTests {
+    @net.minecraft.gametest.framework.GameTest(template = "empty")
+    void qualified() {}
+}
+EOF
+check "class share recognizes a qualified @GameTest" 0 '^PASS: class share 50% >= 50%' \
+  bash "$budget" --root "$d" --class-share
 
 # --- usage and configuration -------------------------------------------------------------------
 

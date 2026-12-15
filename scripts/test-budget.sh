@@ -33,9 +33,11 @@ Checks:
       reported in the shard summary; the floor may only be raised.
   --require-new-gametest BASE
       Compare BASE...HEAD. When production Java files changed (gametest/**, *Tests.java,
-      package-info.java and module-info.java excluded), require at least one added line with
-      @GameTest under src/main/java; otherwise FAIL. When only docs, scripts, tests or package
-      metadata changed, print SKIP with the reason instead of a pass.
+      package-info.java and module-info.java excluded; deletions count), require at least
+      one added test method with a @GameTest annotation under src/main/java; otherwise FAIL.
+      An annotation-only change, a commented-out annotation, or a qualified
+      @net.minecraft.gametest.framework.GameTest is handled correctly. When only docs,
+      scripts, tests or package metadata changed, print SKIP with the reason instead of a pass.
   --unit-coverage PCT
       SKIP when src/test/java is absent; otherwise FAIL when PCT is below unitCoverageMin.
 
@@ -114,14 +116,89 @@ require_threshold() {
   threshold_value="$value"
 }
 
+# True when FILE contains a @GameTest annotation outside comments and strings.
+has_gametest_annotation() {
+  awk '
+    BEGIN { in_block = 0; found = 0 }
+    {
+      line = $0; code = ""; i = 1
+      while (i <= length(line)) {
+        c = substr(line, i, 1); n = substr(line, i + 1, 1)
+        if (in_block) {
+          if (c == "*" && n == "/") { in_block = 0; i += 2 } else { i++ }
+        } else if (c == "/" && n == "*") { in_block = 1; i += 2 }
+        else if (c == "/" && n == "/") { break }
+        else if (c == "\"") {
+          code = code c; i++
+          while (i <= length(line)) {
+            c = substr(line, i, 1); code = code c
+            if (c == "\\") { i++; code = code substr(line, i, 1); i++ }
+            else if (c == "\"") { i++; break }
+            else { i++ }
+          }
+        } else { code = code c; i++ }
+      }
+      if (code ~ /^[[:space:]]*@(net\.minecraft\.gametest\.framework\.)?GameTest([^A-Za-z]|$)/) {
+        found = 1; exit
+      }
+    }
+    END { exit(found ? 0 : 1) }
+  ' "$1"
+}
+
+# Count added test methods in BASE...HEAD: an added @GameTest annotation followed by an
+# added void method declaration. Commented annotations and annotation-only changes do not count.
+added_gametest_methods() {
+  git -C "$1" diff --unified=0 "$2...$3" -- 'src/main/java' | awk '
+    BEGIN { in_block = 0; pending = 0; count = 0 }
+    /^\+\+\+/ { next }
+    /^\+/ {
+      line = substr($0, 2); code = ""; i = 1
+      while (i <= length(line)) {
+        c = substr(line, i, 1); n = substr(line, i + 1, 1)
+        if (in_block) {
+          if (c == "*" && n == "/") { in_block = 0; i += 2 } else { i++ }
+        } else if (c == "/" && n == "*") { in_block = 1; i += 2 }
+        else if (c == "/" && n == "/") { break }
+        else if (c == "\"") {
+          code = code c; i++
+          while (i <= length(line)) {
+            c = substr(line, i, 1); code = code c
+            if (c == "\\") { i++; code = code substr(line, i, 1); i++ }
+            else if (c == "\"") { i++; break }
+            else { i++ }
+          }
+        } else { code = code c; i++ }
+      }
+      if (code ~ /^[[:space:]]*@(net\.minecraft\.gametest\.framework\.)?GameTest([^A-Za-z]|$)/) {
+        pending = 1
+        if (code ~ /void[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*\(/) {
+          count++; pending = 0
+        }
+        next
+      }
+      if (pending && code ~ /^[[:space:]]*((public|protected|private|static|final|abstract|synchronized|native|strictfp)[[:space:]]+)*void[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*\(/) {
+        count++; pending = 0; next
+      }
+      if (code !~ /^[[:space:]]*$/ && code !~ /^[[:space:]]*@/) { pending = 0 }
+    }
+    END { print count + 0 }
+  '
+}
+
 check_class_share() {
-  local dir="$root/src/main/java" min total tests share
+  local dir="$root/src/main/java" min total tests share file
   [ -d "$dir" ] || config_error "no src/main/java under $root"
   require_threshold gameTestClassShareMin no yes
   min="$threshold_value"
   total=$(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java' | wc -l | tr -d ' ')
   [ "$total" -gt 0 ] || config_error "no Java files under $dir"
-  tests=$(grep -rlE '^[[:space:]]*@GameTest([^A-Za-z]|$)' --include='*.java' "$dir" | wc -l | tr -d ' ')
+  tests=0
+  while IFS= read -r file; do
+    if has_gametest_annotation "$file"; then
+      tests=$((tests + 1))
+    fi
+  done < <(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java')
   share=$(( tests * 100 / total ))
   printf 'test-budget: class share\n'
   printf '  root: %s\n' "$root"
@@ -190,7 +267,7 @@ check_require_new_gametest() {
   printf '  root: %s\n' "$root"
   printf '  base: %s\n' "$base"
   printf '  head: %s\n' "$head"
-  changed=$(git -C "$root" diff --name-only --diff-filter=ACMR "$base...$head" -- 'src/main/java') \
+  changed=$(git -C "$root" diff --name-only --diff-filter=ACMRD "$base...$head" -- 'src/main/java') \
     || config_error "git diff failed for $base...$head"
   prod_list=""
   while IFS= read -r path; do
@@ -212,17 +289,16 @@ check_require_new_gametest() {
   printf '%s' "$prod_list" | while IFS= read -r path; do
     [ -n "$path" ] && printf '    %s\n' "$path"
   done
-  added=$(git -C "$root" diff --unified=0 "$base...$head" -- 'src/main/java' \
-    | grep -cE '^\+[[:space:]]*@GameTest([^A-Za-z]|$)' || true)
+  added=$(added_gametest_methods "$root" "$base" "$head")
   case "$added" in
     ''|*[!0-9]*) added=0 ;;
   esac
-  printf '  added @GameTest lines: %s\n' "$added"
+  printf '  added test methods: %s\n' "$added"
   if [ "$added" -ge 1 ]; then
-    printf 'PASS: production Java changed and %s added @GameTest line(s) found\n' "$added"
+    printf 'PASS: production Java changed and %s added test method(s) found\n' "$added"
     return 0
   fi
-  printf 'FAIL: production Java changed but no @GameTest was added between %s and %s\n' "$base" "$head"
+  printf 'FAIL: production Java changed but no test method was added between %s and %s\n' "$base" "$head"
   return 1
 }
 
