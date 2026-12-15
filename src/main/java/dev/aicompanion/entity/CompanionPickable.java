@@ -77,7 +77,8 @@ final class CompanionPickable {
     /**
      * The blocks that ARE this item: a planks block is planks, a lapis block is lapis. The game's own block-to-item map, not a
      * list of names — what a recipe also makes of the item is no reason to leave the block that lies there (PATH7, #105).
-     * Empty when no block of the game gives this item as itself.
+     * Empty when no block of the game gives this item as itself, and no ban of {@link #banned} is asked of the block there: a
+     * chest that holds things, a crop, a sapling and a lamp are no source of his, whatever their item (the review, 409).
      */
     static synchronized List<Source> identity(ServerLevel level, Item item) {
         ensure(level);
@@ -86,7 +87,7 @@ final class CompanionPickable {
         for (Block block : BuiltInRegistries.BLOCK) {
             if (block.asItem() != item) continue;
             BlockState state = block.defaultBlockState();
-            if (state.isAir()) continue;
+            if (banned(state)) continue;
             // The game's own map of a block to its item: what the block gives at all, with the strongest tool there is — the
             // question is not what he can make (a lapis block is lapis though a wooden pickaxe takes nothing of it).
             ItemStack given = sure(level, state, anyTool(state), breaker);
@@ -258,18 +259,29 @@ final class CompanionPickable {
         return level.getServer().reloadableRegistries().getLootTable(key).getRandomItems(params, seed);
     }
 
-    static boolean taken(BlockState state) {
-        if (state.isAir() || state.hasBlockEntity() || state.getBlock().defaultDestroyTime() < 0) return false;
+    /**
+     * The blocks that are no source of his whatever their drop, whoever they stand for: air, a block that holds things (a chest
+     * with what the player left in it), a block he cannot break, any fluid but water, crops and saplings (the farm and the
+     * replanting are his own skills), and someone's things no recipe makes — a lamp, a falling block, a sniffer egg, a stripped
+     * block. {@link #taken} asks them before its own division of the kinds, and {@link #identity} asks them of the blocks that
+     * merely ARE the item: a chest is no source of chests (the review, 409).
+     */
+    static boolean banned(BlockState state) {
+        if (state.isAir() || state.hasBlockEntity() || state.getBlock().defaultDestroyTime() < 0) return true;
         // Water is no source (it gives nothing), what grows in it is; lava and any other fluid are no place of his.
-        if (!state.getFluidState().isEmpty() && !state.getFluidState().is(FluidTags.WATER)) return false;
-        if (state.is(BlockTags.CROPS) || state.is(BlockTags.SAPLINGS)) return false;
+        if (!state.getFluidState().isEmpty() && !state.getFluidState().is(FluidTags.WATER)) return true;
+        if (state.is(BlockTags.CROPS) || state.is(BlockTags.SAPLINGS)) return true;
         // Outside those tags: a bamboo shoot is a sapling, a dripleaf's stem brings its head down unclaimed, a tripwire is someone's trap.
-        if (state.is(Blocks.BAMBOO_SAPLING) || state.is(Blocks.BIG_DRIPLEAF_STEM) || state.is(Blocks.TRIPWIRE)) return false;
+        if (state.is(Blocks.BAMBOO_SAPLING) || state.is(Blocks.BIG_DRIPLEAF_STEM) || state.is(Blocks.TRIPWIRE)) return true;
         // Someone's things no recipe makes, standing where no building of the player's is known: a lamp (glowstone for its dust, a sea
         // lantern, a froglight), a dragon egg (it falls, as nothing else here does: sand and gravel are another skill's), a sniffer egg,
         // a stripped block (stripping is not his skill, so one that stands was put there).
-        if (state.getLightEmission() >= LAMP || state.getBlock() instanceof FallingBlock || state.is(Blocks.SNIFFER_EGG)
-                || BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath().startsWith("stripped_")) return false;
+        return state.getLightEmission() >= LAMP || state.getBlock() instanceof FallingBlock || state.is(Blocks.SNIFFER_EGG)
+                || BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath().startsWith("stripped_");
+    }
+
+    static boolean taken(BlockState state) {
+        if (banned(state)) return false;
         // The mine has no coral: the block is mined here for the dead block it gives. Nor has it the Nether's own stone, which any pickaxe
         // takes, nor the stone dug by name.
         return !state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.CORAL_BLOCKS) || nether(state.getBlock()) || stone(state.getBlock());
