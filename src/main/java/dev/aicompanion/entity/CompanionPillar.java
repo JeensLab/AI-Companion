@@ -200,6 +200,11 @@ public final class CompanionPillar {
         return tickToward(cell, false, maxSupports, true, true);
     }
 
+    /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
+    public Outcome tickTowardWay(BlockPos block, int maxSupports) {
+        return tickToward(block, false, maxSupports, false, true);
+    }
+
     Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay, boolean way) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         this.cellWay = cellWay;
@@ -712,8 +717,11 @@ public final class CompanionPillar {
         return Outcome.FAILED;
     }
 
-    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each. */
-    int attemptBudget() { return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS) : MAX_ATTEMPT_TICKS; }
+    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each, and a tall foundation's sixteen supports at the old extra twenty ticks a support. */
+    public int attemptBudget() {
+        return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS)
+                : MAX_ATTEMPT_TICKS + Math.max(0, limit - MAX_SUPPORTS) * 20;
+    }
 
     void clearColumn() {
         breaking.reset();

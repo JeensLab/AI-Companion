@@ -574,7 +574,10 @@ final class CompanionPicking {
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
         if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) return approach(feet);
-        CompanionPillar.Outcome outcome = c.temporaryPillar.tickToward(target, false);
+        // With the way on, a block in the air is climbed by the same cell way the held drop uses: the real order proves it.
+        CompanionPillar.Outcome outcome = c.buildWay()
+                ? c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan())
+                : c.temporaryPillar.tickToward(target, false);
         if (outcome == CompanionPillar.Outcome.FAILED) return false;
         if (outcome == CompanionPillar.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
         c.workStatus("Поднимаюсь на опоре: " + name() + ".");

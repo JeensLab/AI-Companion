@@ -309,8 +309,25 @@ final class CompanionMiningNavigation {
                 feet = pos.getY() - 1 + Math.min(top, 1.0);
             } else return NO_STAND;
         }
+        // A plate at the edge of an open trapdoor has its top at the cell's floor, but the body never rests on it: the support
+        // must lie under the body's own footprint, not merely reach the right height somewhere in the cell.
+        BlockPos support = ownTop > 0 && ownTop < 1 ? pos : pos.below();
+        boolean climbing = ownTop == 0 && own.is(BlockTags.CLIMBABLE);
+        if (!climbing) {
+            AABB footprint = new AABB(pos.getX() + .2, feet - .02, pos.getZ() + .2, pos.getX() + .8, feet + .02, pos.getZ() + .8);
+            if (!feetSupported(level, support, feet, footprint)) return NO_STAND;
+        }
         AABB body = new AABB(pos.getX() + .2, feet, pos.getZ() + .2, pos.getX() + .8, feet + owner.getBbHeight(), pos.getZ() + .8);
         return level.noCollision(owner, body) ? feet : NO_STAND;
+    }
+
+    /** Whether the block under the body's footprint really carries its feet, not only a shape with the right top somewhere. */
+    private static boolean feetSupported(net.minecraft.world.level.Level level, BlockPos pos, double feet, AABB footprint) {
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        if (shape.isEmpty()) return false;
+        AABB support = shape.bounds().move(pos);
+        if (support.maxY < feet - 1e-5D || support.minY > feet + 1e-5D) return false;
+        return footprint.intersects(support);
     }
 
     /** A cell he can stand in and work from: the floor sturdy, room for the body, his head in the air; his feet may be in water, not in lava. */

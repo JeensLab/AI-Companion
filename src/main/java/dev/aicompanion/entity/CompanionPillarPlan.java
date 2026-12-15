@@ -243,8 +243,9 @@ final class CompanionPillarPlan {
                 if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
                 if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
                 if (!level.getEntities(pillar.owner, new AABB(foot).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
-                Path path = pillar.owner.work.route.toCells(Set.of(foot));
-                if (path == null) continue;
+                Path path = foot.equals(pillar.owner.blockPosition()) ? null : pillar.owner.work.route.toCells(Set.of(foot));
+                // A foot he already stands on needs no search: he is there, and a search that cannot answer must not refuse it.
+                if (path == null && !foot.equals(pillar.owner.blockPosition())) continue;
                 double score = foot.distSqr(origin) + steps * 4.0D + dx * dx + dz * dz;
                 if (best == null || score < best.score()) best = new CompanionPillar.Column(foot.immutable(), path, steps, score);
             }
@@ -267,6 +268,11 @@ final class CompanionPillarPlan {
         }
         for (int asked = 0; asked < FEET_TRIES && pillar.feetAsked < pillar.feet.size(); asked++) {
             CompanionPillar.Column candidate = pillar.feet.get(pillar.feetAsked);
+            // A foot he already stands on is no search: he is there, and the way starts from it without a route.
+            if (candidate.feet().equals(pillar.owner.blockPosition())) {
+                pillar.feetAsked++;
+                return new CompanionPillar.Column(candidate.feet(), null, candidate.steps(), candidate.score());
+            }
             int busy = pillar.owner.work.route.busyAnswers();
             Path path = pillar.owner.work.route.toCells(Set.of(candidate.feet()));
             if (path == null) {

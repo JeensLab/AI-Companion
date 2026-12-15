@@ -860,6 +860,26 @@ public final class CompanionGatherBlockTests {
         });
     }
 
+    /** A real gather order for a pumpkin five blocks above the ground: the way on builds the column, not the old six-step climb. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPumpkinInTheAirIsGatheredByTheWay(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 6, 16);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        h.assertTrue(c.canStand(h.absolutePos(new BlockPos(20, 6, 16))), "The foot under the pumpkin is not a stand");
+        h.assertTrue(!c.temporaryPillar().buildCells(h.absolutePos(pumpkin)).isEmpty(), "No column cell reaches the pumpkin");
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
+            h.assertBlockPresent(Blocks.AIR, pumpkin);
+        });
+    }
+
     private static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
