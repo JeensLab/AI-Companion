@@ -105,7 +105,7 @@ public final class CompanionCrafting {
         int before = count(bag, target);
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
-        mergeStacks(bag);
+        CompanionBag.mergePartialStacks(bag);
         // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
         // has no second cell to spare for a bench made after them. Nothing to make, nothing to set down.
         boolean benchFirst = count(bag, target) < before + count && !tableNearby && needsBench(level, target)
@@ -380,23 +380,6 @@ public final class CompanionCrafting {
             if (offered.isEmpty()) return true;
         }
         return offered.isEmpty();
-    }
-
-    /** Half stacks of one thing into one cell: the same items and components, no item lost or made. */
-    private static void mergeStacks(NonNullList<ItemStack> bag) {
-        for (int slot = 0; slot < bag.size(); slot++) {
-            ItemStack stack = bag.get(slot);
-            if (stack.isEmpty() || stack.getCount() >= stack.getMaxStackSize()) continue;
-            for (int other = slot + 1; other < bag.size() && stack.getCount() < stack.getMaxStackSize(); other++) {
-                ItemStack candidate = bag.get(other);
-                if (candidate.isEmpty() || !ItemStack.isSameItemSameComponents(stack, candidate)) continue;
-                int moved = Math.min(candidate.getCount(), stack.getMaxStackSize() - stack.getCount());
-                if (moved <= 0) continue;
-                stack.grow(moved);
-                candidate.shrink(moved);
-                if (candidate.isEmpty()) bag.set(other, ItemStack.EMPTY);
-            }
-        }
     }
 
     private static NonNullList<ItemStack> copy(List<ItemStack> inventory) {
