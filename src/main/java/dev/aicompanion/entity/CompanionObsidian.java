@@ -337,8 +337,7 @@ final class CompanionObsidian {
         return true;
     }
 
-    /** The drop of what he mined is not in his bag yet: descending for it or walking to it is not standing still. Only
-     *  while its own order runs: a drop it gave up is no standstill of the next order. */
+    /** The drop of what he mined is not in his bag yet — only while its own order runs: a drop it gave up is no standstill of the next order. */
     boolean waitingForHisDrop() { return w.job == CompanionWork.Job.OBSIDIAN && mined > got(); }
 
     private String short_(int got) { return got == 0 ? "" : " Накопал " + got + " из " + wanted + "."; }

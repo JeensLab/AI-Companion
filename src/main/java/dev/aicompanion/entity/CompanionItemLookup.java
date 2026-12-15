@@ -292,6 +292,11 @@ public final class CompanionItemLookup {
     }
 
     /** The items a tag names («#minecraft:fences» every fence), in the registry's own order; empty for an unknown tag. */
+    /** The item a craft order makes: a named item as it is, a bare kind as the member the chain can make of what he carries. */
+    public static String craftItem(CompanionEntity c, String item, int count) {
+        return item == null || !item.startsWith("#") ? item : craftableMember(c, item, count);
+    }
+
     /**
      * The member of a kind a craft can make of what he carries («сделай забор»: the fence whose planks and sticks are there),
      * or null when the kind names nothing. The chain is asked only where no recipe of the member is known at all.
