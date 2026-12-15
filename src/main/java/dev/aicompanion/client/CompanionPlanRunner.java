@@ -338,7 +338,8 @@ public final class CompanionPlanRunner {
                         // what it no longer has (the obsidian of his own bucket: «а лавы рядом больше нет»).
                         boolean restToPlan = index + 1 < run.obtainEnd && !"verify_item".equals(run.plan.get(index + 1).type());
                         if (restToPlan) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
-                        else { run.obtain = null; run.gathered.clear(); }
+                        // The chain stays this order's until its verify has run: a verify that falls short is replanned, not stopped.
+                        else if (index + 1 >= run.obtainEnd) { run.obtain = null; run.gathered.clear(); }
                     }
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
                 }
