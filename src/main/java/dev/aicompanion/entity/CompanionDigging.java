@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Digging on the way (ticket 13): the rules of what he may dig out of a route (the search asks, CompanionMoves.dig) and the walk's
@@ -30,7 +32,7 @@ import java.util.function.Predicate;
  * stone, sand, gravel, clay, snow, leaves, ore, netherrack); stone and ore only with a tool of his that takes their drop, soft ground by
  * hand. What was made by hand is never touched: every natural block the player set down (CompanionPlayerBuilds), his building sites, nothing
  * within three blocks of a door, a bed or glass, and no block that holds up a torch, a ladder, a sign or a flower. No block beside a
- * liquid, no sand or gravel over a dug cell, and the floor under it stays whole. The same rules are asked again at every break, in the
+ * liquid, no sand or gravel over a dug cell, and the floor under it stays whole; so does the floor of his own way up out of his mine. The same rules are asked again at every break, in the
  * world as it is by then.
  */
 final class CompanionDigging {
@@ -48,6 +50,8 @@ final class CompanionDigging {
     private final BlockGetter level;
     private final boolean hardAllowed;
     private final Predicate<BlockPos> placed, sites, refused;
+    /** The floor of the way up out of his mine: with a cell of it dug out the next stair is two blocks up, and he stays below (run r155c, seed 7). */
+    private final Set<BlockPos> wayUpFloor;
     private final Map<BlockState, Float> prices = new HashMap<>();
     /** The doors, beds and glass of each cube of eight, as BlockPos longs: the zone is asked by distance to these, not by a scan of its cells. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<long[]> triggers = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -59,6 +63,8 @@ final class CompanionDigging {
         CompanionPlayerBuilds builds = server == null ? null : CompanionPlayerBuilds.get(server.getServer());
         this.placed = builds == null ? pos -> false : builds.placedStone(owner.getOwnerId(), server).or(builds.placedNatural(owner.getOwnerId(), server));
         this.sites = server == null ? pos -> false : CompanionPicking.sites(owner, server);
+        CompanionMineSite mine = owner.mineSite();
+        this.wayUpFloor = mine.exists() ? CompanionMineSite.wayToSurface(mine).stream().map(BlockPos::below).collect(Collectors.toSet()) : Set.of();
         this.refused = owner.getNavigation() instanceof CompanionNavigation nav ? nav::refusedDig : pos -> false;
     }
 
@@ -151,7 +157,7 @@ final class CompanionDigging {
 
     /** {@code head}: the upper block of the cell; what hangs from it (a hanging sign) is the cell's lower one, the lower block has only a floor under it. */
     private boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
-        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || !owner.leashAllows(pos)) return false;
+        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || wayUpFloor.contains(pos) || !owner.leashAllows(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
