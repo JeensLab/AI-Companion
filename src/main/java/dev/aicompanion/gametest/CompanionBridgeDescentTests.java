@@ -205,10 +205,14 @@ public final class CompanionBridgeDescentTests {
         CompanionEntity c = platform(h, false);
         ItemEntity drop = leafBelow(h);
         c.claimDrops(java.util.List.of(drop));
-        boolean[] stepped = {false};
-        h.onEachTick(() -> stepped[0] |= c.getTemporaryDescentCount() > 0);
+        boolean[] stepped = {false}, owed = {false};
+        h.onEachTick(() -> {
+            stepped[0] |= c.getTemporaryDescentCount() > 0;
+            owed[0] |= c.hasPendingLoot();
+        });
         h.succeedWhen(() -> {
-            if (c.isRecoveringDescent() || c.getTemporaryDescentCount() > 0) return;
+            // The drop must have been his to pick up and then given up: before that the scene has not asked for a way at all.
+            if (!owed[0] || c.hasPendingLoot() || c.isRecoveringDescent() || c.getTemporaryDescentCount() > 0) return;
             h.assertTrue(!stepped[0], "A stair was laid with the switch off: " + report(c));
             h.assertTrue(drop.isAlive() && count(c, Items.OAK_LEAVES) == 0, "The drop went into the bag with no stair: " + report(c));
             h.assertTrue(count(c, Items.DIRT) == 32, "Soil spent with the switch off: " + report(c));
