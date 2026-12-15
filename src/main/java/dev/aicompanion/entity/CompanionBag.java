@@ -196,6 +196,14 @@ final class CompanionBag {
         return carriedCount(id);
     }
 
+    /** Whether the item has a block of its own in the world: only such an order counts new ones from the bag. */
+    public boolean hasBlockItem(String item) {
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
+        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        return wanted != null && (!CompanionPickable.identity(level, wanted).isEmpty() || !CompanionPickable.sources(level, wanted).isEmpty());
+    }
+
     /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
     public int obtainBaseline(String item) {
         return obtainBaselines.getOrDefault(item == null ? "" : item, 0);

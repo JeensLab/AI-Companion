@@ -358,6 +358,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
+            // A leaf order is answered by the leaves in the bag, as before: only a real obtain order counts new ones.
+            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item()) && companion.hasBlockItem(action.item());
             String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
             boolean byTheBag = item != null;
             if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
@@ -381,7 +383,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
-            var plan = companion.obtainPlan(item, need, newOnly);
+            var plan = companion.obtainPlan(item, need, newOnlyOrder);
             if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and

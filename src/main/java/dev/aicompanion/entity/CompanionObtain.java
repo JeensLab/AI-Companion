@@ -198,7 +198,6 @@ public final class CompanionObtain {
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
         CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose);
         planner.newOnly = newOnly;
-        if (newOnly) planner.bag.put(key(item), 0);
         planner.ordered = planner.name(item);
         // What lies about him of this very item is taken by the one geometry way before anything is made of it — a planks
         // block, a lapis block, a pumpkin in the air, a stripped block as it lies: the same rule for every block, no names
@@ -222,6 +221,9 @@ public final class CompanionObtain {
             else lying = reachable.apply(item);
         }
         planner.noteSeen(item, lying);
+        // An order that counts only what it brings has no answer in the bag when no block of the item stands: the bag is
+        // cleared for planning, so the chain says what it sees instead of «Готово» over the item of an order before.
+        if (newOnly && (lying == null || !lying.some())) planner.bag.put(key(item), 0);
         // The bag is the answer only when no block of the item stands about him (the owner, 28.11: gold from the blocks of
         // before met an order whose planned gold block still stood on his staircase, and a second «добудь калитку» answered
         // «готово» over the gate on the map). A block that stands is planned even when the bag already holds the count; the
