@@ -124,8 +124,8 @@ public final class CompanionFoeSightTests {
     }
 
     /**
-     * A creeper hisses and a second stands quiet by it, both new to him: the hissing one is the one warned of and gets no word of its
-     * own though nearer; the quiet one is named once the warning is through.
+     * A creeper hisses and its fuse goes out before he looks round; a second stands quiet by it, both new to him: the one that hissed
+     * is the one warned of and gets no word of its own though nearer; the quiet one is named once the warning is through.
      */
     @GameTest(template = "tall_tree", batch = "foe_by_a_fuse", timeoutTicks = 200)
     public static void aQuietCreeperByAHissingOneIsNamedAfterTheWarning(GameTestHelper h) {
@@ -138,9 +138,9 @@ public final class CompanionFoeSightTests {
         quiet.setNoAi(true);
         quiet.moveTo(c.getX() - 1, c.getY(), c.getZ() + 6);
         hissing.setSwellDir(1);
-        // His first look falls inside the warning, the fuse still burning; it goes out long before it would blow.
-        c.tickCount = 334;
-        h.runAfterDelay(10, () -> hissing.setSwellDir(-1));
+        // The fuse goes out in a few ticks, before his first look, which falls inside the warning.
+        c.tickCount = 324;
+        h.runAfterDelay(3, () -> hissing.setSwellDir(-1));
         h.succeedWhen(() -> {
             String said = c.socialObservation();
             h.assertTrue(c.socialSequence() == 2 && CompanionConversation.stripLine(said).toLowerCase(java.util.Locale.ROOT).contains("крипер"),
