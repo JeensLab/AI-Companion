@@ -20,6 +20,8 @@ final class CompanionExpeditionWalk {
     private static final double LOST = 16;
     /** How much nearer the cell after the one ahead he stands than that one lies from it, when a blow has thrown him past the cell ahead. */
     private static final double PAST = .5;
+    /** The distance between the boxes of his body along the way to the next cell, and how far they are drawn in so that a floor or a wall he stands against is not a block in the way. */
+    private static final double OPEN_STRIDE = .25, SETTLED = .001;
 
     private final CompanionExpeditionDig dig;
     private List<BlockPos> cells = List.of();
@@ -61,13 +63,27 @@ final class CompanionExpeditionWalk {
     boolean done() { return index >= cells.size(); }
 
     /**
-     * A blow has thrown him past the cell ahead, toward the one after it: the walk goes on from that one, not back to the cell ahead. Task 155: the
-     * zombies at the entrance of a mine begun again in a cave threw him off it toward the old stairs, and he stepped back to it under their blows until he died.
+     * A blow has thrown him past the cell ahead, toward the one after it: the walk goes on from that one, not back to the cell ahead, when he can walk on from where he stands
+     * to it. Task 155: the zombies at the entrance of a mine begun again in a cave threw him off it toward the old stairs, and he stepped back to it under their blows until he died.
      */
-    void past(Vec3 at) {
+    void past(CompanionEntity owner) {
         if (index + 1 >= cells.size()) return;
         BlockPos ahead = cells.get(index), next = cells.get(index + 1);
-        if (at.distanceTo(Vec3.atBottomCenterOf(next)) < Math.sqrt(ahead.distSqr(next)) - PAST) index++;
+        Vec3 foot = Vec3.atBottomCenterOf(next);
+        if (owner.position().distanceTo(foot) < Math.sqrt(ahead.distSqr(next)) - PAST && open(owner, foot)) index++;
+    }
+
+    /**
+     * His body, not his eyes, goes from where he stands to {@code foot} in a straight line without touching a block: a wall between him and the next cell leaves the cell ahead
+     * the way on. Boxes along the line, a quarter block apart (his body is .6 wide); a stair up has its step in the line and is no open way, the walk goes on from the cell ahead there.
+     */
+    private static boolean open(CompanionEntity owner, Vec3 foot) {
+        Vec3 way = foot.subtract(owner.position());
+        int boxes = (int) Math.ceil(way.length() / OPEN_STRIDE);
+        for (int k = 1; k <= boxes; k++) {
+            if (owner.level().getBlockCollisions(owner, owner.getBoundingBox().move(way.scale((double) k / boxes)).deflate(SETTLED)).iterator().hasNext()) return false;
+        }
+        return true;
     }
 
     int index() { return index; }
