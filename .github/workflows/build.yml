@@ -31,7 +31,7 @@ jobs:
         run: bash scripts/test-budget.sh --class-share
       - name: Check new GameTest in the pull request
         if: github.event_name == 'pull_request'
-        run: bash scripts/test-budget.sh --require-new-gametest "${{ github.event.pull_request.base.sha }}"
+        run: bash scripts/test-budget.sh --require-new-gametest origin/main
       # AGENTS.md requires a switch over a project enum to list every constant and to carry no default; the check
       # needs only the JDK and takes about a second, so it runs in this job instead of being remembered by hand.
       - name: Check enum switches
