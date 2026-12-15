@@ -400,6 +400,16 @@ public final class CompanionPillarTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 100)
+    public static void soulSandIsAStand(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        helper.setBlock(new BlockPos(10, 1, 10), Blocks.SOUL_SAND);
+        helper.setBlock(new BlockPos(10, 2, 10), Blocks.AIR);
+        helper.assertTrue(companion.canStand(helper.absolutePos(new BlockPos(10, 2, 10))),
+                "Soul sand, whose face is sturdy but 2/16 below the cell, was not a stand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
     public static void anOpenTrapdoorIsNotAStand(GameTestHelper helper) {
         CompanionEntity companion = flat(helper);
         BlockPos cell = new BlockPos(10, 2, 10);

@@ -569,11 +569,12 @@ final class CompanionPicking {
     private boolean climb() {
         // Already within a swing from the top of his own column: no more steps up, the crown is cut from here.
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target);
+        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, c.buildWay() ? c.temporaryPillar.waySpan() : CompanionPillar.MAX_SUPPORTS,
+                c.temporaryPillar.soilCarried());
         if (feet.isEmpty()) return false;
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
-        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) return approach(feet);
+        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition()) && !feet.contains(c.blockPosition().above())) return approach(feet);
         // With the way on, a block in the air is climbed by the same cell way the held drop uses: the real order proves it.
         CompanionPillar.Outcome outcome = c.buildWay()
                 ? c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan())
@@ -594,7 +595,8 @@ final class CompanionPicking {
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
         if (!reach.found()) return false;
         waited = 0;
-        w.route.walk(reach.path());
+        path = reach.path();
+        w.route.walk(path);
         c.workStatus("Иду к стволу: " + name() + ".");
         return true;
     }
@@ -693,7 +695,7 @@ final class CompanionPicking {
             if (stone || !climb()) { passed.add(target); release(); }
             return;
         }
-        if (!stands.contains(c.blockPosition())) {
+        if (!stands.contains(c.blockPosition()) && !stands.contains(c.blockPosition().above())) {
             // He is on his own column and this block needs the ground: down first, then the walk, not off the edge. A column
             // merely planned is no reason to take it down: the climb to it is what is wanted, and a cleanup would refuse it
             // this tick (the stair he cannot climb, 18.11).

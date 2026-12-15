@@ -864,19 +864,37 @@ public final class CompanionGatherBlockTests {
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void aPumpkinInTheAirIsGatheredByTheWay(GameTestHelper h) {
         ground(h);
-        BlockPos pumpkin = new BlockPos(20, GROUND + 6, 16);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
         h.setBlock(pumpkin, Blocks.PUMPKIN);
         CompanionEntity c = spawn(h, 20, 16);
         c.setSearchRadius(64);
         c.setBuildWay(true);
         c.setItem(0, new ItemStack(Items.DIRT, 64));
         h.assertTrue(c.canStand(h.absolutePos(new BlockPos(20, 6, 16))), "The foot under the pumpkin is not a stand");
-        h.assertTrue(!c.temporaryPillar().buildCells(h.absolutePos(pumpkin)).isEmpty(), "No column cell reaches the pumpkin");
+        h.assertTrue(!c.temporaryPillar().buildCells(h.absolutePos(pumpkin), c.temporaryPillar().waySpan(), c.temporaryPillar().soilCarried()).isEmpty(), "No column cell reaches the pumpkin");
         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
             h.assertBlockPresent(Blocks.AIR, pumpkin);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPumpkinAboveSixSupportsIsNotGatheredWithTheWayOff(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(false);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 0, "The old six-step climb took a pumpkin above it: " + count(c, Items.PUMPKIN));
         });
     }
 
