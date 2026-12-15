@@ -323,6 +323,18 @@ public final class CompanionPickUp {
         return meaning == null ? 0 : total(find(level, center, radius, meaning, ALL_AT_ONCE, playerId));
     }
 
+    /**
+     * How many drops of exactly this item lie about: the plan's own fetch. «Ведро» is a group that also means a full bucket,
+     * but an order for a milk bucket must take the empty one and leave the water — the count is of the item, not of the group.
+     */
+    public static int lyingOf(ServerLevel level, BlockPos center, int radius, String item, java.util.UUID playerId) {
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
+        var wanted = id == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        if (wanted == null) return 0;
+        Meaning exact = new Meaning("предмет", "предмет", "предмета", stack -> stack.is(wanted), null, null, 0, "");
+        return total(find(level, center, radius, exact, ALL_AT_ONCE, playerId));
+    }
+
     /** How many items those drops hold: «Лежит рядом: курица (2), но сумка полна.» */
     static int total(List<ItemEntity> drops) {
         int count = 0;
