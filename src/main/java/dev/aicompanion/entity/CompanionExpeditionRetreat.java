@@ -138,6 +138,7 @@ final class CompanionExpeditionRetreat {
     private void climb() {
         // A look every half second, not every tick: a mob that came onto the way down ends the shelter before the plug is in reach.
         if (sheltering && owner.tickCount % CompanionExpeditionShelter.LOOK == 0 && !shelter.holds(shelterRoute, shelterHold)) { giveUpShelter(); return; }
+        walk.past(owner.position());
         CompanionExpeditionWalk.Result walked = walk.tick();
         switch (walked) {
             case WORKING -> { }
@@ -173,6 +174,7 @@ final class CompanionExpeditionRetreat {
     }
 
     private void up() {
+        walk.past(owner.position());
         CompanionExpeditionWalk.Result walked = walk.tick();
         switch (walked) {
             case WORKING -> { }

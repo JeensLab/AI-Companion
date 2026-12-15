@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +18,8 @@ final class CompanionExpeditionWalk {
 
     /** How far (squared) from the cell he is to reach he counts as led off the walk. */
     private static final double LOST = 16;
+    /** How much nearer the cell after the one ahead he stands than that one lies from it, when a blow has thrown him past the cell ahead. */
+    private static final double PAST = .5;
 
     private final CompanionExpeditionDig dig;
     private List<BlockPos> cells = List.of();
@@ -56,6 +59,16 @@ final class CompanionExpeditionWalk {
     }
 
     boolean done() { return index >= cells.size(); }
+
+    /**
+     * A blow has thrown him past the cell ahead, toward the one after it: the walk goes on from that one, not back to the cell ahead. Task 155: the
+     * zombies at the entrance of a mine begun again in a cave threw him off it toward the old stairs, and he stepped back to it under their blows until he died.
+     */
+    void past(Vec3 at) {
+        if (index + 1 >= cells.size()) return;
+        BlockPos ahead = cells.get(index), next = cells.get(index + 1);
+        if (at.distanceTo(Vec3.atBottomCenterOf(next)) < Math.sqrt(ahead.distSqr(next)) - PAST) index++;
+    }
 
     int index() { return index; }
 
