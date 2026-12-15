@@ -123,6 +123,35 @@ public final class CompanionFoeSightTests {
                 "No word for a zombified piglin set on the player: " + c.socialObservation()));
     }
 
+    /**
+     * A creeper hisses and a second stands quiet by it, both new to him: the hissing one is the one warned of and gets no word of its
+     * own though nearer; the quiet one is named once the warning is through.
+     */
+    @GameTest(template = "tall_tree", batch = "foe_by_a_fuse", timeoutTicks = 200)
+    public static void aQuietCreeperByAHissingOneIsNamedAfterTheWarning(GameTestHelper h) {
+        var c = rig(h).companion();
+        // No AI: nothing but the test lights or puts out a fuse, and he leaves them be.
+        var hissing = h.spawn(EntityType.CREEPER, 16, 1, 16);
+        hissing.setNoAi(true);
+        hissing.moveTo(c.getX() + 4, c.getY(), c.getZ());
+        var quiet = h.spawn(EntityType.CREEPER, 16, 1, 16);
+        quiet.setNoAi(true);
+        quiet.moveTo(c.getX() - 1, c.getY(), c.getZ() + 6);
+        hissing.setSwellDir(1);
+        // His first look falls inside the warning, the fuse still burning; it goes out long before it would blow.
+        c.tickCount = 334;
+        h.runAfterDelay(10, () -> hissing.setSwellDir(-1));
+        h.succeedWhen(() -> {
+            String said = c.socialObservation();
+            h.assertTrue(c.socialSequence() == 2 && CompanionConversation.stripLine(said).toLowerCase(java.util.Locale.ROOT).contains("крипер"),
+                    "No word for the quiet creeper after the warning: " + c.socialSequence() + ", " + said);
+            var look = c.getLookControl();
+            h.assertTrue(look.isLookingAtTarget() && Math.abs(look.getWantedX() - quiet.getX()) < .5 && Math.abs(look.getWantedZ() - quiet.getZ()) < .5,
+                    "The creeper named is not the quiet one: he looks at " + look.getWantedX() + ", " + look.getWantedZ());
+            hissing.discard(); quiet.discard();
+        });
+    }
+
     /** A zombie standing still at the offset from him, a helmet on so the sun leaves it be. */
     private static Zombie zombie(GameTestHelper h, CompanionEntity c, double dx, double dz) {
         var zombie = h.spawn(EntityType.ZOMBIE, 16, 1, 16);

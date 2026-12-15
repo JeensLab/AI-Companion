@@ -15,7 +15,7 @@ import java.util.UUID;
  * monsters come from the one made for his face every second (CompanionSocial.updateExpression). Of a crowd only the first is named,
  * then nothing for a minute (CompanionInstantLines.Event.FOE). A neutral one (an enderman, a piglin, a spider) set on neither of
  * them is no foe, as he would not fight it either. One close behind the player is left to «behind you» and counts as seen, and
- * so does one he has called out behind: the player turning to it brings no second word on it.
+ * so does one he has called out behind: the player turning to it brings no second word on it while it stays in view.
  */
 final class CompanionFoeSight {
     private static final double SIGHT = 12;
@@ -46,7 +46,7 @@ final class CompanionFoeSight {
      * One already seen is not looked at again while it stays among them, so only a newcomer costs a line of sight. Looked through
      * every other second, the one without the call behind (CompanionSocial.tick), so the two never fall in one tick, where one would
      * hide the other (a fuse is heard in any tick and may still meet it, once in forty). While a warning is still heard nobody is
-     * named: a newcomer stays new, to be named after it, and a creeper is taken for the one that hissed.
+     * named: a newcomer stays new, to be named after it, save a creeper whose fuse burns or is going out, taken for the one warned of.
      */
     void look(List<Monster> threats, CompanionSocial social) {
         if (owner.tickCount % 40 != 20) return;
@@ -55,7 +55,9 @@ final class CompanionFoeSight {
         Set<UUID> still = new HashSet<>();
         Monster fresh = null;
         for (var monster : threats) {
-            if (seen.contains(monster.getUUID()) || waiting && monster instanceof Creeper) { still.add(monster.getUUID()); continue; }
+            if (seen.contains(monster.getUUID()) || waiting && monster instanceof Creeper creeper && (creeper.getSwellDir() > 0 || creeper.getSwelling(1) > 0)) {
+                still.add(monster.getUUID()); continue;
+            }
             if (waiting || CompanionCombat.neutral(monster) && !owner.combat.provokes(monster) || !CompanionHostiles.observed(owner, monster, SIGHT)) continue;
             still.add(monster.getUUID());
             // One close behind the player gets «behind you» (CompanionFightTalk) instead, not two calls at once.
@@ -68,7 +70,7 @@ final class CompanionFoeSight {
         }
     }
 
-    /** A monster he has just called out behind the player: seen, so the player turning to it brings no second word on it. */
+    /** A monster he has just called out behind the player: seen, so the player turning to it brings no second word on it while it stays in view. */
     void seen(Monster monster) { seen.add(monster.getUUID()); }
 
     /** Every tick: his eyes on the monster he called out, for half a second. */
