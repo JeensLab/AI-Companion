@@ -295,7 +295,7 @@ final class CompanionPicking {
             steps = c.temporaryPillar.columnSteps(first);
         }
         for (BlockPos found : candidates) {
-            if (low(c, level, found) || c.temporaryPillar.buildCellsWithAnySoil(found).isEmpty()) continue;
+            if (low(c, level, found) || anySoilCells(c, found).isEmpty()) continue;
             steps = Math.max(steps, c.temporaryPillar.columnSteps(found));
         }
         if (steps == 0) return 0;
@@ -321,7 +321,7 @@ final class CompanionPicking {
 
     /** A leaf the ground reach does not give, but a short column of his would — the soil being there. */
     private static boolean crownOverSoil(CompanionEntity c, ServerLevel level, BlockPos pos) {
-        return !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty()) && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty();
+        return !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty()) && !anySoilCells(c, pos).isEmpty();
     }
 
     /**
@@ -335,7 +335,7 @@ final class CompanionPicking {
         return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty())
-                && c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) != null;
+                && anySoilCells(c, pos).isEmpty()) != null;
     }
 
     /** What is taken in this dimension: the overworld's own, not the Nether's stone (put there by the player), in the Nether only that stone, nothing elsewhere. */
@@ -485,7 +485,7 @@ final class CompanionPicking {
         if (standOnly) return stand;
         if (stand) return true;
         if (!c.temporaryPillar.buildCells(pos).isEmpty()) return true;
-        return dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty();
+        return dugSoil && !anySoilCells(c, pos).isEmpty();
     }
 
     /** A leaf that does not fade: set down by a player, his own hedge or roof, and still a leaf a shears gives. */
@@ -566,19 +566,27 @@ final class CompanionPicking {
      * block is within a swing, and cuts it from the top of the column — the same supports the wood path raises (CompanionPillar),
      * never a teleport. False when he cannot build up to it at all: no soil, a ceiling, or a crown too high for six steps.
      */
+    /** The cells a column could stand at whether or not the soil is in the bag: a leaf crown keeps its six, the way its span. */
+    private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
+        int limit = c.level().getBlockState(pos).is(net.minecraft.tags.BlockTags.LEAVES) || !c.buildWay()
+                ? CompanionPillar.MAX_SUPPORTS : c.temporaryPillar.waySpan();
+        return c.temporaryPillar.buildCellsWithAnySoil(pos, limit);
+    }
+
     private boolean climb() {
         // Already within a swing from the top of his own column: no more steps up, the crown is cut from here.
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, c.buildWay() ? c.temporaryPillar.waySpan() : CompanionPillar.MAX_SUPPORTS,
-                c.temporaryPillar.soilCarried());
+        int limit = leafOrder ? CompanionPillar.MAX_SUPPORTS : c.buildWay() ? c.temporaryPillar.waySpan() : CompanionPillar.MAX_SUPPORTS;
+        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
         if (feet.isEmpty()) return false;
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
         if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition()) && !feet.contains(c.blockPosition().above())) return approach(feet);
-        // With the way on, a block in the air is climbed by the same cell way the held drop uses: the real order proves it.
-        CompanionPillar.Outcome outcome = c.buildWay()
-                ? c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan())
-                : c.temporaryPillar.tickToward(target, false);
+        // With the way on, a block in the air is climbed by the way's own column: the real order proves it. A leaf crown keeps
+        // main's short six-step climb, as it did before the way.
+        CompanionPillar.Outcome outcome = leafOrder || !c.buildWay()
+                ? c.temporaryPillar.tickToward(target, false)
+                : c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) return false;
         if (outcome == CompanionPillar.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
         c.workStatus("Поднимаюсь на опоре: " + name() + ".");

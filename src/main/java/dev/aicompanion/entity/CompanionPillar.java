@@ -644,8 +644,11 @@ public final class CompanionPillar {
      * The same cells as if the bag held the soil for the longest column: what the crown asks of him with the soil aside. When
      * these are there and {@link #buildCells} has none, the soil is what he lacks for it.
      */
-    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) {
-        return CompanionPillarPlan.buildCells(this, block, owner.buildWay() ? waySpan() : LEAF_SUPPORTS, soilCarried());
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return buildCellsWithAnySoil(block, LEAF_SUPPORTS); }
+
+    /** The same for a way of {@code limit} steps: the cells a column could stand at whether or not its soil is in the bag yet. */
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block, int limit) {
+        return CompanionPillarPlan.buildCells(this, block, limit, Math.max(limit, soilCarried()));
     }
 
     /** The soil he carries for a column now: what the bag and the hands hold. */
