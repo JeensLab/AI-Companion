@@ -27,7 +27,7 @@ final class CompanionSocial {
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
     private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
-    private final CompanionFoeSight foeSight;
+    final CompanionFoeSight foeSight;
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {

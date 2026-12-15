@@ -27,7 +27,7 @@ final class CompanionFightTalk {
         called.removeIf(id -> monsters.stream().noneMatch(monster -> monster.getUUID().equals(id)));
         for (var monster : monsters) {
             if (called.contains(monster.getUUID()) || !behind(player, monster) || !owner.hasLineOfSight(monster)) continue;
-            if (social.shout(CompanionInstantLines.Event.BEHIND)) { called.add(monster.getUUID()); return; }
+            if (social.shout(CompanionInstantLines.Event.BEHIND)) { called.add(monster.getUUID()); social.foeSight.seen(monster); return; }
         }
     }
 
