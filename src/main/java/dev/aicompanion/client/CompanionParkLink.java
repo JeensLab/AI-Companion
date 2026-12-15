@@ -94,9 +94,20 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     /** {@code asked}: where the player stood when he asked (taken by the caller on the client thread), for the orders done around him. */
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, CompanionAskedPoint asked) {
+        return submit(actions, trace, stale, asked, ignored -> {});
+    }
+
+    public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, CompanionAskedPoint asked,
+                                            Consumer<String> sortingNotice) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
-        return enqueue(actions, trace, stale, null, asked).completion();
+        var task = enqueue(actions, trace, stale, null, asked);
+        if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) {
+            var status = task.status();
+            if (status == CompanionTaskQueue.Status.QUEUED) sortingNotice.accept("Сортировка в очереди. Сначала закончу текущее дело.");
+            if (status == CompanionTaskQueue.Status.RUNNING) sortingNotice.accept("Проверю сундуки.");
+        }
+        return task.completion();
     }
 
     public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
