@@ -65,6 +65,8 @@ public final class CompanionDialogue {
 
     /** A walking route walked several times says so: the player hears the count he asked for before the walk starts. */
     public static String acknowledge(List<PlannedAction> actions, int repeat) {
+        // The queue can tell whether sorting has to wait only after submission.
+        if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) return "";
         boolean wood = actions.stream().anyMatch(action -> "gather_wood".equals(action.type()));
         boolean crafting = actions.stream().anyMatch(action -> "craft_item".equals(action.type()));
         if (wood && crafting) return "Окей, схожу за деревом и сделаю инструменты.";
@@ -75,7 +77,6 @@ public final class CompanionDialogue {
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
-            case "sort_chests" -> "Сейчас разложу по сундукам.";
             case "take_items" -> "Сейчас заберу " + CompanionContainers.from(actions.getFirst().location()) + ".";
             case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
