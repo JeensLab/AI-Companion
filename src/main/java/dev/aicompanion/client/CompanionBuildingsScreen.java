@@ -33,7 +33,7 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = 14;
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
-    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Standard Houses", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
+    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
     private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
     private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
     private final ListPane catalogue = new ListPane("Постройки", entries, true);
@@ -244,7 +244,7 @@ final class CompanionBuildingsScreen extends Screen {
 
     record Line(String name, String label, String value, ItemStack icon, int color, String hint) {
         static Line heading(String label, int color) { return new Line(null, label, "", ItemStack.EMPTY, color, ""); }
-        static Line dimensionsHeading(String label) { return new Line(null, label, "W×D×H", ItemStack.EMPTY, ACCENT, ""); }
+        static Line dimensionsHeading(String label) { return new Line(null, label, "Ш×Г×В", ItemStack.EMPTY, ACCENT, ""); }
     }
 
     private static List<Line> catalogueLines(boolean foundationEnabled) {
@@ -258,7 +258,7 @@ final class CompanionBuildingsScreen extends Screen {
             }
             Building building = CompanionVillageBuildings.find(name);
             int tier = CompanionVillageBuildings.HOMES.indexOf(building) + 1;
-            if (tier == 1) lines.add(Line.dimensionsHeading("Tiered Homes"));
+            if (tier == 1) lines.add(Line.dimensionsHeading("Дома по уровням"));
             if (tier == 0 && !group.equals(building.kind())) {
                 group = building.kind();
                 String heading = KIND_NAMES.getOrDefault(group, display(group));
