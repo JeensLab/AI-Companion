@@ -194,8 +194,9 @@ final class CompanionOreMining {
                     || w.owner.autonomy().running() && candidate.getY() < w.owner.autonomy().center().getY() - CompanionOre.MAX_DROP
                     || !level.hasChunkAt(candidate) || !w.ore.is(level.getBlockState(candidate))) { iterator.remove(); continue; }
             if (!opensSafely(level, candidate, false)) { w.oreRejected.add(candidate); iterator.remove(); continue; }
-            // Neither on foot nor by a tunnel from here (an ore already reported for lack of plugs is not counted again).
-            if (w.oreOffFoot.contains(candidate) && w.oreNoTunnel.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); iterator.remove(); }
+            // Neither on foot nor by a tunnel from here is no refusal yet: a block in the air still has a way of its own — a
+            // column of his soil up to it or a floor across the gap before it (PATH7, #105). The last answer below asks it, and
+            // the ore it reaches is handed to the route, which builds that way.
         }
         List<BlockPos> sorted = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
         for (BlockPos candidate : sorted) {
@@ -256,7 +257,18 @@ final class CompanionOreMining {
             w.oreNoTunnel.add(candidate);
             if (lacked) lackedPlugs.add(candidate.immutable());
             if (fall) lavaFalls.add(candidate.immutable());
-            if (w.oreOffFoot.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+            boolean offFoot = w.oreOffFoot.contains(candidate);
+            if (offFoot || exposedOre(candidate)) {
+                // Neither on foot nor by a tunnel: a block in the air is still a way of its own — a column of his soil up to it
+                // or a floor across the gap before it, the same geometry answer as for any block (PATH7, #105). The ore is then
+                // handed to the route with no path of its own, and the route builds the way to it (CompanionRoute#approach).
+                // An ore closed in stone keeps the mine's own answer: a column would stand beside stone that hides it.
+                CompanionReach.How way = CompanionReach.how(w.owner, level, candidate, CompanionReach.WORK_REACH, true, true, w.owner.temporaryPillar.waySpan());
+                CompanionReach.decision(w.owner, candidate, way);
+                if (way.up() || way.bridge() || offFoot && way.yes()) return chosenOre(candidate, null);
+                // A plain walk is the mine's own answer, asked again once the ores nearer him are gone: the candidate stays.
+                if (!way.yes()) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+            }
         }
         return walk == null ? null : chosenOre(walk.block(), walk.path());
     }

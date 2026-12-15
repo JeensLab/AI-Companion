@@ -249,6 +249,19 @@ final class CompanionLoot {
                 || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
                 && (chaseable(level, id) || !unreachable.contains(id) && shunned.getOrDefault(id, 0L) <= level.getGameTime() && settling(level, id, item)));
     }
+    /**
+     * Whether a drop he is owed still lies in or beside this cell: the pickup has not taken it yet. A drop the pickup has given
+     * up is no wait — it is not coming.
+     */
+    boolean pendingNear(BlockPos cell, int reach) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.getItem().isEmpty()
+                    && item.blockPosition().distSqr(cell) <= reach * reach) return true;
+        }
+        return false;
+    }
     private boolean settling(ServerLevel level, UUID id, ItemEntity item) {
         long age = level.getGameTime() - born.getOrDefault(id, 0L);
         return item.hasPickUpDelay() && age < DELAY_LIMIT || age < SETTLE || retryAt.getOrDefault(id, 0L) > level.getGameTime();
@@ -414,6 +427,16 @@ final class CompanionLoot {
                     leaf = blocking; leavesCleared.merge(target.getUUID(), 1, Integer::sum);
                     leafBest = owner.distanceToSqr(leaf.getCenter()); leafProgress = level.getGameTime();
                     path = null; owner.work.route.stop(); return;
+                }
+                // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
+                // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
+                // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
+                CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
+                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; owner.work.route.stop(); return; }
+                if (down == CompanionDescent.Outcome.READY) {
+                    // His body touches the drop: the pickup takes it, and the stair comes back behind him.
+                    owner.temporaryDescent.requestCleanup();
+                    target = null; path = null; owner.work.route.stop(); return;
                 }
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;

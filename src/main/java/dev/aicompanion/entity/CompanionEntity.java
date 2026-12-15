@@ -724,6 +724,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Read only, for the GameTest observer: the cells of his own floor across a gap, and its way back. */
     public int getTemporaryBridgeCount() { return temporaryBridge.supportCount(); }
     public boolean isRecoveringBridge() { return temporaryBridge.isRecovering(); }
+    /** Read only, for the GameTest observer: the cells of his own floor across a gap still standing. */
+    public java.util.List<BlockPos> temporaryBridgeCells() { return temporaryBridge.cells(); }
     /** Read only, for the GameTest observer: the cells of his stair down, and its way back. */
     public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); }
     public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); }
