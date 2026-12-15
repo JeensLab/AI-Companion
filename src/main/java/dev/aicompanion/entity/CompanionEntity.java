@@ -1006,6 +1006,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return bag.obtainPlan(item, count, newOnly); }
     public CompanionActionResult alreadyMade(String itemId) { return bag.alreadyMade(this, itemId); }
     /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
     public void beginObtain(String item) { bag.beginObtain(item); }

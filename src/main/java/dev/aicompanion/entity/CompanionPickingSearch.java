@@ -339,8 +339,10 @@ final class CompanionPickingSearch {
         if (dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) return true;
         // A block no stand cell and no short column reaches: the one reach answer's way up, as far as the player's own search
         // distance (PATH7: a pumpkin hanging ten blocks above was never taken). A leaf crown keeps its short column (CompanionLeaves).
-        return !level.getBlockState(pos).is(BlockTags.LEAVES)
-                && CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, dugSoil, c.temporaryPillar.waySpan()).up();
+        if (level.getBlockState(pos).is(BlockTags.LEAVES)) return false;
+        CompanionReach.How how = CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, dugSoil, c.temporaryPillar.waySpan());
+        // A search still running is no refusal: the plan may take the block and the work asks the way again.
+        return how.yes() || how.way() == CompanionReach.Way.WAIT;
     }
 
     /**

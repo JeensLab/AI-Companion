@@ -196,6 +196,11 @@ final class CompanionBag {
         return carriedCount(id);
     }
 
+    /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
+    public int obtainBaseline(String item) {
+        return obtainBaselines.getOrDefault(item == null ? "" : item, 0);
+    }
+
     /** What the bag holds of a kind («#minecraft:fence_gates»): every member of the game's own tag, counted together. */
     private int groupCarried(String tag) {
         int have = 0;
@@ -204,21 +209,28 @@ final class CompanionBag {
     }
 
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) {
+    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false); }
+
+    /** The plan for an explicit obtain order counts only what it brings; a nested step is planned as before. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
         var ordered = ResourceLocation.tryParse(item == null ? "" : item.trim());
         net.minecraft.world.item.Item wanted0 = ordered == null ? null : BuiltInRegistries.ITEM.getOptional(ordered).orElse(null);
+        // The plan asks for the whole count the bag must hold after the order: what was there before it is the baseline, not a result.
+        int baseline = obtainBaselines.getOrDefault(item == null ? "" : item, 0);
         return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                         : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
                         : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
-                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
+                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted))
+                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.identity(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
                         || CompanionFarming.reapableNear(c, serverLevel, wanted)
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
                 stack -> !c.carriedForPlayer(stack), wanted -> available(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
                 wanted -> whyNot(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
-                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted));
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
+                newOnly);
     }
 
     /**
@@ -276,6 +288,7 @@ final class CompanionBag {
         if (CompanionLeaves.isFamily(item)) {
             int have = CompanionLeaves.carried(c);
             decide(item, count, have, "Листва");
+            obtainBaselines.clear();
             return have >= count ? CompanionActionResult.ok("Готово: «Листва» у меня, " + have + " шт.")
                     : CompanionActionResult.failed("Добыл не всё: «Листва» у меня " + have + " из " + count + ".");
         }
@@ -286,6 +299,7 @@ final class CompanionBag {
         for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
         String name = new ItemStack(wanted).getHoverName().getString();
         decide(item, count, have, name);
+        obtainBaselines.remove(item);
         return have >= count ? CompanionActionResult.ok("Готово: «" + name + "» у меня, " + have + " шт.")
                 : CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");
     }
