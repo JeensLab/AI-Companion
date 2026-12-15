@@ -27,14 +27,18 @@ import java.util.TreeSet;
 @PrefixGameTestTemplate(false)
 public final class CompanionBuildPartsTests {
     /**
-     * What the sixteen buildings hold that no skill of his makes (glass and bricks and stone need a furnace, a torch coal, a bed wool,
+     * What the buildings hold that no skill of his makes (glass and bricks and stone need a furnace, a torch coal, a bed wool,
      * a smithing table and a blast furnace iron, a brewing stand a blaze rod, ice is had with silk touch, a stripped log with an axe and
      * dyed or baked clay in a furnace): the player brings these. Wood blocks (acacia_wood) too: a round plans a log for each, the recipe
      * takes four logs for three, so the round never makes enough. A new building with anything else on its palette fails the test.
      */
     private static final Set<String> PLAYER_BRINGS = Set.of("glass_pane", "torch", "white_bed", "yellow_bed", "cyan_bed", "orange_bed", "blue_bed", "purple_bed",
             "blast_furnace", "smithing_table", "brewing_stand", "bricks", "smooth_stone", "smooth_sandstone", "smooth_sandstone_slab", "smooth_sandstone_stairs",
-            "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log");
+            "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log",
+            "anvil", "barrel", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
+            "enchanting_table", "ender_chest", "glass", "green_wool", "grindstone", "lantern", "lectern", "light_gray_wool", "loom",
+            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "smoker", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
+            "stone_bricks", "stonecutter", "stripped_dark_oak_log", "stripped_spruce_log", "stripped_spruce_wood", "yellow_wool");
 
     @GameTest(template = "empty")
     public static void everyBlockOfTheCatalogueIsGettableOrOnTheListOfWhatThePlayerBrings(GameTestHelper h) {
@@ -99,6 +103,71 @@ public final class CompanionBuildPartsTests {
         h.succeedWhen(() -> {
             h.assertTrue(outcome[0] == CompanionScaffold.Outcome.READY, "The column is not down: " + outcome[0]);
             h.assertTrue(h.getBlockState(new BlockPos(18, 2, 16)).isAir() && h.getBlockState(new BlockPos(18, 3, 16)).isAir(), "A block of the column was left in the world as " + h.getBlockState(new BlockPos(18, 2, 16)).getBlock());
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1400)
+    public static void returnsFromALowerRoofStepAndTakesTheColumnDown(GameTestHelper h) {
+        BlockState[] dirt = new BlockState[10];
+        java.util.Arrays.fill(dirt, Blocks.DIRT.defaultBlockState());
+        var column = column(h, dirt);
+        var saved = new CompoundTag();
+        column.scaffold().save(saved);
+        saved.putBoolean("RoofAccess", true);
+        column.scaffold().load(saved);
+        column.scaffold().startDescend();
+        var stair = Blocks.DARK_OAK_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.EAST);
+        var edge = new BlockPos(18, 11, 17);
+        h.setBlock(edge, stair);
+        var at = h.absolutePos(edge);
+        column.oleg().teleportTo(at.getX() + .2, at.getY() + .5, at.getZ() + .5);
+        CompanionScaffold.Outcome[] outcome = {CompanionScaffold.Outcome.WORKING};
+        h.onEachTick(() -> {
+            if (outcome[0] != CompanionScaffold.Outcome.WORKING) return;
+            outcome[0] = column.scaffold().descend(h.getLevel());
+            h.assertTrue(outcome[0] != CompanionScaffold.Outcome.FAILED, column.scaffold().failure());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome[0] == CompanionScaffold.Outcome.READY, "The roof column is not down");
+            h.assertTrue(h.getBlockState(edge).is(Blocks.DARK_OAK_STAIRS), "The roof lost its stair");
+            for (int height = 2; height <= 11; height++)
+                h.assertTrue(h.getBlockState(new BlockPos(18, height, 16)).isAir(), "A block of the roof column is still standing");
+        });
+    }
+
+    @GameTest(template = "house_roof_return", timeoutTicks = 2400)
+    public static void returnsToTheScaffoldAcrossTheGrandChaletRoof(GameTestHelper h) {
+        BlockPos start = h.absolutePos(new BlockPos(12, 11, 9));
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 12, 11, 9);
+        oleg.teleportTo(start.getX() + .505, start.getY(), start.getZ() + .7);
+        oleg.setFollowing(false);
+        oleg.setItem(oleg.getContainerSize() - 2, new ItemStack(Items.DIAMOND_SHOVEL));
+        ListTag cells = new ListTag();
+        h.assertTrue(h.getBlockState(new BlockPos(25, 12, 4)).isAir(), "The roof scaffold needs a free landing");
+        for (int y = 3; y <= 11; y++) {
+            BlockPos cell = new BlockPos(25, y, 4);
+            h.assertTrue(h.getBlockState(cell).is(Blocks.DIRT), "The roof scaffold is missing a block at height " + y);
+            cells.add(LongTag.valueOf(h.absolutePos(cell).asLong()));
+        }
+        CompoundTag saved = new CompoundTag();
+        saved.put("Scaffold", cells);
+        saved.putBoolean("RoofAccess", true);
+        var scaffold = new CompanionScaffold(oleg);
+        scaffold.load(saved);
+        scaffold.startDescend();
+        CompanionScaffold.Outcome[] outcome = {CompanionScaffold.Outcome.WORKING};
+        h.onEachTick(() -> {
+            if (outcome[0] != CompanionScaffold.Outcome.WORKING) return;
+            outcome[0] = scaffold.descend(h.getLevel());
+            h.assertTrue(outcome[0] != CompanionScaffold.Outcome.FAILED, scaffold.failure());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome[0] == CompanionScaffold.Outcome.READY,
+                    "The roof column is not down; Oleg at " + oleg.position() + ", motion " + oleg.getDeltaMovement()
+                            + ", grounded " + oleg.onGround() + ", scaffold " + scaffold.blocks());
+            for (int y = 3; y <= 11; y++) h.assertTrue(h.getBlockState(new BlockPos(25, y, 4)).isAir(), "A roof column block was left behind at height " + y);
+            h.assertTrue(!h.getBlockState(new BlockPos(25, 2, 4)).isAir(), "The ground under the column was removed");
         });
     }
 

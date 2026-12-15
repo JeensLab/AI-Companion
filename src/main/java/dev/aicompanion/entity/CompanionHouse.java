@@ -26,8 +26,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -275,7 +273,7 @@ final class CompanionHouse {
     private int width() { return template ? loaded.sizeX() : 5; }
     private int depth() { return template ? loaded.sizeZ() : 5; }
     private int height() { return template ? loaded.sizeY() : 6; }
-    private boolean planks(Item item) { return template ? new ItemStack(item).is(ItemTags.PLANKS) : item == block("planks").asItem(); }
+    boolean planks(Item item) { return template ? new ItemStack(item).is(ItemTags.PLANKS) : item == block("planks").asItem(); }
     private String label() { return template ? building.name() : "дом"; }
 
     private Result loadTemplate(ServerLevel level) {
@@ -311,7 +309,7 @@ final class CompanionHouse {
         }
         if (!template) return build(level);
         // Far from the site (or from the scaffolding to take down) the walk there comes first; at his bench with materials to prepare he is where he is wanted.
-        Result away = owner.work.buildPlans.fetching() || needsPreparation() && owner.hasCraftingTableNearby() ? null : walk.go(level, scaffold.descending() ? scaffold.blocks() : List.of(), base, loaded, building.name());
+        Result away = owner.work.buildPlans.fetching() || needsPreparation() && owner.hasCraftingTableNearby() ? null : walk.go(level, scaffold.descending() && !scaffold.roof() ? scaffold.blocks() : List.of(), base, loaded, building.name());
         if (away != null) return away;
         Result onTheColumn = scaffoldStep(level);
         if (onTheColumn != null) return onTheColumn;
@@ -363,20 +361,23 @@ final class CompanionHouse {
             if (base == null) return Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
         }
         if (!prepared) {
-            if (placed.isEmpty() && !template) wood = chooseWood();
-            if (template && !materials.decided() && !woodPlaced()) materials.chooseWoods(level, loaded.cells());
-            steps = blueprint();
-            total = steps.size();
-            Result checked = checkBlueprint(level);
-            if (checked != null) return checked;
-            if (placed.cardinality() == steps.size()) return finished();
+            // A supply trip can take hundreds of ticks. Recheck the site at departure and after delivery.
+            if (!multiLoad() || !cleared || steps.isEmpty() || !owner.work.buildPlans.fetching()) {
+                if (placed.isEmpty() && !template) wood = chooseWood();
+                if (template && !materials.decided() && !woodPlaced()) materials.chooseWoods(level, loaded.cells());
+                steps = blueprint();
+                total = steps.size();
+                Result checked = checkBlueprint(level);
+                if (checked != null) return checked;
+                if (placed.cardinality() == steps.size()) return finished();
+            }
             if (template && !cleared) {
                 if (clearing.cleared() != clearedSeen) { clearedSeen = clearing.cleared(); forgetColumns(); }
                 switch (clearing.tick(level, base, builtCells(), onScaffold)) {
                     case WORKING -> { return Result.working(); }
                     case BLOCKED -> { return diagnosed(level, "clearing", Result.failed(clearing.message())); }
                     // Out of reach from the ground: a column of dirt, as for the building's own blocks; none helps: a cell round the box is left, a block of it ends the order.
-                    case HIGH -> { Result up = columnFor(level, clearing.high(), null); return up != null ? up : clearing.noColumn(level) ? diagnosed(level, "clearing", Result.failed(clearing.message())) : Result.working(); }
+                    case HIGH -> { Result up = columnFor(level, clearing.high(), null, List.of()); return up != null ? up : clearing.noColumn(level) ? diagnosed(level, "clearing", Result.failed(clearing.message())) : Result.working(); }
                     case DOWN -> { onScaffold = false; scaffold.startDescend(); return Result.working(); }
                     case READY -> { cleared = true; if (onScaffold) { onScaffold = false; scaffold.startDescend(); return Result.working(); } }
                 }
@@ -384,8 +385,11 @@ final class CompanionHouse {
             if (template && !onScaffold) {
                 Result delivery = owner.work.buildPlans.fetch(level, this);
                 if (delivery != null) return delivery;
+                // A recipe for a later storey must not pull him to a bench before he checks the supply chests.
+                if (multiLoad() && owner.work.buildPlans.needsBench(level, this) && owner.work.crafting.approachCraftingTable())
+                    return Result.working();
             }
-            Result stocked = prepareMaterials(level);
+            Result stocked = multiLoad() && !skipAffordable && order.anyBuildable() ? null : prepareMaterials(level);
             if (stocked != null) return stocked;
             if (template) {
                 Result round = round(level);
@@ -461,9 +465,9 @@ final class CompanionHouse {
             placed.set(target); skipAffordable = false; room.placed();
             owner.workStatus("Строю " + label() + ": " + placed.cardinality() + " из " + steps.size() + " блоков. Место: " + base.toShortString() + ".");
             target = -1; path = null; cooldown = 5; unreachable.clear(); forgetColumns();
-            if (template) owner.work.progressed();
+            owner.work.progressed();
         } else {
-            if (onScaffold) { target = -1; path = null; return Result.working(); }
+            if (onScaffold && !scaffold.roof()) { target = -1; path = null; return Result.working(); }
             if (level.getGameTime() - progressTime > 160) {
                 unreachable.add(target); target = -1; path = null; owner.getNavigation().stop();
                 return Result.working();
@@ -472,7 +476,7 @@ final class CompanionHouse {
             // The route search had no cells left this tick: that is a wait, not a block he cannot get to.
             if (path == null && routeBusy) progressTime = level.getGameTime();
             if (path != null) {
-                owner.work.route.walk(path);
+                owner.work.route.walk(path, scaffold.roof() ? .65D : 1D);
             }
         }
         return Result.working();
@@ -483,7 +487,7 @@ final class CompanionHouse {
     /** The template building is known (read again when that has not been done since a load, or before the place was chosen). */
     private boolean readable() { return template && building != null && owner.level() instanceof ServerLevel level && loadTemplate(level) == null; }
     /** What the blocks not yet built still take of an item: the scaffolding does not stand on the building's own material. */
-    private int stillNeeded(Item item) { return (int) unbuilt().filter(item::equals).count(); }
+    int stillNeeded(Item item) { return (int) unbuilt().filter(item::equals).count(); }
     /** The items of the blocks not yet built: of the blueprint, or of the template (the same cells in the same order) before the blueprint is made. */
     private java.util.stream.Stream<Item> unbuilt() {
         int size = !steps.isEmpty() ? steps.size() : loaded == null ? 0 : loaded.cells().size();
@@ -492,11 +496,11 @@ final class CompanionHouse {
     }
 
     /** A column of dirt from whose top the block at {@code pos} (and its other half) is within reach: working once it is put up, or dirt is dug for it, or the search goes on; null when no column helps. */
-    Result columnFor(ServerLevel level, BlockPos pos, BlockPos second) {
+    Result columnFor(ServerLevel level, BlockPos pos, BlockPos second, List<Integer> layer) {
         if (scaffolds >= MAX_SCAFFOLDS) return null;
         Set<BlockPos> cells = new java.util.HashSet<>();
         for (Step step : steps) { cells.add(step.pos); if (step.second() != null) cells.add(step.second()); }
-        CompanionScaffoldColumns.Column column = CompanionScaffoldColumns.find(this, owner, level, base.getY(), pos, second, cells, scaffoldTried);
+        CompanionScaffoldColumns.Column column = CompanionScaffoldColumns.find(this, owner, level, base.getY(), pos, second, cells, scaffoldTried, layer);
         if (column == CompanionScaffoldColumns.BUSY) return Result.working();
         if (column == null) return null;
         int have = CompanionScaffold.supply(owner, this::stillNeeded);
@@ -549,10 +553,7 @@ final class CompanionHouse {
                 if (!putAway.success()) return Result.failed(putAway.message());
             }
         }
-        Map<Item, Integer> required = new LinkedHashMap<>();
-        // Planks must be planned last: the other recipes consume some of them.
-        for (int index = 0; index < steps.size(); index++) if (!placed.get(index) && !planks(steps.get(index).item())) required.merge(steps.get(index).item(), 1, Integer::sum);
-        for (int index = 0; index < steps.size(); index++) if (!placed.get(index) && planks(steps.get(index).item())) required.merge(steps.get(index).item(), 1, Integer::sum);
+        Map<Item, Integer> required = order.shipment();
         List<ItemStack> trial = inventory();
         boolean tableNearby = owner.hasCraftingTableNearby();
         boolean needsStation = false;
@@ -630,7 +631,7 @@ final class CompanionHouse {
     private Result round(ServerLevel level) {
         boolean buildable = order.anyBuildable();
         if (buildable && !skipAffordable) return null;
-        var next = materials.next(level, remainingMaterials());
+        var next = materials.next(level, order.remainingMaterials());
         if (next.gather() != null) {
             // A new round is a new start for the scaffolding: its limits were for the blocks set down from the bag as it was.
             forgetColumns();
@@ -644,16 +645,7 @@ final class CompanionHouse {
         return buildable ? null : Result.failed("Не получается собрать материалы для «" + building.name() + "». Положи недостающее в сумку и скажи «дострой».");
     }
 
-    /** The placement HUD and the next gathering round use the same unbuilt steps and actual wood choice. */
-    Map<Item, Integer> remainingMaterials() {
-        List<Integer> byStage = new ArrayList<>();
-        for (int index = 0; index < steps.size(); index++) if (!placed.get(index)) byStage.add(index);
-        byStage.sort(Comparator.comparingInt(index -> steps.get(index).stage));
-        Map<Item, Integer> required = new LinkedHashMap<>();
-        // Planks last, as in prepareMaterials: what is crafted of them is planned first.
-        for (boolean last : new boolean[]{false, true}) for (int index : byStage) if (planks(steps.get(index).item()) == last) required.merge(steps.get(index).item(), 1, Integer::sum);
-        return required;
-    }
+    boolean multiLoad() { return template && building != null && building.upperFloor() > 1; }
 
     private List<ItemStack> inventory() {
         List<ItemStack> result = new ArrayList<>();
@@ -726,7 +718,10 @@ final class CompanionHouse {
         AABB box = new AABB(step.pos);
         if (step.second() != null) box = box.minmax(new AABB(step.second()));
         // A block is never set down into his own cell: it would lift him onto it, and the wall grows under his feet (the cell is asked for from where he stands beside it).
-        return !owner.getBoundingBox().intersects(box) && level.noCollision(box) && visible(level, owner.getEyePosition(), step.pos);
+        // A fence's collision box extends into the empty cell above it. The site's vacancy test checks both
+        // cells before placement; the room check still protects occupants, including the player.
+        return !owner.getBoundingBox().intersects(box) && (template ? site.free(level, step) : level.noCollision(box))
+                && visible(level, owner.getEyePosition(), step.pos);
     }
     boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) { return site.visible(level, eye, pos); }
     private boolean routeBusy;  boolean routeBusy() { return routeBusy; }
@@ -735,13 +730,17 @@ final class CompanionHouse {
     Path routeToBlock(ServerLevel level, BlockPos pos) { return route(level, new Step(pos, Blocks.AIR.defaultBlockState(), 0)); }
     Path route(ServerLevel level, Step step) {
         Set<BlockPos> feet = new java.util.HashSet<>();
-        for (int y = 0; y <= 1; y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
+        int low = site.lowestStand(step.pos), high = site.highestStand(step.pos);
+        for (int y = low; y <= high; y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos pos = new BlockPos(step.pos.getX() + dx, base.getY() + y, step.pos.getZ() + dz);
+            if (multiLoad() && y > 1 && !scaffold.roof() && !CompanionScaffoldColumns.insideBalcony(this, pos)) continue;
             if (!template && step.door() && pos.getZ() >= base.getZ()) continue;
             // A bench is used from its reach (CompanionPlacement.reaches), not from a spot only in sight: that one ends the walk short of it for good.
             if (step.state().is(Blocks.CRAFTING_TABLE) && Vec3.atBottomCenterOf(pos).distanceToSqr(step.pos.getCenter()) > 3.2 * 3.2) continue;
             if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below()) || !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty()) continue;
-            if (!level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
+            var support = level.getBlockState(pos.below());
+            if (!support.isFaceSturdy(level, pos.below(), Direction.UP) && !(scaffold.roof()
+                    && (support.is(net.minecraft.tags.BlockTags.STAIRS) || support.is(net.minecraft.tags.BlockTags.SLABS)))) continue;
             AABB body = new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2, pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8);
             if (body.intersects(new AABB(step.pos)) || step.second() != null && body.intersects(new AABB(step.second()))) continue;
             if (!level.noCollision(owner, body) || !visible(level, Vec3.atBottomCenterOf(pos).add(0, owner.getEyeHeight(), 0), step.pos)) continue;
@@ -749,6 +748,7 @@ final class CompanionHouse {
         }
         var reach = feet.isEmpty() ? null : owner.work.route.cells(feet, 0);
         routeBusy = reach != null && reach.busy();
+        if (reach != null && reach.found() && scaffold.roof() && !scaffold.canReturn(reach.path())) return null;
         return reach == null ? null : reach.path();
     }
 

@@ -21,7 +21,6 @@ import net.minecraft.util.FastColor;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,7 +33,7 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = 14;
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
-    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
+    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
     private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
     private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
     private final ListPane catalogue = new ListPane("Постройки", entries, true);
@@ -245,20 +244,28 @@ final class CompanionBuildingsScreen extends Screen {
 
     record Line(String name, String label, String value, ItemStack icon, int color, String hint) {
         static Line heading(String label, int color) { return new Line(null, label, "", ItemStack.EMPTY, color, ""); }
+        static Line dimensionsHeading(String label) { return new Line(null, label, "Ш×Г×В", ItemStack.EMPTY, ACCENT, ""); }
     }
 
     private static List<Line> catalogueLines(boolean foundationEnabled) {
         List<Line> lines = new ArrayList<>();
-        if (foundationEnabled) {
-            lines.add(Line.heading("Конструкции", ACCENT));
-            lines.add(new Line(CompanionFoundation.NAME, "Фундамент", "", ItemStack.EMPTY, INK, ""));
-        }
-        for (String kind : CompanionVillageBuildings.kinds()) {
-            lines.add(Line.heading(KIND_NAMES.getOrDefault(kind, display(kind)), ACCENT));
-            CompanionVillageBuildings.all().stream().filter(building -> building.kind().equals(kind))
-                    .sorted(Comparator.comparing(Building::name)).forEach(building -> lines.add(new Line(building.name(),
-                            display(building.name()), dimensions(building),
-                            ItemStack.EMPTY, INK, "")));
+        String group = "";
+        for (String name : CompanionVillageBuildings.menu(foundationEnabled)) {
+            if (isFoundation(name)) {
+                lines.add(Line.heading("Конструкции", ACCENT));
+                lines.add(new Line(name, "Фундамент", "", ItemStack.EMPTY, INK, ""));
+                continue;
+            }
+            Building building = CompanionVillageBuildings.find(name);
+            int tier = CompanionVillageBuildings.HOMES.indexOf(building) + 1;
+            if (tier == 1) lines.add(Line.dimensionsHeading("Дома по уровням"));
+            if (tier == 0 && !group.equals(building.kind())) {
+                group = building.kind();
+                String heading = KIND_NAMES.getOrDefault(group, display(group));
+                lines.add("дом".equals(group) ? Line.dimensionsHeading(heading) : Line.heading(heading, ACCENT));
+            }
+            String label = tier == 0 ? display(name) : tier + ". " + building.englishName();
+            lines.add(new Line(name, label, dimensions(building), ItemStack.EMPTY, INK, ""));
         }
         return List.copyOf(lines);
     }
@@ -399,7 +406,6 @@ final class CompanionBuildingsScreen extends Screen {
                     pose.popPose();
                 }
                 String value = line.value();
-                if (choosing && "Дома".equals(line.label())) value = "Ш×Г×В";
                 int valueX = right - font.width(value) - 4;
                 int textX = getX() + (line.name() != null ? BUILDING_ROW + 2 : item ? 18 : 4);
                 int room = value.isEmpty() ? right - textX : valueX - textX - 4;
@@ -409,7 +415,8 @@ final class CompanionBuildingsScreen extends Screen {
                     continue;
                 }
                 String label = fit(line.label(), room);
-                int split = line.label().indexOf(' ');
+                int split = line.label().lastIndexOf(' ', font.plainSubstrByWidth(line.label(), Math.max(0, room)).length());
+                if (split <= 0) split = line.label().indexOf(' ');
                 if (line.name() != null && split > 0 && !label.equals(line.label())) {
                     graphics.drawString(font, fit(line.label().substring(0, split), room), textX, y + 3, INK, false);
                     graphics.drawString(font, fit(line.label().substring(split + 1), room), textX, y + 13, INK, false);

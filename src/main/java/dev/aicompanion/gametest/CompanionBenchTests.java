@@ -170,6 +170,56 @@ public final class CompanionBenchTests {
         });
     }
 
+    /**
+     * #149: the walk to a bench is decided by one plan instead of two (a plan of 64 chests costs 7-15 ms, in the tick of the order).
+     * The answer must stay the one both plans gave: possible at a bench, and here either needing one set down or impossible. And a
+     * plan that does not send him to the bench is the plan made here (craftItemResult takes it as it is). Items whose chain touches
+     * the 3×3 grid, the bench or the cutter and some that do not, the rich bag and the empty one, without and with a stonecutter in
+     * reach: a sweep of every recipe held the server thread for 15 s in one tick.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theWalkToABenchIsTheOneThatTwoPlansGave(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        BlockPos bench = new BlockPos(24, 1, 16);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        companion.rememberPlaced(h.absolutePos(bench));
+        var level = h.getLevel();
+        String[] items = {"minecraft:chest", "minecraft:oak_planks", "minecraft:stick", "minecraft:crafting_table", "minecraft:furnace", "minecraft:torch",
+                "minecraft:stone_stairs", "minecraft:stone_brick_stairs", "minecraft:iron_pickaxe", "minecraft:anvil", "minecraft:bread", "minecraft:oak_door", "minecraft:bucket"};
+        ItemStack[][] bags = {
+                {new ItemStack(Items.OAK_LOG, 64), new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.STICK, 64), new ItemStack(Items.IRON_INGOT, 64),
+                        new ItemStack(Items.IRON_BLOCK, 64), new ItemStack(Items.WHEAT, 32), new ItemStack(Items.COAL, 32), new ItemStack(Items.STONE, 64)},
+                {}};
+        int walks = 0, checked = 0, same = 0;
+        for (boolean cutter : new boolean[] {false, true}) {
+            if (cutter) h.setBlock(new BlockPos(17, 1, 16), Blocks.STONECUTTER);
+            for (ItemStack[] bag : bags) {
+                for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, ItemStack.EMPTY);
+                for (int slot = 0; slot < bag.length; slot++) companion.setItem(slot, bag[slot].copy());
+                var carried = new java.util.ArrayList<ItemStack>();
+                for (int slot = 0; slot < companion.getContainerSize(); slot++) carried.add(companion.getItem(slot).copy());
+                for (String item : items) {
+                    var atBench = dev.aicompanion.entity.CompanionCrafting.plan(level, carried, item, 8, true, cutter);
+                    var here = dev.aicompanion.entity.CompanionCrafting.plan(level, carried, item, 8, false, cutter);
+                    boolean twoPlans = atBench.success() && (here.placeTable() || !here.success());
+                    String why = " for 8 " + item + " (cutter " + cutter + ", bag " + carried.stream().filter(s -> !s.isEmpty()).toList() + ")";
+                    h.assertTrue(companion.benchWalkNeeded(item, 8) == twoPlans, "The walk to a bench is not " + twoPlans + why);
+                    // Not sent to the bench, the craft takes the plan made at it: it must be the one made here.
+                    if (atBench.success() && !atBench.needsBench()) {
+                        h.assertTrue(here.success() && !here.placeTable() && here.message().equals(atBench.message())
+                                && net.minecraft.world.item.ItemStack.listMatches(here.inventory(), atBench.inventory()), "The plan here is not the one at a bench" + why);
+                        same++;
+                    }
+                    checked++;
+                    if (twoPlans) walks++;
+                }
+            }
+        }
+        h.assertTrue(walks > 4 && walks < checked && same > 4, "The sweep proves nothing: " + walks + " walks, " + same + " plans alike, of " + checked);
+        h.succeed();
+    }
+
+
     private static CompanionEntity setup(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);

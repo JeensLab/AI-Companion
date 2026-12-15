@@ -149,11 +149,16 @@ public final class CompanionEndCrystals {
         return false;
     }
 
+    static boolean dragonNear(ServerLevel level, LivingEntity observer) {
+        for (EnderDragon dragon : level.getDragons())
+            if (dragon.distanceToSqr(observer) <= FIGHT_RANGE * FIGHT_RANGE) return true;
+        return false;
+    }
+
     private boolean fightOn(ServerLevel level) {
         if (c.tickCount - fightCheckedAt < FIGHT_CHECK_EVERY) return fight;
         fightCheckedAt = c.tickCount;
-        boolean on = false;
-        for (EnderDragon dragon : level.getDragons()) on |= dragon.distanceToSqr(c) <= FIGHT_RANGE * FIGHT_RANGE;
+        boolean on = dragonNear(level, c);
         // A fight over: the next one is told about again from the start.
         if (!on) { toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
