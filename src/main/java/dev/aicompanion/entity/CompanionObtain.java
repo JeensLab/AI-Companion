@@ -226,9 +226,11 @@ public final class CompanionObtain {
         // more per block than the search's least count, so there the gather takes the whole count and reports what it got
         // («Собрал 1 из 3», as the chain's own pick does).
         if (lying != null && lying.some() && blockItself && (asItself || lying.count() >= count)) {
-            // What the order still lacks is taken: the blocks that stand, less what the bag already holds, but never none —
-            // a block that stands is taken even where the bag meets a count that was not said (the owner, 28.11).
-            int taken = asItself ? Math.min(Math.max(1, count - carried(carried, item)), lying.count()) : count;
+            // What the order still lacks is taken: the blocks that stand, less what the bag already holds. A bag that already
+            // holds the count is the answer — the pumpkin the player hung by his base stays while the stem's fruit is in the
+            // bag (the order is met). A block that only drops the item takes the whole count: the drop in the bag is no block.
+            int taken = asItself ? Math.min(Math.max(0, count - carried(carried, item)), lying.count()) : count;
+            if (taken == 0) return new Plan(List.of(), null);
             if (lying.soil() > 0) planner.addSplit("gather_dirt", "", lying.soil(), 64);
             if (!planner.gather(item, id.toString(), taken, 0)) return new Plan(List.of(), planner.why);
             return new Plan(List.copyOf(merged(planner.steps)), null);
