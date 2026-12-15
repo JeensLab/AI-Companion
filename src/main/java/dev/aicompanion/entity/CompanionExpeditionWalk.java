@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ final class CompanionExpeditionWalk {
     private static final double PAST = .5;
     /** The distance between the boxes of his body along the way to the next cell, and how far they are drawn in so that a floor or a wall he stands against is not a block in the way. */
     private static final double OPEN_STRIDE = .25, SETTLED = .001;
+    /** The highest cell above his feet that a jump of his reaches, as in {@code CompanionMoves}. */
+    private static final double JUMP = 1.125;
 
     private final CompanionExpeditionDig dig;
     private List<BlockPos> cells = List.of();
@@ -74,14 +77,26 @@ final class CompanionExpeditionWalk {
     }
 
     /**
-     * His body, not his eyes, goes from where he stands to {@code foot} in a straight line without touching a block: a wall between him and the next cell leaves the cell ahead
-     * the way on. Boxes along the line, a quarter block apart (his body is .6 wide); a stair up has its step in the line and is no open way, the walk goes on from the cell ahead there.
+     * His body, not his eyes, goes from where he stands to {@code foot} without touching a block: a wall between him and the next cell leaves the cell ahead the way on.
+     * It goes the way his move control takes him over one step: for a cell above him up first (a jump) and then across at that height, for a cell below him across at
+     * his height and then down; a rise he cannot jump is no way, and neither is a wall on the level, as the push does not jump for a cell at his height (a stone block
+     * on the sloped line from his feet to a cell a level above, or the ledge before one a level below, is part of the step, no wall). Boxes of his body along each leg.
      */
     private static boolean open(CompanionEntity owner, Vec3 foot) {
-        Vec3 way = foot.subtract(owner.position());
+        Vec3 from = owner.position();
+        if (foot.y - from.y > JUMP) return false;
+        double level = Math.max(from.y, foot.y);
+        Vec3 lifted = new Vec3(from.x, level, from.z), across = new Vec3(foot.x, level, foot.z);
+        return free(owner, from, lifted) && free(owner, lifted, across) && free(owner, across, foot);
+    }
+
+    /** His body moved from {@code a} to {@code b} in a straight line touches no block, boxes a quarter block apart (his body is .6 wide). */
+    private static boolean free(CompanionEntity owner, Vec3 a, Vec3 b) {
+        Vec3 way = b.subtract(a);
         int boxes = (int) Math.ceil(way.length() / OPEN_STRIDE);
+        AABB start = owner.getBoundingBox().move(a.subtract(owner.position()));
         for (int k = 1; k <= boxes; k++) {
-            if (owner.level().getBlockCollisions(owner, owner.getBoundingBox().move(way.scale((double) k / boxes)).deflate(SETTLED)).iterator().hasNext()) return false;
+            if (owner.level().getBlockCollisions(owner, start.move(way.scale((double) k / boxes)).deflate(SETTLED)).iterator().hasNext()) return false;
         }
         return true;
     }
