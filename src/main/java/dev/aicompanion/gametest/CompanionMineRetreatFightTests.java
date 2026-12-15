@@ -465,9 +465,6 @@ public final class CompanionMineRetreatFightTests {
         // On his stair at the very-low level, a wound with no foe on him yet (CompanionExpeditionFight.wounded): at nine it took all three slow zombies on him.
         if (step > 0) c.setHealth(RETREAT_HEALTH);
         List<Zombie> zombies = chasers(h, step > 0 ? SLOW : BURIED_SPEED, pit.east(4), pit.east(5).north(), pit.east(5).south());
-        // Weak blows: the scene is the way he takes. With bare ones nine health was three blows, and about 1 run in 40 died of the order
-        // they came in: his blow knocked one zombie back, the other two struck before all three were on him (CompanionExpeditionFight.wounded).
-        if (step == 0) for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         // On his stair the order is given once a zombie is in his sight: the retreat begins on its first tick, from the stair. Given at once, its
         // first steps walked him up to the entrance until a zombie came in sight, and a pause in that walk (1 run in 24) had him at the entrance
         // by then, where the plain retreat rightly goes on up with no plug (step 0): the plug this scene is about was a coin.
