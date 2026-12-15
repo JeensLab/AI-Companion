@@ -656,9 +656,10 @@ public final class CompanionPillar {
     /** Whether the column is being raised toward this block: the climb for it is what stands, not soil to be taken back. */
     public boolean climbingTo(BlockPos block) { return !recovering && target != null && target.equals(block); }
 
-    /** Whether a swing from where he stands now reaches this block: the same reach the climb works to. */
+    /** Whether a swing from where he stands now reaches this block: the same reach the climb works to (a log from the eyes, any other block from the feet). */
     public boolean inReach(BlockPos block) {
-        return jumpCell == null && owner.onGround() && owner.getEyePosition().distanceToSqr(block.getCenter()) <= REACH_SQR;
+        return jumpCell == null && owner.onGround()
+                && (wood ? owner.getEyePosition() : owner.position()).distanceToSqr(block.getCenter()) <= REACH_SQR;
     }
 
 
