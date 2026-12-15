@@ -79,8 +79,8 @@ final class CompanionExpeditionWalk {
     /**
      * His body, not his eyes, goes from where he stands to {@code foot} without touching a block: a wall between him and the next cell leaves the cell ahead the way on.
      * It goes the way his move control takes him over one step: for a cell above him up first (a jump) and then across at that height, for a cell below him across at
-     * his height and then down; a rise he cannot jump is no way, and neither is a wall on the level, as the push does not jump for a cell at his height (a stone block
-     * on the sloped line from his feet to a cell a level above, or the ledge before one a level below, is part of the step, no wall). Boxes of his body along each leg.
+     * his height and then down; a rise he cannot jump is no way. Neither is a wall on the level: the push does not jump for a cell at his height, and the way over it
+     * ({@link CompanionExpeditionApproach}) is looked for only after a second of pushing, under the blows. Boxes of his body along each leg.
      */
     private static boolean open(CompanionEntity owner, Vec3 foot) {
         Vec3 from = owner.position();
@@ -90,11 +90,11 @@ final class CompanionExpeditionWalk {
         return free(owner, from, lifted) && free(owner, lifted, across) && free(owner, across, foot);
     }
 
-    /** His body moved from {@code a} to {@code b} in a straight line touches no block, boxes a quarter block apart (his body is .6 wide). */
+    /** His body moved from {@code a} to {@code b} in a straight line touches no block higher than he steps over (a carpet, a slab), boxes a quarter block apart (his body is .6 wide). */
     private static boolean free(CompanionEntity owner, Vec3 a, Vec3 b) {
         Vec3 way = b.subtract(a);
         int boxes = (int) Math.ceil(way.length() / OPEN_STRIDE);
-        AABB start = owner.getBoundingBox().move(a.subtract(owner.position()));
+        AABB body = owner.getBoundingBox(), start = body.setMinY(body.minY + owner.maxUpStep()).move(a.subtract(owner.position()));
         for (int k = 1; k <= boxes; k++) {
             if (owner.level().getBlockCollisions(owner, start.move(way.scale((double) k / boxes)).deflate(SETTLED)).iterator().hasNext()) return false;
         }

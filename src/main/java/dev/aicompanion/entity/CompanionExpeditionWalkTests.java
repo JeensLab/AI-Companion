@@ -38,8 +38,8 @@ public final class CompanionExpeditionWalkTests {
     /**
      * Review of #421: a blow that leaves him nearer to the next cell than to the one ahead does not carry him past the cell ahead when a wall stands between
      * him and the next cell (the entrance is in his sight, the next cell is behind the rock): the walk stays on the entrance. The same place with the rock
-     * gone is the way on: the walk goes on from the next cell. A wall one block high is no way either: on the level his move control pushes him against it, it
-     * jumps only for a cell above his feet.
+     * gone is the way on: the walk goes on from the next cell. A wall one block high is no way either: on the level his move control pushes him against it, as it
+     * jumps only for a cell above his feet, and a way over it is looked for only after a second of that. A carpet or a slab there he walks over.
      */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void thrownTowardTheNextCellBehindRockHeIsNotPastTheCellAhead(GameTestHelper h) {
@@ -53,6 +53,9 @@ public final class CompanionExpeditionWalkTests {
         h.setBlock(new BlockPos(17, 2, 17), Blocks.AIR);
         int one = indexAfterPast(c, entrance, next);
         h.assertTrue(one == 0, "Past the entrance with the rock one high between him and the next cell: index " + one);
+        h.setBlock(new BlockPos(17, 1, 17), Blocks.STONE_SLAB);
+        int slab = indexAfterPast(c, entrance, next);
+        h.assertTrue(slab == 1, "Not past the entrance with a slab he steps over between him and the next cell: index " + slab);
         h.setBlock(new BlockPos(17, 1, 17), Blocks.AIR);
         int open = indexAfterPast(c, entrance, next);
         h.assertTrue(open == 1, "Not past the entrance with the way to the next cell open: index " + open);
