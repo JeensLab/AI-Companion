@@ -174,6 +174,11 @@ public final class CompanionMilestones {
             return facts.carried(READY_FOOD::contains) >= FOOD_MIN && (need == 0 || makeable);
         }
 
+        /** With no tree for sticks: food and torches for the first steps; the rock is then dug with a pickaxe that is no stone one ({@link CompanionExpeditionDig#hasRockTool}). */
+        boolean woodlessKit(CompanionFacts facts) {
+            return kind == Kind.EXPEDITION && facts.carried(READY_FOOD::contains) >= FOOD_MIN && facts.carried(Items.TORCH) >= TORCHES_NIGHT;
+        }
+
         /** Food is what the kit lacks above the ground: a top-up that found no game waits and tries again, like a hurt goal that cannot eat. */
         public boolean foodShort(CompanionFacts facts) {
             return !facts.inMine() && facts.carried(READY_FOOD::contains) < FOOD_MIN;

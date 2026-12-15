@@ -628,6 +628,12 @@ public final class CompanionAgenda {
         if (error == null && outcome != null && outcome.report().contains(CompanionPlanRunner.NO_TREE)) {
             // Under the ground there is no tree to look for: the surface is up his own stairs, and the trees are looked for there.
             if (facts.belowMine()) { goal.ascendForWood = true; counter[1] = 0; return; }
+            // The wood was for stone pickaxes: the iron one digs the rock as well while it has wear to spare, and he goes down with it.
+            if (milestone.woodlessKit(facts) && c.work.expedition.dig.hasRockTool()) {
+                goal.mineAsIs = true;
+                c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
+                return;
+            }
             block(data, owner, goal, c, milestone.label(goal.fallback) + ": " + why);
             return;
         }
