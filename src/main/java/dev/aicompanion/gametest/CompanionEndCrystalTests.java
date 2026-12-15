@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionJokeContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -47,6 +48,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_blast") public static void afterBlast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_jokes") public static void afterJokes(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_flight") public static void afterFlight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_follow") public static void afterFollow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
@@ -61,6 +63,22 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_stop_fight") public static void afterStopFight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_sword") public static void afterSword(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_unreachable") public static void afterUnreachable(ServerLevel level) { clean(level); }
+
+    @GameTest(template = "tall_tree", batch = "crystal_jokes")
+    public static void timedJokesWaitForTheDragonFightToEnd(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        EnderDragon dragon = dragon(h);
+        player.setPos(dragon.position().add(0, -32, 0));
+        h.assertTrue(CompanionJokeContext.capture(player) == null, "A joke during the fight between hits");
+        player.setPos(dragon.position().add(192, 0, 0));
+        h.assertTrue(CompanionJokeContext.capture(player, true) == null, "A joke at the edge of the fight");
+        player.setPos(dragon.position().add(193, 0, 0));
+        h.assertTrue(CompanionJokeContext.capture(player) != null, "A distant dragon silenced jokes");
+        player.setPos(dragon.position().add(0, -32, 0));
+        dragon.discard();
+        h.assertTrue(CompanionJokeContext.capture(player) != null, "No jokes after the fight");
+        h.succeed();
+    }
 
     /** The fight is on and the crystal in the open: his arrow breaks it, a real one out of his bag. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "crystal_shot")
