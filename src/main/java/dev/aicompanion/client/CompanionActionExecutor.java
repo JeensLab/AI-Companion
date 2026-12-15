@@ -87,7 +87,9 @@ public final class CompanionActionExecutor {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "generation", generation);
             return CompletableFuture.completedFuture("Такое поручение уже выполняется или стоит в очереди. Повторно не запускаю.");
         }
-        return link.submit(actions, trace, () -> generation != planGeneration.get(), asked);
+        return link.submit(actions, trace, () -> generation != planGeneration.get(), asked, notice -> Minecraft.getInstance().execute(() -> {
+            if (generation == planGeneration.get()) CompanionChatScreen.sortingNotice(notice, trace);
+        }));
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
 

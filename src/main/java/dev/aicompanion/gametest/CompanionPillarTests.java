@@ -341,6 +341,50 @@ public final class CompanionPillarTests {
 
 
 
+    /** The new way to a block no walk reaches: off, the climb is refused; on, it starts. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void wayClimbIsRefusedWhenTheBuildWaySwitchIsOff(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(false);
+        var target = helper.absolutePos(new BlockPos(10, 10, 8));
+        helper.setBlock(new BlockPos(10, 10, 8), Blocks.AIR);
+        var outcome = companion.temporaryPillar().tickTowardCell(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        helper.assertTrue(outcome == CompanionPillar.Outcome.FAILED && companion.temporaryPillar().failureReason().contains("switch off"),
+                "The way was not refused by its switch: " + outcome + " " + companion.temporaryPillar().failureReason());
+        helper.assertTrue(companion.getTemporarySupportCount() == 0, "A column was laid with the way switched off");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void wayClimbStartsWhenTheBuildWaySwitchIsOn(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        var target = helper.absolutePos(new BlockPos(10, 10, 8));
+        helper.setBlock(new BlockPos(10, 10, 8), Blocks.AIR);
+        var outcome = companion.temporaryPillar().tickTowardCell(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        helper.assertTrue(outcome != CompanionPillar.Outcome.FAILED && !companion.temporaryPillar().failureReason().contains("switch off"),
+                "The way was refused with its switch on: " + outcome + " " + companion.temporaryPillar().failureReason());
+        helper.succeed();
+    }
+
+    private static CompanionEntity flat(GameTestHelper helper) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            helper.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            helper.setBlock(new BlockPos(x, 1, z), Blocks.DIRT);
+            for (int y = 2; y <= 14; y++) helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        CompanionEntity companion = helper.spawn(AICompanionMod.COMPANION.get(), 8, 2, 8);
+        var owner = helper.makeMockServerPlayerInLevel();
+        owner.teleportTo(companion.getX() - 3, companion.getY(), companion.getZ() - 3);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        companion.setSearchRadius(64);
+        companion.setItem(0, new ItemStack(Items.DIRT, 64));
+        companion.setFollowing(false);
+        return companion;
+    }
+
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {
         return setup(helper, TREE_HEIGHT, giveSoil ? SOIL_SUPPLY : 0);
     }
