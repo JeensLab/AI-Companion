@@ -25,16 +25,19 @@ final class CompanionFightTalk {
         if (player == null || !player.isAlive() || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return;
         var monsters = owner.level().getEntitiesOfClass(Monster.class, player.getBoundingBox().inflate(SCAN_BLOCKS), Monster::isAlive);
         called.removeIf(id -> monsters.stream().noneMatch(monster -> monster.getUUID().equals(id)));
-        Vec3 look = player.getLookAngle();
-        Vec3 face = new Vec3(look.x, 0, look.z);
-        double cosLimit = Math.cos(Math.toRadians(BEHIND_DEGREES));
         for (var monster : monsters) {
-            if (monster.getTarget() != player || called.contains(monster.getUUID()) || player.distanceToSqr(monster) > BEHIND_BLOCKS * BEHIND_BLOCKS) continue;
-            Vec3 to = new Vec3(monster.getX() - player.getX(), 0, monster.getZ() - player.getZ());
-            double lengths = to.length() * face.length();
-            // Looking straight up or down gives no side to be behind.
-            if (lengths < 1.0E-4 || to.dot(face) / lengths >= cosLimit || !owner.hasLineOfSight(monster)) continue;
+            if (called.contains(monster.getUUID()) || !behind(player, monster) || !owner.hasLineOfSight(monster)) continue;
             if (social.shout(CompanionInstantLines.Event.BEHIND)) { called.add(monster.getUUID()); return; }
         }
+    }
+
+    /** After the player and close behind his back: a monster for «behind you», not for a word on a monster in sight (CompanionFoeSight). */
+    static boolean behind(net.minecraft.world.entity.player.Player player, Monster monster) {
+        if (monster.getTarget() != player || player.distanceToSqr(monster) > BEHIND_BLOCKS * BEHIND_BLOCKS) return false;
+        Vec3 look = player.getLookAngle();
+        Vec3 face = new Vec3(look.x, 0, look.z), to = new Vec3(monster.getX() - player.getX(), 0, monster.getZ() - player.getZ());
+        double lengths = to.length() * face.length();
+        // Looking straight up or down gives no side to be behind.
+        return lengths >= 1.0E-4 && to.dot(face) / lengths < Math.cos(Math.toRadians(BEHIND_DEGREES));
     }
 }

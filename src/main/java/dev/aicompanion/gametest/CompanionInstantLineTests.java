@@ -179,7 +179,7 @@ public final class CompanionInstantLineTests {
         var zombie = zombieAfter(h, rig, 0, 4);
         h.runAfterDelay(5, () -> {
             zombie.discard();
-            h.assertTrue(c.socialSequence() == 0, "Called out a monster in front: " + c.socialObservation());
+            h.assertTrue(!Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())), "Called out a monster in front: " + c.socialObservation());
             h.succeed();
         });
     }
@@ -195,7 +195,7 @@ public final class CompanionInstantLineTests {
         far.setTarget(p);
         h.runAfterDelay(5, () -> {
             idle.discard(); far.discard();
-            h.assertTrue(c.socialSequence() == 0, "Called out a monster not after the player or too far: " + c.socialObservation());
+            h.assertTrue(!Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())), "Called out a monster not after the player or too far: " + c.socialObservation());
             h.succeed();
         });
     }

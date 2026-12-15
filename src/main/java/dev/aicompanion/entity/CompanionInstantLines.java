@@ -40,13 +40,15 @@ public final class CompanionInstantLines {
         BEHIND(true, 0, null, List.of("Сзади!", "Сзади монстр, обернись!", "Оглянись, он за спиной!", "За спиной, берегись!")),
         TNT(true, 0, null, List.of("Динамит горит! Уходим!", "Фитиль шипит, прочь от динамита!", "Динамит! Беги отсюда!",
                 "Подожгли динамит, отходим живо!")),
+        /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute, however many come. */
+        FOE(true, 20 * 60, null, List.of("%s!", "Там %s!", "Гляди, %s!", "Осторожно, %s!")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
         LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
                 "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже."));
 
         final boolean warning;
-        /** The pause before the same remark again; a warning has its own short one (CompanionSocial). */
+        /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */
         final int gap;
         private final String first;
         private final List<String> lines;
@@ -77,6 +79,12 @@ public final class CompanionInstantLines {
         String line = deck.poll();
         last.put(event, line);
         return line;
+    }
+
+    /** A line with a place for a name (FOE): the name put in, the line opened with a capital. */
+    static String named(String line, String name) {
+        String said = String.format(java.util.Locale.ROOT, line, name);
+        return Character.toUpperCase(said.charAt(0)) + said.substring(1);
     }
 
     public boolean firstAhead(Event event) { return event.first != null && !firsts.contains(event); }

@@ -26,7 +26,8 @@ final class CompanionSocial {
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     private long fuseHeardThrough;
     private final CompanionFightTalk fightTalk;
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); }
+    private final CompanionFoeSight foeSight;
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
@@ -51,24 +52,29 @@ final class CompanionSocial {
         owner.socialEvent(fact);
     }
     /**
-     * His ready warning at a fuse heard (creeper, TNT) or a monster behind the player, at once with no model request, over the pacing
-     * and the client being busy, but only with the owner within earshot. Once in five seconds per event. A fuse is heard only once,
-     * so its warning never waits; a monster behind is looked for again every social tick, so its call waits a little for a fuse
-     * warning to be heard through.
+     * His ready warning at a fuse heard (creeper, TNT), a monster behind the player or one he newly sees, at once with no model request,
+     * over the pacing and the client being busy, but only with the owner within earshot. Once in five seconds per event, or its own
+     * longer pause. A fuse is heard only once, so its warning never waits; a monster is looked for again in a second or two, so its
+     * call waits a little for a fuse warning to be heard through.
      */
-    boolean shout(CompanionInstantLines.Event event) {
+    boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
+
+    /** {@code mob}: the name for a line with a place for it (FOE), else null. */
+    boolean shout(CompanionInstantLines.Event event, String mob) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        boolean behind = event == CompanionInstantLines.Event.BEHIND;
+        boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || behind && now < fuseHeardThrough) return false;
-        nextShout.put(event, now + 100);
-        if (!behind) fuseHeardThrough = now + 60;
-        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+                || !fuse && now < fuseHeardThrough) return false;
+        nextShout.put(event, now + Math.max(100, event.gap));
+        if (fuse) fuseHeardThrough = now + 60;
+        String line = lines.next(event, owner.getRandom());
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        if (mob == null) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
@@ -173,6 +179,7 @@ final class CompanionSocial {
             var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(12),
                     monster -> CompanionHostiles.observed(owner, monster, 12)
                             || player != null && CompanionHostiles.observed(player, monster, 12));
+            foeSight.look(threats, this);
             owner.nearbySocialThreat = !threats.isEmpty() || player != null && player.level() == owner.level()
                     && !owner.level().getEntitiesOfClass(Monster.class, player.getBoundingBox().inflate(12),
                             monster -> CompanionHostiles.observed(player, monster, 12)).isEmpty();
@@ -181,6 +188,7 @@ final class CompanionSocial {
             // Endermen, zombified piglins and spiders by day are monsters too, but only one after him or the player makes a fight.
             attacked = threats.stream().anyMatch(monster -> monster.getTarget() == owner || player != null && monster.getTarget() == player);
         }
+        foeSight.glance();
         boolean danger = owner.getHealth() <= owner.getMaxHealth() * .35F || owner.isOnFire() || owner.isInLava() || owner.isUnderWater() && owner.getAirSupply() < 40
                 || owner.recovery.active() || owner.nearbyExplosiveThreat;
         boolean combat = owner.getTarget() != null && owner.getTarget().isAlive();
