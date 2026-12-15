@@ -21,6 +21,7 @@ final class CompanionBuildStorage {
     private BlockPos target;
     private boolean closing;
     private long nextSearch;
+    private int lastProgress;
 
     CompanionBuildStorage(CompanionEntity owner) { this.owner = owner; }
 
@@ -61,6 +62,11 @@ final class CompanionBuildStorage {
     CompanionHouse.Result fetch(ServerLevel level, CompanionHouse house, Map<Item, Integer> need, int radius) {
         if (closing) stop();
         if (target == null) {
+            if (house.multiLoad() && lastProgress != house.placed.cardinality()) {
+                lastProgress = house.placed.cardinality();
+                skipped.clear();
+                nextSearch = 0;
+            }
             if (level.getGameTime() < nextSearch || need.isEmpty()) return null;
             var site = house.siteId();
             var building = house.building();
