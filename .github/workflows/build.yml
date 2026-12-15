@@ -33,13 +33,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           # A stacked PR's base is its parent branch: compare against that exact base so the
-          # parent's tests are not credited to the child. A PR into main compares against the
-          # current main, so commits merged from main do not look like this PR's changes.
+          # parent's tests are not credited to the child. Both the PR base and head SHAs are
+          # passed explicitly; the script compares from their merge base, so a moving main or
+          # a temporary merge commit cannot change the answer.
           base="${{ github.event.pull_request.base.sha }}"
-          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
-            base=origin/main
-          fi
-          bash scripts/test-budget.sh --require-new-gametest "$base"
+          head="${{ github.event.pull_request.head.sha }}"
+          bash scripts/test-budget.sh --require-new-gametest "$base" --head "$head"
       # AGENTS.md requires a switch over a project enum to list every constant and to carry no default; the check
       # needs only the JDK and takes about a second, so it runs in this job instead of being remembered by hand.
       - name: Check enum switches

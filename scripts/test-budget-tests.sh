@@ -364,6 +364,141 @@ check "new @GameTest fail (parent branch test is not credited to the child)" 1 '
 check "new @GameTest pass (main base sees the parent test)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$main_base"
 
+d="$(make_git_fixture new-gametest-param-name gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 2; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper helper) { helper.succeed(); }
+}
+EOF
+commit_all "$d" "rename a parameter only"
+check "new @GameTest fail (renamed parameter is not a new test)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-renamed-file gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 3; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+git -C "$d" mv src/main/java/dev/aicompanion/gametest/OreTests.java src/main/java/dev/aicompanion/gametest/IronTests.java
+sed -i 's/class OreTests/class IronTests/' "$d/src/main/java/dev/aicompanion/gametest/IronTests.java"
+commit_all "$d" "rename the test file and class"
+check "new @GameTest fail (a moved test is not a new test)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-void-newline gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 4; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    static final char Q = '"';
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+
+    @net.minecraft.gametest.framework.GameTest(
+        template = "empty",
+        timeoutTicks = 200
+    )
+    public static void
+        realOne(GameTestHelper h) { h.succeed(); }
+
+    @net.minecraft.gametest.framework.GameTest(template = "empty", timeoutTicks = 200)
+    public static void realTwo(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "add a method split after void and a char literal"
+check "new @GameTest pass (void on a later line and a char literal)" 0 '^PASS: production Java changed and 2 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(new_fixture share-textblock gameTestClassShareMin=50 gameTestPoolMin=3162 unitCoverageMin=0)"
+write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
+cat > "$d/src/main/java/dev/aicompanion/gametest/TextBlockExample.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class TextBlockExample {
+    String example = """
+        @GameTest(template = "empty")
+        public static void example(GameTestHelper h) { h.succeed(); }
+        """;
+}
+EOF
+check "class share ignores a @GameTest example inside a text block" 1 '^FAIL: class share 0% < 50%' \
+  bash "$budget" --root "$d" --class-share
+
+d="$(make_git_fixture new-gametest-diverged gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" switch -c target
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+}
+EOF
+commit_all "$d" "target branch removes the old test"
+target="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" switch -c pr "$base"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 5; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    // The PR changes only this comment in the test file.
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "PR changes production and a test comment"
+pr="$(git -C "$d" rev-parse HEAD)"
+check "new @GameTest fail (a test deleted only on the target branch is not new)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$target"
+check "new @GameTest fail with --head (same merge base and exact PR head)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$target" --head "$pr"
+
 # --- usage and configuration -------------------------------------------------------------------
 
 check "--help exits 0" 0 '^Usage:' bash "$budget" --help

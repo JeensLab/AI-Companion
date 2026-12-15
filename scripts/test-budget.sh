@@ -4,9 +4,11 @@
 set -uo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+parser="$script_dir/test-budget-java.py"
 root="$(cd "$script_dir/.." && pwd)"
 mode=""
 mode_arg=""
+head_arg=""
 
 usage() {
   cat <<'EOF'
@@ -15,7 +17,7 @@ test-budget.sh - test budget gate.
 Usage:
   bash scripts/test-budget.sh --class-share [--root DIR]
   bash scripts/test-budget.sh --pool N [--root DIR]
-  bash scripts/test-budget.sh --require-new-gametest BASE [--root DIR]
+  bash scripts/test-budget.sh --require-new-gametest BASE [--head HEAD] [--root DIR]
   bash scripts/test-budget.sh --unit-coverage PCT [--root DIR]
   bash scripts/test-budget.sh --help
 
@@ -32,12 +34,16 @@ Checks:
       FAIL when N is below gameTestPoolMin. N is the number of required game tests
       reported in the shard summary; the floor may only be raised.
   --require-new-gametest BASE
-      Compare BASE...HEAD. When production Java files changed (gametest/**, *Tests.java,
-      package-info.java and module-info.java excluded; deletions count), require at least
-      one added test method with a @GameTest annotation under src/main/java; otherwise FAIL.
-      An annotation-only change, a commented-out annotation, or a qualified
-      @net.minecraft.gametest.framework.GameTest is handled correctly. When only docs,
-      scripts, tests or package metadata changed, print SKIP with the reason instead of a pass.
+      Compare the merge base of BASE and HEAD (or --head HEAD) with HEAD. When production
+      Java files changed (gametest/**, *Tests.java, package-info.java and module-info.java
+      excluded; deletions count), require at least one added test method with a @GameTest
+      annotation under src/main/java; otherwise FAIL. The method key is its name and
+      parameter types, so renaming a parameter, moving or renaming a file, or changing
+      only an annotation is not a new test. Comments, strings, text blocks and character
+      literals are ignored; a qualified @net.minecraft.gametest.framework.GameTest is
+      handled. When only docs, scripts, tests or package metadata changed, print SKIP
+      with the reason instead of a pass. BASE and HEAD are exact commits; the workflow
+      passes the pull request's base and head SHAs.
   --unit-coverage PCT
       SKIP when src/test/java is absent; otherwise FAIL when PCT is below unitCoverageMin.
 
@@ -63,6 +69,11 @@ while [ $# -gt 0 ]; do
       root="$2"
       shift 2
       ;;
+    --head)
+      [ $# -ge 2 ] || usage_error "--head needs a commit"
+      head_arg="$2"
+      shift 2
+      ;;
     --class-share|--pool|--require-new-gametest|--unit-coverage)
       [ -z "$mode" ] || usage_error "only one check can run per invocation (already selected --$mode)"
       mode="${1#--}"
@@ -85,8 +96,15 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$mode" ] || usage_error "no check selected"
+if [ -n "$head_arg" ] && [ "$mode" != "require-new-gametest" ]; then
+  usage_error "--head is only valid with --require-new-gametest"
+fi
 [ -d "$root" ] || usage_error "root directory not found: $root"
 root="$(cd "$root" && pwd)"
+
+if [ ! -f "$parser" ]; then
+  config_error "Java parser not found: $parser"
+fi
 
 threshold_file="$root/gradle.properties"
 [ -f "$threshold_file" ] || config_error "gradle.properties not found under $root"
@@ -116,190 +134,18 @@ require_threshold() {
   threshold_value="$value"
 }
 
-# True when FILE contains a @GameTest annotation outside comments and strings.
-has_gametest_annotation() {
-  awk '
-    BEGIN { in_block = 0; found = 0 }
-    {
-      line = $0; code = ""; i = 1
-      while (i <= length(line)) {
-        c = substr(line, i, 1); n = substr(line, i + 1, 1)
-        if (in_block) {
-          if (c == "*" && n == "/") { in_block = 0; i += 2 } else { i++ }
-        } else if (c == "/" && n == "*") { in_block = 1; i += 2 }
-        else if (c == "/" && n == "/") { break }
-        else if (c == "\"") {
-          code = code c; i++
-          while (i <= length(line)) {
-            c = substr(line, i, 1); code = code c
-            if (c == "\\") { i++; code = code substr(line, i, 1); i++ }
-            else if (c == "\"") { i++; break }
-            else { i++ }
-          }
-        } else { code = code c; i++ }
-      }
-      if (code ~ /^[[:space:]]*@(net\.minecraft\.gametest\.framework\.)?GameTest([^A-Za-z]|$)/) {
-        found = 1; exit
-      }
-    }
-    END { exit(found ? 0 : 1) }
-  ' "$1"
-}
-
-# Count the @GameTest methods present in one production file at a revision. The source is
-# parsed as Java, so block comments, line comments, strings and multiline annotation
-# arguments are handled. A method is keyed by its name and parameter list; an annotation-only
-# change keeps the same key and does not count as a new test.
-new_test_methods_for_path() {
-  python3 - "$1" "$2" "$3" "$4" <<'PY'
-import re
-import subprocess
-import sys
-
-root, base, head, path = sys.argv[1:5]
-
-def read(rev):
-    try:
-        data = subprocess.check_output(
-            ["git", "-C", root, "show", f"{rev}:{path}"],
-            stderr=subprocess.DEVNULL,
-        )
-        return data.decode("utf-8", "replace")
-    except subprocess.CalledProcessError:
-        return ""
-
-def strip_comments(src):
-    out = []
-    i = 0
-    n = len(src)
-    in_block = False
-    while i < n:
-        c = src[i]
-        nxt = src[i + 1] if i + 1 < n else ""
-        if in_block:
-            if c == "*" and nxt == "/":
-                in_block = False
-                i += 2
-            else:
-                i += 1
-        elif c == "/" and nxt == "*":
-            in_block = True
-            i += 2
-        elif c == "/" and nxt == "/":
-            while i < n and src[i] != "\n":
-                i += 1
-        elif c == '"':
-            out.append('""')
-            i += 1
-            while i < n:
-                if src[i] == "\\":
-                    i += 2
-                elif src[i] == '"':
-                    i += 1
-                    break
-                else:
-                    i += 1
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
-
-def parse_params(lines, line_no, start):
-    depth = 0
-    params = []
-    i = line_no
-    pos = start
-    while i < len(lines):
-        line = lines[i]
-        while pos < len(line):
-            ch = line[pos]
-            if ch == "(":
-                depth += 1
-                if depth == 1:
-                    pos += 1
-                    continue
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    return "".join(params), i, pos + 1
-            params.append(ch)
-            pos += 1
-        params.append(" ")
-        i += 1
-        pos = 0
-    return "".join(params), i, 0
-
-def methods(src):
-    code = strip_comments(src)
-    lines = code.splitlines()
-    found = set()
-    pending = False
-    ann_depth = 0
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        if ann_depth > 0:
-            ann_depth += line.count("(") - line.count(")")
-            if ann_depth <= 0:
-                ann_depth = 0
-                pending = True
-                # A method may follow the closing parenthesis on the same line.
-                mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", line)
-                if mm:
-                    params, _, _ = parse_params([line], 0, mm.end() - 1)
-                    found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
-                    pending = False
-            i += 1
-            continue
-        m = re.search(r"@(?:net\.minecraft\.gametest\.framework\.)?GameTest(?![A-Za-z])", line)
-        if m:
-            pending = True
-            after = line[m.end():]
-            ann_depth = after.count("(") - after.count(")")
-            if ann_depth < 0:
-                ann_depth = 0
-            if ann_depth == 0:
-                mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", after)
-                if mm:
-                    params, _, _ = parse_params([after], 0, mm.end() - 1)
-                    found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
-                    pending = False
-            i += 1
-            continue
-        if pending:
-            if line.strip() == "" or line.lstrip().startswith("@"):
-                i += 1
-                continue
-            mm = re.search(r"\bvoid\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", line)
-            if mm:
-                params, end_i, _ = parse_params(lines, i, mm.end() - 1)
-                found.add(mm.group(1) + "(" + re.sub(r"\s+", " ", params).strip() + ")")
-                pending = False
-                i = end_i
-                continue
-            pending = False
-        i += 1
-    return found
-
-before = methods(read(base))
-after = methods(read(head))
-print(len(after - before))
-PY
-}
-
 check_class_share() {
-  local dir="$root/src/main/java" min total tests share file
+  local dir="$root/src/main/java" min total tests share
+  command -v python3 >/dev/null 2>&1 || config_error "python3 is required for --class-share"
   [ -d "$dir" ] || config_error "no src/main/java under $root"
   require_threshold gameTestClassShareMin no yes
   min="$threshold_value"
   total=$(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java' | wc -l | tr -d ' ')
   [ "$total" -gt 0 ] || config_error "no Java files under $dir"
-  tests=0
-  while IFS= read -r file; do
-    if has_gametest_annotation "$file"; then
-      tests=$((tests + 1))
-    fi
-  done < <(find "$dir" -type f -name '*.java' ! -name 'package-info.java' ! -name 'module-info.java')
+  tests=$(python3 "$parser" class-share "$root") || config_error "could not parse Java files under $dir"
+  case "$tests" in
+    ''|*[!0-9]*) config_error "could not count Java files declaring @GameTest" ;;
+  esac
   share=$(( tests * 100 / total ))
   printf 'test-budget: class share\n'
   printf '  root: %s\n' "$root"
@@ -359,18 +205,24 @@ check_unit_coverage() {
 }
 
 check_require_new_gametest() {
-  local base head changed prod_list added path n
+  local base head merge changed prod_list added path n
   command -v git >/dev/null 2>&1 || config_error "git is not available"
   command -v python3 >/dev/null 2>&1 || config_error "python3 is required for --require-new-gametest"
   git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || config_error "not a git repository: $root"
   base=$(git -C "$root" rev-parse --verify --quiet "${mode_arg}^{commit}") || config_error "BASE is not a commit: $mode_arg"
-  head=$(git -C "$root" rev-parse --verify --quiet HEAD) || config_error "HEAD is not a commit in $root"
+  if [ -n "$head_arg" ]; then
+    head=$(git -C "$root" rev-parse --verify --quiet "${head_arg}^{commit}") || config_error "HEAD is not a commit: $head_arg"
+  else
+    head=$(git -C "$root" rev-parse --verify --quiet HEAD) || config_error "HEAD is not a commit in $root"
+  fi
+  merge=$(git -C "$root" merge-base "$base" "$head") || config_error "no merge base for $base and $head"
   printf 'test-budget: new GameTest requirement\n'
   printf '  root: %s\n' "$root"
   printf '  base: %s\n' "$base"
   printf '  head: %s\n' "$head"
-  changed=$(git -C "$root" diff --name-only --diff-filter=ACMRD "$base...$head" -- 'src/main/java') \
-    || config_error "git diff failed for $base...$head"
+  printf '  merge base: %s\n' "$merge"
+  changed=$(git -C "$root" diff --name-only --diff-filter=ACMRD "$merge" "$head" -- 'src/main/java') \
+    || config_error "git diff failed for $merge..$head"
   prod_list=""
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -384,33 +236,24 @@ check_require_new_gametest() {
   done <<< "$changed"
   if [ -z "$prod_list" ]; then
     printf '  production Java files changed: none\n'
-    printf 'SKIP: no production Java files changed between %s and %s (only docs, scripts, tests or package metadata); a new @GameTest is not required\n' "$base" "$head"
+    printf 'SKIP: no production Java files changed between %s and %s (only docs, scripts, tests or package metadata); a new @GameTest is not required\n' "$merge" "$head"
     return 0
   fi
   printf '  production Java files changed:\n'
   printf '%s' "$prod_list" | while IFS= read -r path; do
     [ -n "$path" ] && printf '    %s\n' "$path"
   done
-  added=0
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    case "$path" in
-      *.java) ;;
-      *) continue ;;
-    esac
-    n=$(new_test_methods_for_path "$root" "$base" "$head" "$path") \
-      || config_error "could not parse test methods in $path"
-    case "$n" in
-      ''|*[!0-9]*) config_error "could not count test methods in $path" ;;
-    esac
-    added=$((added + n))
-  done <<< "$changed"
+  n=$(python3 "$parser" added "$root" "$merge" "$head") || config_error "could not parse test methods between $merge and $head"
+  case "$n" in
+    ''|*[!0-9]*) config_error "could not count test methods between $merge and $head" ;;
+  esac
+  added=$n
   printf '  added test methods: %s\n' "$added"
   if [ "$added" -ge 1 ]; then
     printf 'PASS: production Java changed and %s added test method(s) found\n' "$added"
     return 0
   fi
-  printf 'FAIL: production Java changed but no test method was added between %s and %s\n' "$base" "$head"
+  printf 'FAIL: production Java changed but no test method was added between %s and %s\n' "$merge" "$head"
   return 1
 }
 
