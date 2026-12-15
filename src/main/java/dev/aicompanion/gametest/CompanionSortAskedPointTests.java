@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAskedPoint;
@@ -42,6 +43,16 @@ public final class CompanionSortAskedPointTests {
         for (Group group : Group.values()) helper.assertTrue(chestsHolding(chests, group) <= 1, group + " is in several chests " + sorted);
     }
 
+    @GameTest(template = "empty")
+    public static void sortDoesNotPromiseAnImmediateStartBeforeSubmission(GameTestHelper helper) {
+        helper.assertTrue(CompanionDialogue.acknowledge(List.of(SORT)).isBlank(), "Sorting promised before the queue was checked");
+        var wood = new PlannedAction("gather_wood", 0, 1);
+        helper.assertTrue(CompanionDialogue.acknowledge(List.of(SORT, wood)).isBlank(), "Announced the next step before sorting");
+        helper.assertTrue(CompanionDialogue.acknowledge(List.of(wood, SORT)).equals(CompanionDialogue.acknowledge(List.of(wood))),
+                "A later sorting silenced the first step");
+        helper.succeed();
+    }
+
     /** The sorting waits behind another task and the player walks 40 blocks off meanwhile: the chests by the asked point are sorted. */
     @GameTest(template = "tall_tree", timeoutTicks = 3000)
     public static void sortQueuedBehindAnotherTaskIsDoneWhereAsked(GameTestHelper helper) {
@@ -51,7 +62,9 @@ public final class CompanionSortAskedPointTests {
         CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
         CompanionAskedPoint asked = askedAt(helper, player.position());
         link.submit(List.of(new PlannedAction("wait", 4, 1)), "gametest-sort-asked-first", () -> false);
-        var report = link.submit(List.of(SORT), "gametest-sort-asked", () -> false, asked);
+        var notices = new ArrayList<String>();
+        var report = link.submit(List.of(SORT), "gametest-sort-asked", () -> false, asked, notices::add);
+        helper.assertTrue(notices.size() == 1 && notices.getFirst().contains("в очереди"), "No queue notice: " + notices);
         boolean[] away = {false};
         helper.onEachTick(() -> {
             if (!away[0]) { player.teleportTo(player.getX() + 40, player.getY(), player.getZ()); away[0] = true; }
@@ -91,7 +104,10 @@ public final class CompanionSortAskedPointTests {
         CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
         Map<Item, Integer> before = totals(companion, chests);
         CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
-        var report = link.submit(List.of(SORT), "gametest-sort-asked-far", () -> false, askedAt(helper, helper.absoluteVec(new Vec3(1000.5, 1, 1000.5))));
+        var notices = new ArrayList<String>();
+        var asked = askedAt(helper, helper.absoluteVec(new Vec3(1000.5, 1, 1000.5)));
+        var report = link.submit(List.of(SORT), "gametest-sort-asked-far", () -> false, asked, notices::add);
+        helper.assertTrue(notices.equals(List.of("Проверю сундуки.")), "Unexpected notice for immediate sorting: " + notices);
         helper.succeedWhen(() -> {
             helper.assertTrue(report.isDone(), "The sorting has not run yet");
             link.close();

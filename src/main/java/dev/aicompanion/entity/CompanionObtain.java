@@ -67,6 +67,8 @@ public final class CompanionObtain {
     /** A bench stands within his reach: a 3x3 recipe needs no log for a new one. */
     boolean bench;
     final Map<String, Integer> bag = new HashMap<>();
+    /** The order counts only what it brings: an item already in the bag is not its answer. */
+    boolean newOnly;
     final List<Step> steps = new ArrayList<>();
     final Set<String> active = new HashSet<>();
     String why;
@@ -175,18 +177,27 @@ public final class CompanionObtain {
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
                             java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
                             java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, reachable, whyNot, loose, false);
+    }
+
+    /** The same where the order counts only what it brings: an item already in the bag is not its answer. */
+    public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
+                            java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
+                            java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
+                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly) {
         boolean[] viaNether = {false};
-        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose), level, trip, viaNether[0]);
+        return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, reachable, whyNot, loose, newOnly), level, trip, viaNether[0]);
     }
 
     static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
                                 java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
-                                java.util.function.Function<Item, CompanionObsidian.Loose> loose) {
+                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly) {
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
         CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose);
+        planner.newOnly = newOnly;
         planner.ordered = planner.name(item);
         // What lies about him of this very item is taken by the one geometry way before anything is made of it — a planks
         // block, a lapis block, a pumpkin in the air, a stripped block as it lies: the same rule for every block, no names
@@ -210,11 +221,14 @@ public final class CompanionObtain {
             else lying = reachable.apply(item);
         }
         planner.noteSeen(item, lying);
+        // An order that counts only what it brings has no answer in the bag when no block of the item stands: the bag is
+        // cleared for planning, so the chain says what it sees instead of «Готово» over the item of an order before.
+        if (newOnly && (lying == null || !lying.some())) planner.bag.put(key(item), 0);
         // The bag is the answer only when no block of the item stands about him (the owner, 28.11: gold from the blocks of
         // before met an order whose planned gold block still stood on his staircase, and a second «добудь калитку» answered
         // «готово» over the gate on the map). A block that stands is planned even when the bag already holds the count; the
         // count asked is met from the bag only where the world has no block of it at all.
-        if ((lying == null || !lying.some()) && carried(carried, item) >= count) return new Plan(List.of(), null);
+        if (!newOnly && (lying == null || !lying.some()) && carried(carried, item) >= count) return new Plan(List.of(), null);
         // A block that makes the item (a lapis block for nine lapis) is no block OF the item: its own break gives the block, not
         // the item, so the chain gathers the block and crafts it (produce's storage step below). A block that IS the item, or
         // drops it, is taken as it lies.
@@ -250,7 +264,7 @@ public final class CompanionObtain {
         // Stone is a family inside a chain only: asked for by name, digging promises cobblestone and nothing else.
         if (target.equals(STONE) && item != Items.COBBLESTONE)
             return new Plan(List.of(), carried(carried, item) >= count ? null : "Камень копаю какой попадётся: именно «" + name(item) + "» добыть не умею.");
-        if (planner.bag.getOrDefault(target, 0) >= count) return new Plan(List.of(), null);
+        if (!newOnly && planner.bag.getOrDefault(target, 0) >= count) return new Plan(List.of(), null);
         // The wood families are named by the exact item at the top: «доски» means real planks in the bag at the end.
         boolean ok = target.equals(PLANKS) || target.equals("minecraft:stick")
                 ? planner.need(target, count, 1) && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64)

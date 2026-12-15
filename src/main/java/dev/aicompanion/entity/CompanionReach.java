@@ -38,12 +38,12 @@ public final class CompanionReach {
     /** How far from a block a cell he works it from may be: a player's own block reach, one rule for every way and pickup. */
     public static final double WORK_REACH = 4.5D;
 
-    public enum Way { WALK, ACROSS, UP, BRIDGE, DOWN, NONE }
+    public enum Way { WALK, ACROSS, UP, BRIDGE, DOWN, WAIT, NONE }
 
     /** The way to the block and what it asks: for UP the least steps of soil, for BRIDGE the cells of floor, else why there is none. */
     public record How(Way way, int steps, int gap, String why) {
         public How(Way way, int steps) { this(way, steps, 0, ""); }
-        public boolean yes() { return way != Way.NONE; }
+        public boolean yes() { return way != Way.NONE && way != Way.WAIT; }
         public boolean up() { return way == Way.UP; }
         public boolean bridge() { return way == Way.BRIDGE; }
         /** The shape of the way, as the decision line names it. */
@@ -53,6 +53,7 @@ public final class CompanionReach {
                 case UP -> "column";
                 case BRIDGE -> "bridge";
                 case DOWN -> "step down";
+                case WAIT -> "searching";
                 case NONE -> "none";
             };
         }
@@ -125,6 +126,24 @@ public final class CompanionReach {
                     if (level.clip(new ClipContext(eye, block.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType()
                             == HitResult.Type.MISS) stands.add(cell);
                 }
+            }
+        }
+        if (stands.contains(feet)) {
+            // He already stands in a cell that reaches it: no search is needed to know that he is there.
+            return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
+        }
+        if (!stands.isEmpty() && (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch())) {
+            // A navigation that cannot search now has not refused the stands: the walk may still be there.
+            return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
+        }
+        if (!wet && !stands.isEmpty()) {
+            // A cell beside the block is a way only if he can walk to it from where he is now: a camera sealed in bedrock has
+            // stands beside the pumpkin outside, but no path to any of them. A search that is still running is not an answer.
+            int before = c.work.route.busyAnswers();
+            var path = c.work.route.toCells(stands);
+            if (path == null) {
+                if (c.work.route.busyAnswers() != before) return new How(Way.WAIT, 0, 0, "searching");
+                stands.clear();
             }
         }
         if (!stands.isEmpty()) {

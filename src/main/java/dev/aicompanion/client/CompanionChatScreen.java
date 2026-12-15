@@ -796,6 +796,11 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
+    static void sortingNotice(String text, String trace) {
+        OpenRouterClient.recordSpokenLine(text);
+        addVoiceReply(text, trace, "sorting");
+    }
+
     static void jokeReply(String story, String trace) {
         String text = "Внимание, анекдот. " + story;
         OpenRouterClient.recordSpokenLine(text);
@@ -976,7 +981,8 @@ public final class CompanionChatScreen extends Screen {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
-                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get());
+                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(),
+                OpenRouterConfig.BUILD_WAY.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
