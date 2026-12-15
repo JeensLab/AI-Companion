@@ -101,10 +101,11 @@ public final class CompanionGoalResumeAndPitTests {
         h.onEachTick(() -> h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r)));
     }
 
-    /** No bench, no stone pickaxe and no tree in reach: the top-up gives the wood part up, and the dig step after it is not begun; the goal stops for the missing wood. */
+    /** No bench, no second stone pickaxe, an iron one kept for ore and no tree in reach: the top-up gives the wood part up, and the dig step after it is not begun; the goal stops for the missing wood. */
     @GameTest(template = "marathon_cave", batch = "kit_gate", timeoutTicks = 2400, skyAccess = true)
     public static void aTopUpWithoutATreeDoesNotStartTheDescent(GameTestHelper h) {
         ItemStack[] bag = supplies(32, 0);
+        bag[0].setDamageValue(bag[0].getMaxDamage() - CompanionMineGoalStopsTests.WORN_LEFT);
         bag[6] = ItemStack.EMPTY;
         Rig r = rig(h, false, bag);
         start(h, r, 1);

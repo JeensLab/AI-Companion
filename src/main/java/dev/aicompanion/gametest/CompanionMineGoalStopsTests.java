@@ -47,7 +47,9 @@ public final class CompanionMineGoalStopsTests {
     private static final int MINE_STEP_CELLS = 3;
     private static final float CUT_SHORT_HEALTH = 7;
     /** Wear left of an iron pickaxe that is kept for ore (CompanionExpeditionDig.SPARE_DURABILITY is more). */
-    private static final int WORN_LEFT = 20;
+    static final int WORN_LEFT = 20;
+    /** Torches of the trip with no tree: enough for it, and too few (CompanionMilestones.TORCHES_WOODLESS is between). */
+    private static final int TORCHES_LEFT = 30, TORCHES_TOO_FEW = 12;
 
     private CompanionMineGoalStopsTests() { }
 
@@ -251,13 +253,13 @@ public final class CompanionMineGoalStopsTests {
     }
 
     /**
-     * Run full135-s7/retreat and its like: up on the surface after a retreat, no stone pickaxe and no stick left, the only tree within reach long
-     * felled. The goal stopped for want of wood with a good iron pickaxe, torches and bread in the bag, and «продолжай» only looked for the
-     * same tree again. The iron pickaxe digs the rock as well: he goes down with what he has and brings the diamond.
+     * Run full135-s7/retreat and its like: up on the surface by his dug mine after a retreat, no stone pickaxe and no stick left, the only tree
+     * within reach long felled. The goal stopped for want of wood with a good iron pickaxe, torches and bread in the bag, and «продолжай» only
+     * looked for the same tree again. The iron pickaxe digs the rock as well: he goes down with what he has and brings the diamond.
      */
-    @GameTest(template = "marathon_cave", timeoutTicks = GOAL_TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_stops_woodless", timeoutTicks = GOAL_TIMEOUT)
     public static void goesDownWithHisIronPickaxeWhenThereIsNoTreeForStoneOnes(GameTestHelper h) {
-        CompanionDiamondGoalTests.Rig r = onTheSurfaceWithoutWood(h, 0);
+        CompanionDiamondGoalTests.Rig r = onTheSurfaceWithoutWood(h, 0, TORCHES_LEFT);
         h.onEachTick(() -> {
             h.assertTrue(r.c().isAlive(), "Died | " + CompanionDiamondGoalTests.report(h, r));
             h.assertTrue(CompanionDiamondGoalTests.state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + CompanionDiamondGoalTests.report(h, r));
@@ -267,24 +269,35 @@ public final class CompanionMineGoalStopsTests {
     }
 
     /** The same with an iron pickaxe all but worn out: it is kept for ore and digs no rock, so he does not go down with it; the goal stops and says it wants wood. */
-    @GameTest(template = "marathon_cave", timeoutTicks = GOAL_TIMEOUT)
+    @GameTest(template = "marathon_cave", batch = "mine_stops_woodless", timeoutTicks = GOAL_TIMEOUT)
     public static void staysUpWithAWornIronPickaxeWhenThereIsNoTree(GameTestHelper h) {
-        CompanionDiamondGoalTests.Rig r = onTheSurfaceWithoutWood(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - WORN_LEFT);
+        staysUp(h, onTheSurfaceWithoutWood(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - WORN_LEFT, TORCHES_LEFT));
+    }
+
+    /** The same with a good iron pickaxe and a handful of torches: none are made below without sticks, so he would dig on in the dark; the goal stops as well. */
+    @GameTest(template = "marathon_cave", batch = "mine_stops_woodless", timeoutTicks = GOAL_TIMEOUT)
+    public static void staysUpWithAHandfulOfTorchesWhenThereIsNoTree(GameTestHelper h) {
+        staysUp(h, onTheSurfaceWithoutWood(h, 0, TORCHES_TOO_FEW));
+    }
+
+    private static void staysUp(GameTestHelper h, CompanionDiamondGoalTests.Rig r) {
+        int surface = r.c().mineSite().entrance().getY();
         h.onEachTick(() -> {
-            h.assertTrue(!r.c().mineSite().exists(), "He began a mine with a worn pickaxe: " + CompanionDiamondGoalTests.report(h, r));
+            h.assertTrue(r.c().getY() >= surface - SURFACE_MARGIN, "He went down: " + CompanionDiamondGoalTests.report(h, r));
             if (CompanionDiamondGoalTests.state(h, r) != CompanionAgenda.State.BLOCKED) return;
             h.assertTrue(CompanionDiamondGoalTests.goal(h, r).reason().contains("дерева"), "Stopped for another reason: " + CompanionDiamondGoalTests.report(h, r));
             h.succeed();
         });
     }
 
-    /** By the entrance to be, no tree anywhere, no stone pickaxe, stick or board in the bag; the iron pickaxe has this much damage. The goal is taken up. */
-    private static CompanionDiamondGoalTests.Rig onTheSurfaceWithoutWood(GameTestHelper h, int damage) {
+    /** By the entrance of his dug mine, no tree anywhere, no stone pickaxe, stick or board in the bag; the iron pickaxe has this much damage. The goal is taken up. */
+    private static CompanionDiamondGoalTests.Rig onTheSurfaceWithoutWood(GameTestHelper h, int damage, int torches) {
         ItemStack iron = new ItemStack(Items.IRON_PICKAXE);
         iron.setDamageValue(damage);
-        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, true, iron, new ItemStack(Items.STONE_SWORD), new ItemStack(Items.BREAD, 13), new ItemStack(Items.TORCH, 30),
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, true, iron, new ItemStack(Items.STONE_SWORD), new ItemStack(Items.BREAD, 13), new ItemStack(Items.TORCH, torches),
                 new ItemStack(Items.COBBLESTONE, 46), new ItemStack(Items.CRAFTING_TABLE));
         r.c().setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        carveMine(h, r.c(), 0);
         CompanionDiamondGoalTests.start(h, r, 1);
         return r;
     }
