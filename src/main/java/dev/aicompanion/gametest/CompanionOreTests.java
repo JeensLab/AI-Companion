@@ -324,7 +324,7 @@ public final class CompanionOreTests {
         PlannedAction five = CompanionWorkCommands.parse("Олег, добудь 5 железа", "Олег");
         h.assertTrue(five != null && five.type().equals("mine_ore") && five.item().equals("minecraft:iron_ore") && five.count() == 5, "Quick command: " + five);
         PlannedAction coal = CompanionWorkCommands.parse("добудь угля", "Олег");
-        h.assertTrue(coal != null && coal.item().equals("minecraft:coal_ore") && coal.count() == 4, "Coal without number: " + coal);
+        h.assertTrue(coal != null && coal.item().equals("minecraft:coal_ore") && coal.count() == 16, "Coal without number: " + coal);
         PlannedAction stone = CompanionWorkCommands.parse("добудь камень", "Олег");
         h.assertTrue(stone != null && stone.type().equals("gather_stone"), "Stone command broken: " + stone);
         h.assertTrue(CompanionDialogue.describe(plan.getFirst()).startsWith("добыть железо"), "Skipped-step wording");

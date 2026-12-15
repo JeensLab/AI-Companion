@@ -315,6 +315,10 @@ public final class CompanionPlanRunner {
                 if (kind == null) run.noTreeAny = true; else run.noTreeKinds.add(kind);
                 return giveUpObtain(run, index, result.message());
             }
+            // No tree to be had is the end of the chain: its replan would ask the same search again (a mine's own pickaxe for the
+            // ore, its sticks for the craft), and the goal blocks on that reason at once.
+            if (inObtain && !result.success() && result.message() != null && result.message().contains(NO_TREE))
+                return giveUpObtain(run, index, result.message());
             // A step of an obtain chain that did not succeed is planned around, even a partial gather the plan would go on after:
             // the stop comes only if the new plan is the same as before the step (nothing was gained).
             if (inObtain && !result.success() && verdict.decision() != Decision.RETRY && !"cancelled".equals(verdict.reason())) {
@@ -329,7 +333,11 @@ public final class CompanionPlanRunner {
                 case CONTINUE -> {
                     run.reports.add(result.message());
                     if (inObtain) {
-                        if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
+                        // The chain is planned again for what is still to make; a chain whose last step was this one is done, and
+                        // its verify counts the bag as the plan left it. Replanning over a met promise re-asked the world for
+                        // what it no longer has (the obsidian of his own bucket: «а лавы рядом больше нет»).
+                        boolean restToPlan = index + 1 < run.obtainEnd && !"verify_item".equals(run.plan.get(index + 1).type());
+                        if (restToPlan) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); }
                     }
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);

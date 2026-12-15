@@ -159,8 +159,9 @@ final class CompanionPicking {
     /** What the broken blocks dropped so far: progress for the watchdog while the drops are walked to. */
     int due() { return due; }
 
-    /** What he broke is not in his bag yet: descending his own column or walking to the drop is not standing still. */
-    boolean waitingForHisDrop() { return due > got(); }
+    /** What he broke is not in his bag yet: descending his own column or walking to the drop is not standing still. Only
+     *  while its own gather runs: a drop given up by one gather is no standstill of the next order. */
+    boolean waitingForHisDrop() { return w.job == CompanionWork.Job.BLOCK && due > got(); }
 
     String jobName() { return "сбор: «" + name() + "» (" + got() + " из " + wanted + ")"; }
 

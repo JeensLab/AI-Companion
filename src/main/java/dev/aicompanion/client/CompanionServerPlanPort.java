@@ -436,7 +436,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             int lying = 0;
             // The pickup is no step of the errand's own (only the digging and the way back run there): a drop in the Nether is
             // fetched by the chase as he digs, not by a step of the chain.
-            if (!leafOrder && !away) lying = dev.aicompanion.entity.CompanionPickUp.lying(level, companion.blockPosition(), companion.pickUpRadius(),
+            if (!leafOrder && !away) lying = dev.aicompanion.entity.CompanionPickUp.lyingOf(level, companion.blockPosition(), companion.pickUpRadius(),
                     item, companion.getOwnerId());
             var plan = companion.obtainPlan(item, need);
             if (plan.refused() && lying == 0) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
@@ -567,6 +567,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     public static int limitSeconds(PlannedAction action) {
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
+        // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
+        if ("build_house".equals(action.type())) return 0;
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.

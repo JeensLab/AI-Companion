@@ -574,7 +574,9 @@ public final class CompanionWork {
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
             case "give_items" -> {
-                if (!"logs".equals(item) && !"food".equals(item) && !"all".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
+                // «Принеси калитку»: the member of the kind he carries is the one handed over.
+                if (item.startsWith("#")) item = CompanionItemLookup.carriedMember(owner, item);
+                if (item == null || !"logs".equals(item) && !"food".equals(item) && !"all".equals(item) && (ResourceLocation.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(item))))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
                 job = Job.GIVE; phase = Phase.HAND;
             }
@@ -784,12 +786,10 @@ public final class CompanionWork {
         if (job != Job.HOUSE && owner.actionAnimation() != 0) return;
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
-        // The mine's own finish is no waiting either: once its promise is met (the blocks broken or the bag holding it) the way
-        // down and the drop come first, never the pending drop gating the work out of finishMine (the owner, 27.11: the ore
-        // order stood on its column for five minutes because no cleanup was ever asked). The drops of the blocks still to come
-        // are waited for as before: the cobblestone of the way is what plugs the spring of the next ore.
+        // The mine's own finish waits for its drop like any other work: a promise met in the blocks broken is no answer while
+        // the drop of those blocks still lies about him (the ore order ended «в сумке прибавилось 0» with its drop one step
+        // away). A drop below his own column is no wait at all (waitsBelowHisColumn): the column is the way down to it.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && job != Job.OBSIDIAN && !orePromiseMet()
                 && owner.hasPendingLoot() && !foundation.onScaffold() && !owner.loot.waitsBelowHisColumn() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
 
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would

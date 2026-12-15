@@ -292,6 +292,27 @@ public final class CompanionItemLookup {
     }
 
     /** The items a tag names («#minecraft:fences» every fence), in the registry's own order; empty for an unknown tag. */
+    /**
+     * The member of a kind a craft can make of what he carries («сделай забор»: the fence whose planks and sticks are there),
+     * or null when the kind names nothing. The chain is asked only where no recipe of the member is known at all.
+     */
+    public static String craftableMember(CompanionEntity c, String group, int count) {
+        for (Item member : members(group)) {
+            String id = BuiltInRegistries.ITEM.getKey(member).toString();
+            if (CompanionCraftCosts.supportsCraft(id, count) || !c.obtainPlan(id, Math.max(1, count)).refused()) return id;
+        }
+        return null;
+    }
+
+    /** The member of a kind he carries now («принеси калитку»: the gate in the bag is the one handed over), or null. */
+    public static String carriedMember(CompanionEntity c, String group) {
+        for (Item member : members(group)) {
+            String id = BuiltInRegistries.ITEM.getKey(member).toString();
+            if (c.carriedCount(id) > 0) return id;
+        }
+        return null;
+    }
+
     public static List<Item> members(String tag) {
         ResourceLocation id = ResourceLocation.tryParse(tag.startsWith("#") ? tag.substring(1) : tag);
         if (id == null) return List.of();
