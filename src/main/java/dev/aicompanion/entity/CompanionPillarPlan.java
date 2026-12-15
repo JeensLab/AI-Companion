@@ -259,6 +259,12 @@ final class CompanionPillarPlan {
      */
     static CompanionPillar.Column nextFoot(CompanionPillar pillar, ServerLevel level, BlockPos targetPos) {
         pillar.footUnknown = false;
+        // In the air the navigation can return no path before a search has even begun: that is not "no way to this foot".
+        // Keep the candidate, say the answer is not known yet, and ask again when the navigation can search (the jump).
+        if (!(pillar.owner.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) {
+            pillar.footUnknown = true;
+            return null;
+        }
         for (int asked = 0; asked < FEET_TRIES && pillar.feetAsked < pillar.feet.size(); asked++) {
             CompanionPillar.Column candidate = pillar.feet.get(pillar.feetAsked);
             int busy = pillar.owner.work.route.busyAnswers();

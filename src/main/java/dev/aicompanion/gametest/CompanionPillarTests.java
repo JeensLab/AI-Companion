@@ -367,6 +367,40 @@ public final class CompanionPillarTests {
         helper.succeed();
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aJumpAtTheStartDoesNotRefuseTheClimb(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        BlockPos targetBlock = new BlockPos(10, 10, 8);
+        helper.setBlock(targetBlock, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetBlock);
+        int[] ticks = {0};
+        boolean[] jumped = {false};
+        boolean[] ready = {false};
+        helper.onEachTick(() -> {
+            ticks[0]++;
+            if (ticks[0] == 8) {
+                companion.getJumpControl().jump();
+                jumped[0] = true;
+            }
+            if (!jumped[0] || ticks[0] <= 8 || ready[0]) return;
+            var outcome = companion.temporaryPillar().tickTowardCell(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+            helper.assertTrue(outcome != CompanionPillar.Outcome.FAILED,
+                    "The jump start refused the climb: " + outcome + " " + companion.temporaryPillar().failureReason());
+            if (outcome == CompanionPillar.Outcome.READY) {
+                ready[0] = true;
+                companion.temporaryPillar().requestCleanup();
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(jumped[0] && ready[0], "The climb did not reach READY after a jump start: " + diagnostic(companion));
+            helper.assertTrue(!companion.isRecoveringSupports(), "The supports were not cleaned up: " + diagnostic(companion));
+            helper.assertTrue(companion.getTemporarySupportCount() == 0, "The supports were left in the world: " + diagnostic(companion));
+            helper.assertTrue(companion.onGround(), "The cleanup finished while he was still falling: " + diagnostic(companion));
+            helper.assertTrue(count(companion, Items.DIRT) == 64, "The soil was not returned: " + count(companion, Items.DIRT) + ", " + diagnostic(companion));
+        });
+    }
+
     private static CompanionEntity flat(GameTestHelper helper) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
             helper.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
