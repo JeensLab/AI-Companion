@@ -44,14 +44,25 @@ public final class CompanionComeFromMineTests {
      * «Не могу к тебе пройти». The drops are his, and so is the player: the way to them goes round the stairs, then he climbs.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
-    public static void comesUpHisStairsAfterTakingTheDropsLyingUnderThem(GameTestHelper h) {
+    public static void comesUpHisStairsAfterTakingTheDropsLyingUnderThem(GameTestHelper h) { comesUp(h, false); }
+
+    /** The same with stairs he cut up to the surface in a mine begun on the ground: they are in the record as the way above, not as its stands. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void comesUpTheStairsHeCutToTheSurfaceAfterTakingTheDropsLyingUnderThem(GameTestHelper h) { comesUp(h, true); }
+
+    private static void comesUp(GameTestHelper h, boolean cutUp) {
         mountain(h, false);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
         // A torch of his set in the tunnel ends it: what holds a torch is not dug.
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.TORCH)) c.setItem(slot, ItemStack.EMPTY);
-        carveMine(h, c, 0);
-        BlockPos foot = c.mineSite().foot(), step = foot.relative(Direction.NORTH).below(), pocket = step.relative(Direction.SOUTH, POCKET);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        if (cutUp) {
+            c.mineSite().clear();
+            c.mineSite().start(stairs.getFirst().relative(Direction.SOUTH, POCKET), Direction.SOUTH);
+            for (BlockPos stand : stairs.reversed()) c.mineSite().wayCut(stand);
+        }
+        BlockPos foot = stairs.getLast(), step = foot.relative(Direction.NORTH).below(), pocket = step.relative(Direction.SOUTH, POCKET);
         // The next step down, dug and not yet in the record.
         for (int up = 0; up < 3; up++) h.getLevel().setBlock(step.above(up), Blocks.AIR.defaultBlockState(), 2 | 16);
         shell(h, step, pocket);
@@ -74,7 +85,7 @@ public final class CompanionComeFromMineTests {
             CompanionActionResult result = ended(h, c, order[0]);
             h.assertTrue(result.success() && c.getBlockY() >= surface, "He said «" + result.message() + "» at " + c.blockPosition().toShortString() + " | " + report(c));
             h.assertTrue(count(c, Items.DIORITE) == DROPS, "The drops were left: " + count(c, Items.DIORITE) + " | " + report(c));
-            for (BlockPos stand : c.mineSite().stands())
+            for (BlockPos stand : stairs)
                 h.assertTrue(!h.getLevel().getBlockState(stand.below()).isAir(), "He dug out the floor of his stair at " + stand.toShortString() + " | " + report(c));
         });
     }
