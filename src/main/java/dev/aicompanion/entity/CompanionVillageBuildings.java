@@ -16,7 +16,13 @@ import java.util.Locale;
  */
 public final class CompanionVillageBuildings {
     /** {@code path} is a village path or a namespaced template; the size is the template's (the catalogue test compares it): width, depth, height. */
-    public record Building(String name, String kind, String path, int width, int depth, int height) {
+    public record Building(String name, String kind, String path, int width, int depth, int height, int upperFloor, String englishName) {
+        /** Highest walkable storey, measured at the feet. Roof ledges are not safe return routes. */
+        public Building(String name, String kind, String path, int width, int depth, int height) {
+            this(name, kind, path, width, depth, height, 1, null);
+        }
+        /** Both chalets have three blocks of clearance above the upper floor. */
+        int eaves() { return upperFloor + 3; }
         public ResourceLocation template() { return path.contains(":") ? ResourceLocation.parse(path) : ResourceLocation.withDefaultNamespace("village/" + path); }
         /** The village type of the template: plains, desert, savanna, taiga or snowy. */
         public String biome() { return path.substring(path.indexOf(':') + 1, path.indexOf('/')); }
@@ -25,8 +31,8 @@ public final class CompanionVillageBuildings {
     /** A kind of building: what a player calls it (forms «построй кузницу»), and the stem that tells a model's invention is of that kind. */
     private record Kind(String label, String stem, List<String> forms) { }
 
-    /** The ceiling of a building: its width x depth x height in blocks, and its height alone (the tallest one he finished from dirt scaffolding when the catalogue was chosen). */
-    public static final int MAX_VOLUME = 1500, MAX_HEIGHT = 11;
+    /** Bounds of the largest catalogue blueprint, including its empty interior. */
+    public static final int MAX_VOLUME = 35 * 27 * 20, MAX_HEIGHT = 20;
 
     private static final List<Kind> KINDS = List.of(
             new Kind("дом", "дом", List.of()),
@@ -35,7 +41,15 @@ public final class CompanionVillageBuildings {
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
-    private static final List<Building> ALL = List.of(
+    /** The five upgrades occupy the first house slots, independently of the alphabetical village list. */
+    public static final List<Building> HOMES = List.of(
+            new Building("стартовый дом", "дом", "aicompanion:taiga/homes/01_survival_shelter", 7, 7, 5, 1, "Starter Home"),
+            new Building("еловый дом на двоих", "дом", "aicompanion:taiga/homes/02_spruce_house_for_two", 11, 9, 7, 1, "Spruce House for Two"),
+            new Building("дом-мастерская", "дом", "aicompanion:taiga/homes/03_workshop_house", 13, 10, 8, 1, "Workshop House"),
+            new Building("альпийское шале", "дом", "aicompanion:taiga/homes/04_alpine_chalet", 21, 19, 16, 6, "Alpine Chalet"),
+            new Building("большое шале", "дом", "aicompanion:taiga/homes/05_grand_chalet", 35, 27, 20, 6, "Grand Chalet"));
+
+    private static final List<Building> VILLAGE = List.of(
             new Building("кузница равнин", "кузница", "plains/houses/plains_armorer_house_1", 9, 8, 8),
             new Building("деревенский дом", "дом", "plains/houses/plains_small_house_1", 7, 7, 7),
             new Building("деревенский дом 2", "дом", "plains/houses/plains_small_house_2", 7, 7, 7),
@@ -57,12 +71,21 @@ public final class CompanionVillageBuildings {
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
+    private static final List<Building> ALL = java.util.stream.Stream.concat(VILLAGE.stream(), HOMES.stream()).toList();
+
     private CompanionVillageBuildings() { }
 
     public static List<Building> all() { return ALL; }
 
-    /** The kinds of the catalogue (the labels of {@link Building#kind()}) in the order a list shows them. */
-    public static List<String> kinds() { return KINDS.stream().map(Kind::label).toList(); }
+    /** Selectable rows, shared by the placement wheel and the catalogue with a cursor. */
+    public static List<String> menu(boolean foundation) {
+        List<String> names = new ArrayList<>();
+        if (foundation) names.add(CompanionFoundation.NAME);
+        for (Building home : HOMES) names.add(home.name());
+        for (Kind kind : KINDS)
+            VILLAGE.stream().filter(b -> b.kind().equals(kind.label())).map(Building::name).sorted().forEach(names::add);
+        return List.copyOf(names);
+    }
 
     /** Lower case, «е» for «ё», one plain space for any run of spaces, tabs and no-break spaces. */
     private static String normalize(String text) { return text.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[\\s\\u00A0\\u2007\\u202F]+", " ").trim(); }
@@ -78,7 +101,9 @@ public final class CompanionVillageBuildings {
     public static Building find(String name) {
         if (name == null) return null;
         String key = normalize(name);
-        for (Building building : ALL) if (normalize(building.name()).equals(key)) return building;
+        for (Building building : ALL) {
+            if (normalize(building.name()).equals(key) || building.englishName() != null && normalize(building.englishName()).equals(key)) return building;
+        }
         return null;
     }
 

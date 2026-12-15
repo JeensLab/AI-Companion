@@ -127,6 +127,8 @@ final class CompanionSiteChest extends SimpleContainer {
             shown = source.removeItem(i, moved);
         }
         if (!shown.isEmpty()) {
+            // A fresh delivery can unlock a layer that had no reachable blocks on the previous pass.
+            owner.work.templateHouse.skipAffordable = false;
             source.setChanged();
             owner.setChanged();
         }
