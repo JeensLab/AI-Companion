@@ -9,8 +9,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -141,15 +143,25 @@ public final class CompanionFoeSightTests {
         // The fuse goes out in a few ticks, before his first look, which falls inside the warning.
         c.tickCount = 324;
         h.runAfterDelay(3, () -> hissing.setSwellDir(-1));
+        // His eyes in the tick the name is said: on the one named.
+        String[] named = {null};
+        h.onEachTick(() -> {
+            if (named[0] != null || c.socialSequence() < 2) return;
+            var look = c.getLookControl();
+            named[0] = !look.isLookingAtTarget() ? "nothing" : looksAt(look, quiet) ? "the quiet one" : looksAt(look, hissing) ? "the one that hissed"
+                    : look.getWantedX() + ", " + look.getWantedZ();
+        });
         h.succeedWhen(() -> {
             String said = c.socialObservation();
             h.assertTrue(c.socialSequence() == 2 && CompanionConversation.stripLine(said).toLowerCase(java.util.Locale.ROOT).contains("крипер"),
                     "No word for the quiet creeper after the warning: " + c.socialSequence() + ", " + said);
-            var look = c.getLookControl();
-            h.assertTrue(look.isLookingAtTarget() && Math.abs(look.getWantedX() - quiet.getX()) < .5 && Math.abs(look.getWantedZ() - quiet.getZ()) < .5,
-                    "The creeper named is not the quiet one: he looks at " + look.getWantedX() + ", " + look.getWantedZ());
+            h.assertTrue("the quiet one".equals(named[0]), "The creeper named is not the quiet one: he looks at " + named[0]);
             hissing.discard(); quiet.discard();
         });
+    }
+
+    private static boolean looksAt(LookControl look, Entity entity) {
+        return Math.abs(look.getWantedX() - entity.getX()) < .5 && Math.abs(look.getWantedZ() - entity.getZ()) < .5;
     }
 
     /** A zombie standing still at the offset from him, a helmet on so the sun leaves it be. */
