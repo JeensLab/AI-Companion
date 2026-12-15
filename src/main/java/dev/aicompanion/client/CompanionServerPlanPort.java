@@ -383,7 +383,11 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // No gather left in the chain (the bag meets the order): the soil for a column is not dug for nothing.
             if (soil > 0 && !plan.steps().isEmpty()) steps.add(new PlannedAction("gather_dirt", 0, soil, ""));
             for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
-            steps.add(new PlannedAction("verify_item", 0, action.count(), check));
+            // The obsidian the world gives is the promise: one bucket of lava makes one block, and the order that asked for two
+            // ends with that one honestly («Накопал обсидиана: 1.»), never replanned over the lava it no longer has.
+            int verify = action.count();
+            for (var step : plan.steps()) if ("mine_obsidian".equals(step.type())) verify = Math.min(verify, step.count());
+            steps.add(new PlannedAction("verify_item", 0, verify, check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });
     }

@@ -300,7 +300,11 @@ public final class CompanionPlanRunner {
                 case CONTINUE -> {
                     run.reports.add(result.message());
                     if (inObtain) {
-                        if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
+                        // The chain is planned again for what is still to make; a chain whose last step was this one is done, and
+                        // its verify counts the bag as the plan left it. Replanning over a met promise re-asked the world for
+                        // what it no longer has (the obsidian of his own bucket: «а лавы рядом больше нет»).
+                        boolean restToPlan = index + 1 < run.obtainEnd && !"verify_item".equals(run.plan.get(index + 1).type());
+                        if (restToPlan) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); }
                     }
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
