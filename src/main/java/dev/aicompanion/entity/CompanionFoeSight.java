@@ -12,8 +12,8 @@ import java.util.UUID;
 /**
  * His ready «Зомби!» with no model request: a monster he newly sees is named, and he glances at it. No look round of its own: the
  * monsters come from the one made for his face every second (CompanionSocial.updateExpression). Of a crowd only the first is named,
- * then nothing for a minute (CompanionInstantLines.Event.FOE). A calm neutral (an enderman or a zombified piglin angry at nobody)
- * is no foe, as he would not fight it either. One close behind the player is left to «behind you» and counts as seen.
+ * then nothing for a minute (CompanionInstantLines.Event.FOE). A neutral one (an enderman, a piglin, a spider) set on neither of
+ * them is no foe, as he would not fight it either. One close behind the player is left to «behind you» and counts as seen.
  */
 final class CompanionFoeSight {
     private static final double SIGHT = 12;
@@ -30,7 +30,7 @@ final class CompanionFoeSight {
             Map.entry(EntityType.RAVAGER, "разоритель"), Map.entry(EntityType.GUARDIAN, "страж"), Map.entry(EntityType.ELDER_GUARDIAN, "древний страж"),
             Map.entry(EntityType.PIGLIN, "пиглин"), Map.entry(EntityType.PIGLIN_BRUTE, "брутальный пиглин"),
             Map.entry(EntityType.ZOMBIFIED_PIGLIN, "зомбифицированный пиглин"), Map.entry(EntityType.BREEZE, "вихрь"),
-            Map.entry(EntityType.WARDEN, "хранитель"));
+            Map.entry(EntityType.ZOGLIN, "зоглин"), Map.entry(EntityType.WARDEN, "хранитель"));
     private final CompanionEntity owner;
     /** The monsters he had seen at the last look and still near: only one not among them is new to him. */
     private final Set<UUID> seen = new HashSet<>();
@@ -41,15 +41,18 @@ final class CompanionFoeSight {
 
     /**
      * Every second, the monsters within twelve blocks that he or the owner sees: the nearest one new to his own eyes is called out.
-     * One already seen is not looked at again while it stays among them, so only a newcomer costs a line of sight.
+     * One already seen is not looked at again while it stays among them, so only a newcomer costs a line of sight. Looked through
+     * every other second, the one without the call behind (CompanionSocial.tick), so the two never fall in one tick, where one would
+     * hide the other; and not while a warning is still heard: the look waits, and a monster seen meanwhile is new to him after it.
      */
     void look(List<Monster> threats, CompanionSocial social) {
+        if (owner.tickCount % 40 != 20 || social.warningHeard()) return;
         var player = owner.getOwnerPlayer();
         Set<UUID> still = new HashSet<>();
         Monster fresh = null;
         for (var monster : threats) {
             if (seen.contains(monster.getUUID())) { still.add(monster.getUUID()); continue; }
-            if (!CompanionHostiles.observed(owner, monster, SIGHT) || owner.combat.calm(monster)) continue;
+            if (CompanionCombat.neutral(monster) && !owner.combat.provokes(monster) || !CompanionHostiles.observed(owner, monster, SIGHT)) continue;
             still.add(monster.getUUID());
             // One close behind the player gets «behind you» (CompanionFightTalk) instead, not two calls at once.
             if (player != null && CompanionFightTalk.behind(player, monster)) continue;

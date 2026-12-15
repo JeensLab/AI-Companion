@@ -4,9 +4,11 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionInstantLines.Event;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.monster.Zombie;
@@ -20,9 +22,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFoeSightTests {
+    private record Rig(CompanionEntity companion, ServerPlayer player) { }
+
     @GameTest(template = "tall_tree", batch = "foe_seen", timeoutTicks = 100)
     public static void aZombieHeSeesIsNamedAtOnceAndGlancedAt(GameTestHelper h) {
-        var c = rig(h);
+        var c = rig(h).companion();
         var zombie = zombie(h, c, 0, 10);
         h.succeedWhen(() -> {
             String said = c.socialObservation();
@@ -35,24 +39,29 @@ public final class CompanionFoeSightTests {
     }
 
     @GameTest(template = "tall_tree", batch = "foe_hidden", timeoutTicks = 100)
-    public static void noWordForAZombieBehindAWallNorForACalmZombifiedPiglin(GameTestHelper h) {
-        var c = rig(h);
+    public static void noWordForAMonsterOnlyThePlayerSeesNorForANeutralSetOnNobody(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
         for (int y = 1; y < 6; y++) for (int x = 6; x < 27; x++) h.setBlock(new BlockPos(x, y, 21), Blocks.STONE);
         var hidden = zombie(h, c, 0, 10);
-        // Neutral: angry at nobody and set on neither of them, it would not be fought either.
+        // The player is on its side of the wall: it is among the monsters he looks through, but his own eyes do not reach it.
+        rig.player().teleportTo(c.getX(), c.getY(), c.getZ() + 8);
+        // Neutral, set on neither of them: he would not fight them either.
         var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 16, 1, 16);
         piglin.setNoAi(true);
         piglin.moveTo(c.getX(), c.getY(), c.getZ() - 6);
-        h.runAfterDelay(45, () -> {
-            hidden.discard(); piglin.discard();
-            h.assertTrue(c.socialSequence() == 0, "A word for a monster behind a wall or a calm one: " + c.socialObservation());
+        var spider = h.spawn(EntityType.SPIDER, 16, 1, 16);
+        spider.setNoAi(true);
+        spider.moveTo(c.getX() + 4, c.getY(), c.getZ() - 5);
+        h.runAfterDelay(60, () -> {
+            hidden.discard(); piglin.discard(); spider.discard();
+            h.assertTrue(c.socialSequence() == 0, "A word for a monster he cannot see or a neutral one: " + c.socialObservation());
             h.succeed();
         });
     }
 
     @GameTest(template = "tall_tree", batch = "foe_crowd", timeoutTicks = 300)
     public static void tenZombiesOneAfterAnotherGetOneWordInAWhile(GameTestHelper h) {
-        var c = rig(h);
+        var c = rig(h).companion();
         var zombies = new java.util.ArrayList<Zombie>();
         for (int i = 0; i < 10; i++) {
             int k = i;
@@ -61,6 +70,35 @@ public final class CompanionFoeSightTests {
         h.runAfterDelay(240, () -> {
             zombies.forEach(Zombie::discard);
             h.assertTrue(c.socialSequence() == 1, "Not one word for the crowd: " + c.socialSequence() + ", " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    /**
+     * A zombie after the player close behind him and one in front, new to Oleg in the same second: «behind you» is heard, then the
+     * other zombie is named, once that call is through; never both in one tick, where the client would get only the last.
+     */
+    @GameTest(template = "tall_tree", batch = "foe_after_behind", timeoutTicks = 200)
+    public static void aCallBehindIsHeardFirstAndTheZombieSeenWithItIsNamedAfterIt(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        p.teleportTo(c.getX() + 1, c.getY(), c.getZ()); p.setYRot(0); p.setXRot(0);
+        var behind = zombie(h, c, 1, -4);
+        behind.setTarget(p);
+        // Close: he goes for the one behind the player, and this one must stay within his twelve blocks meanwhile.
+        var ahead = zombie(h, c, -1, 6);
+        c.tickCount = 398;
+        var heard = new java.util.ArrayList<String>();
+        int[] last = {c.socialSequence()};
+        h.onEachTick(() -> {
+            int now = c.socialSequence();
+            if (now == last[0]) return;
+            heard.add((now - last[0] > 1 ? "(" + (now - last[0] - 1) + " hidden) " : "") + CompanionConversation.stripLine(c.socialObservation()));
+            last[0] = now;
+        });
+        h.runAfterDelay(120, () -> {
+            behind.discard(); ahead.discard();
+            h.assertTrue(heard.size() == 2 && Event.BEHIND.lines().contains(heard.get(0)) && heard.get(1).toLowerCase(java.util.Locale.ROOT).contains("зомби"),
+                    "Not «behind you», then the zombie named: " + heard);
             h.succeed();
         });
     }
@@ -75,7 +113,7 @@ public final class CompanionFoeSightTests {
     }
 
     /** Oleg standing, talking on his own, the player three blocks off within earshot. */
-    private static CompanionEntity rig(GameTestHelper h) {
+    private static Rig rig(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         var p = h.makeMockServerPlayerInLevel();
@@ -84,6 +122,6 @@ public final class CompanionFoeSightTests {
         p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(p);
         c.setFollowing(false); c.setLifestyle(false, true); c.tickCount = 300;
-        return c;
+        return new Rig(c, p);
     }
 }

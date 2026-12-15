@@ -24,7 +24,8 @@ final class CompanionSocial {
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
-    private long fuseHeardThrough;
+    /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
+    private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
     private final CompanionFoeSight foeSight;
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
@@ -55,7 +56,7 @@ final class CompanionSocial {
      * His ready warning at a fuse heard (creeper, TNT), a monster behind the player or one he newly sees, at once with no model request,
      * over the pacing and the client being busy, but only with the owner within earshot. Once in five seconds per event, or its own
      * longer pause. A fuse is heard only once, so its warning never waits; a monster is looked for again in a second or two, so its
-     * call waits a little for a fuse warning to be heard through.
+     * call waits a little for a fuse warning, and a monster's name also for a call behind, to be heard through.
      */
     boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
 
@@ -67,9 +68,9 @@ final class CompanionSocial {
         boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || !fuse && now < fuseHeardThrough) return false;
+                || !fuse && now < warningHeardThrough) return false;
         nextShout.put(event, now + Math.max(100, event.gap));
-        if (fuse) fuseHeardThrough = now + 60;
+        if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
         String line = lines.next(event, owner.getRandom());
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
         lines.said(event);
@@ -77,6 +78,8 @@ final class CompanionSocial {
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
+    /** A fuse warning or a call behind is still being heard: no monster's name over it. */
+    boolean warningHeard() { return owner.level().getGameTime() < warningHeardThrough; }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
     boolean line(CompanionInstantLines.Event event) {
         if (event.warning) return false;
