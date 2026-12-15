@@ -91,7 +91,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "set_home" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
@@ -99,7 +99,6 @@ public final class CompanionDialogue {
             // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
             // «сыграю другую» over the same recording.
             case "campfire_song" -> "";
-            case "set_home" -> "Запомнил, наш дом здесь.";
             case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
             case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";
