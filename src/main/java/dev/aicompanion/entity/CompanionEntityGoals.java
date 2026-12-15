@@ -18,8 +18,13 @@ final class CompanionEntityGoals {
     static final class RecoverSupportsGoal extends Goal {
         final CompanionEntity c;
         RecoverSupportsGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight()) || c.temporaryBridge.isRecovering()
-                || c.temporaryDescent.isRecovering()) && c.inventoryViewers == 0; }
+        @Override public boolean canUse() {
+            // A foe on him wins over the descent: the column's blocks wait while he fights (a zombie striking him on the ground
+            // while he stood taking the column down had him dead before its last support was in the bag).
+            if (c.getTarget() != null && c.getTarget().isAlive() && c.distanceToSqr(c.getTarget()) <= 9) return false;
+            return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight()) || c.temporaryBridge.isRecovering()
+                    || c.temporaryDescent.isRecovering()) && c.inventoryViewers == 0;
+        }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); }
