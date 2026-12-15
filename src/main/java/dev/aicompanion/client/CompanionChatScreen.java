@@ -796,6 +796,11 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
+    static void sortingNotice(String text, String trace) {
+        OpenRouterClient.recordSpokenLine(text);
+        addVoiceReply(text, trace, "sorting");
+    }
+
     static void jokeReply(String story, String trace) {
         String text = "Внимание, анекдот. " + story;
         OpenRouterClient.recordSpokenLine(text);
