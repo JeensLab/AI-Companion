@@ -77,7 +77,6 @@ public final class CompanionDialogue {
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
-            case "take_items" -> "Сейчас заберу " + CompanionContainers.from(actions.getFirst().location()) + ".";
             case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
@@ -91,7 +90,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food", "set_home" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
@@ -566,6 +565,9 @@ public final class CompanionDialogue {
         }
         if (last.contains("План остановлен:")) {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
+            // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
+            if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
+                return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
             if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
             // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
             if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома")))
