@@ -54,10 +54,13 @@ final class CompanionExpeditionSupply {
 
     /**
      * No free cell for the bench on this stand (the stairs one cell wide, lit and plugged): a niche is cut in the wall first (ticket 170), true while he cuts. Only
-     * with a tool for rock that the dig itself may use ({@link CompanionExpeditionDig#hasRockTool}: the iron pickaxe is not worn into the wear kept for ore).
+     * with a pickaxe for rock: the iron one gives the two blocks of the niche even out of the wear kept for ore (the stone one made there spares the rest; in the run
+     * it had eight left), but never out of what a diamond itself takes.
      */
     private boolean cuttingRoom() {
-        boolean fit = !owner.hasCraftingTableNearby() && canMakePickaxe() && (dig.hasRockTool() || w.items.countCarried(Items.STONE_PICKAXE) > 0);
+        final int NICHE_WEAR = 2;
+        boolean fit = !owner.hasCraftingTableNearby() && canMakePickaxe() && (dig.hasRockTool() || w.items.countCarried(Items.STONE_PICKAXE) > 0
+                || dig.ironLeft(CompanionExpedition.DIAMOND_IRON + NICHE_WEAR + CompanionExpeditionClimb.cutWear(w.mine)));
         if (!fit) { owner.placement.niche.stop(); return false; }
         // The bench goes up again at once, so a cell that shuts the way back counts as free here (as in the craft).
         owner.placement.takenUpAtOnce = true;

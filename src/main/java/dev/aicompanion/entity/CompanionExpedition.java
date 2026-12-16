@@ -32,7 +32,7 @@ final class CompanionExpedition {
     /** Afloat in a pool under a cliff, the surface lies above the reach of the entrance search from his height: it is looked for this much higher, up to the limit. */
     private static final int POOL_RISE = 8, MAX_POOL_RISE = 32;
     /** Wear of the iron pickaxe kept for the diamond itself, and how near a diamond in sight must be to spend the rest on rock. */
-    private static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
+    static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
     static final double ENTRANCE_NEAR = 1.0;
     private static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
     /** The item of an order that is only the way up his own stairs, for a goal whose step needs the surface (wood) while he is deep in the mine. */

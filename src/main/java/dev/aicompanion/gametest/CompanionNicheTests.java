@@ -34,7 +34,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.report;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionNicheTests {
-    private static final int STAIRS = 8;
+    private static final int STAIRS = 8, WORN_IN_THE_RUN = 242;
 
     private CompanionNicheTests() { }
 
@@ -115,10 +115,16 @@ public final class CompanionNicheTests {
         expedition(h, 0);
     }
 
-    /** The same with the iron pickaxe worn down to its reserve (kept for the diamonds): no niche is cut with it, and not a point of its wear is spent. */
+    /** The same with eight blocks left in the iron pickaxe, as in the run (307 60 -4, 242 of 250): the niche takes two of them, the stone pickaxe then spares the rest. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void aNearlyWornIronPickaxeStillCutsTheNicheForAStoneOne(GameTestHelper h) {
+        expedition(h, WORN_IN_THE_RUN);
+    }
+
+    /** Worn down to what the diamonds themselves take: no niche is cut with it, and not a point of its wear is spent. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 600)
     public static void anIronPickaxeAtItsReserveIsNotWornForAnExpeditionNiche(GameTestHelper h) {
-        expedition(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - 40);
+        expedition(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - 5);
     }
 
     private static void expedition(GameTestHelper h, int ironWear) {
@@ -133,7 +139,7 @@ public final class CompanionNicheTests {
         List<BlockPos> walls = List.of(at.east(), at.east().above(), at.west(), at.west().above());
         h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
         h.onEachTick(() -> {
-            if (ironWear > 0) {
+            if (ironWear > WORN_IN_THE_RUN) {
                 for (BlockPos wall : walls) h.assertTrue(!h.getLevel().getBlockState(wall).isAir(), "The wall was cut with the iron pickaxe at its reserve | " + report(c));
                 h.assertTrue(ironDamage(c) == ironWear, "The reserve of the iron pickaxe was worn: " + ironDamage(c) + " | " + report(c));
                 if (h.getTick() > 300) h.succeed();
@@ -145,6 +151,7 @@ public final class CompanionNicheTests {
             }
             h.assertTrue(c.mineSite().stands().size() <= STAIRS, "The pickaxe was made only after digging deeper | " + report(c));
             h.assertTrue(walls.stream().anyMatch(wall -> !h.getLevel().getBlockState(wall).is(Blocks.STONE)), "No niche was cut beside the stand | " + report(c));
+            h.assertTrue(ironDamage(c) <= ironWear + 2, "The niche wore the iron pickaxe by more than its two blocks: " + ironDamage(c) + " | " + report(c));
             for (BlockPos stand : stairs.subList(1, stairs.size())) h.assertTrue(CompanionShaftPlan.columnOpen(h.getLevel(), stand), "A step is shut at " + rel(h, stand).toShortString() + " | " + report(c));
             h.succeed();
         });

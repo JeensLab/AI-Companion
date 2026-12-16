@@ -162,8 +162,8 @@ final class CompanionDigging {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
             // Under the head block is his own cell: what stands on its floor (a torch, a flower, a carpet) is no business of the block over it, only what hangs does.
-            // A torch standing on its own floor beside the cell holds nothing of it (his cell on the stairs with a torch in it); on top it stands on this very block.
-            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other) && !(side != Direction.UP && floorTorch(other));
+            // The floor torch in his own cell holds nothing of the wall beside it (he lights his stairs where he stands); any other torch marks a lit passage, and its walls stay.
+            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other) && !(floorTorch(other) && near.equals(owner.blockPosition()));
             if (!other.getFluidState().isEmpty() || held) return false;
         }
         return !zone(pos);
