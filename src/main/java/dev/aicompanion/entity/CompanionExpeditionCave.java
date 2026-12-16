@@ -427,7 +427,7 @@ final class CompanionExpeditionCave {
         if (occupied) { plugBreach(level, planCells); return true; }
         BlockPos stand = CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0));
         if (stand == null) return hostile && plugBreach(level, planCells) || planCells.isEmpty();
-        if (!dig.walkTo(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
+        if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
         return true;
     }
 
@@ -466,7 +466,7 @@ final class CompanionExpeditionCave {
     /** The plug is never laid with him on the cave side: first back to a cell of his mine. */
     private boolean stepBack(ServerLevel level, BlockPos target) {
         BlockPos stand = CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), target);
-        if (stand != null && !dig.walkTo(stand)) idle = dig.walkStuck() ? SEAL_PATIENCE : idle;
+        if (stand != null && !dig.reach(stand)) idle = dig.walkStuck() ? SEAL_PATIENCE : idle;
         return true;
     }
 
