@@ -106,10 +106,10 @@ final class CompanionCombat {
      * The same wound: the foe in his reach is struck from where he stands, with no step to it. It comes to him, and down his stairs a step
      * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
      * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
-     * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs).
+     * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs). And on a trip the foe under the edge he stands at, whole or not.
      */
     boolean standsGround(LivingEntity target) {
-        return hostile(target) && !shooter(target) && (c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+        return hostile(target) && !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
     }
 
     /**

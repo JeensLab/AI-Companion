@@ -58,8 +58,8 @@ final class CompanionExpeditionFight {
     private Item tool;
     private LivingEntity chased;
     private final Set<UUID> givenUp = new HashSet<>();
-    /** When the way to a foe was last looked for, and whether there was none. */
-    private record Way(long at, boolean none) { }
+    /** When the way to a foe was last looked for, whether there was none, and whether it was one way only: down a drop he does not climb back. */
+    private record Way(long at, boolean none, boolean down) { }
     private final Map<UUID, Way> ways = new HashMap<>();
     private final CompanionExpeditionShelter shelter;
     /** When the shelter was last looked at, and whether a wounded man at the end of his way had one: asked of each foe each tick, looked at a few times a second. */
@@ -181,17 +181,37 @@ final class CompanionExpeditionFight {
      * stairs) what was known stands, and a foe not yet looked at is a foe: one that comes for him is met with no wait for the ground.
      * A foe the bow takes now needs no walk: it is the bow's. One the bow does not take (nearer than it is drawn at, or while the blade is out
      * for someone on the line) is the sword's, and needs one.
+     * Nor is a way down a drop he does not climb back a way to a foe: off the end of his stairs into the hall under them (run h2d-s314159/void-4:
+     * three blocks down to a zombie, and the creepers of the hall killed him there). Whoever goes for him comes up himself. So too for one that
+     * has struck him, as it hits nothing from down there; one that shoots does, and is gone for as before.
      */
     private boolean noWayTo(LivingEntity foe) {
-        if (owner.isWithinMeleeAttackRange(foe) || struckBy(foe) || owner.archery.takes(foe)) return false;
+        boolean struck = struckBy(foe);
+        if (owner.isWithinMeleeAttackRange(foe) || struck && foe instanceof RangedAttackMob || owner.archery.takes(foe)) return false;
+        Way way = wayTo(foe);
+        return way != null && (way.down() || way.none() && !struck);
+    }
+
+    private Way wayTo(LivingEntity foe) {
         long now = owner.level().getGameTime();
         Way known = ways.get(foe.getUUID());
-        if (known != null && now - known.at() < WAY_EVERY) return known.none();
-        if (!owner.hasLineOfSight(foe)) return false;
+        // Out of his sight what was known stands, save for one under him: his own step hides it.
+        if (known != null && now - known.at() < WAY_EVERY || foe.getBlockY() > owner.getBlockY() - 2 && !owner.hasLineOfSight(foe)) return known;
         Path path = ((CompanionNavigation) owner.getNavigation()).search(Set.of(foe.blockPosition()), 1, WAY_RANGE, true);
-        if (path == null) return known != null && known.none();
-        ways.put(foe.getUUID(), new Way(now, !path.canReach()));
-        return !path.canReach();
+        if (path == null) return known;
+        Way way = new Way(now, !path.canReach(), !(foe instanceof RangedAttackMob) && CompanionMiningNavigation.drops(owner, path));
+        ways.put(foe.getUUID(), way);
+        return way;
+    }
+
+    /**
+     * A foe under the edge he stands at, down a drop he does not climb back ({@link #noWayTo}). In his reach (a player's, three blocks from the
+     * eyes) it is struck from up there, with no step to it: the melee goal's own walks him on to a foe he already reaches, and off the edge.
+     */
+    boolean underTheEdge(LivingEntity foe) {
+        if (!w.expedition.active() || foe.getBlockY() > owner.getBlockY() - 2) return false;
+        Way way = wayTo(foe);
+        return way != null && way.down();
     }
 
     /** The fight is over: its time goes back to the step, and the pickaxe (or what was in his hand) comes back. */

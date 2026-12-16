@@ -357,16 +357,49 @@ public final class CompanionMineFightTests {
     }
 
     /**
+     * Run h2d-s314159/void-4: his stairs came out in the roof of a hall and a zombie stood on its floor three blocks under his step. He jumped down
+     * to it, could not get back up, and the creepers of the hall killed him. He lets it stand there and goes on down his stairs.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieThreeBlocksUnderHisStepIsNotJumpedDownTo(GameTestHelper h) { notJumpedDownTo(h, SHELF_DROP, false); }
+
+    /**
+     * The same two blocks down, a drop he does not climb back either, and one that has struck him: his blow threw it down there. It is in his reach
+     * and stays there: he strikes it from his step and does not walk on to it.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieThatStruckHimAndFellOffHisStepIsStruckFromItAndNotJumpedDownTo(GameTestHelper h) { notJumpedDownTo(h, SHELF_DROP - 1, true); }
+
+    private static void notJumpedDownTo(GameTestHelper h, int drop, boolean struck) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO);
+        cavernUnderTheBridge(h, c, stairs);
+        for (int dx = 1; dx < BRIDGE_SIDE; dx++) for (int dz = 0; dz <= 1; dz++) h.getLevel().setBlock(top.offset(-dx, -drop - 1, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
+        Zombie zombie = still(zombie(h, top.offset(-BRIDGE_SIDE / 2, -drop, 0)));
+        zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> {
+            // Not a blow: that one would throw him off the step himself.
+            if (struck && h.getTick() == 1) c.setLastHurtByMob(zombie);
+            String trace = " | zombie at " + rel(h, zombie.blockPosition()).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", target " + c.getTarget() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ(), "He jumped off his stairs down to the zombie" + trace);
+            if (c.isWorking() || c.isGatheringTask()) return;
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success() && count(c, Items.DIAMOND) >= 1, "The order did not go on to the diamond: " + result.message() + trace);
+            h.assertTrue(!struck || zombie.getHealth() < zombie.getMaxHealth(), "The zombie in his reach was never struck" + trace);
+            h.succeed();
+        });
+    }
+
+    /**
      * The cavern of {@link #creepersOnTheFloorOfACavernUnderTheStairsAreNotDivedAfter} with his bridge across it, him at its top, and a shelf two
      * blocks wide across a gap west of the bridge, {@link #SHELF_DROP} lower than its top; the stands of the shelf, those by the gap first.
      */
     private static List<BlockPos> shelfAcrossAGap(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {
-        BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO);
-        for (int x = top.getX() - BRIDGE_SIDE; x <= top.getX() + BRIDGE_SIDE; x++) for (int z = bottom.getZ(); z <= top.getZ() + 1; z++) for (int y = bottom.getY() - CAVERN_DEPTH; y <= top.getY() + 2; y++) {
-            h.getLevel().setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2 | 16);
-        }
-        for (int k = BRIDGE_FROM; k <= BRIDGE_TO; k++) h.getLevel().setBlock(stairs.get(k).below(), Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
-        place(c, top);
+        cavernUnderTheBridge(h, c, stairs);
         List<BlockPos> stands = new ArrayList<>();
         for (int dx = 0; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             BlockPos stand = stairs.get(BRIDGE_FROM + SHELF_DROP).west(SHELF_GAP + dx).north(dz);
@@ -374,6 +407,15 @@ public final class CompanionMineFightTests {
             stands.add(stand);
         }
         return stands;
+    }
+
+    private static void cavernUnderTheBridge(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {
+        BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO);
+        for (int x = top.getX() - BRIDGE_SIDE; x <= top.getX() + BRIDGE_SIDE; x++) for (int z = bottom.getZ(); z <= top.getZ() + 1; z++) for (int y = bottom.getY() - CAVERN_DEPTH; y <= top.getY() + 2; y++) {
+            h.getLevel().setBlock(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        for (int k = BRIDGE_FROM; k <= BRIDGE_TO; k++) h.getLevel().setBlock(stairs.get(k).below(), Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
+        place(c, top);
     }
 
     /** It stands where it is, as the creepers of the run did: with a target a mob takes a fall of twelve blocks, and the floor of the cavern is ten under the shelf. */
