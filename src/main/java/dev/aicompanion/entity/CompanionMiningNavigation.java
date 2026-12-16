@@ -129,16 +129,17 @@ final class CompanionMiningNavigation {
      * more blocks below the start. A drop into a pit at his own level is no such hole: the way back is round it.
      */
     static boolean oneWay(Path path) {
-        return path.getNodeCount() >= 2 && path.getNodePos(0).getY() - path.getEndNode().y >= 3 && drops(path);
+        return path.getNodeCount() >= 2 && path.getNodePos(0).getY() - path.getEndNode().y >= 3 && drops(path, 0);
     }
 
-    /** A drop of two blocks or more somewhere on the way, or off the edge he stands at to its first cell: walked down, not walked back up. */
+    /** A drop of two blocks or more on what is left of the way, or off the edge he stands at to its next cell: walked down, not walked back up. */
     static boolean drops(CompanionEntity owner, Path path) {
-        return path.getNodeCount() > 0 && owner.getBlockY() - path.getNodePos(0).getY() >= 2 || drops(path);
+        int next = path.getNextNodeIndex();
+        return next < path.getNodeCount() && (owner.getBlockY() - path.getNodePos(next).getY() >= 2 || drops(path, next));
     }
 
-    private static boolean drops(Path path) {
-        for (int index = 1; index < path.getNodeCount(); index++)
+    private static boolean drops(Path path, int from) {
+        for (int index = from + 1; index < path.getNodeCount(); index++)
             if (path.getNodePos(index - 1).getY() - path.getNodePos(index).getY() >= 2) return true;
         return false;
     }

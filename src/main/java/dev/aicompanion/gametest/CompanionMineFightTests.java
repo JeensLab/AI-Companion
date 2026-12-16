@@ -45,6 +45,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineFightTests {
+    /** Longer than a way once found is remembered; and within how many ticks a foe he cannot strike is let go. */
+    private static final int THROWN_WATCH = 100, LET_GO = 40;
     private static final int SHELF_DROP = 3, SHELF_GAP = 4, SHELF_TICKS = 300, SHELF_CREEPERS = 5, SHELF_NEAR = 1, BOW_SLOT = 7, SHELF_HIT_AT = 40, SHELF_ZOMBIE_HEALTH = 11;
     private static final int CHAMBER_REACH = 13, CHAMBER_HEIGHT = 4, OPEN_CAVE_STAND = 3, KILL_TICKS = 1200, FUSE_TICKS = 200, CRAFT_TICKS = 1200, BRIDGE_FROM = 4, BRIDGE_TO = 10, BRIDGE_SIDE = 5, CAVERN_DEPTH = 7, PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, STRIKE_TICKS = 60, FAR_STAND = 10;
     private static final float SURVIVES = 1, RETREAT_HEALTH = 8, BLOW_ABOVE_RETREAT = 10, WEAK_ZOMBIE_BLOW = 1, CLIMB_HEALTH = 4, WOUNDED = 5, CROWD_WOUND = 9;
@@ -407,6 +409,83 @@ public final class CompanionMineFightTests {
             stands.add(stand);
         }
         return stands;
+    }
+
+    /**
+     * The zombie he goes for down his stairs is thrown off them and falls into the hall: the way to it, his stairs a moment ago, is a jump
+     * down now. He does not go after it, not while it falls either.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieThrownOffHisStairsInTheFightIsNotJumpedAfter(GameTestHelper h) {
+        thrownOff(h, 5, 1, SHELF_DROP, his -> his.offset(-2, -SHELF_DROP, 0), (c, from, ticks) -> { if (ticks > THROWN_WATCH) h.succeed(); });
+    }
+
+    /**
+     * Thrown off, it has come to stand under the very block he stands on, three below: in reach by the measure and out of his sight. No blow
+     * lands there, and it does not hold him on the spot: it is let go at once.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieUnderTheBlockHeStandsOnDoesNotHoldHim(GameTestHelper h) {
+        thrownOff(h, 1, 3, 0, his -> his.below(SHELF_DROP), (c, from, ticks) -> {
+            if (!c.blockPosition().equals(from)) { h.succeed(); return; }
+            h.assertTrue(ticks < LET_GO, "He stands over the zombie under his block, on the spot for " + ticks + " ticks | " + report(c));
+        });
+    }
+
+    private interface AfterTheThrow { void tick(CompanionEntity c, BlockPos from, long ticks); }
+
+    /** A zombie so many steps down his stairs; so long after he has chosen it, it is over a floor at {@code where} from his cell, so many blocks up, as a blow would throw it. */
+    private static void thrownOff(GameTestHelper h, int steps, int after, int fall, java.util.function.UnaryOperator<BlockPos> where, AfterTheThrow then) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO);
+        cavernUnderTheBridge(h, c, stairs);
+        Zombie zombie = still(zombie(h, stairs.get(BRIDGE_FROM + steps)));
+        zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        zombie.setHealth(100);
+        start(h, c, 1);
+        long[] seen = {-1};
+        BlockPos[] from = {null};
+        h.onEachTick(() -> {
+            if (seen[0] < 0 && c.getTarget() == zombie && c.onGround()) seen[0] = h.getTick();
+            long ticks = seen[0] < 0 ? -1 : h.getTick() - seen[0] - after;
+            if (from[0] == null && ticks >= 0 && c.onGround()) {
+                seen[0] = h.getTick() - after;
+                from[0] = c.blockPosition();
+                BlockPos floor = where.apply(from[0]);
+                for (int dx = -2; dx <= 1; dx++) for (int dz = 0; dz <= 2; dz++) h.getLevel().setBlock(floor.offset(dx, -1, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
+                zombie.moveTo(floor.getX() + .5, floor.getY() + fall, floor.getZ() + .5);
+                return;
+            }
+            h.assertTrue(c.isAlive() && (c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ()), "He jumped off his stairs after the zombie: " + rel(h, c.blockPosition()).toShortString()
+                    + ", zombie at " + rel(h, zombie.blockPosition()).toShortString() + ", " + ticks + " ticks after the throw | " + report(c));
+            if (from[0] != null) then.tick(c, from[0], ticks);
+        });
+    }
+
+    /** What a zombie left lies on the floor of the hall under his stairs, his by the kill: no reason to jump after it. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theFleshOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO), lies = top.offset(-2, 1 - SHELF_DROP, 0);
+        cavernUnderTheBridge(h, c, stairs);
+        for (int dx = 1; dx < BRIDGE_SIDE; dx++) for (int dz = 0; dz <= 1; dz++) h.getLevel().setBlock(top.offset(-dx, -SHELF_DROP, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
+        ItemEntity drop = new ItemEntity(h.getLevel(), lies.getX() + .5, lies.getY(), lies.getZ() + .5, new ItemStack(Items.ROTTEN_FLESH));
+        drop.setDeltaMovement(Vec3.ZERO);
+        h.getLevel().addFreshEntity(drop);
+        c.claimDrops(List.of(drop));
+        long id = start(h, c, 1);
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive() && (c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ()), "He jumped off his stairs after the flesh: " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            if (c.isWorking() || c.isGatheringTask()) return;
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success(), "The order did not go on to the diamond: " + result.message() + " | " + report(c));
+            h.succeed();
+        });
     }
 
     private static void cavernUnderTheBridge(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs) {

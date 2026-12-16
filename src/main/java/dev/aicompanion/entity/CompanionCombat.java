@@ -123,7 +123,7 @@ final class CompanionCombat {
     }
 
     /** One that strikes from afar (a witch too). A skeleton, a drowned or a piglin fights hand to hand as well: it shoots only with a bow, a crossbow or a trident in hand. */
-    private static boolean shooter(LivingEntity mob) {
+    static boolean shooter(LivingEntity mob) {
         if (!(mob instanceof RangedAttackMob)) return false;
         Item hand = mob.getMainHandItem().getItem();
         return !(mob instanceof AbstractSkeleton || mob instanceof Drowned || mob instanceof AbstractPiglin) || hand instanceof ProjectileWeaponItem || hand instanceof TridentItem;

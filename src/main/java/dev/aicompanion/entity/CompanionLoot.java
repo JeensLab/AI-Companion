@@ -418,15 +418,13 @@ final class CompanionLoot {
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
-        }
-        if (path != null && path.canReach()) {
             // The zombie he struck down from the end of his stairs: its flesh is no reason to jump after it into the hall under them.
-            if (owner.work.expedition.active() && rubble(target.getItem()) && CompanionMiningNavigation.drops(owner, path)) {
+            if (owner.work.expedition.active() && path != null && path.canReach() && rubble(target.getItem()) && CompanionMiningNavigation.drops(owner, path)) {
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
-            owner.work.route.walk(path);
         }
+        if (path != null && path.canReach()) owner.work.route.walk(path);
     }
     void pause() { target = null; path = null; pickupPoint = null; dropLeaf(); }
     /** Only a leaf really under way is let go: the reset also clears the mining look the other work may be showing, and the hand the tool replaced comes back. */

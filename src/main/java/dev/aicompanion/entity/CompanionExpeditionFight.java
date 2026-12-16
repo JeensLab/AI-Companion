@@ -5,6 +5,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Monster;
@@ -58,8 +59,11 @@ final class CompanionExpeditionFight {
     private Item tool;
     private LivingEntity chased;
     private final Set<UUID> givenUp = new HashSet<>();
-    /** When the way to a foe was last looked for, whether there was none, and whether it was one way only: down a drop he does not climb back. */
-    private record Way(long at, boolean none, boolean down) { }
+    /**
+     * When the way to a foe was last looked for, where it stood (or was to land) and how far over him then, whether there was none, and whether it
+     * was one way only: down a drop he does not climb back.
+     */
+    private record Way(long at, BlockPos cell, int over, boolean none, boolean down) { }
     private final Map<UUID, Way> ways = new HashMap<>();
     private final CompanionExpeditionShelter shelter;
     /** When the shelter was last looked at, and whether a wounded man at the end of his way had one: asked of each foe each tick, looked at a few times a second. */
@@ -115,7 +119,7 @@ final class CompanionExpeditionFight {
     private Monster pressing(ServerLevel level) {
         for (Monster monster : level.getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(FUSE_NEAR), mob -> mob.isAlive() && !mob.isNoAi())) {
             if (monster instanceof Creeper creeper && owner.creeperGuard.burns(creeper) && owner.distanceTo(creeper) < FUSE_NEAR) return monster;
-            if (!letGo(monster) && inContact(monster) && owner.hasLineOfSight(monster) && !owner.combat.unarmedOnTask()
+            if (!letGo(monster) && inContact(monster) && owner.hasLineOfSight(monster) && (owner.isWithinMeleeAttackRange(monster) || !farUnder(monster) || !noWayTo(monster)) && !owner.combat.unarmedOnTask()
                     && owner.combat.fairTarget(monster, owner.combat.provokes(monster))) return monster;
         }
         return null;
@@ -187,21 +191,40 @@ final class CompanionExpeditionFight {
      */
     private boolean noWayTo(LivingEntity foe) {
         boolean struck = struckBy(foe);
-        if (owner.isWithinMeleeAttackRange(foe) || struck && foe instanceof RangedAttackMob || owner.archery.takes(foe)) return false;
+        // In his reach but under the very block he stands on it is not struck: out of sight.
+        boolean inReach = owner.isWithinMeleeAttackRange(foe) && (!farUnder(foe) || owner.hasLineOfSight(foe));
+        if (inReach || struck && shoots(foe) || owner.archery.takes(foe)) return false;
         Way way = wayTo(foe);
-        return way != null && (way.down() || way.none() && !struck);
+        return way != null && (way.down() || way.none() && (!struck || farUnder(foe)));
     }
 
     private Way wayTo(LivingEntity foe) {
         long now = owner.level().getGameTime();
+        BlockPos at = landing(foe);
+        int over = at.getY() - owner.getBlockY();
         Way known = ways.get(foe.getUUID());
+        // Thrown off his stairs by his own blow it is under the edge now, whatever the way to it was a moment ago.
+        if (known != null && (Math.abs(known.over() - over) >= 2 || over <= -2 && known.cell().distManhattan(at) >= 2)) known = null;
         // Out of his sight what was known stands, save for one under him: his own step hides it.
-        if (known != null && now - known.at() < WAY_EVERY || foe.getBlockY() > owner.getBlockY() - 2 && !owner.hasLineOfSight(foe)) return known;
-        Path path = ((CompanionNavigation) owner.getNavigation()).search(Set.of(foe.blockPosition()), 1, WAY_RANGE, true);
+        if (known != null && now - known.at() < WAY_EVERY || !farUnder(foe) && !owner.hasLineOfSight(foe)) return known;
+        Path path = ((CompanionNavigation) owner.getNavigation()).search(Set.of(at), 1, WAY_RANGE, true);
         if (path == null) return known;
-        Way way = new Way(now, !path.canReach(), !(foe instanceof RangedAttackMob) && CompanionMiningNavigation.drops(owner, path));
+        Way way = new Way(now, at, over, !path.canReach(), !shoots(foe) && CompanionMiningNavigation.drops(owner, path));
         ways.put(foe.getUUID(), way);
         return way;
+    }
+
+    /** Two blocks or more under him, or falling there. His own jump for a blow lifts him by one: a foe a step down is not under an edge for it. */
+    private boolean farUnder(LivingEntity foe) { return landing(foe).getY() <= owner.getBlockY() - (owner.onGround() ? 2 : 3); }
+
+    /** A skeleton with no bow and a drowned with no trident are no shooters; a breeze is one, though the game does not call it so. */
+    private static boolean shoots(LivingEntity foe) { return CompanionCombat.shooter(foe) || foe instanceof Breeze; }
+
+    /** The cell of a foe; of one that falls, the cell it falls to. */
+    private BlockPos landing(LivingEntity foe) {
+        if (foe.onGround() || foe.fallDistance <= 0 || shoots(foe)) return foe.blockPosition();
+        Set<BlockPos> cells = ((CompanionNavigation) owner.getNavigation()).cellsOf(foe.blockPosition());
+        return cells == null ? foe.blockPosition() : cells.iterator().next();
     }
 
     /**
@@ -209,9 +232,10 @@ final class CompanionExpeditionFight {
      * eyes) it is struck from up there, with no step to it: the melee goal's own walks him on to a foe he already reaches, and off the edge.
      */
     boolean underTheEdge(LivingEntity foe) {
-        if (!w.expedition.active() || foe.getBlockY() > owner.getBlockY() - 2) return false;
+        if (!w.expedition.active() || !farUnder(foe)) return false;
         Way way = wayTo(foe);
-        return way != null && way.down();
+        // In the air (his own jump for the blow) no way is looked for: no step to it until he lands and knows.
+        return way == null ? !owner.onGround() && !shoots(foe) : way.down();
     }
 
     /** The fight is over: its time goes back to the step, and the pickaxe (or what was in his hand) comes back. */
