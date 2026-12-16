@@ -243,8 +243,7 @@ public final class CompanionObtain {
             // What the order still lacks is taken: the blocks that stand, less what the bag already holds. A bag that already
             // holds the count is the answer — the pumpkin the player hung by his base stays while the stem's fruit is in the
             // bag (the order is met). A block that only drops the item takes the whole count: the drop in the bag is no block.
-            int taken = asItself ? Math.min(Math.max(0, count - carried(carried, item)), lying.count()) : count;
-            if (taken == 0) return new Plan(List.of(), null);
+            int taken = asItself ? Math.min(Math.max(1, count - carried(carried, item)), lying.count()) : count;
             if (lying.soil() > 0) planner.addSplit("gather_dirt", "", lying.soil(), 64);
             if (!planner.gather(item, id.toString(), taken, 0)) return new Plan(List.of(), planner.why);
             return new Plan(List.copyOf(merged(planner.steps)), null);
