@@ -152,7 +152,6 @@ final class CompanionPicking {
         // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
         return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
     }
-
     /**
      * The leaf block the picking can really work from: the nearest leaf of any tree in his search that he can stand by
      * (the gather's own rule — a stand cell under the crown, never merely the nearest block in the air), or a crown he can
