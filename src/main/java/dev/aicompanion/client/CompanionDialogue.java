@@ -338,6 +338,15 @@ public final class CompanionDialogue {
         return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
     }
 
+    public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
+        String spoken = summarize(actions, report);
+        if (actions.size() != 1 || !"build_house".equals(actions.getFirst().type())
+                || !spoken.startsWith("Не нашёл ровную свободную площадку ")) return spoken;
+        return spoken + (catalogueKey.isEmpty()
+                ? " Другую постройку можно выбрать в разделе «Постройки» в задачах компаньона."
+                : " В игре нажми " + catalogueKey + " и выбери другой вариант в каталоге «Постройки».");
+    }
+
     private static String summarizeReport(List<PlannedAction> actions, String report) {
         if (report != null && actions.size() == 1 && (CompanionSampleOrder.ACTION.equals(actions.getFirst().type())
                 || CompanionFoundationOrder.ACTION.equals(actions.getFirst().type()))) {
