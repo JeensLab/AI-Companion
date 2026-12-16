@@ -193,6 +193,7 @@ public final class CompanionReach {
      */
     private static BlockPos walked(CompanionEntity c, Set<BlockPos> cells, boolean[] searching) {
         if (cells.isEmpty()) return null;
+        if (cells.contains(c.blockPosition())) return c.blockPosition();
         // The one route's own answer: the short search, then the wide one, which tells «busy» and «not searched» from «no route» —
         // a detour of fifty blocks at a radius of sixteen is the wide one's business, and the picking asks it the same way
         // (the review, 409).
