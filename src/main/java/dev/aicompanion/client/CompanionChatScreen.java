@@ -796,6 +796,11 @@ public final class CompanionChatScreen extends Screen {
         });
     }
 
+    static void sortingNotice(String text, String trace) {
+        OpenRouterClient.recordSpokenLine(text);
+        addVoiceReply(text, trace, "sorting");
+    }
+
     static void jokeReply(String story, String trace) {
         String text = "Внимание, анекдот. " + story;
         OpenRouterClient.recordSpokenLine(text);
@@ -1000,7 +1005,9 @@ public final class CompanionChatScreen extends Screen {
         OpenRouterClient.recordActionResult(raw);
         CompanionDiagnostics.event(trace, "execution_report", "report", raw);
         dev.aicompanion.AICompanionMod.LOGGER.debug("Companion action result: {}", raw);
-        String spoken = error == null ? CompanionDialogue.summarize(actions, raw) : "Не вышло, бля. Поручение не завершено.";
+        var catalogue = CompanionGhostPlacement.OPEN;
+        String catalogueKey = catalogue.isUnbound() ? "" : CompanionGhostPlacement.keyName(catalogue);
+        String spoken = error == null ? CompanionDialogue.summarize(actions, raw, catalogueKey) : "Не вышло, бля. Поручение не завершено.";
         // A stop heard from the tasks window or /companion stop leaves the note for the next order on the server too: it is said once.
         long now = System.currentTimeMillis();
         boolean note = spoken.contains(CompanionDialogue.BAG_NOTE);
