@@ -809,15 +809,29 @@ public final class OpenRouterClient {
             body.addProperty("tool_choice", forcePlan ? "required" : "auto");
             body.addProperty("parallel_tool_calls", false);
             // OpenRouter's own routing field; another server could reject a field it does not know.
-            if (isOpenRouter(endpoint)) {
-                JsonObject provider = new JsonObject();
-                provider.addProperty("require_parameters", true);
-                provider.addProperty("allow_fallbacks", true);
-                body.add("provider", provider);
-            }
+            if (isOpenRouter(endpoint)) body.add("provider", openRouterRouting(modelName()));
         }
 
         return postAdapted(endpoint, body, withTools, trace);
+    }
+
+    /**
+     * Where OpenRouter may send a plan request. Wafer and Relace serve DeepSeek cheapest, so they get it often, and drop the count of
+     * every step that names an item: 0 of 18 and 0 of 12 kept it on this prompt and schema, DeepInfra 20 of 20 (16.12.2026). With no count
+     * «скрафти 128 досок» is one plank. Measured on DeepSeek only, so the other models keep all their providers.
+     * Public so that a GameTest can check the fields without a request.
+     */
+    public static JsonObject openRouterRouting(String model) {
+        JsonObject provider = new JsonObject();
+        provider.addProperty("require_parameters", true);
+        provider.addProperty("allow_fallbacks", true);
+        if (model.startsWith("deepseek/")) {
+            JsonArray ignore = new JsonArray();
+            ignore.add("wafer");
+            ignore.add("relace");
+            provider.add("ignore", ignore);
+        }
+        return provider;
     }
 
     /**
