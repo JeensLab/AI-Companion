@@ -248,7 +248,7 @@ public final class CompanionAbilitiesTests {
     public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        String buildWay = "строю себе путь к недоступному блоку: столб, мост или ступени";
+        String buildWay = "строю себе столб к недоступному блоку";
         var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
                 true, true, true, true, true, true, true, true, true, true, true, true)));
         var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),

@@ -326,10 +326,8 @@ public final class CompanionPillarTests {
         companion.startGatheringLogs(18);
         helper.succeedWhen(() -> {
             helper.assertTrue(!companion.isGatheringTask() && !companion.isRecoveringSupports(), diagnostic(companion));
-            // The swing is the hand's from the eye (WORK_REACH), so a vein is reached from lower stands than before: at most the
-            // six the scene was written for, never more, and every support taken back.
-            helper.assertTrue(maximumSupports[0] > 0 && maximumSupports[0] <= 6,
-                    "The climb used more than six supports, or none: " + maximumSupports[0] + ", " + diagnostic(companion));
+            // The scene was written for six supports: the climb uses all six, never more, and every support is taken back.
+            helper.assertTrue(maximumSupports[0] == 6, "The climb used more than six supports, or none: " + maximumSupports[0] + ", " + diagnostic(companion));
             helper.assertTrue(companion.getTemporarySupportCount() == 0, "Support ownership was not cleared: " + diagnostic(companion));
             for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 18; y++)
                 helper.assertTrue(!helper.getBlockState(new BlockPos(x, y, z)).is(Blocks.COBBLED_DEEPSLATE), "Deepslate left in the world at " + x + "," + y + "," + z);
@@ -364,6 +362,71 @@ public final class CompanionPillarTests {
         var outcome = companion.temporaryPillar().tickTowardCell(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
         helper.assertTrue(outcome != CompanionPillar.Outcome.FAILED && !companion.temporaryPillar().failureReason().contains("switch off"),
                 "The way was refused with its switch on: " + outcome + " " + companion.temporaryPillar().failureReason());
+        helper.succeed();
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aJumpAtTheStartDoesNotRefuseTheClimb(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        BlockPos targetBlock = new BlockPos(10, 10, 8);
+        helper.setBlock(targetBlock, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetBlock);
+        int[] ticks = {0};
+        boolean[] jumped = {false};
+        boolean[] ready = {false};
+        helper.onEachTick(() -> {
+            ticks[0]++;
+            if (ticks[0] == 8) {
+                companion.getJumpControl().jump();
+                jumped[0] = true;
+            }
+            if (!jumped[0] || ticks[0] <= 8 || ready[0]) return;
+            var outcome = companion.temporaryPillar().tickTowardCell(target, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+            helper.assertTrue(outcome != CompanionPillar.Outcome.FAILED,
+                    "The jump start refused the climb: " + outcome + " " + companion.temporaryPillar().failureReason());
+            if (outcome == CompanionPillar.Outcome.READY) {
+                ready[0] = true;
+                companion.temporaryPillar().requestCleanup();
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(jumped[0] && ready[0], "The climb did not reach READY after a jump start: " + diagnostic(companion));
+            helper.assertTrue(!companion.isRecoveringSupports(), "The supports were not cleaned up: " + diagnostic(companion));
+            helper.assertTrue(companion.getTemporarySupportCount() == 0, "The supports were left in the world: " + diagnostic(companion));
+            helper.assertTrue(companion.onGround(), "The cleanup finished while he was still falling: " + diagnostic(companion));
+            helper.assertTrue(count(companion, Items.DIRT) == 64, "The soil was not returned: " + count(companion, Items.DIRT) + ", " + diagnostic(companion));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void soulSandIsAStand(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        helper.setBlock(new BlockPos(10, 1, 10), Blocks.SOUL_SAND);
+        helper.setBlock(new BlockPos(10, 2, 10), Blocks.AIR);
+        helper.assertTrue(companion.canStand(helper.absolutePos(new BlockPos(10, 2, 10))),
+                "Soul sand, whose face is sturdy but 2/16 below the cell, was not a stand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void anOpenTrapdoorIsNotAStand(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        BlockPos cell = new BlockPos(10, 2, 10);
+        helper.setBlock(new BlockPos(10, 1, 10), Blocks.OAK_TRAPDOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
+        helper.setBlock(cell, Blocks.AIR);
+        helper.assertTrue(!companion.canStand(helper.absolutePos(cell)), "An open trapdoor at the cell's edge counted as a stand");
+        helper.assertTrue(companion.canStand(helper.absolutePos(new BlockPos(8, 2, 8))), "The flat ground is no stand");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void foundationBudgetAllowsSixteenSupports(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.temporaryPillar().tickToward(helper.absolutePos(new BlockPos(10, 10, 8)), false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        helper.assertTrue(companion.temporaryPillar().attemptBudget() == 400,
+                "The foundation budget for sixteen supports is " + companion.temporaryPillar().attemptBudget() + ", not 400");
         helper.succeed();
     }
 

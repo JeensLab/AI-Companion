@@ -45,7 +45,7 @@ public final class CompanionAbilities {
     private static final String SITE_CHEST_PHRASE = "беру материалы из сундуков на стройке и рядом с ней";
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
-    private static final String BUILD_WAY_PHRASE = "строю себе путь к недоступному блоку: столб, мост или ступени";
+    private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
