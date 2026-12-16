@@ -25,6 +25,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.carveMine;
 import static dev.aicompanion.gametest.CompanionMineArena.count;
 import static dev.aicompanion.gametest.CompanionMineArena.ended;
 import static dev.aicompanion.gametest.CompanionMineArena.mountain;
+import static dev.aicompanion.gametest.CompanionMineArena.rel;
 import static dev.aicompanion.gametest.CompanionMineArena.report;
 import static dev.aicompanion.gametest.CompanionMineArena.rig;
 import static dev.aicompanion.gametest.CompanionMineArena.start;
@@ -353,10 +354,7 @@ public final class CompanionMineClimbStopsTests {
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
     public static void doesNotPushOffHisShelfTowardsAStairsCellAcrossAGap(GameTestHelper h) {
-        mountain(h, true);
-        for (BlockPos cell : BlockPos.betweenClosed(h.absolutePos(new BlockPos(HALL_FROM, DEEPSLATE_TOP + 1, HALL_FROM)), h.absolutePos(new BlockPos(HALL_TO, HALL_TOP, HALL_TO)))) {
-            h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
-        }
+        openHall(h);
         BlockPos shelf = h.absolutePos(new BlockPos(SHELF_AT, SHELF_Y, HALL_MID)), pillar = h.absolutePos(new BlockPos(SHELF_AT + GAP, SHELF_Y, HALL_MID));
         h.getLevel().setBlock(shelf, Blocks.STONE.defaultBlockState(), 2 | 16);
         h.getLevel().setBlock(pillar, Blocks.STONE.defaultBlockState(), 2 | 16);
@@ -373,6 +371,36 @@ public final class CompanionMineClimbStopsTests {
         h.runAfterDelay(1, () -> id[0] = start(h, c, 1));
         h.runAfterDelay(LEDGE_WATCH, () -> h.assertTrue(c.getY() > shelf.getY() + 1 - LEDGE_DROP, "He is below the shelf: " + c.position()));
         h.runAfterDelay(LEDGE_WATCH + 1, () -> { over[0] = true; h.succeed(); });
+    }
+
+    /**
+     * The hall of run h2d-s314159/void-4: the cell he is pushed to is two steps up and two blocks aside, its floor and the block before it higher
+     * than his feet. That is no ground on the way but a wall: the straight push slid him along it off the side of his step. He goes round, up the steps.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = LEDGE_WATCH + 40)
+    public static void goesRoundUpTheStepsAndIsNotPushedAlongTheWallOffTheSideOfHisStep(GameTestHelper h) {
+        openHall(h);
+        BlockPos step = h.absolutePos(new BlockPos(HALL_MID, SHELF_Y - 3, HALL_MID)), up = step.offset(-2, 3, -2);
+        for (BlockPos floor : new BlockPos[]{step, step.offset(0, 1, -1), step.offset(0, 2, -2), step.offset(-1, 2, -2), up.below(), step.offset(-1, 2, -1)}) {
+            h.getLevel().setBlock(floor, Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        c.teleportTo(step.getX() + .5, step.getY() + 1, step.getZ() + .5);
+        c.mineSite().start(up, Direction.NORTH);
+        boolean[] begun = {false};
+        h.onEachTick(() -> {
+            if (!begun[0]) { begun[0] = true; start(h, c, 1); return; }
+            h.assertTrue(c.isAlive() && c.getY() > step.getY() + 1 - LEDGE_DROP, "He was pushed off the side of his step: " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            if (c.blockPosition().equals(up)) h.succeed();
+        });
+    }
+
+    private static void openHall(GameTestHelper h) {
+        mountain(h, true);
+        for (BlockPos cell : BlockPos.betweenClosed(h.absolutePos(new BlockPos(HALL_FROM, DEEPSLATE_TOP + 1, HALL_FROM)), h.absolutePos(new BlockPos(HALL_TO, HALL_TOP, HALL_TO)))) {
+            h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
     }
 
     /** Three restarts spent and carried to the next step, the mine buried at {@code at}: its stairs stay in the record as the way up. */

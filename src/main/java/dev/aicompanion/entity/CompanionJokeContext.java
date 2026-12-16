@@ -73,9 +73,11 @@ public final class CompanionJokeContext {
         }
         return Set.copyOf(themes);
     }
+    /** No snapshot during the dragon fight: the client leaves the timed joke pending, even between hits. */
     public static Snapshot capture(ServerPlayer player) { return capture(player, false); }
     public static Snapshot capture(ServerPlayer player, boolean travelling) {
         var level = player.serverLevel();
+        if (CompanionEndCrystals.dragonNear(level, player)) return null;
         var themes = EnumSet.noneOf(Theme.class);
         if (travelling) themes.add(Theme.TRAVEL);
         if (player.getFoodData().getFoodLevel() < 14 || player.getHealth() < player.getMaxHealth() * .75F

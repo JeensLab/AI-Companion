@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
@@ -414,6 +415,25 @@ public final class CompanionHomeTests {
             h.assertTrue(farthest[0] <= CompanionAutonomy.LEASH + 4, "Left the leash: " + farthest[0]);
             c.autonomy().setEnabled(false); c.setFollowing(false);
         });
+    }
+
+    @GameTest(template = "large_search")
+    public static void homeIsConfirmedOnlyAfterItIsSaved(GameTestHelper h) {
+        var reply = CompanionPlanCodec.decode(JsonParser.parseString("""
+                {"content":"Запомнил.", "tool_calls":[{"function":{"name":"queue_companion_plan",
+                 "arguments":{"steps":[{"action":"set_home"}]}}}]}
+                """).getAsJsonObject());
+        h.assertTrue(reply.text().isBlank(), "Home confirmed before saving: " + reply.text());
+        var c = setup(h);
+        var player = owner(h, c);
+        var result = CompanionEvents.executeAction(player, reply.actions().getFirst().type(), "", 1);
+        h.assertTrue(result.success() && c.getPlacesForAi().contains("дом на " + player.blockPosition().toShortString()), result.message());
+        String summary = CompanionDialogue.summarize(reply.actions(), result.message());
+        for (boolean local : new boolean[]{false, true})
+            h.assertTrue(CompanionDialogue.heard(reply.actions(), summary, local, false).equals("Запомнил: наш дом здесь."), summary);
+        String refused = CompanionDialogue.summarize(reply.actions(), "План остановлен: нет компаньона.");
+        h.assertTrue(!refused.isBlank() && !refused.contains("Запомнил"), refused);
+        h.succeed();
     }
 
     /** The phrases and the codec, with no provider. */
