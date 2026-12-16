@@ -10,6 +10,7 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
@@ -441,6 +442,11 @@ final class CompanionLoot {
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
+            // The zombie he struck down from the end of his stairs: its flesh is no reason to jump after it into the hall under them.
+            if (owner.work.expedition.active() && path != null && path.canReach() && rubble(target.getItem()) && CompanionMiningNavigation.drops(owner, path)) {
+                giveUpFromHere(level, target.getUUID());
+                target = null; path = null; owner.work.route.stop(); return;
+            }
         }
         if (path != null && path.canReach()) owner.work.route.walk(path);
     }
@@ -640,11 +646,11 @@ final class CompanionLoot {
                 && !rubbleFarBelow(item)
                 && owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)));
     }
-    /** In the mine, a cobblestone or a lump of soil that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
+    /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
     private boolean rubbleFarBelow(ItemEntity item) {
-        ItemStack stack = item.getItem();
-        return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && (CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS));
+        return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());
     }
+    private static boolean rubble(ItemStack stack) { return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || CompanionExpeditionDig.spare(stack) && !stack.is(Items.RAW_COPPER) || stack.is(Items.CARROT) || stack.is(Items.POTATO); }
     private static final int RUBBLE_DEPTH = 3;
     /**
      * Carrying things to the player he takes up only drops within this of him: run s7/void (r4a8), out of the mine with the diamond, his harvest left
