@@ -374,7 +374,7 @@ public final class CompanionWork {
                         + lots.stream().map(lot -> lot.pos.toShortString() + ":" + lot.count + "/" + lot.ready + (lot.loaded ? "L" : "") + (lot.emptied ? "E" : "") + (lot.gaveUp ? "G" : "")).toList() : "");
     }
     public void pause() {
-        breaking.reset();
+        breaking.reset(); owner.placement.niche.stop();
         resetApproach();
         if (caveExit != null) caveExit.pause();
     }
@@ -743,7 +743,7 @@ public final class CompanionWork {
         if (roomEntry != null) { owner.getNavigation().stop(); roomEntry = null; }
         if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
         if (rowing != null) { rowing.cancel(); rowing = null; }
-        lots.clear(); heading = null; chests.resetTarget();
+        lots.clear(); heading = null; chests.resetTarget(); owner.placement.niche.cancel();
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();

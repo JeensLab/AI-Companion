@@ -77,7 +77,7 @@ final class CompanionExpedition {
         this.w = w;
         this.owner = w.owner;
         this.dig = new CompanionExpeditionDig(w);
-        this.supply = new CompanionExpeditionSupply(w);
+        this.supply = new CompanionExpeditionSupply(w, dig);
         this.plugOut = new CompanionExpeditionPlugOut(w, dig, supply, this::end);
         this.wade = new CompanionExpeditionWade(w, dig, supply, this::end, this::restartHere);
         this.climb = new CompanionExpeditionClimb(w, dig, supply);
@@ -94,7 +94,7 @@ final class CompanionExpedition {
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
-    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + (stage == Stage.RETREAT ? (int) owner.getHealth() : 0); }
+    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + supply.progress() + (stage == Stage.RETREAT ? (int) owner.getHealth() : 0); }
 
     boolean active() { return active; }
 

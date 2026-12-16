@@ -41,9 +41,20 @@ public final class CompanionNicheTests {
     /** Stone, planks for a bench, raw iron and coal in the bag, a pickaxe in hand: the furnace is made at a bench set in one niche and set down in another. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
     public static void aBenchAndAFurnaceGoIntoNichesCutInTheWallsOfAOneWideStair(GameTestHelper h) {
+        niches(h, false);
+    }
+
+    /** The same with a floor torch in the very cell he stands in (the furnace at 307 62 -5, series seed 314159): a torch on his own floor holds up no wall block. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void aFloorTorchInHisOwnCellDoesNotStopTheNiche(GameTestHelper h) {
+        niches(h, true);
+    }
+
+    private static void niches(GameTestHelper h, boolean torch) {
         List<BlockPos> stairs = stairs(h);
         CompanionEntity c = rig(h, stairs, true);
         BlockPos at = stairs.get(STAIRS);
+        if (torch) h.getLevel().setBlock(at, Blocks.TORCH.defaultBlockState(), 2 | 16);
         long stone = loose(h, c, Items.COBBLESTONE) + count(c, Items.COBBLESTONE);
         h.assertTrue(c.startWork("smelt_items", "minecraft:raw_iron", 1).success(), "Smelting not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
@@ -55,27 +66,97 @@ public final class CompanionNicheTests {
             // The rock cut for the niches (two blocks each) is in the bag or lies on the ground, the furnace took eight of the stone.
             h.assertTrue(count(c, Items.COBBLESTONE) + loose(h, c, Items.COBBLESTONE) >= stone - 8 + 4, "Stone lost: " + count(c, Items.COBBLESTONE) + " in the bag | " + report(c));
             h.assertTrue(c.blockPosition().distManhattan(at) <= 3, "He left the stairs: " + c.blockPosition().toShortString());
+            h.assertTrue(!c.mineSite().dug().isEmpty(), "The niche is not in the record as his own air, a later step would judge it a cave | " + report(c));
         });
     }
 
     /** Water behind both walls: nothing is cut, the bench is refused as before, and the planks are kept. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutWhereWaterLiesBehindTheWall(GameTestHelper h) {
-        refused(h, true, true);
+        refused(h, true, true, (c, stairs) -> { });
     }
 
     /** No pickaxe: rock is not taken by hand, so the walls stay and the refusal stays. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutInStoneWithBareHands(GameTestHelper h) {
-        refused(h, false, false);
+        refused(h, false, false, (c, stairs) -> { });
     }
 
-    private static void refused(GameTestHelper h, boolean pickaxe, boolean water) {
+    /** The «Пробивать проход» switch is off: he cuts no wall for a block either. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void noNicheIsCutWithTheDigThroughSwitchOff(GameTestHelper h) {
+        refused(h, true, false, (c, stairs) -> c.setDigThrough(false));
+    }
+
+    /** A corridor far from the mine on record (a wall of a base, the Nether): its wall is no niche. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void noNicheIsCutInAWallFarFromTheMineOnRecord(GameTestHelper h) {
+        refused(h, true, false, (c, stairs) -> {
+            c.mineSite().clear();
+            c.mineSite().start(h.absolutePos(new BlockPos(CENTER - 18, GROUND + 1, CENTER + 18)), Direction.NORTH);
+        });
+    }
+
+    /** No room in the bag for the stone of the niche: it is not cut (the rock would lie in the niche and the cell would be refused). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void noNicheIsCutWithAFullBag(GameTestHelper h) {
+        refused(h, true, false, (c, stairs) -> {
+            c.setItem(1, new ItemStack(Items.COBBLESTONE, 64));
+            for (int slot = 5; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.DIRT, 64));
+        });
+    }
+
+    /**
+     * Expedition, no stone pickaxe (an iron one with wear to spare, stone, sticks, planks in the bag), the steps above him lit by floor torches so
+     * that no cell is free for a bench: the pickaxe is made at once at a bench set in a niche cut in the wall, before any step is dug deeper.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
+    public static void aBenchForAStonePickaxeInAnExpeditionGoesIntoANiche(GameTestHelper h) {
+        expedition(h, 0);
+    }
+
+    /** The same with the iron pickaxe worn down to its reserve (kept for the diamonds): no niche is cut with it, and not a point of its wear is spent. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 600)
+    public static void anIronPickaxeAtItsReserveIsNotWornForAnExpeditionNiche(GameTestHelper h) {
+        expedition(h, new ItemStack(Items.IRON_PICKAXE).getMaxDamage() - 40);
+    }
+
+    private static void expedition(GameTestHelper h, int ironWear) {
+        List<BlockPos> stairs = stairs(h);
+        CompanionEntity c = rig(h, stairs, false);
+        BlockPos at = stairs.get(STAIRS);
+        ItemStack iron = new ItemStack(Items.IRON_PICKAXE);
+        iron.setDamageValue(ironWear);
+        ItemStack[] bag = {iron, new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.OAK_PLANKS, 4), new ItemStack(Items.STICK, 8), new ItemStack(Items.TORCH, 16), new ItemStack(Items.BREAD, 8)};
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, slot < bag.length ? bag[slot] : ItemStack.EMPTY);
+        for (BlockPos step : stairs.subList(STAIRS - 3, STAIRS)) h.getLevel().setBlock(step, Blocks.TORCH.defaultBlockState(), 2 | 16);
+        List<BlockPos> walls = List.of(at.east(), at.east().above(), at.west(), at.west().above());
+        h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
+        h.onEachTick(() -> {
+            if (ironWear > 0) {
+                for (BlockPos wall : walls) h.assertTrue(!h.getLevel().getBlockState(wall).isAir(), "The wall was cut with the iron pickaxe at its reserve | " + report(c));
+                h.assertTrue(ironDamage(c) == ironWear, "The reserve of the iron pickaxe was worn: " + ironDamage(c) + " | " + report(c));
+                if (h.getTick() > 300) h.succeed();
+                return;
+            }
+            if (count(c, Items.STONE_PICKAXE) == 0) {
+                h.assertTrue(c.mineSite().stands().size() <= STAIRS, "He dug deeper before the pickaxe was made, at " + c.mineSite().stands().size() + " stands | " + report(c));
+                return;
+            }
+            h.assertTrue(c.mineSite().stands().size() <= STAIRS, "The pickaxe was made only after digging deeper | " + report(c));
+            h.assertTrue(walls.stream().anyMatch(wall -> !h.getLevel().getBlockState(wall).is(Blocks.STONE)), "No niche was cut beside the stand | " + report(c));
+            for (BlockPos stand : stairs.subList(1, stairs.size())) h.assertTrue(CompanionShaftPlan.columnOpen(h.getLevel(), stand), "A step is shut at " + rel(h, stand).toShortString() + " | " + report(c));
+            h.succeed();
+        });
+    }
+
+    private static void refused(GameTestHelper h, boolean pickaxe, boolean water, java.util.function.BiConsumer<CompanionEntity, List<BlockPos>> tweak) {
         List<BlockPos> stairs = stairs(h);
         BlockPos at = stairs.get(STAIRS);
         if (water) for (Direction side : new Direction[]{Direction.EAST, Direction.WEST}) for (int up = 0; up <= 1; up++)
             h.getLevel().setBlock(at.relative(side, 2).above(up), Blocks.WATER.defaultBlockState(), 2 | 16);
         CompanionEntity c = rig(h, stairs, pickaxe);
+        tweak.accept(c, stairs);
         List<BlockPos> walls = List.of(at.east(), at.east().above(), at.west(), at.west().above());
         h.assertTrue(c.startWork("smelt_items", "minecraft:raw_iron", 1).success(), "Smelting not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
@@ -113,6 +194,12 @@ public final class CompanionNicheTests {
         BlockPos at = stairs.get(STAIRS);
         c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
         return c;
+    }
+
+    /** The wear of the iron pickaxe wherever he has it (bag or hands). */
+    private static int ironDamage(CompanionEntity c) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) return c.getItem(slot).getDamageValue();
+        return c.getMainHandItem().is(Items.IRON_PICKAXE) ? c.getMainHandItem().getDamageValue() : -1;
     }
 
     private static int blocks(GameTestHelper h, Block block) {

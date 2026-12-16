@@ -297,8 +297,7 @@ final class CompanionWorkCrafting {
      * onto a dry cell a few blocks off that a way leads to, as a player would. With none, the craft is tried where he is and says so.
      */
     boolean ashore(ServerLevel level, net.minecraft.world.level.block.Block block, String what) {
-        // On dry land: with no free cell on the one-wide stairs of his mine, a niche is cut in the wall first (he waits while he cuts).
-        if (!w.owner.isInWater()) { leaveShore(); return w.owner.placement.niche.step(block); }
+        if (!w.owner.isInWater()) { leaveShore(); return roomFor(block); }
         // A bank within reach takes the bench from where he floats: no walk. A cell in the corner of the placement square is
         // farther than the bench is used from (15.11, the pen afloat: the fences made, the gate refused «я сейчас не у него»).
         BlockPos bank = w.shore == null ? w.owner.placement.findPlacementPosition(level, block, w.owner.blockPosition(), pos -> true) : null;
@@ -318,6 +317,16 @@ final class CompanionWorkCrafting {
         if (w.owner.travel().toward(w.shore, .8D) == CompanionTravel.Step.WALKING) { w.owner.workStatus("Выбираюсь из воды: " + what + " ставят на суше."); return true; }
         leaveShore();
         return false;
+    }
+
+    /**
+     * On dry land with no free cell on the one-wide stairs of his mine, a niche is cut in the wall first (ticket 170; he waits while he cuts): only for a block he
+     * has, or the wood for a bench, and not for the spare furnaces of a big batch (the first one is set down, the rest go where there is room).
+     */
+    private boolean roomFor(net.minecraft.world.level.block.Block block) {
+        boolean have = block == Blocks.CRAFTING_TABLE ? w.items.countCarried(net.minecraft.world.item.Items.CRAFTING_TABLE) > 0 || hasWoodForABench() : w.lots.isEmpty();
+        if (!have) { w.owner.placement.niche.stop(); return false; }
+        return w.owner.placement.niche.step(block);
     }
 
     private void leaveShore() {
