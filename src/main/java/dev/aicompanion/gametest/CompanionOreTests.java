@@ -253,6 +253,28 @@ public final class CompanionOreTests {
         });
     }
 
+    /**
+     * The promise counts the ore he can see from outside, not a vein sealed in stone: a hidden vein of three promises one (the
+     * mine may still prove it by a tunnel), while the same three with a face open promise three (the review, 412).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void orePromiseCountsOnlyOreInSight(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        // A stone block around the vein: every face of the three ore is in stone.
+        for (int x = 20; x <= 22; x++) for (int y = 1; y <= 3; y++) for (int z = 9; z <= 13; z++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int z = 10; z <= 12; z++) h.setBlock(new BlockPos(21, 2, z), Blocks.GOLD_ORE);
+        h.assertTrue(companion.orePromise("minecraft:gold_ore", 16) == 1,
+                "A sealed vein of three promised " + companion.orePromise("minecraft:gold_ore", 16));
+        // The same three at the stone's west edge: each has a face in the open.
+        for (int x = 20; x <= 22; x++) for (int y = 1; y <= 3; y++) for (int z = 9; z <= 13; z++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int z = 10; z <= 12; z++) h.setBlock(new BlockPos(20, 2, z), Blocks.GOLD_ORE);
+        h.assertTrue(companion.orePromise("minecraft:gold_ore", 16) == 3,
+                "Three ore in sight promised " + companion.orePromise("minecraft:gold_ore", 16));
+        h.succeed();
+    }
+
     /** Three iron ingots in the bag are enough: an iron pickaxe is made, and the gold is really mined. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void ironIngotsBecomeAPickaxeForGold(GameTestHelper h) {

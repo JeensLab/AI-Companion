@@ -93,23 +93,34 @@ public final class CompanionMineRetreatFightTests {
         c.setHealth(RETREAT_HEALTH);
         Skeleton skeleton = skeleton(h, stairs.get(foot).north(BEYOND_THE_FOOT));
         skeleton.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
-        skeleton.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        // A crossbow makes him a shooter to the companion (CompanionCombat.shooter: not held back on the retreat, as with the bow of the real death),
+        // yet a skeleton fires a bow only, so he never does. With an empty hand he was no shooter and the strike at what is in reach answered the blow.
+        skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
         List<Zombie> zombies = new ArrayList<>();
         for (int k : new int[]{FIRST_ZOMBIE, SECOND_ZOMBIE}) zombies.add(zombie(h, stairs.get(foot - k)));
         zombies.get(0).setHealth(ONE_BLOW);
+        // The second zombie waits until the skeleton is his target; else he is on him as the arrow lands, or is the only foe in sight while the
+        // skeleton is out of it, and no tick shows the skeleton as his target (CompanionFootwork.nearer, CompanionExpeditionFight.hold).
+        zombies.get(1).setNoAi(true);
         // A blow of one health: that the blows are answered is what is asked, and with three a blow he is dead before the second answer now and then.
         for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         start(h, c, 1);
         float[] health = {c.getHealth()}, theirs = {0};
-        long[] unanswered = {-1};
-        int[] answers = {0};
-        boolean[] aimed = {false}, shot = {false};
+        long[] unanswered = {-1}, shotAt = {-1};
+        int[] answers = {0}, hurt = {c.getLastHurtByMobTimestamp()};
+        boolean[] aimed = {false}, shot = {false}, onSkeleton = {false}, struck = {false}, blown = {false};
         h.onEachTick(() -> {
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
-            // The arrow is dealt by the test: a skeleton's own misses a walking man too often for a test, so it has no bow.
+            // The arrow is dealt by the test: a skeleton's own misses a walking man too often for a test, so it never fires (see its crossbow above).
             // It is dealt again until it lands: within half a second of a zombie's blow a hit of one health is not felt, and no target comes of it.
-            if (!shot[0] && !zombies.get(0).isAlive() && c.hurt(h.getLevel().damageSources().mobAttack(skeleton), 1)) { shot[0] = true; health[0] = c.getHealth(); }
-            aimed[0] |= c.getTarget() == skeleton;
+            if (!shot[0] && !zombies.get(0).isAlive() && c.hurt(h.getLevel().damageSources().mobAttack(skeleton), 1)) { shot[0] = true; shotAt[0] = h.getTick(); health[0] = c.getHealth(); }
+            // A blow of the second zombie, and whether the skeleton was his target as of the tick before it.
+            if (c.getLastHurtByMobTimestamp() != hurt[0] && c.getLastHurtByMob() == zombies.get(1)) { blown[0] = true; struck[0] |= onSkeleton[0]; }
+            hurt[0] = c.getLastHurtByMobTimestamp();
+            // Rare: the skeleton fell out of sight on the LOCATE stage and hold() took the zombie; the arrow is not dealt again. Aim again until his first blow.
+            if (aimed[0] && !blown[0] && "RETREAT".equals(c.expeditionStage()) && c.getTarget() != skeleton) c.setTarget(skeleton);
+            aimed[0] |= onSkeleton[0] = c.getTarget() == skeleton;
+            if (aimed[0]) zombies.get(1).setNoAi(false);
             float left = 0;
             for (Zombie zombie : zombies) left += zombie.isAlive() ? zombie.getHealth() : 0;
             boolean blow = shot[0] && c.isAlive() && c.getHealth() < health[0];
@@ -120,11 +131,12 @@ public final class CompanionMineRetreatFightTests {
             theirs[0] = left;
             String trace = " | stage " + c.expeditionStage() + ", target " + (c.getTarget() == null ? "none" : c.getTarget().getType().toShortString()) + ", answered " + answers[0]
                     + ", zombies' health " + left + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + " | " + report(c);
+            h.assertTrue(!shot[0] || aimed[0] || h.getTick() - shotAt[0] <= ANSWER_TICKS, "The skeleton did not become his target in " + ANSWER_TICKS + " ticks of its arrow: the test is no longer about a target out of his reach" + trace);
             h.assertTrue(c.isAlive(), "Died before he struck back" + trace);
             h.assertTrue(unanswered[0] < 0 || h.getTick() - unanswered[0] <= ANSWER_TICKS, "A blow he took was not answered in " + ANSWER_TICKS + " ticks" + trace);
-            // Both zombies down is an end too: standing his ground on the retreat (a5287db0), he strikes the second as it comes into his reach, now and then before its first blow.
+            // Both zombies down is an end too: a single answer and the blows after it can finish the second before its second blow is answered.
             if (answers[0] < ANSWERS && left > 0) return;
-            h.assertTrue(aimed[0], "The skeleton was never his target: the test is no longer about a target out of his reach" + trace);
+            h.assertTrue(struck[0], "No blow of the second zombie came while the skeleton was his target: the test did not meet the case it is about" + trace);
             h.succeed();
         });
     }

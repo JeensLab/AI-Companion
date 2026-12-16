@@ -9,6 +9,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
@@ -37,12 +38,23 @@ final class CompanionBridge {
     private static final int CLEANUP_TICKS = 600;
     /** How close a village or a remembered place of the player's is to his own floor being taken back (blocks). */
     private static final int PLACE = 300;
+    /** Ticks the pickup is given for the drop of a cell just taken back before the next cell goes. */
+    private static final int DROP_WAIT = 40;
+
+    /**
+     * A cell of floor he set down himself: the block he set there. A cell whose block is no longer that one is somebody else's
+     * now — a player may have put his own block in its place — and is left standing.
+     */
+    private record Support(BlockPos pos, Block block) { }
 
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
     private CompanionReach.BridgePlan plan;
     private BlockPos target;
-    private final List<BlockPos> placed = new ArrayList<>();
+    /** Every cell of the plan the walk has crossed: his own floor, or a cell already solid that he only walked over. */
+    private final List<BlockPos> dealt = new ArrayList<>();
+    /** The cells of floor he set down himself, in the order they were laid: the only ones the way back takes up. */
+    private final List<Support> laid = new ArrayList<>();
     /** The banks this floor's walk could not come to: asked again without them, so another cell beside the block or the other side of the gap is taken. */
     private final Set<BlockPos> refusedBanks = new HashSet<>();
     private Path path;
@@ -53,16 +65,21 @@ final class CompanionBridge {
     private boolean recovering;
     /** A cleanup asked while the drops the floor was the walk to are still not in his bag: it goes once they are. */
     private boolean held;
+    /** Where the drop of the last cell taken back lies until the pickup has it: no next cell goes while it is there. */
+    private BlockPos awaitingDrop;
+    private int awaitingTicks;
     private String failureReason = "";
 
     CompanionBridge(CompanionEntity owner) { this.owner = owner; this.breaking = new CompanionBlockBreaking(owner); }
 
-    boolean isActive() { return plan != null || !placed.isEmpty(); }
+    boolean isActive() { return plan != null || !laid.isEmpty(); }
     boolean isRecovering() { return recovering; }
     /** Whether the floor is laid from bank to bank: a walk across the gap, not one still being laid. */
-    boolean isWalk() { return !recovering && plan != null && placed.size() >= plan.cells().size(); }
-    boolean hasSupports() { return !placed.isEmpty(); }
-    int supportCount() { return placed.size(); }
+    boolean isWalk() { return !recovering && plan != null && dealt.size() >= plan.cells().size(); }
+    boolean hasSupports() { return !laid.isEmpty(); }
+    int supportCount() { return laid.size(); }
+    /** The cells of his own floor still standing, for the GameTest observer. */
+    java.util.List<BlockPos> cells() { return laid.stream().map(Support::pos).toList(); }
     String failureReason() { return failureReason; }
 
     /** One tick toward a block no walk reaches: to the bank, the floor laid, across, and the block in reach. */
@@ -79,7 +96,7 @@ final class CompanionBridge {
         if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
         // The floor is laid to the cell he works the block from before he works it: a floor stopped short leaves the drop on the
         // far bank with no way walked to it (the owner, 2.12: the lapis of his pumpkin left lying across the gap).
-        if (inReach(level, block, forTheDrop) && (plan == null || placed.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
+        if (inReach(level, block, forTheDrop) && (plan == null || dealt.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
         if (plan == null || !block.equals(target)) {
             if (!block.equals(target)) refusedBanks.clear();
             CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block, bank -> !refusedBanks.contains(bank))
@@ -88,7 +105,8 @@ final class CompanionBridge {
             if (found == null) return fail(refusedBanks.isEmpty() ? "негде класть мост" : "не дошёл до берега");
             plan = found;
             target = block.immutable();
-            placed.clear();
+            dealt.clear();
+            laid.clear();
             path = null;
             walking = null;
             legs = waited = ticks = stalledTicks = 0;
@@ -99,10 +117,10 @@ final class CompanionBridge {
                     "target", block.toShortString(), "start", found.start().toShortString(), "end", found.end().toShortString(),
                     "cells", found.length());
         }
-        if (++ticks > PATIENCE && placed.size() == plan.cells().size()) return fail("мост есть, а не достаю");
+        if (++ticks > PATIENCE && dealt.size() == plan.cells().size()) return fail("мост есть, а не достаю");
         if (cooldown > 0) cooldown--;
         // The bank first: the floor is laid from the side he can walk to, never from across the gap.
-        if (placed.isEmpty() && !at(plan.start())) {
+        if (dealt.isEmpty() && !at(plan.start())) {
             owner.workStatus("Иду к берегу провала.");
             if (walkTo(plan.start())) return Outcome.WORKING;
             // A bank no walk comes to is no bank: the floor is asked again without it — another cell beside the block, the other
@@ -112,7 +130,8 @@ final class CompanionBridge {
             if (bankNoWay && !plan.cells().isEmpty()) {
                 refusedBanks.add(plan.start().immutable());
                 plan = null;
-                placed.clear();
+                dealt.clear();
+                laid.clear();
                 path = null;
                 walking = null;
                 legs = waited = ticks = stalledTicks = 0;
@@ -120,21 +139,23 @@ final class CompanionBridge {
             }
             return fail("не дошёл до берега");
         }
-        if (placed.size() < plan.cells().size()) {
-            BlockPos cell = plan.cells().get(placed.size());
+        if (dealt.size() < plan.cells().size()) {
+            BlockPos cell = plan.cells().get(dealt.size());
             BlockState floor = level.getBlockState(cell);
-            if (!floor.getCollisionShape(level, cell).isEmpty()) { placed.add(cell); return Outcome.WORKING; }
+            // A cell of floor already standing is walked over, not his: it may be the world's ledge or a player's own block, and
+            // the way back takes up only what he set down (the owner, 12.12: the red wool a player put in place of his dirt).
+            if (!floor.getCollisionShape(level, cell).isEmpty()) { dealt.add(cell); return Outcome.WORKING; }
             // A player lays the cell of floor in front of himself and steps onto it: the cell he stands on is the bank, or the
             // cell he laid before this one — never a cell across the gap (the owner, 2.12: the floor went down on the far island,
             // as if he built from a distance).
-            BlockPos stand = placed.isEmpty() ? plan.start() : placed.getLast().above();
+            BlockPos stand = dealt.isEmpty() ? plan.start() : dealt.getLast().above();
             if (!at(stand)) {
                 owner.workStatus("Иду по мосту.");
                 if (!walkTo(stand)) return fail("по мосту не прошёл");
                 return Outcome.WORKING;
             }
             if (cooldown > 0) return Outcome.WORKING;
-            String why = lay(level, cell, plan.cells().size() - placed.size());
+            String why = lay(level, cell, plan.cells().size() - dealt.size());
             if (!why.isEmpty()) return fail(why);
             cooldown = LAY_INTERVAL;
             return Outcome.WORKING;
@@ -197,23 +218,34 @@ final class CompanionBridge {
             clear();
             return true;
         }
-        if (placed.isEmpty()) { clear(); return true; }
+        // The drop of the cell just taken back is taken before the next cell goes: a cell of floor over the gap has nothing under
+        // it, so its block is set down where he stands and the pickup takes it there — walking on first left the blocks of ten
+        // cells lying at the bottom of the gap (the owner, 12.12).
+        if (awaitingDrop != null) {
+            if (owner.loot.pendingNear(awaitingDrop, 1) && ++awaitingTicks <= DROP_WAIT) return false;
+            awaitingDrop = null;
+        }
+        if (laid.isEmpty()) { clear(); return true; }
         if (cooldown > 0) { cooldown--; return false; }
+        // A player may have broken or replaced a cell of his floor: that block is not his to take, and it stays where it is.
+        laid.removeIf(cell -> !stillMine(level, cell));
+        if (laid.isEmpty()) { clear(); return true; }
         BlockPos bank = plan == null ? null : plan.start();
         double mine = bank == null ? 0 : owner.distanceToSqr(bank.getCenter());
         // The farthest of his own cells behind him that he can reach: breaking it never takes the floor from under his feet.
-        BlockPos pick = null;
+        Support pick = null;
         double far = -1;
-        for (BlockPos cell : placed) {
-            if (cell.above().equals(owner.blockPosition())) continue;
-            if (owner.distanceToSqr(cell.getCenter()) > 16.0D) continue;
-            double distance = bank == null ? 0 : cell.distSqr(bank);
+        for (Support cell : laid) {
+            BlockPos pos = cell.pos();
+            if (pos.above().equals(owner.blockPosition())) continue;
+            if (owner.distanceToSqr(pos.getCenter()) > 16.0D) continue;
+            double distance = bank == null ? 0 : pos.distSqr(bank);
             if (distance <= mine + .01D) continue;
             if (distance > far) { far = distance; pick = cell; }
         }
         if (pick != null) {
             if (!breakCell(level, pick)) return false;
-            placed.remove(pick);
+            laid.remove(pick);
             cooldown = BREAK_INTERVAL;
             return false;
         }
@@ -223,9 +255,14 @@ final class CompanionBridge {
             walkTo(bank);
             return false;
         }
-        BlockPos nearest = placed.stream().min(java.util.Comparator.comparingDouble(cell -> owner.distanceToSqr(cell.getCenter()))).orElse(null);
+        BlockPos nearest = laid.stream().map(Support::pos).min(java.util.Comparator.comparingDouble(cell -> owner.distanceToSqr(cell.getCenter()))).orElse(null);
         if (nearest != null && !owner.blockPosition().equals(nearest.above())) walkTo(nearest.above());
         return false;
+    }
+
+    /** Whether the block standing in this cell of his floor is still the one he set down there. */
+    private boolean stillMine(ServerLevel level, Support cell) {
+        return cell.block() == null || level.getBlockState(cell.pos()).getBlock() == cell.block();
     }
 
     private boolean inReach(ServerLevel level, BlockPos block, boolean forTheDrop) {
@@ -286,7 +323,8 @@ final class CompanionBridge {
         if (!state.canSurvive(level, cell) || !level.setBlockAndUpdate(cell, state))
             return "мир не принял «" + hand.getHoverName().getString() + "» в " + cell.toShortString();
         owner.rememberPlaced(cell);
-        placed.add(cell.immutable());
+        laid.add(new Support(cell.immutable(), state.getBlock()));
+        dealt.add(cell.immutable());
         owner.animateAction(1, cell, hand);
         hand.shrink(1);
         if (hand.isEmpty()) owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -298,10 +336,17 @@ final class CompanionBridge {
         return "";
     }
 
-    /** One of his own cells taken back, its drop into the world for the pickup; false while the tool cannot take it. */
-    private boolean breakCell(ServerLevel level, BlockPos pos) {
+    /**
+     * One of his own cells taken back, its drop into the world for the pickup; false while the tool cannot take it. The drop is
+     * set down where he stands, not at the cell taken back: a cell of floor over a gap has nothing under it, and its block would
+     * fall out of the pickup's reach into the bottom of the gap. The pickup takes it there before the next cell goes.
+     */
+    private boolean breakCell(ServerLevel level, Support support) {
+        BlockPos pos = support.pos();
         BlockState state = level.getBlockState(pos);
         if (state.isAir()) return true;
+        // A player's block stands in this cell now: not his to take, and it is left as it is.
+        if (!stillMine(level, support)) return true;
         owner.takeToolForBlock(state);
         if (state.requiresCorrectToolForDrops() && !owner.getMainHandItem().isCorrectToolForDrops(state)) { owner.putToolAway(); return false; }
         ItemStack tool = owner.getMainHandItem();
@@ -309,7 +354,9 @@ final class CompanionBridge {
         if (!level.destroyBlock(pos, false, owner, 512)) { owner.putToolAway(); return false; }
         CompanionTools.wearOnBreak(tool, level, state, pos, owner);
         owner.swing(InteractionHand.MAIN_HAND);
-        owner.dropHarvest(pos, drops);
+        owner.dropHarvest(owner.blockPosition(), drops);
+        awaitingDrop = owner.blockPosition().immutable();
+        awaitingTicks = 0;
         owner.putToolAway();
         return true;
     }
@@ -317,7 +364,7 @@ final class CompanionBridge {
     private Outcome fail(String reason) {
         failureReason = reason;
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "bridge_failed", "entity", owner.getUUID(),
-                "target", target, "why", reason, "placed", placed.size(), "cells", plan == null ? 0 : plan.length());
+                "target", target, "why", reason, "placed", laid.size(), "cells", plan == null ? 0 : plan.length());
         requestCleanup();
         return Outcome.FAILED;
     }
@@ -326,7 +373,8 @@ final class CompanionBridge {
         breaking.reset();
         plan = null;
         target = null;
-        placed.clear();
+        dealt.clear();
+        laid.clear();
         refusedBanks.clear();
         path = null;
         walking = null;
@@ -334,33 +382,65 @@ final class CompanionBridge {
         best = 0;
         recovering = false;
         held = false;
+        awaitingDrop = null;
+        awaitingTicks = 0;
     }
 
     /** What the bridge holds, for the journal of a save and a reload. */
     void save(net.minecraft.nbt.CompoundTag tag) {
-        if (plan == null) return;
-        tag.putLong("BridgeStart", plan.start().asLong());
-        tag.putLong("BridgeEnd", plan.end().asLong());
-        net.minecraft.nbt.ListTag cells = new net.minecraft.nbt.ListTag();
-        for (BlockPos cell : plan.cells()) cells.add(net.minecraft.nbt.LongTag.valueOf(cell.asLong()));
-        tag.put("BridgeCells", cells);
-        net.minecraft.nbt.ListTag laid = new net.minecraft.nbt.ListTag();
-        for (BlockPos cell : placed) laid.add(net.minecraft.nbt.LongTag.valueOf(cell.asLong()));
-        tag.put("BridgePlaced", laid);
+        if (plan == null && laid.isEmpty()) return;
+        if (plan != null) {
+            tag.putLong("BridgeStart", plan.start().asLong());
+            tag.putLong("BridgeEnd", plan.end().asLong());
+            net.minecraft.nbt.ListTag cells = new net.minecraft.nbt.ListTag();
+            for (BlockPos cell : plan.cells()) cells.add(net.minecraft.nbt.LongTag.valueOf(cell.asLong()));
+            tag.put("BridgeCells", cells);
+        }
+        net.minecraft.nbt.ListTag crossed = new net.minecraft.nbt.ListTag();
+        for (BlockPos cell : dealt) crossed.add(net.minecraft.nbt.LongTag.valueOf(cell.asLong()));
+        tag.put("BridgeDealt", crossed);
+        // His own floor with the block he set there: the block is what says on a reload whether the cell is still his.
+        net.minecraft.nbt.ListTag own = new net.minecraft.nbt.ListTag();
+        for (Support cell : laid) {
+            net.minecraft.nbt.CompoundTag one = new net.minecraft.nbt.CompoundTag();
+            one.putLong("Pos", cell.pos().asLong());
+            if (cell.block() != null) one.putString("Block", BuiltInRegistries.BLOCK.getKey(cell.block()).toString());
+            own.add(one);
+        }
+        tag.put("BridgeLaid", own);
     }
 
     void load(net.minecraft.nbt.CompoundTag tag) {
         clear();
-        if (!tag.contains("BridgeStart", net.minecraft.nbt.Tag.TAG_LONG)) return;
-        BlockPos start = BlockPos.of(tag.getLong("BridgeStart"));
-        BlockPos end = BlockPos.of(tag.getLong("BridgeEnd"));
         List<BlockPos> cells = new ArrayList<>();
         var saved = tag.getList("BridgeCells", net.minecraft.nbt.Tag.TAG_LONG);
         for (int index = 0; index < saved.size(); index++) cells.add(BlockPos.of(((net.minecraft.nbt.LongTag) saved.get(index)).getAsLong()));
-        if (cells.isEmpty()) return;
-        plan = new CompanionReach.BridgePlan(start, end, List.copyOf(cells));
-        var laid = tag.getList("BridgePlaced", net.minecraft.nbt.Tag.TAG_LONG);
-        for (int index = 0; index < laid.size(); index++) placed.add(BlockPos.of(((net.minecraft.nbt.LongTag) laid.get(index)).getAsLong()));
+        if (!cells.isEmpty()) {
+            BlockPos start = BlockPos.of(tag.getLong("BridgeStart"));
+            BlockPos end = BlockPos.of(tag.getLong("BridgeEnd"));
+            plan = new CompanionReach.BridgePlan(start, end, List.copyOf(cells));
+        }
+        var crossed = tag.getList("BridgeDealt", net.minecraft.nbt.Tag.TAG_LONG);
+        for (int index = 0; index < crossed.size(); index++) dealt.add(BlockPos.of(((net.minecraft.nbt.LongTag) crossed.get(index)).getAsLong()));
+        var own = tag.getList("BridgeLaid", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int index = 0; index < own.size(); index++) {
+            net.minecraft.nbt.CompoundTag one = (net.minecraft.nbt.CompoundTag) own.get(index);
+            BlockPos pos = BlockPos.of(one.getLong("Pos"));
+            Block block = one.contains("Block", net.minecraft.nbt.Tag.TAG_STRING)
+                    ? BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse(one.getString("Block"))) : null;
+            laid.add(new Support(pos, block));
+        }
+        // A save of an earlier build kept one list for both his floor and the cells already solid: those cells are his as the
+        // old way back took them, with no block of their own to check.
+        if (dealt.isEmpty() && laid.isEmpty()) {
+            var old = tag.getList("BridgePlaced", net.minecraft.nbt.Tag.TAG_LONG);
+            for (int index = 0; index < old.size(); index++) {
+                BlockPos pos = BlockPos.of(((net.minecraft.nbt.LongTag) old.get(index)).getAsLong());
+                laid.add(new Support(pos, null));
+                dealt.add(pos);
+            }
+        }
+        if (plan == null && laid.isEmpty()) return;
         requestCleanup();
     }
 }

@@ -32,6 +32,8 @@ public final class CompanionTestSelection {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String DEFAULT_BATCH = "defaultBatch";
     private static final List<String> TEST_PACKAGES = List.of("dev.aicompanion.gametest.", "dev.aicompanion.entity.");
+    /** The time of day every batch starts at: morning, the sun well up. */
+    private static final long MORNING = 1000;
 
     private CompanionTestSelection() {
     }
@@ -50,6 +52,7 @@ public final class CompanionTestSelection {
         tests.clear();
         tests.addAll(run);
         cleanAfterEveryBatch(run);
+        dayBeforeEveryBatch(run);
         LOGGER.info("Game test selection: pool={} selected={} pool-required={} selected-required={} repeat={}",
                 pool.size(), selected.size(), required(pool), required(run), repeat);
         // Raw System.out is the path ad-hoc diagnostics take; a garbled sentinel means the log encoding is broken, not the data.
@@ -60,6 +63,21 @@ public final class CompanionTestSelection {
     private static void cleanAfterEveryBatch(List<TestFunction> tests) {
         Map<String, Consumer<ServerLevel>> after = ObfuscationReflectionHelper.getPrivateValue(GameTestRegistry.class, null, "AFTER_BATCH_FUNCTIONS");
         for (TestFunction test : tests) after.putIfAbsent(test.batchName(), CompanionFixtureCleanup::clean);
+    }
+
+    /**
+     * Every batch starts at the same morning. GameTest stops the weather and the spawning but not the clock, which ran on through a
+     * whole shard: a test that leans on the light or the time of day passed or failed with how many tests ran before it (task 150: a
+     * torch set down in the open at 20315). The clock still runs within a batch, for the long sessions live through their nights (the
+     * ninety minutes in a cave light it at dusk). A batch that wants the night sets it in its own before-hook, which runs after this
+     * one; a test that set it and then failed cannot hand it on to the next batch.
+     */
+    private static void dayBeforeEveryBatch(List<TestFunction> tests) {
+        Map<String, Consumer<ServerLevel>> before = ObfuscationReflectionHelper.getPrivateValue(GameTestRegistry.class, null, "BEFORE_BATCH_FUNCTIONS");
+        Set<String> batches = new HashSet<>();
+        for (TestFunction test : tests) batches.add(test.batchName());
+        Consumer<ServerLevel> morning = level -> level.setDayTime(MORNING);
+        for (String batch : batches) before.merge(batch, morning, (own, day) -> day.andThen(own));
     }
 
     private static List<TestFunction> pool(List<TestFunction> tests) {

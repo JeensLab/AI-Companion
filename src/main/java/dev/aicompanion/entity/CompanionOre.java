@@ -16,7 +16,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -215,6 +217,19 @@ public final class CompanionOre {
         public List<BlockPos> results(ServerLevel level) {
             return found.stream().sorted(Comparator.comparingDouble(pos -> Math.sqrt(pos.distSqr(origin)) + (exposed(level, pos) ? 0 : 6))).limit(512).toList();
         }
+        /**
+         * The ore he can count when at least one block of it has a face open: a vein sealed in stone with no face open is no
+         * count, and the promise keeps one for a tunnel; with a visible face the world about him is counted as before (the
+         * review, 412).
+         */
+        public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
+            Set<BlockPos> ore = new HashSet<>();
+            for (BlockPos pos : found) if (within.test(pos)) ore.add(pos);
+            if (ore.isEmpty()) return 0;
+            for (BlockPos pos : ore) if (exposed(level, pos)) return ore.size();
+            return 0;
+        }
+
         public int radius() { return radius; }
         public int depth() { return origin.getY() - minY; }
 
@@ -224,7 +239,7 @@ public final class CompanionOre {
             return found.stream().anyMatch(pos -> exposed(level, pos) && !liquidNear(level, pos));
         }
 
-        private static boolean exposed(ServerLevel level, BlockPos pos) {
+        static boolean exposed(ServerLevel level, BlockPos pos) {
             for (Direction side : Direction.values())
                 if (level.getBlockState(pos.relative(side)).getCollisionShape(level, pos.relative(side)).isEmpty()) return true;
             return false;

@@ -337,7 +337,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) {
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly) {
         // An ore order is no chain: its promise is the number the world and the bag really give, and the task line says that number,
         // not the wish the model said (the owner, 27.11: «добыть золото (16 бл. руды)» over ten ore blocks, the promise ten, and
         // «накопал только 3 из 10» — one honest number on the line, in the promise and in the report).
@@ -359,6 +361,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
+            // A leaf order is answered by the leaves in the bag, as before: only a real obtain order counts new ones.
+            var availableNow = companion.obtainAvailable(action.item());
+            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item())
+                    && companion.hasBlockItem(action.item()) && (availableNow == null || !availableNow.some());
             String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
             boolean byTheBag = item != null;
             if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
@@ -438,7 +444,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // fetched by the chase as he digs, not by a step of the chain.
             if (!leafOrder && !away) lying = dev.aicompanion.entity.CompanionPickUp.lyingOf(level, companion.blockPosition(), companion.pickUpRadius(),
                     item, companion.getOwnerId());
-            var plan = companion.obtainPlan(item, need);
+            var plan = companion.obtainPlan(item, need, newOnlyOrder);
             if (plan.refused() && lying == 0) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
             // The promise is what the chain really produces (one block of his own lava is one obsidian), never more. The errand's
             // own walk to the portal and back is no produce: the last step that gives the item is counted.

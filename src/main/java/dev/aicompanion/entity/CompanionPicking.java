@@ -356,7 +356,7 @@ final class CompanionPicking {
             CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, c.temporaryPillar.waySpan());
             CompanionReach.decision(c, target, how);
             CompanionReach.BridgePlan plan = (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS)
-                    ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                    ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false, bank -> true) : null;
             if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(), "target", target,
                     "reason", how.why().isEmpty() ? "нет пола через провал" : how.why(), "limit", limit, "soil", c.temporaryPillar.soilCarried());
@@ -372,7 +372,7 @@ final class CompanionPicking {
             if (!walked && feetNoWay) {
                 CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, limit);
                 CompanionReach.BridgePlan plan = how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS
-                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false, bank -> true) : null;
                 if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
             }
             if (!walked) dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(),

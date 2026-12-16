@@ -925,7 +925,7 @@ public final class CompanionWork {
         if (!owner.onGround() && !owner.isInWater() && !active.scaffolding()) return;
         var site = active.ensureSite(level);
         if (site != null) { finish(false, site.message()); return; }
-        if (active.needsPreparation() && !buildPlans.fetching() && (!templateJob || buildPlans.needsBench(level, active)) && crafting.approachCraftingTable()) return;
+        if (active.needsPreparation() && !active.multiLoad() && !buildPlans.fetching() && (!templateJob || buildPlans.needsBench(level, active)) && crafting.approachCraftingTable()) return;
         CompanionHouse.Result result = active.tick(level);
         switch (result.state()) {
             case NEED_WOOD -> crafting.requestWood(Phase.BUILD, result.logs());
