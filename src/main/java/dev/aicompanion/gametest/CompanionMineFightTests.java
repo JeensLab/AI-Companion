@@ -387,6 +387,8 @@ public final class CompanionMineFightTests {
             if (struck && h.getTick() == 1) c.setLastHurtByMob(zombie);
             String trace = " | zombie at " + rel(h, zombie.blockPosition()).toShortString() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", target " + c.getTarget() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
+            // The one thing a zombie leaves, now and then, that he does go down for.
+            if (!zombie.isAlive()) for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, zombie.getBoundingBox().inflate(2), item -> item.getItem().is(Items.IRON_INGOT))) item.discard();
             h.assertTrue(c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ(), "He jumped off his stairs down to the zombie" + trace);
             if (c.isWorking() || c.isGatheringTask()) return;
             CompanionActionResult result = ended(h, c, id);
@@ -467,20 +469,26 @@ public final class CompanionMineFightTests {
 
     /** What a zombie left lies on the floor of the hall under his stairs, his by the kill: no reason to jump after it. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void theFleshOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) {
+    public static void theFleshOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) { notJumpedAfter(h, Items.ROTTEN_FLESH); }
+
+    /** So with the carrot it leaves now and then: food is no reason to go down among the creepers. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theCarrotOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) { notJumpedAfter(h, Items.CARROT); }
+
+    private static void notJumpedAfter(GameTestHelper h, net.minecraft.world.item.Item left) {
         mountain(h);
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         BlockPos top = stairs.get(BRIDGE_FROM), bottom = stairs.get(BRIDGE_TO), lies = top.offset(-2, 1 - SHELF_DROP, 0);
         cavernUnderTheBridge(h, c, stairs);
         for (int dx = 1; dx < BRIDGE_SIDE; dx++) for (int dz = 0; dz <= 1; dz++) h.getLevel().setBlock(top.offset(-dx, -SHELF_DROP, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
-        ItemEntity drop = new ItemEntity(h.getLevel(), lies.getX() + .5, lies.getY(), lies.getZ() + .5, new ItemStack(Items.ROTTEN_FLESH));
+        ItemEntity drop = new ItemEntity(h.getLevel(), lies.getX() + .5, lies.getY(), lies.getZ() + .5, new ItemStack(left));
         drop.setDeltaMovement(Vec3.ZERO);
         h.getLevel().addFreshEntity(drop);
         c.claimDrops(List.of(drop));
         long id = start(h, c, 1);
         h.onEachTick(() -> {
-            h.assertTrue(c.isAlive() && (c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ()), "He jumped off his stairs after the flesh: " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+            h.assertTrue(c.isAlive() && (c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ()), "He jumped off his stairs after the drop: " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
             if (c.isWorking() || c.isGatheringTask()) return;
             CompanionActionResult result = ended(h, c, id);
             h.assertTrue(result.success(), "The order did not go on to the diamond: " + result.message() + " | " + report(c));
