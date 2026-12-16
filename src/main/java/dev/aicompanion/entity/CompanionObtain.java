@@ -534,7 +534,7 @@ public final class CompanionObtain {
         CompanionReach.Available found = reachable == null || CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(item).toString())
                 ? null : reachable.apply(item);
         noteSeen(item, found);
-        if (found == null ? picked(item) : found.some()) {
+        if (found == null ? picked(item) : found.some() || found.pending()) {
             if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item)) return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
             if (found != null && found.soil() > 0) {
                 // A column for it stands on soil he does not carry: the plan digs that soil first, as a crown's is dug.
