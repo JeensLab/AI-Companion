@@ -13,6 +13,7 @@ public final class CompanionLocalCommands {
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
+    public static final String GUITAR_MOOD_HELP = "companion guitar_mood_help";
     /** Token positions of "companion work <type> <count> [item] [location [cell]]"; the item, the location and the cell are optional. */
     private static final int WORK_COUNT = 3;
     private static final int WORK_ITEM = 4;
@@ -154,7 +155,8 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return "companion goal status";
         if (CompanionGoalCommands.pickaxesForTwo(normalized)) return "companion goal pickaxes";
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
-        if (campfireSong(normalized, companionName)) return "companion campfire" + tuneMood(normalized);
+        String campfire = campfireCommand(normalized, companionName);
+        if (campfire != null) return campfire;
         // «Подбери» takes what lies on the ground here; «принеси» is the work orders below, where the thing may be far.
         // «Ещё» right after a pickup takes the rest of that same thing, not whatever the model guesses.
         PlannedAction more = CompanionPickUpCommands.more(text, companionName);
@@ -354,8 +356,8 @@ public final class CompanionLocalCommands {
      * «повеселее», «погрустнее», «самую грустную» or «самую весёлую» reaches the guitar without the model: the model used to answer
      * some of them with a sentence and no step at all, and the sound did not change.
      */
-    static boolean campfireSong(String normalized, String companionName) {
-        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|поиграй|надо|нужно)\\b.*")) return false;
+    private static String campfireCommand(String normalized, String companionName) {
+        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|поиграй|надо|нужно)\\b.*")) return null;
         String name = java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'));
         boolean play = normalized.matches("(?sU).*\\b(сыграй|сгырай|згырай|поиграй|сыграешь|поиграешь|сыграть|поиграть|сбацай|забацай|слабай)\\b.*");
         boolean music = normalized.matches("(?sU).*(гитар|песн|песен|мелоди|музык|кост[её]?р|что[- ]?(нибудь|то)).*");
@@ -379,8 +381,20 @@ public final class CompanionLocalCommands {
         // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
         boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
                 && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
-        return play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
+        boolean guitar = play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
                 || insist;
+        if (unsupportedGuitarMood(normalized, companionName, guitar)) return GUITAR_MOOD_HELP;
+        return guitar ? "companion campfire" + tuneMood(normalized) : null;
+    }
+
+    private static boolean unsupportedGuitarMood(String normalized, String companionName, boolean guitar) {
+        String mood = "(?:эпичн|эпическ|боев|адск)(?:ая|ую|ое)";
+        String tune = "(?:песню|мелодию|музыку)";
+        String describedTune = "(?:" + mood + "\\s+" + tune + "|(?:" + tune + "|другую)[\\s,]+" + mood + ")";
+        String request = withoutAddress(normalized, companionName);
+        return request.matches("(?sU)(?:давай\\s+)?" + describedTune + "\\b.*")
+                || request.matches("(?sU)(?:давай\\s+)?(?:сыграй|поиграй)\\s+" + mood + "[\\s.!?]*")
+                || guitar && normalized.matches("(?sU).*\\b(?:" + describedTune + "|что[- ]?(?:нибудь|то)[\\s,]+" + mood + ")\\b.*");
     }
 
     /**
@@ -471,6 +485,7 @@ public final class CompanionLocalCommands {
 
     /** Every local command but a work request, and the model's plans that start with these, replace the plans in the queue. */
     public static boolean cancelsPlans(String command) {
+        if (GUITAR_MOOD_HELP.equals(command)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
         if (command.startsWith("companion pet_reply ")) return false;
         // The mode of his own deeds is no order to drop the plans the player gave.
