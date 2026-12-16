@@ -200,6 +200,11 @@ public final class CompanionPillar {
         return tickToward(cell, false, maxSupports, true, true);
     }
 
+    /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
+    public Outcome tickTowardWay(BlockPos block, int maxSupports) {
+        return tickToward(block, false, maxSupports, false, true);
+    }
+
     Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay, boolean way) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         this.cellWay = cellWay;
@@ -639,7 +644,12 @@ public final class CompanionPillar {
      * The same cells as if the bag held the soil for the longest column: what the crown asks of him with the soil aside. When
      * these are there and {@link #buildCells} has none, the soil is what he lacks for it.
      */
-    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return CompanionPillarPlan.buildCells(this, block, LEAF_SUPPORTS); }
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return buildCellsWithAnySoil(block, LEAF_SUPPORTS); }
+
+    /** The same for a way of {@code limit} steps: the cells a column could stand at whether or not its soil is in the bag yet. */
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block, int limit) {
+        return CompanionPillarPlan.buildCells(this, block, limit, Math.max(limit, soilCarried()));
+    }
 
     /** The soil he carries for a column now: what the bag and the hands hold. */
     public int soilCarried() { return CompanionPillarPlan.soilCount(this); }
@@ -712,8 +722,11 @@ public final class CompanionPillar {
         return Outcome.FAILED;
     }
 
-    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each. */
-    int attemptBudget() { return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS) : MAX_ATTEMPT_TICKS; }
+    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each, and a tall foundation's sixteen supports at the old extra twenty ticks a support. */
+    public int attemptBudget() {
+        return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS)
+                : MAX_ATTEMPT_TICKS + Math.max(0, limit - MAX_SUPPORTS) * 20;
+    }
 
     void clearColumn() {
         breaking.reset();
@@ -758,7 +771,7 @@ public final class CompanionPillar {
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
         ListTag saved = tag.getList("PillarSupports", Tag.TAG_COMPOUND);
-        for (int index = 0; index < saved.size() && supports.size() < waySpan(); index++) {
+        for (int index = 0; index < saved.size() && supports.size() < WAY_CEILING; index++) {
             CompoundTag entry = saved.getCompound(index);
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
