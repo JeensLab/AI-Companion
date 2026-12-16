@@ -58,8 +58,8 @@ public final class CompanionShieldTests {
     private static long shieldClock;
 
     /**
-     * The day, as when this batch runs alone: the clock runs on through the whole run, and at dusk the preparation goes down with the least
-     * of the kit (CompanionMilestones#nightKit), leaving the shield for the morning.
+     * The day: at dusk the preparation goes down with the least of the kit (CompanionMilestones#nightKit), leaving the shield for the
+     * morning.
      */
     @BeforeBatch(batch = BATCH) public static void dayForShield(ServerLevel level) { shieldClock = level.getDayTime(); level.setDayTime(0); }
     @AfterBatch(batch = BATCH) public static void afterShield(ServerLevel level) { level.setDayTime(shieldClock); CompanionFixtureCleanup.afterAtomicTests(level); }

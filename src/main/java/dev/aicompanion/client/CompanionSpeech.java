@@ -16,6 +16,8 @@ public final class CompanionSpeech {
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
     private static CompletableFuture<Void> playbackQueue = CompletableFuture.completedFuture(null);
+    /** Of two warnings close together, the one asked for last is heard. */
+    private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
 
     private CompanionSpeech() {
     }
@@ -102,13 +104,27 @@ public final class CompanionSpeech {
         } else synthesis = synthesize(engine, line, key, voiceId, trace);
         if (warning) {
             long asked = System.currentTimeMillis();
+            int mine = WARNINGS.ask();
             return synthesis.thenCompose(wav -> {
                 if (System.currentTimeMillis() - asked > 3000) {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
-                CompanionVoiceAudio.cut("voice_cut_for_warning");
-                return CompanionVoiceAudio.play(wav, speakerId, world);
+                // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
+                // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
+                // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
+                return CompanionVoiceAudio.play(() -> {
+                    VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
+                    if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
+                    return pcm;
+                }, speakerId, world, () -> {
+                    if (!WARNINGS.startsNow(mine)) {
+                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
+                        return false;
+                    }
+                    CompanionVoiceAudio.cut("voice_cut_for_warning");
+                    return true;
+                });
             });
         }
         // Reserve the playback position now, so a faster later synthesis cannot overtake this reply.

@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
+import dev.aicompanion.client.CompanionWarningTurns;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionInstantLines;
@@ -157,6 +158,191 @@ public final class CompanionInstantLineTests {
         h.succeed();
     }
 
+    /** The player faces +z (yRot 0); a zombie after him stands at the given offset, Oleg beside him. */
+    private static net.minecraft.world.entity.monster.Zombie zombieAfter(GameTestHelper h, Rig rig, double dx, double dz) {
+        var c = rig.companion(); var p = rig.player();
+        p.teleportTo(c.getX() + 1, c.getY(), c.getZ()); p.setYRot(0); p.setXRot(0);
+        var zombie = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+        zombie.setNoAi(true);
+        zombie.moveTo(p.getX() + dx, p.getY(), p.getZ() + dz);
+        zombie.setTarget(p);
+        readyToTalk(h, c, null);
+        c.tickCount = 398;
+        return zombie;
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_behind", timeoutTicks = 120)
+    public static void monsterBehindThePlayerIsCalledOutAtOnceAndOnlyOnceInAWhile(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            String said = c.socialObservation();
+            h.assertTrue(c.socialSequence() == 1 && CompanionConversation.isWarning(said), "No call behind the player: " + said);
+            h.assertTrue(Event.BEHIND.lines().contains(CompanionConversation.stripLine(said)), "Not a behind line: " + said);
+            // The next social tick, a few seconds on: inside the interval, so no second call.
+            c.tickCount = 438;
+            h.runAfterDelay(5, () -> {
+                zombie.discard();
+                h.assertTrue(c.socialSequence() == 1, "A second call inside the interval: " + c.socialObservation());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_front", timeoutTicks = 100)
+    public static void noCallForAMonsterInFrontOfThePlayer(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, 4);
+        h.runAfterDelay(5, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster in front: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_not_after", timeoutTicks = 100)
+    public static void noCallForAMonsterBehindNotAfterThePlayerOrTooFar(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        var idle = zombieAfter(h, rig, 0, -4);
+        idle.setTarget(null);
+        var far = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+        far.setNoAi(true);
+        far.moveTo(p.getX() + 1, p.getY(), p.getZ() - 9);
+        far.setTarget(p);
+        h.runAfterDelay(5, () -> {
+            idle.discard(); far.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster not after the player or too far: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_wall", timeoutTicks = 100)
+    public static void noCallForAMonsterBehindAWallHeCannotSee(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        for (int y = 1; y < 4; y++) for (int x = 10; x < 24; x++) h.setBlock(new BlockPos(x, y, 14), Blocks.STONE);
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            zombie.discard();
+            h.assertTrue(c.socialSequence() == 0, "Called out a monster he cannot see: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_once", timeoutTicks = 500)
+    public static void eachMonsterBehindIsCalledOutOnlyOnceHoweverLongItStays(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var first = zombieAfter(h, rig, 0, -4);
+        // Oleg hits it and the sun burns it: it must still stand there for the test to mean anything.
+        first.setInvulnerable(true);
+        // Past several social ticks and the five-second interval: still one line for the same zombie.
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(first.isAlive(), "The zombie behind did not live to the check");
+            h.assertTrue(c.socialSequence() == 1, "The same monster was called out again: " + c.socialSequence());
+            var p = rig.player();
+            var second = h.spawn(EntityType.ZOMBIE, 17, 1, 16);
+            second.setNoAi(true);
+            second.moveTo(p.getX() + 1, p.getY(), p.getZ() - 4);
+            second.setTarget(p);
+            h.runAfterDelay(50, () -> {
+                first.discard(); second.discard();
+                h.assertTrue(c.socialSequence() == 2, "A second monster got no call: " + c.socialSequence());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_gap", timeoutTicks = 200)
+    public static void aCallBehindWaitsForACreeperWarningToBeHeardThrough(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+        creeper.setNoAi(false);
+        creeper.ignite();
+        h.runAfterDelay(3, () -> {
+            creeper.discard();
+            h.assertTrue(c.socialSequence() == 1, "No creeper warning: " + c.socialSequence());
+            var zombie = zombieAfter(h, rig, 0, -4);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(c.socialSequence() == 1, "Cut the creeper warning off at once: " + c.socialObservation());
+                h.runAfterDelay(70, () -> {
+                    c.tickCount = 398;
+                    h.runAfterDelay(5, () -> {
+                        zombie.discard();
+                        h.assertTrue(c.socialSequence() == 2 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                                "No call once the gap was over: " + c.socialObservation());
+                        h.succeed();
+                    });
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "instant_behind_first", timeoutTicks = 120)
+    public static void aCreeperHissRightAfterABehindCallIsStillWarnedOf(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var zombie = zombieAfter(h, rig, 0, -4);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 1 && Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                    "No call behind the player: " + c.socialObservation());
+            // The hiss is heard once: a warning held back now would never come.
+            var creeper = h.spawn(EntityType.CREEPER, 20, 1, 16);
+            creeper.setNoAi(false);
+            creeper.ignite();
+            h.runAfterDelay(3, () -> {
+                creeper.discard(); zombie.discard();
+                String said = c.socialObservation();
+                h.assertTrue(c.socialSequence() == 2 && Event.CREEPER.lines().contains(CompanionConversation.stripLine(said)),
+                        "The hiss after a call behind was lost: " + said);
+                h.succeed();
+            });
+        });
+    }
+
+    /**
+     * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
+     * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
+     * comes after the older one has started still starts, cutting it. An older warning whose audio is decoded after the newer one's is
+     * not heard at all.
+     */
+    @GameTest(template = "empty")
+    public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) throws Exception {
+        var oneFrame = new CompanionWarningTurns();
+        int behind = oneFrame.ask(), creeper = oneFrame.ask();
+        h.assertTrue(oneFrame.ready(behind, voice(4800)) != null && oneFrame.ready(creeper, voice(4800)) != null, "A warning was dropped before its sound was due");
+        h.assertFalse(oneFrame.startsNow(behind), "The call behind started in the same frame as the creeper warning");
+        h.assertTrue(oneFrame.startsNow(creeper), "The creeper warning did not start");
+        var later = new CompanionWarningTurns();
+        behind = later.ask(); creeper = later.ask();
+        h.assertTrue(later.ready(behind, voice(4800)) != null && later.startsNow(behind), "The call behind did not start while it was the newest");
+        h.assertTrue(later.ready(creeper, voice(4800)) != null && later.startsNow(creeper), "The creeper warning, ready later, did not start");
+        var overtaken = new CompanionWarningTurns();
+        behind = overtaken.ask(); creeper = overtaken.ask();
+        h.assertTrue(overtaken.ready(creeper, voice(4800)) != null, "The creeper warning was dropped though it was the newest");
+        h.assertTrue(overtaken.ready(behind, voice(4800)) == null, "The call behind, decoded after the creeper warning, was not dropped");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNewerWarningWhoseAudioDoesNotDecodeLeavesTheOlderOneHeard(GameTestHelper h) throws Exception {
+        // Both synthesized before the client's next frame; the creeper line came back as a WAV header without samples (#417).
+        var turns = new CompanionWarningTurns();
+        int behind = turns.ask(), creeper = turns.ask();
+        h.assertTrue(turns.ready(behind, voice(4800)) != null, "The call behind was dropped before the creeper audio came");
+        try { turns.ready(creeper, voice(0)); h.fail("Audio without samples decoded"); }
+        catch (java.io.IOException empty) { }
+        h.assertTrue(turns.startsNow(behind), "Neither is heard: the creeper audio did not decode, yet it dropped the call behind");
+        h.succeed();
+    }
+
+    /** A voice WAV of so many bytes of silent 16-bit samples; 0 gives a whole header with no samples. */
+    private static byte[] voice(int bytes) throws java.io.IOException {
+        var format = new javax.sound.sampled.AudioFormat(24000, 16, 1, true, false);
+        var wav = new java.io.ByteArrayOutputStream();
+        try (var samples = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[bytes]), format, bytes / 2)) {
+            javax.sound.sampled.AudioSystem.write(samples, javax.sound.sampled.AudioFileFormat.Type.WAVE, wav);
+        }
+        return wav.toByteArray();
+    }
+
     @GameTest(template = "empty")
     public static void everyLineIsAMurmurAndADeckNeverRepeatsInARow(GameTestHelper h) {
         var lines = new CompanionInstantLines();
@@ -168,6 +354,8 @@ public final class CompanionInstantLineTests {
                 h.assertTrue(CompanionConversation.fitsMurmur(line) && !line.contains("?"), "Not a murmur without a question: " + line);
             if (event.first() != null) h.assertTrue(CompanionConversation.fitsMurmur(event.first()), "Not a murmur: " + event.first());
             String previous = null;
+            // The first-time line is no card of the deck: say it up front so the rounds below are whole decks.
+            if (event.first() != null) { h.assertTrue(event.first().equals(lines.next(event, random)), "No first-time line first"); lines.said(event); previous = event.first(); }
             for (int round = 0; round < 5; round++) {
                 var seen = new HashSet<String>();
                 for (int i = 0; i < event.lines().size(); i++) {
