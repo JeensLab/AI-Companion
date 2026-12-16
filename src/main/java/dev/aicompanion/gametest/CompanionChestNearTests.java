@@ -1,6 +1,11 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -43,6 +48,41 @@ public final class CompanionChestNearTests {
     public static void aChestBesideADirtPathIsComeUpTo(GameTestHelper h) {
         Container chest = order(h, CHEST, () -> floor(h, Blocks.DIRT_PATH, 0));
         h.succeedWhen(() -> taken(h, chest));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_take_answer")
+    public static void withdrawalIsConfirmedAfterTakingTheItems(GameTestHelper h) {
+        takeBreadThroughPlan(h, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "chest_take_empty")
+    public static void emptyChestIsReportedWithoutPromisingWithdrawal(GameTestHelper h) {
+        takeBreadThroughPlan(h, false);
+    }
+
+    private static void takeBreadThroughPlan(GameTestHelper h, boolean stocked) {
+        floor(h, Blocks.BEDROCK, 0);
+        h.setBlock(CHEST, Blocks.CHEST);
+        Container chest = (Container) h.getBlockEntity(CHEST);
+        if (stocked) chest.setItem(3, new ItemStack(Items.BREAD, 5));
+        CompanionEntity c = ownedCompanion(h);
+        int breadBefore = c.countItem(Items.BREAD);
+        var reply = CompanionPlanCodec.decode(JsonParser.parseString("""
+                {"content":"Сейчас заберу.", "tool_calls":[{"function":{"name":"queue_companion_plan","arguments":{
+                 "steps":[{"action":"take_items","item":"minecraft:bread","count":5,"location":"near_player"}]}}}]}
+                """).getAsJsonObject());
+        var plan = reply.actions();
+        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-take-answer", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Waiting for the withdrawal");
+            String summary = CompanionDialogue.summarize(plan, result.join().report());
+            String speech = CompanionDialogue.heard(plan, summary, false, false);
+            h.assertTrue(reply.text().isBlank(), "Promised withdrawal before checking the chest: " + reply.text());
+            h.assertTrue(chest.getItem(3).isEmpty() && c.didLastTaskSucceed() == stocked, result.join().report());
+            h.assertTrue(c.countItem(Items.BREAD) == breadBefore + (stocked ? 5 : 0), "Unexpected amount of bread in the bag");
+            h.assertTrue(stocked ? speech.startsWith("Забрал ") : speech.contains("нужных вещей") && !speech.startsWith("Забрал "),
+                    "Unexpected spoken result: " + speech);
+        });
     }
 
     /** Walled in, open only from above: no way to it, told as such, not as a chest without the things. */
@@ -122,15 +162,20 @@ public final class CompanionChestNearTests {
         h.setBlock(chestPos, Blocks.CHEST);
         Container chest = (Container) h.getBlockEntity(chestPos);
         chest.setItem(3, new ItemStack(Items.BREAD, 5));
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), PLAYER.getX() - 4, PLAYER.getY(), PLAYER.getZ() + 4);
+        CompanionEntity c = ownedCompanion(h);
         companion[0] = c;
+        h.assertTrue(c.startWork("take_items", item, count, "near_player").success(), "Take order not accepted: " + c.getLastTaskResult());
+        return chest;
+    }
+
+    private static CompanionEntity ownedCompanion(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), PLAYER.getX() - 4, PLAYER.getY(), PLAYER.getZ() + 4);
         var player = h.makeMockServerPlayerInLevel();
         var p = h.absolutePos(PLAYER);
         player.teleportTo(p.getX() + .5, p.getY(), p.getZ() + .5);
         c.setOwnerId(player.getUUID());
         player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(player);
-        h.assertTrue(c.startWork("take_items", item, count, "near_player").success(), "Take order not accepted: " + c.getLastTaskResult());
-        return chest;
+        return c;
     }
 }
