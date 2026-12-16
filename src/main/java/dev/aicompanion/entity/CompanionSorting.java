@@ -29,7 +29,7 @@ import java.util.TreeSet;
  * chest and a full bag he trades a stack for a stack. The next chest is the one where a trip, tried on copies, moves the most.
  * The layout is made once and again only when the set changes from outside (the player, a hopper, a broken chest): trips keep the totals.
  * The set is kept here for one work, what he carries until a sorting puts it away (a stopped one puts it back into the chests within reach,
- * the rest is left to the next sorting); his own things in the bag are never touched: only what he carries is put back.
+ * the rest is left to the next sorting). His own things stay in his bag, where partial stacks may be merged to make room.
  */
 final class CompanionSorting {
     private static final double RADIUS = CompanionAskedPoint.SAME_PLACE;
@@ -119,7 +119,10 @@ final class CompanionSorting {
         if (chests.isEmpty()) { w.finish(false, "Рядом с тобой сундуков не вижу."); return; }
         if (!started) {
             started = true;
-            if (carried.isEmpty() && freeBagCells() < MIN_FREE) { w.finish(false, "Сумка забита, сначала сложить мои вещи?"); return; }
+            if (carried.isEmpty() && !CompanionBag.makeRoomByMerging(w.owner, MIN_FREE)) {
+                w.finish(false, "Сумка забита, сначала сложить мои вещи?");
+                return;
+            }
             tripLimit = TRIPS_PER_STACK * stacksInSet(level) + TRIPS_SPARE;
         }
         if (w.target == null) {
@@ -468,12 +471,6 @@ final class CompanionSorting {
             chest.setItem(slot, now);
         }
         return changed;
-    }
-
-    private int freeBagCells() {
-        int free = 0;
-        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (w.owner.getItem(slot).isEmpty()) free++;
-        return free;
     }
 
     /**
