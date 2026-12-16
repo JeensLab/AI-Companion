@@ -26,22 +26,45 @@ final class CompanionPlacement {
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {
-        if (!(c.level() instanceof ServerLevel serverLevel) || hasCraftingTableNearby()) return false;
+        return walksToBench(benchPlan(requestedItemId, requestedCount));
+    }
+
+    /** The plan at the bench says walk there: possible at a bench, and the chain makes something on the 3×3 grid. One rule for the order and its test. */
+    private static boolean walksToBench(CompanionCrafting.Plan atBench) { return atBench != null && atBench.success() && atBench.needsBench(); }
+
+    /**
+     * The plan at the bench he could walk to, or null when there is none to walk to (one in reach, or none known within the trip).
+     * One plan, the one at a bench (the other makes a bench first and costs more), answers the whole question: a plan of 64 chests
+     * costs 7-15 ms in the tick of the order (#149). Possible at a bench, and the chain makes something at the 3×3 grid,
+     * so here it needs a bench set down (or cannot be made without one): walk to the one known.
+     */
+    CompanionCrafting.Plan benchPlan(String requestedItemId, int requestedCount) {
+        if (!(c.level() instanceof ServerLevel serverLevel) || hasCraftingTableNearby()) return null;
         // A fresh look as far as the work's trip to a bench: the player's bench 18 blocks off, or set down a moment ago, is walked to (#268).
         c.places.lookAgainForTables();
-        if (c.knownCraftingTables().stream().noneMatch(pos -> pos.distSqr(c.blockPosition()) <= CompanionWork.BENCH_TRIP * CompanionWork.BENCH_TRIP)) return false;
+        if (c.knownCraftingTables().stream().noneMatch(pos -> pos.distSqr(c.blockPosition()) <= CompanionWork.BENCH_TRIP * CompanionWork.BENCH_TRIP)) return null;
         // At a stonecutter in reach its recipes count here and at the bench alike: stairs are cut here, not made from six at the bench.
         boolean cutter = inReach(Blocks.STONECUTTER) != null;
-        var atBench = CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, true, cutter);
-        if (!atBench.success()) return false;
-        // Possible at a bench, and here it either needs one set down or is impossible without one.
-        var here = CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, false, cutter);
-        return here.placeTable() || !here.success();
+        return CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, true, cutter);
     }
 
     public CompanionActionResult craftItemResult(String requestedItemId, int requestedCount) {
+        return craftItemResult(requestedItemId, requestedCount, null);
+    }
+
+    /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
+    CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
+        var atBench = benchPlan(requestedItemId, requestedCount);
+        return walksToBench(atBench) ? null : craftItemResult(requestedItemId, requestedCount, atBench);
+    }
+
+    /**
+     * atBench: the plan benchPlan made a moment ago in this tick, or null. A plan that succeeds and makes nothing on the 3×3 grid
+     * is the same plan here with or without a bench (CompanionBenchTests), so it is not made again.
+     */
+    private CompanionActionResult craftItemResult(String requestedItemId, int requestedCount, CompanionCrafting.Plan atBench) {
         if (c.hasActiveWorkOrder()) return CompanionActionResult.failed("Сначала нужно завершить или отменить текущую добычу.");
-        return craftFromBag(requestedItemId, requestedCount);
+        return craftFromBag(requestedItemId, requestedCount, false, atBench != null && atBench.success() && !atBench.needsBench() ? atBench : null);
     }
 
     CompanionActionResult craftFromBag(String requestedItemId, int requestedCount) {
@@ -55,11 +78,15 @@ final class CompanionPlacement {
      * space, and the block leaves it into the world instead of lying on the ground.
      */
     CompanionActionResult craftFromBag(String requestedItemId, int requestedCount, boolean gridCell) {
+        return craftFromBag(requestedItemId, requestedCount, gridCell, null);
+    }
+
+    private CompanionActionResult craftFromBag(String requestedItemId, int requestedCount, boolean gridCell, CompanionCrafting.Plan ready) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return CompanionActionResult.failed("Крафт доступен только в загруженном мире.");
         BlockPos cutter = inReach(Blocks.STONECUTTER);
         java.util.List<ItemStack> bag = new java.util.ArrayList<>(c.companionInventory);
         if (gridCell) bag.add(ItemStack.EMPTY);
-        CompanionCrafting.Plan plan = CompanionCrafting.plan(serverLevel, bag, requestedItemId,
+        CompanionCrafting.Plan plan = ready != null ? ready : CompanionCrafting.plan(serverLevel, bag, requestedItemId,
                 requestedCount, hasCraftingTableNearby(), cutter != null);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "craft_decision", "entity", c.getUUID(),
                 "item", requestedItemId, "count", requestedCount, "success", plan.success(), "placeTable", plan.placeTable(), "message", plan.message());

@@ -40,7 +40,7 @@ public final class CompanionPillar {
     public static final int LEAF_SUPPORTS = 6;
     /** The same six under the name the scaffold of a construction foundation asks it by. */
     public static final int MAX_SUPPORTS = LEAF_SUPPORTS;
-    static final int MAX_FOUNDATION_SUPPORTS = 16;
+    public static final int MAX_FOUNDATION_SUPPORTS = 16;
     /**
      * The one hard ceiling of a way, in blocks: the largest search distance the player may set («Дальность поиска»), so the
      * way never reaches farther than the player's own world is set to.
@@ -172,7 +172,7 @@ public final class CompanionPillar {
     public String failureReason() { return failureReason; }
 
     /** Called every server tick while harvesting. READY means that a normal log swing is in range. */
-    public Outcome tickToward(BlockPos log) { return tickToward(log, true, LEAF_SUPPORTS); }
+    public Outcome tickToward(BlockPos log) { return tickToward(log, true, LEAF_SUPPORTS, false, false); }
 
     /**
      * The same climb toward a block he breaks — a log of the trunk, or a leaf of a crown that stands above every stand cell
@@ -180,29 +180,37 @@ public final class CompanionPillar {
      * или подстроиться»). A crown of leaves has no branch to switch to, so {@code wood} only decides what a swing over the
      * column means.
      */
-    public Outcome tickToward(BlockPos block, boolean wood) { return tickToward(block, wood, LEAF_SUPPORTS); }
+    public Outcome tickToward(BlockPos block, boolean wood) { return tickToward(block, wood, LEAF_SUPPORTS, false, false); }
 
     /**
-     * The same climb with its own limit on the steps: a leaf crown keeps {@link #LEAF_SUPPORTS}, a way up to a solid block no
-     * walk reaches (PATH7, #105) may take {@link #waySpan()}. {@code wood} false means the block is not a log: any block
-     * that is not air, so obsidian and stone are climbed to as a leaf crown is.
+     * The same climb with its own limit on the steps. This entry is the foundation's scaffolding, not the new way: its
+     * sixteen supports are still a short climb and the «Строить себе путь» switch does not apply to it.
      */
-    public Outcome tickToward(BlockPos block, boolean wood, int maxSupports) { return tickToward(block, wood, maxSupports, false); }
+    public Outcome tickToward(BlockPos block, boolean wood, int maxSupports) {
+        return tickToward(block, wood, maxSupports, false, false);
+    }
 
     /**
      * The same climb toward a cell a drop lies in rather than a block (PATH7, #105: a drop and a block are one question of
      * geometry). A drop is taken from a cell his body touches it from, so the column rises until his feet are level with that
      * cell — the top support one below it, or beside it where that cell's floor is the drop's own block. The cell is air (the
-     * drop lies in it), which a block's climb refuses.
+     * drop lies in it), which a block's climb refuses. This is the new way, so the player's switch applies.
      */
-    public Outcome tickTowardCell(BlockPos cell, int maxSupports) { return tickToward(cell, false, maxSupports, true); }
+    public Outcome tickTowardCell(BlockPos cell, int maxSupports) {
+        return tickToward(cell, false, maxSupports, true, true);
+    }
 
-    Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay) {
+    /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
+    public Outcome tickTowardWay(BlockPos block, int maxSupports) {
+        return tickToward(block, false, maxSupports, false, true);
+    }
+
+    Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay, boolean way) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         this.cellWay = cellWay;
         this.wood = wood;
         limit = Math.clamp(maxSupports, 1, waySpan());
-        way = limit > LEAF_SUPPORTS;
+        this.way = way;
         // The wait is decided anew every tick: a tick that returns before the fight is looked at must not carry the last one's
         // answer (the pause read as unspent long after its bound, the judge's 30.11 bound).
         waitingForFight = false;
@@ -636,7 +644,12 @@ public final class CompanionPillar {
      * The same cells as if the bag held the soil for the longest column: what the crown asks of him with the soil aside. When
      * these are there and {@link #buildCells} has none, the soil is what he lacks for it.
      */
-    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return CompanionPillarPlan.buildCells(this, block, LEAF_SUPPORTS); }
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return buildCellsWithAnySoil(block, LEAF_SUPPORTS); }
+
+    /** The same for a way of {@code limit} steps: the cells a column could stand at whether or not its soil is in the bag yet. */
+    public Set<BlockPos> buildCellsWithAnySoil(BlockPos block, int limit) {
+        return CompanionPillarPlan.buildCells(this, block, limit, Math.max(limit, soilCarried()));
+    }
 
     /** The soil he carries for a column now: what the bag and the hands hold. */
     public int soilCarried() { return CompanionPillarPlan.soilCount(this); }
@@ -709,8 +722,11 @@ public final class CompanionPillar {
         return Outcome.FAILED;
     }
 
-    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each. */
-    int attemptBudget() { return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS) : MAX_ATTEMPT_TICKS; }
+    /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each, and a tall foundation's sixteen supports at the old extra twenty ticks a support. */
+    public int attemptBudget() {
+        return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS)
+                : MAX_ATTEMPT_TICKS + Math.max(0, limit - MAX_SUPPORTS) * 20;
+    }
 
     void clearColumn() {
         breaking.reset();
@@ -755,7 +771,7 @@ public final class CompanionPillar {
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
         ListTag saved = tag.getList("PillarSupports", Tag.TAG_COMPOUND);
-        for (int index = 0; index < saved.size() && supports.size() < waySpan(); index++) {
+        for (int index = 0; index < saved.size() && supports.size() < WAY_CEILING; index++) {
             CompoundTag entry = saved.getCompound(index);
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
@@ -775,6 +791,7 @@ public final class CompanionPillar {
     public Set<BlockPos> buildCells(BlockPos block) { return CompanionPillarPlan.buildCells(this, block); }
     public Set<BlockPos> buildCells(BlockPos block, int limit, int supply) { return CompanionPillarPlan.buildCells(this, block, limit, supply); }
     public int leastStepsNear(BlockPos block, int limit) { return CompanionPillarPlan.leastStepsNear(this, block, limit); }
+    public java.util.Map<BlockPos, Integer> feetFor(BlockPos block, int limit) { return CompanionPillarPlan.feetFor(this, block, limit); }
     public int leastStepsNearCell(BlockPos cell, int limit) { return CompanionPillarPlan.leastStepsNearCell(this, cell, limit); }
     public int columnSteps(BlockPos block) { return CompanionPillarPlan.columnSteps(this, block); }
 }

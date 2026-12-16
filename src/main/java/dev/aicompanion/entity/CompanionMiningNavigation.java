@@ -97,6 +97,9 @@ final class CompanionMiningNavigation {
      * or water there. A player takes a block from a stand up to his own reach away and walks to the drop after it; the drop
      * need not lie beside the very stand the block was broken from (the owner, 28.11: gold in a portal's corner, four blocks
      * from the only cell he could stand in, is broken and the drop picked up from the ground).
+     *
+     * The rest is geometry only: that the walk really comes to it from the stand is {@link #dropWalkable(CompanionEntity, BlockPos, BlockPos)}'s
+     * question — a drop at the bottom of a shaft of four has a floor of its own and no step down into it.
      */
     static boolean dropWalkable(net.minecraft.world.level.Level level, BlockPos block) {
         BlockPos rest = dropRest(level, block);
@@ -107,6 +110,18 @@ final class CompanionMiningNavigation {
             if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) return false;
         }
         return holds(level, rest.below());
+    }
+
+    /**
+     * Whether the drop of this block is taken by walking from this stand to where it rests: the rest is a place of his at all
+     * ({@link #dropWalkable(Level, BlockPos)}) and the walk comes to its cell, as if the block were already gone — a pumpkin over
+     * a shaft of four drops to a bottom four below his feet, deeper than the drop a walk takes, and that is no walk to it
+     * (the review, 409).
+     */
+    static boolean dropWalkable(CompanionEntity owner, BlockPos block, BlockPos stand) {
+        if (!dropWalkable(owner.level(), block)) return false;
+        BlockPos rest = dropRest(owner.level(), block);
+        return rest != null && canWalkToDrop(owner, stand, Set.of(rest), block);
     }
 
     /**
@@ -247,8 +262,17 @@ final class CompanionMiningNavigation {
      * more blocks below the start. A drop into a pit at his own level is no such hole: the way back is round it.
      */
     static boolean oneWay(Path path) {
-        if (path.getNodeCount() < 2 || path.getNodePos(0).getY() - path.getEndNode().y < 3) return false;
-        for (int index = 1; index < path.getNodeCount(); index++)
+        return path.getNodeCount() >= 2 && path.getNodePos(0).getY() - path.getEndNode().y >= 3 && drops(path, 0);
+    }
+
+    /** A drop of two blocks or more on what is left of the way, or off the edge he stands at to its next cell: walked down, not walked back up. */
+    static boolean drops(CompanionEntity owner, Path path) {
+        int next = path.getNextNodeIndex();
+        return next < path.getNodeCount() && (owner.getBlockY() - path.getNodePos(next).getY() >= 2 || drops(path, next));
+    }
+
+    private static boolean drops(Path path, int from) {
+        for (int index = from + 1; index < path.getNodeCount(); index++)
             if (path.getNodePos(index - 1).getY() - path.getNodePos(index).getY() >= 2) return true;
         return false;
     }
@@ -300,13 +324,24 @@ final class CompanionMiningNavigation {
      * through cells with room for a body, within a few thousand cells round him. A stair whose steps are two high is no way
      * up it (the owner, 18.11).
      */
-    static boolean canWalkTo(CompanionEntity owner, BlockPos from, Set<BlockPos> cells) { return walksFrom(owner, from, cells::contains, null, null); }
+    static boolean canWalkTo(CompanionEntity owner, BlockPos from, Set<BlockPos> cells) { return walksFrom(owner, from, cells::contains, null, null, false); }
 
-    private static boolean canWalkBackUp(CompanionEntity owner, BlockPos from, int toY, BlockPos removed, BlockPos filled) {
-        return walksFrom(owner, from, at -> at.getY() >= toY, removed, filled);
+    /**
+     * Whether he walks from this stand to one of these cells as if the block {@code removed} were already mined: its own cell is a
+     * cell he may then stand in, the drop's rest on the floor under it (the room and the floor of that cell are
+     * {@link #dropWalkable(Level, BlockPos)}'s question). A drop four below his feet in a shaft of one is still no cell of the
+     * walk: the drop of a walk is three blocks at most.
+     */
+    static boolean canWalkToDrop(CompanionEntity owner, BlockPos from, Set<BlockPos> cells, BlockPos removed) {
+        return walksFrom(owner, from, cells::contains, removed, null, true);
     }
 
-    private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled) {
+    private static boolean canWalkBackUp(CompanionEntity owner, BlockPos from, int toY, BlockPos removed, BlockPos filled) {
+        return walksFrom(owner, from, at -> at.getY() >= toY, removed, filled, false);
+    }
+
+    private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled,
+                                     boolean enterRemoved) {
         if (goal.test(from)) return true;
         java.util.ArrayDeque<BlockPos> open = new java.util.ArrayDeque<>();
         Set<BlockPos> seen = new HashSet<>();
@@ -326,7 +361,7 @@ final class CompanionMiningNavigation {
                 }
                 // A rejected transition (e.g. a low ceiling over this side) must not blacklist a cell that another side reaches.
                 if (!next.below().equals(removed) && !next.equals(filled) && !next.above().equals(filled)
-                        && standable(owner, next)) { seen.add(next); open.addLast(next); break; }
+                        && (standable(owner, next) || enterRemoved && next.equals(removed))) { seen.add(next); open.addLast(next); break; }
             }
         }
         return false;
@@ -385,8 +420,28 @@ final class CompanionMiningNavigation {
                 feet = pos.getY() - 1 + Math.min(top, 1.0);
             } else return NO_STAND;
         }
+        // A plate at the edge of an open trapdoor has its top at the cell's floor, but the body never rests on it: the support
+        // must lie under the body's own footprint, not merely reach the right height somewhere in the cell.
+        BlockPos support = ownTop > 0 && ownTop < 1 ? pos : pos.below();
+        boolean climbing = ownTop == 0 && own.is(BlockTags.CLIMBABLE);
+        // A face that is sturdy carries the body wherever its shape lies: soul sand, a dirt path and eight snow layers are
+        // 2/16 below their cell but are no trapdoor plate at the edge. Only the shapes with no sturdy face need the footprint.
+        boolean sturdy = !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP);
+        if (!climbing && sturdy) {
+            AABB footprint = new AABB(pos.getX() + .2, feet - .02, pos.getZ() + .2, pos.getX() + .8, feet + .02, pos.getZ() + .8);
+            if (!feetSupported(level, support, feet, footprint)) return NO_STAND;
+        }
         AABB body = new AABB(pos.getX() + .2, feet, pos.getZ() + .2, pos.getX() + .8, feet + owner.getBbHeight(), pos.getZ() + .8);
         return level.noCollision(owner, body) ? feet : NO_STAND;
+    }
+
+    /** Whether the block under the body's footprint really carries its feet, not only a shape with the right top somewhere. */
+    private static boolean feetSupported(net.minecraft.world.level.Level level, BlockPos pos, double feet, AABB footprint) {
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        if (shape.isEmpty()) return false;
+        AABB support = shape.bounds().move(pos);
+        if (support.maxY < feet - 1e-5D || support.minY > feet + 1e-5D) return false;
+        return footprint.intersects(support);
     }
 
     /** A cell he can stand in and work from: the floor sturdy, room for the body, his head in the air; his feet may be in water, not in lava. */
