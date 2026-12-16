@@ -475,6 +475,10 @@ public final class CompanionMineFightTests {
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theCarrotOfAZombieInTheHallUnderHisStairsIsNotJumpedAfter(GameTestHelper h) { notJumpedAfter(h, Items.CARROT); }
 
+    /** Raw copper lies among what he throws out of a full bag, but it is ore: what a trip may be for is gone for as before. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theCopperInTheHallUnderHisStairsIsFetched(GameTestHelper h) { notJumpedAfter(h, Items.RAW_COPPER); }
+
     private static void notJumpedAfter(GameTestHelper h, net.minecraft.world.item.Item left) {
         mountain(h);
         CompanionEntity c = armed(h);
@@ -488,6 +492,11 @@ public final class CompanionMineFightTests {
         c.claimDrops(List.of(drop));
         long id = start(h, c, 1);
         h.onEachTick(() -> {
+            if (left == Items.RAW_COPPER) {
+                h.assertTrue(c.isWorking() || c.isGatheringTask() || c.countItem(left) > 0, "The order ended with the copper left in the hall: " + report(c));
+                if (c.countItem(left) > 0) h.succeed();
+                return;
+            }
             h.assertTrue(c.isAlive() && (c.getBlockX() == top.getX() || c.getBlockZ() < bottom.getZ()), "He jumped off his stairs after the drop: " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
             if (c.isWorking() || c.isGatheringTask()) return;
             CompanionActionResult result = ended(h, c, id);
