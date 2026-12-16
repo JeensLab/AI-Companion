@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -825,7 +826,7 @@ public final class OpenRouterClient {
         JsonObject provider = new JsonObject();
         provider.addProperty("require_parameters", true);
         provider.addProperty("allow_fallbacks", true);
-        if (model.startsWith("deepseek/")) {
+        if (model.toLowerCase(Locale.ROOT).matches("~?deepseek/.*")) { // «~deepseek/…-latest» is an alias of theirs
             JsonArray ignore = new JsonArray();
             ignore.add("wafer");
             ignore.add("relace");
