@@ -10,15 +10,14 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** Routes cloud speech and plays replies through the shared positional audio queue. */
 public final class CompanionSpeech {
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
     private static CompletableFuture<Void> playbackQueue = CompletableFuture.completedFuture(null);
-    /** Warnings asked for, and the newest one whose audio has started: an older warning whose audio comes later stays silent. */
-    private static final AtomicInteger warningsAsked = new AtomicInteger(), warningStarted = new AtomicInteger();
+    /** Of two warnings close together, the one asked for last is heard. */
+    private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
 
     private CompanionSpeech() {
     }
@@ -105,19 +104,27 @@ public final class CompanionSpeech {
         } else synthesis = synthesize(engine, line, key, voiceId, trace);
         if (warning) {
             long asked = System.currentTimeMillis();
-            int mine = warningsAsked.incrementAndGet();
+            int mine = WARNINGS.ask();
             return synthesis.thenCompose(wav -> {
                 if (System.currentTimeMillis() - asked > 3000) {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
-                // A creeper hissing right after «behind you»: the call behind, synthesized later, must not cut the fuse warning.
-                if (warningStarted.getAndAccumulate(mine, Math::max) > mine) {
-                    CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
-                    return CompletableFuture.<Void>completedFuture(null);
-                }
-                CompanionVoiceAudio.cut("voice_cut_for_warning");
-                return CompanionVoiceAudio.play(wav, speakerId, world);
+                // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
+                // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
+                // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
+                return CompanionVoiceAudio.play(() -> {
+                    VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
+                    if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
+                    return pcm;
+                }, speakerId, world, () -> {
+                    if (!WARNINGS.startsNow(mine)) {
+                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
+                        return false;
+                    }
+                    CompanionVoiceAudio.cut("voice_cut_for_warning");
+                    return true;
+                });
             });
         }
         // Reserve the playback position now, so a faster later synthesis cannot overtake this reply.
