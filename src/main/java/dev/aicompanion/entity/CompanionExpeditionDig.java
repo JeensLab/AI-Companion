@@ -165,6 +165,8 @@ final class CompanionExpeditionDig {
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
             Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
 
+    static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
+
     /** Tuff and the other stones seal like cobblestone, so a stack is rubble only when the bag keeps {@link #SEAL_RESERVE} sealing blocks without it. */
     private static boolean surplusRock(CompanionEntity owner, ItemStack stack) {
         return SEALING_ROCK.contains(stack.getItem()) && CompanionSeal.available(owner) - stack.getCount() >= SEAL_RESERVE;

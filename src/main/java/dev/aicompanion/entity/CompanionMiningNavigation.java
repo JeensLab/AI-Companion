@@ -262,8 +262,17 @@ final class CompanionMiningNavigation {
      * more blocks below the start. A drop into a pit at his own level is no such hole: the way back is round it.
      */
     static boolean oneWay(Path path) {
-        if (path.getNodeCount() < 2 || path.getNodePos(0).getY() - path.getEndNode().y < 3) return false;
-        for (int index = 1; index < path.getNodeCount(); index++)
+        return path.getNodeCount() >= 2 && path.getNodePos(0).getY() - path.getEndNode().y >= 3 && drops(path, 0);
+    }
+
+    /** A drop of two blocks or more on what is left of the way, or off the edge he stands at to its next cell: walked down, not walked back up. */
+    static boolean drops(CompanionEntity owner, Path path) {
+        int next = path.getNextNodeIndex();
+        return next < path.getNodeCount() && (owner.getBlockY() - path.getNodePos(next).getY() >= 2 || drops(path, next));
+    }
+
+    private static boolean drops(Path path, int from) {
+        for (int index = from + 1; index < path.getNodeCount(); index++)
             if (path.getNodePos(index - 1).getY() - path.getNodePos(index).getY() >= 2) return true;
         return false;
     }
@@ -411,8 +420,28 @@ final class CompanionMiningNavigation {
                 feet = pos.getY() - 1 + Math.min(top, 1.0);
             } else return NO_STAND;
         }
+        // A plate at the edge of an open trapdoor has its top at the cell's floor, but the body never rests on it: the support
+        // must lie under the body's own footprint, not merely reach the right height somewhere in the cell.
+        BlockPos support = ownTop > 0 && ownTop < 1 ? pos : pos.below();
+        boolean climbing = ownTop == 0 && own.is(BlockTags.CLIMBABLE);
+        // A face that is sturdy carries the body wherever its shape lies: soul sand, a dirt path and eight snow layers are
+        // 2/16 below their cell but are no trapdoor plate at the edge. Only the shapes with no sturdy face need the footprint.
+        boolean sturdy = !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP);
+        if (!climbing && sturdy) {
+            AABB footprint = new AABB(pos.getX() + .2, feet - .02, pos.getZ() + .2, pos.getX() + .8, feet + .02, pos.getZ() + .8);
+            if (!feetSupported(level, support, feet, footprint)) return NO_STAND;
+        }
         AABB body = new AABB(pos.getX() + .2, feet, pos.getZ() + .2, pos.getX() + .8, feet + owner.getBbHeight(), pos.getZ() + .8);
         return level.noCollision(owner, body) ? feet : NO_STAND;
+    }
+
+    /** Whether the block under the body's footprint really carries its feet, not only a shape with the right top somewhere. */
+    private static boolean feetSupported(net.minecraft.world.level.Level level, BlockPos pos, double feet, AABB footprint) {
+        var shape = level.getBlockState(pos).getCollisionShape(level, pos);
+        if (shape.isEmpty()) return false;
+        AABB support = shape.bounds().move(pos);
+        if (support.maxY < feet - 1e-5D || support.minY > feet + 1e-5D) return false;
+        return footprint.intersects(support);
     }
 
     /** A cell he can stand in and work from: the floor sturdy, room for the body, his head in the air; his feet may be in water, not in lava. */

@@ -56,6 +56,40 @@ final class CompanionBag {
         c.setChanged();
     }
 
+    /** The bag changes only if merging equal stacks frees enough cells for the work. */
+    static boolean makeRoomByMerging(CompanionEntity owner, int minimumFree) {
+        List<ItemStack> inventory = owner.companionInventory;
+        if (freeCells(inventory) >= minimumFree) return true;
+        List<ItemStack> packed = new ArrayList<>(inventory.size());
+        for (ItemStack stack : inventory) packed.add(stack.copy());
+        mergePartialStacks(packed);
+        if (freeCells(packed) < minimumFree) return false;
+        for (int slot = 0; slot < inventory.size(); slot++) inventory.set(slot, packed.get(slot));
+        owner.setChanged();
+        return true;
+    }
+
+    private static long freeCells(List<ItemStack> bag) {
+        return bag.stream().filter(ItemStack::isEmpty).count();
+    }
+
+    /** Half stacks of one thing into one cell. The same items and components, with quantities preserved. */
+    static void mergePartialStacks(List<ItemStack> bag) {
+        for (int slot = 0; slot < bag.size(); slot++) {
+            ItemStack stack = bag.get(slot);
+            if (stack.isEmpty() || stack.getCount() >= stack.getMaxStackSize()) continue;
+            for (int other = slot + 1; other < bag.size() && stack.getCount() < stack.getMaxStackSize(); other++) {
+                ItemStack candidate = bag.get(other);
+                if (candidate.isEmpty() || !ItemStack.isSameItemSameComponents(stack, candidate)) continue;
+                int moved = Math.min(candidate.getCount(), stack.getMaxStackSize() - stack.getCount());
+                if (moved <= 0) continue;
+                stack.grow(moved);
+                candidate.shrink(moved);
+                if (candidate.isEmpty()) bag.set(other, ItemStack.EMPTY);
+            }
+        }
+    }
+
     public String getStoredItemsSummary() {
         return c.getEntityData().get(CompanionEntity.DATA_INVENTORY_SUMMARY);
     }
