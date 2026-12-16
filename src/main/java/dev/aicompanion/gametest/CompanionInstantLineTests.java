@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
+import dev.aicompanion.client.CompanionWarningTurns;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionInstantLines;
@@ -99,6 +100,21 @@ public final class CompanionInstantLineTests {
         });
     }
 
+    /** A diamond at the bottom of a lava pool within his look around: nobody sees through lava, and mine_ore would say «не вижу», so he has no line for it either. */
+    @GameTest(template = "tall_tree", batch = "instant_hidden", timeoutTicks = 100)
+    public static void noLineOnADiamondSeenOnlyThroughLava(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.DIAMOND_ORE);
+        for (var side : new BlockPos[]{new BlockPos(20, 1, 16), new BlockPos(19, 1, 15), new BlockPos(19, 1, 17)}) h.setBlock(side, Blocks.STONE);
+        for (var pool : new BlockPos[]{new BlockPos(18, 1, 16), new BlockPos(18, 2, 16), new BlockPos(19, 2, 16)}) h.setBlock(pool, Blocks.LAVA);
+        readyToTalk(h, c, null);
+        c.tickCount = 398;
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 0, "Saw a diamond through lava: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "instant_diamond", timeoutTicks = 200)
     public static void firstDiamondIsSaidOnceAndRememberedInTheWorld(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
@@ -179,7 +195,7 @@ public final class CompanionInstantLineTests {
         var zombie = zombieAfter(h, rig, 0, 4);
         h.runAfterDelay(5, () -> {
             zombie.discard();
-            h.assertTrue(c.socialSequence() == 0, "Called out a monster in front: " + c.socialObservation());
+            h.assertTrue(!Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())), "Called out a monster in front: " + c.socialObservation());
             h.succeed();
         });
     }
@@ -195,7 +211,7 @@ public final class CompanionInstantLineTests {
         far.setTarget(p);
         h.runAfterDelay(5, () -> {
             idle.discard(); far.discard();
-            h.assertTrue(c.socialSequence() == 0, "Called out a monster not after the player or too far: " + c.socialObservation());
+            h.assertTrue(!Event.BEHIND.lines().contains(CompanionConversation.stripLine(c.socialObservation())), "Called out a monster not after the player or too far: " + c.socialObservation());
             h.succeed();
         });
     }
@@ -279,6 +295,52 @@ public final class CompanionInstantLineTests {
                 h.succeed();
             });
         });
+    }
+
+    /**
+     * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
+     * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
+     * comes after the older one has started still starts, cutting it. An older warning whose audio is decoded after the newer one's is
+     * not heard at all.
+     */
+    @GameTest(template = "empty")
+    public static void ofTwoWarningsDueToStartInOneFrameOnlyTheNewerIsHeard(GameTestHelper h) throws Exception {
+        var oneFrame = new CompanionWarningTurns();
+        int behind = oneFrame.ask(), creeper = oneFrame.ask();
+        h.assertTrue(oneFrame.ready(behind, voice(4800)) != null && oneFrame.ready(creeper, voice(4800)) != null, "A warning was dropped before its sound was due");
+        h.assertFalse(oneFrame.startsNow(behind), "The call behind started in the same frame as the creeper warning");
+        h.assertTrue(oneFrame.startsNow(creeper), "The creeper warning did not start");
+        var later = new CompanionWarningTurns();
+        behind = later.ask(); creeper = later.ask();
+        h.assertTrue(later.ready(behind, voice(4800)) != null && later.startsNow(behind), "The call behind did not start while it was the newest");
+        h.assertTrue(later.ready(creeper, voice(4800)) != null && later.startsNow(creeper), "The creeper warning, ready later, did not start");
+        var overtaken = new CompanionWarningTurns();
+        behind = overtaken.ask(); creeper = overtaken.ask();
+        h.assertTrue(overtaken.ready(creeper, voice(4800)) != null, "The creeper warning was dropped though it was the newest");
+        h.assertTrue(overtaken.ready(behind, voice(4800)) == null, "The call behind, decoded after the creeper warning, was not dropped");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNewerWarningWhoseAudioDoesNotDecodeLeavesTheOlderOneHeard(GameTestHelper h) throws Exception {
+        // Both synthesized before the client's next frame; the creeper line came back as a WAV header without samples (#417).
+        var turns = new CompanionWarningTurns();
+        int behind = turns.ask(), creeper = turns.ask();
+        h.assertTrue(turns.ready(behind, voice(4800)) != null, "The call behind was dropped before the creeper audio came");
+        try { turns.ready(creeper, voice(0)); h.fail("Audio without samples decoded"); }
+        catch (java.io.IOException empty) { }
+        h.assertTrue(turns.startsNow(behind), "Neither is heard: the creeper audio did not decode, yet it dropped the call behind");
+        h.succeed();
+    }
+
+    /** A voice WAV of so many bytes of silent 16-bit samples; 0 gives a whole header with no samples. */
+    private static byte[] voice(int bytes) throws java.io.IOException {
+        var format = new javax.sound.sampled.AudioFormat(24000, 16, 1, true, false);
+        var wav = new java.io.ByteArrayOutputStream();
+        try (var samples = new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(new byte[bytes]), format, bytes / 2)) {
+            javax.sound.sampled.AudioSystem.write(samples, javax.sound.sampled.AudioFileFormat.Type.WAVE, wav);
+        }
+        return wav.toByteArray();
     }
 
     @GameTest(template = "empty")

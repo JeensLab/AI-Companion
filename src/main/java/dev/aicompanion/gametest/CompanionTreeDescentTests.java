@@ -2,10 +2,15 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -105,6 +110,54 @@ public final class CompanionTreeDescentTests {
             assertAtFoot(h, c, health);
             h.assertTrue(CompanionSingleRouteTests.count(c, Items.COBBLESTONE) == 11, "Did not take the column back into the bag");
         });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 480)
+    public static void guardOrderBringsHimDownToAnEndermanBelowAnElevatedPlayer(GameTestHelper h) {
+        GuardScene scene = guardOnPillars(h, true);
+        CompanionEntity c = scene.companion();
+        float health = c.getHealth();
+        h.succeedWhen(() -> {
+            h.assertTrue(c.isAlive() && c.getHealth() == health, "Took damage coming down");
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == FOOT.getY(), "Still on the pillar: " + c.watchDetail());
+            h.assertTrue(scene.enderman().getHealth() < scene.enderman().getMaxHealth(), "Did not strike the threatening enderman");
+            h.assertBlockPresent(Blocks.END_STONE, PLAYER.atY(TRUNK.getY() + 1));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void guardOrderRespectsTheColumnDescentSwitch(GameTestHelper h) {
+        GuardScene scene = guardOnPillars(h, false);
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(scene.companion().getY() == h.absolutePos(TRUNK.above()).getY(), "Descended with column descent disabled");
+            h.assertBlockPresent(Blocks.DIRT, TRUNK);
+            h.assertTrue(scene.enderman().getHealth() == scene.enderman().getMaxHealth(), "The enderman was struck from out of reach");
+            h.succeed();
+        });
+    }
+
+    private record GuardScene(CompanionEntity companion, EnderMan enderman) {}
+
+    private static GuardScene guardOnPillars(GameTestHelper h, boolean columnDescent) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.END_STONE);
+        for (int y = FOOT.getY(); y <= TRUNK.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.DIRT);
+        for (int y = FOOT.getY(); y <= TRUNK.getY() + 1; y++) h.setBlock(PLAYER.atY(y), Blocks.END_STONE);
+        CompanionEntity c = spawn(h, TRUNK.above());
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        owner.setGameMode(GameType.SURVIVAL);
+        var upper = h.absolutePos(PLAYER.atY(TRUNK.getY() + 2)).getBottomCenter();
+        owner.teleportTo(upper.x, upper.y, upper.z);
+        c.setColumnDescent(columnDescent);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        c.setItem(1, new ItemStack(Items.IRON_SHOVEL));
+        var enderman = h.spawn(EntityType.ENDERMAN, PLAYER.east(2).south(8));
+        enderman.setNoAi(true);
+        enderman.setTarget(owner);
+        var order = CompanionEvents.executeAction(owner, "protect", "", 1);
+        h.assertTrue(order.success() && c.isProtecting(), order.message());
+        h.runAfterDelay(25, () -> h.assertTrue(c.getTarget() == enderman, "Guard did not choose the threatening enderman"));
+        return new GuardScene(c, enderman);
     }
 
     /**
