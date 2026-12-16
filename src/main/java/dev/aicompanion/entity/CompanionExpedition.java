@@ -40,7 +40,7 @@ final class CompanionExpedition {
 
     private final CompanionWork w;
     private final CompanionEntity owner;
-    private final CompanionExpeditionDig dig;
+    final CompanionExpeditionDig dig;
     private final CompanionExpeditionClimb climb;
     private final CompanionExpeditionWalk lead;
     private final CompanionExpeditionOre ore;
