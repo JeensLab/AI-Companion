@@ -59,13 +59,18 @@ final class CompanionExpeditionLedge {
                 && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP);
     }
 
-    /** Every sample of the line has ground under some part of his footprint, at the floor height of either end or between. */
+    /**
+     * Every sample of the line has ground under some part of his footprint, at the floor height of either end or between. Higher than his own only in
+     * the last block: the move control jumps no sooner, and farther off the higher floor is a wall he slides along (run h2d-s314159/void-4's hall:
+     * pushed to a stand two steps up, off the side of his step and two blocks down).
+     */
     private static boolean held(ServerLevel level, double half, Vec3 from, Vec3 to) {
         int samples = Math.max(1, (int) Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / SAMPLE));
         int low = Mth.floor(Math.min(from.y, to.y) + SETTLED) - 1, high = Mth.floor(Math.max(from.y, to.y) + SETTLED) - 1;
         for (int i = 0; i <= samples; i++) {
             double x = from.x + (to.x - from.x) * i / samples, z = from.z + (to.z - from.z) * i / samples;
-            if (!footing(level, x, z, half, low, high)) return false;
+            int top = Math.hypot(to.x - x, to.z - z) > 1 + EDGE ? Math.min(high, Mth.floor(from.y + SETTLED) - 1) : high;
+            if (!footing(level, x, z, half, low, top)) return false;
         }
         return true;
     }

@@ -29,7 +29,7 @@ import java.util.function.Predicate;
 /** A bounded search over the water surface. Both the hull and its rider must fit. */
 final class CompanionBoatRoute implements CompanionWaterRoute {
     private static final int RANGE = 96, HALF_WIDTH = 16, VISITS = 4096, PER_TICK = 64;
-    private static final double STEP = 2.5, LANDMARK_BANK_RANGE = 16;
+    private static final double STEP = 2.5, LANDMARK_BANK_RANGE = 16, RIVER_MARGIN = .35;
     record Launch(BlockPos water, Vec3 bank) { }
 
     private final CompanionEntity owner;
@@ -273,7 +273,25 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
     static boolean clearWaterLine(CompanionEntity owner, ServerLevel level, Vec3 from, Vec3 to, boolean avoidRivers) {
         return Mth.floor(from.y) == Mth.floor(to.y) && surfaceWater(level, BlockPos.containing(from))
                 && surfaceWater(level, BlockPos.containing(to)) && clearWaterLine(owner, level, surface(level, from), surface(level, to),
-                        Mth.floor(from.y), cell -> surfaceWater(level, cell) && allowsWater(level, cell, avoidRivers), true);
+                        Mth.floor(from.y), cell -> surfaceWater(level, cell) && allowsWater(level, cell, avoidRivers), true)
+                && (!avoidRivers || clearOfRivers(level, from, to));
+    }
+
+    /**
+     * The boat rides a few tenths off its line, and the helm refuses a step into a river cell: keep those cells off the line's sides too.
+     * Not in the cell the line starts from: he is there already, and the helm lets him move inside one cell.
+     */
+    private static boolean clearOfRivers(ServerLevel level, Vec3 from, Vec3 to) {
+        Vec3 along = to.subtract(from).multiply(1, 0, 1);
+        Vec3 side = along.lengthSqr() < 1e-6 ? Vec3.ZERO : new Vec3(-along.z, 0, along.x).normalize().scale(RIVER_MARGIN);
+        int samples = Math.max(1, (int)Math.ceil(from.distanceTo(to) * 4));
+        for (int i = 0; i <= samples; i++) {
+            Vec3 point = from.lerp(to, (double)i / samples);
+            if (BlockPos.containing(point).equals(BlockPos.containing(from))) continue;
+            if (!allowsWater(level, BlockPos.containing(point.add(side)), true)
+                    || !allowsWater(level, BlockPos.containing(point.subtract(side)), true)) return false;
+        }
+        return true;
     }
 
     static boolean allowsWater(ServerLevel level, BlockPos cell, boolean avoidRivers) {
