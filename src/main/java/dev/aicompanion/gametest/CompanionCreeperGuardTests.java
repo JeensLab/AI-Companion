@@ -203,7 +203,8 @@ public final class CompanionCreeperGuardTests {
         BlockPos stand = h.absolutePos(new BlockPos(CENTER, GROUND - 2, CENTER));
         ownerAway(h, c);
         place(c, stand);
-        h.assertTrue(h.getLevel().canSeeSky(stand), "SETUP: the trench is roofed");
+        // The light thread is waited for at the end of a tick (CompanionTestLight): asked at once, it may have darkened the rock and not yet lit the trench.
+        h.runAfterDelay(1, () -> h.assertTrue(h.getLevel().canSeeSky(stand), "SETUP: the trench is roofed"));
         creeper(h, h.absolutePos(new BlockPos(CENTER + DEAD_END_CREEPER, GROUND - 2, CENTER))).ignite();
         setsNoBlock(h, c);
     }
