@@ -621,6 +621,11 @@ final class CompanionLoot {
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
+            // The zombie he struck down from the end of his stairs: its flesh is no reason to jump after it into the hall under them.
+            if (owner.work.expedition.active() && path != null && path.canReach() && CompanionLootWay.rubble(target.getItem()) && CompanionMiningNavigation.drops(owner, path)) {
+                giveUpFromHere(level, target.getUUID());
+                target = null; path = null; owner.work.route.stop(); return;
+            }
         }
         if (path != null && path.canReach()) owner.work.route.walk(path);
     }
