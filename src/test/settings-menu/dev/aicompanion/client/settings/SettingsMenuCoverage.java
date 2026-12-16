@@ -26,6 +26,24 @@ public final class SettingsMenuCoverage {
         if (!missing.isEmpty()) {
             throw new AssertionError("Add a control to CompanionSettingsCatalog for: " + String.join(", ", missing));
         }
+        checkFoeCallSwitch();
+    }
+
+    /** The switch for the name of a monster newly seen sits in the group of «he speaks on his own», with its pause, and a search for «монстр» finds both. */
+    private static void checkFoeCallSwitch() {
+        int found = 0;
+        for (Section section : SECTIONS) for (Group group : section.groups()) {
+            boolean beside = group.entries().stream().anyMatch(e -> e instanceof Toggle t && t.setting() == AUTONOMOUS_SPEECH);
+            for (Entry entry : group.entries()) {
+                boolean foe = entry instanceof Toggle t && t.setting() == FOE_CALL || entry instanceof NumberOption n && n.setting() == FOE_CALL_SECONDS;
+                if (!foe) continue;
+                String keywords = section.title() + " " + group.title() + " " + entry.label() + " " + entry.hint();
+                if (!beside || !keywords.toLowerCase(java.util.Locale.ROOT).contains("монстр"))
+                    throw new AssertionError("The monster-name setting «" + entry.label() + "» is not by «speaks on his own» or not found by a search for «монстр»");
+                found++;
+            }
+        }
+        if (found != 2) throw new AssertionError("The monster-name switch and its pause must both be in CompanionSettingsCatalog, found " + found);
     }
 
     private static Set<ConfigValue<?>> settingsEditedBy(Entry entry) {
