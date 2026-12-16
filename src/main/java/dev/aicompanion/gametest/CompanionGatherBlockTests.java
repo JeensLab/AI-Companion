@@ -898,6 +898,41 @@ public final class CompanionGatherBlockTests {
         });
     }
 
+    /** A low pumpkin over his head is no column with the switch off: the ordinary order takes only the walk. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLowPumpkinIsNotGatheredWithTheWayOff(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 6, 16);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(false);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 0, "The short climb took a low pumpkin with the way off: " + count(c, Items.PUMPKIN));
+        });
+    }
+
+    /** Thirteen blocks above him: the way search must reach the pumpkin, not stop at the old twelve-block depth. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aPumpkinJustAboveTheOldSearchDepthIsGatheredByTheWay(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 14, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one high pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
+        });
+    }
+
     private static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
