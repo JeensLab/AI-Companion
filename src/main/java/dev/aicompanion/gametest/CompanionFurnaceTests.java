@@ -63,7 +63,9 @@ public final class CompanionFurnaceTests {
         CompanionEntity companion = setup(h);
         BlockPos furnace = new BlockPos(20, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 12)); companion.setItem(1, new ItemStack(Items.COAL, 2));
-        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", 12).success(), "Smelt order not accepted");
+        var plan = List.of(new PlannedAction("smelt_items", 0, 12, "minecraft:raw_iron"));
+        var future = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(),
+                "gametest-smelt-product-taken", () -> false));
         boolean[] took = {false};
         h.onEachTick(() -> {
             if (took[0] || container(h, furnace).getItem(2).getCount() < 6) return;
@@ -76,6 +78,14 @@ public final class CompanionFurnaceTests {
             h.assertTrue(took[0], "The player never took the ingots");
             h.assertTrue(!said.contains("перестала плавить") && said.contains("забрали из печи") && said.contains("Переплавил 12 из 12"), "Outcome: " + said);
             h.assertTrue(count(companion, Items.IRON_INGOT) == 6 && count(companion, Items.RAW_IRON) == 0, "Not smelt to the end: " + companion.getStoredItemsSummary());
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + said);
+            String report = future.join().report();
+            String spoken = CompanionDialogue.summarize(plan, report);
+            h.assertTrue(spoken.contains("Переплавил 12 из 12") && spoken.contains("забрал из печи 6")
+                    && spoken.contains("Остальное забрали из печи до меня.") && !spoken.contains("План остановлен:"), "Chat answer: " + spoken);
+            var pickupAndSmelt = List.of(new PlannedAction("pick_up", 0, 1, "minecraft:raw_iron"), plan.getFirst());
+            String combined = CompanionDialogue.summarize(pickupAndSmelt, "Подобрал 1 «" + name(Items.RAW_IRON) + "».\n" + report);
+            h.assertTrue(combined.startsWith("Подобрал 1 ") && combined.endsWith(spoken), "Combined order answer: " + combined);
         });
     }
 
@@ -512,6 +522,10 @@ public final class CompanionFurnaceTests {
             // Stream 29.11 (#268): «Переплавил ноль из 16» with no word of why; the player had taken it.
             h.assertTrue(result.message().contains("забрали из печи"), "Not said that the rest was taken from the furnace: " + result);
             h.assertTrue(count(companion, Items.IRON_INGOT) == 2 && container(h, furnace).isEmpty(), "Wrong materials: " + companion.getStoredItemsSummary());
+            var plan = List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch)));
+            String spoken = CompanionDialogue.summarize(plan, "План остановлен: " + result.message());
+            h.assertTrue(spoken.contains("забрал из печи 2") && spoken.contains("Остальное забрали из печи до меня."),
+                    "Collection answer: " + spoken);
         });
     }
 

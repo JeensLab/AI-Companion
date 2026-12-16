@@ -558,6 +558,13 @@ public final class CompanionDialogue {
         if (lower.contains("отменён") || lower.contains("остановки")) return "Ладно, остановился.";
         int stoppedAt = report.lastIndexOf("План остановлен:");
         String last = stoppedAt >= 0 ? report.substring(stoppedAt) : report.substring(report.lastIndexOf('\n') + 1);
+        // Smelting can finish even when someone else took part of the product. Keep the counts and that reason together.
+        String lastLine = last.lines().findFirst().orElse("");
+        if (lastLine.contains("Остальное забрали из печи до меня.")
+                && actions.stream().anyMatch(action -> "smelt_items".equals(action.type()) || "collect_smelt".equals(action.type()))) {
+            String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
+            if (receipt.startsWith("Переплавил ")) return speakable(receipt);
+        }
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();
