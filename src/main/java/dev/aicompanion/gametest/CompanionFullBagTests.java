@@ -298,7 +298,7 @@ public final class CompanionFullBagTests {
                     "The logs or the chest are still in the bag: " + report);
             var chest = (Container) h.getLevel().getBlockEntity(placed);
             // Every filler stack is in the bag or in the chest: the grid left nothing behind and dropped nothing.
-            // A torch he set down in the dark (the shared clock may have made it night) is in the world, not lost.
+            // A torch he set down in the dark is in the world, not lost.
             int[] lit = {0};
             h.forEveryBlockInStructure(pos -> { if (h.getBlockState(pos).is(Blocks.TORCH) || h.getBlockState(pos).is(Blocks.WALL_TORCH)) lit[0]++; });
             for (int index = 0; index < 26; index++) {

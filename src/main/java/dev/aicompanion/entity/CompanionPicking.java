@@ -112,7 +112,6 @@ final class CompanionPicking {
     private final Set<BlockPos> lavaKept = new HashSet<>();
 
     CompanionPicking(CompanionWork w) { this.w = w; }
-
     /** gather_block: {@code count} more of the item in his bag. Null when the work may start, else why not. */
     CompanionActionResult begin(String id, int count) {
         c = w.owner;
@@ -134,20 +133,16 @@ final class CompanionPicking {
         passed.clear(); lavaKept.clear(); unreached.clear(); soilAboutKnown = false;
         return null;
     }
-
     /** What the broken blocks dropped so far: progress for the watchdog while the drops are walked to. */
     int due() { return due; }
 
     String jobName() { return "сбор: «" + name() + "» (" + got() + " из " + wanted + ")"; }
 
     private String name() { return leafOrder ? "Листва" : new ItemStack(item).getHoverName().getString(); }
-
     /** What the order has brought: for a leaf order every kind of leaf in the bag counts, as the order itself counts them. */
     private int got() { return Math.max(0, (leafOrder ? CompanionLeaves.carried(c) : w.items.countCarried(item)) - before); }
-
     /** What the order has brought so far: said when it is cut short (the errand's watch in the Nether). */
     String progress() { return "в сумке прибавилось " + got() + " «" + CompanionWork.itemName(item) + "»."; }
-
     /** Whether one of these blocks stands within his search radius where he may take it. */
     static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources) {
         List<CompanionPickable.Source> here = allowed(level, sources);
@@ -296,7 +291,7 @@ final class CompanionPicking {
             steps = c.temporaryPillar.columnSteps(first);
         }
         for (BlockPos found : candidates) {
-            if (low(c, level, found) || c.temporaryPillar.buildCellsWithAnySoil(found).isEmpty()) continue;
+            if (low(c, level, found) || anySoilCells(c, found).isEmpty()) continue;
             steps = Math.max(steps, c.temporaryPillar.columnSteps(found));
         }
         if (steps == 0) return 0;
@@ -322,7 +317,7 @@ final class CompanionPicking {
 
     /** A leaf the ground reach does not give, but a short column of his would — the soil being there. */
     static boolean crownOverSoil(CompanionEntity c, ServerLevel level, BlockPos pos) {
-        return !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty()) && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty();
+        return !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty()) && !anySoilCells(c, pos).isEmpty();
     }
 
     /**
@@ -336,7 +331,7 @@ final class CompanionPicking {
         return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(all, state) > 0, pos ->
                 c.errand.within(pos) && takes(level, pos, site) && grounded(c, level, pos) && !lavaBeside(level, pos)
                 && !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty())
-                && c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) != null;
+                && anySoilCells(c, pos).isEmpty()) != null;
     }
 
     /** What is taken in this dimension: the overworld's own, not the Nether's stone (put there by the player), in the Nether only that stone, nothing elsewhere. */
@@ -374,7 +369,8 @@ final class CompanionPicking {
 
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
-        return CompanionObsidian.nearest(c, level, DEPTH, state -> gives(sources, state) > 0, pos -> {
+        int depth = c.buildWay() ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
             if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
@@ -485,8 +481,9 @@ final class CompanionPicking {
         boolean stand = low(c, level, pos) && !standsFor(c, level, pos).isEmpty();
         if (standOnly) return stand;
         if (stand) return true;
-        if (!c.temporaryPillar.buildCells(pos).isEmpty()) return true;
-        return dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty();
+        int limit = climbLimit(c, pos);
+        if (limit > 0 && !c.temporaryPillar.buildCells(pos, limit, c.temporaryPillar.soilCarried()).isEmpty()) return true;
+        return dugSoil && limit > 0 && !anySoilCells(c, pos).isEmpty();
     }
 
     /** A leaf that does not fade: set down by a player, his own hedge or roof, and still a leaf a shears gives. */
@@ -562,20 +559,33 @@ final class CompanionPicking {
         return true;
     }
 
-    /**
-     * A crown that stands above every stand cell: he walks to the cells beside the trunk, builds up on his own soil until the
-     * block is within a swing, and cuts it from the top of the column — the same supports the wood path raises (CompanionPillar),
-     * never a teleport. False when he cannot build up to it at all: no soil, a ceiling, or a crown too high for six steps.
-     */
+    /** A leaf crown keeps its six; the way builds up to its span; switched off, an ordinary block takes no column. */
+    private static int climbLimit(CompanionEntity c, BlockPos pos) {
+        if (c.level().getBlockState(pos).is(net.minecraft.tags.BlockTags.LEAVES)) return CompanionPillar.MAX_SUPPORTS;
+        return c.buildWay() ? c.temporaryPillar.waySpan() : 0;
+    }
+
+    /** The cells a column could stand at whether or not the soil is in the bag. */
+    private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
+        int limit = climbLimit(c, pos);
+        return limit == 0 ? Set.of() : c.temporaryPillar.buildCellsWithAnySoil(pos, limit);
+    }
+
     private boolean climb() {
         // Already within a swing from the top of his own column: no more steps up, the crown is cut from here.
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target);
+        int limit = climbLimit(c, target);
+        if (limit == 0) return false;
+        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
         if (feet.isEmpty()) return false;
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
-        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition())) return approach(feet);
-        CompanionPillar.Outcome outcome = c.temporaryPillar.tickToward(target, false);
+        if (!c.temporaryPillar.isActive() && !feet.contains(c.blockPosition()) && !feet.contains(c.blockPosition().above())) return approach(feet);
+        // With the way on, a block in the air is climbed by the way's own column: the real order proves it. A leaf crown keeps
+        // main's short six-step climb, as it did before the way.
+        CompanionPillar.Outcome outcome = leafOrder
+                ? c.temporaryPillar.tickToward(target, false)
+                : c.temporaryPillar.tickTowardWay(target, c.temporaryPillar.waySpan());
         if (outcome == CompanionPillar.Outcome.FAILED) return false;
         if (outcome == CompanionPillar.Outcome.READY) { stands = Set.of(c.blockPosition()); return true; }
         c.workStatus("Поднимаюсь на опоре: " + name() + ".");
@@ -592,7 +602,8 @@ final class CompanionPicking {
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { legs--; return ++waited < WAIT; }
         if (!reach.found()) return false;
         waited = 0;
-        w.route.walk(reach.path());
+        path = reach.path();
+        w.route.walk(path);
         c.workStatus("Иду к стволу: " + name() + ".");
         return true;
     }
@@ -691,7 +702,7 @@ final class CompanionPicking {
             if (stone || !climb()) { passed.add(target); release(); }
             return;
         }
-        if (!stands.contains(c.blockPosition())) {
+        if (!stands.contains(c.blockPosition()) && !stands.contains(c.blockPosition().above())) {
             // He is on his own column and this block needs the ground: down first, then the walk, not off the edge. A column
             // merely planned is no reason to take it down: the climb to it is what is wanted, and a cleanup would refuse it
             // this tick (the stair he cannot climb, 18.11).

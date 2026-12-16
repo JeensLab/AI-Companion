@@ -837,6 +837,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether he builds a way up to a block no walk reaches (the player can turn it off in the settings). */
     public boolean buildWay() { return buildWayOn; }
+
+    /** Whether a cell has a floor under the body's own footprint (the stand rule of mining, pickup and portals). */
+    public boolean canStand(BlockPos pos) { return CompanionMiningNavigation.standable(this, pos); }
     public void setBuildWay(boolean on) { buildWayOn = on; }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */
     public boolean pickUpNearby() { return pickUpNearby; }
