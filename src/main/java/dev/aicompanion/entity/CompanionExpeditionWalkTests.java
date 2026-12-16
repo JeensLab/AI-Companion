@@ -24,6 +24,7 @@ public final class CompanionExpeditionWalkTests {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), (int) x, (int) y, (int) z);
         BlockPos at = h.absolutePos(new BlockPos((int) x, (int) y, (int) z));
         c.moveTo(at.getX() + (x - (int) x), at.getY() + (y - (int) y), at.getZ() + (z - (int) z));
+        c.setOnGround(true);
         return c;
     }
 
@@ -53,6 +54,12 @@ public final class CompanionExpeditionWalkTests {
         h.setBlock(new BlockPos(17, 2, 17), Blocks.AIR);
         int one = indexAfterPast(c, entrance, next);
         h.assertTrue(one == 0, "Past the entrance with the rock one high between him and the next cell: index " + one);
+        c.setPos(c.getX(), c.getY() + .5, c.getZ());
+        c.setOnGround(false);
+        int lifted = indexAfterPast(c, entrance, next);
+        h.assertTrue(lifted == 0, "Past the entrance, lifted by a blow over the rock one high between him and the next cell: index " + lifted);
+        c.setPos(c.getX(), c.getY() - .5, c.getZ());
+        c.setOnGround(true);
         h.setBlock(new BlockPos(17, 1, 17), Blocks.STONE_SLAB);
         int slab = indexAfterPast(c, entrance, next);
         h.assertTrue(slab == 1, "Not past the entrance with a slab he steps over between him and the next cell: index " + slab);
@@ -93,5 +100,29 @@ public final class CompanionExpeditionWalkTests {
         int down = indexAfterPast(c, entrance, step);
         h.assertTrue(down == 1, "Not past the entrance with the next cell a step down: index " + down);
         h.succeed();
+    }
+
+    /**
+     * Review of #421: the way to the next cell is open to his body but has a hole in its floor. The guard over a ledge would not push him across, so past the cell ahead
+     * he would stand at the edge under the blows: the walk stays on the cell ahead, and by it he gets round the hole to the end. On a whole floor he goes on from the next cell.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void thrownBeforeAHoleInTheFloorHeIsNotPastTheCellAhead(GameTestHelper h) {
+        cave(h, 4);
+        BlockPos entrance = h.absolutePos(new BlockPos(14, 4, 16)), next = h.absolutePos(new BlockPos(17, 4, 16));
+        CompanionEntity c = standAt(h, 17.25, 4, 18.5);
+        int whole = indexAfterPast(c, entrance, next);
+        h.assertTrue(whole == 1, "Not past the entrance on a whole floor: index " + whole);
+        for (int x = 16; x <= 19; x++) for (int y = 0; y <= 3; y++) h.setBlock(new BlockPos(x, y, 17), Blocks.AIR);
+        int hole = indexAfterPast(c, entrance, next);
+        h.assertTrue(hole == 0, "Past the entrance with a hole in the floor before the next cell: index " + hole);
+        CompanionExpeditionWalk walk = new CompanionExpeditionWalk(new CompanionExpeditionDig(c.work));
+        walk.set(List.of(entrance, next), 0);
+        h.onEachTick(() -> {
+            if (walk.done()) return;
+            walk.past(c);
+            walk.tick();
+        });
+        h.succeedWhen(() -> h.assertTrue(walk.done(), "Not at the end of the walk, index " + walk.index() + ", at " + c.position()));
     }
 }

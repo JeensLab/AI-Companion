@@ -67,13 +67,14 @@ final class CompanionExpeditionWalk {
 
     /**
      * A blow has thrown him past the cell ahead, toward the one after it: the walk goes on from that one, not back to the cell ahead, when he can walk on from where he stands
-     * to it. Task 155: the zombies at the entrance of a mine begun again in a cave threw him off it toward the old stairs, and he stepped back to it under their blows until he died.
+     * to it, with room for his body and ground under him all the way (over a hole the guard of {@link CompanionExpeditionLedge} would hold him at the edge). Task 155: the zombies at the entrance of a mine begun again in a cave threw him off it toward the old stairs, and he stepped back to it under their blows until he died.
      */
     void past(CompanionEntity owner) {
-        if (index + 1 >= cells.size()) return;
+        // Thrown up by the blow he is above a wall one block high: whether the way is open is seen from the floor he lands on.
+        if (index + 1 >= cells.size() || !owner.onGround() && !owner.isInWater()) return;
         BlockPos ahead = cells.get(index), next = cells.get(index + 1);
         Vec3 foot = Vec3.atBottomCenterOf(next);
-        if (owner.position().distanceTo(foot) < Math.sqrt(ahead.distSqr(next)) - PAST && open(owner, foot)) index++;
+        if (owner.position().distanceTo(foot) < Math.sqrt(ahead.distSqr(next)) - PAST && open(owner, foot) && CompanionExpeditionLedge.held(owner, foot)) index++;
     }
 
     /**
