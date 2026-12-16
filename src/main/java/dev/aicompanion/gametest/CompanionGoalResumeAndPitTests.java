@@ -188,11 +188,17 @@ public final class CompanionGoalResumeAndPitTests {
     public static void anOreOrderLeavesThePitItEndedIn(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         for (int x = 8; x <= 24; x++) for (int z = 8; z <= 24; z++) for (int y = 1; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        for (int y = 4; y < SURFACE; y++) h.setBlock(new BlockPos(20, y, 20), Blocks.AIR);
-        h.setBlock(new BlockPos(21, 4, 20), Blocks.COAL_ORE);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, SURFACE, 16);
+        // Two blocks wide: from the lip the coal on the far wall is in sight with room to spare (a one-wide shaft hides it at a hair's breadth).
+        for (int x = 20; x <= 21; x++) for (int y = 4; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.AIR);
+        h.setBlock(new BlockPos(22, 4, 20), Blocks.COAL_ORE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 19, SURFACE, 20);
         c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        bind(h, c, 3);
+        Rig r = bind(h, c, 3);
+        // He stands where he was put: his eyes are where the test aimed them, not wherever following the player has taken him by the first look.
+        c.setFollowing(false);
+        // The player is away: an order that ends beside the player ends where it stands, and this one is about the way out of a pit.
+        BlockPos away = h.absolutePos(new BlockPos(2, SURFACE, 2));
+        r.p().teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
         h.assertTrue(c.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
         boolean[] started = {false};
         h.onEachTick(() -> {
