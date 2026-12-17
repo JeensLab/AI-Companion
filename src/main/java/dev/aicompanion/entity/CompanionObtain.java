@@ -223,12 +223,13 @@ public final class CompanionObtain {
         planner.noteSeen(item, lying);
         // An order that counts only what it brings has no answer in the bag when no block of the item stands: the bag is
         // cleared for planning, so the chain says what it sees instead of «Готово» over the item of an order before.
-        if (newOnly && (lying == null || (!lying.some() && !lying.pending()))) planner.bag.put(key(item), 0);
+        // The baseline is taken from the bag the plan sees (CompanionBag.obtainPlan), so what the order brought is counted
+        // here and the old bag never answers for it.
         // The bag is the answer only when no block of the item stands about him (the owner, 28.11: gold from the blocks of
         // before met an order whose planned gold block still stood on his staircase, and a second «добудь калитку» answered
         // «готово» over the gate on the map). A block that stands is planned even when the bag already holds the count; the
         // count asked is met from the bag only where the world has no block of it at all.
-        if (!newOnly && (lying == null || (!lying.some() && !lying.pending())) && carried(carried, item) >= count) return new Plan(List.of(), null);
+        if (carried(carried, item) >= count && (newOnly || lying == null || !lying.some())) return new Plan(List.of(), null);
         // A block that makes the item (a lapis block for nine lapis) is no block OF the item: its own break gives the block, not
         // the item, so the chain gathers the block and crafts it (produce's storage step below). A block that IS the item, or
         // drops it, is taken as it lies.
@@ -240,11 +241,11 @@ public final class CompanionObtain {
         // more per block than the search's least count, so there the gather takes the whole count and reports what it got
         // («Собрал 1 из 3», as the chain's own pick does).
         if (lying != null && (lying.some() || lying.pending()) && blockItself && (asItself || lying.count() >= count || lying.pending())) {
-            // What the order still lacks is taken: the blocks that stand, less what the bag already holds. A bag that already
-            // holds the count is the answer — the pumpkin the player hung by his base stays while the stem's fruit is in the
-            // bag (the order is met). A block that only drops the item takes the whole count: the drop in the bag is no block.
+            // What the order still lacks is taken: the blocks that stand, less what the bag already holds, but never none —
+            // a block that stands is taken even where the bag meets a count that was not said (the owner, 28.11).
             int standing = lying.some() ? lying.count() : count;
-            int taken = asItself ? Math.min(Math.max(1, count - carried(carried, item)), standing) : count;
+            int taken = asItself ? Math.min(Math.max(0, count - carried(carried, item)), standing) : count;
+            if (taken == 0) return new Plan(List.of(), null);
             if (lying.soil() > 0) planner.addSplit("gather_dirt", "", lying.soil(), 64);
             if (!planner.gather(item, id.toString(), taken, 0)) return new Plan(List.of(), planner.why);
             return new Plan(List.copyOf(merged(planner.steps)), null);
@@ -271,6 +272,7 @@ public final class CompanionObtain {
         boolean ok = target.equals(PLANKS) || target.equals("minecraft:stick")
                 ? planner.need(target, count, 1) && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64)
                 : planner.need(target, count, 0);
+        if (!ok && newOnly && carried(carried, item) > 0) return new Plan(List.of(), null);
         if (!ok && planner.errandRefusal != null) return new Plan(List.of(), planner.errandRefusal);
         if (!ok) {
             String reason = planner.why == null ? "Не знаю, как добыть «" + name(item) + "»." : planner.why;
@@ -553,7 +555,7 @@ public final class CompanionObtain {
         CompanionReach.Available found = reachable == null || CompanionLeaves.isLeaf(BuiltInRegistries.ITEM.getKey(item).toString())
                 ? null : reachable.apply(item);
         noteSeen(item, found);
-        if (found == null ? picked(item) : found.some() || found.pending()) {
+        if (found == null ? picked(item) : found.some() || found.pending() || found.more()) {
             if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item)) return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
             if (found != null && found.soil() > 0) {
                 // A column for it stands on soil he does not carry: the plan digs that soil first, as a crown's is dug.
@@ -596,8 +598,7 @@ public final class CompanionObtain {
 
 
     boolean picked(Item item) {
-        if (item == Items.BARREL) System.out.println("DBG barrel sources=" + CompanionPickable.sources(level, item).size() + " identity=" + CompanionPickable.identity(level, item).size() + " about=" + about(item));
-        return (!CompanionPickable.sources(level, item).isEmpty() || !CompanionPickable.identity(level, item).isEmpty()) && about(item);
+        return !CompanionPickable.sources(level, item).isEmpty() && about(item);
     }
 
     boolean about(Item item) {

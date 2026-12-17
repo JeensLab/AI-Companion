@@ -470,7 +470,7 @@ public final class CompanionPlanRunner {
         boolean failed = run.lastFailed;
         String message = run.lastMessage;
         run.before = null;
-        return port.expand(run.obtain).thenCompose(expansion -> {
+        return port.expand(run.obtain, true).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
             // The same steps as before the one that just ran: it gained nothing, success or not. One such step may be chance (a cow that
