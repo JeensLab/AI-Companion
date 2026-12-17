@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
@@ -17,6 +18,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -40,13 +42,15 @@ public final class CompanionInstantLines {
         BEHIND(true, 0, null, List.of("Сзади!", "Сзади монстр, обернись!", "Оглянись, он за спиной!", "За спиной, берегись!")),
         TNT(true, 0, null, List.of("Динамит горит! Уходим!", "Фитиль шипит, прочь от динамита!", "Динамит! Беги отсюда!",
                 "Подожгли динамит, отходим живо!")),
+        /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute unless the player sets another pause, however many come. */
+        FOE(true, 20 * 60, null, List.of("%s!", "Там %s!", "Гляди, %s!", "Осторожно, %s!")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
         LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
                 "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже."));
 
         final boolean warning;
-        /** The pause before the same remark again; a warning has its own short one (CompanionSocial). */
+        /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */
         final int gap;
         private final String first;
         private final List<String> lines;
@@ -79,6 +83,15 @@ public final class CompanionInstantLines {
         return line;
     }
 
+    /** A line with a place for a name (FOE): the name put in, the line opened with a capital. */
+    static String named(String line, String name) {
+        String said = String.format(java.util.Locale.ROOT, line, name);
+        return Character.toUpperCase(said.charAt(0)) + said.substring(1);
+    }
+
+    /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
+    public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }
+
     public boolean firstAhead(Event event) { return event.first != null && !firsts.contains(event); }
 
     /** The line was said: a first-time line is spent. A line drawn but not said is simply lost. */
@@ -104,8 +117,14 @@ public final class CompanionInstantLines {
         Event warning = sound == SoundEvents.CREEPER_PRIMED ? Event.CREEPER : sound == SoundEvents.TNT_PRIMED ? Event.TNT : null;
         if (warning == null) return;
         var at = event.getPosition();
+        // The creeper that hissed, the sound at its feet: warned of, so it is not named «Крипер!» after (CompanionFoeSight).
+        var hissed = warning == Event.CREEPER ? level.getEntitiesOfClass(Creeper.class, new AABB(at, at).inflate(1.5)).stream()
+                .min(Comparator.comparingDouble(creeper -> creeper.position().distanceToSqr(at))).orElse(null) : null;
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(HEARING),
-                companion -> companion.position().distanceToSqr(at) <= HEARING * HEARING)) companion.social.shout(warning);
+                companion -> companion.position().distanceToSqr(at) <= HEARING * HEARING)) {
+            companion.social.shout(warning);
+            if (hissed != null) companion.social.foeSight.seen(hissed);
+        }
     }
 
     /** Nothing solid over his head but leaves, by the height map: no light lookup, and right in the tick the roof was built. */

@@ -61,11 +61,39 @@ public final class CompanionAfloatTests {
         });
     }
 
+    /**
+     * The order comes as he floats at the edge of the pond, his feet a block under the water's top: the bank is in reach, so he stays
+     * afloat for the bench (CompanionWorkCrafting.ashore), and it goes on the bank two blocks above his feet.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 3600)
     public static void afloatHeStillBuildsTheHouse(GameTestHelper h) {
         CompanionEntity companion = pond(h);
         companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
-        h.runAfterDelay(40, () -> h.assertTrue(companion.startWork("build_house", "", 1).success(), "House order refused"));
+        h.runAfterDelay(40, () -> {
+            // By now he has mostly climbed out by himself; about 1 run in 30 still had him here at the order.
+            BlockPos floating = h.absolutePos(new BlockPos(24, DEPTH - 1, 25));
+            companion.teleportTo(floating.getX() + .5, floating.getY() + .9, floating.getZ() + .5);
+            h.assertTrue(companion.startWork("build_house", "", 1).success(), "House order refused");
+        });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.getLastTaskResult().startsWith("Дом готов"), companion.getLastTaskResult());
+        });
+    }
+
+    /** As above by a bank a block higher than the water, his feet in its top block: the bench is still two blocks up, on the bank. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void afloatByABankABlockAboveTheWaterHeStillBuildsTheHouse(GameTestHelper h) {
+        CompanionEntity companion = pond(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) if (Math.abs(x - 26) > 2 || Math.abs(z - 26) > 2) h.setBlock(new BlockPos(x, DEPTH + 1, z), Blocks.STONE);
+        BlockPos bank = h.absolutePos(new BlockPos(26, DEPTH + 2, 21));
+        owner(h, companion).teleportTo(bank.getX() + .5, bank.getY(), bank.getZ() + .5);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        h.runAfterDelay(40, () -> {
+            BlockPos floating = h.absolutePos(new BlockPos(24, DEPTH, 25));
+            companion.teleportTo(floating.getX() + .5, floating.getY() + .05, floating.getZ() + .5);
+            h.assertTrue(companion.startWork("build_house", "", 1).success(), "House order refused");
+        });
         h.succeedWhen(() -> {
             done(h, companion);
             h.assertTrue(companion.getLastTaskResult().startsWith("Дом готов"), companion.getLastTaskResult());

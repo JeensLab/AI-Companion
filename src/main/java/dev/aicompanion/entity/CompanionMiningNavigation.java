@@ -426,8 +426,8 @@ final class CompanionMiningNavigation {
         boolean climbing = ownTop == 0 && own.is(BlockTags.CLIMBABLE);
         // A face that is sturdy carries the body wherever its shape lies: soul sand, a dirt path and eight snow layers are
         // 2/16 below their cell but are no trapdoor plate at the edge. Only the shapes with no sturdy face need the footprint.
-        boolean sturdy = !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP);
-        if (!climbing && sturdy) {
+        boolean noSturdyFace = !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP);
+        if (!climbing && noSturdyFace) {
             AABB footprint = new AABB(pos.getX() + .2, feet - .02, pos.getZ() + .2, pos.getX() + .8, feet + .02, pos.getZ() + .8);
             if (!feetSupported(level, support, feet, footprint)) return NO_STAND;
         }

@@ -143,6 +143,32 @@ public final class CompanionWaySearch {
             new LinkedHashMap<java.util.UUID, String>(64, .75F, true) {
                 @Override protected boolean removeEldestEntry(Map.Entry<java.util.UUID, String> eldest) { return size() > 64; }
             });
+    /** A ready answer between ticks: the search does not spend its cells on the same nearest blocks again. */
+    private record Answer(CompanionReach.How how, long at, long changes, int span, boolean way, BlockPos from, int soil) { }
+    private static final int ANSWER_TTL = 60;
+    private static final Map<java.util.UUID, Map<BlockPos, Answer>> ANSWERS = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<java.util.UUID, Map<BlockPos, Answer>>(64, .75F, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<java.util.UUID, Map<BlockPos, Answer>> eldest) { return size() > 64; }
+            });
+
+    private static CompanionReach.How answer(CompanionEntity c, ServerLevel level, BlockPos pos) {
+        long now = level.getGameTime();
+        BlockPos from = c.blockPosition().immutable();
+        long changes = c.work.route.changes();
+        int span = c.temporaryPillar.waySpan();
+        boolean way = c.buildWay();
+        int soil = c.temporaryPillar.soilCarried();
+        Map<BlockPos, Answer> answers = ANSWERS.computeIfAbsent(c.getUUID(), id -> new java.util.HashMap<>());
+        Answer cached = answers.get(pos);
+        if (cached != null && now - cached.at() <= ANSWER_TTL && cached.from().equals(from) && cached.changes() == changes
+                && cached.span() == span && cached.way() == way && cached.soil() == soil) return cached.how();
+        CompanionReach.How how = CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, true, span);
+        if (!how.pending()) {
+            if (answers.size() > 256 || now % 100 == 0) answers.values().removeIf(old -> now - old.at() > ANSWER_TTL);
+            answers.put(pos.immutable(), new Answer(how, now, changes, span, way, from, soil));
+        }
+        return how;
+    }
 
     private CompanionWaySearch() { }
 
@@ -169,7 +195,7 @@ public final class CompanionWaySearch {
             // The nearest with a way is what an order takes: past LOOK the asks go on only while none has answered at all.
             if (looked >= LOOK && !reached.isEmpty()) break;
             BlockPos pos = found.get(index);
-            CompanionReach.How how = CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, true, c.temporaryPillar.waySpan());
+            CompanionReach.How how = answer(c, level, pos);
             looked++;
             if (examined.size() < SHOWN) examined.add(new Examined(pos, how));
             // «Ещё ищу» is no «пути нет»: the block is counted as neither, and the line says the search is not finished.
@@ -199,16 +225,16 @@ public final class CompanionWaySearch {
         int span = span(c);
         List<BlockPos> found = scan(c, level, gives, mine, span, span, new Tally(gives.size()));
         found.sort(Comparator.comparingDouble(pos -> c.distanceToSqr(pos.getCenter())));
-        for (int index = 0; index < found.size() && index < LOOK; index++)
-            if (CompanionMiningNavigation.visible(c, c.getEyePosition(), found.get(index))) return found.get(index);
-        // None of the nearest is in sight from here: the nearest of what he knows is there, its face in the open.
-        return found.isEmpty() ? null : found.getFirst();
+        for (BlockPos pos : found)
+            if (CompanionMiningNavigation.visible(c, c.getEyePosition(), pos)) return pos;
+        // Nothing among the blocks that face the open is in sight from here: name none, never a walled-in block (the review, 409).
+        return null;
     }
 
     /** How much of the item the world about him really gives by the one geometry answer: the count, the soil a column asks, and whether it is still searching. */
     public static CompanionReach.Available available(CompanionEntity c, ServerLevel level, Item item, Mine mine) {
         Result result = search(c, level, item, mine);
-        return new CompanionReach.Available(result.count(), result.soil(), false, result.pending());
+        return new CompanionReach.Available(result.count(), result.soil(), false, result.pending(), result.more());
     }
 
     /**

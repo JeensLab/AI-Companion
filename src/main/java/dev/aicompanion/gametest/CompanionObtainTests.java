@@ -326,6 +326,52 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** Three pumpkins around and one asked: taking one ends the order, never asking for a second. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void anOrderWithExtraPumpkinsAroundEndsAfterOne(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        for (int x = 14; x <= 16; x++) h.setBlock(new BlockPos(x, GROUND + 1, 16), Blocks.PUMPKIN);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Готово"), "The order that gathered one of the three failed: " + report);
+            h.assertTrue(count(companion, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(companion, Items.PUMPKIN) + ", " + report);
+        });
+    }
+
+    /** An old pumpkin and one nearby with two asked: only one is new, so the order says one of two. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void anOldPumpkinAndTwoAskedWithOneNearbyIsOneOfTwo(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.PUMPKIN, 1));
+        h.setBlock(new BlockPos(15, GROUND + 1, 16), Blocks.PUMPKIN);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.PUMPKIN) == 2, "The bag does not hold the old and the new pumpkin: " + report);
+            h.assertTrue(report.contains("1 из 2"), "One new of two asked was not reported as one of two: " + future.join());
+        });
+    }
+
+    /** Planks lying about him are gathered as planks: the chain plans the block and the picking knows its own blocks. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void planksBlocksAboutHimAreGathered(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(15, GROUND + 1, 16), Blocks.OAK_PLANKS);
+        h.setBlock(new BlockPos(16, GROUND + 1, 16), Blocks.OAK_PLANKS);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_planks\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks gathered: " + count(companion, Items.OAK_PLANKS) + ", " + report);
+        });
+    }
+
     private static int indexOf(CompanionObtain.Plan plan, String type, String item) {
         for (int i = 0; i < plan.steps().size(); i++) if (plan.steps().get(i).type().equals(type) && plan.steps().get(i).item().equals(item)) return i;
         return -1;
