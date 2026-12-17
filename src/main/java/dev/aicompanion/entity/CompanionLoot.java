@@ -192,6 +192,10 @@ final class CompanionLoot {
             }
         }
         if (owner.work.sample == null) collectLoose(level);
+        // The drop a stair was built for is in the bag (or gone): the stair comes back now, even when no other drop keeps
+        // the pickup goal running (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && pending.isEmpty())
+            owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
 
@@ -489,7 +493,23 @@ final class CompanionLoot {
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
         }
-        if (target == null) return;
+        if (target == null) {
+            // The drop the stair was built for is gone (picked on the way or touched): the stair comes back, never stays
+            // standing with him counted busy (the review, 411).
+            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) owner.temporaryDescent.requestCleanup();
+            return;
+        }
+        // A stair down is his way to this drop: while it stands and is not recovering, its own steps carry him down. The
+        // chase's ordinary route would otherwise walk off the half-built stair onto a floor cell and skip the steps below
+        // (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) {
+            owner.workStatus("Спускаюсь к выпавшему.");
+            owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
+            if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
+            if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; }
+        }
         // The drop the way was raised for is in his bag (or gone): the column comes down and the soil with it.
         if (wayFor != null && !pending.contains(wayFor)) CompanionLootWay.finishWay(this);
         // The way the pickup raised for this drop is ticked every tick — a column's jump and a floor's cells are per-tick work — and
@@ -612,11 +632,11 @@ final class CompanionLoot {
                 // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
                 // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
                 CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
-                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; owner.work.route.stop(); return; }
+                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
                 if (down == CompanionDescent.Outcome.READY) {
-                    // His body touches the drop: the pickup takes it, and the stair comes back behind him.
-                    owner.temporaryDescent.requestCleanup();
-                    target = null; path = null; owner.work.route.stop(); return;
+                    // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
+                    // when it lands); once it is gone, the next tick's no-target branch brings the stair back.
+                    path = null; owner.work.route.stop(); return;
                 }
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
