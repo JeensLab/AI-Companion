@@ -19,10 +19,10 @@ import java.util.function.BiFunction;
  * first, «come to me» too; told to stay or to guard he steps out all the same, as out of the breath.
  */
 final class CompanionDragonRam {
-    /** Its wings get this far from the portal's middle as it lands (17.6 measured in the live End). Before its head it flies on low, for thirty blocks and more. */
-    private static final double RING = 18, FRONT = 30;
-    /** Before its head: less than this off the way it looks (degrees); from here back its wings stayed within the ring as it took off. */
-    private static final double SIDE = 105;
+    /** Its wings get this far from the portal's middle as it lands (17.6 measured in the live End). Before its head it flies on low: up to 49 blocks, the farther the narrower. */
+    private static final double RING = 18, FRONT = 30, FAR = 50;
+    /** Before its head: less than this off the way it looks (degrees); from here back its wings stayed within the ring as it took off; past FRONT they kept to the second. */
+    private static final double SIDE = 105, FAR_SIDE = 65;
     /** His ways keep this much farther off: along the very edge his own steps would set him walking out again and again. */
     static final double WALL = 1;
     /** How far past the edge he goes, and the places he goes to round the portal. */
@@ -79,7 +79,7 @@ final class CompanionDragonRam {
         if (Math.abs(y - portal.getY()) > UP) return false;
         double dx = x - middleX(), dz = z - middleZ(), away = Math.hypot(dx, dz);
         if (away < RING + margin) return true;
-        return sat && away < FRONT + margin && Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(dz, dx) - Math.atan2(frontZ, frontX)))) < SIDE;
+        return sat && away < FAR + margin && Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(dz, dx) - Math.atan2(frontZ, frontX)))) < (away < FRONT + margin ? SIDE : FAR_SIDE);
     }
 
     boolean hits(double margin) { return on() && hits(c.getX(), c.getY(), c.getZ(), margin); }
