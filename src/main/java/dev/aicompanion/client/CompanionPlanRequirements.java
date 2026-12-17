@@ -147,6 +147,8 @@ public final class CompanionPlanRequirements {
     static CompanionReply obtainAfterWords(String request, CompanionReply decoded, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         if (!decoded.actions().isEmpty() || request == null) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        // A negation is no order, even when the verb itself is there: «Пожалуйста, не добудь тыкву» leaves the plan empty.
+        if (text.matches("(?sU).*\\b(не|нельзя|нет)\\b.*") && !text.matches("(?sU).*\\bне (забудь|забывай|стесняйся|бойся)\\b.*")) return decoded;
         if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|набери|достань|собери|принеси|притащи)\\b.*")) return decoded;
         // A question that only asks something keeps its words, as for the line above.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;

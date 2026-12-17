@@ -40,11 +40,9 @@ public final class CompanionEvents {
             AICompanionMod.LOGGER.warn("Tables of what blocks and monsters give were not built at start", e);
         }
     }
-
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
     }
-
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
         if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
@@ -71,19 +69,16 @@ public final class CompanionEvents {
             }
         }
     }
-
     public static void onPetDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (event.isCanceled()) return;
         CompanionPetBonds.died(event);
         if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse && horse.level() instanceof ServerLevel level)
             CompanionHorseBonds.died(level, horse);
     }
-
     public static void onEntityLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
         if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
             CompanionHorseBonds.observe(level, horse);
     }
-
     static CompanionEntity loadedCompanion(ServerLevel level, UUID owner, UUID previous) {
         var player = level.getServer().getPlayerList().getPlayer(owner);
         UUID id = player != null && player.getPersistentData().hasUUID(CANONICAL_COMPANION)
@@ -91,7 +86,6 @@ public final class CompanionEvents {
         return id != null && level.getEntity(id) instanceof CompanionEntity companion
                 && companion.isAlive() && owner.equals(companion.getOwnerId()) ? companion : null;
     }
-
     public static boolean answerSampleCraft(ServerPlayer player, UUID companionId, long workId, boolean craft) {
         var companion = loadedCompanion(player.serverLevel(), player.getUUID(), companionId);
         return companion != null && companion.getUUID().equals(companionId) && companion.work.sample != null

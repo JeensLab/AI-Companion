@@ -232,6 +232,20 @@ public final class CompanionItemOrderTests {
         h.succeed();
     }
 
+
+    /** «Пожалуйста, не добудь тыкву» is no order; the same phrase without «не» turns into one obtain step. */
+    @GameTest(template = "empty")
+    public static void aNegatedTakingOrderIsNoStep(GameTestHelper h) {
+        var reply = new CompanionReply("Хорошо, оставлю её.", List.of());
+        var refused = CompanionPlanRequirements.apply("Пожалуйста, не добудь тыкву", reply, RU);
+        h.assertTrue(refused.actions().isEmpty(), "A negated taking order still added a step: " + refused.actions());
+        var asked = CompanionPlanRequirements.apply("Пожалуйста, добудь тыкву", reply, RU);
+        h.assertTrue(asked.actions().size() == 1 && asked.actions().getFirst().type().equals("obtain_item")
+                && asked.actions().getFirst().item().equals("minecraft:pumpkin"),
+                "An affirmed taking order left no obtain step: " + asked.actions());
+        h.succeed();
+    }
+
     // ---- the order is done, not said ----
 
     /**
