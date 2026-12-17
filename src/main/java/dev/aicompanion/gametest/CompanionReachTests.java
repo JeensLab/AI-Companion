@@ -101,6 +101,22 @@ public final class CompanionReachTests {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void aLedgeOfShortFeetDoesNotHideTheGroundFoot(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = walker(h, 8, 1, 8, true, 8);
+        // A floating platform over the pumpkin: nine short feet on top of it, none of them a walk from the ground.
+        for (int x = 13; x <= 15; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 3, z), Blocks.STONE);
+        h.setBlock(new BlockPos(14, 6, 8), Blocks.PUMPKIN);
+        BlockPos pumpkin = h.absolutePos(new BlockPos(14, 6, 8));
+        h.succeedWhen(() -> {
+            var how = CompanionReach.how(companion, h.getLevel(), pumpkin, 4, true, true, 16);
+            if (how.pending()) h.fail("The way to the pumpkin is still searched: " + how);
+            h.assertTrue(how.way() == CompanionReach.Way.UP && how.steps() > 0,
+                    "Six short feet on a ledge hid the ground foot behind them: " + how);
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void aPlantUnderTwoBlocksOfWaterIsDivedForFromTheSurface(GameTestHelper h) {
         arena(h);
