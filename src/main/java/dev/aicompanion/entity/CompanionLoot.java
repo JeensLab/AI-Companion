@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
-final class CompanionLoot {
+public final class CompanionLoot {
     static final String HARVESTER = "aicompanion:harvester";
     /** How near a hostile he is fighting must be for the pickup to wait, and how near any hostile in sight is on him. */
     static final double FOE_NEAR = 7, CONTACT = 3;
@@ -675,7 +675,18 @@ final class CompanionLoot {
         var state = level.getBlockState(cell);
         return naturalLeaves(state) || state.getCollisionShape(level, cell).isEmpty() && level.getFluidState(cell).isEmpty();
     }
+    private static final Map<UUID, Long> PLAYER_TOOK = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A player took a stack of a drop: the order waiting for it is answered in this very tick, not after the merge grace. */
+    public static void onPlayerPickup(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Post event) {
+        ItemEntity item = event.getItemEntity();
+        if (!event.getCurrentStack().isEmpty() || !(item.level() instanceof ServerLevel level)) return;
+        PLAYER_TOOK.put(item.getUUID(), level.getGameTime());
+        long now = level.getGameTime();
+        PLAYER_TOOK.entrySet().removeIf(entry -> now - entry.getValue() > 200);
+    }
     boolean gone(ServerLevel level, UUID id) {
+        if (PLAYER_TOOK.remove(id) != null) return true;
         var item = level.getEntity(id);
         return item == null ? level.getGameTime() - born.getOrDefault(id, 0L) > 5 : !item.isAlive() || item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
