@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 /** What the expedition makes of its own bag on the spot, so that a missing tool is no reason to climb to the surface. */
 final class CompanionExpeditionSupply {
@@ -21,13 +22,18 @@ final class CompanionExpeditionSupply {
 
     private final CompanionWork w;
     private final CompanionEntity owner;
+    private final CompanionExpeditionDig dig;
     private int failedPickaxes, swords;
     private long nextCraft, nextArm;
 
-    CompanionExpeditionSupply(CompanionWork w) {
+    CompanionExpeditionSupply(CompanionWork w, CompanionExpeditionDig dig) {
         this.w = w;
         this.owner = w.owner;
+        this.dig = dig;
     }
+
+    /** Ticks spent cutting room for a bench, for the stall watchdog ({@link CompanionExpedition#progress()}). */
+    int progress() { return owner.placement.niche.progress(); }
 
     void reset() { failedPickaxes = swords = 0; }
 
@@ -40,9 +46,25 @@ final class CompanionExpeditionSupply {
     boolean craftStonePickaxe() {
         if (failedPickaxes >= MAX_FAILED_PICKAXES) return false;
         if (canMakePickaxe()) makeSlots();
+        if (cuttingRoom()) return true;
         boolean made = craft("minecraft:stone_pickaxe");
         failedPickaxes = made ? 0 : failedPickaxes + 1;
         return made;
+    }
+
+    /**
+     * No free cell for the bench on this stand (the stairs one cell wide, lit and plugged): a niche is cut in the wall first (ticket 170), true while he cuts. Only
+     * with a pickaxe for rock: the iron one gives the two blocks of the niche even out of the wear kept for ore (the stone one made there spares the rest; in the run
+     * it had eight left), but never out of what a diamond itself takes.
+     */
+    private boolean cuttingRoom() {
+        final int NICHE_WEAR = 2;
+        boolean fit = !owner.hasCraftingTableNearby() && canMakePickaxe() && (dig.hasRockTool() || w.items.countCarried(Items.STONE_PICKAXE) > 0
+                || dig.ironLeft(CompanionExpedition.DIAMOND_IRON + NICHE_WEAR + CompanionExpeditionClimb.cutWear(w.mine)));
+        if (!fit) { owner.placement.niche.stop(); return false; }
+        // The bench goes up again at once, so a cell that shuts the way back counts as free here (as in the craft).
+        owner.placement.takenUpAtOnce = true;
+        try { return owner.placement.niche.step(Blocks.CRAFTING_TABLE); } finally { owner.placement.takenUpAtOnce = false; }
     }
 
     /**
