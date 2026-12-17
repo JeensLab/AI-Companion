@@ -67,6 +67,8 @@ public final class CompanionEndCrystals {
     private BlockPos stand;
     private CompanionArrowFlight.Flight flight;
     private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent, landsAt;
+    /** A pillar's crystal stands, his to shoot or not. */
+    private boolean crystalsLeft;
     private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldNoBow;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
     private boolean stopped;
@@ -120,6 +122,7 @@ public final class CompanionEndCrystals {
         if (crystal != null && !crystal.isAlive()) { if (spent > 0) broke++; crystal = null; }
         if (c.following || !c.blockPosition().equals(tried)) { notFromHere.clear(); tried = c.blockPosition(); }
         List<EndCrystal> standing = level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
+        crystalsLeft = !standing.isEmpty();
         List<EndCrystal> caged = standing.stream().filter(one -> caged(level, one)).toList();
         EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()))
                 .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
@@ -282,11 +285,14 @@ public final class CompanionEndCrystals {
     static final class CrystalGoal extends Goal {
         final CompanionEntity c;
         CrystalGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        /** The crystal before the dragon: standing, it heals what his arrows do. */
+        /**
+         * The crystal before the dragon, and no arrow at the dragon while any stands, the caged ones too: it heals faster than he hurts it
+         * (live End, two caged ones left: 186 hits took 13 of its 200 health).
+         */
         private boolean crystal;
         @Override public boolean canUse() {
             crystal = c.endCrystals.wanted();
-            return crystal || c.endCrystals.hisFight() && c.endCrystals.dragon.wanted((ServerLevel) c.level());
+            return crystal || c.endCrystals.hisFight() && !c.endCrystals.crystalsLeft && c.endCrystals.dragon.wanted((ServerLevel) c.level());
         }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }

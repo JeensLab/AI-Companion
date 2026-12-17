@@ -22,7 +22,7 @@ import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 
 /**
- * His arrows at the flying dragon, once no crystal is his to shoot. The game lets nobody but a player hurt it (EnderDragon.hurt), except by a
+ * His arrows at the flying dragon, once no crystal stands to heal it. The game lets nobody but a player hurt it (EnderDragon.hurt), except by a
  * damage type of the tag always_hurts_ender_dragons: his arrow does the damage it always does, under a type of the mod that is in it. Aimed
  * ahead of the dragon along the turn it flies. Sitting on the portal it shrugs arrows off, anybody's, so none is sent then.
  */

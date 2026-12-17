@@ -37,12 +37,16 @@ public final class CompanionDragonArrowTests {
     private static void clean(ServerLevel level) {
         CompanionFixtureCleanup.afterAtomicTests(level);
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
+        java.util.List<Entity> crystals = new java.util.ArrayList<>();
+        for (Entity entity : level.getAllEntities()) if (entity instanceof EndCrystal) crystals.add(entity);
+        crystals.forEach(Entity::discard);
     }
     @AfterBatch(batch = "dragon_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_sits") public static void afterSits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_shot") public static void afterShot(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_off") public static void afterOff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_crystal") public static void afterCrystal(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "dragon_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_left") public static void afterLeft(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
@@ -115,16 +119,27 @@ public final class CompanionDragonArrowTests {
         h.runAtTickTime(150, () -> h.succeedIf(() -> h.assertTrue(arrows(companion) == ARROWS, "Arrows after «стоп»: " + (ARROWS - arrows(companion)))));
     }
 
+    /** A caged crystal stands, the player's to break, and heals the dragon: no arrow at the dragon till it is gone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "dragon_caged")
+    public static void whileACagedCrystalHealsTheDragonHeKeepsHisArrows(GameTestHelper h) {
+        CompanionEntity companion = archer(h, true);
+        EndCrystal crystal = crystal(h);
+        BlockPos at = crystal.blockPosition();
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-2, 0, -2), at.offset(2, 2, 2)))
+            if (Math.abs(cell.getX() - at.getX()) == 2 || Math.abs(cell.getZ() - at.getZ()) == 2) h.getLevel().setBlockAndUpdate(cell, Blocks.IRON_BARS.defaultBlockState());
+        dragon(h);
+        h.runAtTickTime(150, () -> {
+            h.assertTrue(arrows(companion) == ARROWS, "Arrows with a caged crystal standing: " + (ARROWS - arrows(companion)));
+            crystal.discard();
+        });
+        h.runAfterDelay(151, () -> h.succeedWhen(() -> h.assertTrue(arrows(companion) < ARROWS, "No arrow with the caged crystal gone; said " + CompanionEndCrystals.said(companion))));
+    }
+
     /** A crystal in the open heals it: the crystal goes first, the dragon after it. */
     @GameTest(template = "tall_tree", timeoutTicks = 800, batch = "dragon_crystal")
     public static void theCrystalGoesBeforeTheDragon(GameTestHelper h) {
-        BlockPos top = new BlockPos(16, GROUND + 8, 26);
-        for (int y = GROUND + 1; y <= top.getY(); y++) h.setBlock(top.atY(y), y == top.getY() ? Blocks.BEDROCK : Blocks.OBSIDIAN);
-        EndCrystal crystal = EntityType.END_CRYSTAL.create(h.getLevel());
-        BlockPos at = h.absolutePos(top.above());
-        crystal.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5);
-        h.getLevel().addFreshEntity(crystal);
         CompanionEntity companion = archer(h, true);
+        EndCrystal crystal = crystal(h);
         dragon(h);
         h.onEachTick(() -> {
             if (crystal.isAlive() && CompanionEndCrystals.said(companion).contains("Стреляю по дракону.")) h.fail("He shot the dragon with the crystal standing");
@@ -143,6 +158,17 @@ public final class CompanionDragonArrowTests {
             player(h, companion).teleportTo(away.x, away.y, away.z);
         });
         h.runAfterDelay(61, () -> h.succeedWhen(() -> h.assertTrue(companion.position().distanceTo(away) < 12, "He is " + companion.position().distanceTo(away) + " from the player")));
+    }
+
+    /** On a pillar as the game builds them, after the arena is cleared. */
+    private static EndCrystal crystal(GameTestHelper h) {
+        BlockPos top = new BlockPos(16, GROUND + 8, 26);
+        for (int y = GROUND + 1; y <= top.getY(); y++) h.setBlock(top.atY(y), y == top.getY() ? Blocks.BEDROCK : Blocks.OBSIDIAN);
+        EndCrystal crystal = EntityType.END_CRYSTAL.create(h.getLevel());
+        BlockPos at = h.absolutePos(top.above());
+        crystal.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        h.getLevel().addFreshEntity(crystal);
+        return crystal;
     }
 
     /** Hovering over the middle of the arena, out of its wings' reach of him. */
