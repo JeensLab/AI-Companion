@@ -499,6 +499,110 @@ check "new @GameTest fail (a test deleted only on the target branch is not new)"
 check "new @GameTest fail with --head (same merge base and exact PR head)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$target" --head "$pr"
 
+# --- the three remaining counting cases (the review, 396) --------------------------------------
+
+d="$(make_git_fixture new-gametest-parameter-fqn gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test with an imported helper"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 6; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(net.minecraft.gametest.framework.GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "spell the parameter type fully"
+check "new @GameTest fail (qualified parameter type is the imported type)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-annotation-space gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 7; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+
+    @ GameTest(template = "empty")
+    public static void real(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "add a real test with a space after @"
+check "new @GameTest pass (space after @ is allowed)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(new_fixture share-textblock-escaped gameTestClassShareMin=50 gameTestPoolMin=3162 unitCoverageMin=0)"
+write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
+cat > "$d/src/main/java/dev/aicompanion/gametest/TextBlockExample.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class TextBlockExample {
+    static final String example = """
+        \"""
+        @GameTest(template="empty") public static void example(GameTestHelper h) { h.succeed(); }
+        """;
+}
+EOF
+check "class share ignores a @GameTest example in an escaped text block" 1 '^FAIL: class share 0% < 50%' \
+  bash "$budget" --root "$d" --class-share
+
+d="$(make_git_fixture new-gametest-textblock-escaped gameTestClassShareMin=40 gameTestPoolMin=3162 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class Ore {\n    int value() { return 8; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class OreTests {
+    static final String example = """
+        \"""
+        @GameTest(template="empty") public static void example(GameTestHelper h) { h.succeed(); }
+        """;
+
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "add only an escaped text block"
+check "new @GameTest fail (an escaped text block is no test method)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
 # --- usage and configuration -------------------------------------------------------------------
 
 check "--help exits 0" 0 '^Usage:' bash "$budget" --help

@@ -33,9 +33,14 @@ def strip_java(src):
             i = j + 2
         elif src.startswith('"""', i):
             j = i + 3
-            while j < n and not src.startswith('"""', j):
-                j += 1
-            j = min(n, j + 3)
+            while j < n:
+                if src[j] == "\\":
+                    j = min(n, j + 2)
+                elif src.startswith('"""', j):
+                    j = min(n, j + 3)
+                    break
+                else:
+                    j += 1
             out.append("".join("\n" if c == "\n" else " " for c in src[i:j]))
             i = j
         elif src[i] == '"':
@@ -70,14 +75,29 @@ def strip_java(src):
 
 def has_gametest(src):
     code = strip_java(src)
-    return re.search(r"@(?:net\.minecraft\.gametest\.framework\.)?GameTest(?![A-Za-z])", code) is not None
+    return re.search(r"@\s*(?:net\s*\.\s*minecraft\s*\.\s*gametest\s*\.\s*framework\s*\.\s*)?GameTest(?![A-Za-z])", code) is not None
 
 
 def annotation_end(code, start):
     j = start + 1
     n = len(code)
-    while j < n and (code[j].isalnum() or code[j] in "_$."):
+    while j < n and code[j].isspace():
         j += 1
+    while j < n:
+        if code[j].isalnum() or code[j] in "_$":
+            j += 1
+        elif code[j] == ".":
+            j += 1
+        elif code[j].isspace():
+            k = j
+            while k < n and code[k].isspace():
+                k += 1
+            if k < n and (code[k] == "." or (j > start and code[j - 1] == ".")):
+                j = k
+            else:
+                break
+        else:
+            break
     k = j
     while k < n and code[k].isspace():
         k += 1
@@ -95,7 +115,15 @@ def annotation_end(code, start):
     return n
 
 
-def parameter_type(parameter):
+def source_imports(code):
+    imports = {}
+    for match in re.finditer(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+)\s*;", code):
+        fqn = match.group(1)
+        imports[fqn.rsplit(".", 1)[-1]] = fqn
+    return imports
+
+
+def parameter_type(parameter, imports):
     s = parameter.strip()
     s = re.sub(r"@[\w.$]+(?:\([^)]*\))?", " ", s)
     s = re.sub(r"\bfinal\b", " ", s)
@@ -105,6 +133,10 @@ def parameter_type(parameter):
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\s*\.\.\.\s*", "...", s)
     s = re.sub(r"\s*([<>,\[\]()])\s*", r"\1", s)
+    # A simple type and its fully qualified form are the same type when the import names it
+    # (the review, 396): compare both in the imported form, never by the spelling in the file.
+    s = re.sub(r"(?<![\w.])([A-Za-z_$][\w$]*)(?![\w.])", lambda m: imports.get(m.group(1), m.group(1)), s)
+    s = re.sub(r"\s*\.\s*", ".", s)
     return s
 
 
@@ -138,14 +170,15 @@ def parameters(code, open_paren):
     return result
 
 
-def method_key(name, params):
-    return name + "(" + ",".join(parameter_type(p) for p in params) + ")"
+def method_key(name, params, imports):
+    return name + "(" + ",".join(parameter_type(p, imports) for p in params) + ")"
 
 
 def test_methods(src):
     code = strip_java(src)
+    imports = source_imports(code)
     keys = set()
-    for match in re.finditer(r"@(?:net\.minecraft\.gametest\.framework\.)?GameTest(?![A-Za-z])", code):
+    for match in re.finditer(r"@\s*(?:net\s*\.\s*minecraft\s*\.\s*gametest\s*\.\s*framework\s*\.\s*)?GameTest(?![A-Za-z])", code):
         end = annotation_end(code, match.start())
         rest = code[end:]
         method = re.search(r"\bvoid\s+([A-Za-z_$][\w$]*)\s*\(", rest)
@@ -153,7 +186,7 @@ def test_methods(src):
             continue
         name = method.group(1)
         open_paren = end + method.end() - 1
-        keys.add(method_key(name, parameters(code, open_paren)))
+        keys.add(method_key(name, parameters(code, open_paren), imports))
     return keys
 
 
