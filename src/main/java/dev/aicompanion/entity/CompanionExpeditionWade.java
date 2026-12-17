@@ -18,6 +18,8 @@ final class CompanionExpeditionWade {
     /** Ticks waited for the float to bring him up to the top of the water, where the block under his feet goes. */
     private static final int WADE_PATIENCE = 20 * 15;
     private static final int WET_TICKS = 100;
+    /** How many times in a row the way out is begun without coming nearer to the goal than before: a step or two round a rock, no more. */
+    private static final int NO_NEARER = 12;
     private final CompanionWork w;
     private final CompanionEntity owner;
     private final CompanionExpeditionDig dig;
@@ -29,6 +31,9 @@ final class CompanionExpeditionWade {
     private int ticks, steps;
     /** Ticks in water with nothing broken and no step walked since {@link #wetProgress}. */
     private int wetTicks, wetProgress;
+    /** The goal of the last way out, how near to it he has come, and how often it was begun since with no cell nearer. */
+    private BlockPos toward;
+    private int nearest, idle;
 
     CompanionExpeditionWade(CompanionWork w, CompanionExpeditionDig dig, CompanionExpeditionSupply supply, BiConsumer<Ending, String> end, Consumer<String> restart) {
         this.w = w;
@@ -46,6 +51,7 @@ final class CompanionExpeditionWade {
         stairs.reset();
         wading = false;
         ticks = steps = wetTicks = 0;
+        toward = null;
     }
 
     /**
@@ -69,15 +75,16 @@ final class CompanionExpeditionWade {
     }
 
     /** The stairs of an arrival are forgotten. */
-    void resetStairs() { stairs.reset(); }
+    void resetStairs() { stairs.reset(); toward = null; }
 
     /**
      * Afloat with no walk to the goal, or on a staircase begun out of the water with none from there either: the way is a block under his feet and
      * a staircase of his own cut and laid up towards the goal, as a player climbs out of a pool under a cliff (seed 7: a water-filled pit, its
-     * bank three blocks over the water). True when that is now his work.
+     * bank three blocks over the water). True when that is now his work. A search for the walk that is still going on ends it as a way found, so it
+     * may be begun anew after every step: with no way there at all he stepped between two cells for ever (ticket 172), and the caller's own end of a failed walk is the answer.
      */
     boolean begin(BlockPos goal) {
-        if (!owner.isInWater() && stairs.steps() == 0 || owner.isInLava()) return false;
+        if (!owner.isInWater() && stairs.steps() == 0 || owner.isInLava() || !nearer(goal)) return false;
         w.route.legsEnd(false);
         owner.getNavigation().stop();
         dig.forget();
@@ -86,6 +93,18 @@ final class CompanionExpeditionWade {
         ticks = steps = 0;
         owner.workStatus(owner.isInWater() ? "Я в воде, а на берег не выйти: кладу блок под ноги и прокапываю лестницу наверх." : "Дороги к цели и отсюда нет, прокапываю лестницу дальше.");
         return true;
+    }
+
+    /** He has come nearer to this goal lately: false once the way out was begun {@link #NO_NEARER} times with no cell nearer. */
+    private boolean nearer(BlockPos goal) {
+        int distance = owner.blockPosition().distManhattan(goal);
+        if (!goal.equals(toward) || distance < nearest) {
+            toward = goal.immutable();
+            nearest = distance;
+            idle = 0;
+            return true;
+        }
+        return ++idle <= NO_NEARER;
     }
 
     /** One tick of the way out of the water: the block under his feet at the top of the water, then the staircase; it ends once a step of it has a walk to the goal. */
