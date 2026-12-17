@@ -162,11 +162,15 @@ final class CompanionDigging {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
             // Under the head block is his own cell: what stands on its floor (a torch, a flower, a carpet) is no business of the block over it, only what hangs does.
-            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other);
+            // The floor torch in his own cell holds nothing of the wall beside it (he lights his stairs where he stands); any other torch marks a lit passage, and its walls stay.
+            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other) && !(floorTorch(other) && near.equals(owner.blockPosition()));
             if (!other.getFluidState().isEmpty() || held) return false;
         }
         return !zone(pos);
     }
+
+    /** A torch on the floor (not the wall one): it is held up by the block under it. */
+    private static boolean floorTorch(BlockState state) { return state.is(Blocks.TORCH) || state.is(Blocks.SOUL_TORCH) || state.is(Blocks.REDSTONE_TORCH); }
 
     /**
      * Hung from the block above it and popping off with it. ponytail: the known ceiling blocks of the game; a modded one is not in the list
