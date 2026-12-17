@@ -3,9 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
-import java.text.BreakIterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
@@ -13,21 +11,25 @@ public final class CompanionDialogue {
     static final String RESUME_BUILD = "Окей, продолжим стройку.";
     private static final int MODEL_VOICE_SENTENCES = 3;
     private static final int MODEL_VOICE_CHARACTERS = 240;
+    // A model can start the next sentence in lowercase or put each step on a separate line.
+    private static final Pattern VOICE_END = Pattern.compile("(?U)[.!?…]+[»”\")]*+(?=\\s|$)|\\R|\\z");
 
     private CompanionDialogue() { }
 
     public static String spokenModelReply(String text) {
         String reply = text.strip();
         if (reply.isEmpty()) return "";
-        var sentences = BreakIterator.getSentenceInstance(Locale.forLanguageTag("ru"));
-        sentences.setText(reply);
-        int end = 0;
-        for (int i = 0; i < MODEL_VOICE_SENTENCES; i++) {
-            int boundary = sentences.next();
-            if (boundary == BreakIterator.DONE || boundary > MODEL_VOICE_CHARACTERS) break;
-            end = boundary;
+        var boundaries = VOICE_END.matcher(reply).region(0, Math.min(reply.length(), MODEL_VOICE_CHARACTERS + 1));
+        int end = 0, count = 0;
+        while (boundaries.find() && boundaries.end() <= MODEL_VOICE_CHARACTERS) {
+            String phrase = reply.substring(end, boundaries.end()).strip();
+            // Keep a numbered list marker with the instruction that follows it.
+            if (phrase.isEmpty() || phrase.matches("\\d+\\.")) continue;
+            end = boundaries.end();
+            if (++count == MODEL_VOICE_SENTENCES || end == reply.length()) break;
         }
         if (end > 0) return reply.substring(0, end).stripTrailing();
+        if (reply.length() <= MODEL_VOICE_CHARACTERS) return reply;
 
         // A single very long sentence still needs a limit. Keep the final word whole when possible.
         int limit = MODEL_VOICE_CHARACTERS - 1;

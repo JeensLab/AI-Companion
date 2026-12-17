@@ -31,7 +31,17 @@ public final class CompanionSpeechTests {
         h.assertTrue(CompanionDialogue.spokenModelReply(shortReply).equals(shortReply), "Changed a short reply");
         String spoken = "Разбей кристаллы. Держись подальше от дыхания. Стреляй из лука.";
         String detail = spoken + " Когда дракон сядет, подойди сбоку.";
-        h.assertTrue(CompanionDialogue.spokenModelReply(detail).equals(spoken), "Voiced the entire reply");
+        var message = new com.google.gson.JsonObject();
+        message.addProperty("content", detail);
+        var reply = CompanionPlanCodec.decode(message);
+        h.assertTrue(CompanionDialogue.spokenModelReply(reply.text()).equals(spoken), "Voiced the entire reply");
+        h.assertTrue(reply.text().equals(detail), "Lost advice from chat");
+        String lower = "ты сбивай кристаллы. я прикрою. береги стрелы.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lower + " потом пойдём к порталу.").equals(lower), "Lowercase bypassed the cap");
+        String list = "1. Сбивай кристаллы.\n2. Я прикрою.\n3. Отбеги в сторону.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(list + "\n4. Возьми меч.").equals(list), "Counted list numbers as sentences");
+        String lines = "Возьми лук\nРазбей кристаллы\nЯ прикрою";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lines + "\nСмотри вверх").equals(lines), "Read a fourth line");
         String longSentence = "Прежде чем прыгать, " + "смотри под ноги ".repeat(24) + "и бери блоки.";
         String excerpt = CompanionDialogue.spokenModelReply(longSentence);
         h.assertTrue(excerpt.length() <= 240 && excerpt.endsWith("…")
