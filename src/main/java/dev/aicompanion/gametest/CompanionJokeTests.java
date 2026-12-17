@@ -2,6 +2,8 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
+import dev.aicompanion.CompanionJokeBank.Joke;
+import dev.aicompanion.CompanionJokeBank.Theme;
 import dev.aicompanion.CompanionJokes;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -9,11 +11,34 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
 
 /** Offline admission and cadence checks; no real-time waits and no paid speech or model requests. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionJokeTests {
+    @GameTest(template = "empty")
+    public static void timedJokesPreferADifferentThemeWhenOneIsAvailable(GameTestHelper h) {
+        var jokes = new CompanionJokes();
+        var first = new Joke("В шахте нашли кирку. Объявили её начальником смены.", Set.of(Theme.MINE, Theme.SURVIVAL));
+        var same = new Joke("В шахте потеряли факел. Он уже устроился сторожем.", Set.of(Theme.MINE));
+        var different = new Joke("В деревне построили колодец. Воду назначили заведующей.", Set.of(Theme.VILLAGE));
+        var random = new Random(0) {
+            @Override public int nextInt(int bound) { return 0; }
+        };
+        jokes.reloadBank(List.of(first, same, different));
+        jokes.reset(0, 0);
+        h.assertTrue(first.text().equals(jokes.poll(1200, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Didn't pick the first theme");
+        h.assertTrue(different.text().equals(jokes.poll(2400, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Repeated an available theme");
+        jokes.reloadBank(List.of(first, same));
+        jokes.reset(0, 0);
+        h.assertTrue(first.text().equals(jokes.poll(1200, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Didn't pick from the single-theme bank");
+        h.assertTrue(same.text().equals(jokes.poll(2400, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "A single-theme bank went quiet");
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void fortyStoriesHaveFiveOfEachThemeAndUseTheirOwnLimits(GameTestHelper h) {
         h.assertTrue(CompanionJokes.ALL.size() == 40 && new HashSet<>(CompanionJokes.ALL).size() == 40, "Expected 40 unique stories");

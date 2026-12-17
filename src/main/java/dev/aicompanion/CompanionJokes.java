@@ -1,5 +1,6 @@
 package dev.aicompanion;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -16,7 +17,7 @@ public final class CompanionJokes {
     private final HashMap<String, Long> toldAt = new HashMap<>();
     private long lastJoke;
     private int delayJitter;
-    private String previous;
+    private Joke previous;
 
     public void reloadBank(List<Joke> lines) { bank = List.copyOf(lines); }
     public void reset(long now, int jitter) {
@@ -33,7 +34,7 @@ public final class CompanionJokes {
     }
     private boolean eligible(Joke joke, long now) {
         Long last = toldAt.get(joke.text());
-        return !joke.text().equals(previous) && (last == null || now - last >= HOUR)
+        return (previous == null || !joke.text().equals(previous.text())) && (last == null || now - last >= HOUR)
                 && CompanionJokeBank.valid(joke.text());
     }
     public String poll(long now, int minutes, boolean allowed, int jitter) {
@@ -43,13 +44,17 @@ public final class CompanionJokes {
                        Set<Theme> surroundings, Set<Theme> recent, RandomGenerator random) {
         if (!allowed || !due(now, minutes)) return null;
         var eligible = bank.stream().filter(joke -> eligible(joke, now)).toList();
+        if (previous != null && !previous.themes().isEmpty()) {
+            var otherThemes = eligible.stream().filter(joke -> Collections.disjoint(joke.themes(), previous.themes())).toList();
+            if (!otherThemes.isEmpty()) eligible = otherThemes;
+        }
         int total = eligible.stream().mapToInt(joke -> weight(joke, surroundings, recent)).sum();
         if (total == 0) return null;
         int selected = random.nextInt(total);
         for (Joke joke : eligible) {
             selected -= weight(joke, surroundings, recent);
             if (selected >= 0) continue;
-            toldAt.put(joke.text(), now); previous = joke.text(); lastJoke = now; delayJitter = jitter;
+            toldAt.put(joke.text(), now); previous = joke; lastJoke = now; delayJitter = jitter;
             return joke.text();
         }
         throw new IllegalStateException("Weighted joke selection failed");
