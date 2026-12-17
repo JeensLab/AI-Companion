@@ -458,7 +458,9 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
             }
             case "craft_item" -> {
-                item = CompanionItemLookup.craftItem(companion, item, count); CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
+                item = CompanionItemLookup.craftItem(companion, item, count);
+                if (item == null) yield CompanionActionResult.failed("Не понял, какой предмет нужен.");
+                CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, count) != null) yield companion.startWork("cutter_craft", item, count);

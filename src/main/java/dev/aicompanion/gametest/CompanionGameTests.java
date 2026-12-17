@@ -146,6 +146,45 @@ public final class CompanionGameTests {
         helper.succeed();
     }
 
+    /** An unknown item group is a plain refusal: no NPE, no work started, the bag unchanged. */
+    @GameTest(template = "empty")
+    public static void anUnknownCraftGroupIsRefusedWithNothingChanged(GameTestHelper helper) {
+        CompanionEntity companion = companion(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        player.setPos(companion.position());
+        companion.setOwnerId(player.getUUID());
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 5));
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        String before = companion.getStoredItemsSummary();
+        long workBefore = companion.activeWorkId();
+        var result = CompanionEvents.executeAction(player, "craft_item", "#minecraft:no_such_craft_review", 1);
+        helper.assertTrue(!result.success() && result.message().equals("Не понял, какой предмет нужен."),
+                "An unknown craft group was not refused plainly: " + result.message());
+        helper.assertTrue(!companion.isWorking() && companion.activeWorkId() == workBefore, "An unknown craft group started work");
+        helper.assertTrue(companion.getStoredItemsSummary().equals(before), "An unknown craft group changed the bag: " + companion.getStoredItemsSummary());
+        helper.succeed();
+    }
+
+    /** A known item group still resolves to a member the bag can craft. */
+    @GameTest(template = "empty")
+    public static void aKnownCraftGroupIsResolvedFromTheBag(GameTestHelper helper) {
+        CompanionEntity companion = companion(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        player.setPos(companion.position());
+        companion.setOwnerId(player.getUUID());
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 5));
+        companion.setNoAi(false);
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        var result = CompanionEvents.executeAction(player, "craft_item", "#minecraft:planks", 1);
+        helper.assertTrue(result.success(), "A known craft group was refused: " + result.message());
+        final var actual = CompanionEvents.getOwnedCompanion(player);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!actual.isWorking(), "Craft group still running: " + actual.getLastTaskResult());
+            helper.assertTrue(actual.didLastTaskSucceed() && count(actual, Items.OAK_PLANKS) + (actual.getMainHandItem().is(Items.OAK_PLANKS) ? 1 : 0) >= 1,
+                    "The planks group made no oak planks: " + actual.getLastTaskResult() + " bag=" + actual.getStoredItemsSummary());
+        });
+    }
+
     @GameTest(template = "empty")
     public static void serverAcknowledgesRealCraftAndFailure(GameTestHelper helper) {
         CompanionEntity companion = companion(helper);
