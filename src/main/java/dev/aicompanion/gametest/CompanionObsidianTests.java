@@ -949,64 +949,35 @@ public final class CompanionObsidianTests {
          });
      }
 
-     /**
-      * A lit portal is a portal: its frame is not obsidian lying about while any other block of it is. With nothing else about
-      * at all the nearest block of the lit frame is taken and the order says so — a player breaks his own lit frame only when
-      * there is no other obsidian to be had.
-      */
-     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = CompanionPortalBuildTests.PORTALS)
-     public static void aLitPortalsFrameIsTakenOnlyWhenNothingElseIsAboutAndSaysSo(GameTestHelper h) {
-         ground(h);
-         CompanionEntity c = spawn(h);
-         placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
-         List<BlockPos> frame = new ArrayList<>();
-         for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
-             if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
-                 placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
-                 frame.add(new BlockPos(x, y, 21));
-             }
-         h.setBlock(new BlockPos(9, GROUND + 2, 21), Blocks.FIRE);
-         h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(10, GROUND + 4, 21));
-         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
-         var plan = c.obtainPlan(OBSIDIAN, 2);
-         h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))),
-                 "The lit portal's own frame is not the order when nothing else is: " + plan);
-         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
-         h.succeedWhen(() -> {
-             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
-             String report = future.join().report();
-             h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian from the lit frame: " + count(c, Items.OBSIDIAN) + ", " + report);
-             long left = frame.stream().filter(pos -> h.getBlockState(pos).is(Blocks.OBSIDIAN)).count();
-             h.assertTrue(left == frame.size() - 2, "Not two frame blocks taken: " + left + " of " + frame.size() + " left, " + report);
-             h.assertTrue(report.contains("рамк"), "He did not say the frame was broken: " + report);
-             CompanionPortalBuildTests.putOut(h);
-         });
-     }
-
-     /** Free-standing obsidian beside the site is taken first: the player's building is protected while other obsidian exists, and the
-     * two blocks he set down inside it are left standing. The site here reaches sixteen blocks around its chest, so the free blocks
-     * lie outside it and still within his search radius.
+    /**
+     * A lit portal's frame belongs to the portal: an ordinary obsidian order leaves every block of it standing, and when nothing
+     * else can give obsidian the order refuses and names the frame. The portal stays lit, every frame block stays obsidian.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 1800)
-    public static void freeObsidianBesideTheSiteIsTakenFirst(GameTestHelper h) {
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = CompanionPortalBuildTests.PORTALS)
+    public static void aLitPortalsFrameIsLeftWholeAndRefusedWhenNothingElseIsAbout(GameTestHelper h) {
         ground(h);
         CompanionEntity c = spawn(h);
-        placedByPlayer(h, c, new BlockPos(10, GROUND + 1, 30), Blocks.CHEST);
-        List<BlockPos> site = List.of(new BlockPos(10, GROUND + 1, 29), new BlockPos(11, GROUND + 1, 29));
-        for (BlockPos cell : site) placedByPlayer(h, c, cell, Blocks.OBSIDIAN);
-        List<BlockPos> free = List.of(new BlockPos(10, GROUND + 1, 2), new BlockPos(11, GROUND + 1, 2));
-        for (BlockPos cell : free) h.setBlock(cell, Blocks.OBSIDIAN);
+        placedByPlayer(h, c, new BlockPos(14, GROUND + 1, 20), Blocks.CHEST);
+        List<BlockPos> frame = new ArrayList<>();
+        for (int x = 8; x <= 11; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
+            if ((x == 8 || x == 11) != (y == GROUND + 1 || y == GROUND + 5)) {
+                placedByPlayer(h, c, new BlockPos(x, y, 21), Blocks.OBSIDIAN);
+                frame.add(new BlockPos(x, y, 21));
+            }
+        h.setBlock(new BlockPos(9, GROUND + 2, 21), Blocks.FIRE);
+        h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(10, GROUND + 4, 21));
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         var plan = c.obtainPlan(OBSIDIAN, 2);
-        h.assertTrue(!plan.refused() && plan.steps().equals(List.of(new CompanionObtain.Step("mine_obsidian", OBSIDIAN, 2))),
-                "Not the free obsidian: " + plan);
+        h.assertTrue(plan.refused() && plan.refusal().contains("рамк"),
+                "The lit portal's frame was taken when nothing else was about: " + plan);
         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian: " + count(c, Items.OBSIDIAN) + ", " + report);
-            for (BlockPos cell : free) h.assertBlockPresent(Blocks.AIR, cell);
-            for (BlockPos cell : site) h.assertBlockPresent(Blocks.OBSIDIAN, cell);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 0, "Obsidian came out of the lit frame: " + count(c, Items.OBSIDIAN) + ", " + report);
+            for (BlockPos pos : frame) h.assertBlockPresent(Blocks.OBSIDIAN, pos);
+            h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(10, GROUND + 4, 21));
+            h.assertTrue(report.contains("рамк"), "He did not explain the portal frame was left: " + report);
         });
     }
 
