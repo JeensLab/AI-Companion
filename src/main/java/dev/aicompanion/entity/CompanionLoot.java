@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
-public final class CompanionLoot {
+final class CompanionLoot {
     static final String HARVESTER = "aicompanion:harvester";
     /** How near a hostile he is fighting must be for the pickup to wait, and how near any hostile in sight is on him. */
     static final double FOE_NEAR = 7, CONTACT = 3;
@@ -192,6 +192,10 @@ public final class CompanionLoot {
             }
         }
         if (owner.work.sample == null) collectLoose(level);
+        // The drop a stair was built for is in the bag (or gone): the stair comes back now, even when no other drop keeps
+        // the pickup goal running (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && pending.isEmpty())
+            owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
 
@@ -489,7 +493,23 @@ public final class CompanionLoot {
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
         }
-        if (target == null) return;
+        if (target == null) {
+            // The drop the stair was built for is gone (picked on the way or touched): the stair comes back, never stays
+            // standing with him counted busy (the review, 411).
+            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) owner.temporaryDescent.requestCleanup();
+            return;
+        }
+        // A stair down is his way to this drop: while it stands and is not recovering, its own steps carry him down. The
+        // chase's ordinary route would otherwise walk off the half-built stair onto a floor cell and skip the steps below
+        // (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) {
+            owner.workStatus("Спускаюсь к выпавшему.");
+            owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
+            if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
+            if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; }
+        }
         // The drop the way was raised for is in his bag (or gone): the column comes down and the soil with it.
         if (wayFor != null && !pending.contains(wayFor)) CompanionLootWay.finishWay(this);
         // The way the pickup raised for this drop is ticked every tick — a column's jump and a floor's cells are per-tick work — and
@@ -612,11 +632,11 @@ public final class CompanionLoot {
                 // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
                 // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
                 CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
-                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; owner.work.route.stop(); return; }
+                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
                 if (down == CompanionDescent.Outcome.READY) {
-                    // His body touches the drop: the pickup takes it, and the stair comes back behind him.
-                    owner.temporaryDescent.requestCleanup();
-                    target = null; path = null; owner.work.route.stop(); return;
+                    // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
+                    // when it lands); once it is gone, the next tick's no-target branch brings the stair back.
+                    path = null; owner.work.route.stop(); return;
                 }
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
@@ -655,19 +675,7 @@ public final class CompanionLoot {
         var state = level.getBlockState(cell);
         return naturalLeaves(state) || state.getCollisionShape(level, cell).isEmpty() && level.getFluidState(cell).isEmpty();
     }
-    private static final Map<UUID, Long> PLAYER_TOOK = new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** A player took a stack of a drop: the order waiting for it is answered in this very tick, not after the merge grace. */
-    public static void onPlayerPickup(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Post event) {
-        ItemEntity item = event.getItemEntity();
-        if (!event.getCurrentStack().isEmpty() || !(item.level() instanceof ServerLevel level)) return;
-        PLAYER_TOOK.put(item.getUUID(), level.getGameTime());
-        long now = level.getGameTime();
-        PLAYER_TOOK.entrySet().removeIf(entry -> now - entry.getValue() > 200);
-    }
-
     boolean gone(ServerLevel level, UUID id) {
-        if (PLAYER_TOOK.remove(id) != null) return true;
         var item = level.getEntity(id);
         return item == null ? level.getGameTime() - born.getOrDefault(id, 0L) > 5 : !item.isAlive() || item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
