@@ -430,6 +430,55 @@ public final class CompanionPillarTests {
         helper.succeed();
     }
 
+    @GameTest(template = "way_high", timeoutTicks = 700)
+    public static void highColumnKeepsAllSupportsAfterReloadWithASmallerRadius(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        BlockPos targetBlock = new BlockPos(10, 24, 8);
+        helper.setBlock(targetBlock, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetBlock);
+        CompanionEntity[] active = {companion};
+        boolean[] ready = {false};
+        boolean[] reloaded = {false};
+        int[] supportsAtReady = {0};
+        int[] ticks = {0};
+        helper.onEachTick(() -> {
+            ticks[0]++;
+            if (ready[0] && !reloaded[0]) {
+                CompanionEntity old = active[0];
+                reloaded[0] = true;
+                old.setSearchRadius(16);
+                CompoundTag saved = new CompoundTag();
+                old.saveWithoutId(saved);
+                old.discard();
+                helper.runAfterDelay(1, () -> {
+                    CompanionEntity replacement = AICompanionMod.COMPANION.get().create(helper.getLevel());
+                    helper.assertTrue(replacement != null, "Could not restore companion");
+                    replacement.load(saved);
+                    helper.assertTrue(helper.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+                    active[0] = replacement;
+                });
+                return;
+            }
+            if (ready[0] || ticks[0] < 2) return;
+            var outcome = active[0].temporaryPillar().tickTowardCell(target, 64);
+            helper.assertTrue(outcome != CompanionPillar.Outcome.FAILED,
+                    "The high climb failed: " + outcome + " " + active[0].temporaryPillar().failureReason());
+            if (outcome == CompanionPillar.Outcome.READY) {
+                ready[0] = true;
+                supportsAtReady[0] = active[0].getTemporarySupportCount();
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(ready[0] && reloaded[0], "The high column never reached a reload: " + diagnostic(active[0]));
+            helper.assertTrue(supportsAtReady[0] > 16, "The climb did not exercise more supports than the reduced radius: " + supportsAtReady[0]);
+            helper.assertTrue(!active[0].isRecoveringSupports(), "Supports were not cleaned up: " + diagnostic(active[0]));
+            helper.assertTrue(active[0].getTemporarySupportCount() == 0, "The supports stayed after reload: " + diagnostic(active[0]));
+            helper.assertTrue(active[0].onGround(), "The cleanup finished while he was still on the column: " + diagnostic(active[0]));
+            helper.assertTrue(count(active[0], Items.DIRT) == 64, "The soil was not returned: " + count(active[0], Items.DIRT) + ", " + diagnostic(active[0]));
+        });
+    }
+
     private static CompanionEntity flat(GameTestHelper helper) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
             helper.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);

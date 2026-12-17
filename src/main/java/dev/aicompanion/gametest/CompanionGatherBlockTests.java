@@ -779,6 +779,45 @@ public final class CompanionGatherBlockTests {
     }
 
     /**
+     * «Добудь гранит»: a block lies in a sealed underground hollow thirty blocks below his feet. With the way on the search
+     * must not reach a stone block at that depth: only the check for what is above the ground is stretched, while stone by
+     * name keeps its old twelve blocks so a block in an unreachable cave is not selected and walked to.
+     */
+    @GameTest(template = "way_high", timeoutTicks = 1600)
+    public static void graniteThirtyBelowInASealedHollowIsNotSelectedByTheWay(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            h.setBlock(new BlockPos(x, 39, z), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, 40, z), Blocks.DIRT);
+            for (int y = 41; y <= 55; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        for (int x = 8; x <= 12; x++) for (int z = 6; z <= 10; z++) for (int y = 9; y <= 13; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int x = 9; x <= 11; x++) for (int z = 7; z <= 9; z++) for (int y = 10; y <= 12; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        BlockPos hidden = new BlockPos(10, 11, 8);
+        h.setBlock(hidden, Blocks.GRANITE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, 41, 8);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(6, 41, 6));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:granite\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.GRANITE) == 0, "Granite appeared from a sealed hollow: " + report);
+            h.assertTrue(report.contains("Рядом не нашёл") || report.contains("Рядом не вижу"),
+                    "A sealed block thirty below was selected: " + report);
+            h.assertBlockPresent(Blocks.GRANITE, hidden);
+        });
+    }
+
+    /**
      * «Добудь туф»: a sealed hollow under the ground nearer to him is lined with twelve faces of tuff, a block of it stands on the
      * ground farther off. The first face he finds no way to marks the whole hollow: its other faces are passed without a search and
      * do not end the order, and the tuff on the ground is dug. The hollow is left whole.
