@@ -91,7 +91,7 @@ final class CompanionBridge {
      */
     Outcome tickTowardCell(BlockPos cell) { return tickToward(cell, true); }
 
-    private    Outcome tickToward(BlockPos block, boolean forTheDrop) {
+    private Outcome tickToward(BlockPos block, boolean forTheDrop) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
         // Another target needs the floor that is already laid: it comes back first, never forgotten in the air with nothing
