@@ -77,7 +77,6 @@ public final class CompanionDialogue {
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
-            case "take_items" -> "Сейчас заберу " + CompanionContainers.from(actions.getFirst().location()) + ".";
             case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
@@ -91,7 +90,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food", "set_home" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
@@ -339,6 +338,15 @@ public final class CompanionDialogue {
         return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
     }
 
+    public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
+        String spoken = summarize(actions, report);
+        if (actions.size() != 1 || !"build_house".equals(actions.getFirst().type())
+                || !spoken.startsWith("Не нашёл ровную свободную площадку ")) return spoken;
+        return spoken + (catalogueKey.isEmpty()
+                ? " Другую постройку можно выбрать в разделе «Постройки» в задачах компаньона."
+                : " В игре нажми " + catalogueKey + " и выбери другой вариант в каталоге «Постройки».");
+    }
+
     private static String summarizeReport(List<PlannedAction> actions, String report) {
         if (report != null && actions.size() == 1 && (CompanionSampleOrder.ACTION.equals(actions.getFirst().type())
                 || CompanionFoundationOrder.ACTION.equals(actions.getFirst().type()))) {
@@ -559,6 +567,13 @@ public final class CompanionDialogue {
         if (lower.contains("отменён") || lower.contains("остановки")) return "Ладно, остановился.";
         int stoppedAt = report.lastIndexOf("План остановлен:");
         String last = stoppedAt >= 0 ? report.substring(stoppedAt) : report.substring(report.lastIndexOf('\n') + 1);
+        // Smelting can finish even when someone else took part of the product. Keep the counts and that reason together.
+        String lastLine = last.lines().findFirst().orElse("");
+        if (lastLine.contains("Остальное забрали из печи до меня.")
+                && actions.stream().anyMatch(action -> "smelt_items".equals(action.type()) || "collect_smelt".equals(action.type()))) {
+            String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
+            if (receipt.startsWith("Переплавил ")) return speakable(receipt);
+        }
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();
@@ -566,6 +581,9 @@ public final class CompanionDialogue {
         }
         if (last.contains("План остановлен:")) {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
+            // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
+            if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
+                return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
             if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
             // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
             if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома")))
