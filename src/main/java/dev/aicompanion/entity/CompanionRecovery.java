@@ -199,7 +199,7 @@ final class CompanionRecovery {
         if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER && owner.portals.walking() && tunnelStep(level)) return;
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
-        // Shut in right under his own stairs: their floor goes last, and the pillar he climbs on through the hole fills it again.
+        // Shut in right under his own stairs: their floor goes last.
         BlockPos roof = owner.blockPosition().above(2);
         if (destination.getY() > owner.getY() + 1.5 && ownStairFloor(roof) && diggable(level, roof)) { digTarget = roof.immutable(); dig(level); return; }
         // An item just dislodged above the mob may still be falling toward pickup range.
@@ -354,7 +354,7 @@ final class CompanionRecovery {
     private boolean goAside(ServerLevel level) {
         BlockPos feet = owner.blockPosition();
         if (feet.getX() == aside.getX() && feet.getZ() == aside.getZ() && feet.getY() <= aside.getY()) {
-            if (destination.getY() < owner.getY() - 1.5 && safeBelow(level, feet.below())) {
+            if (destination.getY() < owner.getY() - 1.5 && !ownStairFloor(feet.below()) && safeBelow(level, feet.below())) {
                 if (Math.abs(owner.getX() - feet.getX() - .5) > .15 || Math.abs(owner.getZ() - feet.getZ() - .5) > .15) {
                     owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(feet.getX() + .5, feet.getY(), feet.getZ() + .5, .6); return true;
                 }
