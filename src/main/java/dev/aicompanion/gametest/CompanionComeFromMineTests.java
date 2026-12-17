@@ -35,6 +35,8 @@ public final class CompanionComeFromMineTests {
     private static final int POCKET = 4, DROPS = 3, SETTLE = 20;
     /** How far round the foot of the stairs the rock is one he does not dig, as the planks and the gravel of the old mineshaft there. */
     private static final int SHELL = 6;
+    /** A stone order of a few blocks: the floor of the next step is the nearest one. */
+    private static final int STONES = 3;
 
     private CompanionComeFromMineTests() { }
 
@@ -49,6 +51,34 @@ public final class CompanionComeFromMineTests {
     /** The same with stairs he cut up to the surface in a mine begun on the ground: they are in the record as the way above, not as its stands. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void comesUpTheStairsHeCutToTheSurfaceAfterTakingTheDropsLyingUnderThem(GameTestHelper h) { comesUp(h, true); }
+
+    /** Ticket 167: «накопай камня» at the foot of his stairs. The floor of the next step is one of the nearest stones there, and it stays: it is his way up. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void stoneOrderedAtTheFootOfHisStairsIsNotTakenFromTheirFloors(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = stairs.getLast(), nextFloor = foot.relative(Direction.SOUTH);
+        // The walls round the foot are no stone for the order: the floor of the next step is the nearest, the walls higher up the stairs are the rest.
+        for (BlockPos cell : BlockPos.betweenClosed(foot.offset(-1, -1, -1), foot.offset(1, 3, 1)))
+            if (!cell.equals(nextFloor) && !h.getLevel().getBlockState(cell).isAir()) h.getLevel().setBlock(cell, Blocks.POLISHED_ANDESITE.defaultBlockState(), 2 | 16);
+        c.teleportTo(foot.getX() + .5, foot.getY(), foot.getZ() + .5);
+        long[] order = {0};
+        h.runAfterDelay(SETTLE, () -> {
+            h.assertTrue(c.startWork("gather_stone", "", STONES).success(), "The stone order is not accepted: " + c.getLastTaskResult());
+            order[0] = c.activeWorkId();
+        });
+        h.onEachTick(() -> {
+            for (BlockPos stand : stairs)
+                h.assertTrue(!h.getLevel().getBlockState(stand.below()).isAir(), "He dug out the floor of his stair at " + stand.toShortString() + " | " + report(c));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(order[0] != 0, "Not ordered yet");
+            CompanionActionResult result = ended(h, c, order[0]);
+            h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+        });
+    }
 
     private static void comesUp(GameTestHelper h, boolean cutUp) {
         mountain(h, false);
