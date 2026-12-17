@@ -35,7 +35,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineStopsTests {
-    private static final int OWN_STAND = 3, PIT = 11, FAR_ENTRANCE = 200, POCKET_AT = 8, NEAR_CELLS = 2, CAVE_FROM = 8, CAVE_TO = 46, TUNNEL_START = 2, SPENT_RESTARTS = 3;
+    private static final int OWN_STAND = 3, PIT = 11, FAR_ENTRANCE = 200, POCKET_AT = 8, NEAR_CELLS = 2, CAVE_FROM = 8, CAVE_TO = 46, HIGH_STAIRS = 15, TUNNEL_START = 2, SPENT_RESTARTS = 3;
     private static final int BESIDE_AT = 18, OVERHEAD_AT = 14, SPARE_PICKAXES = 6, DIAGONAL_AT = 6, CEILING_AT = 9, LAKE_REACH = 7, LEDGE_LENGTH = 4;
     private static final int CORRIDOR_Y = 12, CORRIDOR_Z = 14, ENTRANCE_X = 5, START_X = 18, EDGE_X = 12, PIT_DEPTH = 6, HOLE_AT = 4, HOLE_DEPTH = 9, CHASE_WATCH = 30;
     /** How far into the cell, along z, he stands from a fence post in it: the post is 0.25 wide at the middle, he is 0.6 wide. */
@@ -143,8 +143,47 @@ public final class CompanionMineStopsTests {
                 h.assertTrue(!h.getLevel().canSeeSky(pool.above()), "The light by the pool is not worked out yet");
                 id[0] = start(h, c, 1);
             }
-            ended(h, c, id[0]);
+            CompanionActionResult result = ended(h, c, id[0]);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED, "Not given up by himself: " + result.status() + ", begun " + begun[0] + " | " + report(c));
             h.assertTrue(begun[0] > 2, "The scene is not the one of the run, begun " + begun[0] + " | " + report(c));
+        });
+    }
+
+    /**
+     * The same way out from deep under his stairs: each step goes one up and one aside, so the distance to them does not shrink, yet he comes
+     * nearer in height with every step. A climb longer than the bound on idle beginnings is not given up halfway.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void outOfTheWaterHeClimbsToStairsFarAboveHim(GameTestHelper h) {
+        mountain(h, true);
+        int floor = 3, from = 20;
+        for (int x = 2; x <= CAVE_TO - 1; x++) for (int z = from; z <= CAVE_TO - 1; z++) for (int y = floor; y <= floor + 2; y++)
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState(), 2 | 16);
+        BlockPos pool = h.absolutePos(new BlockPos(CENTER, floor - 1, from)), stairs = pool.above(HIGH_STAIRS);
+        for (BlockPos cell : CompanionShaftPlan.column(stairs)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        h.getLevel().setBlock(pool, Blocks.WATER.defaultBlockState(), 2 | 16);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        c.teleportTo(pool.getX() + .5, pool.getY(), pool.getZ() + .5);
+        c.mineSite().start(h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), Direction.NORTH);
+        c.mineSite().reached(stairs);
+        long[] id = {0};
+        int[] begun = {0};
+        String[] said = {""};
+        h.onEachTick(() -> {
+            if (id[0] == 0 || c.getLastTaskResult().equals(said[0])) return;
+            said[0] = c.getLastTaskResult();
+            if (said[0].startsWith("Дороги к цели и отсюда нет")) begun[0]++;
+        });
+        h.succeedWhen(() -> {
+            if (id[0] == 0) {
+                h.assertTrue(!h.getLevel().canSeeSky(pool.above()), "The light by the pool is not worked out yet");
+                id[0] = start(h, c, 1);
+            }
+            String where = "at " + rel(h, c.blockPosition()).toShortString() + ", begun " + begun[0] + " | " + report(c);
+            if (c.mineSite().restarts() > 0) h.fail("He gave the climb up halfway, " + where);
+            // One cell under them is the whole climb: the stairs stand in solid rock, and the rest is a way aside.
+            h.assertTrue(c.getY() >= stairs.getY() - 1.1, "Not up yet, " + where);
         });
     }
 

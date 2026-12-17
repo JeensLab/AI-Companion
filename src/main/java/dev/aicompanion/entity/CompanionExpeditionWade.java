@@ -31,9 +31,9 @@ final class CompanionExpeditionWade {
     private int ticks, steps;
     /** Ticks in water with nothing broken and no step walked since {@link #wetProgress}. */
     private int wetTicks, wetProgress;
-    /** The goal of the last way out, how near to it he has come, and how often it was begun since with no cell nearer. */
+    /** The goal of the last way out, how near to it he has come (over all, and in height), and how often it was begun since with no cell nearer. */
     private BlockPos toward;
-    private int nearest, idle;
+    private int nearest, level, idle;
 
     CompanionExpeditionWade(CompanionWork w, CompanionExpeditionDig dig, CompanionExpeditionSupply supply, BiConsumer<Ending, String> end, Consumer<String> restart) {
         this.w = w;
@@ -95,12 +95,17 @@ final class CompanionExpeditionWade {
         return true;
     }
 
-    /** He has come nearer to this goal lately: false once the way out was begun {@link #NO_NEARER} times with no cell nearer. */
+    /**
+     * He has come nearer to this goal lately: false once the way out was begun {@link #NO_NEARER} times with no cell nearer. Nearer in height counts
+     * too: a staircase up goes a cell aside with each cell up, and from under the goal its distance stays the same all the way.
+     */
     private boolean nearer(BlockPos goal) {
-        int distance = owner.blockPosition().distManhattan(goal);
-        if (!goal.equals(toward) || distance < nearest) {
+        int distance = owner.blockPosition().distManhattan(goal), height = Math.abs(owner.getBlockY() - goal.getY());
+        boolean begun = goal.equals(toward);
+        if (!begun || distance < nearest || height < level) {
             toward = goal.immutable();
-            nearest = distance;
+            nearest = begun ? Math.min(nearest, distance) : distance;
+            level = begun ? Math.min(level, height) : height;
             idle = 0;
             return true;
         }
