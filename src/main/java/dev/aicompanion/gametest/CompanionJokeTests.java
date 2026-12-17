@@ -28,14 +28,39 @@ public final class CompanionJokeTests {
         var random = new Random(0) {
             @Override public int nextInt(int bound) { return 0; }
         };
-        jokes.reloadBank(List.of(first, same, different));
+        var forest = new Joke("Лесник нарубил дров. Теперь он директор лесопилки.", Set.of(Theme.FOREST));
+        jokes.reloadBank(List.of(first, same, different, forest));
         jokes.reset(0, 0);
         h.assertTrue(first.text().equals(jokes.poll(1200, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Didn't pick the first theme");
         h.assertTrue(different.text().equals(jokes.poll(2400, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Repeated an available theme");
+        h.assertTrue(forest.text().equals(jokes.poll(3600, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Forgot a theme after one other joke");
+        jokes.reset(0, 0);
+        jokes.poll(36000, 30, true, 0, Set.of(), Set.of(), random);
+        h.assertTrue(different.text().equals(jokes.poll(72000, 30, true, 0, Set.of(), Set.of(), random)), "Repeated a theme at the default interval");
         jokes.reloadBank(List.of(first, same));
         jokes.reset(0, 0);
         h.assertTrue(first.text().equals(jokes.poll(1200, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "Didn't pick from the single-theme bank");
         h.assertTrue(same.text().equals(jokes.poll(2400, 1, true, 0, Set.of(), Set.of(Theme.MINE), random)), "A single-theme bank went quiet");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void recentJokeTopicsDoNotReturnInModelRemarks(GameTestHelper h) {
+        var talk = new CompanionConversation();
+        talk.reset(0, 0);
+        talk.delivered("Анекдот про шахтёра с факелами. Выход есть!", 100, 0);
+        talk.delivered("Проверю сундуки.", 1100, 0);
+        String again = "Помнишь шутку про шахтёра? Пока есть факелы, выход найдётся!";
+        h.assertTrue(talk.ready(3700), "The initiative slot is still closed");
+        long revision = talk.revision();
+        h.assertTrue(!talk.acceptReply(revision, again, true, false), "Rephrased the same joke three minutes later");
+        h.assertTrue(talk.acceptReply(revision, again, true, false, true), "Blocked an urgent line");
+        h.assertTrue(talk.acceptReply(revision, "Ставь факелы справа, так шахтёр найдёт выход.", true, false), "Blocked mining advice");
+        h.assertTrue(talk.acceptReply(revision, "Анекдот про деревню и колодец.", true, false), "Blocked a new topic");
+        h.assertTrue(talk.ready(13000) && talk.acceptReply(revision, again, true, false), "Kept the topic past its window");
+        talk.delivered("Анекдот про шахтёра с факелами. Выход есть!", 14000, 0);
+        talk.reset(0, 0);
+        h.assertTrue(talk.acceptReply(talk.revision(), again, true, false), "Topic leaked into another world");
         h.succeed();
     }
 
