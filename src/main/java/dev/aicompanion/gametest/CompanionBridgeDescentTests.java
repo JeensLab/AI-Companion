@@ -4,9 +4,11 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionMarkers;
+import dev.aicompanion.entity.CompanionPlayerBuilds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -46,8 +48,6 @@ public final class CompanionBridgeDescentTests {
         h.setBlock(new BlockPos(ORE_X, FEET, LANE_Z), Blocks.LAPIS_ORE);
         CompanionEntity c = bind(h, h.spawn(AICompanionMod.COMPANION.get(), 12, FEET, LANE_Z), 32);
         c.setBuildWay(buildWay);
-        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дом",
-                h.getLevel().dimension(), h.absolutePos(new BlockPos(12, FEET, LANE_Z)), h.getLevel().getGameTime());
         return c;
     }
 
@@ -77,14 +77,17 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (seen[0] || c.getTemporaryBridgeCount() < 1) return;
             seen[0] = true;
-            h.setBlock(first, Blocks.RED_WOOL);
+            h.setBlock(first, Blocks.DIRT);
+            CompanionPlayerBuilds.get(h.getLevel().getServer()).record(c.getOwnerId(), h.getLevel(), h.absolutePos(first), Blocks.DIRT.defaultBlockState());
             c.setFollowing(false);
         });
         h.succeedWhen(() -> {
             h.assertTrue(seen[0], "The bridge was never begun: " + report(c));
+            h.assertTrue(CompanionPlayerBuilds.get(h.getLevel().getServer()).placedNatural(c.getOwnerId(), h.getLevel())
+                    .test(h.absolutePos(first)), "The player's same-kind block was not recorded as his");
             h.assertTrue(!c.hasActiveWorkOrder() && !c.isRecoveringBridge() && c.getTemporaryBridgeCount() == 0,
                     "The way back never ended: " + report(c));
-            h.assertTrue(h.getBlockState(first).is(Blocks.RED_WOOL), "The player's wool was taken up: " + h.getBlockState(first));
+            h.assertTrue(h.getBlockState(first).is(Blocks.DIRT), "The player's dirt was taken up: " + h.getBlockState(first));
             // The block the player replaced is his: the soil of that one cell went with it, and the rest is untouched.
             h.assertTrue(count(c, Items.DIRT) == 31, "Soil lost with the wool: " + report(c));
         });
@@ -131,7 +134,8 @@ public final class CompanionBridgeDescentTests {
         h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
         h.succeedWhen(() -> {
             h.assertTrue(started[0], "The order never ran: " + report(c));
-            if (c.hasActiveWorkOrder() || c.isRecoveringBridge() || c.getTemporaryBridgeCount() > 0) return;
+            h.assertTrue(!c.hasActiveWorkOrder() && !c.isRecoveringBridge() && c.getTemporaryBridgeCount() == 0,
+                    "The bridge is still working: " + report(c));
             h.assertTrue(bridged[0], "No floor was laid across the gap: " + report(c));
             h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "The ore was not taken: " + report(c));
             for (int x = SPAN_FROM; x <= SPAN_TO; x++)
@@ -149,7 +153,8 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> bridged[0] |= c.getTemporaryBridgeCount() > 0);
         h.assertTrue(c.startWork("mine_ore", "minecraft:lapis_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
-            if (c.hasActiveWorkOrder() || c.isRecoveringBridge() || c.getTemporaryBridgeCount() > 0) return;
+            h.assertTrue(!c.hasActiveWorkOrder() && !c.isRecoveringBridge() && c.getTemporaryBridgeCount() == 0,
+                    "The bridge is still working: " + report(c));
             h.assertTrue(bridged[0], "No floor was laid across the gap: " + report(c));
             h.assertTrue(h.getBlockState(new BlockPos(ORE_X, FEET, LANE_Z)).isAir(), "The ore is still there");
             h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "No lapis in the bag: " + report(c));
@@ -169,7 +174,7 @@ public final class CompanionBridgeDescentTests {
         h.assertTrue(c.startWork("mine_ore", "minecraft:lapis_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
             h.assertTrue(started[0], "The order never ran: " + report(c));
-            if (c.hasActiveWorkOrder()) return;
+            h.assertTrue(!c.hasActiveWorkOrder(), "The order is still running: " + report(c));
             h.assertTrue(!bridged[0], "A floor was laid with the switch off: " + report(c));
             h.assertTrue(h.getBlockState(new BlockPos(ORE_X, FEET, LANE_Z)).is(Blocks.LAPIS_ORE), "The ore was taken anyway");
             h.assertTrue(count(c, Items.LAPIS_LAZULI) == 0 && !c.didLastTaskSucceed(), "The order claimed the ore: " + c.getLastTaskResult());
@@ -190,7 +195,8 @@ public final class CompanionBridgeDescentTests {
         boolean[] stepped = {false};
         h.onEachTick(() -> stepped[0] |= c.getTemporaryDescentCount() > 0);
         h.succeedWhen(() -> {
-            if (c.isRecoveringDescent() || c.getTemporaryDescentCount() > 0) return;
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0,
+                    "The stair is still working: " + report(c));
             h.assertTrue(stepped[0], "No stair was laid down: " + report(c));
             h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop was not taken: " + report(c));
             h.assertTrue(c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 35, 0)).getY(), "He did not come back up: " + c.position());
@@ -212,10 +218,79 @@ public final class CompanionBridgeDescentTests {
         });
         h.succeedWhen(() -> {
             // The drop must have been his to pick up and then given up: before that the scene has not asked for a way at all.
-            if (!owed[0] || c.hasPendingLoot() || c.isRecoveringDescent() || c.getTemporaryDescentCount() > 0) return;
+            h.assertTrue(owed[0] && !c.hasPendingLoot() && !c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0,
+                    "The drop is still waiting: " + report(c));
             h.assertTrue(!stepped[0], "A stair was laid with the switch off: " + report(c));
             h.assertTrue(drop.isAlive() && count(c, Items.OAK_LEAVES) == 0, "The drop went into the bag with no stair: " + report(c));
             h.assertTrue(count(c, Items.DIRT) == 32, "Soil spent with the switch off: " + report(c));
+        });
+    }
+
+
+    /** A shulker box and gravel come before the soil in the bag: the bridge skips both and lays dirt, never losing a shulker's contents. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aShulkerAndGravelAreNotBridgeMaterial(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 1, 1, 1);
+        c.setItem(0, new ItemStack(Items.SHULKER_BOX));
+        c.setItem(1, new ItemStack(Items.GRAVEL));
+        c.setItem(2, new ItemStack(Items.DIRT, 4));
+        h.assertTrue(dev.aicompanion.entity.CompanionReach.bridgeMaterial(c).is(Items.DIRT),
+                "A shulker box or gravel before dirt was taken for the bridge: " + dev.aicompanion.entity.CompanionReach.bridgeMaterial(c));
+        h.assertTrue(!dev.aicompanion.entity.CompanionReach.placeable(new ItemStack(Items.SHULKER_BOX)), "A shulker box was bridge material");
+        h.assertTrue(!dev.aicompanion.entity.CompanionReach.placeable(new ItemStack(Items.GRAVEL)), "Gravel was bridge material");
+        h.succeed();
+    }
+
+    /** Saved mid-descent, the stair remembers its home: after a reload he climbs back instead of breaking the cell under him. */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aDescentReloadedMidwayClimbsHomeWithoutFalling(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        ItemEntity drop = leafBelow(h);
+        c.claimDrops(java.util.List.of(drop));
+        CompanionEntity[] active = {c};
+        boolean[] reloaded = {false};
+        h.onEachTick(() -> {
+            if (reloaded[0] || active[0].getTemporaryDescentCount() < 3 || active[0].isRecoveringDescent()) return;
+            reloaded[0] = true;
+            CompoundTag saved = new CompoundTag();
+            active[0].saveWithoutId(saved);
+            active[0].discard();
+            CompanionEntity replacement = AICompanionMod.COMPANION.get().create(h.getLevel());
+            h.assertTrue(replacement != null, "Could not restore the companion");
+            replacement.load(saved);
+            replacement.setPos(active[0].getX(), active[0].getY(), active[0].getZ());
+            h.assertTrue(h.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+            active[0] = replacement;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(reloaded[0], "The descent never reached a reload: " + report(active[0]));
+            h.assertTrue(!active[0].isRecoveringDescent() && active[0].getTemporaryDescentCount() == 0,
+                    "After reload the stair is still working: " + report(active[0]));
+            int platformY = h.absolutePos(new BlockPos(0, 35, 0)).getY();
+            h.assertTrue(active[0].blockPosition().getY() >= platformY, "After reload he did not climb home: " + active[0].position());
+        });
+    }
+
+    /** A stair cell replaced by the player's same-kind block is left standing when the stair comes back. */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aPlayerBlockOnTheStairIsLeftStanding(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        ItemEntity drop = leafBelow(h);
+        c.claimDrops(java.util.List.of(drop));
+        BlockPos[] replaced = {null};
+        h.onEachTick(() -> {
+            if (replaced[0] != null || c.getTemporaryDescentCount() < 2) return;
+            BlockPos cell = c.temporaryDescentCells().stream().filter(pos -> pos.getY() < c.blockPosition().getY()).findFirst().orElse(null);
+            if (cell == null) return;
+            replaced[0] = cell.immutable();
+            h.getLevel().setBlockAndUpdate(cell, Blocks.DIRT.defaultBlockState());
+            CompanionPlayerBuilds.get(h.getLevel().getServer()).record(c.getOwnerId(), h.getLevel(), cell, Blocks.DIRT.defaultBlockState());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(replaced[0] != null, "No stair cell was replaced: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is still working: " + report(c));
+            h.assertTrue(h.getLevel().getBlockState(replaced[0]).is(Blocks.DIRT), "The player's dirt on the stair was taken up");
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop was not taken: " + report(c));
         });
     }
 

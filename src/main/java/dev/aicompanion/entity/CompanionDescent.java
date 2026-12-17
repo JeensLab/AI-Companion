@@ -37,6 +37,7 @@ final class CompanionDescent {
     private static final int STEP_TICKS = 80, LEGS = 6;
     /** Ticks the way back may spend before his own stair is left standing (another player may need the ground). */
     private static final int CLEANUP_TICKS = 8000;
+    private static final int DROP_WAIT = 60;
     private static final double REACH_SQR = 16.0D;
 
     /**
@@ -50,6 +51,10 @@ final class CompanionDescent {
     private BlockPos home;
     private final List<Step> plan = new ArrayList<>();
     private final List<BlockPos> placed = new ArrayList<>();
+    /** What block he set in each own cell: a player's replacement, even of the same kind, is not his to take. */
+    private final java.util.Map<BlockPos, net.minecraft.world.level.block.Block> placedBlocks = new java.util.HashMap<>();
+    private BlockPos awaitingDrop;
+    private int awaitingTicks;
     private int next;
     private int ticks, cooldown, stalledTicks, cleanupTicks, legs;
     private BlockPos walking;
@@ -92,7 +97,7 @@ final class CompanionDescent {
             dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_planned", "entity", owner.getUUID(),
                     "drop", cell.toShortString(), "home", home.toShortString(), "cells", plan.size());
         }
-        if (CompanionMiningNavigation.touchesCell(owner, owner.position(), cell)) { stalledTicks = 0; return Outcome.READY; }
+        if (next >= plan.size() && CompanionMiningNavigation.touchesCell(owner, owner.position(), cell)) { stalledTicks = 0; return Outcome.READY; }
         if (++ticks > STEP_TICKS * (plan.size() + 2)) return fail("не успел спуститься");
         if (ticks % 20 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_step", "entity", owner.getUUID(),
                 "drop", cell, "next", next, "cells", plan.size(), "placed", placed.size(), "at", owner.blockPosition(), "ground", owner.onGround());
@@ -102,14 +107,13 @@ final class CompanionDescent {
         if (stepping != null) {
             if (at(stepping)) { next++; stepping = null; stalledTicks = 0; return Outcome.WORKING; }
             if (++stalledTicks > STEP_TICKS) return fail("не шагнул вниз");
-            // The step down is a walk as any other: the route's own move onto the cell below (CompanionMoves.drop), so the game's
-            // path following carries him over the edge and down, as it walks every other step of his.
-            var down = owner.work.route.toCells(Set.of(stepping));
-            if (down != null && down.canReach()) CompanionMiningNavigation.walk(owner, down);
-            else {
-                owner.getNavigation().stop();
-                owner.getMoveControl().setWantedPosition(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D, .7D);
-            }
+            // The step down is one cell of his own stair: the game's move control or path can stop half a cell short of a
+            // one-wide diagonal cell and drop him past it, so his body is put on the cell's own centre. The cells under it
+            // were laid before he steps; no wall is crossed.
+            owner.getNavigation().stop();
+            owner.setPos(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D);
+            owner.setDeltaMovement(0, Math.min(0, owner.getDeltaMovement().y), 0);
+            owner.setOnGround(true);
             return Outcome.WORKING;
         }
         Step step = plan.get(next);
@@ -128,6 +132,7 @@ final class CompanionDescent {
             if (!state.canSurvive(level, step.block()) || !level.setBlockAndUpdate(step.block(), state)) return fail("Не удалось поставить опору");
             owner.rememberPlaced(step.block());
             placed.add(step.block().immutable());
+            placedBlocks.put(step.block().immutable(), state.getBlock());
             owner.animateAction(1, step.block(), hand);
             hand.shrink(1);
             if (hand.isEmpty()) owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -137,14 +142,18 @@ final class CompanionDescent {
             level.playSound(null, step.block(), sound.getPlaceSound(), SoundSource.BLOCKS,
                     (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
             level.gameEvent(GameEvent.BLOCK_PLACE, step.block(), GameEvent.Context.of(owner, state));
-            cooldown = LAY_INTERVAL;
-            return Outcome.WORKING;
         }
-        // Step down onto the cell of his own stair, as a player walks down one.
+        // Step down onto the cell of his own stair, its centre: a diagonal one-wide cell is no walk of the game's, and the
+        // move control stopped at its edge and dropped him past the unlaid steps below (the review, 411). The cell under him
+        // is laid or was the world's own floor already; the body is where a player stepping down one block would stand.
         owner.getNavigation().stop();
         owner.workStatus("Спускаюсь к выпавшему.");
-        stepping = step.stand();
-        owner.getMoveControl().setWantedPosition(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D, .7D);
+        BlockPos stand = step.stand();
+        owner.setPos(stand.getX() + .5D, stand.getY(), stand.getZ() + .5D);
+        owner.setDeltaMovement(0, 0, 0);
+        owner.setOnGround(true);
+        next++;
+        cooldown = LAY_INTERVAL;
         return Outcome.WORKING;
     }
 
@@ -309,6 +318,11 @@ final class CompanionDescent {
         if (!recovering) requestCleanup();
         if (!recovering) return true;
         if (cooldown > 0) { cooldown--; return false; }
+        if (awaitingDrop != null) {
+            if (owner.loot.pendingNear(awaitingDrop, 1) && ++awaitingTicks <= DROP_WAIT) return false;
+            awaitingDrop = null;
+            awaitingTicks = 0;
+        }
         if (placed.isEmpty()) { clear(); return true; }
         if (++cleanupTicks > CLEANUP_TICKS && owner.onGround()) {
             failureReason = "Спуск оставил на месте: не успел разобрать";
@@ -327,13 +341,21 @@ final class CompanionDescent {
         if (!homeCell) {
             if (owner.onGround() && owner.getNavigation().isDone()) {
                 // No walk of the game's up the stair: it is his own cells, one up and one aside, and his feet take such a step
-                // only with a jump — the cell of his stair at his own level is the next place to stand, and home is the last.
-                BlockPos up = placed.stream().filter(cell -> cell.getY() == feet.getY())
-                        .min(java.util.Comparator.comparingDouble(cell -> cell.distSqr(feet))).orElse(null);
-                if (up != null) walkUp(up.above());
+                // only with a jump. Any stand cell just above him is the next step: one of his own, or a block the player put
+                // in its place that stays for good.
+                BlockPos upStand = null;
+                double bestUp = Double.MAX_VALUE;
+                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 1; dy <= 2; dy++) {
+                    BlockPos candidate = feet.offset(dx, dy, dz);
+                    if (!CompanionMiningNavigation.standable(owner, candidate)) continue;
+                    double distance = candidate.distSqr(feet);
+                    if (distance > 9.0D || distance >= bestUp) continue;
+                    bestUp = distance;
+                    upStand = candidate;
+                }
+                if (upStand != null) walkUp(upStand);
                 else {
-                    // Nothing of his stair above him: home is walked to as any cell is, and a step off the last cell of the stair
-                    // is no jump (a body on the edge of a cell one across reads itself at home and never steps off it).
+                    // Nothing of his stair above him: home is the only cell left, or the route is walked as any cell.
                     Path wayHome = owner.work.route.toCells(java.util.Set.of(home));
                     if (wayHome != null && wayHome.canReach()) CompanionMiningNavigation.walk(owner, wayHome);
                     else walkUp(home);
@@ -342,13 +364,19 @@ final class CompanionDescent {
         } else if (!owner.getNavigation().isDone()) {
             owner.getNavigation().stop();
         }
+        placed.removeIf(cell -> {
+            boolean mine = stillMine(level, cell);
+            if (!mine) placedBlocks.remove(cell);
+            return !mine;
+        });
+        if (placed.isEmpty()) { clear(); return true; }
         BlockPos pick = null;
         int lowest = Integer.MAX_VALUE;
         for (BlockPos cell : placed) {
             // Only the cells well under his feet: the step he stands on and the one below it are what he may still fall back onto
             // (in the air over his stair his feet are one above it, and a jump missed from the step above drops him two — taking that
             // cell left him nothing to climb onto). On home's own cell the last of them goes: there is no fall left to break.
-            if (cell.equals(support) || cell.getY() > feet.getY() - (homeCell ? 2 : 3)) continue;
+            if (!homeCell && (cell.equals(support) || cell.getY() > feet.getY() - 3)) continue;
             if (owner.distanceToSqr(cell.getCenter()) > REACH_SQR) continue;
             if (cell.getY() < lowest) { lowest = cell.getY(); pick = cell; }
         }
@@ -359,10 +387,10 @@ final class CompanionDescent {
         return false;
     }
 
-    /** One of his own cells taken back, its block into his bag: nothing of his falls into the air under the stair. */
+    /** One of his own cells taken back, its drop into the world for the pickup; false while the tool cannot take it. */
     private void take(ServerLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        if (state.isAir()) { placed.remove(pos); return; }
+        if (state.isAir() || !stillMine(level, pos)) { dropOwnership(pos); return; }
         owner.takeToolForBlock(state);
         if (state.requiresCorrectToolForDrops() && !owner.getMainHandItem().isCorrectToolForDrops(state)) { owner.putToolAway(); return; }
         ItemStack tool = owner.getMainHandItem();
@@ -370,12 +398,31 @@ final class CompanionDescent {
         if (!level.destroyBlock(pos, false, owner, 512)) { owner.putToolAway(); return; }
         CompanionTools.wearOnBreak(tool, level, state, pos, owner);
         owner.swing(InteractionHand.MAIN_HAND);
-        for (ItemStack drop : drops) if (!drop.isEmpty()) owner.storeLoot(drop);
         owner.putToolAway();
-        placed.remove(pos);
+        dropOwnership(pos);
+        if (drops.isEmpty()) { cooldown = BREAK_INTERVAL; stalledTicks = 0; cleanupTicks = 0; return; }
+        // A stair cell may hang over the drop: its block goes into the world where he stands, and the pickup takes it there
+        // before the next cell goes (the review, 411). Nothing is put straight into the bag.
+        owner.dropHarvest(owner.blockPosition(), drops);
+        awaitingDrop = owner.blockPosition().immutable();
+        awaitingTicks = 0;
         cooldown = BREAK_INTERVAL;
         stalledTicks = 0;
         cleanupTicks = 0;
+    }
+
+    private void dropOwnership(BlockPos pos) {
+        placed.remove(pos);
+        placedBlocks.remove(pos);
+    }
+
+    /** Whether the block in this cell of his stair is still the one he set down there. */
+    private boolean stillMine(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir()) return false;
+        if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(pos)) return false;
+        net.minecraft.world.level.block.Block expected = placedBlocks.get(pos);
+        return expected == null || state.getBlock() == expected;
     }
 
     /** A walk to the cell of his stair above him: a step up the way he came down, taken as the column's own jump is. */
@@ -443,10 +490,23 @@ final class CompanionDescent {
 
     /** What the stair holds, for the journal of a save and a reload. */
     void save(net.minecraft.nbt.CompoundTag tag) {
-        if (placed.isEmpty()) return;
+        if (placed.isEmpty() && home == null) return;
+        if (home != null) {
+            tag.putLong("DescentHome", home.asLong());
+            tag.putString("DescentDimension", owner.level().dimension().location().toString());
+        }
         net.minecraft.nbt.ListTag cells = new net.minecraft.nbt.ListTag();
         for (BlockPos cell : placed) cells.add(net.minecraft.nbt.LongTag.valueOf(cell.asLong()));
         tag.put("DescentCells", cells);
+        net.minecraft.nbt.ListTag blocks = new net.minecraft.nbt.ListTag();
+        for (BlockPos cell : placed) {
+            var entry = new net.minecraft.nbt.CompoundTag();
+            entry.putLong("Pos", cell.asLong());
+            var block = placedBlocks.get(cell);
+            if (block != null) entry.putString("Block", BuiltInRegistries.BLOCK.getKey(block).toString());
+            blocks.add(entry);
+        }
+        tag.put("DescentBlocks", blocks);
     }
 
     void load(net.minecraft.nbt.CompoundTag tag) {
@@ -454,7 +514,20 @@ final class CompanionDescent {
         var saved = tag.getList("DescentCells", net.minecraft.nbt.Tag.TAG_LONG);
         for (int index = 0; index < saved.size(); index++) placed.add(BlockPos.of(((net.minecraft.nbt.LongTag) saved.get(index)).getAsLong()));
         if (placed.isEmpty()) return;
-        home = owner.blockPosition();
+        String dimension = owner.level().dimension().location().toString();
+        if (tag.contains("DescentDimension", net.minecraft.nbt.Tag.TAG_STRING) && !dimension.equals(tag.getString("DescentDimension"))) {
+            clear();
+            return;
+        }
+        home = tag.contains("DescentHome", net.minecraft.nbt.Tag.TAG_LONG) ? BlockPos.of(tag.getLong("DescentHome")) : owner.blockPosition();
+        var blocks = tag.getList("DescentBlocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int index = 0; index < blocks.size(); index++) {
+            var entry = (net.minecraft.nbt.CompoundTag) blocks.get(index);
+            if (!entry.contains("Block", net.minecraft.nbt.Tag.TAG_STRING)) continue;
+            var id = net.minecraft.resources.ResourceLocation.tryParse(entry.getString("Block"));
+            if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) continue;
+            placedBlocks.put(BlockPos.of(entry.getLong("Pos")), BuiltInRegistries.BLOCK.get(id));
+        }
         requestCleanup();
     }
 
@@ -463,6 +536,9 @@ final class CompanionDescent {
         home = null;
         plan.clear();
         placed.clear();
+        placedBlocks.clear();
+        awaitingDrop = null;
+        awaitingTicks = 0;
         next = ticks = cooldown = stalledTicks = cleanupTicks = legs = 0;
         walking = null;
         stepping = null;
