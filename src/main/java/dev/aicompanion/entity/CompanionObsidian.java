@@ -414,8 +414,7 @@ final class CompanionObsidian {
         if (lying != null) return lying;
         // Lava at hand, or a bucket of his own, makes the obsidian before a block of his own building is broken for it.
         if (lavaToCool(level) || canMake()) return null;
-        BlockPos built = nearestIn(level, BUILT);
-        return built != null ? built : nearestIn(level, LIT);
+        return nearestIn(level, BUILT);
     }
 
     private BlockPos nearestIn(ServerLevel level, int want) {

@@ -155,7 +155,7 @@ final class CompanionOreMining {
         // for it, bounded, so it ends with the drop in the bag rather than «выпавшее не достал» while the pickup is still walking
         // to it (the owner, 27.11: the drop fell below the column, the column stood, and the order stood with it). A drop the
         // pickup gave up is no pending loot, so an unreachable one costs no wait.
-        if (w.owner.obtainGathered(w.dropId()) < w.oreWanted && w.owner.hasPendingLoot() && w.oreLootWait++ < CompanionPickUp.ORDER_TICKS) return;
+        if (!CompanionWorkOre.oreOrderMet(w) && w.owner.hasPendingLoot() && w.oreLootWait++ < CompanionPickUp.ORDER_TICKS) return;
         climbOutOfOre(level);
     }
 
@@ -169,7 +169,7 @@ final class CompanionOreMining {
         if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryBridge.isRecovering()) return;
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11:
         // the ore mined, its drop picked up, and «с этим пока не справился»).
-        if (w.oreDone || w.oreMined >= w.oreWanted || (w.ironPrep ? 0 : w.owner.obtainGathered(w.dropId())) >= w.oreWanted) { finishMine(level); return; }
+        if (w.oreDone || w.oreMined >= w.oreWanted || CompanionWorkOre.oreOrderMet(w)) { finishMine(level); return; }
         // The drop of the ore just broken is taken first: a player picks up what he cut free before the next swing, and the
         // pickup has its own priority — the mine waits for it here rather than starting the next block over the drop (the
         // owner, 1.12: «должен как сломает сразу идти подбирать а не тупить»). A drop the pickup gave up is no wait.
@@ -336,7 +336,8 @@ final class CompanionOreMining {
                 if (way.up() || way.bridge() || offFoot && way.yes()) return chosenOre(candidate, null);
                 // A plain walk is the mine's own answer, asked again once the ores nearer him are gone: the candidate stays. A
                 // search that was still running is no answer either — the ore is asked again next tick, never refused for it.
-                if (!way.yes() && way.way() != CompanionReach.Way.WAIT) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+                if (way.way() == CompanionReach.Way.WAIT) { w.oreNoTunnel.remove(candidate); continue; }
+                if (!way.yes()) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
             }
         }
         return walk == null ? null : chosenOre(walk.block(), walk.path());
@@ -629,13 +630,17 @@ final class CompanionOreMining {
         }
         // The block is broken but its drop is not in the bag (it floated off, it lies where he cannot get at it): not «done».
         // Any drop of the ore counts (nuggets, the ore block under Silk Touch, more under Fortune), not only the usual one; iron for a tool counts only as raw iron.
-        boolean anyDrop = gained > 0 || oreDrops.entrySet().stream().anyMatch(drop -> w.items.countCarried(drop.getKey()) > drop.getValue());
+        int dropGain = 0;
+        for (var drop : oreDrops.entrySet()) dropGain += Math.max(0, w.items.countCarried(drop.getKey()) - drop.getValue());
+        int actualGained = Math.max(gained, dropGain);
+        boolean anyDrop = actualGained > 0;
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11: the
         // one ore mined, its drop in the bag, and no «1 из 4»). An order the bag already holds in full — a redstone block is nine
         // redstone — is done too, never «не справился». The blocks the promise names are the answer while their drop came: a vein
         // taken with Silk Touch gives the blocks, and they are the order's.
         // A batch deed is met by what it gained: the bag it already had is no answer for it (the autonomy's stock deeds).
-        boolean met = gained >= w.oreWanted || (!w.oreBatch && have >= w.oreWanted) || w.oreMined >= w.oreWanted && anyDrop;
+        boolean met = w.oreBatch ? actualGained >= w.oreWanted
+                : Math.max(have, w.oreDropsBefore + actualGained) >= w.oreWanted;
         if (!w.ironPrep && met) {
             w.finish(true, gained > 0 ? "Добыл " + CompanionWorkItems.blocks(w.oreMined) + " " + got + below + bag
                     : "«" + CompanionWork.itemName(w.ore.drop) + "» у меня: " + have + " шт." + below + bag);

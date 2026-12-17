@@ -113,7 +113,7 @@ public final class CompanionPlayerBuilds extends SavedData {
     }
 
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
-    void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
+    public void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
         if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS)) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);
@@ -196,7 +196,7 @@ public final class CompanionPlayerBuilds extends SavedData {
     }
 
     /** Natural blocks and logs the player set down in this dimension, protected from digging and woodcutting. */
-    java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
+    public java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
     }
