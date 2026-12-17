@@ -1059,7 +1059,7 @@ public final class CompanionWork {
         if (phase != Phase.MINE || !(owner.level() instanceof ServerLevel level) || recoveryReplans++ >= 2) return;
         // A rescue can close the old one-block descent. Its previous path rejections are
         // no longer evidence about the changed terrain; try a fresh, bounded access plan.
-        stoneSearch = new CompanionStoneSearch(level, owner.blockPosition(), owner.getSearchRadius());
+        stoneSearch = new CompanionStoneSearch(level, owner.blockPosition(), owner.getSearchRadius(), CompanionQuarry.mineFloors(owner));
         stoneCandidates = null; rejected.clear(); quarrySoil.clear(); quarryTried = false; dryAnchor = null; offFoot.clear(); stoneMining.endStoneChoice();
         returnRouteBlocked = false; nextReturnCheck = 0; returnMisses = 0; resetTarget();
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "work_replanned", "entity", owner.getUUID(),
