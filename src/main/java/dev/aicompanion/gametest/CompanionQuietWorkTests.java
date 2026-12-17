@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFailureMessages;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.GameTest;
@@ -16,6 +17,19 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionQuietWorkTests {
     private static final String IRON = "Добыл 1 из 4 блока «железная руда»: в сумке прибавилось 1 «Рудное железо». Больше доступной руды рядом нет. В сумке: 99 Палка, 12 Дубовое бревно.";
+
+    @GameTest(template = "empty")
+    public static void aHousePlanWaitsForTheServerBeforeSayingTheHouseIsReady(GameTestHelper h) {
+        var house = new PlannedAction("build_house", 0, 1);
+        var dig = new PlannedAction("mine_ore", 0, 1, "minecraft:iron_ore");
+        String claim = "Дом готов, пойдём посмотрим.";
+        h.assertTrue(CompanionDialogue.modelText(new CompanionReply(claim, List.of(house))).isBlank(), "Spoke an unverified result");
+        h.assertTrue(CompanionDialogue.modelText(new CompanionReply(claim, List.of(dig, house))).isBlank(), "A mixed order spoke an unverified result");
+        h.assertTrue(CompanionDialogue.modelText(new CompanionReply("Здесь тихо.", List.of())).equals("Здесь тихо."), "Dropped ordinary chat");
+        h.assertTrue(CompanionDialogue.summarize(List.of(house), "Дом построен.").contains("Дом готов"), "Lost the server's confirmation");
+        h.succeed();
+    }
+
     @GameTest(template="empty")
     public static void expandedArmourOrderHasOneShortFailureInsteadOfAList(GameTestHelper h) {
         var plan=List.of(new PlannedAction("obtain_item",0,1,"minecraft:iron_chestplate"),new PlannedAction("obtain_item",0,1,"minecraft:iron_leggings"));

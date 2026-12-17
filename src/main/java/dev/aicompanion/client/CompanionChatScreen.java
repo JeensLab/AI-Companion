@@ -5,7 +5,6 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionMusicLibrary;
 import dev.aicompanion.entity.CompanionPickUp;
 import dev.aicompanion.entity.CompanionMarkerBoard;
 import dev.aicompanion.entity.CompanionPet;
@@ -141,7 +140,7 @@ public final class CompanionChatScreen extends Screen {
                     dropThinkingLine();
                     return;
                 }
-                String replyText = modelText(reply);
+                String replyText = CompanionDialogue.modelText(reply);
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
                 CompanionMemoryFlow.companionSaid("model", replyText);
@@ -703,7 +702,7 @@ public final class CompanionChatScreen extends Screen {
             }
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
-            String replyText = modelText(reply);
+            String replyText = CompanionDialogue.modelText(reply);
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty()) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
@@ -986,17 +985,6 @@ public final class CompanionChatScreen extends Screen {
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
-    }
-
-    /**
-     * The model's own words for a guitar request. The code names the recording that really started (the server's answer, built from
-     * the pick), so the model's sentence is dropped when it names a recording the folder does not hold — a «Lullaby» or a «Sunrise»
-     * the model made up must not reach the chat. A sentence that names nothing, or names a real recording, is kept.
-     */
-    private static String modelText(CompanionReply reply) {
-        if (reply.actions().stream().anyMatch(action -> "campfire_song".equals(action.type()))
-                && CompanionMusicLibrary.namesUnknownRecording(reply.text())) return "";
-        return reply.text();
     }
 
     private static void finishActions(List<PlannedAction> actions, String report, Throwable error, boolean local, String trace) {

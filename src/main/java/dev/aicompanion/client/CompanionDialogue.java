@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
+import dev.aicompanion.entity.CompanionMusicLibrary;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -330,6 +331,14 @@ public final class CompanionDialogue {
         if (key == null) return id;
         return net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key)
                 .map(item -> new net.minecraft.world.item.ItemStack(item).getHoverName().getString()).orElse(id);
+    }
+
+    /** Construction results come from the server, and the guitar reply can only name recordings that exist. */
+    public static String modelText(CompanionReply reply) {
+        if (reply.actions().stream().anyMatch(action -> "build_house".equals(action.type()))) return "";
+        if (reply.actions().stream().anyMatch(action -> "campfire_song".equals(action.type()))
+                && CompanionMusicLibrary.namesUnknownRecording(reply.text())) return "";
+        return reply.text();
     }
 
     public static String summarize(List<PlannedAction> actions, String report) {
