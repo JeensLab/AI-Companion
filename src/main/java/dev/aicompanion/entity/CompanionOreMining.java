@@ -288,6 +288,11 @@ final class CompanionOreMining {
         return !w.owner.autonomy().running() || w.oreExit == null
                 || CompanionMiningNavigation.canWalkBackUp(w.owner, route.getEndNode().asBlockPos(), w.oreExit.getY());
     }
+    private boolean exposedOre(BlockPos pos) {
+        for (Direction side : Direction.values())
+            if (w.owner.level().getBlockState(pos.relative(side)).getCollisionShape(w.owner.level(), pos.relative(side)).isEmpty()) return true;
+        return false;
+    }
     private BlockPos chosenOre(BlockPos candidate, Path route) {
         w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear();
         w.resetApproach(); w.path = route;
