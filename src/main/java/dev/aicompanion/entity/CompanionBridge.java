@@ -91,9 +91,12 @@ final class CompanionBridge {
      */
     Outcome tickTowardCell(BlockPos cell) { return tickToward(cell, true); }
 
-    private Outcome tickToward(BlockPos block, boolean forTheDrop) {
+    private    Outcome tickToward(BlockPos block, boolean forTheDrop) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
+        // Another target needs the floor that is already laid: it comes back first, never forgotten in the air with nothing
+        // to take it back (the review, 411).
+        if (target != null && !block.equals(target) && !laid.isEmpty()) { requestCleanup(); return Outcome.WORKING; }
         // The floor is laid to the cell he works the block from before he works it: a floor stopped short leaves the drop on the
         // far bank with no way walked to it (the owner, 2.12: the lapis of his pumpkin left lying across the gap).
         if (inReach(level, block, forTheDrop) && (plan == null || dealt.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
@@ -183,10 +186,8 @@ final class CompanionBridge {
         // the drop behind a bridge taken back before it was picked up).
         if (isWalk() && owner.hasPendingLoot()) { held = true; return; }
         held = false;
-        // A bridge is a way, not a scaffold: it stays standing where he made it — in a village or at a place the player remembers
-        // within 300 blocks it is taken back, so nobody's street is left built over (idea PATH7, #105). The Nether is the same:
-        // no village, and his floor may stay unless a remembered point is there.
-        if (owner.level() instanceof ServerLevel level && !nearSomeoneElsesPlace(level)) { clear(); return; }
+        // A floor is a way of his own and comes back once it is done: always, whether a village or a marker is near or not
+        // (the review, 411; the owner's promise that the blocks return to his bag).
         recovering = true;
         path = null;
         owner.getNavigation().stop();
@@ -262,7 +263,10 @@ final class CompanionBridge {
 
     /** Whether the block standing in this cell of his floor is still the one he set down there. */
     private boolean stillMine(ServerLevel level, Support cell) {
-        return cell.block() == null || level.getBlockState(cell.pos()).getBlock() == cell.block();
+        BlockState state = level.getBlockState(cell.pos());
+        if (state.isAir()) return false;
+        if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(cell.pos())) return false;
+        return cell.block() == null || state.getBlock() == cell.block();
     }
 
     private boolean inReach(ServerLevel level, BlockPos block, boolean forTheDrop) {

@@ -278,7 +278,8 @@ final class CompanionOreMining {
                 if (way.up() || way.bridge() || offFoot && way.yes()) return chosenOre(candidate, null);
                 // A plain walk is the mine's own answer, asked again once the ores nearer him are gone: the candidate stays. A
                 // search that was still running is no answer either — the ore is asked again next tick, never refused for it.
-                if (!way.yes() && way.way() != CompanionReach.Way.WAIT) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+                if (way.way() == CompanionReach.Way.WAIT) { w.oreNoTunnel.remove(candidate); continue; }
+                if (!way.yes()) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
             }
         }
         return walk == null ? null : chosenOre(walk.block(), walk.path());
