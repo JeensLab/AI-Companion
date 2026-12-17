@@ -393,11 +393,12 @@ public final class CompanionReach {
      */
     public static boolean placeable(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem item
+                && CompanionPillar.isSoilBlock(item.getBlock())
                 && item.getBlock().defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
     /** The material for a bridge in his hand: the first full block of the hands or the bag. */
-    static ItemStack bridgeMaterial(CompanionEntity c) {
+    public static ItemStack bridgeMaterial(CompanionEntity c) {
         if (placeable(c.getMainHandItem())) return c.getMainHandItem();
         if (placeable(c.getOffhandItem())) return c.getOffhandItem();
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (placeable(c.getItem(slot))) return c.getItem(slot);
