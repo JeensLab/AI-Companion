@@ -652,10 +652,6 @@ public final class CompanionLoot {
     void pause() { target = null; path = null; pickupPoint = null; dropLeaf(); }
 
 
-
-
-
-
     /** Only a leaf really under way is let go: the reset also clears the mining look the other work may be showing, and the hand the tool replaced comes back. */
     void dropLeaf() { if (leaf != null) { leaf = null; leafBreaking.reset(); owner.putToolAway(); } }
 
