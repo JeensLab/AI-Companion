@@ -13,9 +13,11 @@ import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionSortGroups;
 import dev.aicompanion.entity.CompanionSortGroups.Group;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -214,13 +216,34 @@ public final class CompanionSortingTests {
     @GameTest(template = "tall_tree", timeoutTicks = 1000)
     public static void fullBagIsRefusedAtOnceAndChestsUntouched(GameTestHelper helper) {
         CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
-        for (int slot = 0; slot < companion.getContainerSize() - 2; slot++) companion.setItem(slot, new ItemStack(Items.STICK, 1 + slot));
+        for (int slot = 0; slot < companion.getContainerSize() - 1; slot++) companion.setItem(slot, new ItemStack(Items.STICK, 64));
+        companion.setItem(0, new ItemStack(Items.STICK, 8));
+        companion.setItem(1, new ItemStack(Items.STICK, 8));
+        ItemStack marked = new ItemStack(Items.STICK, 8);
+        marked.set(DataComponents.CUSTOM_NAME, Component.literal("Marked stick"));
+        companion.setItem(2, marked.copy());
         Map<Item, Integer> before = totals(companion, chests), chestsBefore = totals(chests[0], chests[1], chests[2]);
         companion.startWork("sort_chests", "", 1);
         helper.succeedWhen(() -> {
             helper.assertTrue(!companion.hasActiveWorkOrder() && !companion.didLastTaskSucceed(), "Not refused: " + companion.getLastTaskResult());
             helper.assertTrue(companion.getLastTaskResult().equals("Сумка забита, сначала сложить мои вещи?"), companion.getLastTaskResult());
             helper.assertTrue(totals(companion, chests).equals(before) && totals(chests[0], chests[1], chests[2]).equals(chestsBefore) && chests[0].getItem(0).is(Items.COBBLESTONE) && chests[0].getItem(1).is(Items.OAK_LOG), "Something was touched");
+            helper.assertTrue(ItemStack.matches(companion.getItem(2), marked), "Merged the named stack with ordinary sticks");
+            helper.assertTrue(companion.getItem(0).getCount() == 8 && companion.getItem(1).getCount() == 8, "Rearranged the bag before refusing");
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void sortingMakesRoomByMergingPartialBagStacks(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.STICK, slot < 4 ? 8 : 64));
+        Map<Item, Integer> before = totals(companion, chests), bagBefore = totals(companion);
+        companion.startWork("sort_chests", "", 1);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!companion.hasActiveWorkOrder() && companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            helper.assertTrue(companion.getLastTaskResult().startsWith("Разложил по 3 сундукам"), companion.getLastTaskResult());
+            helper.assertTrue(stacksOf(companion, Items.STICK) == companion.getContainerSize() - 3, "Expected three free cells after merging");
+            helper.assertTrue(totals(companion).equals(bagBefore) && totals(companion, chests).equals(before), "Items lost, doubled or left in the wrong inventory");
         });
     }
 

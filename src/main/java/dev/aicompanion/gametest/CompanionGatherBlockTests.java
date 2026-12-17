@@ -780,6 +780,45 @@ public final class CompanionGatherBlockTests {
     }
 
     /**
+     * «Добудь гранит»: a block lies in a sealed underground hollow thirty blocks below his feet. With the way on the search
+     * must not reach a stone block at that depth: only the check for what is above the ground is stretched, while stone by
+     * name keeps its old twelve blocks so a block in an unreachable cave is not selected and walked to.
+     */
+    @GameTest(template = "way_high", timeoutTicks = 1600)
+    public static void graniteThirtyBelowInASealedHollowIsNotSelectedByTheWay(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            h.setBlock(new BlockPos(x, 39, z), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, 40, z), Blocks.DIRT);
+            for (int y = 41; y <= 55; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        for (int x = 8; x <= 12; x++) for (int z = 6; z <= 10; z++) for (int y = 9; y <= 13; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int x = 9; x <= 11; x++) for (int z = 7; z <= 9; z++) for (int y = 10; y <= 12; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        BlockPos hidden = new BlockPos(10, 11, 8);
+        h.setBlock(hidden, Blocks.GRANITE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, 41, 8);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(6, 41, 6));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:granite\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.GRANITE) == 0, "Granite appeared from a sealed hollow: " + report);
+            h.assertTrue(report.contains("Рядом не нашёл") || report.contains("Рядом не вижу"),
+                    "A sealed block thirty below was selected: " + report);
+            h.assertBlockPresent(Blocks.GRANITE, hidden);
+        });
+    }
+
+    /**
      * «Добудь туф»: a sealed hollow under the ground nearer to him is lined with twelve faces of tuff, a block of it stands on the
      * ground farther off. The first face he finds no way to marks the whole hollow: its other faces are passed without a search and
      * do not end the order, and the tuff on the ground is dug. The hollow is left whole.
@@ -858,6 +897,79 @@ public final class CompanionGatherBlockTests {
             h.assertTrue(count(c, Items.SNOWBALL) >= 4, "No four snowballs: " + count(c, Items.SNOWBALL) + ", " + report);
             h.assertTrue(damage(c, Items.STONE_SHOVEL) >= 1, "The shovel did not dig a layer: " + damage(c, Items.STONE_SHOVEL) + ", " + report);
             h.assertTrue(layers.stream().anyMatch(cell -> h.getBlockState(cell).isAir()), "No layer was broken: " + report);
+        });
+    }
+
+    /** A real gather order for a pumpkin five blocks above the ground: the way on builds the column, not the old six-step climb. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPumpkinInTheAirIsGatheredByTheWay(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        h.assertTrue(c.canStand(h.absolutePos(new BlockPos(20, 6, 16))), "The foot under the pumpkin is not a stand");
+        h.assertTrue(!c.temporaryPillar().buildCells(h.absolutePos(pumpkin), c.temporaryPillar().waySpan(), c.temporaryPillar().soilCarried()).isEmpty(), "No column cell reaches the pumpkin");
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
+            h.assertBlockPresent(Blocks.AIR, pumpkin);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPumpkinAboveSixSupportsIsNotGatheredWithTheWayOff(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(false);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 0, "The old six-step climb took a pumpkin above it: " + count(c, Items.PUMPKIN));
+        });
+    }
+
+    /** A low pumpkin over his head is no column with the switch off: the ordinary order takes only the walk. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLowPumpkinIsNotGatheredWithTheWayOff(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 6, 16);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(false);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 0, "The short climb took a low pumpkin with the way off: " + count(c, Items.PUMPKIN));
+        });
+    }
+
+    /** Thirteen blocks above him: the way search must reach the pumpkin, not stop at the old twelve-block depth. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aPumpkinJustAboveTheOldSearchDepthIsGatheredByTheWay(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 14, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one high pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
         });
     }
 

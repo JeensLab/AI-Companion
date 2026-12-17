@@ -49,6 +49,8 @@ import java.util.function.Predicate;
  */
 final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
+    /** Blocks above and below his feet that are looked at: the hill he stands on, not the cave under it. */
+    static final int DEPTH = 12;
     /** Ticks the drops are given to be picked up before another try, and then before they are counted lost. */
     static final int SETTLE = 40;
     /** Walks to one block before it is passed over. */
@@ -117,7 +119,7 @@ final class CompanionPicking {
     private boolean shearsGather;
     /** No way to the stands of this target: the climb is what is left, and the walk is not searched again for it. */
     private boolean walkFailed;
-    private Path path;
+    private Path path; private BlockPos feetTarget; private int feetLimit; private Set<BlockPos> feet = Set.of();
     private int legs, waited, dived;
     /** Blocks he found no way to. */
     private final Set<BlockPos> passed = new HashSet<>();
@@ -253,6 +255,17 @@ final class CompanionPicking {
         return c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
     }
 
+    static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
+                                 Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
+        int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
+                    || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
+            if (!lavaBeside(level, pos)) return true;
+            lava.add(pos.immutable());
+            return false;
+        });
+    }
 
     static int gives(List<CompanionPickable.Source> sources, BlockState state) {
         for (CompanionPickable.Source source : sources) if (state.is(source.block())) return source.yield();
@@ -335,6 +348,11 @@ final class CompanionPicking {
      * never a teleport. A leaf crown keeps its short column; any other block a hand gives (a pumpkin, a cane) may take the way
      * up's sixteen steps (PATH7). False when he cannot build up to it at all: no soil, a ceiling, or a block too high.
      */
+    private static int climbLimit(CompanionEntity c, BlockPos pos) {
+        if (c.level().getBlockState(pos).is(BlockTags.LEAVES)) return CompanionPillar.MAX_SUPPORTS;
+        return c.buildWay() ? c.temporaryPillar.waySpan() : 0;
+    }
+
     private boolean climb(ServerLevel level) {
         // Every climb is a decision of the way, and the player reads it in the game log: the block, how far up and across,
         // and the answer — a column, a floor or none with its reason — once for this target, never one line per tick.
@@ -348,15 +366,20 @@ final class CompanionPicking {
         if (c.temporaryBridge.isActive() || c.temporaryBridge.isRecovering()) return bridge(level);
         // Already within a swing from the top of his own column: no more steps up, the crown is cut from here.
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
-        int limit = level.getBlockState(target).is(BlockTags.LEAVES) ? CompanionPillar.LEAF_SUPPORTS : c.temporaryPillar.waySpan();
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
+        int limit = climbLimit(c, target);
+        if (limit == 0) feet = Set.of();
+        else if (!target.equals(feetTarget) || feetLimit != limit) {
+            feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
+            feetTarget = target.immutable();
+            feetLimit = limit;
+        }
         if (feet.isEmpty()) {
             // No column reaches it: a floor laid across the gap between him and it, the same geometry answer (PATH7: «мост»).
             // A stand cell that reaches it but no walk does (a gap, a wall) is the same case.
             CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, c.temporaryPillar.waySpan());
             CompanionReach.decision(c, target, how);
             CompanionReach.BridgePlan plan = (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS)
-                    ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                    ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false, bank -> true) : null;
             if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(), "target", target,
                     "reason", how.why().isEmpty() ? "нет пола через провал" : how.why(), "limit", limit, "soil", c.temporaryPillar.soilCarried());
@@ -372,7 +395,7 @@ final class CompanionPicking {
             if (!walked && feetNoWay) {
                 CompanionReach.How how = CompanionReach.how(c, level, target, CompanionReach.WORK_REACH, true, false, limit);
                 CompanionReach.BridgePlan plan = how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS
-                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false) : null;
+                        ? CompanionReach.bridge(c, level, target, CompanionReach.WORK_REACH, true, c.temporaryPillar.waySpan(), false, bank -> true) : null;
                 if (how.bridge() || plan != null && plan.length() > 0) return bridge(level);
             }
             if (!walked) dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "climb_refused", "entity", c.getUUID(),
@@ -627,7 +650,7 @@ final class CompanionPicking {
         due = got; settleAt = 0; retried = false;
     }
 
-    private void release() { target = null; stands = Set.of(); path = null; walkFailed = false; legs = waited = dived = 0; noWay = false; w.breaking.reset(); w.resetApproach(); }
+    private void release() { target = null; stands = Set.of(); path = null; feet = Set.of(); feetTarget = null; walkFailed = false; legs = waited = dived = 0; noWay = false; w.breaking.reset(); w.resetApproach(); }
 
     /**
      * The open cells joined to these, if they make a hollow smaller than {@link #HOLLOW} and he does not stand in it (a mine whose

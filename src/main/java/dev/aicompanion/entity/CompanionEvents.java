@@ -25,9 +25,7 @@ import java.util.UUID;
 
 public final class CompanionEvents {
     private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
-
     private CompanionEvents() { }
-
     /**
      * The tables of what blocks and monsters give, built as the server starts, before its first tick: built at the first order
      * they held that tick 100-250 ms and 100 ms, a stall of the whole world at «make a bed».
@@ -476,8 +474,8 @@ public final class CompanionEvents {
                 if (repeat != null) yield repeat;
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, count) != null) yield companion.startWork("cutter_craft", item, count);
-                if (companion.benchWalkNeeded(item, count)) yield companion.startWork("bench_craft", item, count);
-                yield companion.craftItemResult(item, count);
+                CompanionActionResult made = companion.placement.craftUnlessBenchWalk(item, count);
+                yield made != null ? made : companion.startWork("bench_craft", item, count);
             }
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
             case "place_block" -> companion.startWork("place_block", item, count, location);

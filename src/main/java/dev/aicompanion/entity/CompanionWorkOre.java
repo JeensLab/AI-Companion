@@ -87,9 +87,12 @@ final class CompanionWorkOre {
         boolean batch = CompanionEvents.autonomous();
         String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
         int held = batch ? 0 : w.owner.carriedOfDrop(drop);
-        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner.getSearchRadius(), kind);
+        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), kind);
         for (int share = 0; share < 64 && !search.scan(level); share++) { }
-        int found = (int) search.results(level).stream().filter(pos -> w.owner.errand.within(pos)).count();
+        // The promise is what he can see from outside, not the ore sealed inside the rock: a vein with every face in stone is
+        // no count of three (the review, 412). It may still be reached by a tunnel when the order runs; the promise keeps at
+        // least one, so the mine can prove it, and the drops and the bag are counted as before.
+        int found = search.visibleCount(level, pos -> w.owner.errand.within(pos));
         int onGround = CompanionPickUp.lying(level, w.owner.blockPosition(), w.owner.pickUpRadius(), drop, w.owner.getOwnerId());
         return orePromise(w, count, held, onGround, found);
     }

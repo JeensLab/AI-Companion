@@ -245,6 +245,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String buildWay = "строю себе столб к недоступному блоку";
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove(buildWay) && enabled.equals(disabled),
+                "The switch must remove only the build-way phrase: " + disabled);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void onlyTheActivityOfferDisappearsWhenErrandsAreOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");

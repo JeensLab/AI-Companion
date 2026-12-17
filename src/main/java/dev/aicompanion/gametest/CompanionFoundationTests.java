@@ -13,6 +13,7 @@ import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFoundation;
 import dev.aicompanion.entity.CompanionFoundation.Material;
 import dev.aicompanion.entity.CompanionFoundation.Plan;
+import dev.aicompanion.entity.CompanionPillar;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -293,6 +294,22 @@ public final class CompanionFoundationTests {
                     && view.status() == Status.CANCELLED), "Cancellation was not bound to the foundation's work ID");
             link.close();
         });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void foundationScaffoldIsNotRefusedByTheWaySwitch(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setBuildWay(false);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT, 64));
+        var plan = new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        BlockPos target = BASE.offset(0, 8, 0);
+        h.setBlock(target, Blocks.STONE);
+        var outcome = setup.companion().temporaryPillar().tickToward(h.absolutePos(target), false, CompanionPillar.MAX_FOUNDATION_SUPPORTS);
+        h.assertTrue(!setup.companion().temporaryPillar().failureReason().contains("switch off"),
+                "The foundation scaffold was refused by the way switch: " + outcome + " " + setup.companion().temporaryPillar().failureReason());
+        h.succeed();
     }
 
     private static void assertFinished(GameTestHelper h, Setup setup, CompanionBuildPlacement.FoundationOrder order) {
