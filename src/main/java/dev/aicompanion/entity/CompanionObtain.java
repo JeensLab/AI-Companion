@@ -430,7 +430,7 @@ public final class CompanionObtain {
                     int have = carried(carried, Items.OBSIDIAN);
                     return refuse(have > 0
                             ? "Обсидиана у меня " + have + ", а лавы рядом и в вёдрах больше нет — принеси мне её в ведре."
-                            : "Рядом нечего копать: ни обсидиана, ни лавы — отведи меня туда, где они есть.");
+                            : "Рядом нечего копать: ни свободного обсидиана, ни лавы (рамку портала не разбираю) — отведи меня туда, где они есть.");
                 }
                 // With no obsidian lying about and no lava to cool, his own buckets are the only source: one bucket of lava makes one
                 // block, so no more is promised than they can give (the rest is planned again after, the player 19.11).

@@ -108,7 +108,8 @@ final class CompanionObsidianSearch {
      * portal's frame only when nothing else is about — his building is protected while other obsidian exists.
      */
     static boolean liesAbout(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
-        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> !laid.test(pos) && free(level, pos)) != null;
+        return nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN),
+                pos -> !laid.test(pos) && !portal(level, pos) && free(level, pos)) != null;
     }
 
     /**
@@ -153,11 +154,11 @@ final class CompanionObsidianSearch {
      */
     static CompanionWaySearch.Mine requested(CompanionEntity c, ServerLevel level, Predicate<BlockPos> laid) {
         Predicate<BlockPos> site = CompanionPicking.sites(c, level);
-        boolean nothingElse = !anyButLit(c, level, laid);
         return new CompanionWaySearch.Mine() {
             @Override public String why(BlockPos pos) {
                 if (laid.test(pos)) return PORTAL;
-                if (portal(level, pos) && !nothingElse) return PORTAL;
+                // A lit portal's frame is left whole for every ordinary obsidian order; only a block named for itself is taken.
+                if (portal(level, pos)) return PORTAL;
                 return whyFree(level, pos);
             }
             @Override public boolean own(BlockPos pos) { return site.test(pos); }
