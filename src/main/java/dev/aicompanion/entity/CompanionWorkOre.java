@@ -110,7 +110,18 @@ final class CompanionWorkOre {
 
 /** Whether the mine has come to its own finish: its promise is met in the blocks broken or in the bag (mineOre's own first line). */
     static boolean orePromiseMet(CompanionWork w) {
-        return w.job == Job.ORE && (w.oreDone || w.oreMined >= w.oreWanted || !w.ironPrep && w.owner.obtainGathered(dropId(w)) >= w.oreWanted);
+        return w.job == Job.ORE && (w.oreDone || w.oreMined >= w.oreWanted || oreOrderMet(w));
+    }
+
+/**
+ * Whether the ore order has its amount in the bag: an ordinary order counts the stock it already had in the promised number,
+ * so after every pickup the total in the bag decides; a batch deed counts only what this batch gained. Never the blocks broken
+ * alone: a lost drop is no half of the promise (the review, 415).
+ */
+    static boolean oreOrderMet(CompanionWork w) {
+        if (w.ore == null) return false;
+        if (w.oreBatch) return w.owner.obtainGathered(dropId(w)) >= w.oreWanted;
+        return oreHeld(w) >= w.oreWanted;
     }
 
 /**

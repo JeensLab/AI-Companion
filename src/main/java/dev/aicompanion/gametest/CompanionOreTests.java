@@ -673,6 +673,64 @@ public final class CompanionOreTests {
         });
     }
 
+    /** An ordinary order counts the stock it already holds: one raw iron and two ore blocks about make the two asked in one dig. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void anOrdinaryOreOrderCountsTheStockInTheBag(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos first = new BlockPos(20, 1, 16), second = new BlockPos(21, 1, 16);
+        h.setBlock(first, Blocks.IRON_ORE);
+        h.setBlock(second, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 1));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success(), "The order did not count the stock in the bag: " + result);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 2, "Not two raw iron in the bag: " + companion.getStoredItemsSummary());
+            long left = 0;
+            for (BlockPos pos : List.of(first, second)) if (h.getBlockState(pos).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 1, "The order broke " + (2 - left) + " blocks where one was needed: " + left + " left");
+        });
+    }
+
+    /** Two ore promised, one drop gone to the player: the companion has half the promise and the order is not called done. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void halfTheOrePromiseIsNotDone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 1, 18), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(player != null, "The test player is not on the server");
+        boolean[] taken = {false};
+        h.onEachTick(() -> {
+            if (taken[0]) return;
+            for (var item : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(12))) {
+                if (!item.getItem().is(Items.RAW_IRON)) continue;
+                item.setPickUpDelay(0);
+                item.playerTouch(player);
+                if (item.isRemoved() || !item.isAlive()) taken[0] = true;
+                return;
+            }
+        });
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0], "The player never took a drop: " + companion.getLastTaskResult());
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && !result.success(), "A half promise was called done: " + result + " | " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.RAW_IRON) == 1, "The companion should keep one raw iron: " + companion.getStoredItemsSummary() + " | " + companion.getLastTaskResult());
+            int inPlayer = 0;
+            for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+            h.assertTrue(inPlayer >= 1, "The player did not receive the taken drop");
+        });
+    }
+
     /** The player takes the drop the work waits for: the order goes on at once, never sitting out a timeout for a gone drop. */
     @GameTest(template = "tall_tree", timeoutTicks = 4000)
     public static void thePlayerTakingTheDropLetsTheOreOrderGoOn(GameTestHelper h) {
@@ -687,19 +745,28 @@ public final class CompanionOreTests {
         boolean[] seen = {false};
         h.onEachTick(() -> {
             tick[0]++;
+            if (picked[0] != 0) return;
             for (var item : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(8))) {
                 if (!item.getItem().is(Items.RAW_IRON)) continue;
                 seen[0] = true;
                 item.setPickUpDelay(0);
-                player.teleportTo(item.getX(), item.getY(), item.getZ());
+                item.playerTouch(player);
+                if (item.isRemoved() || !item.isAlive()) {
+                    int inPlayer = 0;
+                    for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+                    if (inPlayer >= 1) picked[0] = tick[0];
+                }
             }
-            if (seen[0] && picked[0] == 0 && !companion.hasPendingLoot()) picked[0] = tick[0];
         });
         h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 16).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
-            h.assertTrue(picked[0] > 0, "The drop never left the ground: " + companion.getLastTaskResult());
-            h.assertTrue(tick[0] - picked[0] <= 2, "The order sat " + (tick[0] - picked[0]) + " ticks after the player took the drop");
+            h.assertTrue(picked[0] > 0, "The drop never left the ground into the player's bag: " + companion.getLastTaskResult());
+            h.assertTrue(tick[0] - picked[0] <= 2, "The order sat " + (tick[0] - picked[0]) + " ticks after the player took the drop: " + companion.getLastTaskResult() + " pending=" + companion.hasPendingLoot());
             h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            int inPlayer = 0;
+            for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+            h.assertTrue(count(companion, Items.RAW_IRON) + inPlayer == 1,
+                    "Both bags together should hold the one drop: companion " + count(companion, Items.RAW_IRON) + ", player " + inPlayer);
         });
     }
 
