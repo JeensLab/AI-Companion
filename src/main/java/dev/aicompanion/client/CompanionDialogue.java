@@ -3,14 +3,39 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
+import java.text.BreakIterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
 public final class CompanionDialogue {
     static final String RESUME_BUILD = "Окей, продолжим стройку.";
+    private static final int MODEL_VOICE_SENTENCES = 3;
+    private static final int MODEL_VOICE_CHARACTERS = 240;
 
     private CompanionDialogue() { }
+
+    public static String spokenModelReply(String text) {
+        String reply = text.strip();
+        if (reply.isEmpty()) return "";
+        var sentences = BreakIterator.getSentenceInstance(Locale.forLanguageTag("ru"));
+        sentences.setText(reply);
+        int end = 0;
+        for (int i = 0; i < MODEL_VOICE_SENTENCES; i++) {
+            int boundary = sentences.next();
+            if (boundary == BreakIterator.DONE || boundary > MODEL_VOICE_CHARACTERS) break;
+            end = boundary;
+        }
+        if (end > 0) return reply.substring(0, end).stripTrailing();
+
+        // A single very long sentence still needs a limit. Keep the final word whole when possible.
+        int limit = MODEL_VOICE_CHARACTERS - 1;
+        int cut = limit;
+        while (cut > 0 && !Character.isWhitespace(reply.charAt(cut))) cut--;
+        if (cut == 0) cut = Character.isLowSurrogate(reply.charAt(limit)) ? limit - 1 : limit;
+        return reply.substring(0, cut).stripTrailing() + "…";
+    }
 
     public static String cleanReply(String text) {
         return names(text.replaceAll("(?s)\\[(?:Запланировано|Фактический отчёт|Что вышло на деле|Контекст мира).*", "")
