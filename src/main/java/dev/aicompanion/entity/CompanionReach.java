@@ -66,15 +66,16 @@ public final class CompanionReach {
      * the promise counts on water of his (obsidian cooled from lava or made of his own bucket), and whether the search that gave
      * it is still going on — a count of none while searching is not «there is none» (the review, 409).
      */
-    public record Available(int count, int soil, boolean water, boolean pending) {
-        public Available(int count, int soil) { this(count, soil, false, false); }
-        public Available(int count, int soil, boolean water) { this(count, soil, water, false); }
+    public record Available(int count, int soil, boolean water, boolean pending, boolean more) {
+        public Available(int count, int soil) { this(count, soil, false, false, false); }
+        public Available(int count, int soil, boolean water) { this(count, soil, water, false, false); }
+        public Available(int count, int soil, boolean water, boolean pending) { this(count, soil, water, pending, false); }
         public boolean some() { return count > 0; }
         /** The two answers together: the blocks themselves and the drops of other blocks. */
         public static Available sum(Available a, Available b) {
             if (a == null) return b;
             if (b == null) return a;
-            return new Available(a.count() + b.count(), Math.max(a.soil(), b.soil()), a.water() || b.water(), a.pending() || b.pending());
+            return new Available(a.count() + b.count(), Math.max(a.soil(), b.soil()), a.water() || b.water(), a.pending() || b.pending(), a.more() || b.more());
         }
     }
 
@@ -183,7 +184,6 @@ public final class CompanionReach {
     /** Stand cells asked after the drop was refused at the one the walk came to: each answer is a whole search. */
     private static final int STAND_TRIES = 3;
     /** Feet of a column asked of the walk in one answer: each answer is a whole search. */
-    private static final int FEET_TRIES = 6;
     /** Banks of a floor asked of the walk: a bank no walk reaches is no bank, and the floor is asked again without it. */
     private static final int BANK_TRIES = 3;
 
@@ -224,24 +224,22 @@ public final class CompanionReach {
         int least = feet.values().stream().mapToInt(Integer::intValue).min().orElse(0);
         feet.entrySet().removeIf(foot -> foot.getValue() > carried && !dig);
         if (feet.isEmpty()) return new How(Way.NONE, 0, 0, "short " + (least - carried) + " blocks");
-        // Fewest steps first, then the nearest foot: the soil he carries is spent on the shortest column.
-        List<java.util.Map.Entry<BlockPos, Integer>> ordered = new ArrayList<>(feet.entrySet());
-        ordered.sort(java.util.Comparator.<java.util.Map.Entry<BlockPos, Integer>>comparingInt(java.util.Map.Entry::getValue)
-                .thenComparingDouble(foot -> foot.getKey().distSqr(c.blockPosition())));
-        for (int asked = 0; asked < FEET_TRIES && asked < ordered.size(); asked++) {
-            BlockPos foot = ordered.get(asked).getKey();
-            int steps = ordered.get(asked).getValue();
+        // One search for every foot with soil enough: the nearest he can walk to wins, and a ledge of short feet with no path
+        // no longer hides the ground feet behind it (the review, 409).
+        Set<BlockPos> candidates = new HashSet<>(feet.keySet());
+        while (!candidates.isEmpty()) {
             boolean[] searching = {false};
-            if (walked(c, Set.of(foot), searching) == null) {
-                if (searching[0]) return new How(Way.WAIT, 0, 0, "searching");
-                continue;
-            }
+            BlockPos foot = walked(c, candidates, searching);
+            if (searching[0]) return new How(Way.WAIT, 0, 0, "searching");
+            if (foot == null) break;
+            int steps = feet.getOrDefault(foot, 0);
             BlockPos top = foot.above(steps);
             // The block is worked from the top of the column and seen from there: a column beside a wall reaches nothing through it.
-            if (!CompanionMiningNavigation.visible(c, Vec3.atBottomCenterOf(top).add(0, c.getEyeHeight(), 0), block)) continue;
-            if (forTheDrop && !CompanionMiningNavigation.dropCollectable(level, block, top)
-                    && !CompanionMiningNavigation.dropWalkable(c, block, top)) continue;
-            return new How(Way.UP, steps);
+            if (steps > 0 && CompanionMiningNavigation.visible(c, Vec3.atBottomCenterOf(top).add(0, c.getEyeHeight(), 0), block)
+                    && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, top)
+                        || CompanionMiningNavigation.dropWalkable(c, block, top)))
+                return new How(Way.UP, steps);
+            candidates.remove(foot);
         }
         return new How(Way.NONE, 0, 0, "no column he can walk to");
     }

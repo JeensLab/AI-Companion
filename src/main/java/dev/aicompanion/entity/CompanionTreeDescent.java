@@ -37,6 +37,7 @@ final class CompanionTreeDescent extends Goal {
     private final CompanionBlockBreaking breaking;
     private Path approach;
     private BlockPos floor;
+    private LivingEntity guardThreat;
     private long approachUntil, retryAt;
     /** The side he steps off his column to, down into water at its foot or onto the ground with his bucket; null while he digs. */
     private Direction off;
@@ -76,6 +77,7 @@ final class CompanionTreeDescent extends Goal {
         long now = level.getGameTime();
         if (now < retryAt) return false;
         if (floor != null && canUse()) return true;
+        guardThreat = null;
         BlockPos feet = c.blockPosition();
         BlockPos underfoot = columnFloor(level, feet.below());
         if (underfoot != null) {
@@ -108,15 +110,42 @@ final class CompanionTreeDescent extends Goal {
     }
 
     @Override public boolean canUse() {
+        if (floor == null && canDescend() && c.getOwnerPlayer() != null) requestForGuard();
         return c.level().getGameTime() < approachUntil && canContinueToUse();
     }
 
+    /** A guard can have an enemy below his column even while the player is still on higher ground. */
+    private void requestForGuard() {
+        LivingEntity threat = c.getTarget();
+        if (!columnOn || !c.protecting || threat == null || !threat.isAlive() || !c.onGround()
+                || c.getY() - threat.getY() <= MAX_DROP || c.hasActiveWorkOrder()
+                || !(c.level() instanceof ServerLevel level) || level.getGameTime() < retryAt) return;
+        BlockPos support = c.blockPosition().below();
+        if (!post(level, support) || c.isWithinMeleeAttackRange(threat) || c.archery.takes(threat)
+                || c.combat.holdsBack(threat) || !Boolean.TRUE.equals(c.work.route.provenNoWay(threat.blockPosition()))) return;
+        BlockPos underfoot = columnFloor(level, support);
+        if (underfoot == null) {
+            retryAt = level.getGameTime() + 100;
+            return;
+        }
+        floor = underfoot;
+        guardThreat = threat;
+        approachUntil = level.getGameTime() + 80;
+    }
+
     @Override public boolean canContinueToUse() {
-        if (floor == null || !c.canCollectItems() || c.isPassenger() || c.isInWater() || c.isInLava()) return false;
-        if (c.work.job != CompanionWork.Job.COME && ((!c.following && !c.protecting)
-                || c.autonomy.staysAtWork() || c.hasActiveWorkOrder())) return false;
+        if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
-        return player != null && player.isAlive() && c.getY() > Math.max(floor.getY() + 1, player.getY());
+        if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
+        if (guardThreat == null) return c.getY() > player.getY();
+        return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
+                && c.getY() > guardThreat.getY();
+    }
+
+    private boolean canDescend() {
+        return c.canCollectItems() && !c.isPassenger() && !c.isInWater() && !c.isInLava()
+                && (c.work.job == CompanionWork.Job.COME
+                || (c.following || c.protecting) && !c.autonomy.staysAtWork() && !c.hasActiveWorkOrder());
     }
 
     @Override public boolean requiresUpdateEveryTick() { return true; }
@@ -190,6 +219,7 @@ final class CompanionTreeDescent extends Goal {
         c.getNavigation().stop();
         approach = null;
         floor = null;
+        guardThreat = null;
         off = null;
         retryAt = c.level().getGameTime() + 40;
     }

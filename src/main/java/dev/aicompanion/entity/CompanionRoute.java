@@ -230,6 +230,9 @@ public final class CompanionRoute {
     /** The same for a search that did not run at all this tick: no way is not known either. */
     int notSearchedAnswers() { return notSearchedAnswers; }
 
+    /** The block updates the navigation has seen: a cached search answer dies with them. */
+    long changes() { return nav().changes(); }
+
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 
     void walk(Path path) { CompanionMiningNavigation.walk(w.owner, path); }

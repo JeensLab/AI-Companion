@@ -61,6 +61,40 @@ public final class CompanionWaySearchTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 900)
+    public static void aBlockInAClosedCaveIsNotNamed(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = walker(h);
+        // The pumpkin has an open face inside a closed chamber, but the stone wall at x=11 hides it from him.
+        h.setBlock(new BlockPos(12, 1, 8), Blocks.PUMPKIN);
+        h.setBlock(new BlockPos(13, 1, 8), Blocks.AIR);
+        h.setBlock(new BlockPos(13, 2, 8), Blocks.AIR);
+        for (int x = 11; x <= 13; x++) for (int z = 7; z <= 9; z++) for (int y = 1; y <= 3; y++) {
+            if (x == 12 && z == 8 && y == 1 || x == 13 && z == 8 && y <= 2) continue;
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        }
+        h.succeedWhen(() -> {
+            var result = CompanionWaySearch.search(companion, h.getLevel(), Items.PUMPKIN, ANY);
+            h.assertTrue(result.candidates() == 1, "The pumpkin in the closed chamber did not pass the face test: " + result);
+            h.assertTrue(CompanionWaySearch.nearestBlock(companion, h.getLevel(), Items.PUMPKIN, ANY) == null,
+                    "A pumpkin in a closed chamber was named through the stone");
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void blocksPastTheAskLimitAreReportedAsNotLooked(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = walker(h);
+        // A hundred pumpkins on a floating platform: none of them is a walk from the ground.
+        for (int x = 10; x <= 19; x++) for (int z = 4; z <= 13; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        for (int x = 10; x <= 19; x++) for (int z = 4; z <= 13; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.PUMPKIN);
+        h.setBlock(new BlockPos(20, 1, 8), Blocks.PUMPKIN);
+        h.succeedWhen(() -> {
+            var available = CompanionWaySearch.available(companion, h.getLevel(), Items.PUMPKIN, ANY);
+            h.assertTrue(available.more(), "A search that stopped before looking at every block said it was finished: " + available);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
     public static void aReachableBlockPastTheFirstAskedOnesIsStillAsked(GameTestHelper h) {
         arena(h);
         CompanionEntity companion = walker(h);
