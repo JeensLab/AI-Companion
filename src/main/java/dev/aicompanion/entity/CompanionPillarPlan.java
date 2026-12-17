@@ -82,14 +82,14 @@ final class CompanionPillarPlan {
     }
 
     /**
-     * The fewest steps of a column whose foot he can walk to reaches this block, at most {@code limit}: the same feet the climb
-     * itself plans from (beside the block, level with him, within the way's own span), so the answer is no promise the climb
-     * cannot keep. 0 when no such column reaches it.
+     * The feet a column to this block could stand at, each with the steps it asks, at most {@code limit}: the same feet the climb
+     * itself plans from (beside the block, within the way's own span, ground under them and the column clear through), so a caller
+     * may walk to them and answer with the steps of the foot it really comes to.
      */
-    static int leastStepsNear(CompanionPillar pillar, BlockPos block, int limit) {
-        if (!(pillar.owner.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return 0;
+    static java.util.Map<BlockPos, Integer> feetFor(CompanionPillar pillar, BlockPos block, int limit) {
+        java.util.Map<BlockPos, Integer> cells = new java.util.LinkedHashMap<>();
+        if (!(pillar.owner.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return cells;
         BlockPos origin = pillar.owner.blockPosition();
-        int least = 0;
         // The feet are searched down the whole span a column may stand below him, not only beside his own level: standing on a
         // column of four, every foot on the ground is four below his feet, and the way was refused for want of them.
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -CompanionPillarPlan.feetBelow(pillar); dy <= 2; dy++) {
@@ -97,9 +97,18 @@ final class CompanionPillarPlan {
             if (feet.distSqr(origin) > (double) pillar.waySpan() * pillar.waySpan() || !CompanionPillarPlan.footForColumn(pillar, feet)) continue;
             int steps = CompanionPillarPlan.requiredSteps(pillar, block, feet);
             if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps)) continue;
-            if (least == 0 || steps < least) least = steps;
+            cells.put(feet.immutable(), steps);
         }
-        return least;
+        return cells;
+    }
+
+    /**
+     * The fewest steps of a column whose foot he can walk to reaches this block, at most {@code limit}: the same feet the climb
+     * itself plans from (beside the block, level with him, within the way's own span), so the answer is no promise the climb
+     * cannot keep. 0 when no such column reaches it.
+     */
+    static int leastStepsNear(CompanionPillar pillar, BlockPos block, int limit) {
+        return CompanionPillarPlan.feetFor(pillar, block, limit).values().stream().mapToInt(Integer::intValue).min().orElse(0);
     }
 
     /**
@@ -243,8 +252,9 @@ final class CompanionPillarPlan {
                 if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
                 if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
                 if (!level.getEntities(pillar.owner, new AABB(foot).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
-                Path path = pillar.owner.work.route.toCells(Set.of(foot));
-                if (path == null) continue;
+                Path path = foot.equals(pillar.owner.blockPosition()) ? null : pillar.owner.work.route.toCells(Set.of(foot));
+                // A foot he already stands on needs no search: he is there, and a search that cannot answer must not refuse it.
+                if (path == null && !foot.equals(pillar.owner.blockPosition())) continue;
                 double score = foot.distSqr(origin) + steps * 4.0D + dx * dx + dz * dz;
                 if (best == null || score < best.score()) best = new CompanionPillar.Column(foot.immutable(), path, steps, score);
             }
@@ -259,8 +269,19 @@ final class CompanionPillarPlan {
      */
     static CompanionPillar.Column nextFoot(CompanionPillar pillar, ServerLevel level, BlockPos targetPos) {
         pillar.footUnknown = false;
+        // In the air the navigation can return no path before a search has even begun: that is not "no way to this foot".
+        // Keep the candidate, say the answer is not known yet, and ask again when the navigation can search (the jump).
+        if (!(pillar.owner.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) {
+            pillar.footUnknown = true;
+            return null;
+        }
         for (int asked = 0; asked < FEET_TRIES && pillar.feetAsked < pillar.feet.size(); asked++) {
             CompanionPillar.Column candidate = pillar.feet.get(pillar.feetAsked);
+            // A foot he already stands on is no search: he is there, and the way starts from it without a route.
+            if (candidate.feet().equals(pillar.owner.blockPosition())) {
+                pillar.feetAsked++;
+                return new CompanionPillar.Column(candidate.feet(), null, candidate.steps(), candidate.score());
+            }
             int busy = pillar.owner.work.route.busyAnswers();
             int notSearched = pillar.owner.work.route.notSearchedAnswers();
             Path path = pillar.owner.work.route.toCells(Set.of(candidate.feet()));

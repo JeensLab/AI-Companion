@@ -230,6 +230,9 @@ public final class CompanionRoute {
     /** The same for a search that did not run at all this tick: no way is not known either. */
     int notSearchedAnswers() { return notSearchedAnswers; }
 
+    /** The block updates the navigation has seen: a cached search answer dies with them. */
+    long changes() { return nav().changes(); }
+
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 
     void walk(Path path) { CompanionMiningNavigation.walk(w.owner, path); }
@@ -382,7 +385,7 @@ public final class CompanionRoute {
         if (how.way() == CompanionReach.Way.WALK || how.way() == CompanionReach.Way.ACROSS) {
             // A stand cell reaches it, yet the walk could not get there (a gap, a wall): a floor laid across the gap before it
             // is the same geometry answer (PATH7: «мост через провал»).
-            CompanionReach.BridgePlan plan = CompanionReach.bridge(owner, (ServerLevel) owner.level(), block, 3.5D, true, owner.temporaryPillar.waySpan(), false);
+            CompanionReach.BridgePlan plan = CompanionReach.bridge(owner, (ServerLevel) owner.level(), block, 3.5D, true, owner.temporaryPillar.waySpan(), false, bank -> true);
             // A floor to lay is what makes a bridge: a bank and the far cell with a floor between them already is no bridge.
             if (plan != null && plan.length() > 0) return tickBridge(block);
             // No floor there: a column up to the block is the other way the same answer gives — a stand cell no walk comes at is
@@ -419,7 +422,7 @@ public final class CompanionRoute {
             // (PATH7: «мост через провал»), never a refusal while one can still be laid. It waits for the failed column's soil.
             if (!pillar.isActive()) {
                 CompanionReach.BridgePlan plan = CompanionReach.bridge(w.owner, (ServerLevel) w.owner.level(), block, 3.5D, true,
-                        w.owner.temporaryPillar.waySpan(), false);
+                        w.owner.temporaryPillar.waySpan(), false, bank -> true);
                 if (plan != null && plan.length() > 0) return tickBridge(block);
             }
             return noWay(block, "column failed: " + why);

@@ -358,13 +358,12 @@ public final class CompanionAutonomy {
     }
 
     /** Loaded, bounded section search. Empty ore searches do not become orders or repeated path failures. */
-    /** Public for the GameTest that proves the ore box is the setting's depth, not the leash: the deed gate reads oreNear. */
     public void scanOre(ServerLevel level) {
         if (!enabled || held || !here()) return;
         for (var kind : List.of(CompanionOre.Kind.COAL, CompanionOre.Kind.IRON)) {
             var search = oreSearches.get(kind);
             if (search == null && level.getGameTime() >= nextOreScan.getOrDefault(kind, Long.MIN_VALUE)) {
-                search = new CompanionOre.Search(level, center(), LEASH, owner.getSearchRadius(), kind); oreSearches.put(kind, search);
+                search = CompanionOre.Search.zone(level, center(), owner, kind); oreSearches.put(kind, search);
             }
             if (search != null && search.scan(level)) {
                 knownOre.put(kind, search.results(level)); oreSearches.remove(kind);

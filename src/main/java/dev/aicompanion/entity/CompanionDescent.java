@@ -79,6 +79,9 @@ final class CompanionDescent {
      */
     Outcome tickTowardCell(BlockPos cell) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
+        // The stair is a way of his own, so the player's switch holds it as it holds a column and a floor (PATH7, #105).
+        if (!owner.buildWay()) return fail("спуск не строю: «Строить себе путь» выключен");
+
         if (target == null || !cell.equals(target)) {
             // A stair of his own still stands: it comes back before another one is planned, or its cells would be forgotten
             // in the air with nothing to take them down.

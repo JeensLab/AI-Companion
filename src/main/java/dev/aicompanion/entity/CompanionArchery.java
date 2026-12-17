@@ -112,13 +112,13 @@ final class CompanionArchery {
 
     /**
      * A shot at something still that is no living foe, a crystal on a pillar: the same full draw, real arrow and wear as in a fight,
-     * sent along the worked-out flight. True when the arrow left.
+     * sent along the worked-out flight. Drawn early, it is held until the tick {@code notBefore}. True when the arrow left.
      */
-    boolean shootStill(Entity target, CompanionArrowFlight.Flight flight) {
+    boolean shootStill(Entity target, CompanionArrowFlight.Flight flight, int notBefore) {
         Vec3 aim = flight.aim();
         c.getLookControl().setLookAt(aim.x, aim.y, aim.z, 30F, 30F);
         if (!(c.getMainHandItem().getItem() instanceof BowItem)) { c.equipForSupport("minecraft:bow"); return false; }
-        return drawn() && loose(target, aim, flight.path());
+        return drawn() && c.tickCount >= notBefore && loose(target, aim, flight.path());
     }
 
     /** The bow drawn full in the main hand: the arrow may leave now. */

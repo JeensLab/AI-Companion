@@ -47,8 +47,13 @@ public final class CompanionEndCrystals {
      * Too near a tall wide pillar no lob gets over its edge (the pitch stops at 85°), too far the arrow does not reach.
      */
     private static final double[] STANDS = {22, 32, 14};
-    /** What a crystal may cost before he leaves it to the player: arrows, and ticks of this reflex spent on it. */
+    /**
+     * What a crystal may cost before he leaves it to the player: arrows, and ticks of this reflex spent on it. Each arrow waits for the
+     * last to come down, so the ticks hold eight lobs of some eighty ticks (a draw, then seven of flight + 6) and a walk to a stand.
+     */
     private static final int ARROWS_PER_CRYSTAL = 8, TICKS_PER_CRYSTAL = 20 * 40;
+    /** How much later than its worked-out flight an arrow may land, the bow's spread; one tick more comes with the path's start. */
+    private static final int LANDING_SLACK = 5;
     /** The dragon is looked for once a second: the lookup goes over every entity of the world. */
     private static final int FIGHT_CHECK_EVERY = 20;
     private static final int LINES_KEPT = 16;
@@ -59,7 +64,7 @@ public final class CompanionEndCrystals {
     private int standIndex;
     private BlockPos stand;
     private CompanionArrowFlight.Flight flight;
-    private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent;
+    private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent, landsAt;
     private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldNoBow;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
     private boolean stopped;
@@ -130,7 +135,7 @@ public final class CompanionEndCrystals {
             return false;
         }
         if (next != crystal) {
-            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; worked = spent = 0;
+            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; worked = spent = landsAt = 0;
             chosenTold = false;
         }
         if (c.tickCount - flightAt >= FLIGHT_EVERY) {
@@ -144,11 +149,16 @@ public final class CompanionEndCrystals {
         return false;
     }
 
+    static boolean dragonNear(ServerLevel level, LivingEntity observer) {
+        for (EnderDragon dragon : level.getDragons())
+            if (dragon.distanceToSqr(observer) <= FIGHT_RANGE * FIGHT_RANGE) return true;
+        return false;
+    }
+
     private boolean fightOn(ServerLevel level) {
         if (c.tickCount - fightCheckedAt < FIGHT_CHECK_EVERY) return fight;
         fightCheckedAt = c.tickCount;
-        boolean on = false;
-        for (EnderDragon dragon : level.getDragons()) on |= dragon.distanceToSqr(c) <= FIGHT_RANGE * FIGHT_RANGE;
+        boolean on = dragonNear(level, c);
         // A fight over: the next one is told about again from the start.
         if (!on) { toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
@@ -187,14 +197,21 @@ public final class CompanionEndCrystals {
         shooting = true;
         if (!chosenTold) { chosenTold = true; event("end_crystal_chosen", ""); }
         if (!toldStart) { toldStart = true; say("Сбиваю кристаллы."); }
+        // Not left while his last arrow flies: it may yet break it, and «не достать» would be said of a crystal he got.
         // Counted here, not by the clock: a fight with an enderman or an order of the player in between costs this crystal nothing.
-        if (spent >= ARROWS_PER_CRYSTAL) { giveUp("arrows"); return; }
-        if (++worked > TICKS_PER_CRYSTAL) { giveUp("time"); return; }
+        if (spent >= ARROWS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("arrows"); return; }
+        if (++worked > TICKS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("time"); return; }
         if (flight == null) { if (c.following) walkToStand(); return; }
         c.travel().reset();
         c.getNavigation().stop();
         if (nearBlast()) return;
-        if (c.archery.shootStill(crystal, flight)) { spent++; event("end_crystal_shot", ""); }
+        // Not while his last arrow is still on its way: a lob of sixty blocks flies longer than a draw, and one sent then is wasted if
+        // that one hits (live End 14.12: 51 of 104 arrows). The next is drawn meanwhile and held till it has come down.
+        if (c.archery.shootStill(crystal, flight, landsAt)) {
+            spent++;
+            landsAt = c.tickCount + flight.path().size() + LANDING_SLACK;
+            event("end_crystal_shot", "");
+        }
     }
 
     /**

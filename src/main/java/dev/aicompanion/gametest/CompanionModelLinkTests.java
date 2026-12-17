@@ -319,6 +319,21 @@ public final class CompanionModelLinkTests {
         h.succeed();
     }
 
+    /** Wafer and Relace drop the count of a step that names an item, and «скрафти 128 досок» was one plank: DeepSeek is not asked of them. */
+    @GameTest(template = "empty")
+    public static void aDeepSeekPlanIsNotSentToTheProvidersThatDropItsCounts(GameTestHelper h) {
+        JsonObject routing = null;
+        for (String model : new String[] {"deepseek/deepseek-v4.1-flash", "~deepseek/deepseek-flash-latest", "DeepSeek/deepseek-v4-pro"}) {
+            JsonObject chat = OpenRouterClient.requestBody(model, new JsonArray(), 1024, false, null, null);
+            chat.add("provider", OpenRouterClient.openRouterRouting(model));
+            routing = OpenRouterClient.wireBody(OpenRouterClient.endpoint(""), chat).getAsJsonObject("provider");
+            h.assertTrue(routing.has("ignore") && routing.getAsJsonArray("ignore").toString().equals("[\"wafer\",\"relace\"]"), model + " may still go to them: " + routing);
+        }
+        h.assertTrue(routing.get("require_parameters").getAsBoolean() && routing.get("allow_fallbacks").getAsBoolean(), "The rest of the routing changed: " + routing);
+        h.assertTrue(!OpenRouterClient.openRouterRouting("openai/gpt-5-mini").has("ignore"), "Another model lost providers nobody measured it on");
+        h.succeed();
+    }
+
     /** 2048 was below the measured 2263 reasoning tokens + plan; the budget now fits thinking on, and is small without it. */
     @GameTest(template = "empty")
     public static void theBudgetFitsTheReasoningItAsksFor(GameTestHelper h) {

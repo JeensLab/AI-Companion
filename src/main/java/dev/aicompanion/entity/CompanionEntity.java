@@ -724,6 +724,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Read only, for the GameTest observer: the cells of his own floor across a gap, and its way back. */
     public int getTemporaryBridgeCount() { return temporaryBridge.supportCount(); }
     public boolean isRecoveringBridge() { return temporaryBridge.isRecovering(); }
+    /** Read only, for the GameTest observer: the cells of his own floor across a gap still standing. */
+    public java.util.List<BlockPos> temporaryBridgeCells() { return temporaryBridge.cells(); }
     /** Read only, for the GameTest observer: the cells of his stair down, and its way back. */
     public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); }
     public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); }
@@ -835,6 +837,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean openGateUnder() { return gateGoal.openUnder(); }
     /** Whether he builds a way up to a block no walk reaches (the player can turn it off in the settings). */
     public boolean buildWay() { return buildWayOn; }
+    /** Whether a cell has a floor under the body's own footprint (the stand rule of mining, pickup and portals). */
+    public boolean canStand(BlockPos pos) { return CompanionMiningNavigation.standable(this, pos); }
     public void setBuildWay(boolean on) {
         // The way is on again: the drops given up for want of it are looked at once more (a bridge or a column may reach them now).
         if (on && !buildWayOn) loot.beginCollection();
@@ -1026,6 +1030,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return bag.obtainPlan(item, count, newOnly); }
+    public boolean hasBlockItem(String item) { return bag.hasBlockItem(item); }
     public CompanionActionResult alreadyMade(String itemId) { return bag.alreadyMade(this, itemId); }
     /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
     public void beginObtain(String item) { bag.beginObtain(item); }

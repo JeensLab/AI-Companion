@@ -56,6 +56,40 @@ final class CompanionBag {
         c.setChanged();
     }
 
+    /** The bag changes only if merging equal stacks frees enough cells for the work. */
+    static boolean makeRoomByMerging(CompanionEntity owner, int minimumFree) {
+        List<ItemStack> inventory = owner.companionInventory;
+        if (freeCells(inventory) >= minimumFree) return true;
+        List<ItemStack> packed = new ArrayList<>(inventory.size());
+        for (ItemStack stack : inventory) packed.add(stack.copy());
+        mergePartialStacks(packed);
+        if (freeCells(packed) < minimumFree) return false;
+        for (int slot = 0; slot < inventory.size(); slot++) inventory.set(slot, packed.get(slot));
+        owner.setChanged();
+        return true;
+    }
+
+    private static long freeCells(List<ItemStack> bag) {
+        return bag.stream().filter(ItemStack::isEmpty).count();
+    }
+
+    /** Half stacks of one thing into one cell. The same items and components, with quantities preserved. */
+    static void mergePartialStacks(List<ItemStack> bag) {
+        for (int slot = 0; slot < bag.size(); slot++) {
+            ItemStack stack = bag.get(slot);
+            if (stack.isEmpty() || stack.getCount() >= stack.getMaxStackSize()) continue;
+            for (int other = slot + 1; other < bag.size() && stack.getCount() < stack.getMaxStackSize(); other++) {
+                ItemStack candidate = bag.get(other);
+                if (candidate.isEmpty() || !ItemStack.isSameItemSameComponents(stack, candidate)) continue;
+                int moved = Math.min(candidate.getCount(), stack.getMaxStackSize() - stack.getCount());
+                if (moved <= 0) continue;
+                stack.grow(moved);
+                candidate.shrink(moved);
+                if (candidate.isEmpty()) bag.set(other, ItemStack.EMPTY);
+            }
+        }
+    }
+
     public String getStoredItemsSummary() {
         return c.getEntityData().get(CompanionEntity.DATA_INVENTORY_SUMMARY);
     }
@@ -196,6 +230,24 @@ final class CompanionBag {
         return carriedCount(id);
     }
 
+    /** Whether the item has a block of its own in the world: only such an order counts new ones from the bag. */
+    public boolean hasBlockItem(String item) {
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
+        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+        return wanted != null && (!CompanionPickable.identity(level, wanted).isEmpty() || !CompanionPickable.sources(level, wanted).isEmpty());
+    }
+
+    /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
+    public int obtainBaseline(String item) {
+        return obtainBaselines.getOrDefault(item == null ? "" : item.trim(), 0);
+    }
+
+    /** Whether an order for this item has a starting count recorded. */
+    public boolean hasObtainBaseline(String item) {
+        return obtainBaselines.containsKey(item == null ? "" : item.trim());
+    }
+
     /** What the bag holds of a kind («#minecraft:fence_gates»): every member of the game's own tag, counted together. */
     private int groupCarried(String tag) {
         int have = 0;
@@ -204,21 +256,49 @@ final class CompanionBag {
     }
 
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) {
+    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false); }
+
+    /** The plan for an explicit obtain order counts only what it brings; a nested step is planned as before. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
         var ordered = ResourceLocation.tryParse(item == null ? "" : item.trim());
         net.minecraft.world.item.Item wanted0 = ordered == null ? null : BuiltInRegistries.ITEM.getOptional(ordered).orElse(null);
-        return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
+        // The plan asks for the whole count the bag must hold after the order: what was there before it is the baseline, not a result.
+        int baseline = obtainBaselines.getOrDefault(item == null ? "" : item.trim(), 0);
+        List<ItemStack> carried = carriedForPlan();
+        if (newOnly && baseline > 0) carried = withoutBaseline(carried, item, baseline);
+        return CompanionObtain.plan(serverLevel, carried, c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                         : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
                         : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
-                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
+                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted))
+                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.identity(serverLevel, wanted), true) || CompanionOre.liesAbout(c, serverLevel, wanted)
                         || CompanionFarming.reapableNear(c, serverLevel, wanted)
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
                 stack -> !c.carriedForPlayer(stack), wanted -> available(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
                 wanted -> whyNot(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
-                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted));
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
+                newOnly);
+    }
+
+    /** The bag as the order sees it: the item's old count is the baseline, and only what came after it is counted. */
+    private static List<ItemStack> withoutBaseline(List<ItemStack> carried, String item, int baseline) {
+        String id = item == null ? "" : item.trim();
+        var tag = id.startsWith("#") ? ResourceLocation.tryParse(id) : null;
+        var wanted = tag == null ? ResourceLocation.tryParse(id) : null;
+        net.minecraft.world.item.Item itemWanted = wanted == null ? null : BuiltInRegistries.ITEM.getOptional(wanted).orElse(null);
+        java.util.Set<net.minecraft.world.item.Item> members = tag == null ? java.util.Set.of() : new java.util.HashSet<>(CompanionItemLookup.members(id));
+        List<ItemStack> result = new java.util.ArrayList<>(carried.size());
+        int left = baseline;
+        for (ItemStack stack : carried) {
+            boolean matches = tag != null ? members.contains(stack.getItem()) : itemWanted != null && stack.is(itemWanted);
+            if (!matches || left <= 0) { result.add(stack); continue; }
+            int cut = Math.min(left, stack.getCount());
+            left -= cut;
+            if (cut < stack.getCount()) result.add(stack.copyWithCount(stack.getCount() - cut));
+        }
+        return result;
     }
 
     /**
@@ -279,18 +359,25 @@ final class CompanionBag {
         if (CompanionLeaves.isFamily(item)) {
             int have = CompanionLeaves.carried(c);
             decide(item, count, have, "Листва");
+            obtainBaselines.clear();
             return have >= count ? CompanionActionResult.ok("Готово: «Листва» у меня, " + have + " шт.")
                     : CompanionActionResult.failed("Добыл не всё: «Листва» у меня " + have + " из " + count + ".");
         }
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (wanted == null) return CompanionActionResult.failed("Не понял, какой предмет проверить.");
-        int have = 0;
-        for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
+        int total = 0;
+        for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) total += stack.getCount();
+        // An explicit block order counts only what it brought: the bag before it is the baseline, not the answer.
+        boolean newOrder = hasObtainBaseline(item) && hasBlockItem(item) && !"minecraft:obsidian".equals(item);
+        int have = newOrder ? obtainGathered(item) : total;
         String name = new ItemStack(wanted).getHoverName().getString();
         decide(item, count, have, name);
-        return have >= count ? CompanionActionResult.ok("Готово: «" + name + "» у меня, " + have + " шт.")
-                : CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");
+        if (have >= count) {
+            obtainBaselines.remove(item);
+            return CompanionActionResult.ok("Готово: «" + name + "» у меня, " + total + " шт.");
+        }
+        return CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");
     }
 
     /** «order_done» or «order_failed» with the bag's count: what decided the order, in the game log as well as the journal. */

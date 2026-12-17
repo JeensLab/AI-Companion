@@ -5,20 +5,24 @@ import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionJokeContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -47,10 +51,12 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_blast") public static void afterBlast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_jokes") public static void afterJokes(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_flight") public static void afterFlight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_follow") public static void afterFollow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_hers") public static void afterHers(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_lob") public static void afterLob(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_nobow") public static void afterNobow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_own") public static void afterOwn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_quiet") public static void afterQuiet(ServerLevel level) { clean(level); }
@@ -61,6 +67,22 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_stop_fight") public static void afterStopFight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_sword") public static void afterSword(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_unreachable") public static void afterUnreachable(ServerLevel level) { clean(level); }
+
+    @GameTest(template = "tall_tree", batch = "crystal_jokes")
+    public static void timedJokesWaitForTheDragonFightToEnd(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        EnderDragon dragon = dragon(h);
+        player.setPos(dragon.position().add(0, -32, 0));
+        h.assertTrue(CompanionJokeContext.capture(player) == null, "A joke during the fight between hits");
+        player.setPos(dragon.position().add(192, 0, 0));
+        h.assertTrue(CompanionJokeContext.capture(player, true) == null, "A joke at the edge of the fight");
+        player.setPos(dragon.position().add(193, 0, 0));
+        h.assertTrue(CompanionJokeContext.capture(player) != null, "A distant dragon silenced jokes");
+        player.setPos(dragon.position().add(0, -32, 0));
+        dragon.discard();
+        h.assertTrue(CompanionJokeContext.capture(player) != null, "No jokes after the fight");
+        h.succeed();
+    }
 
     /** The fight is on and the crystal in the open: his arrow breaks it, a real one out of his bag. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "crystal_shot")
@@ -75,6 +97,34 @@ public final class CompanionEndCrystalTests {
             h.assertTrue(said(companion, "Сбиваю кристаллы.") == 1 && said(companion, "Кристаллы на колоннах сбил.") == 1,
                     "Said " + CompanionEndCrystals.said(companion));
         });
+    }
+
+    /**
+     * A crystal high on a wide pillar is got only by a lob longer than a draw: no second arrow leaves while his first is still on its way,
+     * or a hit costs two or three arrows (live End 14.12: 51 of 104 arrows went up after the one that broke it). An arrow that missed and
+     * flew past the crystal no longer counts: it falls on toward the ground, and the next may go.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1100, batch = "crystal_lob")
+    public static void noSecondArrowLeavesWhileHisFirstIsStillInTheAir(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 4, 40);
+        // Behind him, out of the lob's way.
+        dragon(h, GROUND + 30, -20.5);
+        CompanionEntity companion = archer(h, 16, 4);
+        AABB around = new AABB(h.absolutePos(new BlockPos(16, 0, 16))).inflate(160);
+        h.onEachTick(() -> {
+            int onTheWay = 0;
+            for (AbstractArrow arrow : h.getLevel().getEntitiesOfClass(AbstractArrow.class, around, arrow -> arrow.getOwner() == companion)) {
+                CompoundTag state = new CompoundTag();
+                arrow.saveWithoutId(state);
+                Vec3 toCrystal = crystal.position().subtract(arrow.position()), moves = arrow.getDeltaMovement();
+                if (!state.getBoolean("inGround") && moves.x * toCrystal.x + moves.z * toCrystal.z > 0) onTheWay++;
+            }
+            if (onTheWay > 1) h.fail(onTheWay + " arrows of his on the way at once; arrows left " + count(companion, Items.ARROW));
+        });
+        // Broken, or three arrows gone one after the other: either way the rule held.
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() || count(companion, Items.ARROW) <= 13,
+                "Neither broken nor three arrows shot; arrows left " + count(companion, Items.ARROW)));
     }
 
     /** The dragon struck him: a foe of a kind no arrow of his can hurt, so no arrow goes to it and it is not his target. */

@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -669,7 +670,7 @@ public final class OpenRouterClient {
                 + "Недоступный ближайший камень не мешает идти к другому выходу. Если открытого доступного камня нет, копаешь свою лестницу вниз (до 14 блоков), сохраняя обратный проход; землю вокруг камня зря не снимаешь. Проходы рядом с лавой, сыпучими блоками, сундуками и постройками не прокапываются; камень, который держит пруд или озеро, не ломаешь. Если кирки нет, автоматически делаешь деревянную кирку; если не хватает дерева — сам собираешь дерево. Камень ломается с киркой, временем добычи и расходом прочности. Для просьбы найти камень достаточно gather_stone; не проси игрока сначала подвести тебя к нему. Руду этим действием не добываешь — для неё mine_ore. "
                 + "mine_ore — добыть руду: item — вид руды (minecraft:coal_ore, minecraft:iron_ore, minecraft:copper_ore, minecraft:lapis_ore, minecraft:gold_ore, minecraft:redstone_ore, minecraft:diamond_ore, minecraft:emerald_ore; "
                 + "глубинные варианты тоже берёшь), count — сколько блоков руды, 1–16 (из одного блока меди, лазурита и редстоуна выпадает несколько штук). "
-                + "Ищешь руду в той же коробке, что и всё прочее: до 64 блоков вбок и до 64 вверх и вниз (сколько позволяет дальность поиска): на виду или за стенкой, к ней прокапываешь короткий ход как игрок — ступенями вниз и в рост, не глубже 8 блоков. "
+                + "Знаешь только руду, которую видишь (открытая грань и прямая видимость, до 16 блоков и до 9 блоков вниз); руды в породе не знаешь и не ищешь. К увиденной, если надо, прокапываешь короткий ход как игрок — ступенями вниз и в рост, не глубже 8 блоков. "
                 + "Берёшь и соседние блоки той же жилы, выпавшее подбираешь, потом поднимаешься по своему ходу. Воды не боишься, но клетку, куда хлынет пруд, озеро или подземная вода, не вскрываешь: ход затопит. Если при вскрытии руды или клетки хода внутрь потечёт лава (сверху или сбоку), сразу затыкаешь её блоком из сумки (булыжник, земля и подобное); нечем заткнуть — руду не трогаешь и говоришь, что нужен булыжник или земля. Родник, который из стены польётся во вскрытую клетку, затыкаешь так же; нечем — руду не трогаешь. Руду прямо над лавой не трогаешь: добыча сгорит; у лавопада тоже: пробкой его не остановить. Под гравием и песком не копаешь. "
                 + "Нужная кирка: уголь — любая; железо, медь, лазурит — каменная (сделаешь сам); золото, редстоун, алмазы, изумруды — железная: если её нет, сам добудешь железную руду, переплавишь её в печи и сделаешь кирку, а потом вернёшься к этой руде; одного mine_ore для этого достаточно. Если железной руды рядом нет — честно скажешь. "
                 + "Алмазы лежат глубоко: на просьбу добыть, найти или накопать алмазы зови pursue_goal с find_diamonds, а mine_ore с minecraft:diamond_ore — только если игрок просит алмазы «рядом» или «поблизости». "
@@ -816,15 +817,29 @@ public final class OpenRouterClient {
             body.addProperty("tool_choice", forcePlan ? "required" : "auto");
             body.addProperty("parallel_tool_calls", false);
             // OpenRouter's own routing field; another server could reject a field it does not know.
-            if (isOpenRouter(endpoint)) {
-                JsonObject provider = new JsonObject();
-                provider.addProperty("require_parameters", true);
-                provider.addProperty("allow_fallbacks", true);
-                body.add("provider", provider);
-            }
+            if (isOpenRouter(endpoint)) body.add("provider", openRouterRouting(modelName()));
         }
 
         return postAdapted(endpoint, body, withTools, trace);
+    }
+
+    /**
+     * Where OpenRouter may send a plan request. Wafer and Relace serve DeepSeek cheapest, so they get it often, and drop the count of
+     * every step that names an item: 0 of 18 and 0 of 12 kept it on this prompt and schema, DeepInfra 20 of 20 (16.12.2026). With no count
+     * «скрафти 128 досок» is one plank. Measured on DeepSeek only, so the other models keep all their providers.
+     * Public so that a GameTest can check the fields without a request.
+     */
+    public static JsonObject openRouterRouting(String model) {
+        JsonObject provider = new JsonObject();
+        provider.addProperty("require_parameters", true);
+        provider.addProperty("allow_fallbacks", true);
+        if (model.toLowerCase(Locale.ROOT).matches("~?deepseek/.*")) { // «~deepseek/…-latest» is an alias of theirs
+            JsonArray ignore = new JsonArray();
+            ignore.add("wafer");
+            ignore.add("relace");
+            provider.add("ignore", ignore);
+        }
+        return provider;
     }
 
     /**

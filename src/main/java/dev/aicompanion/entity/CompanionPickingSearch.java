@@ -48,10 +48,16 @@ final class CompanionPickingSearch {
 
     /** Whether one of these blocks stands within his search radius where he may take it. */
     static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources) {
+        return near(c, level, sources, false);
+    }
+
+    static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, boolean own) {
         List<CompanionPickable.Source> here = CompanionPicking.allowed(level, sources);
         if (here.isEmpty()) return false;
-        Predicate<BlockPos> site = kept(c, level);
+        Predicate<BlockPos> site = own ? keptUnlessOwn(c, level, here.getFirst().block().asItem()) : kept(c, level);
         if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
+        if (own && CompanionObsidian.nearest(c, level, depth(c), state -> gives(here, state) > 0,
+                pos -> c.errand.within(pos) && takes(level, pos, site)) != null) return true;
         // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
         return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
     }
@@ -335,10 +341,10 @@ final class CompanionPickingSearch {
         boolean stand = low(c, level, pos) && !standsFor(c, level, pos).isEmpty();
         if (standOnly) return stand;
         if (stand) return true;
-        if (!c.temporaryPillar.buildCells(pos).isEmpty()) return true;
-        if (dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos).isEmpty()) return true;
-        // A block no stand cell and no short column reaches: the one reach answer's way up, as far as the player's own search
-        // distance (PATH7: a pumpkin hanging ten blocks above was never taken). A leaf crown keeps its short column (CompanionLeaves).
+        int limit = level.getBlockState(pos).is(BlockTags.LEAVES) ? CompanionPillar.MAX_SUPPORTS : c.buildWay() ? c.temporaryPillar.waySpan() : 0;
+        if (limit == 0) return false;
+        if (!c.temporaryPillar.buildCells(pos, limit, c.temporaryPillar.soilCarried()).isEmpty()) return true;
+        if (dugSoil && !c.temporaryPillar.buildCellsWithAnySoil(pos, limit).isEmpty()) return true;
         return !level.getBlockState(pos).is(BlockTags.LEAVES)
                 && CompanionReach.how(c, level, pos, CompanionReach.WORK_REACH, true, dugSoil, c.temporaryPillar.waySpan()).up();
     }

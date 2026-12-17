@@ -12,7 +12,7 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** The record of the mine goes through a death: inheritMemory is package-private, so the tests live beside it. */
+/** What a body keeps through a death (the record of the mine, a setting): inheritMemory is package-private, so the tests live beside it. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineDeathTests {
@@ -51,6 +51,22 @@ public final class CompanionMineDeathTests {
         CompanionEntity back = h.spawn(AICompanionMod.COMPANION.get(), 4, 2, 4);
         back.inheritMemory(old);
         h.assertTrue(!back.mineSite().exists(), "A memory without a mine left one behind");
+        h.succeed();
+    }
+
+    /** The setting for naming a monster goes through a death: the new body does not name one in the seconds before the client's sync. */
+    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    public static void aNewBodyKeepsTheFoeCallSettingOfTheOneWhoDied(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
+        dead.setOwnerId(player.getUUID());
+        dead.social.foeSight.configure(false, 30);
+        dead.die(h.getLevel().damageSources().generic());
+        CompoundTag memory = CompanionMemorial.get(h.getLevel().getServer()).returned(player.getUUID());
+        CompanionEntity back = h.spawn(AICompanionMod.COMPANION.get(), 4, 2, 4);
+        back.inheritMemory(memory);
+        h.assertTrue(!memory.getCompound(CompanionFoeSight.KEY).getBoolean("On") && back.social.foeSight.gap() == 20 * 30,
+                "The new body lost the setting: " + memory.getCompound(CompanionFoeSight.KEY) + ", " + back.social.foeSight.gap());
         h.succeed();
     }
 }

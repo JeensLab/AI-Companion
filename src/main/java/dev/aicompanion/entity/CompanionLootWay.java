@@ -313,9 +313,14 @@ final class CompanionLootWay {
         return false;
     }
 
-    /** In the mine, a cobblestone or a lump of soil that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
+    /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left. */
     static boolean rubbleFarBelow(CompanionLoot loot, ItemEntity item) {
-        ItemStack stack = item.getItem();
-        return loot.owner.work.expedition.active() && item.getY() < loot.owner.getY() - RUBBLE_DEPTH && (CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS));
+        return loot.owner.work.expedition.active() && item.getY() < loot.owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());
+    }
+
+    static boolean rubble(ItemStack stack) {
+        return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS)
+                || CompanionExpeditionDig.spare(stack) && !stack.is(net.minecraft.world.item.Items.RAW_COPPER)
+                || stack.is(net.minecraft.world.item.Items.CARROT) || stack.is(net.minecraft.world.item.Items.POTATO);
     }
 }
