@@ -102,7 +102,7 @@ final class CompanionPicking {
     private boolean shearsGather;
     /** No way to the stands of this target: the climb is what is left, and the walk is not searched again for it. */
     private boolean walkFailed;
-    private Path path;
+    private Path path; private BlockPos feetTarget; private int feetLimit; private Set<BlockPos> feet = Set.of();
     private int legs, waited, dived;
     /** Blocks he found no way to. */
     private final Set<BlockPos> passed = new HashSet<>();
@@ -110,7 +110,6 @@ final class CompanionPicking {
     private boolean soilAbout, soilAboutKnown;
     /** Blocks left alone this order, for the report: lava stands beside them (source or running, any of the six sides). */
     private final Set<BlockPos> lavaKept = new HashSet<>();
-
     CompanionPicking(CompanionWork w) { this.w = w; }
     /** gather_block: {@code count} more of the item in his bag. Null when the work may start, else why not. */
     CompanionActionResult begin(String id, int count) {
@@ -119,6 +118,7 @@ final class CompanionPicking {
         Item asked = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
         ServerLevel level = c.level() instanceof ServerLevel here ? here : null;
         speciesSources = asked == null || level == null ? List.of() : allowed(level, CompanionPickable.sources(level, asked));
+        if (speciesSources.isEmpty() && asked != null && level != null) speciesSources = allowed(level, CompanionPickable.identity(level, asked)); // a planks block is the item itself and is gathered too (review, 410)
         // A leaf order is the leaves of any tree or hedge about, whatever species it named: the named one is tried first, and
         // another kind stands in for the part it cannot give (any #minecraft:leaves) before the order is refused.
         leafOrder = asked != null && level != null && new ItemStack(asked).is(ItemTags.LEAVES);
@@ -368,7 +368,7 @@ final class CompanionPicking {
 
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
-        int depth = c.buildWay() ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
             if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
@@ -575,7 +575,7 @@ final class CompanionPicking {
         if (c.temporaryPillar.isActive() && c.temporaryPillar.inReach(target)) { stands = Set.of(c.blockPosition()); return true; }
         int limit = climbLimit(c, target);
         if (limit == 0) return false;
-        Set<BlockPos> feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried());
+        if (!target.equals(feetTarget) || feetLimit != limit) { feet = c.temporaryPillar.buildCells(target, limit, c.temporaryPillar.soilCarried()); feetTarget = target.immutable(); feetLimit = limit; }
         if (feet.isEmpty()) return false;
         // The pillar plans its column beside him: from farther off he walks to the trunk's foot first, as the wood path walks
         // to a tree. While it already stands he lets it plan from where he is.
@@ -773,7 +773,7 @@ final class CompanionPicking {
         due = got; settleAt = 0; retried = false;
     }
 
-    private void release() { target = null; stands = Set.of(); path = null; walkFailed = false; legs = waited = dived = 0; noWay = false; w.breaking.reset(); w.resetApproach(); }
+    private void release() { target = null; stands = Set.of(); path = null; feet = Set.of(); feetTarget = null; walkFailed = false; legs = waited = dived = 0; noWay = false; w.breaking.reset(); w.resetApproach(); }
 
     /**
      * The open cells joined to these, if they make a hollow smaller than {@link #HOLLOW} and he does not stand in it (a mine whose

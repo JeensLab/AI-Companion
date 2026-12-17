@@ -87,7 +87,7 @@ final class CompanionWorkOre {
         boolean batch = CompanionEvents.autonomous();
         String drop = BuiltInRegistries.ITEM.getKey(kind.drop).toString();
         int held = batch ? 0 : w.owner.carriedOfDrop(drop);
-        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner.getSearchRadius(), kind);
+        CompanionOre.Search search = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), kind);
         for (int share = 0; share < 64 && !search.scan(level); share++) { }
         // The promise is what he can see from outside, not the ore sealed inside the rock: a vein with every face in stone is
         // no count of three (the review, 412). It may still be reached by a tunnel when the order runs; the promise keeps at
