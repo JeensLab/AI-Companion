@@ -172,6 +172,8 @@ final class CompanionRecovery {
         // «застрял» while every block under him was soil).
         // Not for a drop lying below (he walks to it), and not back down the steps he has just cut up a wall.
         if (destination.getY() < owner.getY() - 1.5 && !climbing && !owner.hasPendingLoot() && safeBelow(level, owner.blockPosition().below())) {
+            // On a stair of his mine the hole would cut his way up: he goes down beside it, and through it only where no side is fit.
+            if (ownStairFloor(owner.blockPosition().below()) && stepOffStairs(level)) return;
             digTarget = owner.blockPosition().below().immutable(); dig(level); return;
         }
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
@@ -249,6 +251,8 @@ final class CompanionRecovery {
         if (mine.inTunnel(cell) || mine.above().contains(cell) || mine.above().contains(cell.below()) || cell.equals(mine.entrance()) || cell.below().equals(mine.entrance())) return true;
         return mine.stands().contains(cell) || mine.stands().contains(cell.below());
     }
+    /** The floor of a stair of his mine: without it the next stair is two blocks up. The record keeps no dimension, a mine is dug in the Overworld only. */
+    private boolean ownStairFloor(BlockPos pos) { return owner.level().dimension() == Level.OVERWORLD && owner.work.mine.carriesStand(pos); }
     private boolean canJump(ServerLevel level) {
         BlockPos cell = owner.blockPosition();
         if (ownMineCell(cell) || !level.hasChunkAt(cell) || !level.getFluidState(cell).isEmpty() || !level.getBlockState(cell).canBeReplaced()
@@ -321,24 +325,38 @@ final class CompanionRecovery {
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
         directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
         for (Direction direction : directions) {
-            BlockPos step = feet.relative(direction), head = step.above(), floor = step.below();
-            if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue()) || step.distSqr(destination) >= feet.distSqr(destination)) continue;
-            if (!level.hasChunkAt(step) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || hot(level.getBlockState(floor))
-                    || !level.getFluidState(step).isEmpty() || !level.getFluidState(head).isEmpty() || nearFire(level, step) || nearFire(level, head)
-                    || gate(level.getBlockState(step)) || gate(level.getBlockState(head))
-                    || builds.test(step) || builds.test(head) || trap(level, step) || trap(level, head)) continue;
-            BlockPos closed = null;
-            for (BlockPos cell : new BlockPos[]{step, head})
-                if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) { closed = cell; break; }
-            if (closed != null && !safeToDig(level, closed)) continue;
-            stairDirection = direction;
-            owner.workStatus("Выбираюсь: прокапываю проход к цели.");
-            if (closed != null) { digTarget = closed.immutable(); dig(level); return true; }
-            stepUp = step.immutable(); stepFrom = feet; stepTicks = 0;
-            owner.getNavigation().stop();
-            return true;
+            if (feet.relative(direction).distSqr(destination) < feet.distSqr(destination) && stepInto(level, feet, direction, builds)) return true;
         }
         return false;
+    }
+    /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
+    private boolean stepOffStairs(ServerLevel level) {
+        BlockPos feet = owner.blockPosition();
+        java.util.function.Predicate<BlockPos> builds = CompanionPicking.sites(owner, level);
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos floor = feet.relative(direction).below();
+            if (!ownStairFloor(floor) && safeBelow(level, floor) && stepInto(level, feet, direction, builds)) return true;
+        }
+        return false;
+    }
+    /** The cell in front is dug two high if closed, then stepped into; false when it is no fit cell (see {@link #tunnelStep}). */
+    private boolean stepInto(ServerLevel level, BlockPos feet, Direction direction, java.util.function.Predicate<BlockPos> builds) {
+        BlockPos step = feet.relative(direction), head = step.above(), floor = step.below();
+        if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue())) return false;
+        if (!level.hasChunkAt(step) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || hot(level.getBlockState(floor))
+                || !level.getFluidState(step).isEmpty() || !level.getFluidState(head).isEmpty() || nearFire(level, step) || nearFire(level, head)
+                || gate(level.getBlockState(step)) || gate(level.getBlockState(head))
+                || builds.test(step) || builds.test(head) || trap(level, step) || trap(level, head)) return false;
+        BlockPos closed = null;
+        for (BlockPos cell : new BlockPos[]{step, head})
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) { closed = cell; break; }
+        if (closed != null && !safeToDig(level, closed)) return false;
+        stairDirection = direction;
+        owner.workStatus("Выбираюсь: прокапываю проход к цели.");
+        if (closed != null) { digTarget = closed.immutable(); dig(level); return true; }
+        stepUp = step.immutable(); stepFrom = feet; stepTicks = 0;
+        owner.getNavigation().stop();
+        return true;
     }
     /** Onto the step just cut; a step that cannot be taken is not tried again from the same cell. */
     private void stepUp() {
@@ -364,7 +382,7 @@ final class CompanionRecovery {
     private boolean safeToDig(ServerLevel level, BlockPos pos) {
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || owner.distanceToSqr(pos.getCenter()) > 16) return false;
         // A plug of his closes a cave: a way cut out of the rock does not go through it.
-        if (owner.work.mine.seals().contains(pos) || owner.work.mine.forbidden(pos)) return false;
+        if (owner.work.mine.seals().contains(pos) || owner.work.mine.forbidden(pos) || ownStairFloor(pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!(CompanionQuarry.soil(state) || rock(state) || state.is(net.minecraft.tags.BlockTags.LEAVES)) || state.getDestroySpeed(level, pos) < 0) return false;
         for (Direction direction : Direction.values()) {
