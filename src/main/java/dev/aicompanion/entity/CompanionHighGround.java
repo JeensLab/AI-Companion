@@ -83,7 +83,7 @@ final class CompanionHighGround extends Goal {
     private static final double TALL_REACHES = 1.7, LOW_REACHES = .7;
     /** How far a mob that shoots at him keeps him on the ground. */
     private static final double ARCHERS = 20;
-    /** How long with nobody about before he comes down, and how long after a column that did not stand before the next one is tried. */
+    /** How long with nobody about before he comes down, and how long after a column that did not go up before the next one is tried (one he was thrown off: {@link #LOOK_EVERY}). */
     private static final int CALM_TICKS = 40, RETRY_TICKS = 200;
     /** How often they are counted, and how long he stands with none of them in his reach (behind a fence, across a gap) before he leaves the column to fight on the ground. */
     private static final int COUNT_EVERY = 5, PATIENCE = 20 * 30, AFTER_PATIENCE = 20 * 60;
@@ -106,6 +106,10 @@ final class CompanionHighGround extends Goal {
     private int ran, lookAt;
     /** The goal is over; the column comes down now (nobody about), or is left standing. */
     private boolean over, takeDown;
+    /** The last column went up whole, or he was thrown off it half raised: with the crowd after him it is let go. One that found no room to go up is a block or two under his feet, and they are taken back as before. */
+    private boolean letGo;
+    /** A mob that stood where it reached him struck him on the last column. */
+    private boolean struckFromLedge;
     private int calm, idle, retryAt, hurtAt, height;
     /** His own tick until which a crowd that was found out of reach is not looked at again, and whether the last column was waited out with nobody coming at him. */
     private int unreachedUntil;
@@ -117,12 +121,25 @@ final class CompanionHighGround extends Goal {
     }
 
     @Override public boolean canUse() {
-        if (!c.highGroundOn || c.tickCount % COUNT_EVERY != 0 || c.inventoryViewers != 0 || !c.onGround() || c.temporaryPillar.isRecovering() || !(c.level() instanceof ServerLevel level)) return false;
-        if (c.temporaryPillar.leftStanding()) { settle(); return false; }
+        if (!c.highGroundOn || c.tickCount % COUNT_EVERY != 0 || c.inventoryViewers != 0 || !c.onGround() || !(c.level() instanceof ServerLevel level)) return false;
+        if (c.temporaryPillar.isRecovering()) {
+            // The crowd was out of his sight for a moment, or he was thrown off later: the descent that waits for the fight is let go as in settle().
+            if (letGo && c.temporaryPillar.heldForFight() && !c.temporaryPillar.onTop() && crowdAfterHim(level)) c.temporaryPillar.letGo();
+            return false;
+        }
+        if (c.temporaryPillar.leftStanding()) { settle(level); return false; }
+        if (c.temporaryPillar.hasLetGo() && !c.temporaryPillar.isActive() && about(c, level).isEmpty() && !shotAt(level)) {
+            // With nobody about: one or two of them left would hold the descent, and it his retreat, as before.
+            c.temporaryPillar.takeBack();
+            letGo = true;
+            struckFromLedge = false;
+            return false;
+        }
         // With no blade in his mine he walks away from a monster (CompanionCombat.StepOffGoal): a column would only hold him among them.
         // While the retreat moves him up his stairs the climb is the answer to a crowd: a column on a step went up to the roof, came down
-        // again and left him among them (ticket 122). At rest, or anywhere else, it stands as before.
-        if (c.work.expedition.fleeing()) return false;
+        // again and left him among them (ticket 122). At rest, or anywhere else, it stands as before; so it does where the retreat gets him nowhere,
+        // off his stairs with no way back to them on foot (ticket 166: eleven blows on one cell, dead there).
+        if (c.work.expedition.fleeing() && c.work.expedition.fight.gettingAway()) return false;
         if (c.tickCount < retryAt || c.temporaryPillar.isActive() || CompanionGuardWatch.watching(c) || c.combat.unarmedOnTask() || shotAt(level) || retreatDue()) return false;
         int after = 0, touching = 0, close = 0;
         List<Monster> foes = about(c, level);
@@ -131,13 +148,14 @@ final class CompanionHighGround extends Goal {
             if (c.distanceToSqr(foe) < TOUCH_SQR) touching++;
             if (c.distanceToSqr(foe) < CLOSE_SQR) close++;
         }
-        int need = c.getHealth() <= WARY_HEALTH ? HURT_CROWD : CROWD;
+        int need = need();
         if (after < need || shortest(foes) < LOW_REACHES || c.tickCount < unreachedUntil) return false;
         if (idledOut && !comeNear(foes)) return false;
         // The cheap answers first, and every no after the searches below is kept for a while: they are not repeated all through a fight.
         if (c.temporaryPillar.soilCarried() < LOW) return false;
         int fit = touching <= 1 ? heightFor(foes) : 0;
-        boolean here = fit > 0;
+        // Struck from a ledge on the last one, he raises none where a ledge is beside him again.
+        boolean here = fit > 0 && !(struckFromLedge && overlooked(level, c.blockPosition()));
         if (close <= 1 && !here) return false;
         // They are after him: can they get at him? Three across a ravine are not a crowd, and a column against them goes up and down for ever.
         if (reaching(foes, need) < need) return notNow();
@@ -194,7 +212,9 @@ final class CompanionHighGround extends Goal {
     private int heightFor(List<Monster> foes) {
         double least = shortest(foes);
         if (least < LOW_REACHES) return 0;
-        if (least >= TALL_REACHES && c.temporaryPillar.canStandUp(TALL)) return TALL;
+        // Thrown off a low one, he raises no tall one in the same fight: the small mob it was low for may be out of his sight now.
+        boolean low = c.temporaryPillar.hasLetGo() && height == LOW;
+        if (least >= TALL_REACHES && !low && c.temporaryPillar.canStandUp(TALL)) return TALL;
         return c.temporaryPillar.canStandUp(LOW) ? LOW : 0;
     }
 
@@ -274,12 +294,24 @@ final class CompanionHighGround extends Goal {
      * What becomes of the column left standing: taken down, the descent asked for at once (it waits for a fight to be over, and walks him
      * back to it: a fight that lasts, or one that took him a few cells off, ends with him at the column and its blocks in his bag). Too far
      * to come back, they are left where they are, and so they are on the retreat from his mine: the walk back to them is against the climb.
+     * With a crowd still after him nothing is asked for while he is on its top, and once he is off it they are let go until the fight is over: a descent that waits for
+     * the end of the fight forbids the next column and the retreat (ticket 166: thrown off among nine zombies, 260 ticks in a corner, dead).
      */
-    private void settle() {
+    private void settle(ServerLevel level) {
         BlockPos foot = c.temporaryPillar.foot();
         if (foot == null || c.distanceToSqr(foot.getX() + .5, foot.getY(), foot.getZ() + .5) > GIVE_UP_SQR || c.work.expedition.retreating()) c.temporaryPillar.abandon();
-        else c.temporaryPillar.requestCleanupAfterFight();
+        else if (!letGo || !crowdAfterHim(level)) c.temporaryPillar.requestCleanupAfterFight();
+        else if (!c.temporaryPillar.onTop()) c.temporaryPillar.letGo();
     }
+
+    /** Enough of them after him for a column, and not a crowd that the last one was waited out against. */
+    private boolean crowdAfterHim(ServerLevel level) {
+        int after = 0;
+        for (Monster foe : about(c, level)) if (crowd(foe) && foe.getTarget() == c) after++;
+        return !idledOut && after >= need();
+    }
+
+    private int need() { return c.getHealth() <= WARY_HEALTH ? HURT_CROWD : CROWD; }
 
     /**
      * The mobs about that strike with a blade or a fist: awake, in sight, fair game, no creeper (the guard has it) and none with a bow. Unlike
@@ -345,7 +377,7 @@ final class CompanionHighGround extends Goal {
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
     @Override public void start() {
-        over = takeDown = idledOut = false;
+        over = takeDown = idledOut = letGo = struckFromLedge = false;
         calm = idle = ran = 0;
         phase = run != null ? Phase.BREAK : Phase.RAISE;
         if (run != null) CompanionMiningNavigation.walk(c, run, RUN_SPEED);
@@ -401,9 +433,15 @@ final class CompanionHighGround extends Goal {
             c.combat.strike(nearest, c.getSensing().hasLineOfSight(nearest), false);
         }
         CompanionPillar.Outcome outcome = c.temporaryPillar.tickUp(height);
-        if (outcome == CompanionPillar.Outcome.FAILED) { retryAt = c.tickCount + RETRY_TICKS; over = true; }
+        // Thrown off it half raised the crowd is on him, and he tries again soon; one that does not go up here (a roof, no room) is not tried for long.
+        if (outcome == CompanionPillar.Outcome.FAILED) {
+            letGo = c.temporaryPillar.hasSupports() && !c.temporaryPillar.onTop();
+            retryAt = c.tickCount + (letGo ? LOOK_EVERY : RETRY_TICKS);
+            over = true;
+        }
         if (outcome != CompanionPillar.Outcome.READY) return;
         phase = Phase.STAND;
+        letGo = true;
         hurtAt = c.getLastHurtByMobTimestamp();
     }
 
@@ -418,7 +456,8 @@ final class CompanionHighGround extends Goal {
             hurtAt = c.getLastHurtByMobTimestamp();
             reached = foot != null && c.getLastHurtByMob() instanceof Monster by && (by instanceof RangedAttackMob || by.onGround() && by.getY() >= foot.getY() + REACHES_FROM);
         }
-        if (reached || c.onGround() && !c.temporaryPillar.onTop()) { retryAt = c.tickCount + RETRY_TICKS; over = true; return; }
+        struckFromLedge |= reached;
+        if (reached || c.onGround() && !c.temporaryPillar.onTop()) { retryAt = c.tickCount + LOOK_EVERY; over = true; return; }
         if (c.onGround() && foot != null && c.distanceToSqr(foot.getX() + .5, c.getY(), foot.getZ() + .5) > OFF_CENTRE_SQR) c.getMoveControl().setWantedPosition(foot.getX() + .5, c.getY(), foot.getZ() + .5, CENTRE_SPEED);
         if (nearest == null) { over = takeDown = ++calm > CALM_TICKS; return; }
         calm = 0;
