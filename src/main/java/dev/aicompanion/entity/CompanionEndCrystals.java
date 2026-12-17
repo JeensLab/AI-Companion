@@ -69,6 +69,8 @@ public final class CompanionEndCrystals {
     private int flightAt, scannedAt, fightCheckedAt = -FIGHT_CHECK_EVERY, worked, spent, landsAt;
     /** A pillar's crystal stands, his to shoot or not. */
     private boolean crystalsLeft;
+    /** The living dragons of his world, as last looked for. */
+    List<EnderDragon> dragons = List.of();
     private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldNoBow;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
     private boolean stopped;
@@ -157,8 +159,10 @@ public final class CompanionEndCrystals {
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
     private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder(); }
 
-    static boolean dragonNear(ServerLevel level, LivingEntity observer) {
-        for (EnderDragon dragon : level.getDragons())
+    static boolean dragonNear(ServerLevel level, LivingEntity observer) { return near(level.getDragons(), observer); }
+
+    private static boolean near(List<? extends EnderDragon> dragons, LivingEntity observer) {
+        for (EnderDragon dragon : dragons)
             if (dragon.distanceToSqr(observer) <= FIGHT_RANGE * FIGHT_RANGE) return true;
         return false;
     }
@@ -166,7 +170,8 @@ public final class CompanionEndCrystals {
     private boolean fightOn(ServerLevel level) {
         if (c.tickCount - fightCheckedAt < FIGHT_CHECK_EVERY) return fight;
         fightCheckedAt = c.tickCount;
-        boolean on = dragonNear(level, c);
+        dragons = List.copyOf(level.getDragons());
+        boolean on = near(dragons, c);
         // A fight over: the next one is told about again from the start.
         if (!on) { dragon.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;

@@ -30,7 +30,7 @@ public final class CompanionDragonArrows {
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_arrow"));
     /** He stands with the bow while the dragon is within the first, and shoots within the second: farther off it turns away before the arrow is there. */
     private static final double READY_RANGE = 64, SHOT_RANGE = 45;
-    /** Following, he lets the player go this far before he goes after them, and shoots again once this near. */
+    /** Following or guarding, he lets the player go this far off before he goes after them, and shoots again once this near. Level: a player up a pillar is not gone. */
     private static final double LEFT_BEHIND = 20, CAUGHT_UP = 10;
     /** So many arrows in a row past it, and he keeps the rest for this long. */
     private static final int MISSES = 12, REST = 20 * 30;
@@ -56,14 +56,14 @@ public final class CompanionDragonArrows {
     /** The fight is on and his own (asked by the crystals' reflex, which comes first): the dragon is in the air near enough, and he has arrows for it. */
     boolean wanted(ServerLevel level) {
         if (!on || c.tickCount < restUntil) return false;
-        if (c.following) {
+        if (c.following || c.protecting) {
             ServerPlayer player = c.getOwnerPlayer();
-            double away = player == null || player.level() != level ? 0 : c.distanceTo(player);
+            double away = player == null || player.level() != level ? 0 : player.position().subtract(c.position()).horizontalDistance();
             behind = away > (behind ? CAUGHT_UP : LEFT_BEHIND);
             if (behind) return false;
         }
         dragon = null;
-        for (EnderDragon one : level.getDragons())
+        for (EnderDragon one : c.endCrystals.dragons)
             if (flies(one) && c.distanceToSqr(one) <= READY_RANGE * READY_RANGE && (dragon == null || c.distanceToSqr(one) < c.distanceToSqr(dragon))) dragon = one;
         if (dragon == null) return false;
         if (c.archery.armed()) return true;

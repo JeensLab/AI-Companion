@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionDragonArrows;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
@@ -48,15 +49,18 @@ public final class CompanionDragonArrowTests {
     @AfterBatch(batch = "dragon_crystal") public static void afterCrystal(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_left") public static void afterLeft(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "dragon_guard") public static void afterGuard(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
-    /** The same arrow from the player, from him and from a skeleton: his takes off what the player's does, the skeleton's nothing, and his nothing either with the switch off. */
+    /** The same arrow of a Power bow from the player, from him and from a skeleton: his takes off what the player's does, the skeleton's nothing, and his nothing either with the switch off. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "dragon_hurt")
     public static void hisArrowHurtsTheDragonAsThePlayersDoes(GameTestHelper h) {
         CompanionEntity companion = archer(h, false);
         companion.setItem(0, ItemStack.EMPTY);
         EnderDragon dragon = dragon(h);
         Entity player = player(h, companion), skeleton = h.spawn(EntityType.SKELETON, new BlockPos(4, GROUND + 1, 4));
+        ItemStack bow = new ItemStack(Items.BOW);
+        bow.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.POWER), 5);
         float[] hurt = new float[4];
         Entity[] archers = {player, companion, skeleton, companion};
         for (int i = 0; i < archers.length; i++) {
@@ -66,7 +70,7 @@ public final class CompanionDragonArrowTests {
                 dragon.invulnerableTime = 0;
                 CompanionDragonArrows.setOn(companion, one != 3);
                 Vec3 under = dragon.position().add(0, -4, 0);
-                Arrow arrow = new Arrow(h.getLevel(), under.x, under.y, under.z, new ItemStack(Items.ARROW), null);
+                Arrow arrow = new Arrow(h.getLevel(), under.x, under.y, under.z, new ItemStack(Items.ARROW), bow);
                 arrow.setOwner(archers[one]);
                 arrow.shoot(0, 1, 0, 3F, 0F);
                 h.getLevel().addFreshEntity(arrow);
@@ -149,8 +153,15 @@ public final class CompanionDragonArrowTests {
 
     /** Following, he does not stand shooting while the player walks off. */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "dragon_left")
-    public static void thePlayerGoneFarHeComesAfterThem(GameTestHelper h) {
+    public static void thePlayerGoneFarHeComesAfterThem(GameTestHelper h) { comesAfterThePlayer(h, false); }
+
+    /** Nor guarding. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "dragon_guard")
+    public static void guardingThePlayerGoneFarHeComesAfterThem(GameTestHelper h) { comesAfterThePlayer(h, true); }
+
+    private static void comesAfterThePlayer(GameTestHelper h, boolean guarding) {
         CompanionEntity companion = archer(h, true);
+        if (guarding) companion.setProtecting(true);
         dragon(h);
         Vec3 away = h.absoluteVec(new Vec3(16.5, GROUND + 1, 28.5));
         h.runAtTickTime(60, () -> {
@@ -158,6 +169,38 @@ public final class CompanionDragonArrowTests {
             player(h, companion).teleportTo(away.x, away.y, away.z);
         });
         h.runAfterDelay(61, () -> h.succeedWhen(() -> h.assertTrue(companion.position().distanceTo(away) < 12, "He is " + companion.position().distanceTo(away) + " from the player")));
+    }
+
+    /** A real arrow sent by the worked-out flight meets what flies a circle, from eight points of it; the way looked over goes on past it, for who stands behind. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100, batch = "dragon_lead")
+    public static void theArrowMeetsWhatFliesACircle(GameTestHelper h) {
+        double radius = 12, speed = 1.2, turn = Math.toDegrees(speed / radius);
+        Vec3 from = h.absoluteVec(new Vec3(16.5, GROUND + 3, 16.5)), middle = from.add(0, 12, 0);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = GROUND; y <= GROUND + 31; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        StringBuilder missed = new StringBuilder();
+        for (int point = 0; point < 8; point++) {
+            double at = point * 45;
+            Vec3 target = round(middle, radius, at), moves = round(middle, radius, at + turn).subtract(target);
+            CompanionArrowFlight.Flight flight = CompanionArrowFlight.ahead(h.getLevel(), from, target, moves, turn);
+            h.assertTrue(flight != null, "No flight to the point " + point);
+            Arrow arrow = new Arrow(h.getLevel(), from.x, from.y, from.z, new ItemStack(Items.ARROW), null);
+            Vec3 way = flight.aim().subtract(from);
+            arrow.shoot(way.x, way.y, way.z, 3F, 0F);
+            double nearest = Double.MAX_VALUE;
+            for (int tick = 1; tick <= 20; tick++) {
+                arrow.tick();
+                nearest = Math.min(nearest, arrow.position().distanceTo(round(middle, radius, at + turn * tick)));
+            }
+            if (nearest > 1.5) missed.append(" point ").append(point).append(" by ").append(nearest);
+            double past = flight.path().getLast().distanceTo(from) - target.distanceTo(from);
+            // The walls of the arena are some blocks behind the circle, and the way ends at them.
+            if (past < 2) missed.append(" point ").append(point).append(" looked over only ").append(past).append(" past it");
+        }
+        h.succeedIf(() -> h.assertTrue(missed.isEmpty(), "Missed:" + missed));
+    }
+
+    private static Vec3 round(Vec3 middle, double radius, double degrees) {
+        return middle.add(radius * Math.cos(Math.toRadians(degrees)), 0, radius * Math.sin(Math.toRadians(degrees)));
     }
 
     /** On a pillar as the game builds them, after the arena is cleared. */
