@@ -39,7 +39,7 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     /** The mob's malus for the cell's type; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
-        if (ram != null && ram.hits(x + .5, y, z + .5, 0)) return -1;
+        if (ram != null && ram.hits(x + .5, y, z + .5, CompanionDragonRam.WALL)) return -1;
         float malus = mob.getPathfindingMalus(type);
         boolean settled = type == net.minecraft.world.level.pathfinder.PathType.DANGER_FIRE && malus > CompanionLava.SETTLED_MALUS
                 && CompanionLava.onlySettledLavaNear(mob.level(), x, y, z, pos -> getPathTypeFromState(mob.level(), pos));

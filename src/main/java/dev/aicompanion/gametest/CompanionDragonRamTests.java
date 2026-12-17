@@ -43,6 +43,7 @@ public final class CompanionDragonRamTests {
         FLIGHT.clear();
     }
     @AfterBatch(batch = "ram_sits") public static void afterSits(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "ram_round") public static void afterRound(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "ram_order") public static void afterOrder(ServerLevel level) { clean(level); }
 
     /** A real landing, from where it begins one in the End: he is out from under the wings before it is down, unhurt, and says why once. */
@@ -87,6 +88,25 @@ public final class CompanionDragonRamTests {
             dragon.discard();
         });
         h.succeedWhen(() -> h.assertTrue(dragon.isRemoved() && c.distanceTo(player) < 6, "Not back with the player: " + c.distanceTo(player)));
+    }
+
+    /** The player on the far side: he goes round the dragon to them and does not stop at its edge time and again to step out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "ram_round")
+    public static void heGoesRoundTheSittingDragonWithoutTurningBack(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = byThePortal(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        Vec3 here = h.absoluteVec(new Vec3(PORTAL + 22.5, 1, PORTAL - 3.5)), there = h.absoluteVec(new Vec3(PORTAL + .5, 1, PORTAL + 25.5));
+        c.moveTo(here.x, here.y, here.z);
+        player.teleportTo(there.x, there.y, there.z);
+        // Its head to -x, -z: the arena is behind it.
+        dragon(h, new Vec3(PORTAL + .5, 2, PORTAL + .5), EnderDragonPhase.SITTING_SCANNING, true).setYRot(315);
+        double[] nearest = {Double.MAX_VALUE};
+        h.onEachTick(() -> nearest[0] = Math.min(nearest[0], away(h, c)));
+        h.succeedWhen(() -> {
+            h.assertTrue(c.distanceTo(player) < 6, "Not with the player: " + c.distanceTo(player));
+            h.assertTrue(nearest[0] > 18, "Came within " + nearest[0] + " blocks of the portal");
+        });
     }
 
     /** The player's order comes first: called to the portal, he comes. */

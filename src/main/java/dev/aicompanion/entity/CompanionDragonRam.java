@@ -15,13 +15,16 @@ import java.util.function.BiFunction;
  * The dragon coming down on the exit portal, sitting there and taking off, as a player reads it: its wings hurt and throw whoever is near as
  * it comes and goes, its head hurts all the time it sits (EnderDragon.knockBack, hurt). He keeps clear of the portal from the moment it
  * comes down until it is gone, and of the ground before its head: that way it takes off, low. Part of what keeps him out of its breath
- * (CompanionDragonBreath), which walks him out and holds his ways off. An order of the player comes first.
+ * (CompanionDragonBreath), which walks him out and holds his ways off. Work the player ordered comes
+ * first, «come to me» too; told to stay or to guard he steps out all the same, as out of the breath.
  */
 final class CompanionDragonRam {
     /** Its wings get this far from the portal's middle as it lands (17.6 measured in the live End). Before its head it flies on low, for thirty blocks and more. */
     private static final double RING = 18, FRONT = 30;
     /** Before its head: less than this off the way it looks (degrees); from here back its wings stayed within the ring as it took off. */
     private static final double SIDE = 105;
+    /** His ways keep this much farther off: along the very edge his own steps would set him walking out again and again. */
+    static final double WALL = 1;
     /** How far past the edge he goes, and the places he goes to round the portal. */
     private static final double PAST = 1.5;
     private static final int PLACES = 24;
@@ -44,10 +47,10 @@ final class CompanionDragonRam {
 
     CompanionDragonRam(CompanionEntity c) { this.c = c; }
 
-    /** The dragon is at the portal, or coming down on it, and no order of the player keeps him there. */
+    /** The dragon is at the portal, or coming down on it, and no work the player ordered keeps him there (a deed of his own or a pillar he put up in a fight does not). */
     boolean on() {
         if (c.tickCount != tickedAt) { tickedAt = c.tickCount; look(); }
-        return on && !c.hasActiveWorkOrder();
+        return on && !((c.work.isActive() || c.isGatheringTask()) && c.busyForOrders());
     }
 
     private void look() {

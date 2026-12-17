@@ -88,7 +88,7 @@ final class CompanionDragonBreath {
 
     // No order cancels this, as with his air (CompanionBreath): an order waits while he walks out.
     boolean canUse() { return caught(MARGIN) || c.isAlive() && ram.hits(0); }
-    boolean canContinue() { return caught(CLEAR) || c.isAlive() && ram.hits(1); }
+    boolean canContinue() { return caught(CLEAR) || c.isAlive() && ram.hits(CompanionDragonRam.WALL); }
 
     void begin() { c.getNavigation().stop(); out = Set.of(); lookedAt = Long.MIN_VALUE / 2; caughtAt = c.level().getGameTime(); if (ram.hits(0)) ram.tell(); event("dragon_breath_caught"); }
     void end() { c.getNavigation().stop(); out = Set.of(); event("dragon_breath_out"); }
@@ -142,7 +142,7 @@ final class CompanionDragonBreath {
         List<AreaEffectCloud> clouds = around(x, y, z, WIDEST + CLEAR + EDGE, 3);
         AreaEffectCloud in = clouds.stream().filter(cloud -> near(cloud, x, y, z, MARGIN)).findFirst().orElse(null);
         // The player by the dragon at the portal: out of its way, at the place nearest to him, or where he is out of it already.
-        if (in == null && ram.on() && ram.hits(x, y, z, 1)) {
+        if (in == null && ram.on() && ram.hits(x, y, z, CompanionDragonRam.WALL)) {
             if (speak) ram.tell();
             // Asked every tick as he follows; the places are looked over with the ways out.
             if (c.level().getGameTime() - waitAt >= AGAIN) {
@@ -158,7 +158,7 @@ final class CompanionDragonBreath {
         if (length < .01) { dx = 1; dz = 0; length = 1; }
         for (int step = 1; step <= EDGE; step++) {
             BlockPos cell = standAt(x + dx / length * step, player.getBlockY(), z + dz / length * step);
-            if (cell != null && !near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR) && !(ram.on() && ram.hits(cell.getX() + .5, cell.getY(), cell.getZ() + .5, 1))) return cell;
+            if (cell != null && !near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR) && !(ram.on() && ram.hits(cell.getX() + .5, cell.getY(), cell.getZ() + .5, CompanionDragonRam.WALL))) return cell;
         }
         return null;
     }
@@ -174,7 +174,7 @@ final class CompanionDragonBreath {
     /** Along each ray round him, the first cell he can stand in that is clear of all the breath: the nearest ways out. */
     private Set<BlockPos> cellsOut() {
         List<AreaEffectCloud> clouds = around(c.getX(), c.getY(), c.getZ(), WIDEST + CLEAR + OUT, 3);
-        if (ram.hits(1)) {
+        if (ram.hits(CompanionDragonRam.WALL)) {
             Set<BlockPos> places = ram.places((x, z) -> standAt(x, c.getBlockY(), z));
             places.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5));
             if (!places.isEmpty()) return places;
