@@ -329,6 +329,8 @@ final class CompanionExpeditionFight {
         return now - cameNearer < CAUGHT_TICKS;
     }
 
+    boolean gettingAway() { return gettingAway(CompanionMineSite.wayOut(w.mine)); }
+
     /** A hostile mob within his reach, not one that shoots, struck him less than {@link #CAUGHT_TICKS} ago. */
     private boolean pressed() {
         LivingEntity by = owner.getLastHurtByMob();
