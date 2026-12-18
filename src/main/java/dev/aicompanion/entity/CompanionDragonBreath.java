@@ -151,6 +151,9 @@ final class CompanionDragonBreath {
                 places.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR));
                 int busy = c.work.route.busyAnswers();
                 Path way = places.isEmpty() ? null : c.work.route.toCells(places);
+                // On part of the way to a place while the whole way is searched (the search answers with it, unfinished): that place still.
+                Path walking = c.getNavigation().getPath();
+                if (way == null && walking != null && !walking.isDone() && places.contains(walking.getTarget())) way = walking;
                 // This tick's search cells spent: asked again next tick, the place before kept meanwhile.
                 if (c.work.route.busyAnswers() == busy) { waitAt = c.level().getGameTime(); wait = way == null ? null : way.getTarget(); }
             }
