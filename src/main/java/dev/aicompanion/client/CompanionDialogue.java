@@ -43,6 +43,34 @@ public final class CompanionDialogue {
     /** One place or a list of them: «12, 64, -30», «1, 2, 3; -4, 5, 6». */
     private static final String PLACES = "-?\\d+, -?\\d+, -?\\d+(?:; -?\\d+, -?\\d+, -?\\d+)*";
 
+    private static final int MODEL_VOICE_SENTENCES = 3;
+    private static final int MODEL_VOICE_CHARACTERS = 240;
+    // A model can start the next sentence in lowercase or put each step on a separate line.
+    private static final Pattern VOICE_END = Pattern.compile("(?U)[.!?…]+[»”\")]*+(?=\\s|$)|\\R|\\z");
+
+    public static String spokenModelReply(String text) {
+        String reply = text.strip();
+        if (reply.isEmpty()) return "";
+        var boundaries = VOICE_END.matcher(reply).region(0, Math.min(reply.length(), MODEL_VOICE_CHARACTERS + 1));
+        int end = 0, count = 0;
+        while (boundaries.find() && boundaries.end() <= MODEL_VOICE_CHARACTERS) {
+            String phrase = reply.substring(end, boundaries.end()).strip();
+            // Keep a numbered list marker with the instruction that follows it.
+            if (phrase.isEmpty() || phrase.matches("\\d+\\.")) continue;
+            end = boundaries.end();
+            if (++count == MODEL_VOICE_SENTENCES || end == reply.length()) break;
+        }
+        if (end > 0) return reply.substring(0, end).stripTrailing();
+        if (reply.length() <= MODEL_VOICE_CHARACTERS) return reply;
+
+        // A single very long sentence still needs a limit. Keep the final word whole when possible.
+        int limit = MODEL_VOICE_CHARACTERS - 1;
+        int cut = limit;
+        while (cut > 0 && !Character.isWhitespace(reply.charAt(cut))) cut--;
+        if (cut == 0) cut = Character.isLowSurrogate(reply.charAt(limit)) ? limit - 1 : limit;
+        return reply.substring(0, cut).stripTrailing() + "…";
+    }
+
     /**
      * What Oleg says aloud after work: the gist in a sentence or two. Lists of places, the bag, the recipe chain and coordinates
      * stay in the journal (game log 22.10: 465 characters of «minecraft:furnace на 21, 70, -129 … (проверено)» read aloud for a minute).
