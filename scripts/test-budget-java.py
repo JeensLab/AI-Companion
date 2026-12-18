@@ -137,20 +137,36 @@ def parameter_type(parameter, imports, wildcards):
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\s*\.\.\.\s*", "...", s)
     s = re.sub(r"\s*([<>,\[\]()])\s*", r"\1", s)
+    s = re.sub(r"\s*\.\s*", ".", s)
+
     # A simple type and its fully qualified form are the same type when an import names it
     # (the review, 396): compare both in the imported form, never by the spelling in the file.
-    # A package wildcard import names the same package: a bare class name from it is the
-    # package-qualified type (the review, 396).
+    # A package wildcard import names the same package; with several package wildcards a bare
+    # class name is kept bare, and a qualified name whose package is one of those wildcards is
+    # reduced to the same bare name (the review, 396). An explicit import still wins.
+    def canonical_fqn(match):
+        fqn = match.group(0)
+        pkg, name = fqn.rsplit(".", 1)
+        if len(wildcards) != 1 and pkg in wildcards and name[:1].isupper():
+            return name
+        return fqn
+
     def canonical(match):
         name = match.group(1)
         if name in imports:
-            return imports[name]
-        if wildcards and len(wildcards) == 1 and name[:1].isupper():
-            return wildcards[0] + "." + name
+            fqn = imports[name]
+            pkg = fqn.rsplit(".", 1)[0]
+            if len(wildcards) != 1 and pkg in wildcards:
+                return name
+            return fqn
+        if wildcards and name[:1].isupper():
+            if len(wildcards) == 1:
+                return wildcards[0] + "." + name
+            return name
         return name
 
+    s = re.sub(r"(?<![\w.])(?:[A-Za-z_$][\w$]*\.)+[A-Za-z_$][\w$]*(?![\w.])", canonical_fqn, s)
     s = re.sub(r"(?<![\w.])([A-Za-z_$][\w$]*)(?![\w.])", canonical, s)
-    s = re.sub(r"\s*\.\s*", ".", s)
     return s
 
 

@@ -615,6 +615,8 @@ d="$(make_git_fixture new-gametest-wildcard-fqn gameTestClassShareMin=40 gameTes
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.*;
 
 final class CompanionCharacterTests {
@@ -625,13 +627,15 @@ final class CompanionCharacterTests {
     public static void second(GameTestHelper h) { h.succeed(); }
 }
 EOF
-commit_all "$d" "existing tests with a wildcard package import"
+commit_all "$d" "existing tests with several wildcard package imports"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 9; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.*;
 
 final class CompanionCharacterTests {
@@ -642,14 +646,16 @@ final class CompanionCharacterTests {
     public static void second(GameTestHelper h) { h.succeed(); }
 }
 EOF
-commit_all "$d" "spell one parameter fully beside the wildcard import"
-check "new @GameTest fail (wildcard import and a qualified parameter are one type)" 1 '^FAIL: production Java changed but no test method was added' \
+commit_all "$d" "spell one parameter fully beside several wildcard imports"
+check "new @GameTest fail (several wildcard imports and a qualified parameter are one type)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 d="$(make_git_fixture new-gametest-wildcard-explicit gameTestClassShareMin=40 gameTestPoolMin=3260 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.*;
 
 final class CompanionCharacterTests {
@@ -660,13 +666,15 @@ final class CompanionCharacterTests {
     public static void second(GameTestHelper h) { h.succeed(); }
 }
 EOF
-commit_all "$d" "existing tests with a wildcard package import"
+commit_all "$d" "existing tests with several wildcard package imports"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 10; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -678,8 +686,50 @@ final class CompanionCharacterTests {
     public static void second(GameTestHelper h) { h.succeed(); }
 }
 EOF
-commit_all "$d" "add only an explicit import beside the wildcard import"
-check "new @GameTest fail (an explicit import beside a wildcard import adds no test)" 1 '^FAIL: production Java changed but no test method was added' \
+commit_all "$d" "add only an explicit import beside several wildcard imports"
+check "new @GameTest fail (an explicit import beside several wildcard imports adds no test)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-wildcard-new-method gameTestClassShareMin=40 gameTestPoolMin=3260 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
+import net.minecraft.gametest.framework.*;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+
+    @GameTest(template = "empty")
+    public static void second(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing tests with several wildcard package imports"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 11; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.*;
+import dev.aicompanion.entity.*;
+import net.minecraft.gametest.framework.*;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+
+    @GameTest(template = "empty")
+    public static void second(GameTestHelper h) { h.succeed(); }
+
+    @GameTest(template = "empty")
+    public static void fresh(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "add a real test method beside several wildcard imports"
+check "new @GameTest pass (a real new method beside several wildcard imports is counted)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
 # --- usage and configuration -------------------------------------------------------------------
