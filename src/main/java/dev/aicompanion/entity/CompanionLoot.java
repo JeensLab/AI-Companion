@@ -626,9 +626,7 @@ final class CompanionLoot {
      * the player's things he dropped) is his to fetch all the same.
      */
     private boolean behindThePlug(ItemEntity item) {
-        BlockPos plug = owner.work.mine.plug();
-        if (plug == null || owner.work.expedition.active() || owner.getY() < plug.getY() || owner.level().dimension() != net.minecraft.world.level.Level.OVERWORLD
-                || !owner.work.mine.belowPlug(item.blockPosition())) return false;
+        if (owner.work.expedition.active() || !CompanionExpeditionRetreat.shutOut(owner, item.blockPosition())) return false;
         CompoundTag data = item.getPersistentData();
         return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
     }

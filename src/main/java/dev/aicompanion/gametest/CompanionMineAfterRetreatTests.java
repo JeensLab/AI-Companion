@@ -24,6 +24,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.rel;
 import static dev.aicompanion.gametest.CompanionMineArena.report;
 import static dev.aicompanion.gametest.CompanionMineArena.start;
 import static dev.aicompanion.gametest.CompanionMineFightTests.armed;
+import static dev.aicompanion.gametest.CompanionMineFightTests.skeleton;
 import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 
 /**
@@ -35,7 +36,7 @@ import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 public final class CompanionMineAfterRetreatTests {
     private static final float HURT = 7, FIT = 18;
     /** The wound comes this many steps down; for the {@link #STAY_TICKS} after the trip he stays on the plug's level. */
-    private static final int WOUND_DEPTH = 8, STAY_TICKS = 600, TRIP_TICKS = 3000, FIRST_ZOMBIE = 3, ZOMBIES = 3, DROPS = 3, DROPS_AT = 12;
+    private static final int WOUND_DEPTH = 8, STAY_TICKS = 600, TRIP_TICKS = 3000, FIRST_ZOMBIE = 3, ZOMBIES = 3, DROPS = 3, DROPS_AT = 12, DROP_TARGET_BY = 200;
     /**
      * The pit away from the mine (the arena's diagonal corner, off every axis the stairs may run along): a ramp of {@link #RAMP} steps down from the
      * ground to a floor three blocks below it, still under the plug's height. {@link #HIT_EVERY}: ticks between the zombie's blows at the player.
@@ -52,6 +53,10 @@ public final class CompanionMineAfterRetreatTests {
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_ZOMBIES); }
 
+    /** A bow skeleton among the zombies below the plug does not draw him down into the crowd either. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToASkeletonAndZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_BOW); }
+
     /**
      * What the plug does not touch: a drop of his lying below the plug's height but off the mine, in a pit on lower ground (the plug stays in the
      * record until the next trip, wherever he goes), is fetched all the same.
@@ -64,7 +69,7 @@ public final class CompanionMineAfterRetreatTests {
     public static void withARetreatPlugStandingHeStillGoesDownToAZombieInAPitThatAttacksThePlayer(GameTestHelper h) { afterRetreat(h, Scene.PIT_FOE); }
 
     /** What the second half of the trip leaves below the plug and what lies in the pit away from the mine. */
-    private enum Scene { STAIRS_DROPS, STAIRS_ZOMBIES, PIT_DROP, PIT_FOE }
+    private enum Scene { STAIRS_DROPS, STAIRS_ZOMBIES, STAIRS_BOW, PIT_DROP, PIT_FOE }
 
     private static void afterRetreat(GameTestHelper h, Scene scene) {
         mountain(h, false);
@@ -79,10 +84,11 @@ public final class CompanionMineAfterRetreatTests {
         start(h, c, 1);
         long begun = h.getTick();
         long[] over = {-1};
-        boolean[] hurt = {false}, retreated = {false}, targeted = {false};
+        boolean[] hurt = {false}, retreated = {false}, saw = {false};
         long[] hitAt = {-1};
         Zombie[] foe = {null};
         List<Zombie> zombies = new ArrayList<>();
+        List<net.minecraft.world.entity.Mob> crowd = new ArrayList<>();
         h.onEachTick(() -> {
             String stage = c.expeditionStage();
             String trace = " | he at " + rel(h, c.blockPosition()).toShortString() + ", entrance " + rel(h, entrance).toShortString() + ", health " + c.getHealth()
@@ -104,11 +110,13 @@ public final class CompanionMineAfterRetreatTests {
                 if (!retreated[0] || !stage.isEmpty()) return;
                 over[0] = h.getTick();
                 h.assertTrue(c.mineSite().plug() != null, "SETUP: no plug of the retreat stands" + trace);
-                if (scene == Scene.STAIRS_ZOMBIES) for (int k = 0; k < ZOMBIES; k++) {
-                    // Stuck below the plug as the crowd of the real run was; standing, they are in sight and out of his reach.
-                    Zombie zombie = zombie(h, stairs.get(FIRST_ZOMBIE + k));
-                    zombie.setNoAi(true);
-                    zombies.add(zombie);
+                if (scene == Scene.STAIRS_ZOMBIES || scene == Scene.STAIRS_BOW) for (int k = 0; k < ZOMBIES; k++) {
+                    // Stuck below the plug as the crowd of the real run was; standing, they are in sight and out of his reach. The first of the bow crowd is a skeleton.
+                    boolean bow = scene == Scene.STAIRS_BOW && k == 0;
+                    net.minecraft.world.entity.Mob mob = bow ? skeleton(h, stairs.get(FIRST_ZOMBIE + k)) : zombie(h, stairs.get(FIRST_ZOMBIE + k));
+                    mob.setNoAi(true);
+                    crowd.add(mob);
+                    if (mob instanceof Zombie zombie) zombies.add(zombie);
                 }
                 else if (scene == Scene.PIT_FOE) {
                     // In the pit away from the mine, a zombie at the player, who waits at the top of the ramp: the guard's target, below the plug's height.
@@ -134,8 +142,8 @@ public final class CompanionMineAfterRetreatTests {
             }
             for (Zombie zombie : zombies) {
                 if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
-                targeted[0] |= zombies.contains(c.getTarget());
             }
+            for (net.minecraft.world.entity.Mob mob : crowd) saw[0] |= c.hasLineOfSight(mob);
             if (pit) {
                 // The plug stands all the while; what lies in the pit is none of its business.
                 h.assertTrue(c.mineSite().plug() != null, "SETUP: the plug is gone" + trace);
@@ -154,11 +162,13 @@ public final class CompanionMineAfterRetreatTests {
                 h.assertTrue(h.getTick() - over[0] < STAY_TICKS, "He did not " + (scene == Scene.PIT_DROP ? "fetch his drop from" : "strike the zombie in") + " the pit away from the mine in " + STAY_TICKS + " ticks" + trace);
                 return;
             }
+            h.assertTrue(crowd.isEmpty() || h.getTick() - over[0] < DROP_TARGET_BY || c.getTarget() == null, "A foe below the plug is still his target" + trace);
             // The plug is the top of his stairs: off it and down the steps below is the walk to the drops or to the zombies (the rest of the mine is far below).
             h.assertTrue(c.getBlockY() >= stairs.get(1).getY(), "He went down the steps below the plug" + trace);
             if (h.getTick() - over[0] < STAY_TICKS) return;
             // Not that he never saw them: a noAi zombie out of his sight would pass this test for nothing.
-            h.assertTrue(scene != Scene.STAIRS_ZOMBIES || targeted[0], "A zombie below the plug was never his target: the test did not meet the case it is about" + trace);
+            // He may notice them, but he lets them go: a target kept counts as a fight (no sleep, no deeds) until the next trip.
+            h.assertTrue(crowd.isEmpty() || saw[0], "He never saw the crowd below the plug: the test did not meet the case it is about" + trace);
             h.succeed();
         });
     }
