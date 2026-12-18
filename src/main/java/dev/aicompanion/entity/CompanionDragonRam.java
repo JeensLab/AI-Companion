@@ -16,13 +16,16 @@ import java.util.function.BiFunction;
  * it comes and goes, its head hurts all the time it sits (EnderDragon.knockBack, hurt). He keeps clear of the portal from the moment it
  * comes down until it is gone, and of the ground before its head: that way it takes off, low. Part of what keeps him out of its breath
  * (CompanionDragonBreath), which walks him out and holds his ways off. Work the player ordered comes
- * first, «come to me» too; told to stay or to guard he steps out all the same, as out of the breath.
+ * first, «come to me» too; told to stay or to guard he steps out all the same, as out of the breath. Sitting, it may be let in behind it
+ * ({@link #letIn()}, his blade at it, CompanionDragonBlade): its ring is then only the half before its head.
  */
 final class CompanionDragonRam {
     /** Its wings get this far from the portal's middle as it lands (17.6 measured in the live End). Before its head it flies on low: up to 49 blocks, the farther the narrower. */
     private static final double RING = 18, FRONT = 30, FAR = 50;
     /** Before its head: less than this off the way it looks (degrees); from here back its wings stayed within the ring as it took off; past FRONT they kept to the second. */
     private static final double SIDE = 105, FAR_SIDE = 65;
+    /** Let in behind a sitting dragon, the ground this far round from its way is its head's and neck's still (they reach 8 blocks and some 40° to each side, and it turns a few degrees a tick toward its player); each block of margin adds five. */
+    private static final double BEHIND = 115, BEHIND_PER_MARGIN = 5;
     /** His ways keep this much farther off: along the very edge his own steps would set him walking out again and again. */
     static final double WALL = 1;
     /** How far past the edge he goes, and the places he goes to round the portal. */
@@ -42,8 +45,10 @@ final class CompanionDragonRam {
     private BlockPos portal;
     private int lookedAt = -LOOK_EVERY, tickedAt = -1;
     private boolean on, sat, told;
+    /** The last tick the blade asked to be let in. */
+    private int letInAt = Integer.MIN_VALUE / 2;
     /** The way its head looks as it sits: the way it takes off. */
-    private double frontX, frontZ;
+    private double frontX, frontZ, frontAngle;
 
     CompanionDragonRam(CompanionEntity c) { this.c = c; }
 
@@ -67,8 +72,23 @@ final class CompanionDragonRam {
         if (sits || phase.getPhase() == EnderDragonPhase.LANDING) {
             if (!on) { portal = c.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, EndPodiumFeature.getLocation(dragon.getFightOrigin())); on = true; }
             sat = sits;
-            if (sits) { double yaw = Math.toRadians(dragon.getYRot()); frontX = Math.sin(yaw); frontZ = -Math.cos(yaw); }
+            if (sits) { double yaw = Math.toRadians(dragon.getYRot()); frontX = Math.sin(yaw); frontZ = -Math.cos(yaw); frontAngle = Math.atan2(frontZ, frontX); }
         } else if (on && (phase.getPhase() == EnderDragonPhase.DYING || dragon.getY() > portal.getY() + HIGH || Math.hypot(dragon.getX() - middleX(), dragon.getZ() - middleZ()) > GONE)) on = sat = false;
+    }
+
+    /** The blade is at the dragon this tick: held for a couple more, so that a goal that is not asked lets go of it by itself. */
+    void letIn() { letInAt = c.tickCount; }
+
+    private boolean letInNow() { return sat && c.tickCount - letInAt <= 2; }
+
+    /** The dragon while it sits (null: it does not, or none is near; taking off it no longer does, though the lane before its head holds) and the way its head looks. */
+    EnderDragon sitting() { return on() && dragon.getPhaseManager().getCurrentPhase() instanceof AbstractDragonSittingPhase ? dragon : null; }
+    double frontX() { return frontX; }
+    double frontZ() { return frontZ; }
+
+    /** How far round from the way the head looks the place x, z is, in degrees (0 to 180), seen from the portal's middle. */
+    double offFront(double x, double z) {
+        return Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(z - middleZ(), x - middleX()) - frontAngle)));
     }
 
     private double middleX() { return portal.getX() + .5; }
@@ -78,7 +98,7 @@ final class CompanionDragonRam {
     boolean hits(double x, double y, double z, double margin) {
         if (Math.abs(y - portal.getY()) > UP) return false;
         double dx = x - middleX(), dz = z - middleZ(), away = Math.hypot(dx, dz);
-        if (away < RING + margin) return true;
+        if (away < RING + margin) return !letInNow() || offFront(x, z) < BEHIND + BEHIND_PER_MARGIN * margin;
         return sat && away < FAR + margin && Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(dz, dx) - Math.atan2(frontZ, frontX)))) < (away < FRONT + margin ? SIDE : FAR_SIDE);
     }
 

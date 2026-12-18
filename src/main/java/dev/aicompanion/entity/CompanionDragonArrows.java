@@ -24,7 +24,8 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 /**
  * His arrows at the flying dragon, once no crystal stands to heal it. The game lets nobody but a player hurt it (EnderDragon.hurt), except by a
  * damage type of the tag always_hurts_ender_dragons: his arrow does the damage it always does, under a type of the mod that is in it. Aimed
- * ahead of the dragon along the turn it flies. Sitting on the portal it shrugs arrows off, anybody's, so none is sent then.
+ * ahead of the dragon along the turn it flies. Sitting on the portal it shrugs arrows off, anybody's, so none is sent then: his blade has it
+ * there ({@link CompanionDragonBlade}), under the same switch.
  */
 public final class CompanionDragonArrows {
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_arrow"));
@@ -45,7 +46,7 @@ public final class CompanionDragonArrows {
 
     CompanionDragonArrows(CompanionEntity c) { this.c = c; }
 
-    /** The player's switch «Стрелять в Дракона Края» (not saved). Off, the dragon is the player's alone, as by the game's rule. */
+    /** The player's switch «Бить Дракона Края» (not saved). Off, the dragon is the player's alone, as by the game's rule. */
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.dragon.on = on; }
 
     boolean shooting() { return shooting; }
@@ -55,13 +56,7 @@ public final class CompanionDragonArrows {
 
     /** The fight is on and his own (asked by the crystals' reflex, which comes first): the dragon is in the air near enough, and he has arrows for it. */
     boolean wanted(ServerLevel level) {
-        if (!on || c.tickCount < restUntil) return false;
-        if (c.following || c.protecting) {
-            ServerPlayer player = c.getOwnerPlayer();
-            double away = player == null || player.level() != level ? 0 : player.position().subtract(c.position()).horizontalDistance();
-            behind = away > (behind ? CAUGHT_UP : LEFT_BEHIND);
-            if (behind) return false;
-        }
+        if (!on || c.tickCount < restUntil || leftBehind(level)) return false;
         dragon = null;
         for (EnderDragon one : c.endCrystals.dragons)
             if (flies(one) && c.distanceToSqr(one) <= READY_RANGE * READY_RANGE && (dragon == null || c.distanceToSqr(one) < c.distanceToSqr(dragon))) dragon = one;
@@ -69,6 +64,17 @@ public final class CompanionDragonArrows {
         if (c.archery.armed()) return true;
         if (toldStart && !toldEmpty) { toldEmpty = true; c.endCrystals.say("Стрелять по дракону больше нечем."); }
         return false;
+    }
+
+    /** Whether the switch is on: for his blade at the sitting dragon too (CompanionDragonBlade). */
+    boolean enabled() { return on; }
+
+    /** Following or guarding, the player has gone far off: he comes after them rather than fight the dragon (the same lead for the bow and the blade). */
+    boolean leftBehind(ServerLevel level) {
+        if (!c.following && !c.protecting) return false;
+        ServerPlayer player = c.getOwnerPlayer();
+        double away = player == null || player.level() != level ? 0 : player.position().subtract(c.position()).horizontalDistance();
+        return behind = away > (behind ? CAUGHT_UP : LEFT_BEHIND);
     }
 
     /** Not by isSitting: hovering counts as that too, and is hurt by arrows. */

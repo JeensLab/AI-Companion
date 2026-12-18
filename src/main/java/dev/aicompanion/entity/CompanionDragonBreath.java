@@ -193,7 +193,7 @@ final class CompanionDragonBreath {
     }
 
     /** A cell at x, z near the height y with a floor under it and room for him. */
-    private BlockPos standAt(double x, int y, double z) {
+    BlockPos standAt(double x, int y, double z) {
         int bx = (int)Math.floor(x), bz = (int)Math.floor(z);
         for (int dy : new int[]{0, 1, -1, 2, -2, 3, -3}) {
             BlockPos feet = new BlockPos(bx, y + dy, bz);

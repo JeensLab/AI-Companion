@@ -359,6 +359,12 @@ final class CompanionEquipment {
             equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
     }
 
+    /** The best sword or axe in his hand, whatever he held (the bow of the crystals, a pickaxe); one in the hand stays unless a better lies in the bag. */
+    void takeMelee() {
+        ItemStack choice = bestWeapon(CompanionEquipment::isMelee), hand = c.getMainHandItem();
+        if (!choice.isEmpty() && (!isMelee(hand) || meleeScore(choice) > meleeScore(hand))) equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+    }
+
     /** Damage over time, not per blow: a wooden axe hits harder than a stone sword but twice as rarely, and loses a fight the sword wins. */
     private double meleeScore(ItemStack stack) { return equipmentScore(stack, EquipmentSlot.MAINHAND) * CompanionCombat.attackSpeed(stack); }
 
