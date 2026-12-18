@@ -127,7 +127,7 @@ def source_imports(code):
     return imports, wildcards
 
 
-def parameter_type(parameter, imports, wildcards):
+def parameter_type(parameter, imports, wildcards, known_types):
     s = parameter.strip()
     s = re.sub(r"@[\w.$]+(?:\([^)]*\))?", " ", s)
     s = re.sub(r"\bfinal\b", " ", s)
@@ -140,32 +140,22 @@ def parameter_type(parameter, imports, wildcards):
     s = re.sub(r"\s*\.\s*", ".", s)
 
     # A simple type and its fully qualified form are the same type when an import names it
-    # (the review, 396): compare both in the imported form, never by the spelling in the file.
-    # A package wildcard import names the same package; with several package wildcards a bare
-    # class name is kept bare, and a qualified name whose package is one of those wildcards is
-    # reduced to the same bare name (the review, 396). An explicit import still wins.
-    def canonical_fqn(match):
-        fqn = match.group(0)
-        pkg, name = fqn.rsplit(".", 1)
-        if len(wildcards) != 1 and pkg in wildcards and name[:1].isupper():
-            return name
-        return fqn
-
+    # (the review, 396): compare both in the fully qualified form, never by the spelling in
+    # the file. Explicit imports win; a package wildcard import is resolved through a class
+    # name known on either side of the change, so replacing a package import with explicit
+    # imports keeps the same key (the review, 396).
     def canonical(match):
         name = match.group(1)
         if name in imports:
-            fqn = imports[name]
-            pkg = fqn.rsplit(".", 1)[0]
-            if len(wildcards) != 1 and pkg in wildcards:
-                return name
-            return fqn
+            return imports[name]
         if wildcards and name[:1].isupper():
+            candidates = [pkg + "." + name for pkg in wildcards if pkg + "." + name in known_types]
+            if len(candidates) == 1:
+                return candidates[0]
             if len(wildcards) == 1:
                 return wildcards[0] + "." + name
-            return name
         return name
 
-    s = re.sub(r"(?<![\w.])(?:[A-Za-z_$][\w$]*\.)+[A-Za-z_$][\w$]*(?![\w.])", canonical_fqn, s)
     s = re.sub(r"(?<![\w.])([A-Za-z_$][\w$]*)(?![\w.])", canonical, s)
     return s
 
@@ -200,11 +190,11 @@ def parameters(code, open_paren):
     return result
 
 
-def method_key(name, params, imports, wildcards):
-    return name + "(" + ",".join(parameter_type(p, imports, wildcards) for p in params) + ")"
+def method_key(name, params, imports, wildcards, known_types):
+    return name + "(" + ",".join(parameter_type(p, imports, wildcards, known_types) for p in params) + ")"
 
 
-def test_methods(src):
+def test_methods(src, known_types=frozenset()):
     code = strip_java(src)
     imports, wildcards = source_imports(code)
     keys = set()
@@ -216,7 +206,7 @@ def test_methods(src):
             continue
         name = method.group(1)
         open_paren = end + method.end() - 1
-        keys.add(method_key(name, parameters(code, open_paren), imports, wildcards))
+        keys.add(method_key(name, parameters(code, open_paren), imports, wildcards, known_types))
     return keys
 
 
@@ -229,19 +219,40 @@ def git_show(root, rev, path):
         return ""
 
 
-def methods_at(root, rev):
+def sources_at(root, rev):
     try:
         paths = subprocess.check_output(
             ["git", "-C", root, "ls-tree", "-r", "--name-only", rev, "--", "src/main/java"],
             stderr=subprocess.DEVNULL,
         ).decode("utf-8", "replace").splitlines()
     except subprocess.CalledProcessError:
-        return set()
+        return {}
+    return {path: git_show(root, rev, path) for path in paths if path.endswith(".java")}
+
+
+def known_types_from(sources):
+    types = set()
+    if isinstance(sources, dict):
+        sources = list(sources.values())
+    for source in sources:
+        code = strip_java(source)
+        imports, _ = source_imports(code)
+        types.update(imports.values())
+        for match in re.finditer(r"(?<![\w.])(?:[A-Za-z_$][\w$]*\s*\.\s*)+[A-Za-z_$][\w$]*(?![\w.])", code):
+            types.add(re.sub(r"\s*\.\s*", ".", match.group(0)))
+    return types
+
+
+def methods_from(sources, known_types):
     keys = set()
-    for path in paths:
-        if path.endswith(".java"):
-            keys.update(test_methods(git_show(root, rev, path)))
+    for source in sources.values():
+        keys.update(test_methods(source, known_types))
     return keys
+
+
+def methods_at(root, rev):
+    sources = sources_at(root, rev)
+    return methods_from(sources, known_types_from(sources))
 
 
 def class_share(root):
@@ -266,8 +277,11 @@ def main():
         print(class_share(sys.argv[2]))
         return 0
     if command == "added" and len(sys.argv) == 5:
-        before = methods_at(sys.argv[2], sys.argv[3])
-        after = methods_at(sys.argv[2], sys.argv[4])
+        before_sources = sources_at(sys.argv[2], sys.argv[3])
+        after_sources = sources_at(sys.argv[2], sys.argv[4])
+        known = known_types_from(list(before_sources.values()) + list(after_sources.values()))
+        before = methods_from(before_sources, known)
+        after = methods_from(after_sources, known)
         print(len(after - before))
         return 0
     print("usage: test-budget-java.py class-share ROOT | added ROOT BASE HEAD", file=sys.stderr)

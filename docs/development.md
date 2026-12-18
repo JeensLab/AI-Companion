@@ -262,7 +262,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 
 CI следит, чтобы набор игровых тестов не усох: число обязательных тестов в сводке
 шардов сравнивается с нижним порогом из `gradle.properties` (`gameTestPoolMin`).
-Сейчас порог равен текущему числу на `main` — 3260; его можно только повышать,
+Сейчас порог равен текущему числу на `main` — 3264; его можно только повышать,
 когда тестов становится больше.
 
 Дополнительно проверяются доля файлов с `@GameTest` (`gameTestClassShareMin`)
@@ -281,7 +281,7 @@ CI следит, чтобы набор игровых тестов не усох
 | Вид | Где | Запуск | Порог |
 | --- | --- | --- | --- |
 | Модульные (unit) | `src/test/java` — сейчас каталога нет | JUnit 5 с `@Tag("unit")`, когда появятся; `./gradlew test` | `unitCoverageMin=0`; JaCoCo отложен |
-| Интеграционные игровые | `src/main/java/dev/aicompanion/gametest` и `*Tests.java` в других пакетах (`entity`, `client`) | `@GameTest`; `./gradlew runGameTestServer` или `runGameTestShardN` | `gameTestPoolMin=3260`, `gameTestClassShareMin=40` |
+| Интеграционные игровые | `src/main/java/dev/aicompanion/gametest` и `*Tests.java` в других пакетах (`entity`, `client`) | `@GameTest`; `./gradlew runGameTestServer` или `runGameTestShardN` | `gameTestPoolMin=3264`, `gameTestClassShareMin=40` |
 | Ручная проверка ОС | `src/test/macos` | вручную, вне гейта | — |
 
 ## Локальная разработка: компиляция и загрузка мода «на лету»
