@@ -628,6 +628,8 @@ final class CompanionStoneMining {
             if (!level.hasChunkAt(neighbor) || CompanionLava.at(level, neighbor)) return false;
             if (direction != Direction.DOWN && level.getBlockState(neighbor).getCollisionShape(level, neighbor).isEmpty()) exposed = true;
         }
+        // The floor of a step of his own mine is no stone to take: dug out, it leaves the way up with a hole.
+        if (exposed && CompanionQuarry.mineFloor(w.owner, pos)) return false;
         // Nobody standing on it, and no drop lying on it: mined from under a drop, the drop falls on into the hole below (marathon
         // 23.10, «долина»: a stone of his own fell two blocks down a crack of the ravine, where nobody could get it).
         return exposed && level.getEntities((net.minecraft.world.entity.Entity)null, new AABB(pos).move(0, 1, 0).inflate(0, 0.1D, 0),

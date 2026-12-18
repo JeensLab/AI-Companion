@@ -48,12 +48,15 @@ public final class CompanionPillar {
     public enum Outcome { WORKING, READY, FAILED }
 
     private record Support(BlockPos pos, BlockState state) { }
+    private record Left(BlockPos base, List<Support> supports) { }
     private record Column(BlockPos feet, Path path, int steps, double score) { }
 
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
     private final CompanionStandCells cells;
     private final List<Support> supports = new ArrayList<>();
+    /** The stands he was thrown off and let go in the middle of a fight ({@link #letGo}), the last one last. */
+    private final List<Left> left = new ArrayList<>();
     private BlockPos base;
     private BlockPos target;
     private BlockPos jumpCell;
@@ -271,6 +274,27 @@ public final class CompanionPillar {
         requestCleanup(false);
         heldForFight = stand && recovering;
     }
+
+    /** He was thrown off his stand with the crowd still about: it is no column of his until the fight is over ({@link #takeBack}), and keeps him from no other. */
+    public void letGo() {
+        left.add(new Left(base, List.copyOf(supports)));
+        supports.clear();
+        clearColumn();
+    }
+
+    public boolean hasLetGo() { return !left.isEmpty(); }
+
+    /** The fight is over: the last stand he let go is his again, left standing, to be taken down as any other. */
+    public void takeBack() {
+        if (isActive() || left.isEmpty()) return;
+        Left last = left.removeLast();
+        base = last.base();
+        supports.addAll(last.supports());
+        stand = leftStanding = true;
+    }
+
+    /** The descent asked for by {@link #requestCleanupAfterFight} is still to be made. */
+    public boolean heldForFight() { return heldForFight; }
 
     /** He stands on the top support of his column. */
     public boolean onTop() {
@@ -715,12 +739,14 @@ public final class CompanionPillar {
     }
 
     public void save(CompoundTag tag) {
-        if (base != null) {
-            tag.putLong("PillarBase", base.asLong());
+        // ponytail: one column is saved, the one he has or the last he let go; a second let go in the same fight stays in the world if the game is closed then.
+        Left last = base == null && !left.isEmpty() ? left.getLast() : new Left(base, supports);
+        if (last.base() != null) {
+            tag.putLong("PillarBase", last.base().asLong());
             tag.putString("PillarDimension", owner.level().dimension().location().toString());
         }
         ListTag saved = new ListTag();
-        for (Support support : supports) {
+        for (Support support : last.supports()) {
             CompoundTag entry = new CompoundTag();
             entry.putLong("Pos", support.pos().asLong());
             entry.putString("Block", BuiltInRegistries.BLOCK.getKey(support.state().getBlock()).toString());
@@ -732,6 +758,7 @@ public final class CompanionPillar {
     public void load(CompoundTag tag) {
         clearColumn();
         supports.clear();
+        left.clear();
         if (!tag.contains("PillarBase", Tag.TAG_LONG)) return;
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
