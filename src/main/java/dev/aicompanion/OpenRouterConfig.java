@@ -338,6 +338,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
 
+    /** Whether he shoots the End's dragon itself once its crystals are down. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_ARROWS = BUILDER
+            .comment("In the fight with the Ender Dragon, with no crystal left standing, his arrows go at the flying dragon and hurt it as a player's do; he may kill it. Off: the dragon is the player's alone, he only shoots the crystals.")
+            .translation("config.aicompanion.dragon_arrows")
+            .define("dragonArrows", true);
+
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
             .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
