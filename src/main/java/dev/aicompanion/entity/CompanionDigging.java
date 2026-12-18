@@ -6,6 +6,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -30,8 +32,8 @@ import java.util.function.Predicate;
  * stone, sand, gravel, clay, snow, leaves, ore, netherrack); stone and ore only with a tool of his that takes their drop, soft ground by
  * hand. What was made by hand is never touched: every natural block the player set down (CompanionPlayerBuilds), his building sites, nothing
  * within three blocks of a door, a bed or glass, and no block that holds up a torch, a ladder, a sign or a flower. No block beside a
- * liquid, no sand or gravel over a dug cell, and the floor under it stays whole. The same rules are asked again at every break, in the
- * world as it is by then.
+ * liquid, no sand or gravel over a dug cell, and the floor under it stays whole; so do the floors of the stairs of his own mine. The same
+ * rules are asked again at every break, in the world as it is by then.
  */
 final class CompanionDigging {
     /** The zone around a door, a bed or glass in which nothing is dug. */
@@ -48,6 +50,8 @@ final class CompanionDigging {
     private final BlockGetter level;
     private final boolean hardAllowed;
     private final Predicate<BlockPos> placed, sites, refused;
+    /** The floors of the stairs of his mine: with one dug out the next stair is two blocks up, and he stays below (run r155c, seed 7). */
+    private final Set<BlockPos> stairFloors;
     private final Map<BlockState, Float> prices = new HashMap<>();
     /** The doors, beds and glass of each cube of eight, as BlockPos longs: the zone is asked by distance to these, not by a scan of its cells. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<long[]> triggers = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -59,6 +63,8 @@ final class CompanionDigging {
         CompanionPlayerBuilds builds = server == null ? null : CompanionPlayerBuilds.get(server.getServer());
         this.placed = builds == null ? pos -> false : builds.placedStone(owner.getOwnerId(), server).or(builds.placedNatural(owner.getOwnerId(), server));
         this.sites = server == null ? pos -> false : CompanionPicking.sites(owner, server);
+        // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
+        this.stairFloors = owner.level().dimension() == Level.OVERWORLD ? owner.mineSite().stairFloors() : Set.of();
         this.refused = owner.getNavigation() instanceof CompanionNavigation nav ? nav::refusedDig : pos -> false;
     }
 
@@ -151,16 +157,20 @@ final class CompanionDigging {
 
     /** {@code head}: the upper block of the cell; what hangs from it (a hanging sign) is the cell's lower one, the lower block has only a floor under it. */
     private boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
-        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || !owner.leashAllows(pos)) return false;
+        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || stairFloors.contains(pos) || !owner.leashAllows(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
             // Under the head block is his own cell: what stands on its floor (a torch, a flower, a carpet) is no business of the block over it, only what hangs does.
-            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other);
+            // The floor torch in his own cell holds nothing of the wall beside it (he lights his stairs where he stands); any other torch marks a lit passage, and its walls stay.
+            boolean held = side == Direction.DOWN ? head && hangs(other) : holds(near, other) && !(floorTorch(other) && near.equals(owner.blockPosition()));
             if (!other.getFluidState().isEmpty() || held) return false;
         }
         return !zone(pos);
     }
+
+    /** A torch on the floor (not the wall one): it is held up by the block under it. */
+    private static boolean floorTorch(BlockState state) { return state.is(Blocks.TORCH) || state.is(Blocks.SOUL_TORCH) || state.is(Blocks.REDSTONE_TORCH); }
 
     /**
      * Hung from the block above it and popping off with it. ponytail: the known ceiling blocks of the game; a modded one is not in the list

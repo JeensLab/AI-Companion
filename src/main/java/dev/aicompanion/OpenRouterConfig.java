@@ -97,6 +97,14 @@ public final class OpenRouterConfig {
             .comment("How long he waits between remarks of his own, in percent of the usual pause (100 = as designed, 200 = twice as rare).")
             .translation("config.aicompanion.murmur_interval_percent")
             .defineInRange("murmurIntervalPercent", 100, 25, 400);
+    public static final ModConfigSpec.BooleanValue FOE_CALL = BUILDER
+            .comment("Call out a monster he newly sees by name («Зомби!») and glance at it, with no model request. Off: neither the word nor the glance; «Сзади!» and the fuse warnings stay.")
+            .translation("config.aicompanion.foe_call")
+            .define("foeCall", true);
+    public static final ModConfigSpec.IntValue FOE_CALL_SECONDS = BUILDER
+            .comment("Pause between two such calls, in seconds, however many monsters come. Under ten seconds it would be chatter; over ten minutes the switch is the better choice.")
+            .translation("config.aicompanion.foe_call_seconds")
+            .defineInRange("foeCallSeconds", 60, 10, 600);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
@@ -321,6 +329,12 @@ public final class OpenRouterConfig {
             .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards; in his mine he shuts the stairs the same way. Off: no blocks against a creeper, he strikes it as before.")
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
+
+    /** Whether he shoots the End's dragon itself once its crystals are down. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_ARROWS = BUILDER
+            .comment("In the fight with the Ender Dragon, with no crystal left standing, his arrows go at the flying dragon and hurt it as a player's do; he may kill it. Off: the dragon is the player's alone, he only shoots the crystals.")
+            .translation("config.aicompanion.dragon_arrows")
+            .define("dragonArrows", true);
 
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER

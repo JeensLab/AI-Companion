@@ -48,4 +48,23 @@ public final class CompanionStairApproachTests {
         });
     }
 
+    /** Ticket 167: a descent to stone planned over his own mine does not go through the floor of one of its steps. */
+    @GameTest(template = "tall_tree")
+    public static void aDescentToStoneIsNotPlannedThroughTheFloorOfHisMine(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 5; y++)
+            h.setBlock(new BlockPos(x,y,z), y == 0 ? Blocks.BEDROCK : y < 3 ? Blocks.STONE : Blocks.DIRT);
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 16,6,16);
+        oleg.setFollowing(false);
+        h.succeedWhen(() -> {
+            h.assertTrue(oleg.onGround(),"Not landed");
+            oleg.mineSite().clear();
+            var free = CompanionQuarry.find(oleg,8);
+            h.assertTrue(free != null,"No staircase fixture at " + oleg.blockPosition());
+            BlockPos floor = free.cells().getLast();
+            oleg.mineSite().start(floor.above(), net.minecraft.core.Direction.NORTH);
+            var kept = CompanionQuarry.find(oleg,8);
+            h.assertTrue(kept != null && !kept.cells().contains(floor),"The descent takes the floor of his step " + floor + ": " + kept);
+        });
+    }
+
 }

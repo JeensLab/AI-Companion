@@ -294,6 +294,9 @@ public final class CompanionMineSite {
     /** The air of the records the restarts replaced; empty in a save from before it was kept. */
     public Set<BlockPos> dug() { return Collections.unmodifiableSet(dug); }
 
+    /** Air he cut himself beside his stairs (a niche for a bench): his own, no cave to plug when a step is judged later. */
+    void ownAir(BlockPos cell) { if (entrance != null) remember(dug, cell.immutable(), MAX_DUG); }
+
     public void clear() {
         entrance = null;
         above.clear();
@@ -538,14 +541,24 @@ public final class CompanionMineSite {
         Set<BlockPos> own = new HashSet<>(stands);
         if (entrance != null) own.add(entrance);
         // The floor under a step is no cell to open either: a landing or a tunnel dug through it would drop the stairs below.
-        Set<BlockPos> shut = new HashSet<>(forbidden);
-        for (BlockPos stand : own) shut.add(stand.below());
-        // The way up a restart under the ground kept is his stairs too (run r3c4/void: new stairs cut back under it took a floor out of it).
-        for (BlockPos cell : above) shut.add(cell.below());
+        Set<BlockPos> shut = stairFloors();
+        shut.addAll(forbidden);
         return new CompanionShaftPlan.Avoid(Collections.unmodifiableSet(shut), (at, d) -> refused(at, d) || own.contains(at.relative(d)), this::shunned);
     }
 
-    /** Breaking the floor of a stand (also of the stairs above a restart) would open a hole under the step. */
+    /**
+     * The floors of all his stairs: of the stands, the entrance and the way above. The way up a restart under the ground kept is his stairs too
+     * (run r3c4/void: new stairs cut back under it took a floor out of it), and so is the one he cut up to the surface.
+     */
+    public Set<BlockPos> stairFloors() {
+        Set<BlockPos> floors = new HashSet<>();
+        for (BlockPos stand : stands) floors.add(stand.below());
+        if (entrance != null) floors.add(entrance.below());
+        for (BlockPos cell : above) floors.add(cell.below());
+        return floors;
+    }
+
+    /** Breaking the floor of a stand (also of the stairs above a restart) would open a hole under the step: {@link #stairFloors} for one cell. */
     public boolean carriesStand(BlockPos floor) {
         BlockPos above = floor.above();
         return above.equals(entrance) || stands.contains(above) || this.above.contains(above);

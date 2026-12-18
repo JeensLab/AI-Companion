@@ -16,6 +16,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -145,6 +146,31 @@ public final class CompanionIronTests {
             h.assertTrue(iron == 3, "Iron lost or doubled: " + iron);
             CompanionActionResult result = companion.workResult(id);
             h.assertTrue(result != null && result.status() == CompanionActionResult.Status.CANCELLED && result.message().contains("печи"), "Result: " + result);
+        });
+    }
+
+    /**
+     * Review of #405: «mine_ore diamond 2» with a stone pickaxe goes through the iron first, then the diamond search begins where he stands
+     * (the table, x=12), 10 blocks from the order's start (x=2). Diamond A at x=22 is in sight; diamond B at x=24 is caged with an air gap, so it
+     * is seen only once A is mined, and lies 22 blocks from the start (zone 16): the re-look must keep the zone of the diamond search, not of the start.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void reLookAfterTheIronDetourKeepsTheZoneOfTheDiamondSearch(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        var start = h.absoluteVec(new Vec3(2.5, 1, 16.5));
+        companion.teleportTo(start.x, start.y, start.z);
+        for (int x = 5; x <= 7; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(12, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(12, 1, 18), Blocks.FURNACE);
+        BlockPos a = new BlockPos(22, 1, 16), gap = new BlockPos(23, 1, 16), b = new BlockPos(24, 1, 16);
+        h.setBlock(a, Blocks.DIAMOND_ORE); h.setBlock(b, Blocks.DIAMOND_ORE);
+        for (BlockPos cage : new BlockPos[]{gap.above(), gap.north(), gap.south(), b.above(), b.north(), b.south(), b.east()}) h.setBlock(cage, Blocks.STONE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.STICK, 2)); companion.setItem(1, new ItemStack(Items.COAL, 1));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:diamond_ore", 2).success(), "Diamond order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(count(companion, Items.IRON_PICKAXE) == 1, "No iron pickaxe: " + report(companion) + " | " + companion.getLastTaskResult());
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.DIAMOND) == 2 && h.getBlockState(b).isAir(), report(companion) + " | " + companion.getLastTaskResult());
         });
     }
 

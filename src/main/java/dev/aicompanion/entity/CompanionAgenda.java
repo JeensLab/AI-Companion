@@ -580,11 +580,19 @@ public final class CompanionAgenda {
         if (milestone == null) return;
         // A top-up that stopped the plan before the mine is no failure of the mine: the next step goes down with what he has,
         // but only once the food and sticks are in the bag; otherwise the failed top-up counts like any failed step.
-        if (milestone.kind() == Kind.EXPEDITION && error == null && outcome != null && milestone.kitMinimum(CompanionFacts.of(c))
+        // No tree for the sticks of stone pickaxes is no end either: the iron one digs the rock as well while it has wear to spare (ticket 164).
+        if (milestone.kind() == Kind.EXPEDITION && error == null && outcome != null
                 && outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
-            goal.mineAsIs = true; goal.reason = reason(outcome.report());
-            data.setDirty();
-            return;
+            CompanionFacts left = CompanionFacts.of(c);
+            boolean minimum = milestone.kitMinimum(left);
+            boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
+                    && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
+            if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
+            if (minimum || woodless) {
+                goal.mineAsIs = true; goal.reason = reason(outcome.report());
+                data.setDirty();
+                return;
+            }
         }
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
@@ -619,7 +627,7 @@ public final class CompanionAgenda {
             if (milestone.kind() == Kind.EXPEDITION) { counter[0] = 0; goal.workTicks = 0; }
             return;
         }
-        // The iron is below what the ore search sees: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
+        // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
         if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironBeyondReach(outcome.report())) {
             goal.descendForOre = true; counter[1] = 0;
             return;
