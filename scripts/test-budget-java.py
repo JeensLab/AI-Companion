@@ -117,13 +117,17 @@ def annotation_end(code, start):
 
 def source_imports(code):
     imports = {}
-    for match in re.finditer(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+)\s*;", code):
+    wildcards = []
+    for match in re.finditer(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+(?:\*)?)\s*;", code):
         fqn = match.group(1)
-        imports[fqn.rsplit(".", 1)[-1]] = fqn
-    return imports
+        if fqn.endswith("*"):
+            wildcards.append(fqn[:-2].rstrip("."))
+        else:
+            imports[fqn.rsplit(".", 1)[-1]] = fqn
+    return imports, wildcards
 
 
-def parameter_type(parameter, imports):
+def parameter_type(parameter, imports, wildcards):
     s = parameter.strip()
     s = re.sub(r"@[\w.$]+(?:\([^)]*\))?", " ", s)
     s = re.sub(r"\bfinal\b", " ", s)
@@ -133,9 +137,19 @@ def parameter_type(parameter, imports):
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\s*\.\.\.\s*", "...", s)
     s = re.sub(r"\s*([<>,\[\]()])\s*", r"\1", s)
-    # A simple type and its fully qualified form are the same type when the import names it
+    # A simple type and its fully qualified form are the same type when an import names it
     # (the review, 396): compare both in the imported form, never by the spelling in the file.
-    s = re.sub(r"(?<![\w.])([A-Za-z_$][\w$]*)(?![\w.])", lambda m: imports.get(m.group(1), m.group(1)), s)
+    # A package wildcard import names the same package: a bare class name from it is the
+    # package-qualified type (the review, 396).
+    def canonical(match):
+        name = match.group(1)
+        if name in imports:
+            return imports[name]
+        if wildcards and len(wildcards) == 1 and name[:1].isupper():
+            return wildcards[0] + "." + name
+        return name
+
+    s = re.sub(r"(?<![\w.])([A-Za-z_$][\w$]*)(?![\w.])", canonical, s)
     s = re.sub(r"\s*\.\s*", ".", s)
     return s
 
@@ -170,13 +184,13 @@ def parameters(code, open_paren):
     return result
 
 
-def method_key(name, params, imports):
-    return name + "(" + ",".join(parameter_type(p, imports) for p in params) + ")"
+def method_key(name, params, imports, wildcards):
+    return name + "(" + ",".join(parameter_type(p, imports, wildcards) for p in params) + ")"
 
 
 def test_methods(src):
     code = strip_java(src)
-    imports = source_imports(code)
+    imports, wildcards = source_imports(code)
     keys = set()
     for match in re.finditer(r"@\s*(?:net\s*\.\s*minecraft\s*\.\s*gametest\s*\.\s*framework\s*\.\s*)?GameTest(?![A-Za-z])", code):
         end = annotation_end(code, match.start())
@@ -186,7 +200,7 @@ def test_methods(src):
             continue
         name = method.group(1)
         open_paren = end + method.end() - 1
-        keys.add(method_key(name, parameters(code, open_paren), imports))
+        keys.add(method_key(name, parameters(code, open_paren), imports, wildcards))
     return keys
 
 
