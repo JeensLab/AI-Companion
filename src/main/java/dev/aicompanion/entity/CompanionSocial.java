@@ -86,6 +86,8 @@ final class CompanionSocial {
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        // A fuse warning still being heard is not cut by «Ай!» (the newest warning wins on the client); a fuse still cuts this one.
+        if (warningHeard()) return false;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "line", event.name());

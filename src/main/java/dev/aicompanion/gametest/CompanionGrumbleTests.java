@@ -114,6 +114,18 @@ public final class CompanionGrumbleTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree", batch = "grumble_fuse", timeoutTicks = 100)
+    public static void aBlowWhileAFuseWarningIsHeardDoesNotCutIt(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        readyToTalk(h, c);
+        h.getLevel().playSound(null, c.blockPosition(), net.minecraft.sounds.SoundEvents.TNT_PRIMED, net.minecraft.sounds.SoundSource.BLOCKS, 1, 1);
+        int warned = c.socialSequence();
+        h.assertTrue(warned == 1 && Event.TNT.lines().contains(CompanionConversation.stripLine(c.socialObservation())), "No fuse warning: " + c.socialObservation());
+        hit(c, p);
+        h.assertTrue(c.socialSequence() == warned, "A blow's word cut the fuse warning: " + c.socialObservation());
+        h.succeed();
+    }
+
     @GameTest(template = "tall_tree", batch = "grumble_off", timeoutTicks = 100)
     public static void withTheSwitchOffHeSaysNothingAndAnotherPlayersOrAMobsBlowGetsNoWordEither(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion(); var p = rig.player();
