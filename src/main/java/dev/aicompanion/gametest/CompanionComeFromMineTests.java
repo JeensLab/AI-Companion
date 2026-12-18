@@ -37,6 +37,10 @@ public final class CompanionComeFromMineTests {
     private static final int SHELL = 6;
     /** A stone order of a few blocks: the floor of the next step is the nearest one. */
     private static final int STONES = 3;
+    /** The stair of the scenes with the player under or behind the stairs, and how far from it he is: more than four cells, or standing still is near enough. */
+    private static final int STAIR = 8, AWAY = 4;
+    /** Ticks a rescue of a few blocks is done in; with the floor over his head never dug it took six minutes. */
+    private static final int SOON = 1000;
 
     private CompanionComeFromMineTests() { }
 
@@ -77,6 +81,103 @@ public final class CompanionComeFromMineTests {
             h.assertTrue(order[0] != 0, "Not ordered yet");
             CompanionActionResult result = ended(h, c, order[0]);
             h.assertTrue(result.success(), "He said «" + result.message() + "» | " + report(c));
+        });
+    }
+
+    /**
+     * Ticket 167: the player is in a cave under the stairs, with no way to him. The self-rescue dug the block under its own feet, the floor of the stair he
+     * stood on. He steps aside first and goes down there. Without «Пробивать проход», which would find its own way round the stairs.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void goesDownToThePlayerUnderHisStairsBesideThem(GameTestHelper h) { goesDown(h, true, 3); }
+
+    /** The cave is deeper, with more than one block of rock over it: beside the stair he must stand clear of its edge, or he hangs on it over the hole. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void goesDownToThePlayerDeepUnderHisStairsBesideThem(GameTestHelper h) { goesDown(h, true, 6); }
+
+    /** The same with nothing to dig on either side of the stair: he still comes, through the floor. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void goesDownToThePlayerThroughTheStairWithNoSideToTake(GameTestHelper h) { goesDown(h, false, 3); }
+
+    private static void goesDown(GameTestHelper h, boolean sides, int deep) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos stand = stairs.get(STAIR), cave = stand.below(deep);
+        hollow(h, cave.offset(-1, 0, 0), cave.offset(1, 1, AWAY));
+        if (!sides) for (BlockPos side : List.of(stand.east(), stand.west())) for (int up = 0; up < 3; up++)
+            h.getLevel().setBlock(side.above(up), Blocks.POLISHED_ANDESITE.defaultBlockState(), 2 | 16);
+        // One shaft on one side is all he needs: the other wall stays shut.
+        if (sides) h.onEachTick(() -> h.assertTrue(!h.getLevel().getBlockState(stand.east()).isAir() || !h.getLevel().getBlockState(stand.west()).isAir(), "He opened both walls of the stair | " + report(c)));
+        comesTo(h, c, sides ? stairs : null, stand, cave.south(AWAY), true);
+    }
+
+    /** The player in a pocket behind the stairs, level with him: the block between is the floor of the next stair up. He may fail to come, the stairs stay whole. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void calledFromBehindHisStairsHeLeavesTheirFloorsAlone(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos stand = stairs.get(STAIR), pocket = stand.south(AWAY + 1);
+        hollow(h, pocket, pocket.above());
+        comesTo(h, c, stairs, stand, pocket, false);
+    }
+
+    /** Shut in right under his own stairs and called from the surface: the block over his head is their floor, the way up is cut beside or under it. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void shutInUnderHisStairsHeCutsHisWayUpPastThem(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos cell = stairs.get(STAIR).below(3);
+        hollow(h, cell, cell.above());
+        comesTo(h, c, stairs, cell, stairs.getFirst().south(AWAY), true);
+    }
+
+    /** Shut in under his stairs and following the player, who stands on the next one down: no way past them leads nearer, so the floor over his head goes in the end. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = SOON, skyAccess = true)
+    public static void shutInUnderHisStairsBesideThePlayerHeGetsOut(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos stand = stairs.get(STAIR), player = stairs.get(STAIR + 1), cell = stand.below(3);
+        hollow(h, cell, cell.above());
+        c.setDigThrough(false);
+        c.teleportTo(cell.getX() + .5, cell.getY(), cell.getZ() + .5);
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(player.getX() + .5, player.getY(), player.getZ() + .5);
+        c.setFollowing(true);
+        h.succeedWhen(() -> h.assertTrue(c.getY() >= stand.getY() - 1, "He stays shut in at " + c.blockPosition().toShortString() + " | " + report(c)));
+    }
+
+    private static void hollow(GameTestHelper h, BlockPos from, BlockPos to) {
+        for (BlockPos cell : BlockPos.betweenClosed(from, to)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+    }
+
+    /** «Иди ко мне» from {@code from} to the player at {@code to}; {@code stairs}: the stands whose floors must stay, null if they may go. */
+    private static void comesTo(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs, BlockPos from, BlockPos to, boolean arrives) {
+        c.setFollowing(false);
+        c.setDigThrough(false);
+        c.teleportTo(from.getX() + .5, from.getY(), from.getZ() + .5);
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5);
+        long[] order = {0};
+        boolean[] dug = {false};
+        h.runAfterDelay(SETTLE, () -> {
+            h.assertTrue(c.startWork("come", "", 1).success(), "«Ко мне» not accepted: " + c.getLastTaskResult());
+            order[0] = c.activeWorkId();
+        });
+        h.onEachTick(() -> {
+            String status = c.getLastTaskResult();
+            dug[0] |= status.startsWith("Выбираюсь") || status.startsWith("Расчищаю") || status.startsWith("Спускаюсь");
+            if (stairs == null) return;
+            for (BlockPos stand : stairs)
+                h.assertTrue(!h.getLevel().getBlockState(stand.below()).isAir(), "He dug out the floor of his stair at " + stand.toShortString() + ", standing at " + c.blockPosition().toShortString() + " | " + report(c));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(order[0] != 0, "Not called yet");
+            CompanionActionResult result = ended(h, c, order[0]);
+            h.assertTrue(dug[0], "The self-rescue never dug, the scene proves nothing | " + report(c));
+            h.assertTrue(stairs != null || h.getLevel().getBlockState(from.below()).isAir(), "He came without digging through the stair | " + report(c));
+            h.assertTrue(result.success() || !arrives, "He said «" + result.message() + "» at " + c.blockPosition().toShortString() + " | " + report(c));
         });
     }
 

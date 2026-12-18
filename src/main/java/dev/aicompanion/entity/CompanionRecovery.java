@@ -47,6 +47,8 @@ final class CompanionRecovery {
     private Direction stairDirection;
     private BlockPos stepUp, stepFrom;
     private int stepTicks;
+    /** The cell beside a stair of his mine where he goes down instead of through the stair, from its choice to the end of the shaft under it. */
+    private BlockPos aside;
     private final java.util.Set<Long> blockedStairs = new java.util.HashSet<>();
     /**
      * The player's height over the last second (one slot a tick), and whether he fell: 8+ blocks down in that time. Free fall
@@ -128,7 +130,7 @@ final class CompanionRecovery {
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
-        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = null; blockedStairs.clear();
+        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear();
         destination = owner.recoveryDestination(); start = owner.position();
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
@@ -136,7 +138,7 @@ final class CompanionRecovery {
     }
     void cancel() {
         restoreHand();
-        active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = null;
+        active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null;
         breaking.reset(); retryAfter = owner.level().getGameTime() + 40; leaveBench();
     }
     void tick() {
@@ -167,11 +169,14 @@ final class CompanionRecovery {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
         }
+        if (aside != null && goAside(level)) return;
         // Down like a player (a pillar, a ledge with no way off): the block under the feet is dug where ground is seen at most
         // three blocks lower — a drop that does not hurt (marathon 23.10: on a pillar of soil seven high, «иди ко мне» ended in
         // «застрял» while every block under him was soil).
         // Not for a drop lying below (he walks to it), and not back down the steps he has just cut up a wall.
         if (destination.getY() < owner.getY() - 1.5 && !climbing && !owner.hasPendingLoot() && safeBelow(level, owner.blockPosition().below())) {
+            // On a stair of his mine the hole would cut his way up: he goes down beside it, and through it only where no side is fit.
+            if (ownStairFloor(owner.blockPosition().below()) && stepOffStairs(level)) return;
             digTarget = owner.blockPosition().below().immutable(); dig(level); return;
         }
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
@@ -194,6 +199,9 @@ final class CompanionRecovery {
         if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER && owner.portals.walking() && tunnelStep(level)) return;
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
+        // Shut in right under his own stairs: their floor goes last.
+        BlockPos roof = owner.blockPosition().above(2);
+        if (destination.getY() > owner.getY() + 1.5 && ownStairFloor(roof) && diggable(level, roof)) { digTarget = roof.immutable(); dig(level); return; }
         // An item just dislodged above the mob may still be falling toward pickup range.
         if (owner.hasPendingLoot() && elapsed < 150) return;
         stop(false);
@@ -249,6 +257,8 @@ final class CompanionRecovery {
         if (mine.inTunnel(cell) || mine.above().contains(cell) || mine.above().contains(cell.below()) || cell.equals(mine.entrance()) || cell.below().equals(mine.entrance())) return true;
         return mine.stands().contains(cell) || mine.stands().contains(cell.below());
     }
+    /** The floor of a stair of his mine: without it the next stair is two blocks up. The record keeps no dimension, a mine is dug in the Overworld only. */
+    private boolean ownStairFloor(BlockPos pos) { return owner.level().dimension() == Level.OVERWORLD && owner.work.mine.carriesStand(pos); }
     private boolean canJump(ServerLevel level) {
         BlockPos cell = owner.blockPosition();
         if (ownMineCell(cell) || !level.hasChunkAt(cell) || !level.getFluidState(cell).isEmpty() || !level.getBlockState(cell).canBeReplaced()
@@ -321,24 +331,58 @@ final class CompanionRecovery {
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
         directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
         for (Direction direction : directions) {
-            BlockPos step = feet.relative(direction), head = step.above(), floor = step.below();
-            if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue()) || step.distSqr(destination) >= feet.distSqr(destination)) continue;
-            if (!level.hasChunkAt(step) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || hot(level.getBlockState(floor))
-                    || !level.getFluidState(step).isEmpty() || !level.getFluidState(head).isEmpty() || nearFire(level, step) || nearFire(level, head)
-                    || gate(level.getBlockState(step)) || gate(level.getBlockState(head))
-                    || builds.test(step) || builds.test(head) || trap(level, step) || trap(level, head)) continue;
-            BlockPos closed = null;
-            for (BlockPos cell : new BlockPos[]{step, head})
-                if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) { closed = cell; break; }
-            if (closed != null && !safeToDig(level, closed)) continue;
-            stairDirection = direction;
-            owner.workStatus("Выбираюсь: прокапываю проход к цели.");
-            if (closed != null) { digTarget = closed.immutable(); dig(level); return true; }
-            stepUp = step.immutable(); stepFrom = feet; stepTicks = 0;
-            owner.getNavigation().stop();
+            if (feet.relative(direction).distSqr(destination) < feet.distSqr(destination) && stepInto(level, feet, direction, builds)) return true;
+        }
+        return false;
+    }
+    /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
+    private boolean stepOffStairs(ServerLevel level) {
+        BlockPos feet = owner.blockPosition();
+        java.util.function.Predicate<BlockPos> builds = CompanionPicking.sites(owner, level);
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos side = feet.relative(direction);
+            if (ownStairFloor(side.below()) || !safeBelow(level, side.below()) || !stepInto(level, feet, direction, builds)) continue;
+            aside = side.immutable();
             return true;
         }
         return false;
+    }
+    /**
+     * The way down beside the stair, once chosen: in, to the middle of the cell (at its edge the stair holds him over the hole) and straight down.
+     * What he dug may still lie about, it is no reason to open the walls meanwhile. False when it ends: the rescue goes on as usual.
+     */
+    private boolean goAside(ServerLevel level) {
+        BlockPos feet = owner.blockPosition();
+        if (feet.getX() == aside.getX() && feet.getZ() == aside.getZ() && feet.getY() <= aside.getY()) {
+            if (destination.getY() < owner.getY() - 1.5 && !ownStairFloor(feet.below()) && safeBelow(level, feet.below())) {
+                if (Math.abs(owner.getX() - feet.getX() - .5) > .15 || Math.abs(owner.getZ() - feet.getZ() - .5) > .15) {
+                    owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(feet.getX() + .5, feet.getY(), feet.getZ() + .5, .6); return true;
+                }
+                digTarget = feet.below().immutable(); dig(level); return true;
+            }
+        } else if (feet.getY() == aside.getY() && feet.distManhattan(aside) == 1
+                && stepInto(level, feet, Direction.getNearest(aside.getX() - feet.getX(), 0, aside.getZ() - feet.getZ()), CompanionPicking.sites(owner, level))) return true;
+        aside = null;
+        return false;
+    }
+    /** The cell in front is dug two high if closed, then stepped into; false when it is no fit cell (see {@link #tunnelStep}). */
+    private boolean stepInto(ServerLevel level, BlockPos feet, Direction direction, java.util.function.Predicate<BlockPos> builds) {
+        BlockPos step = feet.relative(direction), head = step.above(), floor = step.below();
+        if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue())) return false;
+        if (!level.hasChunkAt(step) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || hot(level.getBlockState(floor))
+                || !level.getFluidState(step).isEmpty() || !level.getFluidState(head).isEmpty() || nearFire(level, step) || nearFire(level, head)
+                || gate(level.getBlockState(step)) || gate(level.getBlockState(head))
+                || builds.test(step) || builds.test(head) || trap(level, step) || trap(level, head)) return false;
+        BlockPos closed = null;
+        for (BlockPos cell : new BlockPos[]{step, head})
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) { closed = cell; break; }
+        if (closed != null && !safeToDig(level, closed)) return false;
+        stairDirection = direction;
+        owner.workStatus("Выбираюсь: прокапываю проход к цели.");
+        if (closed != null) { digTarget = closed.immutable(); dig(level); return true; }
+        stepUp = step.immutable(); stepFrom = feet; stepTicks = 0;
+        owner.getNavigation().stop();
+        return true;
     }
     /** Onto the step just cut; a step that cannot be taken is not tried again from the same cell. */
     private void stepUp() {
@@ -361,7 +405,8 @@ final class CompanionRecovery {
         return null;
     }
     private record ListDirection(Direction direction, double score) { }
-    private boolean safeToDig(ServerLevel level, BlockPos pos) {
+    private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
+    private boolean diggable(ServerLevel level, BlockPos pos) {
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || owner.distanceToSqr(pos.getCenter()) > 16) return false;
         // A plug of his closes a cave: a way cut out of the rock does not go through it.
         if (owner.work.mine.seals().contains(pos) || owner.work.mine.forbidden(pos)) return false;
@@ -429,7 +474,8 @@ final class CompanionRecovery {
         return false;
     }
     private boolean safeTarget(ServerLevel level, BlockPos pos) {
-        return pos.equals(owner.blockPosition().below()) ? safeBelow(level, pos) : safeToDig(level, pos);
+        if (pos.equals(owner.blockPosition().below())) return safeBelow(level, pos);
+        return pos.equals(owner.blockPosition().above(2)) ? diggable(level, pos) : safeToDig(level, pos);
     }
     private void dig(ServerLevel level) {
         BlockState state = level.getBlockState(digTarget);
@@ -498,7 +544,7 @@ final class CompanionRecovery {
     private void stop(boolean success) {
         restoreHand();
         if (success && (placed > 0 || dug > 0)) owner.routeRecovered();
-        active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = null; breaking.reset();
+        active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null; breaking.reset();
         retryAfter = owner.level().getGameTime() + (success ? 40 : 200);
         // With no work running, the status still holds the result of the finished one (game log 22.10: «Выбрался…» replaced it).
         if (owner.hasActiveWorkOrder()) owner.workStatus(success ? "Выбрался, продолжаю задачу." : "Здесь пока не получилось выбраться безопасным способом.");
