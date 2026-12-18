@@ -306,8 +306,10 @@ public final class CompanionChatScreen extends Screen {
                 return;
             }
         }
-        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type()))
-            addVoiceReply(CompanionDialogue.acknowledge(actions), trace, "local_acknowledgement");
+        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type())) {
+            String acknowledgement = CompanionDialogue.acknowledge(actions);
+            if (!acknowledgement.isBlank()) addVoiceReply(acknowledgement, trace, "local_acknowledgement");
+        }
         runLocalActions(actions, null, trace, asked);
     }
 
