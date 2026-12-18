@@ -33,6 +33,10 @@ final class CompanionDragonRam {
     /** How far past the edge he goes, and the places he goes to round the portal. */
     private static final double PAST = 1.5;
     private static final int PLACES = 24;
+    /** Out of its way he looks for ground this far up or down from his feet: round the portal the End rises and falls, and a player builds there. Whether he can get there is the search's to say. */
+    // ponytail: ceiling: ground out of its way only past a rise of more than ten is not found, and he stays where he is, as before;
+    // upgrade: look along each place's column from the heightmap down.
+    static final int CLIMB = 10;
     /** Off the portal it is gone once this high over it or this far from it. */
     private static final double HIGH = 10, GONE = 35;
     /** Farther than this from the portal, or so far over or under it, he has nothing to do with it. */
@@ -136,13 +140,16 @@ final class CompanionDragonRam {
             double angle = 2 * Math.PI * i / PLACES, x = Math.cos(angle), z = Math.sin(angle);
             for (double away : new double[]{RING, FRONT}) {
                 BlockPos cell = stand.apply(middleX() + x * (away + PAST + 1), middleZ() + z * (away + PAST + 1));
-                if (cell == null || hits(cell.getX() + .5, cell.getY(), cell.getZ() + .5, PAST)) continue;
+                if (cell == null || !clear(cell)) continue;
                 cells.add(cell);
                 break;
             }
         }
         return cells;
     }
+
+    /** Whether standing in the cell he is out of its way, by a margin. Only while {@link #on}. */
+    boolean clear(BlockPos cell) { return !hits(cell.getX() + .5, cell.getY(), cell.getZ() + .5, PAST); }
 
     /** Why he leaves the player there: once in a fight. */
     void tell() {

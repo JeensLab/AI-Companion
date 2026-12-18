@@ -151,11 +151,18 @@ final class CompanionDragonBreath {
         // The player by the dragon at the portal: out of its way, at the place nearest to him, or where he is out of it already.
         if (in == null && ram.on() && ram.hits(x, y, z, CompanionDragonRam.WALL)) {
             if (speak) ram.tell();
-            // Asked every tick as he follows; the places are looked over with the ways out.
+            // Asked every tick as he follows; the places are looked over with the ways out. The nearest he can get to: one up a pillar
+            // he cannot climb would have him stuck on the way, and the self-rescue build up to it.
             if (c.level().getGameTime() - waitAt >= AGAIN) {
-                waitAt = c.level().getGameTime();
-                wait = ram.places((px, pz) -> standAt(px, player.getBlockY(), pz)).stream().filter(cell -> !near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR))
-                        .min(java.util.Comparator.comparingDouble(cell -> cell.distToCenterSqr(c.position()))).orElse(null);
+                Set<BlockPos> places = ram.places((px, pz) -> standAt(px, player.getBlockY(), pz, CompanionDragonRam.CLIMB));
+                places.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR));
+                int busy = c.work.route.busyAnswers();
+                Path way = places.isEmpty() ? null : c.work.route.toCells(places);
+                // On part of the way to a place while the whole way is searched (the search answers with it, unfinished): that place still.
+                Path walking = c.getNavigation().getPath();
+                if (way == null && walking != null && !walking.isDone() && places.contains(walking.getTarget())) way = walking;
+                // This tick's search cells spent: asked again next tick, the place before kept meanwhile.
+                if (c.work.route.busyAnswers() == busy) { waitAt = c.level().getGameTime(); wait = way == null ? null : way.getTarget(); }
             }
             return wait;
         }
@@ -178,32 +185,37 @@ final class CompanionDragonBreath {
         event("dragon_breath_waits");
     }
 
-    /** Along each ray round him, the first cell he can stand in that is clear of all the breath: the nearest ways out. */
+    /**
+     * Along each ray round him, the first cell he can stand in that is clear of all the breath: the nearest ways out. With the dragon
+     * at the portal, clear of it too, and the places out of its way besides: one search takes him to the nearest he can get to.
+     */
     private Set<BlockPos> cellsOut() {
         List<AreaEffectCloud> clouds = around(c.getX(), c.getY(), c.getZ(), WIDEST + CLEAR + OUT, 3);
-        if (ram.hits(CompanionDragonRam.WALL)) {
-            Set<BlockPos> places = ram.places((x, z) -> standAt(x, c.getBlockY(), z));
-            places.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5));
-            if (!places.isEmpty()) return places;
-        }
+        boolean dragon = ram.hits(CompanionDragonRam.WALL);
+        int up = dragon ? CompanionDragonRam.CLIMB : 3;
         Set<BlockPos> cells = new HashSet<>();
+        if (dragon) cells.addAll(ram.places((x, z) -> standAt(x, c.getBlockY(), z, up)));
         for (int ray = 0; ray < RAYS; ray++) {
             double angle = 2 * Math.PI * ray / RAYS;
             for (int step = 1; step <= OUT; step++) {
-                BlockPos cell = standAt(c.getX() + Math.cos(angle) * step, c.getBlockY(), c.getZ() + Math.sin(angle) * step);
-                if (cell == null || near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5)) continue;
+                BlockPos cell = standAt(c.getX() + Math.cos(angle) * step, c.getBlockY(), c.getZ() + Math.sin(angle) * step, up);
+                if (cell == null || near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5) || dragon && !ram.clear(cell)) continue;
                 cells.add(cell);
                 break;
             }
         }
+        cells.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5));
         return cells;
     }
 
-    /** A cell at x, z near the height y with a floor under it and room for him. */
-    BlockPos standAt(double x, int y, double z) {
+    BlockPos standAt(double x, int y, double z) { return standAt(x, y, z, 3); }
+
+    /** A cell at x, z with a floor under it and room for him, the nearest to the height y within {@code up} up or down. */
+    private BlockPos standAt(double x, int y, double z, int up) {
         int bx = (int)Math.floor(x), bz = (int)Math.floor(z);
-        for (int dy : new int[]{0, 1, -1, 2, -2, 3, -3}) {
-            BlockPos feet = new BlockPos(bx, y + dy, bz);
+        // 0, 1, -1, 2, -2, ...
+        for (int i = 0; i <= 2 * up; i++) {
+            BlockPos feet = new BlockPos(bx, y + (i + 1) / 2 * (i % 2 == 1 ? 1 : -1), bz);
             if (fits(feet)) return feet;
         }
         return null;
