@@ -158,6 +158,10 @@ public final class CompanionEndCrystals {
         return false;
     }
 
+    /** Whether the blade is to go in now, asked by the ring's goal before it keeps him out (CompanionDragonBreath): the crystals first, then the blade. */
+    boolean bladeLeaving() { return blade.leaving(); }
+    boolean bladeIn() { return hisFight() && !crystalsLeft && blade.wanted((ServerLevel) c.level()); }
+
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
     private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder(); }
 

@@ -7,86 +7,118 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.EnderDragonPart;
-import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it and under the switch of his arrows. He goes round
- * behind it, to its tail, and hits its tail, body and wings (never its head or neck, which bite for 10 a block round them). Its wings only
- * throw whoever is near them while it sits, a push of 4 over the distance every tick, so he stands behind the tail's end, out of their throw. The game lets nobody but a player hurt it (EnderDragon.hurt): his blow is the damage his weapon does by itself
- * (Mob.doHurtTarget), under a damage type of the mod that is in the tag always_hurts_ender_dragons; what the dragon makes of it stays the
- * game's, a quarter and one off anything but the head. The ring round the portal that keeps him off it is lifted behind it
- * ({@link CompanionDragonRam#letIn}); he is out of it again at once when its third breath begins or it takes off (it takes off low, forward, up to
- * fifty blocks), when he is hurt too much, or when the weapon is gone. The last blow is whoever's.
+ * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it and under the switch of his arrows. He stands on the
+ * ground beside its head, as a player does, and hits the head (the full damage; the neck, body and wings count a quarter and one). The game
+ * lets nobody but a player hurt it (EnderDragon.hurt): his blow is the damage his weapon does by itself (Mob.doHurtTarget), under a damage
+ * type of the mod that is in the tag always_hurts_ender_dragons.
+ * <p>
+ * Beside the head is where it is dangerous, so he watches it every tick: its head and neck bite for 10 a block round them (EnderDragon.aiStep),
+ * and it turns toward its player a few degrees a tick while it scans, so he steps back before the head gets to him; its wings throw whoever is
+ * within 4 blocks of them every tick (a push of 4 over the distance), so he stands and strikes out of that; its breath settles in a cloud
+ * before the head (DragonSittingFlamingPhase), so while one burns he waits beside it, and at the third he walks out for good (straight away from the dragon: the ring's own way round does not know the wings). The ring round the
+ * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
+ * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
+ * weapon, the switch off, or after much taken off it. The last blow is whoever's.
  */
 final class CompanionDragonBlade {
     private static final ResourceKey<DamageType> BLADE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_blade"));
-    /** He does not go in at this health or less, and does again once above the second: a few hearts is a bite and a wing from the end. */
+    /** He does not go in at this health or less, and does again once above the second: a bite is 10, a wing 5. */
     static final float MIN_HEALTH = 10, RESUME_HEALTH = 14;
-    /** The breath of its sitting at which he is out of it: it flies off after the fourth, and a third is time to be gone. */
+    /** The breath of its sitting after which he stays out of it (it flies off after the fourth). */
     static final int LEAVES_AT_FLAME = 3;
-    /** The reach of a player's blow. */
-    static final double REACH = 3;
-    /** A stand is picked so that a blow reaches from it with this to spare: the dragon turns a little. */
-    private static final double SPARE = .4;
     /**
-     * Where he stands: this far behind its middle and this far to the side of the line back from it, which puts him by its tail (the tail's end is
-     * 8.5 blocks behind its middle), and no nearer the head than this (degrees off the way it looks; the ring lifts at 115).
+     * It flies off once what it took sitting passes a quarter of its health (EnderDragon.hurt; the count is kept across landings), and its
+     * turn to the way out sweeps the wings over all round it: he does not deal the blow that sends it, so he stops this much short of the quarter
+     * (a blow of an iron sword on the head is 6, with the arrows' and the others' beside).
      */
-    private static final double[] BACK = {8.4, 9.2, 10.0, 7.6}, SIDE = {0, 1.5, -1.5, 3, -3};
-    private static final double BEHIND = 130;
-    /** Its wings throw whoever is within 4 blocks of them (EnderDragon.knockBack, a push of 4 over the distance every tick it is not just hurt): where he would have to stand against it he does not go. */
-    private static final double PUSH = 4, PUSH_SPARE = .4;
-    /** The stand is looked over, and the weapon and the health, this often (ticks): none of it changes faster. */
+    static final float STOPS_SHORT = 8;
+    /** The reach of a player's blow, and what a stand keeps of it to spare: the dragon turns a little. */
+    static final double REACH = 3, SPARE = .2;
+    /** The stands looked at: the cells this many blocks round the head's, each way. */
+    private static final int AROUND = 4;
+    /** The breath's cloud, and what he keeps clear of it; the cells he waits in: this far past the head and this far to a side of it. */
+    private static final double CLOUD = 5, CLOUD_SPARE = 1;
+    private static final double[] WAIT_AHEAD = {-.5, .5, 1.5, 2.5, 3.5}, WAIT_ABREAST = {6.5, 7.5, 8.5};
+    /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
+    private static final double CLEAR = .4, TOO_NEAR = .1, UNDER = .05;
+    private static final int TURNS = 8;
+    /** A stand keeps this far from the lane before its head. */
+    private static final double LANE_SPARE = .5;
+    /** Where the wings throw he walks round the dragon: on a circle this far from its middle (its wings' throw reaches 13), in steps of this many radians. */
+    private static final double ORBIT = 14.5, ORBIT_STEP = Math.PI / 4;
+    /** Its wings' throw reaches this far round them (EnderDragon.aiStep: the part's box inflated by 4, 2, 4 and lowered by 2), and he keeps this much farther off. */
+    private static final double THROW = 4, THROW_SPARE = .4;
+    /** After he stepped back from the turning head, he does not come again for this long (ticks). */
+    private static final int COOL = 40;
+    /** The weapon and the health, and a stand, are looked at this often (ticks): none changes faster. */
     private static final int LOOK_EVERY = 10, GEAR_EVERY = 20;
-    /** How near the stand he walks to. */
-    private static final double NEAR = 1.2;
+    /** How near the stand he walks to (the stand was chosen with the reach to spare, so to its very middle), and to the places on the way. */
+    private static final double NEAR = .15, WAY_NEAR = 2.5;
+    /** A walk that comes no nearer for this long (ticks) is given up. */
+    private static final int STUCK_FOR = 60;
+    /** Walking out, he goes on to this far from the dragon (the ring of the ram is 18), and is the ring's again. */
+    private static final double OUT = 19;
 
-    static final String GOING_IN = "Сел — бью сзади!";
+    static final String GOING_IN = "Сел — бью сбоку!";
 
     private final CompanionEntity c;
     private EnderDragon dragon;
-    private boolean engaged, healthy = true, armed, flaming, told;
-    private int flames, lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows;
-    private BlockPos stand;
+    private boolean engaged, healthy = true, armed, told, waiting, leaving;
+    private int lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows, coolUntil;
+    /** The tick he was asked last: asked twice in one (the ring's goal, then his own), he looks once. */
+    private int askedAt = -1;
+    private BlockPos stand, wayFor;
+    private java.util.List<BlockPos> way = java.util.List.of();
+    private int wayAt, wayMovedAt;
+    private double wayBest;
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = false; }
+    void newFight() { told = leaving = false; coolUntil = 0; stand = wayFor = null; }
 
-    /** The blows he has dealt in this fight, for a test and the journal. */
+    /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
 
     /** He is to go at the dragon sitting there, or is at it (asked by the crystals' reflex, which comes first). */
     boolean wanted(ServerLevel level) {
+        if (askedAt == c.tickCount) return engaged;
+        askedAt = c.tickCount;
         dragon = c.endCrystals.dragon.enabled() ? c.dragonBreath.ram.sitting() : null;
-        countFlames();
-        String why = dragon == null ? "not sitting" : flames >= LEAVES_AT_FLAME ? "flames" : !gear() ? "no weapon or hurt" : c.endCrystals.dragon.leftBehind(level) ? "player far" : !aim() ? "no stand" : null;
-        if (engaged == (why == null)) return engaged;
+        boolean breath = dragon != null && c.dragonBreath.ram.flaming();
+        if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
+        String why = dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
+                : dragon.sittingDamageReceived + STOPS_SHORT > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : c.endCrystals.dragon.leftBehind(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
+        if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
+        // Out of the fight for good (the third breath, the dragon's count): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
+        leaving = dragon != null && (engaged || leaving) && ("flames".equals(why) || "enough".equals(why)) && awayFrom() < OUT;
+        if (engaged == (why == null)) return engaged || leaving;
         engaged = why == null;
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), engaged ? "dragon_blade_in" : "dragon_blade_out", "why", engaged ? "" : why, "flames", flames, "blows", blows,
-                "health", c.getHealth());
-        if (!engaged) stand = null;
-        return engaged;
+        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), engaged ? "dragon_blade_in" : "dragon_blade_out", "why", engaged ? "" : why, "flames", dragon == null ? 0 : c.dragonBreath.ram.flames(),
+                "blows", blows, "health", c.getHealth());
+        if (!engaged) stand = wayFor = null;
+        return engaged || leaving;
     }
 
-    /** The breaths of this sitting, counted as they begin; a new sitting starts from none. */
-    private void countFlames() {
-        boolean now = dragon != null && dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.SITTING_FLAMING;
-        if (dragon == null) flames = 0;
-        else if (now && !flaming) flames++;
-        flaming = now;
-    }
+    boolean leaving() { return leaving; }
+
+    private double awayFrom() { return Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()); }
 
     /** A sword or an axe in the hand or the bag and health enough, looked at every second or so. */
     private boolean gear() {
@@ -98,70 +130,196 @@ final class CompanionDragonBlade {
         return armed && healthy;
     }
 
-    /** Whether there is somewhere to strike from: here, or a stand behind it (looked for every few ticks, kept while it serves). */
+    /** Whether there is somewhere to strike from: here, or a stand beside the head (looked for every few ticks, kept while it serves). */
     private boolean aim() {
-        if (nearest(c.getEyePosition(), 0) != null && safe(c.getX(), c.getZ())) return true;
+        if (waiting) return aimWait();
+        if (blow(c.getEyePosition(), 0) != null && safe(c.getBoundingBox())) return true;
         if (c.tickCount - lookedAt >= LOOK_EVERY) {
             lookedAt = c.tickCount;
-            if (stand == null || !safe(stand.getX() + .5, stand.getZ() + .5) || thrown(stand) || !reaches(eyeAt(stand))) stand = pickStand();
+            if (stand == null || !usable(stand)) stand = pickStand();
         }
         return stand != null;
     }
 
-    private boolean safe(double x, double z) { return c.dragonBreath.ram.offFront(x, z) >= BEHIND - 10; }
-
-    private static Vec3 eyeAt(BlockPos cell) { return new Vec3(cell.getX() + .5, cell.getY() + 1.62, cell.getZ() + .5); }
-
-    /** The parts a blow may land on: its body, tail and wings. */
-    private static boolean fair(EnderDragonPart part) { return !part.name.equals("head") && !part.name.equals("neck"); }
-
-    /** Whether a blow from a stand, the eye at {@code eye}, reaches a part, with a little to spare. */
-    private boolean reaches(Vec3 eye) { return nearest(eye, SPARE) != null; }
-
-    private EnderDragonPart nearest(Vec3 eye, double spare) {
-        EnderDragonPart best = null;
-        double reach = REACH - spare, least = reach * reach;
-        for (EnderDragonPart part : dragon.getSubEntities()) {
-            double away = fair(part) ? part.getBoundingBox().distanceToSqr(eye) : Double.MAX_VALUE;
-            if (away <= least) { best = part; least = away; }
+    /** While it breathes: out of the cloud, beside it, where he stands; or a cell like that (looked for every few ticks). */
+    private boolean aimWait() {
+        if (waitOk(c.getBoundingBox())) { stand = wayFor = null; return true; }
+        if (c.tickCount - lookedAt >= LOOK_EVERY || stand == null) {
+            lookedAt = c.tickCount;
+            if (stand == null || !waitOk(boxAt(stand))) stand = pickWait();
         }
-        return best;
+        return stand != null;
     }
 
-    /** The nearest to him of the cells behind it from which a blow reaches and its wings do not throw him. */
-    private BlockPos pickStand() {
-        double bx = -c.dragonBreath.ram.frontX(), bz = -c.dragonBreath.ram.frontZ(), height = dragon.getBlockY();
+    /** Where its breath settles (DragonSittingFlamingPhase): a cloud five round, the head's length and a half before the head. */
+    private Vec3 cloud() {
+        Vec3 along = new Vec3(dragon.head.getX() - dragon.getX(), 0, dragon.head.getZ() - dragon.getZ()).normalize();
+        return new Vec3(dragon.head.getX() + along.x * CLOUD / 2, 0, dragon.head.getZ() + along.z * CLOUD / 2);
+    }
+
+    /** A place to wait out the breath: clear of the cloud, the wings, the lane and the bite. */
+    private boolean waitOk(AABB him) {
+        Vec3 at = him.getCenter(), cloud = cloud();
+        return Math.hypot(at.x - cloud.x, at.z - cloud.z) >= CLOUD + CLOUD_SPARE && safe(him) && !c.dragonBreath.ram.inLane(at.x, at.z, LANE_SPARE);
+    }
+
+    /** The nearest to him of the cells beside the cloud's edge, by the head. */
+    private BlockPos pickWait() {
+        double fx = c.dragonBreath.ram.frontX(), fz = c.dragonBreath.ram.frontZ();
+        int height = dragon.head.getBlockY() - 3;
         BlockPos best = null;
         double least = Double.MAX_VALUE;
-        for (double back : BACK) for (double side : SIDE) {
-            BlockPos cell = c.dragonBreath.standAt(dragon.getX() + bx * back - bz * side, (int) height, dragon.getZ() + bz * back + bx * side);
-            if (cell == null || !safe(cell.getX() + .5, cell.getZ() + .5) || thrown(cell) || !reaches(eyeAt(cell))) continue;
+        for (double ahead : WAIT_AHEAD) for (double abreast : WAIT_ABREAST) for (int side = -1; side <= 1; side += 2) {
+            BlockPos cell = c.dragonBreath.standAt(dragon.head.getX() + fx * ahead - fz * abreast * side, height, dragon.head.getZ() + fz * ahead + fx * abreast * side);
+            if (cell == null || !waitOk(boxAt(cell))) continue;
             double d = cell.distToCenterSqr(c.position());
             if (d < least) { best = cell; least = d; }
         }
         return best;
     }
 
-    /** Whether the wings would throw him standing in this cell. */
-    private boolean thrown(BlockPos cell) {
-        AABB him = new AABB(cell.getX() + .5 - .3, cell.getY(), cell.getZ() + .5 - .3, cell.getX() + .5 + .3, cell.getY() + 1.8, cell.getZ() + .5 + .3).inflate(PUSH_SPARE);
-        for (EnderDragonPart part : dragon.getSubEntities()) if (part.name.equals("wing") && part.getBoundingBox().inflate(PUSH, 2, PUSH).move(0, -2, 0).intersects(him)) return true;
+    private static AABB boxAt(BlockPos cell) { return new AABB(cell.getX() + .5 - .3, cell.getY(), cell.getZ() + .5 - .3, cell.getX() + .5 + .3, cell.getY() + 1.8, cell.getZ() + .5 + .3); }
+
+    private static Vec3 eyeAt(BlockPos cell) { return new Vec3(cell.getX() + .5, cell.getY() + 1.62, cell.getZ() + .5); }
+
+    /** A place where its head does not bite, nor its wings throw. */
+    private boolean safe(AABB him) { return !bites(him, CLEAR) && !thrown(him); }
+
+    private boolean usable(BlockPos cell) { return safe(boxAt(cell)) && !c.dragonBreath.ram.inLane(cell.getX() + .5, cell.getZ() + .5, LANE_SPARE) && blow(eyeAt(cell), SPARE) != null; }
+
+    /**
+     * Whether the head or the neck would bite someone in {@code him} within {@code clear} blocks to spare, as they are or as they will be
+     * in {@link #TURNS} ticks if it keeps turning at the rate it does (yRotA, the degrees a tick).
+     */
+    private boolean bites(AABB him, double clear) {
+        double now = Math.toRadians(dragon.getYRot()), turn = Math.toRadians(dragon.getYRot() + dragon.yRotA * TURNS);
+        for (EnderDragonPart part : new EnderDragonPart[]{dragon.head, neck()}) {
+            double reach = Math.hypot(part.getX() - dragon.getX(), part.getZ() - dragon.getZ());
+            AABB later = part.getBoundingBox().move(reach * (Math.sin(turn) - Math.sin(now)), 0, reach * (Math.cos(now) - Math.cos(turn)));
+            if (part.getBoundingBox().inflate(1 + clear, 1 + UNDER, 1 + clear).intersects(him) || later.inflate(1 + clear, 1 + UNDER, 1 + clear).intersects(him)) return true;
+        }
         return false;
     }
 
+    private EnderDragonPart neck() {
+        for (EnderDragonPart part : dragon.getSubEntities()) if (part.name.equals("neck")) return part;
+        return dragon.head;
+    }
+
+    /** Whether the wings would throw someone in {@code him}. */
+    private boolean thrown(AABB him) {
+        for (EnderDragonPart part : dragon.getSubEntities())
+            if (part.name.equals("wing") && part.getBoundingBox().inflate(THROW + THROW_SPARE, 2 + THROW_SPARE, THROW + THROW_SPARE).move(0, -2, 0).intersects(him)) return true;
+        return false;
+    }
+
+    /** The part a blow from the eye at {@code eye} reaches, with {@code spare} blocks of the reach to spare and nothing but air between: the head first. */
+    private EnderDragonPart blow(Vec3 eye, double spare) {
+        EnderDragonPart best = null;
+        double reach = REACH - spare, least = Double.MAX_VALUE;
+        for (EnderDragonPart part : dragon.getSubEntities()) {
+            double away = part.getBoundingBox().distanceToSqr(eye);
+            if (away > reach * reach) continue;
+            double rank = part == dragon.head ? away - 1000 : away;
+            if (rank < least && seen(eye, part)) { best = part; least = rank; }
+        }
+        return best;
+    }
+
+    /** No block between the eye and the nearest point of the part. */
+    private boolean seen(Vec3 eye, EnderDragonPart part) {
+        AABB box = part.getBoundingBox();
+        Vec3 to = new Vec3(Mth.clamp(eye.x, box.minX, box.maxX), Mth.clamp(eye.y, box.minY, box.maxY), Mth.clamp(eye.z, box.minZ, box.maxZ));
+        return c.level().clip(new ClipContext(eye, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType() == HitResult.Type.MISS;
+    }
+
+    /** The nearest to him of the cells by its head from which a blow reaches, where the head does not bite and the wings do not throw. */
+    private BlockPos pickStand() {
+        int height = dragon.head.getBlockY() - 3, hx = dragon.head.getBlockX(), hz = dragon.head.getBlockZ();
+        BlockPos best = null;
+        double least = Double.MAX_VALUE;
+        for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) {
+            BlockPos cell = c.dragonBreath.standAt(hx + dx + .5, height, hz + dz + .5);
+            if (cell == null || !usable(cell)) continue;
+            double d = cell.distToCenterSqr(c.position());
+            if (d < least) { best = cell; least = d; }
+        }
+        return best;
+    }
+
+    /** Whether the ground from a to b is out of the wings' throw and the lane before the head (he walks it as a line, the search keeps to the walls on top of that). */
+    private boolean clear(double ax, double az, double bx, double bz) {
+        boolean wings = !waiting;
+        double length = Math.hypot(bx - ax, bz - az);
+        int steps = (int) Math.ceil(length / .5);
+        for (int i = 1; i <= steps; i++) {
+            double x = ax + (bx - ax) * i / steps, z = az + (bz - az) * i / steps;
+            if (wings && thrown(new AABB(x - .3, c.getY(), z - .3, x + .3, c.getY() + 1.8, z + .3)) || c.dragonBreath.ram.inLane(x, z, LANE_SPARE)) return false;
+        }
+        return true;
+    }
+
+    /** The cells he walks by to {@code to}: straight if that ground is clear, else round the dragon on the circle, the way that is clear. */
+    private java.util.List<BlockPos> wayTo(BlockPos to) {
+        double cx = dragon.getX(), cz = dragon.getZ(), tx = to.getX() + .5, tz = to.getZ() + .5;
+        if (clear(c.getX(), c.getZ(), tx, tz)) return java.util.List.of(to);
+        double from = Math.atan2(c.getZ() - cz, c.getX() - cx), turn = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(tz - cz, tx - cx) - from)) * Math.PI / 180;
+        for (int side = 0; side < 2; side++) {
+            double dir = (turn >= 0) == (side == 0) ? 1 : -1, span = side == 0 ? Math.abs(turn) : 2 * Math.PI - Math.abs(turn);
+            int n = Math.max(1, (int) Math.ceil(span / ORBIT_STEP));
+            java.util.List<BlockPos> cells = new java.util.ArrayList<>();
+            double px = c.getX(), pz = c.getZ();
+            boolean ok = true;
+            for (int i = 0; i <= n && ok; i++) {
+                double angle = from + dir * span * i / n;
+                BlockPos cell = c.dragonBreath.standAt(cx + Math.cos(angle) * ORBIT, c.getBlockY(), cz + Math.sin(angle) * ORBIT);
+                ok = cell != null && clear(px, pz, cell.getX() + .5, cell.getZ() + .5);
+                if (ok) { cells.add(cell); px = cell.getX() + .5; pz = cell.getZ() + .5; }
+            }
+            if (ok && clear(px, pz, tx, tz)) { cells.add(to); return cells; }
+        }
+        return java.util.List.of(to);
+    }
+
     void tick() {
-        c.dragonBreath.ram.letIn();
+        c.dragonBreath.ram.letIn(leaving);
+        // Steered by himself: no walk of the travel's is on, and standing at his blows is no stall for the route recovery.
+        c.movementIntent(null);
+        if (leaving) {
+            double dx = c.getX() - dragon.getX(), dz = c.getZ() - dragon.getZ(), d = Math.max(.1, Math.hypot(dx, dz));
+            c.travel().reset();
+            c.getNavigation().stop();
+            c.getMoveControl().setWantedPosition(c.getX() + dx / d * 4, c.getY(), c.getZ() + dz / d * 4, 1);
+            return;
+        }
         if (!told) { told = true; c.endCrystals.say(GOING_IN); }
-        if (!CompanionEquipment.isMelee(c.getMainHandItem())) c.equipment.takeMelee();
-        EnderDragonPart part = nearest(c.getEyePosition(), 0);
-        if (part != null && safe(c.getX(), c.getZ())) {
+        // The weapon changed: the damage of it comes with the next tick (the attribute), no blow with the old one's.
+        if (!CompanionEquipment.isMelee(c.getMainHandItem())) { c.equipment.takeMelee(); return; }
+        EnderDragonPart part = waiting ? null : blow(c.getEyePosition(), 0);
+        if (part != null && safe(c.getBoundingBox())) {
             c.travel().reset();
             c.getNavigation().stop();
             c.getLookControl().setLookAt(part.getBoundingBox().getCenter());
             strike(part);
             return;
         }
-        if (stand != null && c.work.route.legs(stand, NEAR) == CompanionTravel.Step.FAILED) { stand = null; lookedAt = c.tickCount - LOOK_EVERY / 2; }
+        if (stand == null) { if (waiting) c.getNavigation().stop(); return; }
+        if (!stand.equals(wayFor)) { way = wayTo(stand); wayFor = stand; wayAt = 0; wayBest = Double.MAX_VALUE; wayMovedAt = c.tickCount; }
+        // Steered along the lines it was found clear on, as a player walks to a spot he sees: the search for a way knows nothing of the wings.
+        BlockPos next = way.get(wayAt);
+        double away = Math.hypot(next.getX() + .5 - c.getX(), next.getZ() + .5 - c.getZ());
+        boolean last = wayAt == way.size() - 1;
+        if (away <= (last ? NEAR : WAY_NEAR)) {
+            if (last) { c.getNavigation().stop(); return; }
+            wayAt++;
+            wayBest = Double.MAX_VALUE;
+            return;
+        }
+        if (away + .1 < wayBest) { wayBest = away; wayMovedAt = c.tickCount; }
+        else if (c.tickCount - wayMovedAt > STUCK_FOR) { stand = wayFor = null; coolUntil = c.tickCount + COOL; return; }
+        c.travel().reset();
+        c.getNavigation().stop();
+        c.getMoveControl().setWantedPosition(next.getX() + .5, next.getY(), next.getZ() + .5, 1);
     }
 
     /** One blow at the pace of his weapon (CompanionCombat.swingReady). */
@@ -180,5 +338,5 @@ final class CompanionDragonBlade {
         if (!weapon.isEmpty() && weapon.getItem().hurtEnemy(weapon, dragon, c)) weapon.getItem().postHurtEnemy(weapon, dragon, c);
     }
 
-    void stop() { stand = null; }
+    void stop() { stand = null; wayFor = null; }
 }

@@ -87,8 +87,15 @@ final class CompanionDragonBreath {
     }
 
     // No order cancels this, as with his air (CompanionBreath): an order waits while he walks out.
-    boolean canUse() { return caught(MARGIN) || c.isAlive() && ram.hits(0); }
-    boolean canContinue() { return caught(CLEAR) || c.isAlive() && ram.hits(CompanionDragonRam.WALL); }
+    boolean canUse() { return caught(MARGIN) || c.isAlive() && ram.hits(0) && !letIn(0); }
+    boolean canContinue() { return caught(CLEAR) || c.isAlive() && ram.hits(CompanionDragonRam.WALL) && !letIn(CompanionDragonRam.WALL); }
+
+    /** The ring's way is his once the blade is to go in (CompanionDragonBlade): he is let in, and stays out only of what he is not let into. */
+    private boolean letIn(double margin) {
+        if (!c.endCrystals.bladeIn()) return false;
+        ram.letIn(c.endCrystals.bladeLeaving());
+        return !ram.hits(margin);
+    }
 
     void begin() { c.getNavigation().stop(); out = Set.of(); lookedAt = Long.MIN_VALUE / 2; caughtAt = c.level().getGameTime(); if (ram.hits(0)) ram.tell(); event("dragon_breath_caught"); }
     void end() { c.getNavigation().stop(); out = Set.of(); event("dragon_breath_out"); }
