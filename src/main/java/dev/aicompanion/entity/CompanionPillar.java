@@ -305,7 +305,7 @@ public final class CompanionPillar {
         // A branch of the same crown hanging over the column is not an obstacle: it is the next log to chop from here.
         BlockPos overhead = wood ? CompanionPillarPlan.reachableLogAbove(this, level, placement) : null;
         if (overhead != null) { branch = overhead; return Outcome.WORKING; }
-        if (!CompanionPillarPlan.clearJumpSpace(this, level, placement)) return CompanionPillarPlan.footFailed(this, level, block, "над опорой не хватает свободного места");
+        if (!CompanionPillarPlan.clearJumpSpace(this, level, placement, block)) return CompanionPillarPlan.footFailed(this, level, block, "над опорой не хватает свободного места");
         // Clearing one leaf at a time is visible; wait until the next tick before jumping.
         if (!CompanionPillarPlan.jumpSpaceClear(this, level, placement)) return Outcome.WORKING;
         if (!CompanionPillarPlan.prepareSoil(this)) return fail("Не могу взять землю в руку, проверь место в моей сумке");

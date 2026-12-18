@@ -752,7 +752,8 @@ final class CompanionPicking {
             BlockState broken = level.getBlockState(pos);
             var drops = CompanionTools.drops(broken, level, pos, null, c, tool);
             if (!level.destroyBlock(pos, false, c, 512)) { passed.add(pos); continue; }
-            c.dropHarvest(pos, drops);
+            // A cut leaf can land on a leaf or trunk top out of reach: drop it at his feet, picked on the spot (review, 408).
+            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops);
             for (ItemStack drop : drops) if (leafOrder ? drop.is(ItemTags.LEAVES) : drop.is(item)) due += drop.getCount();
         }
         CompanionTools.wearOnBreak(tool, level, state, target, c);
@@ -763,7 +764,6 @@ final class CompanionPicking {
         if (due == dueBefore) { end(false, "С этим инструментом «" + name() + "» не выходит: в руке " + tool.getHoverName().getString() + "."); return; }
         release();
     }
-
     /** Enough is broken: the drops are picked up (the work waits while the pickup runs); what is not in his bag after that is lost, and more is gathered. */
     private void collect(ServerLevel level, int got) {
         long now = level.getGameTime();

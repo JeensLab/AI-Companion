@@ -849,7 +849,11 @@ public final class CompanionGatherBlockTests {
 
     /** A block set down by the player, as the game tells it (CompanionPlayerBuilds learns his buildings so). */
     private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, net.minecraft.world.level.block.Block block) {
-        h.setBlock(cell, block);
+        placedByPlayer(h, c, cell, block.defaultBlockState());
+    }
+
+    private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, net.minecraft.world.level.block.state.BlockState state) {
+        h.setBlock(cell, state);
         var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
         NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)), Blocks.GRASS_BLOCK.defaultBlockState(), player));
     }
@@ -970,6 +974,62 @@ public final class CompanionGatherBlockTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one high pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
         });
+    }
+
+    /**
+     * The owner's review of PATH7: a way column to a pumpkin must not clear the player's persistent leaf in its jump
+     * cell, and must pick a free foot beside it. Both starts (directly under the leaf and one block aside) take the pumpkin
+     * and leave the leaf whole; with the way off the pumpkin and the leaf stay.
+     */
+    private static void pumpkinThroughPlayerLeaves(GameTestHelper h, int startX, boolean way) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, startX, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(way);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        BlockPos leaf = new BlockPos(20, GROUND + 5, 16);
+        placedByPlayer(h, c, leaf, Blocks.OAK_LEAVES.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true)
+                .setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 7));
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+        });
+        h.succeedWhen(() -> {
+            var done = future.get();
+            h.assertTrue(done != null && done.isDone() && !done.isCompletedExceptionally(),
+                    "Plan still running: " + c.getLastTaskResult());
+            String report = done.join().report();
+            h.assertBlockPresent(Blocks.OAK_LEAVES, leaf);
+            if (way) {
+                h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+                h.assertTrue(c.getTemporarySupportCount() == 0 && count(c, Items.DIRT) == 64,
+                        "Column or soil lost: supports " + c.getTemporarySupportCount() + ", dirt " + count(c, Items.DIRT) + ", " + report);
+            } else {
+                h.assertTrue(count(c, Items.PUMPKIN) == 0, "The short climb took the high pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+            }
+        });
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aPumpkinThroughPlayerLeavesFromUnderIsGatheredAndLeavesTheLeaf(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 20, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aPumpkinThroughPlayerLeavesFromBesideIsGatheredAndLeavesTheLeaf(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 19, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aHighPumpkinThroughPlayerLeavesIsLeftWithTheWayOff(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 20, false);
     }
 
     private static void ground(GameTestHelper h) {
