@@ -29,6 +29,7 @@ final class CompanionSocial {
     private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
+    final CompanionGrumble grumble = new CompanionGrumble();
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
@@ -78,6 +79,16 @@ final class CompanionSocial {
         lines.said(event);
         if (mob == null) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
+        return true;
+    }
+    /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
+    boolean say(CompanionInstantLines.Event event) {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
     /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
@@ -135,6 +146,8 @@ final class CompanionSocial {
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
+        // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
+        if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
         if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
         rain = owner.level().isRaining();
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
