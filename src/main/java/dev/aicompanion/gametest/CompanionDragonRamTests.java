@@ -37,7 +37,9 @@ public final class CompanionDragonRamTests {
         CompanionFixtureCleanup.afterAtomicTests(level);
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
     }
-    @AfterBatch(batch = "ram_lands") public static void afterLands(ServerLevel level) {
+    @AfterBatch(batch = "ram_lands") public static void afterLands(ServerLevel level) { afterFlight(level); }
+    @AfterBatch(batch = "ram_steps") public static void afterSteps(ServerLevel level) { afterFlight(level); }
+    private static void afterFlight(ServerLevel level) {
         clean(level);
         FLIGHT.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
         FLIGHT.clear();
@@ -50,6 +52,19 @@ public final class CompanionDragonRamTests {
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "ram_lands")
     public static void heIsOutFromUnderTheWingsBeforeTheDragonIsDown(GameTestHelper h) {
         arena(h);
+        landing(h);
+    }
+
+    /** The same with the ground clear of it four steps up from the portal: he climbs them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "ram_steps")
+    public static void heClimbsOutFromUnderTheWingsUpFourSteps(GameTestHelper h) {
+        arena(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++)
+            for (int y = 1; y <= Math.min(4, Math.max(x, z) - PORTAL - 10); y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        landing(h);
+    }
+
+    private static void landing(GameTestHelper h) {
         CompanionEntity c = byThePortal(h);
         BlockPos corner = h.absolutePos(BlockPos.ZERO);
         for (int x = -32; x <= 80; x += 16) for (int z = -32; z <= 48; z += 16) FLIGHT.add(new ChunkPos(corner.offset(x, 0, z)));
