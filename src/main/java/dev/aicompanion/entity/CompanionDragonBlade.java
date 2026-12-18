@@ -6,6 +6,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -43,16 +44,19 @@ final class CompanionDragonBlade {
     static final int LEAVES_AT_FLAME = 3;
     /**
      * It flies off once what it took sitting passes a quarter of its health (EnderDragon.hurt; the count is kept across landings), and its
-     * turn to the way out sweeps the wings over all round it: he does not deal the blow that sends it, so he stops this much short of the quarter
-     * (a blow of an iron sword on the head is 6, with the arrows' and the others' beside).
+     * turn to the way out sweeps the wings over all round it: he does not deal the blow that sends it, so he stops when the count and his
+     * next blow (what {@link #strike} would deal) and this much to spare (the others' blows beside) pass the quarter.
      */
-    static final float STOPS_SHORT = 8;
+    static final float BLOW_SPARE = 1;
     /** The reach of a player's blow, and what a stand keeps of it to spare: the dragon turns a little. */
     static final double REACH = 3, SPARE = .2;
     /** The stands looked at: the cells this many blocks round the head's, each way. */
     private static final int AROUND = 4;
-    /** The breath's cloud, and what he keeps clear of it; the cells he waits in: this far past the head and this far to a side of it. */
-    private static final double CLOUD = 5, CLOUD_SPARE = 1;
+    /**
+     * The breath's cloud, and what he keeps clear of it: past the margin of the breath's own reflex (CompanionDragonBreath), or it walks
+     * him out of the cell he waits in; the cells he waits in: this far past the head and this far to a side of it.
+     */
+    private static final double CLOUD = 5, CLOUD_SPARE = CompanionDragonBreath.MARGIN + .5;
     private static final double[] WAIT_AHEAD = {-.5, .5, 1.5, 2.5, 3.5}, WAIT_ABREAST = {6.5, 7.5, 8.5};
     /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
     private static final double CLEAR = .4, TOO_NEAR = .1, UNDER = .05;
@@ -73,12 +77,18 @@ final class CompanionDragonBlade {
     private static final int STUCK_FOR = 60;
     /** Walking out, he goes on to this far from the dragon (the ring of the ram is 18), and is the ring's again. */
     private static final double OUT = 19;
+    /**
+     * Following, he leaves the dragon for the player once the player is this far from it (horizontally), and is at it again once the player is this
+     * near. Measured from the dragon, not from him: at the stand by its head he is a few blocks from it, and a lead kept to him would send him
+     * back and forth for a player who shoots from afar.
+     */
+    private static final double PLAYER_FAR = 30, PLAYER_BACK = 24;
 
     static final String GOING_IN = "Сел — бью сбоку!";
 
     private final CompanionEntity c;
     private EnderDragon dragon;
-    private boolean engaged, healthy = true, armed, told, waiting, leaving;
+    private boolean engaged, healthy = true, armed, told, waiting, leaving, playerFar;
     private int lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows, coolUntil;
     /** The tick he was asked last: asked twice in one (the ring's goal, then his own), he looks once. */
     private int askedAt = -1;
@@ -90,21 +100,21 @@ final class CompanionDragonBlade {
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = false; coolUntil = 0; stand = wayFor = null; }
+    void newFight() { told = leaving = engaged = false; coolUntil = 0; stand = wayFor = null; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
 
     /** He is to go at the dragon sitting there, or is at it (asked by the crystals' reflex, which comes first). */
     boolean wanted(ServerLevel level) {
-        if (askedAt == c.tickCount) return engaged;
+        if (askedAt == c.tickCount) return engaged || leaving;
         askedAt = c.tickCount;
         dragon = c.endCrystals.dragon.enabled() ? c.dragonBreath.ram.sitting() : null;
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
         String why = dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
-                : dragon.sittingDamageReceived + STOPS_SHORT > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
-                : c.endCrystals.dragon.leftBehind(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
+                : dragon.sittingDamageReceived + blowDamage(level) + BLOW_SPARE > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
         // Out of the fight for good (the third breath, the dragon's count): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
         leaving = dragon != null && (engaged || leaving) && ("flames".equals(why) || "enough".equals(why)) && awayFrom() < OUT;
@@ -120,20 +130,35 @@ final class CompanionDragonBlade {
 
     private double awayFrom() { return Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()); }
 
-    /** A sword or an axe in the hand or the bag and health enough, looked at every second or so. */
+    /**
+     * Following, the player is far from the dragon: he is the player's, not at the dragon. Not following (told to stay or to guard) there is no
+     * lead to keep: he strikes only from where he is ({@link #aim}).
+     */
+    private boolean playerFar(ServerLevel level) {
+        if (!c.following) return false;
+        ServerPlayer player = c.getOwnerPlayer();
+        double away = player == null || player.level() != level ? 0 : Math.hypot(player.getX() - dragon.getX(), player.getZ() - dragon.getZ());
+        return playerFar = away > (playerFar ? PLAYER_BACK : PLAYER_FAR);
+    }
+
+    /** A sword or an axe in the hand or the bag (looked at every second or so) and health enough (every tick: a bite is 10 at once). */
     private boolean gear() {
         if (c.tickCount - gearAt >= GEAR_EVERY) {
             gearAt = c.tickCount;
             armed = c.equipment.hasMeleeWeapon();
-            healthy = c.getHealth() > (healthy ? MIN_HEALTH : RESUME_HEALTH);
         }
+        healthy = c.getHealth() > (healthy ? MIN_HEALTH : RESUME_HEALTH);
         return armed && healthy;
     }
 
-    /** Whether there is somewhere to strike from: here, or a stand beside the head (looked for every few ticks, kept while it serves). */
+    /**
+     * Whether there is somewhere to strike from: here, or a stand beside the head (looked for every few ticks, kept while it serves). Told to
+     * stay or to guard, only here: he does not leave the place he was set at, as at the crystals (CompanionEndCrystals.wanted).
+     */
     private boolean aim() {
         if (waiting) return aimWait();
         if (blow(c.getEyePosition(), 0) != null && safe(c.getBoundingBox())) return true;
+        if (!c.following) { stand = null; return false; }
         if (c.tickCount - lookedAt >= LOOK_EVERY) {
             lookedAt = c.tickCount;
             if (stand == null || !usable(stand)) stand = pickStand();
@@ -144,6 +169,7 @@ final class CompanionDragonBlade {
     /** While it breathes: out of the cloud, beside it, where he stands; or a cell like that (looked for every few ticks). */
     private boolean aimWait() {
         if (waitOk(c.getBoundingBox())) { stand = wayFor = null; return true; }
+        if (!c.following) { stand = null; return false; }
         if (c.tickCount - lookedAt >= LOOK_EVERY || stand == null) {
             lookedAt = c.tickCount;
             if (stand == null || !waitOk(boxAt(stand))) stand = pickWait();
@@ -322,14 +348,27 @@ final class CompanionDragonBlade {
         c.getMoveControl().setWantedPosition(next.getX() + .5, next.getY(), next.getZ() + .5, 1);
     }
 
-    /** One blow at the pace of his weapon (CompanionCombat.swingReady). */
+    private DamageSource source(ServerLevel level) {
+        return new DamageSource(level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(BLADE), c);
+    }
+
+    /** What a blow at {@code part} does: the attack damage of his weapon, with its enchantments. */
+    private float blowDamage(ServerLevel level, EnderDragonPart part) {
+        return EnchantmentHelper.modifyDamage(level, c.getMainHandItem(), part, source(level), (float) c.getAttributeValue(Attributes.ATTACK_DAMAGE));
+    }
+
+    /** What the next blow at the head does. */
+    private float blowDamage(ServerLevel level) { return blowDamage(level, dragon.head); }
+
+    /** One blow at the pace of his weapon (CompanionCombat.swingReady), but not the one that would send the dragon off (the hand may hold another weapon than when it was asked). */
     private void strike(EnderDragonPart part) {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
+        float damage = blowDamage(level, part);
+        if (dragon.sittingDamageReceived + damage + BLOW_SPARE > .25f * dragon.getMaxHealth()) return;
         c.combat.swung();
         c.swing(InteractionHand.MAIN_HAND);
         ItemStack weapon = c.getMainHandItem();
-        DamageSource source = new DamageSource(level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(BLADE), c);
-        float damage = EnchantmentHelper.modifyDamage(level, weapon, part, source, (float) c.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        DamageSource source = source(level);
         if (!part.hurt(source, damage)) return;
         blows++;
         c.setLastHurtMob(dragon);

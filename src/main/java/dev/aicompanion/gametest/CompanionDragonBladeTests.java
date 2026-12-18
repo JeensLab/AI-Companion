@@ -5,6 +5,8 @@ import dev.aicompanion.entity.CompanionDragonArrows;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -55,6 +57,10 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_flames") public static void afterFlames(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_gear") public static void afterGear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_turns") public static void afterTurns(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_spare") public static void afterSpare(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_stay") public static void afterStay(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_stay_in") public static void afterStayIn(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_far") public static void afterFar(ServerLevel level) { clean(level); }
 
     /** On the ground beside its head: its health drops, he is never in reach of its bite, never hurt, and says so once. */
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_hits")
@@ -111,11 +117,14 @@ public final class CompanionDragonBladeTests {
         keepSitting(h, dragon, () -> phase[0]);
         int[] began = {-1};
         float[] health = new float[4];
+        // How near the first breath's edge he gets while it burns, once he has had time to walk to his place: not into the breath's own margin (2), which would walk him out of it.
+        double[] edge = {1000};
         h.onEachTick(() -> {
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + h.getTick() + ", " + c.getHealth() + " at " + c.position() + ", the dragon in " + dragon.getPhaseManager().getCurrentPhase().getPhase());
             if (began[0] < 0 && dragon.getHealth() <= dragon.getMaxHealth() - 6) began[0] = (int) h.getTick();
             if (began[0] < 0) return;
             int t = (int) h.getTick() - began[0];
+            if (t >= 60 && t < 90) edge[0] = Math.min(edge[0], breathEdge(h, c));
             // Breaths of 70 ticks (the cloud comes at ten, and goes with the breath), 250 ticks between.
             phase[0] = t >= 20 && t < 90 || t >= 340 && t < 410 || t >= 660 ? EnderDragonPhase.SITTING_FLAMING : EnderDragonPhase.SITTING_SCANNING;
             if (t == 90) health[0] = dragon.getHealth();
@@ -128,6 +137,8 @@ public final class CompanionDragonBladeTests {
             h.assertTrue(health[1] <= health[0] - 5, "Not back at it after the first breath: " + health[0] + " to " + health[1]);
             h.assertTrue(health[3] >= health[2] - 3, "Still at it after the third breath began: " + health[2] + " to " + health[3]);
             h.assertTrue(dragon.getHealth() >= health[3] - 1, "Hit it again after the third breath: " + health[3] + " to " + dragon.getHealth());
+            h.assertTrue(away(h, c) >= 18, "Not walked out after the third breath: " + away(h, c) + " from the portal");
+            h.assertTrue(edge[0] >= 2, "Waited " + edge[0] + " from the first breath's edge");
         });
     }
 
@@ -177,6 +188,86 @@ public final class CompanionDragonBladeTests {
         });
         h.runAtTickTime(1200, () -> h.assertTrue(moved[0] >= 0, "SETUP: he never hit it, the dragon has " + dragon.getHealth()));
         h.succeedWhen(() -> h.assertTrue(moved[0] >= 0 && h.getTick() > moved[0] + 200 && turned[0] > 40, "Not yet: it turned " + turned[0] + " degrees his way"));
+    }
+
+    /** The quarter of its health is 50; at 41.5 a netherite axe's blow (10) would send it off: he does not go in. From 30 he deals one, and no second. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "blade_spare")
+    public static void aBlowThatWouldSendItOffHeDoesNotDeal(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, false);
+        c.setItem(0, new ItemStack(Items.NETHERITE_AXE));
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        dragon.sittingDamageReceived = 41.5F;
+        h.onEachTick(() -> {
+            if (h.getTick() < 300 && dragon.getHealth() < dragon.getMaxHealth()) h.fail("Hit it at 41.5 of its 50: it has " + dragon.getHealth() + ", the count " + dragon.sittingDamageReceived);
+            if (h.getTick() == 300) dragon.sittingDamageReceived = 30;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 600, "Not yet");
+            h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 9.5F && dragon.getHealth() >= dragon.getMaxHealth() - 10.5F, "From 30 he was to deal one blow of 10: it has " + dragon.getHealth() + " of " + dragon.getMaxHealth());
+        });
+    }
+
+    /** Told to stay, and then to guard, he does not go to its head from where he was set. */
+    @GameTest(template = "tall_tree", timeoutTicks = 450, batch = "blade_stay")
+    public static void toldToStayOrGuardHeDoesNotGoToItsHead(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        Vec3 set = c.position();
+        c.setFollowing(false);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        h.onEachTick(() -> {
+            if (h.getTick() == 200) c.setProtecting(true);
+            if (dragon.getHealth() < dragon.getMaxHealth() || c.position().distanceTo(set) > 2) h.fail("Went at it at tick " + h.getTick() + ": " + c.position() + " from " + set + ", it has " + dragon.getHealth());
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 400, "Not yet"));
+    }
+
+    /** Where he was set, with its head in reach, he still strikes: he goes in first, is told to stay, and keeps at it from the same place. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_stay_in")
+    public static void toldToStayInReachHeKeepsHitting(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        Vec3[] set = {null};
+        float[] then = {0};
+        h.onEachTick(() -> {
+            if (set[0] == null && dragon.getHealth() <= dragon.getMaxHealth() - 6) { set[0] = c.position(); then[0] = dragon.getHealth(); c.setFollowing(false); }
+            if (set[0] != null && c.position().distanceTo(set[0]) > 2) h.fail("Left his place: " + c.position() + " from " + set[0]);
+        });
+        h.succeedWhen(() -> h.assertTrue(set[0] != null && dragon.getHealth() <= then[0] - 12, "Not at it from his place: it has " + dragon.getHealth() + ", was " + then[0]));
+    }
+
+    /** The player far from the dragon (past thirty), the lead to him not yet gone (past twenty from him): he does not go to the dragon and back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "blade_far")
+    public static void aPlayerFarFromTheDragonHeStaysWithThem(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        Vec3 at = h.absoluteVec(new Vec3(-10.5, FLOOR, 8.5));
+        owner.teleportTo(at.x, at.y, at.z);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        // Not a step toward it: a walk in and out again (leftBehind, twenty from the player) stops short of the bite, but is the to and fro.
+        double from = away(h, c);
+        h.onEachTick(() -> {
+            if (dragon.getHealth() < dragon.getMaxHealth() || away(h, c) < from - 2) h.fail("Went to the dragon at tick " + h.getTick() + ": " + away(h, c) + " from the portal, was " + from + ", the player " + owner.position().subtract(h.absoluteVec(new Vec3(PORTAL + .5, FLOOR, PORTAL + .5))).horizontalDistance() + " from it");
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 400, "Not yet"));
+    }
+
+    /** How far he is from the nearest dragon's breath's edge (negative: in it); a thousand with none about. */
+    private static double breathEdge(GameTestHelper h, CompanionEntity c) {
+        double edge = 1000;
+        for (AreaEffectCloud cloud : h.getLevel().getEntitiesOfClass(AreaEffectCloud.class, c.getBoundingBox().inflate(30), one -> one.getParticle().getType() == ParticleTypes.DRAGON_BREATH))
+            edge = Math.min(edge, Math.hypot(c.getX() - cloud.getX(), c.getZ() - cloud.getZ()) - cloud.getRadius());
+        return edge;
     }
 
     /** Whether the head or neck bites him (the part's box a block larger, EnderDragon.aiStep). */
