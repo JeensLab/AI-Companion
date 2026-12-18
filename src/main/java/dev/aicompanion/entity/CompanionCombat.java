@@ -125,9 +125,16 @@ final class CompanionCombat {
         return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && belowHisPlug(target);
     }
 
-    /** Not to be chosen as his target by the scans: below the plug (one that hits him is still his target through the hurt-by goal, and struck in his reach). */
+    /**
+     * Not to be chosen as his target by the nearest-attackable and guard scans: below the plug, and not a creeper (it is met by its own rules) nor within
+     * four blocks of the player (3D: a hollow near the entrance, lower than a shallow plug, must not hide a mob coming at him; the crowd on the stairs is
+     * four or more blocks from where he stands by the entrance). The player's defense and the hurt-by goal keep their picks: a foe that hits him or the
+     * player is answered, in his reach with the blade, out of it with the bow, and the melee goal lets go of what he is held back from.
+     */
     boolean shutOutBelow(LivingEntity foe) {
-        return foe != null && !c.work.expedition.active() && belowHisPlug(foe);
+        if (foe == null || foe instanceof net.minecraft.world.entity.monster.Creeper || c.work.expedition.active() || !belowHisPlug(foe)) return false;
+        var player = c.getOwnerPlayer();
+        return player == null || player.distanceToSqr(foe) > NEAR_PLAYER * NEAR_PLAYER;
     }
 
     /**
@@ -251,7 +258,7 @@ final class CompanionCombat {
             timestamp = player.getLastHurtByMobTimestamp();
             attacker = player.getLastHurtByMob();
             return timestamp != handledTimestamp && player.tickCount - timestamp < 100 && !c.combat.leavesAlone(attacker)
-                    && hostile(attacker) && !c.combat.shutOutBelow(attacker) && c.combat.fairTarget(attacker, true) && c.distanceToSqr(attacker) <= 18 * 18 && c.hasLineOfSight(attacker);
+                    && hostile(attacker) && c.combat.fairTarget(attacker, true) && c.distanceToSqr(attacker) <= 18 * 18 && c.hasLineOfSight(attacker);
         }
         @Override public void start() {
             handledTimestamp = timestamp; c.combat.defended = attacker; c.setTarget(attacker); c.selectWeaponForCombat();
@@ -380,6 +387,7 @@ final class CompanionCombat {
     }
 
     /** How far from the player Oleg still steps in for him, and how far a fight may take him; how close a monster hunting him in his mine is met. */
+    private static final int NEAR_PLAYER = 4;
     private static final int GUARD_RANGE = 16, MINE_RANGE = 8, FLIER_RANGE = 32, HUNTED_RANGE = 16;
 
     boolean isThreateningOwner(net.minecraft.world.entity.LivingEntity target) {
