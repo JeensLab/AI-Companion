@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
 public final class CompanionDialogue {
-    static final String RESUME_BUILD = "Окей, продолжим стройку.";
+    static final String RESUME_BUILD = "Проверю, можно ли продолжить стройку.";
 
     private CompanionDialogue() { }
 
@@ -95,6 +95,12 @@ public final class CompanionDialogue {
     public static String acknowledge(List<PlannedAction> actions, int repeat) {
         // The queue can tell whether sorting has to wait only after submission.
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) return "";
+        // A plain house can still be refused. For a named build or resume, identify the request without promising it.
+        if (!actions.isEmpty() && "build_house".equals(actions.getFirst().type())) {
+            String item = actions.getFirst().item();
+            if (item.isEmpty()) return "";
+            return item.startsWith("resume") ? RESUME_BUILD : "Проверю, получится ли построить «" + CompanionBuildPlacement.Site.nameOf(item) + "».";
+        }
         boolean wood = actions.stream().anyMatch(action -> "gather_wood".equals(action.type()));
         boolean crafting = actions.stream().anyMatch(action -> "craft_item".equals(action.type()));
         if (wood && crafting) return "Окей, схожу за деревом и сделаю инструменты.";
@@ -105,7 +111,6 @@ public final class CompanionDialogue {
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
-            case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
             case "build_cobble_gen" -> "Окей, сделаю генератор булыжника.";
