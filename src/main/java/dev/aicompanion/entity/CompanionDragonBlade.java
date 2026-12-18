@@ -63,6 +63,11 @@ final class CompanionDragonBlade {
      */
     private static final double CLOUDS_AROUND = 32;
     private static final double CLOUD = 5, CLOUD_SPARE = CompanionDragonBreath.MARGIN + .5;
+    /**
+     * How far off a cloud the ground he walks by keeps: more than the breath's margin, so the walk does not set it off, and less than
+     * CLOUD_SPARE, so that where a growing cloud stops his blows the first steps away still pass (the stands keep the breath's WALL).
+     */
+    private static final double WAY_CLOUD = CompanionDragonBreath.MARGIN + .25;
     private static final double[] WAIT_AHEAD = {-.5, .5, 1.5, 2.5, 3.5}, WAIT_ABREAST = {6.5, 7.5, 8.5};
     /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
     private static final double CLEAR = .4, TOO_NEAR = .1, UNDER = .05;
@@ -319,7 +324,7 @@ final class CompanionDragonBlade {
         int steps = (int) Math.ceil(length / .5);
         for (int i = 1; i <= steps; i++) {
             double x = ax + (bx - ax) * i / steps, z = az + (bz - az) * i / steps;
-            if (wings && thrown(new AABB(x - .3, c.getY(), z - .3, x + .3, c.getY() + 1.8, z + .3)) || c.dragonBreath.ram.inLane(x, z, LANE_SPARE) || cloudNear(x, c.getY(), z)) return false;
+            if (wings && thrown(new AABB(x - .3, c.getY(), z - .3, x + .3, c.getY() + 1.8, z + .3)) || c.dragonBreath.ram.inLane(x, z, LANE_SPARE) || cloudNear(x, c.getY(), z, WAY_CLOUD)) return false;
         }
         return true;
     }
