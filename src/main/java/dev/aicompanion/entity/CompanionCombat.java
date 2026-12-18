@@ -109,7 +109,14 @@ final class CompanionCombat {
      * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs). And on a trip the foe under the edge he stands at, whole or not.
      */
     boolean standsGround(LivingEntity target) {
-        return hostile(target) && !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+        return hostile(target) && !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating()
+                || !c.work.expedition.active() && (c.work.expedition.fight.wounded() || belowHisPlug(target)));
+    }
+
+    /** The trip ended by a retreat, the plug of it still stands over his stairs and the foe is below it: healthy again, he does not go down to the crowd the plug shut out (ticket 159). */
+    private boolean belowHisPlug(LivingEntity foe) {
+        var plug = c.work.mine.plug();
+        return plug != null && c.getY() >= plug.getY() && foe.getY() < plug.getY();
     }
 
     /**

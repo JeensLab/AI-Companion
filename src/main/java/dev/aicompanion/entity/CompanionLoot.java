@@ -611,12 +611,22 @@ final class CompanionLoot {
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
                 && (owner.work.job != CompanionWork.Job.GIVE || owner.distanceToSqr(item) < GIVE_REACH * GIVE_REACH)
-                && !rubbleFarBelow(item)
+                && !rubbleFarBelow(item) && !behindThePlug(item)
                 && owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)));
     }
     /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
     private boolean rubbleFarBelow(ItemEntity item) {
         return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());
+    }
+    /**
+     * The trip ended by a retreat and the plug of it still stands over his stairs: a drop of his below the plug is left lying, whatever it is. The way to it
+     * is down his stairs past the mobs the plug shut out (run h2b-s7/descent, ticket 159: eighteen health again, he went down for his diorite and died).
+     * The next trip takes the plug out and takes the drops up with the rest; what he lost at death is his to fetch all the same.
+     */
+    private boolean behindThePlug(ItemEntity item) {
+        BlockPos plug = owner.work.mine.plug();
+        return plug != null && !owner.work.expedition.active() && owner.getY() >= plug.getY() && item.getY() < plug.getY()
+                && !item.getPersistentData().hasUUID(CompanionBag.BELONGINGS);
     }
     private static boolean rubble(ItemStack stack) { return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || CompanionExpeditionDig.spare(stack) && !stack.is(Items.RAW_COPPER) || stack.is(Items.CARROT) || stack.is(Items.POTATO); }
     private static final int RUBBLE_DEPTH = 3;
