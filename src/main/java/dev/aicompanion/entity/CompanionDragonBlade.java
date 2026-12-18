@@ -12,6 +12,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -24,14 +25,16 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it and under the switch of his arrows. He stands on the
- * ground beside its head, as a player does, and hits the head (the full damage; the neck, body and wings count a quarter and one). The game
- * lets nobody but a player hurt it (EnderDragon.hurt): his blow is the damage his weapon does by itself (Mob.doHurtTarget), under a damage
- * type of the mod that is in the tag always_hurts_ender_dragons.
+ * ground beside it, as a player does, and hits what part of it his blow reaches from there: mostly the neck or the body, seldom the head. The
+ * head takes the whole damage, any other part a quarter of it and one (EnderDragon.hurt: 2.5 for an iron sword), and what he is to deal is
+ * counted of the part he reaches. The game lets nobody but a player hurt it: his blow is the damage his weapon does by itself
+ * (Mob.doHurtTarget), under a damage type of the mod that is in the tag always_hurts_ender_dragons.
  * <p>
  * Beside the head is where it is dangerous, so he watches it every tick: its head and neck bite for 10 a block round them (EnderDragon.aiStep),
  * and it turns toward its player a few degrees a tick while it scans, so he steps back before the head gets to him; its wings throw whoever is
  * within 4 blocks of them every tick (a push of 4 over the distance), so he stands and strikes out of that; its breath settles in a cloud
- * before the head (DragonSittingFlamingPhase), so while one burns he waits beside it, and at the third he walks out for good (straight away from the dragon: the ring's own way round does not know the wings). The ring round the
+ * before the head (DragonSittingFlamingPhase), so while one burns he waits beside it, and at the third he walks out for good (straight away from the dragon: the ring's own way round does not know the wings). The clouds
+ * that already lie about (a fireball's lasts half a minute) he keeps off as the breath's reflex does: no stand, way or place to wait is near one. The ring round the
  * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
  * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
  * weapon, the switch off, or after much taken off it. The last blow is whoever's.
@@ -45,7 +48,9 @@ final class CompanionDragonBlade {
     /**
      * It flies off once what it took sitting passes a quarter of its health (EnderDragon.hurt; the count is kept across landings), and its
      * turn to the way out sweeps the wings over all round it: he does not deal the blow that sends it, so he stops when the count and his
-     * next blow (what {@link #strike} would deal) and this much to spare (the others' blows beside) pass the quarter.
+     * next blow (what {@link #strike} would take off, by the part it is at) and this much to spare pass the quarter. The spare is for
+     * rounding of the health, not for the others: a player's blow in the same sitting may still send it off while he is at it, and then
+     * he is out at the take-off as at any.
      */
     static final float BLOW_SPARE = 1;
     /** The reach of a player's blow, and what a stand keeps of it to spare: the dragon turns a little. */
@@ -56,6 +61,7 @@ final class CompanionDragonBlade {
      * The breath's cloud, and what he keeps clear of it: past the margin of the breath's own reflex (CompanionDragonBreath), or it walks
      * him out of the cell he waits in; the cells he waits in: this far past the head and this far to a side of it.
      */
+    private static final double CLOUDS_AROUND = 32;
     private static final double CLOUD = 5, CLOUD_SPARE = CompanionDragonBreath.MARGIN + .5;
     private static final double[] WAIT_AHEAD = {-.5, .5, 1.5, 2.5, 3.5}, WAIT_ABREAST = {6.5, 7.5, 8.5};
     /** A stand keeps this far clear of the bite, and he steps back when he is within the second of it, now or as it will turn in {@link #TURNS} ticks. */
@@ -88,8 +94,13 @@ final class CompanionDragonBlade {
 
     private final CompanionEntity c;
     private EnderDragon dragon;
+    /** The part his next blow reaches, where he stands or at the stand he goes to (null: not known yet). */
+    private EnderDragonPart reach;
     private boolean engaged, healthy = true, armed, told, waiting, leaving, playerFar;
     private int lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows, coolUntil;
+    /** The breath's clouds about the dragon and the tick they were looked up at: one look serves a tick. */
+    private java.util.List<AreaEffectCloud> clouds = java.util.List.of();
+    private int cloudsAt = -1;
     /** The tick he was asked last: asked twice in one (the ring's goal, then his own), he looks once. */
     private int askedAt = -1;
     private BlockPos stand, wayFor;
@@ -100,7 +111,7 @@ final class CompanionDragonBlade {
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = engaged = false; coolUntil = 0; stand = wayFor = null; }
+    void newFight() { told = leaving = engaged = false; coolUntil = 0; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -113,7 +124,7 @@ final class CompanionDragonBlade {
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
         String why = dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
-                : dragon.sittingDamageReceived + blowDamage(level) + BLOW_SPARE > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : dragon.sittingDamageReceived + nextBlow(level) + BLOW_SPARE > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
         // Out of the fight for good (the third breath, the dragon's count): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
@@ -132,16 +143,18 @@ final class CompanionDragonBlade {
 
     /**
      * Following, the player is far from the dragon: he is the player's, not at the dragon. Not following (told to stay or to guard) there is no
-     * lead to keep: he strikes only from where he is ({@link #aim}).
+     * lead to keep: he strikes only from where he is ({@link #aim}). A player who is off-line or in another dimension is as far as can be
+     * (nobody to shoot from afar, nor to turn the dragon his way): he is not sent to the dragon alone.
      */
     private boolean playerFar(ServerLevel level) {
         if (!c.following) return false;
         ServerPlayer player = c.getOwnerPlayer();
-        double away = player == null || player.level() != level ? 0 : Math.hypot(player.getX() - dragon.getX(), player.getZ() - dragon.getZ());
+        if (player == null) return playerFar = c.ownerId != null;
+        double away = Math.hypot(player.getX() - dragon.getX(), player.getZ() - dragon.getZ());
         return playerFar = away > (playerFar ? PLAYER_BACK : PLAYER_FAR);
     }
 
-    /** A sword or an axe in the hand or the bag (looked at every second or so) and health enough (every tick: a bite is 10 at once). */
+    /** A sword or an axe in the hand or the bag (looked at every second or so) and health enough (every time he is asked, every other tick: a bite is 10 at once). */
     private boolean gear() {
         if (c.tickCount - gearAt >= GEAR_EVERY) {
             gearAt = c.tickCount;
@@ -157,11 +170,15 @@ final class CompanionDragonBlade {
      */
     private boolean aim() {
         if (waiting) return aimWait();
-        if (blow(c.getEyePosition(), 0) != null && safe(c.getBoundingBox())) return true;
+        EnderDragonPart here = hereBlow();
+        if (here != null) { reach = here; return true; }
         if (!c.following) { stand = null; return false; }
         if (c.tickCount - lookedAt >= LOOK_EVERY) {
             lookedAt = c.tickCount;
-            if (stand == null || !usable(stand)) stand = pickStand();
+            if (stand == null || !usable(stand)) {
+                stand = pickStand();
+                if (stand != null) reach = blow(eyeAt(stand), SPARE);
+            }
         }
         return stand != null;
     }
@@ -183,10 +200,30 @@ final class CompanionDragonBlade {
         return new Vec3(dragon.head.getX() + along.x * CLOUD / 2, 0, dragon.head.getZ() + along.z * CLOUD / 2);
     }
 
-    /** A place to wait out the breath: clear of the cloud, the wings, the lane and the bite. */
+    /** A place to wait out the breath: clear of the cloud to come and those that lie, the wings, the lane and the bite. */
     private boolean waitOk(AABB him) {
         Vec3 at = him.getCenter(), cloud = cloud();
-        return Math.hypot(at.x - cloud.x, at.z - cloud.z) >= CLOUD + CLOUD_SPARE && safe(him) && !c.dragonBreath.ram.inLane(at.x, at.z, LANE_SPARE);
+        return Math.hypot(at.x - cloud.x, at.z - cloud.z) >= CLOUD + CLOUD_SPARE && safe(him) && !c.dragonBreath.ram.inLane(at.x, at.z, LANE_SPARE) && !cloudNear(at.x, him.minY, at.z);
+    }
+
+    /**
+     * Whether the breath's cloud that lies about (a fireball's, thirty seconds, growing to seven) is within the wall of the ways of the
+     * breath's reflex of a place: it walks him out of there at the margin, and the stand he walked to is then the one he walks to again.
+     */
+    private boolean cloudNear(double x, double y, double z) { return cloudNear(x, y, z, CompanionDragonBreath.WALL); }
+
+    private boolean cloudNear(double x, double y, double z, double margin) {
+        if (cloudsAt != c.tickCount) {
+            cloudsAt = c.tickCount;
+            clouds = CompanionDragonBreath.clouds(c.level(), new AABB(dragon.getX() - CLOUDS_AROUND, dragon.getY() - 8, dragon.getZ() - CLOUDS_AROUND, dragon.getX() + CLOUDS_AROUND, dragon.getY() + 8, dragon.getZ() + CLOUDS_AROUND));
+        }
+        return CompanionDragonBreath.near(clouds, x, y, z, margin);
+    }
+
+    /** The part he reaches from where he stands, if that is a place to strike from: out of the bite and the throw, and not at the edge of a cloud (his stands keep farther off it, or he would leave them at once). */
+    private EnderDragonPart hereBlow() {
+        EnderDragonPart part = blow(c.getEyePosition(), 0);
+        return part != null && safe(c.getBoundingBox()) && !cloudNear(c.getX(), c.getY(), c.getZ(), CLOUD_SPARE) ? part : null;
     }
 
     /** The nearest to him of the cells beside the cloud's edge, by the head. */
@@ -211,7 +248,9 @@ final class CompanionDragonBlade {
     /** A place where its head does not bite, nor its wings throw. */
     private boolean safe(AABB him) { return !bites(him, CLEAR) && !thrown(him); }
 
-    private boolean usable(BlockPos cell) { return safe(boxAt(cell)) && !c.dragonBreath.ram.inLane(cell.getX() + .5, cell.getZ() + .5, LANE_SPARE) && blow(eyeAt(cell), SPARE) != null; }
+    private boolean usable(BlockPos cell) {
+        return safe(boxAt(cell)) && !c.dragonBreath.ram.inLane(cell.getX() + .5, cell.getZ() + .5, LANE_SPARE) && !cloudNear(cell.getX() + .5, cell.getY(), cell.getZ() + .5) && blow(eyeAt(cell), SPARE) != null;
+    }
 
     /**
      * Whether the head or the neck would bite someone in {@code him} within {@code clear} blocks to spare, as they are or as they will be
@@ -273,14 +312,14 @@ final class CompanionDragonBlade {
         return best;
     }
 
-    /** Whether the ground from a to b is out of the wings' throw and the lane before the head (he walks it as a line, the search keeps to the walls on top of that). */
+    /** Whether the ground from a to b is out of the wings' throw, the lane before the head and the clouds that lie (he walks it as a line, the search keeps to the walls on top of that). */
     private boolean clear(double ax, double az, double bx, double bz) {
         boolean wings = !waiting;
         double length = Math.hypot(bx - ax, bz - az);
         int steps = (int) Math.ceil(length / .5);
         for (int i = 1; i <= steps; i++) {
             double x = ax + (bx - ax) * i / steps, z = az + (bz - az) * i / steps;
-            if (wings && thrown(new AABB(x - .3, c.getY(), z - .3, x + .3, c.getY() + 1.8, z + .3)) || c.dragonBreath.ram.inLane(x, z, LANE_SPARE)) return false;
+            if (wings && thrown(new AABB(x - .3, c.getY(), z - .3, x + .3, c.getY() + 1.8, z + .3)) || c.dragonBreath.ram.inLane(x, z, LANE_SPARE) || cloudNear(x, c.getY(), z)) return false;
         }
         return true;
     }
@@ -321,8 +360,8 @@ final class CompanionDragonBlade {
         if (!told) { told = true; c.endCrystals.say(GOING_IN); }
         // The weapon changed: the damage of it comes with the next tick (the attribute), no blow with the old one's.
         if (!CompanionEquipment.isMelee(c.getMainHandItem())) { c.equipment.takeMelee(); return; }
-        EnderDragonPart part = waiting ? null : blow(c.getEyePosition(), 0);
-        if (part != null && safe(c.getBoundingBox())) {
+        EnderDragonPart part = waiting ? null : hereBlow();
+        if (part != null) {
             c.travel().reset();
             c.getNavigation().stop();
             c.getLookControl().setLookAt(part.getBoundingBox().getCenter());
@@ -357,14 +396,23 @@ final class CompanionDragonBlade {
         return EnchantmentHelper.modifyDamage(level, c.getMainHandItem(), part, source(level), (float) c.getAttributeValue(Attributes.ATTACK_DAMAGE));
     }
 
-    /** What the next blow at the head does. */
-    private float blowDamage(ServerLevel level) { return blowDamage(level, dragon.head); }
+    /** What a blow at {@code part} takes off the dragon (EnderDragon.hurt): all of it at the head, a quarter and one at any other part. */
+    private float taken(EnderDragonPart part, float damage) { return part == dragon.head ? damage : damage / 4 + Math.min(damage, 1); }
+
+    /**
+     * What the next blow takes off the dragon: at the part he reaches, as far as he knows. Where he knows of none yet it is counted at the neck,
+     * where he mostly strikes: a blow at the head that would send it off is not dealt ({@link #strike}), and he is out of it at the next look.
+     */
+    private float nextBlow(ServerLevel level) {
+        EnderDragonPart part = reach != null && reach.parentMob == dragon ? reach : neck();
+        return taken(part, blowDamage(level, part));
+    }
 
     /** One blow at the pace of his weapon (CompanionCombat.swingReady), but not the one that would send the dragon off (the hand may hold another weapon than when it was asked). */
     private void strike(EnderDragonPart part) {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
         float damage = blowDamage(level, part);
-        if (dragon.sittingDamageReceived + damage + BLOW_SPARE > .25f * dragon.getMaxHealth()) return;
+        if (dragon.sittingDamageReceived + taken(part, damage) + BLOW_SPARE > .25f * dragon.getMaxHealth()) return;
         c.combat.swung();
         c.swing(InteractionHand.MAIN_HAND);
         ItemStack weapon = c.getMainHandItem();
@@ -377,5 +425,6 @@ final class CompanionDragonBlade {
         if (!weapon.isEmpty() && weapon.getItem().hurtEnemy(weapon, dragon, c)) weapon.getItem().postHurtEnemy(weapon, dragon, c);
     }
 
-    void stop() { stand = null; wayFor = null; }
+    /** Stopped by another reflex (the breath's, the ring's): a stand is looked for again at once, not kept from before it. */
+    void stop() { stand = null; wayFor = null; lookedAt = -LOOK_EVERY; }
 }

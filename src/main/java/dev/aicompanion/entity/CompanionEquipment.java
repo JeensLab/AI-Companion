@@ -359,9 +359,17 @@ final class CompanionEquipment {
             equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
     }
 
-    /** The best sword or axe in his hand, whatever he held (the bow of the crystals, a pickaxe); one in the hand stays unless a better lies in the bag. */
+    /**
+     * The sword or axe the player chose (preferredWeapon) if he holds one, else the best in his hand or bag, whatever he held (the bow of the
+     * crystals, a pickaxe); one in the hand stays unless a better lies in the bag.
+     */
     void takeMelee() {
-        ItemStack choice = bestWeapon(CompanionEquipment::isMelee), hand = c.getMainHandItem();
+        ItemStack hand = c.getMainHandItem();
+        if (!c.preferredWeapon.isEmpty()) {
+            if (isMelee(hand) && matchesEquipment(hand, c.preferredWeapon)) return;
+            if (!bestWeapon(stack -> isMelee(stack) && matchesEquipment(stack, c.preferredWeapon)).isEmpty() && equipItemInternal(c.preferredWeapon, "mainhand").success()) return;
+        }
+        ItemStack choice = bestWeapon(CompanionEquipment::isMelee);
         if (!choice.isEmpty() && (!isMelee(hand) || meleeScore(choice) > meleeScore(hand))) equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
     }
 

@@ -61,15 +61,27 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_stay") public static void afterStay(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_stay_in") public static void afterStayIn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_far") public static void afterFar(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_gone") public static void afterGone(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_cloud") public static void afterCloud(ServerLevel level) { clean(level); }
 
-    /** On the ground beside its head: its health drops, he is never in reach of its bite, never hurt, and says so once. */
+    /**
+     * On the ground beside it: its health drops, he is never in reach of its bite, never hurt, and says so once. One blow of an iron sword (6)
+     * takes off what the part it reaches is to take (EnderDragon.hurt): 6 at the head, 2.5 at the neck or the body; and the count of what it took
+     * sitting goes up by the same.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_hits")
-    public static void heHitsTheSittingDragonsHeadFromTheSide(GameTestHelper h) {
+    public static void heHitsTheSittingDragonFromTheSideForWhatThePartTakes(GameTestHelper h) {
         arena(h);
         CompanionEntity c = oleg(h, true);
         EnderDragon dragon = sitting(h);
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        float[] was = {dragon.getHealth(), dragon.sittingDamageReceived};
         h.onEachTick(() -> {
+            float drop = was[0] - dragon.getHealth();
+            if (drop > 0 && Math.abs(drop - 6) > .01 && Math.abs(drop - 2.5) > .01) h.fail("A blow took off " + drop + ": neither the head's 6 nor another part's 2.5, at tick " + h.getTick());
+            if (drop > 0 && Math.abs(dragon.sittingDamageReceived - was[1] - drop) > .01) h.fail("The count went from " + was[1] + " to " + dragon.sittingDamageReceived + " for a blow of " + drop);
+            was[0] = dragon.getHealth();
+            was[1] = dragon.sittingDamageReceived;
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + h.getTick() + ", " + c.getHealth() + " of " + c.getMaxHealth() + " at " + c.position() + ", the dragon's head at " + dragon.head.position());
             bitten(h, dragon, c);
         });
@@ -190,7 +202,11 @@ public final class CompanionDragonBladeTests {
         h.succeedWhen(() -> h.assertTrue(moved[0] >= 0 && h.getTick() > moved[0] + 200 && turned[0] > 40, "Not yet: it turned " + turned[0] + " degrees his way"));
     }
 
-    /** The quarter of its health is 50; at 41.5 a netherite axe's blow (10) would send it off: he does not go in. From 30 he deals one, and no second. */
+    /**
+     * The quarter of its health is 50, and a netherite axe (10) takes off 10 at the head, 3.5 at any other part. At 41.5 a blow at the head
+     * would send it off, one at the neck would not: what he deals is counted of the part he reaches, and the count never passes 49 (a block
+     * of spare), at 41.5 or at 30, however many blows he deals.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "blade_spare")
     public static void aBlowThatWouldSendItOffHeDoesNotDeal(GameTestHelper h) {
         arena(h);
@@ -199,14 +215,69 @@ public final class CompanionDragonBladeTests {
         EnderDragon dragon = sitting(h);
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
         dragon.sittingDamageReceived = 41.5F;
+        float[] was = {41.5F, dragon.getHealth()};
+        float[] dealt = {0};
         h.onEachTick(() -> {
-            if (h.getTick() < 300 && dragon.getHealth() < dragon.getMaxHealth()) h.fail("Hit it at 41.5 of its 50: it has " + dragon.getHealth() + ", the count " + dragon.sittingDamageReceived);
-            if (h.getTick() == 300) dragon.sittingDamageReceived = 30;
+            if (h.getTick() == 300) { dragon.sittingDamageReceived = 30; was[0] = 30; }
+            if (dragon.sittingDamageReceived > 49.01F || dragon.sittingDamageReceived < was[0] - .01F) h.fail("The count went from " + was[0] + " to " + dragon.sittingDamageReceived + " at tick " + h.getTick() + ": it was sent off");
+            float drop = was[1] - dragon.getHealth();
+            if (drop > 0 && Math.abs(drop - 10) > .01 && Math.abs(drop - 3.5) > .01) h.fail("A blow took off " + drop + ": neither the head's 10 nor another part's 3.5");
+            if (h.getTick() > 300) dealt[0] += Math.max(0, drop);
+            was[0] = dragon.sittingDamageReceived;
+            was[1] = dragon.getHealth();
         });
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 600, "Not yet");
-            h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 9.5F && dragon.getHealth() >= dragon.getMaxHealth() - 10.5F, "From 30 he was to deal one blow of 10: it has " + dragon.getHealth() + " of " + dragon.getMaxHealth());
+            h.assertTrue(dealt[0] >= 3.4F, "From 30 he was to deal a blow: it has " + dragon.getHealth() + " of " + dragon.getMaxHealth());
         });
+    }
+
+    /** A player who is not in the world (the owner is set, nobody by it is there) is as far as can be: he does not go to the dragon alone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "blade_gone")
+    public static void anOwnerNotInTheWorldHeDoesNotGoToTheDragonAlone(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        c.setOwnerId(java.util.UUID.randomUUID());
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        double from = away(h, c);
+        h.onEachTick(() -> {
+            if (dragon.getHealth() < dragon.getMaxHealth() || away(h, c) < from - 2) h.fail("Went to the dragon at tick " + h.getTick() + ": " + away(h, c) + " from the portal, was " + from);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 400, "Not yet"));
+    }
+
+    /**
+     * The breath's cloud (a fireball's, 30 seconds, growing) comes down on the stand he is at: he walks out of it, takes another stand, and
+     * does not go back to that one, nor into the margin of the cloud's edge (the breath's reflex would walk him out), while it lies.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "blade_cloud")
+    public static void aCloudOnHisStandHeStandsElsewhereAndDoesNotGoBack(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        int[] cloudAt = {-1};
+        float[] then = {0};
+        double[] edge = {1000};
+        h.onEachTick(() -> {
+            if (cloudAt[0] < 0 && dragon.getHealth() <= dragon.getMaxHealth() - 6) {
+                cloudAt[0] = (int) h.getTick();
+                then[0] = dragon.getHealth();
+                // What a dragon's fireball leaves (DragonFireball.onHit): 3 blocks growing to 7 over 30 seconds. No harm in it: it is where he walks that is looked at.
+                AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), c.getX(), c.getY(), c.getZ());
+                cloud.setParticle(ParticleTypes.DRAGON_BREATH);
+                cloud.setRadius(3.0F);
+                cloud.setDuration(600);
+                cloud.setRadiusPerTick((7.0F - cloud.getRadius()) / cloud.getDuration());
+                h.getLevel().addFreshEntity(cloud);
+            }
+            if (cloudAt[0] >= 0 && h.getTick() > cloudAt[0] + 80) edge[0] = Math.min(edge[0], breathEdge(h, c));
+            if (cloudAt[0] >= 0 && h.getTick() > cloudAt[0] + 80 && edge[0] < 2) h.fail("Back in the cloud's margin at tick " + h.getTick() + ": " + edge[0] + " from its edge, at " + c.position());
+            bitten(h, dragon, c);
+        });
+        h.runAtTickTime(1100, () -> h.assertTrue(cloudAt[0] >= 0, "SETUP: he never hit it, the dragon has " + dragon.getHealth()));
+        h.succeedWhen(() -> h.assertTrue(cloudAt[0] >= 0 && h.getTick() > cloudAt[0] + 300 && dragon.getHealth() <= then[0] - 6, "Not yet: the dragon has " + dragon.getHealth() + ", was " + then[0]));
     }
 
     /** Told to stay, and then to guard, he does not go to its head from where he was set. */
