@@ -144,11 +144,15 @@ final class CompanionDragonBreath {
         // The player by the dragon at the portal: out of its way, at the place nearest to him, or where he is out of it already.
         if (in == null && ram.on() && ram.hits(x, y, z, CompanionDragonRam.WALL)) {
             if (speak) ram.tell();
-            // Asked every tick as he follows; the places are looked over with the ways out.
+            // Asked every tick as he follows; the places are looked over with the ways out. The nearest he can get to: one up a pillar
+            // he cannot climb would have him stuck on the way, and the self-rescue build up to it.
             if (c.level().getGameTime() - waitAt >= AGAIN) {
-                waitAt = c.level().getGameTime();
-                wait = ram.places((px, pz) -> standAt(px, player.getBlockY(), pz, CompanionDragonRam.CLIMB)).stream().filter(cell -> !near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR))
-                        .min(java.util.Comparator.comparingDouble(cell -> cell.distToCenterSqr(c.position()))).orElse(null);
+                Set<BlockPos> places = ram.places((px, pz) -> standAt(px, player.getBlockY(), pz, CompanionDragonRam.CLIMB));
+                places.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR));
+                int busy = c.work.route.busyAnswers();
+                Path way = places.isEmpty() ? null : c.work.route.toCells(places);
+                // This tick's search cells spent: asked again next tick, the place before kept meanwhile.
+                if (c.work.route.busyAnswers() == busy) { waitAt = c.level().getGameTime(); wait = way == null ? null : way.getTarget(); }
             }
             return wait;
         }

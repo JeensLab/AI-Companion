@@ -29,6 +29,8 @@ final class CompanionDragonRam {
     private static final double PAST = 1.5;
     private static final int PLACES = 24;
     /** Out of its way he looks for ground this far up or down from his feet: round the portal the End rises and falls, and a player builds there. Whether he can get there is the search's to say. */
+    // ponytail: ceiling: ground out of its way only past a rise of more than ten is not found, and he stays where he is, as before;
+    // upgrade: look along each place's column from the heightmap down.
     static final int CLIMB = 10;
     /** Off the portal it is gone once this high over it or this far from it. */
     private static final double HIGH = 10, GONE = 35;
