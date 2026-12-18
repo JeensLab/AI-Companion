@@ -518,7 +518,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition();
                 var owner = getOwnerPlayer();
-                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64 ? position : null;
+                // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
+                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
+                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
             }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));

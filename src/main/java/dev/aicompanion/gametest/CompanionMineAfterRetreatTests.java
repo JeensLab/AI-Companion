@@ -118,9 +118,6 @@ public final class CompanionMineAfterRetreatTests {
                 if (!retreated[0] || !stage.isEmpty()) return;
                 over[0] = h.getTick();
                 h.assertTrue(c.getBlockY() >= stairs.get(1).getY(), "SETUP: the trip ended below its own plug" + trace);
-                // Not following the owner: about 1 run in 100 of these scenes (with any foe or none, on the plug's own logic too) had him down the open stairs at a
-                // random tick. The idle stroll is the suspect (not proven); it is not what these tests are about.
-                if (!pit) c.setFollowing(false);
                 h.assertTrue(c.mineSite().plug() != null, "SETUP: no plug of the retreat stands" + trace);
                 if (scene == Scene.STAIRS_SKELETON) {
                     // His arrows may land: the health is topped up each tick below, so that a wound is not what holds him.
