@@ -26,6 +26,30 @@ public final class CompanionSpeechTests {
     private static final PlannedAction ONE_IRON = new PlannedAction("mine_ore", 0, 1, "minecraft:iron_ore");
 
     @GameTest(template = "empty")
+    public static void modelVoiceUsesThreeShortSentences(GameTestHelper h) {
+        String shortReply = "Держись у стены. Я прикрою!";
+        h.assertTrue(CompanionDialogue.spokenModelReply(shortReply).equals(shortReply), "Changed a short reply");
+        String spoken = "Разбей кристаллы. Держись подальше от дыхания. Стреляй из лука.";
+        String detail = spoken + " Когда дракон сядет, подойди сбоку.";
+        var message = new com.google.gson.JsonObject();
+        message.addProperty("content", detail);
+        var reply = CompanionPlanCodec.decode(message);
+        h.assertTrue(CompanionDialogue.spokenModelReply(reply.text()).equals(spoken), "Voiced the entire reply");
+        h.assertTrue(reply.text().equals(detail), "Lost advice from chat");
+        String lower = "ты сбивай кристаллы. я прикрою. береги стрелы.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lower + " потом пойдём к порталу.").equals(lower), "Lowercase bypassed the cap");
+        String list = "1. Сбивай кристаллы.\n2. Я прикрою.\n3. Отбеги в сторону.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(list + "\n4. Возьми меч.").equals(list), "Counted list numbers as sentences");
+        String lines = "Возьми лук\nРазбей кристаллы\nЯ прикрою";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lines + "\nСмотри вверх").equals(lines), "Read a fourth line");
+        String longSentence = "Прежде чем прыгать, " + "смотри под ноги ".repeat(24) + "и бери блоки.";
+        String excerpt = CompanionDialogue.spokenModelReply(longSentence);
+        h.assertTrue(excerpt.length() <= 240 && excerpt.endsWith("…")
+                && longSentence.startsWith(excerpt.substring(0, excerpt.length() - 1) + " "), "Cut a single long sentence mid-word");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
