@@ -96,6 +96,7 @@ final class CompanionCombat {
      * he strikes the one that reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket
      * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
      * rules. A shooter is still met: standing, he would be shot where he stands. Game is still hunted, the bow is not held back.
+     * Healthy too, with a retreat's plug standing over his stairs and the foe under it in the mine (ticket 159, {@link #standsGround}).
      */
     boolean holdsBack(LivingEntity target) {
         // The cheap reach test first: standsGround searches the mobs about him, and a foe in reach is never held back.
@@ -107,16 +108,25 @@ final class CompanionCombat {
      * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
      * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
      * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs). And on a trip the foe under the edge he stands at, whole or not.
+     * Past a retreat too, whole: while its plug stands over his stairs the foe below the plug, in the mine, is not walked down to ({@link #belowHisPlug}).
      */
     boolean standsGround(LivingEntity target) {
         return hostile(target) && !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating()
                 || !c.work.expedition.active() && (c.work.expedition.fight.wounded() || belowHisPlug(target)));
     }
 
-    /** The trip ended by a retreat, the plug of it still stands over his stairs and the foe is below it: healthy again, he does not go down to the crowd the plug shut out (ticket 159). */
+    /**
+     * The trip ended by a retreat, the plug of it still stands over his stairs and the foe is below it in the mine's own column: healthy again, he does not
+     * go down to the crowd the plug shut out (ticket 159). The player's attacker and the guard target are held too: on his stairs under the plug it cannot reach
+     * the player either, and a step down to it is the step into the crowd; a foe elsewhere on lower ground is none of this. Unless the player is down in the
+     * mine himself, where it is the player he goes to. Not on a hunt, and only in the Overworld, where the mine is.
+     */
     private boolean belowHisPlug(LivingEntity foe) {
         var plug = c.work.mine.plug();
-        return plug != null && c.getY() >= plug.getY() && foe.getY() < plug.getY();
+        if (plug == null || c.getY() < plug.getY() || c.work.job == CompanionWork.Job.HUNT || c.level().dimension() != net.minecraft.world.level.Level.OVERWORLD
+                || !c.work.mine.belowPlug(foe.blockPosition())) return false;
+        var player = c.getOwnerPlayer();
+        return player == null || !c.work.mine.belowPlug(player.blockPosition());
     }
 
     /**

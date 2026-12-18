@@ -621,12 +621,16 @@ final class CompanionLoot {
     /**
      * The trip ended by a retreat and the plug of it still stands over his stairs: a drop of his below the plug is left lying, whatever it is. The way to it
      * is down his stairs past the mobs the plug shut out (run h2b-s7/descent, ticket 159: eighteen health again, he went down for his diorite and died).
-     * The next trip takes the plug out and takes the drops up with the rest; what he lost at death is his to fetch all the same.
+     * The next trip takes the plug out and takes the drops up with the rest. Only in the Overworld and only what lies in the mine's own column below the
+     * plug ({@link CompanionMineSite#belowPlug}): a drop elsewhere on lower ground is none of the plug's business. What he lost at death (his own things,
+     * the player's things he dropped) is his to fetch all the same.
      */
     private boolean behindThePlug(ItemEntity item) {
         BlockPos plug = owner.work.mine.plug();
-        return plug != null && !owner.work.expedition.active() && owner.getY() >= plug.getY() && item.getY() < plug.getY()
-                && !item.getPersistentData().hasUUID(CompanionBag.BELONGINGS);
+        if (plug == null || owner.work.expedition.active() || owner.getY() < plug.getY() || owner.level().dimension() != net.minecraft.world.level.Level.OVERWORLD
+                || !owner.work.mine.belowPlug(item.blockPosition())) return false;
+        CompoundTag data = item.getPersistentData();
+        return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
     }
     private static boolean rubble(ItemStack stack) { return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || CompanionExpeditionDig.spare(stack) && !stack.is(Items.RAW_COPPER) || stack.is(Items.CARROT) || stack.is(Items.POTATO); }
     private static final int RUBBLE_DEPTH = 3;

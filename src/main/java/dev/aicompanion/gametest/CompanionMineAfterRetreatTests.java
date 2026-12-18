@@ -8,13 +8,16 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
 import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
+import static dev.aicompanion.gametest.CompanionMineArena.count;
 import static dev.aicompanion.gametest.CompanionMineArena.carveMine;
 import static dev.aicompanion.gametest.CompanionMineArena.mountain;
 import static dev.aicompanion.gametest.CompanionMineArena.rel;
@@ -33,28 +36,52 @@ public final class CompanionMineAfterRetreatTests {
     private static final float HURT = 7, FIT = 18;
     /** The wound comes this many steps down; for the {@link #STAY_TICKS} after the trip he stays on the plug's level. */
     private static final int WOUND_DEPTH = 8, STAY_TICKS = 600, TRIP_TICKS = 3000, FIRST_ZOMBIE = 3, ZOMBIES = 3, DROPS = 3, DROPS_AT = 12;
+    /**
+     * The pit away from the mine (the arena's diagonal corner, off every axis the stairs may run along): a ramp of {@link #RAMP} steps down from the
+     * ground to a floor three blocks below it, still under the plug's height. {@link #HIT_EVERY}: ticks between the zombie's blows at the player.
+     */
+    private static final int PIT_X = 40, PIT_Z = 40, RAMP = 3, PIT_FEET = GROUND + 1 - RAMP, PIT_HALF = 2, HIT_EVERY = 40;
 
     private CompanionMineAfterRetreatTests() { }
 
     /** The trip over by a retreat, healthy again, his own drops lying on the stairs far below the plug, no mob about: he does not go down for them. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineForHisDrops(GameTestHelper h) { afterRetreat(h, false); }
+    public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineForHisDrops(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_DROPS); }
 
     /** Zombies on the steps right below the plug, no drops: they do not bring him down either. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, true); }
+    public static void afterARetreatHealthyAgainHeDoesNotGoDownTheMineToZombiesOnTheSteps(GameTestHelper h) { afterRetreat(h, Scene.STAIRS_ZOMBIES); }
 
-    private static void afterRetreat(GameTestHelper h, boolean zombiesOnSteps) {
+    /**
+     * What the plug does not touch: a drop of his lying below the plug's height but off the mine, in a pit on lower ground (the plug stays in the
+     * record until the next trip, wherever he goes), is fetched all the same.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void withARetreatPlugStandingHeStillFetchesHisDropFromAPitAwayFromTheMine(GameTestHelper h) { afterRetreat(h, Scene.PIT_DROP); }
+
+    /** And a zombie in that pit that attacks the player is walked down to and struck, as always. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void withARetreatPlugStandingHeStillGoesDownToAZombieInAPitThatAttacksThePlayer(GameTestHelper h) { afterRetreat(h, Scene.PIT_FOE); }
+
+    /** What the second half of the trip leaves below the plug and what lies in the pit away from the mine. */
+    private enum Scene { STAIRS_DROPS, STAIRS_ZOMBIES, PIT_DROP, PIT_FOE }
+
+    private static void afterRetreat(GameTestHelper h, Scene scene) {
         mountain(h, false);
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         BlockPos entrance = stairs.get(0);
+        boolean pit = scene == Scene.PIT_DROP || scene == Scene.PIT_FOE;
+        if (pit) carvePit(h);
+        BlockPos pitFloor = h.absolutePos(new BlockPos(PIT_X, PIT_FEET, PIT_Z));
         // No bread: a meal would mend the wound where he stands (CompanionMineRetreatFightTests.blastDrop).
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
         start(h, c, 1);
         long begun = h.getTick();
         long[] over = {-1};
-        boolean[] hurt = {false}, retreated = {false};
+        boolean[] hurt = {false}, retreated = {false}, targeted = {false};
+        long[] hitAt = {-1};
+        Zombie[] foe = {null};
         List<Zombie> zombies = new ArrayList<>();
         h.onEachTick(() -> {
             String stage = c.expeditionStage();
@@ -77,17 +104,25 @@ public final class CompanionMineAfterRetreatTests {
                 if (!retreated[0] || !stage.isEmpty()) return;
                 over[0] = h.getTick();
                 h.assertTrue(c.mineSite().plug() != null, "SETUP: no plug of the retreat stands" + trace);
-                if (zombiesOnSteps) for (int k = 0; k < ZOMBIES; k++) {
+                if (scene == Scene.STAIRS_ZOMBIES) for (int k = 0; k < ZOMBIES; k++) {
                     // Stuck below the plug as the crowd of the real run was; standing, they are in sight and out of his reach.
                     Zombie zombie = zombie(h, stairs.get(FIRST_ZOMBIE + k));
                     zombie.setNoAi(true);
                     zombies.add(zombie);
                 }
+                else if (scene == Scene.PIT_FOE) {
+                    // In the pit away from the mine, a zombie at the player, who waits at the top of the ramp: the guard's target, below the plug's height.
+                    foe[0] = zombie(h, pitFloor);
+                    foe[0].setNoAi(true);
+                    var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+                    BlockPos top = h.absolutePos(new BlockPos(PIT_X - RAMP, GROUND + 1, PIT_Z));
+                    player.teleportTo(top.getX() + .5, top.getY(), top.getZ() + .5);
+                }
                 else {
-                    // His own drops on the stairs well below the plug: tagged as his harvest, not rubble (diorite).
+                    // His own drops: on the stairs well below the plug, or on the floor of the pit; tagged as his harvest, not rubble (diorite).
                     List<ItemEntity> drops = new ArrayList<>();
                     for (int k = 0; k < DROPS; k++) {
-                        BlockPos at = stairs.get(DROPS_AT + k);
+                        BlockPos at = pit ? h.absolutePos(new BlockPos(PIT_X + k, PIT_FEET, PIT_Z)) : stairs.get(DROPS_AT + k);
                         ItemEntity drop = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, new ItemStack(Items.DIORITE, 4));
                         h.getLevel().addFreshEntity(drop);
                         drops.add(drop);
@@ -97,10 +132,42 @@ public final class CompanionMineAfterRetreatTests {
                 c.setHealth(FIT);
                 return;
             }
-            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            for (Zombie zombie : zombies) {
+                if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+                targeted[0] |= zombies.contains(c.getTarget());
+            }
+            if (pit) {
+                // The plug stands all the while; what lies in the pit is none of its business.
+                h.assertTrue(c.mineSite().plug() != null, "SETUP: the plug is gone" + trace);
+                if (scene == Scene.PIT_DROP) {
+                    if (count(c, Items.DIORITE) > 0) h.succeed();
+                } else {
+                    // The zombie hits the player now and then (a noAi one cannot); the guard goal answers a fresh blow.
+                    var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+                    if (foe[0].isAlive() && h.getTick() - hitAt[0] >= HIT_EVERY) {
+                        player.setHealth(player.getMaxHealth());
+                        player.hurt(h.getLevel().damageSources().mobAttack(foe[0]), 1);
+                        hitAt[0] = h.getTick();
+                    }
+                    if (!foe[0].isAlive()) h.succeed();
+                }
+                h.assertTrue(h.getTick() - over[0] < STAY_TICKS, "He did not " + (scene == Scene.PIT_DROP ? "fetch his drop from" : "strike the zombie in") + " the pit away from the mine in " + STAY_TICKS + " ticks" + trace);
+                return;
+            }
             // The plug is the top of his stairs: off it and down the steps below is the walk to the drops or to the zombies (the rest of the mine is far below).
             h.assertTrue(c.getBlockY() >= stairs.get(1).getY(), "He went down the steps below the plug" + trace);
-            if (h.getTick() - over[0] >= STAY_TICKS) h.succeed();
+            if (h.getTick() - over[0] < STAY_TICKS) return;
+            // Not that he never saw them: a noAi zombie out of his sight would pass this test for nothing.
+            h.assertTrue(scene != Scene.STAIRS_ZOMBIES || targeted[0], "A zombie below the plug was never his target: the test did not meet the case it is about" + trace);
+            h.succeed();
         });
+    }
+
+    /** The ramp west of the pit and its floor, open to the sky, dug into the mountain; the cells are free of rock up to the sky. */
+    private static void carvePit(GameTestHelper h) {
+        for (int x = PIT_X - RAMP; x <= PIT_X + PIT_HALF; x++) for (int z = PIT_Z - PIT_HALF; z <= PIT_Z + PIT_HALF; z++) {
+            int feet = Math.max(PIT_FEET, GROUND + 1 - (x - (PIT_X - RAMP)));
+            for (int y = feet; y <= GROUND + 4; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z)), Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
     }
 }
