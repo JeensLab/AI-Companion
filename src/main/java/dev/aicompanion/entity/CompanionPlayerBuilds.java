@@ -196,7 +196,7 @@ public final class CompanionPlayerBuilds extends SavedData {
     }
 
     /** Natural blocks and logs the player set down in this dimension, protected from digging and woodcutting. */
-    java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
+    public java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
     }
