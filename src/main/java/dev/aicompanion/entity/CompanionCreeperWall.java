@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.PathNavigationRegion;
@@ -55,6 +56,12 @@ final class CompanionCreeperWall {
     private static final int SEARCH_SPAN = 16, SEARCH_NODES = 256;
     /** A walk that ends this near his stand is near enough: the fuse is lit at three blocks, and he steps about his stand. */
     private static final double LIGHTS_WITHIN = 4;
+    /**
+     * A blow this recent from a mob that is no creeper means it is at him, wherever it stands (a skeleton's arrows come up to sixty ticks apart);
+     * one after him in his sight this near is at him with no blow yet (a zombie his blow threw back comes straight on).
+     */
+    private static final int STRUCK_TICKS = 60;
+    private static final double AT_HIM = 6;
     private static final String KEY = "CreeperWall";
 
     final CompanionEntity c;
@@ -87,14 +94,29 @@ final class CompanionCreeperWall {
 
     /**
      * Some block of the wall he set stands: the guard holds behind it, then takes it down ({@link #takeDown}). A cell that lost its block (a blast)
-     * is forgotten. In another world (a portal) none of it is his.
+     * is forgotten, and so is one he was led off, out of his reach: it is let be. In another world (a portal) none of it is his.
      */
     boolean standing() {
         if (set.isEmpty() && pending.isEmpty()) return false;
         if (c.level() instanceof ServerLevel level && !level.dimension().equals(world)) { set.clear(); pending.clear(); }
-        if (c.level() instanceof ServerLevel level) set.removeIf(cell -> !level.hasChunkAt(cell) || !CompanionSeal.kind(level.getBlockState(cell)));
+        if (c.level() instanceof ServerLevel level) set.removeIf(cell -> !level.hasChunkAt(cell) || !CompanionSeal.kind(level.getBlockState(cell))
+                || c.distanceToSqr(Vec3.atCenterOf(cell)) > CompanionSeal.REACH * CompanionSeal.REACH);
         if (set.isEmpty()) pending.clear();
         return !set.isEmpty();
+    }
+
+    /**
+     * The wall shuts out its creeper and nobody else: with another mob at him, or on the way up his stairs from one, and no fuse burning near, the
+     * turn is the fight's or the retreat's (series h2c 20261031/descent: held behind it for 128 ticks under four zombies, dead there at twenty health).
+     */
+    boolean pressed() {
+        var by = c.getLastHurtByMob();
+        boolean at = c.work.expedition.fleeing()
+                || !(by instanceof Creeper) && c.tickCount - c.getLastHurtByMobTimestamp() < STRUCK_TICKS && c.fairTarget(by, true)
+                || !c.level().getEntitiesOfClass(Monster.class, c.getBoundingBox().inflate(AT_HIM), foe -> !(foe instanceof Creeper) && foe.isAlive() && !foe.isNoAi()
+                        && foe.getTarget() == c && c.distanceTo(foe) <= AT_HIM && c.hasLineOfSight(foe)).isEmpty();
+        return at && c.level().getEntitiesOfClass(Creeper.class, c.getBoundingBox().inflate(CompanionCreeperGuard.FUSE_NEAR),
+                creeper -> creeper.isAlive() && c.creeperGuard.burns(creeper)).isEmpty();
     }
 
     /** One tick behind the wall while a fuse burns: the cells not yet set are tried again. */
@@ -111,7 +133,7 @@ final class CompanionCreeperWall {
 
     /**
      * One tick of taking his wall down, a block at a time with the swing of a player and its drop picked up as any harvest is. True when none
-     * of it stands. A block out of his reach is let be.
+     * of it stands.
      */
     boolean takeDown(ServerLevel level) {
         pending.clear();
@@ -119,7 +141,6 @@ final class CompanionCreeperWall {
         if (set.isEmpty()) { breaking.reset(); return true; }
         BlockPos cell = set.get(0);
         BlockState state = level.getBlockState(cell);
-        if (c.distanceToSqr(Vec3.atCenterOf(cell)) > CompanionSeal.REACH * CompanionSeal.REACH) { set.remove(0); return set.isEmpty(); }
         c.getNavigation().stop();
         c.takeToolForBlock(state);
         if (!breaking.tick(level, cell)) return false;
