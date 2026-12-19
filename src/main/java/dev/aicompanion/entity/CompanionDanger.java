@@ -39,8 +39,8 @@ public final class CompanionDanger {
     /** A foe this near sets him backing off, and this far he stops; how near the player he must be for «behind him»; how far behind the player he goes; how near the spot is «there». */
     private static final double START = 7, STOP = 9, NEAR_PLAYER = 16, BEHIND = 2, ARRIVED = 1.5, RUN = 1.3;
     /** With a bow he shoots from afar and backs off only from a foe within the blade's reach (CompanionArchery); how far from the foes' middle the way away from them is looked for; a blow from a mob this lately makes him back off from any foe in sight; the pause between two path searches. */
-    private static final double BOW_START = 3.5, BOW_STOP = 5, AWAY = 6;
-    private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10;
+    private static final double BOW_START = CompanionArchery.BLADE_RANGE, BOW_STOP = CompanionArchery.BOW_RANGE, AWAY = 6;
+    private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
     /** A foe this near is on him: with no step back left from it he is cornered. */
     private static final double ON_HIM = 3;
     /** The weight of a boss (always dangerous) and of a mob not in the table. */
@@ -57,6 +57,8 @@ public final class CompanionDanger {
     private List<Mob> foes = List.of();
     private double weight, reserve;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
+    /** Ticks off the ground, in a row. */
+    private int airTicks;
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
@@ -103,15 +105,21 @@ public final class CompanionDanger {
         if (!on) return false;
         long now = c.level().getGameTime();
         boolean hot = look(now);
-        // A standing guard stays (he proposes to flee instead, in look); on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
-        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting()) return false;
+        // A standing guard stays (he proposes to flee instead, in look); in water there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
+        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting() || c.isInWater()) return false;
         var trip = c.work.expedition;
         return !(trip.retreating() || trip.climbing() || trip.active() && "LOCATE".equals(trip.stageName()));
     }
 
-    /** On a mine trip, a danger he is not ordered into: the reason for the trip's own retreat (CompanionExpeditionDanger.now), asked every tick. */
+    /**
+     * On a mine trip, a danger he is not ordered into that is close or coming: the reason for the trip's own retreat (CompanionExpeditionDanger.now),
+     * asked every tick. A crowd across a ravine or in a far corner of a cave is no reason to end the order: only a foe within {@link #START}
+     * blocks or one set on him counts (as the back-off's).
+     */
     boolean tripAlarm() {
-        return on && c.work.expedition.active() && !obeying && look(c.level().getGameTime());
+        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime())) return false;
+        for (Mob foe : foes) if (foe.isAlive() && (c.distanceToSqr(foe) < START * START || foe.getTarget() == c)) return true;
+        return false;
     }
 
     /** A look when it is due, then whether the danger stands. */
@@ -132,9 +140,9 @@ public final class CompanionDanger {
         return now < holdUntil;
     }
 
-    /** The hostile mobs in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player; a warden is counted though he never fights it. */
+    /** The hostile mobs (what he fights, and an {@code Enemy} he does not: a ghast, a phantom, a slime, a shulker) in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player; a warden is counted though he never fights it. */
     private List<Mob> see(ServerLevel level) {
-        return level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), foe -> foe.isAlive() && CompanionCombat.hostile(foe)
+        return level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), foe -> foe.isAlive() && (CompanionCombat.hostile(foe) || foe instanceof net.minecraft.world.entity.monster.Enemy)
                 && c.distanceToSqr(foe) <= SIGHT * SIGHT && (foe instanceof net.minecraft.world.entity.monster.warden.Warden || c.combat.fairTarget(foe, c.combat.provokes(foe))) && c.hasLineOfSight(foe));
     }
 
@@ -220,9 +228,9 @@ public final class CompanionDanger {
         if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
 
-    /** Guarding when a crowd comes: one proposal to leave in a fight, said aloud (the player's yes ends the guard; silence or a no leaves him guarding). Tried again at the next look when it was not heard. */
+    /** Guarding when a crowd comes: one proposal to leave in a fight, said aloud even with his own talk switched off, as the refusal of an order is (the player's yes ends the guard; silence or a no leaves him guarding). Tried again at the next look when the player was out of earshot. */
     private void propose() {
-        if (c.social.shout(CompanionInstantLines.Event.FLEE_ASK)) {
+        if (c.social.offer(CompanionInstantLines.Event.FLEE_ASK)) {
             proposed = true;
             CompanionDiagnostics.event("", "danger_flee_asked", "weight", weight, "reserve", reserve);
         }
@@ -248,29 +256,54 @@ public final class CompanionDanger {
     }
 
     /**
-     * One tick of the back-off, false when he is cornered: a foe is on him ({@link #ON_HIM}) and there is no step back from it. Near the player,
-     * he walks to a spot two blocks behind him, away from the foes (the path made again every half second, not every tick); with no player near,
-     * or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of where he stands), and with
-     * nobody on him a walk of six blocks away from the foes' middle. At the spot, or on his way to it, with nobody on him, he is not cornered.
+     * One tick of the back-off, false when he is cornered: a foe is on him ({@link #ON_HIM}) and there is no step back from it and no way
+     * away. Near the player, he walks to a spot two blocks behind him, away from the foes (the path made again every half second, not every
+     * tick); with no player near, or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of
+     * where he stands) and, when that finds none (a foe it does not see: a bowman, a creeper), a walk of six blocks away from the foes' middle.
+     * With nobody on him he walks away the same way. At the spot, or on his way to it, with nobody on him, he is not cornered. In the air
+     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever).
      */
     boolean fallBack(ServerLevel level) {
+        if (!c.onGround()) return ++airTicks <= AIR_TICKS;
+        airTicks = 0;
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
         long now = level.getGameTime();
         Vec3 spot = behindPlayer();
-        if (spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED) return !pressed || withdraw(level);
-        var route = c.work.route;
-        boolean walking = !route.done() && !route.stuck();
-        if (walking && now < searchAt) return true;
-        if (now >= searchAt && (spot != null || !pressed)) {
-            searchAt = now + SEARCH_EVERY;
-            // By the single route (pathfinding ticket 06), as every way he walks to a spot; its search goes on over some ticks, and in the air there is none (the answer is null meanwhile, no way known yet).
-            int busy = route.busyAnswers();
-            var path = route.toCells(spot != null ? Set.of(BlockPos.containing(spot)) : awayFrom(), spot != null ? 1 : 2);
-            if (path != null) { route.walk(path, RUN); return true; }
-            if (route.busyAnswers() != busy || !c.onGround()) { searchAt = now; return true; }
+        boolean there = spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED;
+        if (!there) {
+            var route = c.work.route;
+            if (!route.done() && !route.stuck() && now < searchAt) return true;
+            if (spot != null && now >= searchAt && walkTo(Set.of(BlockPos.containing(spot)), 1, false, now)) return true;
         }
-        return !pressed || withdraw(level);
+        if (!pressed) {
+            if (spot == null && now >= searchAt) walkTo(awayFrom(), 2, true, now);
+            return true;
+        }
+        return withdraw(level) || now >= searchAt && walkTo(awayFrom(), 2, true, now);
+    }
+
+    /**
+     * Walks to one of these cells ({@code away}: from the foes) by the single route (pathfinding ticket 06), as every way he walks to a spot; false when there is none.
+     * The search goes on over some ticks and answers null meanwhile: that is no way known yet, not none, and it is asked again next tick.
+     */
+    private boolean walkTo(Set<BlockPos> cells, int accuracy, boolean away, long now) {
+        var route = c.work.route;
+        searchAt = now + SEARCH_EVERY;
+        int busy = route.busyAnswers();
+        var path = cells.isEmpty() ? null : route.toCells(cells, accuracy);
+        if (path != null && (!away || movesAway(path))) { route.walk(path, RUN); return true; }
+        if (path != null || route.busyAnswers() == busy) return false;
+        searchAt = now;
+        return true;
+    }
+
+    /** A way away from the foes starts away from them: a path out of a pocket past the crowd, which the search does not mind, is no step back. */
+    private boolean movesAway(net.minecraft.world.level.pathfinder.Path path) {
+        Vec3 middle = middle();
+        if (middle == null || path.getNodeCount() < 2) return true;
+        var node = path.getNode(Math.min(2, path.getNodeCount() - 1));
+        return Math.hypot(node.x + .5 - middle.x, node.z + .5 - middle.z) > Math.hypot(c.getX() - middle.x, c.getZ() - middle.z);
     }
 
     private boolean withdraw(ServerLevel level) {

@@ -350,11 +350,7 @@ public final class CompanionEvents {
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
-        if ("recall_death".equals(action)) {
-            if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
-                return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
-            return CompanionPlayerDeaths.recall(player, "explain".equals(item)).answer();
-        }
+        if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
         net.minecraft.core.GlobalPos deathPlace = null;
         if ("guide_death".equals(action) || "offer_death_guide".equals(action)) {
             if (!"auto".equals(slot) || !"near_player".equals(location))
@@ -491,7 +487,10 @@ public final class CompanionEvents {
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->
                     companion.startWork(action, item, count, location);
-            case "hunt_mobs" -> { companion.setFollowing(false); yield companion.startWork(action, item, count); }
+            case "hunt_mobs" -> {
+                companion.setFollowing(false);
+                yield companion.startWork(action, item, count);
+            }
             case "equip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.equipItem(item, slot);

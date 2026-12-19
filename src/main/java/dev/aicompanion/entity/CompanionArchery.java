@@ -31,7 +31,7 @@ final class CompanionArchery {
     /** A full draw of a player's bow. */
     private static final int DRAW_TICKS = 20, BETWEEN_SHOTS = 6;
     /** Inside this the sword comes out; back to the bow only from farther off, so the two do not change hands at one distance. */
-    private static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
+    static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
     private static final double FARTHEST = 32, WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */

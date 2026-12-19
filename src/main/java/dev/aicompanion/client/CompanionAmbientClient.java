@@ -59,7 +59,7 @@ public final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -229,8 +229,14 @@ public final class CompanionAmbientClient {
             CompanionJokeFiles.reset(client.level != null);
         }
         if (client.level != null) CompanionJokeFiles.tick(jokes);
-        if (client.level == null || client.player == null || client.isPaused() || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
+        if (client.level == null || client.player == null || client.isPaused()) return;
         var speaker = CompanionVoiceAudio.speaker();
+        // His proposal to leave is kept for the player's yes whatever he said after it, and with his own talk switched off it is still shown and voiced.
+        boolean proposal = speaker != null && CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
+        if (!OpenRouterConfig.AUTONOMOUS_SPEECH.get()) {
+            if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
+            return;
+        }
         // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
         if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
                 && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }

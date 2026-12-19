@@ -81,6 +81,19 @@ final class CompanionSocial {
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
+    /**
+     * His ready question to the player (CompanionDanger.propose): said at once with the owner within earshot, and, like the refusal of an order, not
+     * held back by «Олег заговаривает сам»; the client takes it as a warning (CompanionAmbientClient) and keeps it for the player's answer.
+     */
+    boolean offer(CompanionInstantLines.Event event) {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        return true;
+    }
     /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
     boolean say(CompanionInstantLines.Event event) {
         var player = owner.getOwnerPlayer();

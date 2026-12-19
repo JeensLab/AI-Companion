@@ -9,8 +9,8 @@ import java.util.Set;
  * «Да» after his «Опасно» (CompanionDanger): the attack order he held is asked again by a bare yes within five seconds of his line, as if the
  * player had said it twice. Pure helper with the game time as a parameter; the client notes a held order as its report comes back
  * (CompanionActionExecutor.execute) and takes the yes in CompanionChatScreen.companionAction. Not a new command: the order is the old one.
- * The other yes: guarding, he proposed to leave (his FLEE_ASK line, a standing guard is not held); a yes within the window ends the guard
- * ("companion unguard", he backs off behind the player), anything else the player says leaves him guarding.
+ * The other yes: guarding, he proposed to leave (his FLEE_ASK line, a standing guard is not held); a yes within the window ends the guard and
+ * has him follow ("companion flee": stop_protect, follow; he backs off behind the player), anything else the player says leaves him guarding.
  */
 public final class CompanionDangerAnswer {
     /** Ticks from his line to the yes, a little under the server's five seconds, which run from his line on the server. */
@@ -37,19 +37,26 @@ public final class CompanionDangerAnswer {
         }
     }
 
-    /** His latest word (the companion's observation and the time it was said), seen when the player speaks: a proposal to leave opens the window for the yes. */
-    public static synchronized void spoken(String observation, long time) {
-        if (observation == null || time == fleeSeen) return;
+    /**
+     * His latest word (the companion's observation and the time it was said), seen by the client every tick (CompanionAmbientClient), not when the
+     * player speaks: a later remark of his must not hide a proposal to leave. True once for each proposal, the moment it is first seen.
+     */
+    public static synchronized boolean spoken(String observation, long time) {
+        if (observation == null || time == fleeSeen) return false;
         fleeSeen = time;
-        for (String line : Event.FLEE_ASK.lines()) if (observation.contains(line)) { fleeAt = time; return; }
+        for (String line : Event.FLEE_ASK.lines()) if (observation.contains(line)) { fleeAt = time; return true; }
+        return false;
     }
+
+    /** A new world: nothing of the last one is waited for. */
+    public static synchronized void reset() { held = null; heldAt = 0; fleeAt = fleeSeen = NONE; }
 
     /** The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null. */
     public static synchronized String confirm(String text, long tick, String name) {
         if (fleeAt != NONE && tick >= fleeAt) {
             boolean fresh = tick - fleeAt <= WINDOW_TICKS, flee = fresh && (isYes(text, name) || isFlee(text, name));
             fleeAt = NONE;
-            if (flee) return "companion unguard";
+            if (flee) return "companion flee";
         }
         if (held == null) return null;
         String order = held;

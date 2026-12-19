@@ -169,7 +169,13 @@ final class CompanionCombat {
     /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */
     boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && (unarmedOnTask() || danger.holdsOff() && !c.archery.wouldShoot(foe)); }
 
-    /** Unarmed on a task, with a monster on him: he walks away from it, the faster of the two, until it is left behind, and the work goes on from there. */
+    /**
+     * Two kinds of stepping off, both a walk away from a monster until it is left behind. Unarmed on a task, with a monster on him: the faster of
+     * the two, and the work goes on from there. In danger (CompanionDanger: the foes in sight outweigh him, he is not ordered into the fight): a foe
+     * within seven blocks (with a bow, within the blade's reach) sets him walking, behind the player when he is near, and when there is no step
+     * left, cornered, he fights. The foes in sight are looked for within sixteen blocks every half second with a foe in sight and every second
+     * without, not every tick: this goal asks every tick but only reads the last look.
+     */
     static final class StepOffGoal extends Goal {
         private static final int GIVE_UP_TICKS = 40;
         final CompanionEntity c;

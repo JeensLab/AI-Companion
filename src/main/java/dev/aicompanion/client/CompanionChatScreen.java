@@ -234,7 +234,6 @@ public final class CompanionChatScreen extends Screen {
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
         long now = client.level == null ? 0 : client.level.getGameTime(), said = askedTick >= 0 ? askedTick : now;
-        if (speaker != null) CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
         String again = CompanionDangerAnswer.confirm(text, said, companionName());
         if (again != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {

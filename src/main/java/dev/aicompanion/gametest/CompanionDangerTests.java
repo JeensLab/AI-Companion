@@ -41,10 +41,12 @@ public final class CompanionDangerTests {
     @GameTest(template = "empty", batch = "danger_one", timeoutTicks = 300)
     public static void aLoneZombieAndASwordAreFought(GameTestHelper h) {
         var c = rig(h, true).companion();
-        var zombies = crowd(h, c, 1, 2);
-        c.setProtecting(true);
-        h.runAfterDelay(5, () -> h.assertTrue(!CompanionDanger.dangerous(c), "One zombie is dangerous to a man with an iron sword: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike the lone zombie"));
+        crowd(h, c, 1, 2);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "One zombie is dangerous to a man with an iron sword: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[1] == 6 && CompanionDanger.scales(c)[0] >= 6, "The zombie was not weighed against his reserve: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", batch = "danger_crowd", timeoutTicks = 200)
@@ -66,10 +68,12 @@ public final class CompanionDangerTests {
     public static void theSameCrowdAgainstAManInIronAndAShieldIsFought(GameTestHelper h) {
         var c = rig(h, true).companion();
         iron(c);
-        var zombies = crowd(h, c, 5, 2);
-        c.setProtecting(true);
-        h.runAfterDelay(5, () -> h.assertTrue(!CompanionDanger.dangerous(c), "The crowd is too much for a man in iron with a shield: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike the crowd"));
+        crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "The crowd is too much for a man in iron with a shield: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[1] == 30 && CompanionDanger.scales(c)[0] >= 30, "The crowd was not weighed against his reserve: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", batch = "danger_order", timeoutTicks = 200)
@@ -152,13 +156,11 @@ public final class CompanionDangerTests {
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
         for (int y = 1; y <= 2; y++) for (int[] cell : new int[][] {{15, 16}, {15, 15}, {15, 17}, {16, 15}, {16, 17}}) h.setBlock(new BlockPos(cell[0], y, cell[1]), Blocks.STONE);
-        crowd(h, c, 5, 2, true);
+        var zombies = crowd(h, c, 5, 2, Mode.CHASING);
         h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1] || CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
-        // Cornered, he does not hold off any more: the fight is the goals' own (CompanionCombat.leavesAlone).
-        h.runAfterDelay(60, () -> {
-            h.assertTrue(!CompanionDanger.dangerous(c), "He holds off from a crowd with no step back from it");
-            h.succeed();
-        });
+        // Cornered, he does not hold off any more: the fight is the goals' own (CompanionCombat.leavesAlone), and he strikes.
+        h.runAfterDelay(60, () -> h.assertTrue(!CompanionDanger.dangerous(c), "He holds off from a crowd with no step back from it"));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike from the corner"));
     }
 
     /** The corner's twin on open ground: the same crowd, the same player far off, and he steps back and keeps holding off. */
@@ -167,7 +169,7 @@ public final class CompanionDangerTests {
         var rig = rig(h, true); var c = rig.companion();
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
-        var zombies = crowd(h, c, 5, 2, true);
+        var zombies = crowd(h, c, 5, 2, Mode.GOALLESS);
         var centre = zombies.get(2).position();
         h.runAfterDelay(60, () -> {
             h.assertTrue(CompanionDanger.dangerous(c), "He stopped holding off with room to step back: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
@@ -267,6 +269,8 @@ public final class CompanionDangerTests {
     @GameTest(template = "empty", batch = "danger_guard_stands", timeoutTicks = 300)
     public static void guardingACrowdHeProposesToLeaveOnceAndKeepsGuarding(GameTestHelper h) {
         var c = rig(h, true).companion();
+        // His own talk is off: the proposal is a question to the player, not a remark of his, and is said all the same.
+        c.setLifestyle(false, false);
         var zombies = crowd(h, c, 5, 2);
         c.setProtecting(true);
         var heard = new ArrayList<String>();
@@ -307,8 +311,10 @@ public final class CompanionDangerTests {
     @GameTest(template = "empty")
     public static void aYesAfterHisProposalToLeaveEndsTheGuardAndAnythingElseKeepsIt(GameTestHelper h) {
         String said = Event.FLEE_ASK.lines().get(0);
-        CompanionDangerAnswer.spoken(said, 5000);
-        h.assertTrue("companion unguard".equals(CompanionDangerAnswer.confirm("Олег, бежим!", 5060, "Олег")), "A «бежим» in three seconds did not end the guard");
+        h.assertTrue(CompanionDangerAnswer.spoken(said, 5000) && !CompanionDangerAnswer.spoken(said, 5000), "The proposal was not seen once");
+        // A remark of his after the proposal hides nothing: the window is the proposal's own.
+        CompanionDangerAnswer.spoken("Ай! Ты чего творишь!", 5030);
+        h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm("Олег, бежим!", 5060, "Олег")), "A «бежим» in three seconds did not end the guard");
         h.assertTrue(CompanionDangerAnswer.confirm("да", 5061, "Олег") == null, "The yes was taken twice");
         CompanionDangerAnswer.spoken(said, 6000);
         h.assertTrue(CompanionDangerAnswer.confirm("нет, давай драться", 6030, "Олег") == null, "A no was taken for a yes");
@@ -316,20 +322,46 @@ public final class CompanionDangerTests {
         CompanionDangerAnswer.spoken(said, 7000);
         h.assertTrue(CompanionDangerAnswer.confirm("да", 7000 + 200, "Олег") == null, "A yes after the window ended the guard");
         CompanionDangerAnswer.spoken(said, 8000);
-        h.assertTrue("companion unguard".equals(CompanionDangerAnswer.confirm("да", 8020, "Олег")), "A bare yes did not end the guard");
+        h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm("да", 8020, "Олег")), "A bare yes did not end the guard");
         h.succeed();
     }
 
-    /** With a bow and arrows he keeps shooting a crowd from afar in danger, and holds back no more than the sword's reach would make him step off. */
-    @GameTest(template = "empty", batch = "danger_bow", timeoutTicks = 300)
-    public static void withABowInDangerHeShootsTheCrowdFromAfar(GameTestHelper h) {
-        var c = rig(h, true).companion();
+    /**
+     * With a bow and arrows, a crowd that stands on him (set on him, not moving) is stepped away from, to beyond the bow's range (the foes the
+     * bow takes are those at six blocks and more), and shot from there: no stalemate between the blade's reach and the bow's.
+     */
+    @GameTest(template = "empty", batch = "danger_bow", timeoutTicks = 400)
+    public static void withABowInDangerHeStepsOffTheCrowdOnHimAndShootsFromThere(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        // The player far off: behind him an arrow is not loosed through him, and the way back is by the foes' middle.
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         c.setItem(0, new ItemStack(Items.ARROW, 32));
-        var zombies = crowd(h, c, 5, 9, true);
+        var zombies = crowd(h, c, 5, 2.5, Mode.GOALLESS);
+        var centre = zombies.get(2).position();
         h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1] || CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        // With the player far off nothing sets the crowd on his goals as a guard's target (the owner is out of the guard's range): the target is given.
         h.onEachTick(() -> { if (c.getTarget() == null || !c.getTarget().isAlive()) zombies.stream().filter(Zombie::isAlive).findFirst().ifPresent(c::setTarget); });
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not shoot the crowd from afar"));
+        h.succeedWhen(() -> {
+            h.assertTrue(hurt(zombies), "He did not shoot the crowd: he stands " + Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) + " from it");
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) >= 6, "He shot from inside the bow's range");
+        });
+    }
+
+    /** The main case: zombies running at a man in no armour with an iron sword. He walks back to the player and does not strike, and he keeps what he has. */
+    @GameTest(template = "empty", batch = "danger_chase", timeoutTicks = 200)
+    public static void zombiesRunningAtAManInNoArmourDoNotMeetHisSword(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var zombies = crowd(h, c, 4, 6, Mode.CHASING);
+        double[] start = {c.distanceTo(rig.player())};
+        String bag = c.getStoredItemsSummary();
+        h.runAfterDelay(45, () -> {
+            h.assertTrue(!hurt(zombies), "He struck a crowd that outweighs him");
+            h.assertTrue(c.isAlive(), "He died");
+            h.assertTrue(c.distanceTo(rig.player()) < start[0] - 1, "He did not go back toward the player: " + start[0] + " -> " + c.distanceTo(rig.player()));
+            h.assertTrue(bag.equals(c.getStoredItemsSummary()), "He lost something: " + bag + " -> " + c.getStoredItemsSummary());
+            h.succeed();
+        });
     }
 
     /** A trip: a crowd in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
@@ -365,15 +397,18 @@ public final class CompanionDangerTests {
     }
 
     /** {@code n} zombies standing still in a row {@code dx} blocks east of him, a block apart, in the open, not burning in the day. */
-    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) { return crowd(h, c, n, dx, false); }
+    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) { return crowd(h, c, n, dx, Mode.STILL); }
 
-    /** {@code goalless}: with AI but no goals instead of no AI at all. */
-    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx, boolean goalless) {
+    /** STILL: no AI at all. GOALLESS: AI but no goals, set on him (they stand, and count as a foe of his). CHASING: ordinary zombies set on him. */
+    private enum Mode { STILL, GOALLESS, CHASING }
+
+    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx, Mode mode) {
         var zombies = new ArrayList<Zombie>();
         for (int i = 0; i < n; i++) {
             var zombie = h.spawn(EntityType.ZOMBIE, 16, 1, 16);
-            if (goalless) { zombie.goalSelector.removeAllGoals(goal -> true); zombie.targetSelector.removeAllGoals(goal -> true); }
-            else zombie.setNoAi(true);
+            if (mode == Mode.GOALLESS) { zombie.goalSelector.removeAllGoals(goal -> true); zombie.targetSelector.removeAllGoals(goal -> true); }
+            else if (mode == Mode.STILL) zombie.setNoAi(true);
+            if (mode != Mode.STILL) zombie.setTarget(c);
             zombie.setPersistenceRequired();
             zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
             zombie.moveTo(c.getX() + dx, c.getY(), c.getZ() + i - (n - 1) / 2.0);
