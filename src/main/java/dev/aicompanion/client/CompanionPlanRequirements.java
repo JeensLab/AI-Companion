@@ -35,10 +35,11 @@ public final class CompanionPlanRequirements {
         decoded = cookAfterHunt(text, decoded);
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
-        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
-                || !text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
+        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")) return decoded;
+        if (!text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
                 && !(text.matches("(?sU).*\\b(можешь|пожалуйста|прошу|нужно|надо|давай)\\b.*")
-                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*"))) return decoded;
+                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*")))
+            return CompanionContainerCommands.storeAtMarker(text, decoded);
         boolean inside = text.matches("(?sU).*(внутри.{0,20}дом|в\\s+(нашем\\s+|этом\\s+)?доме).*" );
         if (inside && text.contains("снаружи")) return decoded;
         String location = inside ? "inside_house" : "near_player";

@@ -7,7 +7,9 @@ import dev.aicompanion.client.CompanionMarkerView;
 import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.CompanionPlaceSpeech;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
@@ -765,6 +767,161 @@ public final class CompanionPlaceMarkerTests {
                     "He did not arrive at the marker: " + c.blockPosition() + " marker " + marker + " " + c.getLastTaskResult());
             h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «дом»"), "No honest arrival: " + c.getLastTaskResult());
         });
+    }
+
+    private static PlannedAction markedStore(GameTestHelper h, String order) {
+        String command = CompanionLocalCommands.route(order, "Олег", List.of("Северный склад"), true);
+        h.assertTrue(command != null, "The marked chest order was not routed: " + order);
+        var steps = CompanionLocalCommands.actions(command);
+        h.assertTrue(steps.size() == 1 && "store_items".equals(steps.getFirst().type()), "Unexpected plan: " + steps);
+        return steps.getFirst();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyThePlayersDepositOrderCanNameAChestMarker(GameTestHelper h) {
+        var simple = markedStore(h, "Сложи в сундук у метки «Северный склад»");
+        h.assertTrue("marker:северный склад".equals(simple.location()) && simple.count() == PlannedAction.ALL_CARRIED
+                && "resources".equals(simple.item()) && CompanionDialogue.acknowledge(List.of(simple)).isEmpty(), "Bad destination: " + simple);
+        var suffix = markedStore(h, "Убери всё в сундук рядом с меткой Base give");
+        h.assertTrue("marker:base give".equals(suffix.location()) && "all".equals(suffix.item()), "A name became a hand-over");
+        var plain = markedStore(h, "Сложи камень в сундук");
+        h.assertTrue("near_player".equals(plain.location()) && plain.count() == 1, "Changed the ordinary chest order");
+        h.assertTrue(CompanionLocalCommands.route("Не сложи вещи в сундук у метки склад", "Олег", List.of("склад"), true) == null,
+                "Acted on a negation");
+
+        var decoded = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString(
+                "[{\"action\":\"store_items\",\"item\":\"minecraft:diamond\",\"count\":3}]")));
+        var reply = CompanionPlanRequirements.apply("Сложи 3 алмаза в сундук у метки «Северный склад».", decoded);
+        var step = reply.actions().getFirst();
+        h.assertTrue(reply.actions().size() == 1 && step.location().equals(simple.location()) && step.count() == 3
+                && "minecraft:diamond".equals(step.item()), "Lost the player's marker or changed the validated item: " + step);
+        h.assertTrue(CompanionPlanRequirements.apply("Сложи 3 алмаза в сундук", decoded).equals(decoded), "Invented a marker");
+        boolean refused = false;
+        try {
+            CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"store_items\",\"location\":\"marker:склад\"}]"));
+        } catch (IllegalStateException expected) { refused = true; }
+        h.assertTrue(refused, "The model supplied a marker of its own");
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_by_marker")
+    public static void theNamedChestWinsOverAnOldChestAndItsGroups(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos old = new BlockPos(10, 1, 8), target = new BlockPos(22, 1, 8);
+        placedByPlayer(h, player(h, c), old, Blocks.CHEST);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        Container other = (Container) h.getBlockEntity(old);
+        other.setItem(0, new ItemStack(Items.COBBLESTONE, 2));
+        c.setSearchRadius(8);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Северный склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var step = markedStore(h, "Олег, сложи вещи в сундук у метки «Северный склад».");
+        var plan = List.of(step);
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-marker", () -> false);
+        var result = CompanionPlanRunner.run(plan, port);
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Waiting for the deposit");
+            String report = result.join().report();
+            h.assertTrue(count((Container) h.getBlockEntity(target), Items.COBBLESTONE) == 7 && count(other, Items.COBBLESTONE) == 2
+                    && count(c, Items.COBBLESTONE) == 0, "The wrong chest got the stone: " + report);
+            h.assertTrue(c.blockPosition().distSqr(h.absolutePos(target)) < 16, "Stored the stone from afar");
+            h.assertTrue(CompanionDialogue.summarize(plan, report).contains("Северный склад"), "No destination in the answer: " + report);
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_count")
+    public static void aCountedDepositUsesTheClosestChestToTheMarker(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        c.setOtherContainers(false);
+        BlockPos other = new BlockPos(16, 1, 8), target = new BlockPos(22, 1, 8);
+        placedByPlayer(h, player(h, c), other, Blocks.CHEST);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        Container farther = (Container) h.getBlockEntity(other);
+        farther.setItem(0, new ItemStack(Items.COBBLESTONE, 2));
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        c.setItem(1, new ItemStack(Items.OAK_LOG, 5));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var step = markedStore(h, "Сложи 3 камня в сундук у метки склад");
+        var start = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(start.success(), start.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && c.didLastTaskSucceed(), c.getLastTaskResult());
+            h.assertTrue(count((Container) h.getBlockEntity(target), Items.COBBLESTONE) == 3 && count(farther, Items.COBBLESTONE) == 2
+                    && count(c, Items.COBBLESTONE) == 4 && count(c, Items.OAK_LOG) == 5, "Wrong target, filter or count: " + c.getLastTaskResult());
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_moved")
+    public static void movingTheMarkerOnTheWayCancelsTheDeposit(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos target = new BlockPos(22, 1, 8), moved = new BlockPos(10, 1, 8);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        placedByPlayer(h, player(h, c), moved, Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        var markers = CompanionMarkers.get(h.getLevel().getServer());
+        var marker = markers.add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1).marker();
+        var step = markedStore(h, "Сложи в сундук у метки Склад");
+        var start = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(start.success(), start.message());
+        h.runAfterDelay(10, () -> h.assertTrue(markers.move(c.getOwnerId(), marker.id(), h.absolutePos(moved)), "Could not move the marker"));
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.didLastTaskSucceed() && c.getLastTaskResult().contains("Метка изменилась"), c.getLastTaskResult());
+            h.assertTrue(((Container) h.getBlockEntity(target)).isEmpty() && ((Container) h.getBlockEntity(moved)).isEmpty()
+                    && count(c, Items.COBBLESTONE) == 7, "Moved items after a change of destination");
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_no_marker_chest")
+    public static void aBlockedChestByTheMarkerNeverRedirectsTheDeposit(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos old = new BlockPos(10, 1, 8);
+        placedByPlayer(h, player(h, c), old, Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        c.setItem(1, new ItemStack(Items.CHEST));
+        BlockPos blocked = new BlockPos(22, 1, 8);
+        placedByPlayer(h, player(h, c), blocked, Blocks.CHEST);
+        h.setBlock(blocked.above(), Blocks.STONE);
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(blocked.west()), 1);
+        var step = markedStore(h, "Сложи камень в сундук у метки Склад");
+        h.assertTrue(c.startWork(step.type(), step.item(), step.count(), step.location()).success(), "Store refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.didLastTaskSucceed() && c.getLastTaskResult().contains("Склад"), c.getLastTaskResult());
+            h.assertTrue(((Container) h.getBlockEntity(old)).isEmpty() && ((Container) h.getBlockEntity(blocked)).isEmpty()
+                    && count(c, Items.COBBLESTONE) == 7 && count(c, Items.CHEST) == 1,
+                    "Used an unrelated chest or placed a new one");
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "store_marker_refusals")
+    public static void aMarkedDepositRequiresOneEnabledLocalMarker(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        var markers = CompanionMarkers.get(h.getLevel().getServer());
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        var step = markedStore(h, "Положи камень в сундук у метки склад");
+        var unnamed = markedStore(h, "Сложи вещи в сундук у метки");
+        var empty = c.startWork(unnamed.type(), unnamed.item(), unnamed.count(), unnamed.location());
+        h.assertTrue(!empty.success() && empty.message().contains("Название метки"), "A missing name became a plain chest order");
+        var missing = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(!missing.success() && missing.message().contains("Меток пока нет"), "No marker: " + missing.message());
+        markers.add(c.getOwnerId(), "склад", Level.NETHER, c.blockPosition(), 1);
+        var specific = markedStore(h, "Сложи в сундук у метки Северный склад");
+        var unknown = c.startWork(specific.type(), specific.item(), specific.count(), specific.location());
+        h.assertTrue(!unknown.success() && unknown.message().contains("Не знаю метки"), "Matched only part of the name: " + unknown.message());
+        var far = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(!far.success() && far.message().contains("другом измерении"), "Other world: " + far.message());
+        markers.add(c.getOwnerId(), "склады", h.getLevel().dimension(), c.blockPosition(), 2);
+        var both = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(!both.success() && both.message().contains("Какую"), "Ambiguous name: " + both.message());
+        c.setMarkersEnabled(false);
+        var off = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(!off.success() && off.message().contains("выключены") && !c.hasActiveWorkOrder()
+                && count(c, Items.COBBLESTONE) == 7, "Disabled markers: " + off.message());
+        h.succeed();
     }
 
     /**
