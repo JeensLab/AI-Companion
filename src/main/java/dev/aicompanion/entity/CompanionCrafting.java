@@ -4,6 +4,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -173,6 +174,45 @@ public final class CompanionCrafting {
             }
         }
         return materials;
+    }
+
+    /**
+     * What an order refused for want of material lacks, and whether the bag with what its chain would bring makes it. AnyKind: for a log, whether
+     * a log of another kind brought in its place makes it too (a ladder; not an oak door or a crimson one), so that «брёвен» is honest.
+     */
+    public record Lack(Item item, boolean made, boolean anyKind) { }
+
+    /**
+     * What the order lacks with the bag as it is now, asked of the planner itself: with no bench by, planned with one first, so the bench it would
+     * make does not stand for the order's own material; an order that lacks only the bench lacks what the bench is made of. Made: the order plans
+     * on the bag with the haul its chain says it brings for that lack (a log of another kind or a stone the order does not take leaves it short).
+     * Null when nothing is lacked (with a bench by, an order that plans is not short of material: it was given up for another reason) or the
+     * bag's room, not a material, is in the way. Four plans at most, once for an order given up, never a tick.
+     */
+    public static Lack lack(CompanionEntity c, String requestedId, int count, java.util.function.Function<Item, List<ItemStack>> haul) {
+        if (!(c.level() instanceof ServerLevel level)) return null;
+        List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
+        boolean table = true;
+        Plan own = plan(level, bag, requestedId, count, table);
+        if (own.success()) {
+            if (c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16)) return null;
+            // No bench by: the order is judged as it would really be made, the bench first, in every plan below.
+            table = false;
+            own = plan(level, bag, requestedId, count, table);
+        }
+        if (own.success() || !own.shortage() || own.missingItem() == null) return null;
+        Item missing = own.missingItem();
+        List<ItemStack> extra = haul.apply(missing);
+        // A chain that brings none of it has no count to say: the other plans are spared.
+        if (extra.stream().noneMatch(stack -> stack.is(missing))) return new Lack(missing, false, false);
+        List<ItemStack> brought = new ArrayList<>(bag);
+        brought.addAll(extra);
+        if (!plan(level, brought, requestedId, count, table).success()) return new Lack(missing, false, false);
+        if (!missing.builtInRegistryHolder().is(ItemTags.LOGS)) return new Lack(missing, true, false);
+        Item other = missing == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG;
+        List<ItemStack> swapped = new ArrayList<>(bag);
+        for (ItemStack stack : extra) swapped.add(stack.is(missing) ? new ItemStack(other, stack.getCount()) : stack);
+        return new Lack(missing, true, plan(level, swapped, requestedId, count, table).success());
     }
 
     /**
