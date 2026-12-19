@@ -229,6 +229,9 @@ public final class CompanionChatScreen extends Screen {
                 if (!answer.isEmpty()) return "companion pet_reply " + speaker.getUUID() + " " + kind.name() + " " + workId + " " + answer;
             }
         }
+        // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
+        String again = CompanionDangerAnswer.confirm(text, client.level == null ? 0 : client.level.getGameTime(), companionName());
+        if (again != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";

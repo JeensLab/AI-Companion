@@ -1,7 +1,10 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionDangerAnswer;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
@@ -180,6 +183,66 @@ public final class CompanionDangerTests {
             h.assertTrue(result.success(), "The order was held with the switch off: " + result.message());
         });
         h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not fight with the switch off"));
+    }
+
+    /** The plan of a model reaches the server seconds after the phrase: the window counts to the moment the player asked (the plan port gives it). */
+    @GameTest(template = "empty", batch = "danger_sent", timeoutTicks = 300)
+    public static void aRepeatAskedWithinFiveSecondsIsObeyedEvenWhenItsPlanArrivesLate(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        crowd(h, c, 5, 2);
+        long[] line = {0};
+        h.runAfterDelay(5, () -> {
+            line[0] = h.getLevel().getGameTime();
+            h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The first order was not held");
+        });
+        // It reaches the server eight seconds on, though the player asked three seconds after the line.
+        h.runAfterDelay(5 + 160, () -> {
+            CompanionDanger.sentAt(line[0] + 60);
+            try {
+                var again = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+                h.assertTrue(again.success(), "The repeat asked in time was held because its plan came late: " + again.message());
+            } finally {
+                CompanionDanger.sentAt(-1);
+            }
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_say", timeoutTicks = 200)
+    public static void backingOffHeSaysSoOnceInAWhile(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        crowd(h, c, 5, 2);
+        c.setProtecting(true);
+        var heard = new ArrayList<String>();
+        int[] last = {c.socialSequence()};
+        h.onEachTick(() -> {
+            int now = c.socialSequence();
+            if (now == last[0]) return;
+            heard.add(CompanionConversation.stripLine(c.socialObservation()));
+            last[0] = now;
+        });
+        h.runAfterDelay(150, () -> {
+            long said = heard.stream().filter(line -> Event.BACK_OFF.lines().contains(line) || Event.DANGER_ARMOUR.lines().contains(line) || Event.DANGER_HEALTH.lines().contains(line)).count();
+            h.assertTrue(said == 1, "Not one word as he backs off: " + heard);
+            h.succeed();
+        });
+    }
+
+    /** The bare yes is pure client logic: the held order is kept from the report and asked again by «да» within the window, once. */
+    @GameTest(template = "empty")
+    public static void aBareYesWithinTheWindowAsksTheHeldOrderAgainOnceAndNothingElseDoes(GameTestHelper h) {
+        var report = "План остановлен: " + Event.DANGER.lines().get(0);
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, 1000);
+        h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm("Олег, давай!", 1060, "Олег")), "A yes in three seconds did not ask the order again");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 1061, "Олег") == null, "The yes was taken twice");
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, 2000);
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 2000 + 200, "Олег") == null, "A yes after the window was taken");
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, 3000);
+        h.assertTrue(CompanionDangerAnswer.confirm("да ну его", 3010, "Олег") == null, "More than a bare yes was taken");
+        h.assertTrue("companion guard".equals(CompanionDangerAnswer.confirm("Ну давай.", 3020, "Олег")), "The guard order was not kept");
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), "Готово, всех перебил.", 4000);
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 4010, "Олег") == null, "A report with no danger line kept an order");
+        h.succeed();
     }
 
     private static boolean isDangerLine(String message) {

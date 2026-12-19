@@ -185,7 +185,7 @@ final class CompanionCombat {
             return c.combat.unarmedOnTask() ? c.combat.footwork.near(level, CompanionFootwork.SAFE) : c.combat.danger.retreats(true);
         }
         @Override public boolean requiresUpdateEveryTick() { return true; }
-        @Override public void start() { cornered = false; c.combat.footwork.begin(); }
+        @Override public void start() { cornered = false; c.combat.footwork.begin(); if (!c.combat.unarmedOnTask()) c.combat.danger.backOffBegan(); }
         @Override public void tick() {
             if (!(c.level() instanceof ServerLevel level)) return;
             boolean unarmed = c.combat.unarmedOnTask();

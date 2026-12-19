@@ -50,6 +50,14 @@ public final class CompanionDanger {
     private double weight, reserve;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2;
     private boolean obeying;
+    /** When he last said that he backs off (ticks), and the pause before he says it again. */
+    private long saidBackOff = Long.MIN_VALUE / 2;
+    private static final int BACK_OFF_PAUSE = 20 * 20;
+    /**
+     * The game time the order being dispatched was asked at (the plan port sets it round each step, on the server thread), or -1: a held order's
+     * five seconds count to the player's phrase, not to the moment a model's plan arrives.
+     */
+    private static long sentTick = -1;
 
     CompanionDanger(CompanionEntity c) { this.c = c; }
 
@@ -66,6 +74,9 @@ public final class CompanionDanger {
         danger.looked = Long.MIN_VALUE / 2;
         return danger.holdsOff();
     }
+
+    /** The plan port, round each step it dispatches: the game time the player asked at, -1 when not known (then the order's arrival counts). */
+    public static void sentAt(long tick) { sentTick = tick; }
 
     /** What he weighs now, for the journal and the tests: {@code {reserve, weight}} as of the last look. */
     public static double[] scales(CompanionEntity companion) { return new double[] {companion.combat.danger.reserve, companion.combat.danger.weight}; }
@@ -150,25 +161,36 @@ public final class CompanionDanger {
 
     /**
      * An order to attack (CompanionEvents.executeAction): null lets it through; else the result that holds it, his line in the message. The
-     * first order in a danger is held; the same kind of order again within five seconds of that line is obeyed to the end of the fight. Asked at
-     * the moment the order reaches the server: for a typed or spoken command that is the player's phrase, for a model's plan it is later by
-     * the model's time (not corrected here).
+     * first order in a danger is held; the same kind of order again, asked within five seconds after that line, is obeyed to the end of the fight.
+     * The five seconds run to the moment the player asked ({@link #sentAt}, taken from the plan's asked point; a model's plan reaches the server
+     * seconds later), or to the order's arrival where that is not known (a command from a test or the server's own).
      */
     CompanionActionResult holds(String order) {
         if (!on || !order.equals("hunt_mobs") && !order.equals("protect")) return null;
         looked = Long.MIN_VALUE / 2;
         if (!holdsOff()) return null;
-        long now = c.level().getGameTime();
-        if (now - askedAt <= REPEAT_TICKS) {
+        long now = c.level().getGameTime(), asked = sentTick >= 0 ? sentTick : now;
+        if (asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
             obeying = true; lastFoe = now; askedAt = Long.MIN_VALUE / 2;
             CompanionDiagnostics.event("", "danger_obeyed", "order", order, "weight", weight, "reserve", reserve);
             return null;
         }
         askedAt = now;
-        CompanionInstantLines.Event reason = c.getHealth() < c.getMaxHealth() / 2 ? CompanionInstantLines.Event.DANGER_HEALTH
-                : c.getArmorValue() == 0 ? CompanionInstantLines.Event.DANGER_ARMOUR : CompanionInstantLines.Event.DANGER;
+        CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER);
         CompanionDiagnostics.event("", "danger_held", "order", order, "weight", weight, "reserve", reserve, "reason", reason.name());
         return CompanionActionResult.blocked(c.social.quip(reason));
+    }
+
+    /** The line by what is wrong with him: health under half, then no armour at all, else {@code crowd}. */
+    private CompanionInstantLines.Event reason(CompanionInstantLines.Event crowd) {
+        return c.getHealth() < c.getMaxHealth() / 2 ? CompanionInstantLines.Event.DANGER_HEALTH
+                : c.getArmorValue() == 0 ? CompanionInstantLines.Event.DANGER_ARMOUR : crowd;
+    }
+
+    /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
+    void backOffBegan() {
+        long now = c.level().getGameTime();
+        if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
 
     /** Nowhere to step back to: he fights for the next five seconds. */

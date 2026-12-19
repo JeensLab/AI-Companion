@@ -292,10 +292,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
             CompanionActionResult result;
             try {
+                // The moment the player asked, for the five seconds of a held attack order (CompanionDanger.holds).
+                dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem() : action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
+                dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);

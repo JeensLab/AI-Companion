@@ -50,6 +50,8 @@ public final class CompanionInstantLines {
         HIT_FOE(true, 0, null, List.of("Эй, я свой!", "Свои, свои!", "Осторожно, я свой!", "Не по мне, я свой!")),
         /** An order to attack held back (CompanionDanger.holds), by the reason: a crowd, no armour, health low. The line is the order's reply, not a call of its own. */
         DANGER(true, 0, null, List.of("Опасно, их много!", "Их слишком много, не полезу!", "Стой, там толпа, так не пойдёт!", "Опасно! Давай сначала отойдём!")),
+        /** His own word as he backs off from a crowd (CompanionDanger.backOffBegan), said by the pause of a call; for no armour or low health the two lines below are said. */
+        BACK_OFF(true, 0, null, List.of("Их много, отхожу!", "Их слишком много, отступаю!", "Много их, отхожу назад!", "Не потянем, отходим!")),
         DANGER_ARMOUR(true, 0, null, List.of("Без брони не полезу!", "Без брони туда соваться глупо!", "Я без брони, не пойду на них!", "Без доспехов не полезу, они сильнее!")),
         DANGER_HEALTH(true, 0, null, List.of("Мало здоровья, назад!", "Я ранен, туда нельзя!", "Здоровья мало, не потяну!", "Сначала подлечиться, потом драться!")),
         /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
