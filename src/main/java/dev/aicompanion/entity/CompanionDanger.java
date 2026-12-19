@@ -263,7 +263,7 @@ public final class CompanionDanger {
      * tick); with no player near, or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of
      * where he stands) and, when that finds none (a foe it does not see: a bowman, a creeper), a walk of six blocks away from the foes' middle.
      * With nobody on him he walks away the same way. At the spot, or on his way to it, with nobody on him, he is not cornered. In the air
-     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever).
+     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever). Cornered is only what a search found: between two searches he waits.
      */
     boolean fallBack(ServerLevel level) {
         if (!c.onGround() && !c.onClimbable()) return ++airTicks <= AIR_TICKS;
@@ -282,7 +282,8 @@ public final class CompanionDanger {
             if (spot == null && now >= searchAt) attempt(null, now);
             return true;
         }
-        return withdraw(level) || now >= searchAt && attempt(null, now);
+        // Between two searches (the last walk is over, the next try not due) he is not cornered: that is known only from a try that found no way.
+        return withdraw(level) || now < searchAt || attempt(null, now);
     }
 
     /** One try at a way, a search a half second: to the spot behind the player, and when that is not reachable (a pillar, a ledge), away from the foes as with no spot. */
