@@ -9,6 +9,11 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -495,6 +500,106 @@ public final class CompanionPillarTests {
         companion.setItem(0, new ItemStack(Items.DIRT, 64));
         companion.setFollowing(false);
         return companion;
+    }
+
+    /** A player placing a block fires the same event in the test as in play. */
+    private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, BlockState state) {
+        h.setBlock(cell, state);
+        var player = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(
+                BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)), state, player));
+    }
+
+    private static BlockPos lowestSupportDirt(GameTestHelper helper) {
+        for (int y = 2; y <= 13; y++) for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (helper.getBlockState(pos).is(Blocks.DIRT)) return pos;
+        }
+        return null;
+    }
+
+    /** A way climb where the player replaces his lowest dirt support with dirt of his own. */
+    private static void replacedDirtSupportOnWay(GameTestHelper helper, boolean switchOff) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        BlockPos targetCell = new BlockPos(10, 10, 8);
+        helper.setBlock(targetCell, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetCell);
+        BlockPos[] support = {null};
+        boolean[] replaced = {false};
+        boolean[] ready = {false};
+        helper.onEachTick(() -> {
+            if (ready[0]) return;
+            var outcome = companion.temporaryPillar().tickTowardCell(target, 64);
+            if (support[0] == null && companion.getTemporarySupportCount() >= 3) {
+                support[0] = lowestSupportDirt(helper);
+                helper.assertTrue(support[0] != null, "Three supports did not match three dirt blocks: " + diagnostic(companion));
+                placedByPlayer(helper, companion, support[0], Blocks.DIRT.defaultBlockState());
+                if (switchOff) companion.setBuildWay(false);
+            }
+            if (outcome == CompanionPillar.Outcome.READY) {
+                companion.temporaryPillar().requestCleanup();
+                ready[0] = true;
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(ready[0] && !companion.isRecoveringSupports(), "The column did not descend: " + diagnostic(companion));
+            helper.assertTrue(support[0] != null && helper.getBlockState(support[0]).is(Blocks.DIRT), "The player's replacement dirt was destroyed");
+            helper.assertTrue(companion.getTemporarySupportCount() == 0, "Own supports were left in the world: " + diagnostic(companion));
+            helper.assertTrue(count(companion, Items.DIRT) == 63, "The player block was refunded or own soil lost: " + count(companion, Items.DIRT));
+            helper.assertTrue(companion.onGround(), "Cleanup finished while he was still falling: " + diagnostic(companion));
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void playerDirtReplacingASupportIsLeftWhole(GameTestHelper helper) {
+        replacedDirtSupportOnWay(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void playerDirtReplacingASupportIsLeftWholeWithTheWayOff(GameTestHelper helper) {
+        replacedDirtSupportOnWay(helper, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void playerReplacementSurvivesReloadAndKeepsTheBlock(GameTestHelper helper) {
+        CompanionEntity original = flat(helper);
+        original.setBuildWay(true);
+        BlockPos targetCell = new BlockPos(10, 10, 8);
+        helper.setBlock(targetCell, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetCell);
+        CompanionEntity[] active = {original};
+        BlockPos[] support = {null};
+        boolean[] reloaded = {false};
+        helper.onEachTick(() -> {
+            if (reloaded[0]) return;
+            if (support[0] == null) {
+                active[0].temporaryPillar().tickTowardCell(target, 64);
+                if (active[0].getTemporarySupportCount() >= 3) {
+                    support[0] = lowestSupportDirt(helper);
+                    helper.assertTrue(support[0] != null, "Three supports did not match three dirt blocks: " + diagnostic(active[0]));
+                    placedByPlayer(helper, active[0], support[0], Blocks.DIRT.defaultBlockState());
+                    CompanionEntity old = active[0];
+                    CompoundTag saved = new CompoundTag();
+                    old.saveWithoutId(saved);
+                    old.discard();
+                    helper.runAfterDelay(1, () -> {
+                        CompanionEntity replacement = AICompanionMod.COMPANION.get().create(helper.getLevel());
+                        helper.assertTrue(replacement != null, "Could not restore companion");
+                        replacement.load(saved);
+                        helper.assertTrue(helper.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+                        active[0] = replacement;
+                        reloaded[0] = true;
+                    });
+                }
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(reloaded[0] && support[0] != null, "The column was not reloaded: " + diagnostic(active[0]));
+            helper.assertTrue(!active[0].isRecoveringSupports() && active[0].getTemporarySupportCount() == 0, "Reloaded cleanup did not finish: " + diagnostic(active[0]));
+            helper.assertTrue(helper.getBlockState(support[0]).is(Blocks.DIRT), "Reloaded cleanup destroyed the player's dirt");
+            helper.assertTrue(count(active[0], Items.DIRT) == 63, "Reloaded cleanup lost or refunded soil: " + count(active[0], Items.DIRT));
+        });
     }
 
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {

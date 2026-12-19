@@ -61,7 +61,7 @@ public final class CompanionPillar {
     static final int WAIT_ABOUT = 20 * 30, WAIT_SOUGHT = 20 * 120, WAIT_LOOK_EVERY = 20;
     public enum Outcome { WORKING, READY, FAILED }
 
-    record Support(BlockPos pos, BlockState state) { }
+    record Support(BlockPos pos, BlockState state, boolean borrowed) { }
     record Left(BlockPos base, List<Support> supports) { }
     record Column(BlockPos feet, Path path, int steps, double score) { }
 
@@ -423,6 +423,26 @@ public final class CompanionPillar {
         heldForFight = stand && recovering;
     }
 
+    /** A player placed a block on a support cell: even the same block is the player's now, not his to break on cleanup. */
+    void playerPlaced(BlockPos pos) {
+        for (int i = 0; i < supports.size(); i++) {
+            Support s = supports.get(i);
+            if (s.pos().equals(pos) && !s.borrowed()) supports.set(i, new Support(s.pos(), s.state(), true));
+        }
+        for (int i = 0; i < left.size(); i++) {
+            Left l = left.get(i);
+            List<Support> marked = null;
+            for (int j = 0; j < l.supports().size(); j++) {
+                Support s = l.supports().get(j);
+                if (s.pos().equals(pos) && !s.borrowed()) {
+                    if (marked == null) marked = new ArrayList<>(l.supports());
+                    marked.set(j, new Support(s.pos(), s.state(), true));
+                }
+            }
+            if (marked != null) left.set(i, new Left(l.base(), marked));
+        }
+    }
+
     /** He was thrown off his stand with the crowd still about: it is no column of his until the fight is over ({@link #takeBack}), and keeps him from no other. */
     public void letGo() {
         left.add(new Left(base, List.copyOf(supports)));
@@ -489,7 +509,7 @@ public final class CompanionPillar {
             BlockState state = ((BlockItem) hand.getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) return fail("Не удалось поставить опору");
             owner.rememberPlaced(jumpCell);
-            supports.add(new Support(jumpCell.immutable(), state));
+            supports.add(new Support(jumpCell.immutable(), state, false));
             owner.animateAction(1, jumpCell, hand);
             hand.shrink(1);
             if (hand.isEmpty()) owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -601,6 +621,13 @@ public final class CompanionPillar {
         while (!supports.isEmpty()) {
             Support highest = supports.getLast();
             if (!level.hasChunkAt(highest.pos())) return false;
+            if (highest.borrowed()) {
+                // The player replaced this support with a block of his own (even the same block): leave it where it stands.
+                supports.removeLast();
+                cleanupTicks = 0;
+                cooldown = 5;
+                continue;
+            }
             if (level.getBlockState(highest.pos()) == highest.state()) break;
             supports.removeLast();
         }
@@ -667,14 +694,6 @@ public final class CompanionPillar {
     public int soilCarried() { return CompanionPillarPlan.soilCount(this); }
 
 
-
-
-
-
-
-
-
-
     /** Whether the column is being raised toward this block: the climb for it is what stands, not soil to be taken back. */
     public boolean climbingTo(BlockPos block) { return !recovering && target != null && target.equals(block); }
 
@@ -684,31 +703,11 @@ public final class CompanionPillar {
                 && (wood ? owner.getEyePosition() : owner.position()).distanceToSqr(block.getCenter()) <= REACH_SQR;
     }
 
-
-
-
-
     /** The feet of a column asked of the route in one tick: each answer is a search, and a search is not free. */
     static final int FEET_TRIES = 6;
 
-
-
-
-
-
     /** A log found over the column during the last tick; the harvester switches to it and keeps the pillar. */
     public BlockPos takeBranch() { BlockPos found = branch; branch = null; return found; }
-
-
-
-
-
-
-
-
-
-
-
 
     void resetWatchdog(BlockPos log) {
         target = log.immutable();
@@ -762,6 +761,7 @@ public final class CompanionPillar {
             CompoundTag entry = new CompoundTag();
             entry.putLong("Pos", support.pos().asLong());
             entry.putString("Block", BuiltInRegistries.BLOCK.getKey(support.state().getBlock()).toString());
+            if (support.borrowed()) entry.putBoolean("Borrowed", true);
             saved.add(entry);
         }
         tag.put("PillarSupports", saved);
@@ -783,7 +783,7 @@ public final class CompanionPillar {
             Block block = BuiltInRegistries.BLOCK.get(id);
             if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
-            supports.add(new Support(pos.immutable(), block.defaultBlockState()));
+            supports.add(new Support(pos.immutable(), block.defaultBlockState(), entry.contains("Borrowed") && entry.getBoolean("Borrowed")));
         }
         requestCleanup();
     }
