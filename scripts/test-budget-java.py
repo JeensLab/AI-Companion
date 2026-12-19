@@ -11,6 +11,7 @@ names, formatting and the file or class it lives in do not make it new.
 import os
 import re
 import subprocess
+from collections import Counter
 import sys
 
 
@@ -118,12 +119,14 @@ def annotation_end(code, start):
 def source_imports(code):
     imports = {}
     wildcards = []
-    for match in re.finditer(r"(?m)^\s*import\s+(?:static\s+)?([\w.]+(?:\*)?)\s*;", code):
-        fqn = match.group(1)
-        if fqn.endswith("*"):
-            wildcards.append(fqn[:-2].rstrip("."))
+    # Imports may share a line, have comments between the dots and the name, or be spaced around dots:
+    # read every declaration and normalize its whitespace before naming the type (the review, 396).
+    for match in re.finditer(r"\bimport\s+(?:static\s+)?([^;]+);", code):
+        decl = re.sub(r"\s+", "", match.group(1))
+        if decl.endswith("*"):
+            wildcards.append(decl[:-2].rstrip("."))
         else:
-            imports[fqn.rsplit(".", 1)[-1]] = fqn
+            imports[decl.rsplit(".", 1)[-1]] = decl
     return imports, wildcards
 
 
@@ -221,12 +224,13 @@ def git_show(root, rev, path):
 
 def sources_at(root, rev):
     try:
-        paths = subprocess.check_output(
-            ["git", "-C", root, "ls-tree", "-r", "--name-only", rev, "--", "src/main/java"],
+        raw = subprocess.check_output(
+            ["git", "-C", root, "ls-tree", "-r", "-z", "--name-only", rev, "--", "src/main/java"],
             stderr=subprocess.DEVNULL,
-        ).decode("utf-8", "replace").splitlines()
+        )
     except subprocess.CalledProcessError:
         return {}
+    paths = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
     return {path: git_show(root, rev, path) for path in paths if path.endswith(".java")}
 
 
@@ -244,7 +248,7 @@ def known_types_from(sources):
 
 
 def methods_from(sources, known_types):
-    keys = set()
+    keys = Counter()
     for source in sources.values():
         keys.update(test_methods(source, known_types))
     return keys
@@ -282,7 +286,7 @@ def main():
         known = known_types_from(list(before_sources.values()) + list(after_sources.values()))
         before = methods_from(before_sources, known)
         after = methods_from(after_sources, known)
-        print(len(after - before))
+        print(sum(max(0, after[key] - before.get(key, 0)) for key in after))
         return 0
     print("usage: test-budget-java.py class-share ROOT | added ROOT BASE HEAD", file=sys.stderr)
     return 2

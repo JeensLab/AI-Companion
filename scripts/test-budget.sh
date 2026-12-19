@@ -205,7 +205,7 @@ check_unit_coverage() {
 }
 
 check_require_new_gametest() {
-  local base head merge changed prod_list added path n
+  local base head merge changed_file prod_list added path n
   command -v git >/dev/null 2>&1 || config_error "git is not available"
   command -v python3 >/dev/null 2>&1 || config_error "python3 is required for --require-new-gametest"
   git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || config_error "not a git repository: $root"
@@ -221,10 +221,13 @@ check_require_new_gametest() {
   printf '  base: %s\n' "$base"
   printf '  head: %s\n' "$head"
   printf '  merge base: %s\n' "$merge"
-  changed=$(git -C "$root" diff --name-only --diff-filter=ACMRD "$merge" "$head" -- 'src/main/java') \
-    || config_error "git diff failed for $merge..$head"
+  changed_file=$(mktemp "${TMPDIR:-/tmp}/test-budget-diff.XXXXXX") || config_error "could not create a temporary file"
+  if ! git -C "$root" diff --no-renames -z --name-only --diff-filter=ACMRD "$merge" "$head" -- 'src/main/java' > "$changed_file"; then
+    rm -f "$changed_file"
+    config_error "git diff failed for $merge..$head"
+  fi
   prod_list=""
-  while IFS= read -r path; do
+  while IFS= read -r -d '' path; do
     [ -n "$path" ] || continue
     case "$path" in
       src/main/java/dev/aicompanion/gametest/*) continue ;;
@@ -233,7 +236,8 @@ check_require_new_gametest() {
       src/main/java/*module-info.java) continue ;;
       src/main/java/*.java) prod_list="$prod_list$path"$'\n' ;;
     esac
-  done <<< "$changed"
+  done < "$changed_file"
+  rm -f "$changed_file"
   if [ -z "$prod_list" ]; then
     printf '  production Java files changed: none\n'
     printf 'SKIP: no production Java files changed between %s and %s (only docs, scripts, tests or package metadata); a new @GameTest is not required\n' "$merge" "$head"

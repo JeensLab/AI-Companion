@@ -857,6 +857,156 @@ commit_all "$d" "replace the package import and add one real test"
 check "new @GameTest pass (replacing imports with one real new method counts one)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
+# --- duplicate signatures, import formatting, renames and Cyrillic paths (the review, 396) -----
+
+d="$(make_git_fixture new-gametest-signature-count gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/FirstTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class FirstTests {
+    @GameTest(template = "empty")
+    public static void shared(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing test in the first file"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 20; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/SecondTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class SecondTests {
+    @GameTest(template = "empty")
+    public static void shared(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "the same signature added in a second test file"
+check "new @GameTest pass (a second file with the same signature counts one more test)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-import-one-line gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing imports on separate lines"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 21; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest; import net.minecraft.gametest.framework.GameTestHelper;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "imports on one line"
+check "new @GameTest fail (two imports on one line are still the same imports)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-import-comment gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "existing imports"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 22; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework./* test */GameTestHelper;
+
+final class CompanionCharacterTests {
+    @GameTest(template = "empty")
+    public static void existing(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "a comment between the package dot and the imported class"
+check "new @GameTest fail (a comment inside an import does not hide the type)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-production-renamed gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+cat > "$d/src/main/java/dev/aicompanion/entity/Ore.java" <<'EOF'
+package dev.aicompanion.entity;
+
+final class Ore {
+    int x = 0;
+}
+EOF
+commit_all "$d" "existing production file"
+base="$(git -C "$d" rev-parse HEAD)"
+rm "$d/src/main/java/dev/aicompanion/entity/Ore.java"
+mkdir -p "$d/src/main/java/dev/aicompanion/gametest"
+cat > "$d/src/main/java/dev/aicompanion/gametest/Ore.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+final class Ore {
+    int x = 1;
+}
+EOF
+commit_all "$d" "move the production file into the test package"
+check "new @GameTest fail (a production file renamed into the test package is still a production change)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-cyrillic-production gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+mkdir -p "$d/src/main/java/dev/aicompanion/entity"
+cat > "$d/src/main/java/dev/aicompanion/entity/Руда.java" <<'EOF'
+package dev.aicompanion.entity;
+
+final class Руда {
+    int value = 1;
+}
+EOF
+commit_all "$d" "add a Cyrillic production file"
+check "new @GameTest fail (a Cyrillic production file path is read from the diff)" 1 '^FAIL: production Java changed but no test method was added' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
+d="$(make_git_fixture new-gametest-cyrillic-test gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
+base="$(git -C "$d" rev-parse HEAD)"
+printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 23; }\n}\n' \
+  > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
+cat > "$d/src/main/java/dev/aicompanion/gametest/НовыеTests.java" <<'EOF'
+package dev.aicompanion.gametest;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+final class НовыеTests {
+    @GameTest(template = "empty")
+    public static void fresh(GameTestHelper h) { h.succeed(); }
+}
+EOF
+commit_all "$d" "add a Cyrillic test file with one real test"
+check "new @GameTest pass (a Cyrillic test file path is read from ls-tree)" 0 '^PASS: production Java changed and 1 added test method' \
+  bash "$budget" --root "$d" --require-new-gametest "$base"
+
 # --- usage and configuration -------------------------------------------------------------------
 
 check "--help exits 0" 0 '^Usage:' bash "$budget" --help
