@@ -47,29 +47,29 @@ new_fixture() {
 
 # --- pool --------------------------------------------------------------------------------------
 
-d="$(new_fixture pool gameTestPoolMin=3264)"
-check "pool pass (3264, floor 3264)" 0 '^PASS: pool 3264 >= 3264' \
-  bash "$budget" --root "$d" --pool 3264
-check "pool pass above floor (3300)" 0 '^PASS: pool 3300 >= 3264' \
+d="$(new_fixture pool gameTestPoolMin=3273)"
+check "pool pass (3273, floor 3273)" 0 '^PASS: pool 3273 >= 3273' \
+  bash "$budget" --root "$d" --pool 3273
+check "pool pass above floor (3300)" 0 '^PASS: pool 3300 >= 3273' \
   bash "$budget" --root "$d" --pool 3300
-check "pool fail (3263, floor 3264)" 1 '^FAIL: pool 3263 < 3264' \
-  bash "$budget" --root "$d" --pool 3263
+check "pool fail (3272, floor 3273)" 1 '^FAIL: pool 3272 < 3273' \
+  bash "$budget" --root "$d" --pool 3272
 
 # The shipped floor is pinned to the current main pool: one lost test must fail.
-check "repository pool at floor (3264) passes" 0 '^PASS: pool 3264 >= 3264' \
-  bash "$budget" --pool 3264
-check "repository pool one below floor (3263) fails" 1 '^FAIL: pool 3263 < 3264' \
-  bash "$budget" --pool 3263
+check "repository pool at floor (3273) passes" 0 '^PASS: pool 3273 >= 3273' \
+  bash "$budget" --pool 3273
+check "repository pool one below floor (3272) fails" 1 '^FAIL: pool 3272 < 3273' \
+  bash "$budget" --pool 3272
 
 d="$(new_fixture pool-zero gameTestPoolMin=0)"
 check "pool rejects floor 0" 2 'gameTestPoolMin=0 is not allowed' \
-  bash "$budget" --root "$d" --pool 3264
+  bash "$budget" --root "$d" --pool 3273
 
 d="$(new_fixture pool-nonnumeric gameTestPoolMin=many)"
 check "pool rejects a non-numeric floor" 2 'gameTestPoolMin=many is not a non-negative integer' \
-  bash "$budget" --root "$d" --pool 3264
+  bash "$budget" --root "$d" --pool 3273
 
-d="$(new_fixture pool gameTestPoolMin=3264)"
+d="$(new_fixture pool gameTestPoolMin=3273)"
 check "pool rejects a non-numeric value" 2 'needs a non-negative integer' \
   bash "$budget" --root "$d" --pool many
 
@@ -78,12 +78,12 @@ check "pool rejects a non-numeric value" 2 'needs a non-negative integer' \
 check "--help exits 0" 0 '^Usage:' bash "$budget" --help
 check "unknown argument exits 2" 2 'unknown argument' bash "$budget" --no-such-check
 check "no check exits 2" 2 'no check selected' bash "$budget"
-check "missing root exits 2" 2 'root directory not found' bash "$budget" --root "$work/absent" --pool 3264
+check "missing root exits 2" 2 'root directory not found' bash "$budget" --root "$work/absent" --pool 3273
 
 # The missing-threshold fixture needs a gradle.properties without the key.
 mkdir -p "$work/missing-key"
 printf '# no thresholds\n' > "$work/missing-key/gradle.properties"
-check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3264
+check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3273
 
 printf '\n%d passed, %d failed\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
