@@ -8,6 +8,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayDeque;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Issue #32: an answer took 58 s on stream, and «думает…» over the hotbar faded in three seconds — the player asked again,
@@ -32,7 +34,18 @@ final class CompanionThinking {
     private static long answeredAt;
 
     /** A request of the player joins the model queue. */
-    static void asked() { ASKED.addLast(new Asked(Util.getMillis(), OpenRouterClient.generation(), CompanionActionExecutor.currentPlanGeneration())); }
+    static void asked() {
+        Asked asked = new Asked(Util.getMillis(), OpenRouterClient.generation(), CompanionActionExecutor.currentPlanGeneration());
+        ASKED.addLast(asked);
+        // Ticket 40: a model answer is ~2 s of silence; when this one is slow, a short «хм» in his voice fills it.
+        CompanionSpeech.prepareFiller();
+        CompletableFuture.delayedExecutor(FILLER_DELAY_MS, TimeUnit.MILLISECONDS).execute(() -> Minecraft.getInstance().execute(() -> {
+            if (waiting() && waitedFor() == asked) CompanionSpeech.sayFiller();
+        }));
+    }
+
+    /** A quick answer comes without a filler before it. */
+    private static final long FILLER_DELAY_MS = 700;
 
     /** The oldest request got its answer or error (the queue answers in order); the next one goes to the model now. */
     static void answered() {

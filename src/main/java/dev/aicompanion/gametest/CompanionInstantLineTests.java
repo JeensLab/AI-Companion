@@ -298,6 +298,30 @@ public final class CompanionInstantLineTests {
     }
 
     /**
+     * Ticket 40: the «хм» before a slow answer is on by default, takes only a line whose audio is ready, never the one last heard,
+     * and every line comes up; with no other ready line he says nothing rather than repeat himself.
+     */
+    @GameTest(template = "empty")
+    public static void theFillerBeforeASlowAnswerVariesItsLine(GameTestHelper h) {
+        var lines = dev.aicompanion.client.CompanionFillerLines.LINES;
+        var fillers = new dev.aicompanion.client.CompanionFillerLines();
+        var random = new java.util.Random(40);
+        h.assertTrue(fillers.next(random, i -> false) == -1, "A filler line was said with no audio ready");
+        var heard = new java.util.HashSet<Integer>();
+        int last = -1;
+        for (int i = 0; i < 200; i++) {
+            int line = fillers.next(random, index -> index != 2);
+            h.assertTrue(line >= 0 && line != last && line != 2, "Wrong filler line after " + last + ": " + line);
+            heard.add(line); last = line;
+        }
+        h.assertTrue(heard.size() == lines.size() - 1, "Not every ready filler line came up: " + heard);
+        int only = last;
+        h.assertTrue(fillers.next(random, index -> index == only) == -1, "The line last heard was said again");
+        h.assertTrue(dev.aicompanion.OpenRouterConfig.THINKING_SOUND.getDefault(), "The filler is off by default");
+        h.succeed();
+    }
+
+    /**
      * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
      * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
      * comes after the older one has started still starts, cutting it. An older warning whose audio is decoded after the newer one's is
