@@ -65,7 +65,7 @@ write_java() {
 # make_share_fixture NAME TOTAL TESTS THRESHOLD - prints the fixture directory.
 make_share_fixture() {
   local name="$1" total="$2" tests="$3" threshold="$4" dir i
-  dir="$(new_fixture "$name" "gameTestClassShareMin=$threshold" "gameTestPoolMin=3264" "unitCoverageMin=0")"
+  dir="$(new_fixture "$name" "gameTestClassShareMin=$threshold" "gameTestPoolMin=3273" "unitCoverageMin=0")"
   for i in $(seq 1 "$total"); do
     if [ "$i" -le "$tests" ]; then
       write_java "$dir/src/main/java/dev/aicompanion/gametest/Fixture$i.java" yes
@@ -98,29 +98,29 @@ commit_all() { # DIR MESSAGE
 
 # --- pool --------------------------------------------------------------------------------------
 
-d="$(new_fixture pool gameTestPoolMin=3264)"
-check "pool pass (3264, floor 3264)" 0 '^PASS: pool 3264 >= 3264' \
-  bash "$budget" --root "$d" --pool 3264
-check "pool pass above floor (3300)" 0 '^PASS: pool 3300 >= 3264' \
+d="$(new_fixture pool gameTestPoolMin=3273)"
+check "pool pass (3273, floor 3273)" 0 '^PASS: pool 3273 >= 3273' \
+  bash "$budget" --root "$d" --pool 3273
+check "pool pass above floor (3300)" 0 '^PASS: pool 3300 >= 3273' \
   bash "$budget" --root "$d" --pool 3300
-check "pool fail (3263, floor 3264)" 1 '^FAIL: pool 3263 < 3264' \
-  bash "$budget" --root "$d" --pool 3263
+check "pool fail (3272, floor 3273)" 1 '^FAIL: pool 3272 < 3273' \
+  bash "$budget" --root "$d" --pool 3272
 
 # The shipped floor is pinned to the current main pool: one lost test must fail.
-check "repository pool at floor (3264) passes" 0 '^PASS: pool 3264 >= 3264' \
-  bash "$budget" --pool 3264
-check "repository pool one below floor (3263) fails" 1 '^FAIL: pool 3263 < 3264' \
-  bash "$budget" --pool 3263
+check "repository pool at floor (3273) passes" 0 '^PASS: pool 3273 >= 3273' \
+  bash "$budget" --pool 3273
+check "repository pool one below floor (3272) fails" 1 '^FAIL: pool 3272 < 3273' \
+  bash "$budget" --pool 3272
 
 d="$(new_fixture pool-zero gameTestPoolMin=0)"
 check "pool rejects floor 0" 2 'gameTestPoolMin=0 is not allowed' \
-  bash "$budget" --root "$d" --pool 3264
+  bash "$budget" --root "$d" --pool 3273
 
 d="$(new_fixture pool-nonnumeric gameTestPoolMin=many)"
 check "pool rejects a non-numeric floor" 2 'gameTestPoolMin=many is not a non-negative integer' \
-  bash "$budget" --root "$d" --pool 3264
+  bash "$budget" --root "$d" --pool 3273
 
-d="$(new_fixture pool gameTestPoolMin=3264)"
+d="$(new_fixture pool gameTestPoolMin=3273)"
 check "pool rejects a non-numeric value" 2 'needs a non-negative integer' \
   bash "$budget" --root "$d" --pool many
 
@@ -134,7 +134,7 @@ d="$(make_share_fixture share-fail 10 4 45)"
 check "class share fail (4 of 10, floor 45)" 1 '^FAIL: class share 40% < 45%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(new_fixture share-zero gameTestClassShareMin=0 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture share-zero gameTestClassShareMin=0 gameTestPoolMin=3273 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/Fixture.java" yes
 check "class share rejects floor 0" 2 'gameTestClassShareMin=0 is not allowed' \
   bash "$budget" --root "$d" --class-share
@@ -152,27 +152,27 @@ check "class share excludes package-info and module-info (a javadoc mention is n
 
 # --- unit coverage -----------------------------------------------------------------------------
 
-d="$(new_fixture unit-skip gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture unit-skip gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 check "unit coverage skips without src/test/java" 0 '^SKIP: .*src/test/java is absent' \
   bash "$budget" --root "$d" --unit-coverage 0
 
-d="$(new_fixture unit-bad-floor gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=3)"
+d="$(new_fixture unit-bad-floor gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=3)"
 check "unit coverage rejects floor 3" 2 'unitCoverageMin=3 is not a multiple of 5' \
   bash "$budget" --root "$d" --unit-coverage 3
 
-d="$(new_fixture unit-pass gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture unit-pass gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 mkdir -p "$d/src/test/java"
 check "unit coverage pass (0, floor 0)" 0 '^PASS: unit coverage 0% >= 0%' \
   bash "$budget" --root "$d" --unit-coverage 0
 
-d="$(new_fixture unit-fail gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=10)"
+d="$(new_fixture unit-fail gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=10)"
 mkdir -p "$d/src/test/java"
 check "unit coverage fail (5, floor 10)" 1 '^FAIL: unit coverage 5% < 10%' \
   bash "$budget" --root "$d" --unit-coverage 5
 
 # --- require a new @GameTest -------------------------------------------------------------------
 
-d="$(make_git_fixture new-gametest-pass gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-pass gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -181,7 +181,7 @@ commit_all "$d" "production change with a new test"
 check "new @GameTest pass (production change plus test)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-fail gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\n/**\n * Mention only: {@code @GameTest} lives in the gametest package.\n */\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -189,7 +189,7 @@ commit_all "$d" "production change without a test"
 check "new @GameTest fail (production change, only a comment mention)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-skip-docs gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 mkdir -p "$d/docs"
 printf 'note\n' > "$d/docs/note.md"
@@ -197,14 +197,14 @@ commit_all "$d" "docs only"
 check "new @GameTest skip (docs only)" 0 '^SKIP: no production Java files changed' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-skip-tests gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-skip-tests gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/CompanionOnlyTests.java" yes
 commit_all "$d" "tests only"
 check "new @GameTest skip (tests only)" 0 '^SKIP: no production Java files changed' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-holder gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-holder gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 1; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -214,7 +214,7 @@ commit_all "$d" "production change and a holder only"
 check "new @GameTest fail (a @GameTestHolder is not a test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-package-info gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-package-info gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n' > "$d/src/main/java/dev/aicompanion/entity/package-info.java"
 commit_all "$d" "package metadata only"
@@ -223,14 +223,14 @@ check "new @GameTest skip (package-info only)" 0 '^SKIP: no production Java file
 
 # --- edge cases from review ---------------------------------------------------------------
 
-d="$(make_git_fixture new-gametest-delete gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-delete gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 git -C "$d" rm -q src/main/java/dev/aicompanion/entity/CompanionThing.java
 commit_all "$d" "delete production file"
 check "new @GameTest fail (deleted production file counts)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-timeout gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-timeout gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionExistingTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -248,7 +248,7 @@ commit_all "$d" "production change and annotation timeout change"
 check "new @GameTest fail (only an annotation timeout changed)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-comment gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-comment gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 3; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -264,7 +264,7 @@ commit_all "$d" "production change and a commented annotation"
 check "new @GameTest fail (annotation inside a block comment)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-qualified gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-qualified gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 4; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -280,7 +280,7 @@ commit_all "$d" "production change and a qualified annotation"
 check "new @GameTest pass (qualified annotation)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(new_fixture share-comment gameTestClassShareMin=60 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture share-comment gameTestClassShareMin=60 gameTestPoolMin=3273 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/RealTests.java" yes
 cat > "$d/src/main/java/dev/aicompanion/gametest/CommentOnly.java" <<'EOF'
 package dev.aicompanion.gametest;
@@ -293,7 +293,7 @@ EOF
 check "class share ignores an annotation inside a block comment" 1 '^FAIL: class share 50% < 60%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(new_fixture share-qualified gameTestClassShareMin=50 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture share-qualified gameTestClassShareMin=50 gameTestPoolMin=3273 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
 cat > "$d/src/main/java/dev/aicompanion/gametest/QualifiedTests.java" <<'EOF'
 package dev.aicompanion.gametest;
@@ -306,7 +306,7 @@ EOF
 check "class share recognizes a qualified @GameTest" 0 '^PASS: class share 50% >= 50%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(make_git_fixture new-gametest-comment-boundaries gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-comment-boundaries gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCommentedTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -336,7 +336,7 @@ commit_all "$d" "production change with a commented example"
 check "new @GameTest fail (annotation and method inside an existing block comment)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-multiline gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-multiline gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 base="$(git -C "$d" rev-parse HEAD)"
 printf 'package dev.aicompanion.entity;\n\nfinal class CompanionThing {\n    int value() { return 6; }\n}\n' \
   > "$d/src/main/java/dev/aicompanion/entity/CompanionThing.java"
@@ -355,7 +355,7 @@ commit_all "$d" "production change with a multiline annotation"
 check "new @GameTest pass (multiline qualified annotation)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-parent gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-parent gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 main_base="$(git -C "$d" rev-parse HEAD)"
 git -C "$d" switch -c parent
 write_java "$d/src/main/java/dev/aicompanion/gametest/CompanionParentTests.java" yes
@@ -370,7 +370,7 @@ check "new @GameTest fail (parent branch test is not credited to the child)" 1 '
 check "new @GameTest pass (main base sees the parent test)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$main_base"
 
-d="$(make_git_fixture new-gametest-param-name gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-param-name gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -395,7 +395,7 @@ commit_all "$d" "rename a parameter only"
 check "new @GameTest fail (renamed parameter is not a new test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-renamed-file gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-renamed-file gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -414,7 +414,7 @@ commit_all "$d" "rename the test file and class"
 check "new @GameTest fail (a moved test is not a new test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-void-newline gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-void-newline gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -451,7 +451,7 @@ commit_all "$d" "add a method split after void and a char literal"
 check "new @GameTest pass (void on a later line and a char literal)" 0 '^PASS: production Java changed and 2 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(new_fixture share-textblock gameTestClassShareMin=50 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture share-textblock gameTestClassShareMin=50 gameTestPoolMin=3273 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
 cat > "$d/src/main/java/dev/aicompanion/gametest/TextBlockExample.java" <<'EOF'
 package dev.aicompanion.gametest;
@@ -466,7 +466,7 @@ EOF
 check "class share ignores a @GameTest example inside a text block" 1 '^FAIL: class share 0% < 50%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(make_git_fixture new-gametest-diverged gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-diverged gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -507,7 +507,7 @@ check "new @GameTest fail with --head (same merge base and exact PR head)" 1 '^F
 
 # --- the three remaining counting cases (the review, 396) --------------------------------------
 
-d="$(make_git_fixture new-gametest-parameter-fqn gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-parameter-fqn gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -536,7 +536,7 @@ commit_all "$d" "spell the parameter type fully"
 check "new @GameTest fail (qualified parameter type is the imported type)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-annotation-space gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-annotation-space gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -564,7 +564,7 @@ commit_all "$d" "add a real test with a space after @"
 check "new @GameTest pass (space after @ is allowed)" 0 '^PASS: production Java changed and 1 added test method' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(new_fixture share-textblock-escaped gameTestClassShareMin=50 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(new_fixture share-textblock-escaped gameTestClassShareMin=50 gameTestPoolMin=3273 unitCoverageMin=0)"
 write_java "$d/src/main/java/dev/aicompanion/gametest/NoTests.java" no
 cat > "$d/src/main/java/dev/aicompanion/gametest/TextBlockExample.java" <<'EOF'
 package dev.aicompanion.gametest;
@@ -579,7 +579,7 @@ EOF
 check "class share ignores a @GameTest example in an escaped text block" 1 '^FAIL: class share 0% < 50%' \
   bash "$budget" --root "$d" --class-share
 
-d="$(make_git_fixture new-gametest-textblock-escaped gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-textblock-escaped gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/OreTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -611,7 +611,7 @@ check "new @GameTest fail (an escaped text block is no test method)" 1 '^FAIL: p
 
 # --- wildcard package imports (the review, 396) -----------------------------------------------
 
-d="$(make_git_fixture new-gametest-wildcard-fqn gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-wildcard-fqn gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -650,7 +650,7 @@ commit_all "$d" "spell one parameter fully beside several wildcard imports"
 check "new @GameTest fail (several wildcard imports and a qualified parameter are one type)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-wildcard-explicit gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-wildcard-explicit gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -690,7 +690,7 @@ commit_all "$d" "add only an explicit import beside several wildcard imports"
 check "new @GameTest fail (an explicit import beside several wildcard imports adds no test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-wildcard-new-method gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-wildcard-new-method gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -734,7 +734,7 @@ check "new @GameTest pass (a real new method beside several wildcard imports is 
 
 # --- replacing a package import with explicit imports (the review, 396) -------------------------
 
-d="$(make_git_fixture new-gametest-import-replaced gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-import-replaced gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -774,7 +774,7 @@ commit_all "$d" "replace the package import with explicit imports"
 check "new @GameTest fail (replacing a package import with explicit imports adds no test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-import-wildcard gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-import-wildcard gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -814,7 +814,7 @@ commit_all "$d" "replace explicit imports with a package import"
 check "new @GameTest fail (replacing explicit imports with a package import adds no test)" 1 '^FAIL: production Java changed but no test method was added' \
   bash "$budget" --root "$d" --require-new-gametest "$base"
 
-d="$(make_git_fixture new-gametest-import-new-method gameTestClassShareMin=40 gameTestPoolMin=3264 unitCoverageMin=0)"
+d="$(make_git_fixture new-gametest-import-new-method gameTestClassShareMin=40 gameTestPoolMin=3273 unitCoverageMin=0)"
 cat > "$d/src/main/java/dev/aicompanion/gametest/CompanionCharacterTests.java" <<'EOF'
 package dev.aicompanion.gametest;
 
@@ -867,7 +867,7 @@ check "missing root exits 2" 2 'root directory not found' bash "$budget" --root 
 # The missing-threshold fixture needs a gradle.properties without the key.
 mkdir -p "$work/missing-key"
 printf '# no thresholds\n' > "$work/missing-key/gradle.properties"
-check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3264
+check "missing threshold exits 2" 2 'gameTestPoolMin is missing' bash "$budget" --root "$work/missing-key" --pool 3273
 
 printf '\n%d passed, %d failed\n' "$passed" "$failed"
 [ "$failed" -eq 0 ]
