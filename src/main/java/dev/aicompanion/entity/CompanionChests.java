@@ -75,7 +75,7 @@ final class CompanionChests {
     static CompanionActionResult switchedOff(CompanionEntity owner, String action, String location) {
         String named = kindFor(action, location);
         if (named == null || !CompanionContainers.NAMEABLE.contains(named) || owner.otherContainers()) return null;
-        return CompanionActionResult.failed("Бочки, шалкеры, печи, варочные стойки, воронки и раздатчики выключены в настройках мода, я работаю только с сундуками.");
+        return CompanionActionResult.failed("Дополнительные контейнеры выключены в настройках. Могу работать только с сундуками.");
     }
 
     /** 1 to 64 (give_items: to MAX_CRAFT); smelt_items, fish, and store_items into a named container, also take ALL_CARRIED: everything (until «стоп»), no number said. */
