@@ -323,21 +323,27 @@ public final class CompanionDanger {
     private Vec3 behindPlayer() {
         var player = c.getOwnerPlayer();
         Vec3 middle = middle();
-        if (player == null || middle == null || player.level() != c.level() || c.distanceToSqr(player) > NEAR_PLAYER * NEAR_PLAYER) return null;
+        // With a bow, not behind the player: that is on the line from the foes through him, and he would not loose an arrow through the player.
+        if (player == null || middle == null || c.archery.armed() || player.level() != c.level() || c.distanceToSqr(player) > NEAR_PLAYER * NEAR_PLAYER) return null;
         double dx = player.getX() - middle.x, dz = player.getZ() - middle.z, length = Math.hypot(dx, dz);
         if (length < 1.0E-3) return null;
         return new Vec3(player.getX() + dx / length * BEHIND, player.getY(), player.getZ() + dz / length * BEHIND);
     }
 
-    /** Cells {@link #AWAY} blocks from him straight away from the foes' middle and turned off it by a quarter and a half turn each way. */
+    /** Cells {@link #AWAY} blocks from him straight away from the foes' middle and turned off it by a quarter and a half turn each way, within the follow distance of the player when he is near. */
     private Set<BlockPos> awayFrom() {
         Vec3 middle = middle();
         if (middle == null) return Set.of();
         double dx = c.getX() - middle.x, dz = c.getZ() - middle.z, length = Math.hypot(dx, dz);
         if (length < 1.0E-3) { dx = 1; dz = 0; length = 1; }
+        var player = c.getOwnerPlayer();
+        boolean near = player != null && player.level() == c.level() && c.distanceToSqr(player) <= NEAR_PLAYER * NEAR_PLAYER;
         Set<BlockPos> cells = new java.util.HashSet<>();
-        for (double turn : new double[] {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2})
-            cells.add(BlockPos.containing(c.getX() + (dx * Math.cos(turn) - dz * Math.sin(turn)) / length * AWAY, c.getY(), c.getZ() + (dx * Math.sin(turn) + dz * Math.cos(turn)) / length * AWAY));
+        for (double turn : new double[] {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2}) {
+            double x = c.getX() + (dx * Math.cos(turn) - dz * Math.sin(turn)) / length * AWAY, z = c.getZ() + (dx * Math.sin(turn) + dz * Math.cos(turn)) / length * AWAY;
+            // Near the player he stays within his reach of him: a cell farther from the player than the follow distance is no way away.
+            if (!near || player.distanceToSqr(x, player.getY(), z) <= NEAR_PLAYER * NEAR_PLAYER) cells.add(BlockPos.containing(x, c.getY(), z));
+        }
         return cells;
     }
 }

@@ -6,11 +6,15 @@ import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionDangerAnswer;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
+import dev.aicompanion.entity.CompanionAgendaWaits;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +41,8 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerTests {
     private record Rig(CompanionEntity companion, ServerPlayer player) { }
+
+    @AfterBatch(batch = "danger_agenda") public static void afterAgenda(net.minecraft.server.level.ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     @GameTest(template = "empty", batch = "danger_one", timeoutTicks = 300)
     public static void aLoneZombieAndASwordAreFought(GameTestHelper h) {
@@ -362,6 +368,47 @@ public final class CompanionDangerTests {
             h.assertTrue(bag.equals(c.getStoredItemsSummary()), "He lost something: " + bag + " -> " + c.getStoredItemsSummary());
             h.succeed();
         });
+    }
+
+    /** The player near, a bow, zombies coming at him: not behind the player (an arrow is not loosed through him), but away from the foes, and he shoots before one touches him. */
+    @GameTest(template = "empty", batch = "danger_bow_near", timeoutTicks = 300)
+    public static void withABowAndThePlayerNearHeShootsZombiesComingAtHimBeforeTheyTouchHim(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        c.setItem(0, new ItemStack(Items.ARROW, 32));
+        var zombies = crowd(h, c, 4, 9, Mode.CHASING);
+        h.onEachTick(() -> h.assertTrue(hurt(zombies) || c.getHealth() >= c.getMaxHealth(), "He was hit before an arrow of his hit a zombie"));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "No arrow of his hit a zombie"));
+    }
+
+    /** The same, with the crowd on him (standing 2.5 blocks off, set on him): behind the player the line of fire runs through him, so he must step away from the foes and shoot from there. */
+    @GameTest(template = "empty", batch = "danger_bow_near_still", timeoutTicks = 300)
+    public static void withABowAndThePlayerNearHeStepsAwayFromTheCrowdOnHimAndShoots(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        c.setItem(0, new ItemStack(Items.ARROW, 32));
+        var zombies = crowd(h, c, 5, 2.5, Mode.GOALLESS);
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "No arrow of his hit the crowd on him, with the player near"));
+    }
+
+    /** A goal's mine step that ended in the retreat from a crowd is not run again at once: the goal waits half a minute, a few times, then stops and says why. */
+    @GameTest(template = "empty", batch = "danger_agenda", timeoutTicks = 200)
+    public static void aMineStepEndedByACrowdIsWaitedOutAndThenTheGoalStops(GameTestHelper h) {
+        var r = CompanionDiamondGoalTests.bare(h);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        var server = h.getLevel().getServer();
+        var data = CompanionAgendaData.get(server);
+        var goal = CompanionDiamondGoalTests.goal(h, r);
+        var mine = goal.book().milestones().stream().filter(m -> m.kind() == dev.aicompanion.entity.CompanionMilestones.Kind.EXPEDITION).findFirst().orElseThrow();
+        var crowd = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: врагов слишком много. Отдохнул, здоровье 20.", List.of(), 0, false, List.of());
+        var other = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: в пещере слишком опасно.", List.of(), 0, false, List.of());
+        h.assertTrue(!CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), other, null), "Another retreat was taken for a crowd");
+        for (int i = 0; i < 6; i++) {
+            h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null), "A crowd was not waited out, time " + i);
+            h.assertTrue(goal.waitUntil() >= h.getLevel().getGameTime() + 20 * 30 - 1 && goal.state() == CompanionAgenda.State.ACTIVE, "The wait did not hold the goal, time " + i + ": " + goal.waitUntil() + " " + goal.state());
+        }
+        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null) && goal.state() == CompanionAgenda.State.BLOCKED && goal.reason().contains("врагов"), "The goal did not stop after six waits: " + goal.state() + " " + goal.reason());
+        h.succeed();
     }
 
     /** A trip: a crowd in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */

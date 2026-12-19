@@ -84,6 +84,7 @@ public final class CompanionAgendaData extends SavedData {
         public String playbook() { return playbook; }
         public int tier() { return tier; }
         public State state() { return state; }
+        public long waitUntil() { return waitUntil; }
         public String reason() { return reason; }
         public boolean fallback() { return fallback; }
         public boolean shieldTrek() { return shieldTrek; }
