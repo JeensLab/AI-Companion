@@ -160,16 +160,29 @@ public final class CompanionAmbientClient {
         });
         return true;
     }
+    /** Sampled by the ordinary preference sync. The server only gets the identity, never a story to play later. */
+    static UUID approachForJoke() {
+        if (!OpenRouterConfig.JOKES.get() || !jokes.available(now(), OpenRouterConfig.JOKE_INTERVAL_MINUTES.get())
+                || conversation.urgentPending(now()) != 0 || CompanionActionExecutor.hasPendingRequests()) return null;
+        var speaker = CompanionVoiceAudio.speaker();
+        if (speaker == null || !speaker.getUUID().equals(companion) || CompanionVoiceAudio.audible(speaker)
+                || !speaker.isRoaming() && !speaker.isFollowing() || !quietForJoke(speaker)) return null;
+        if (conversation.newObservation(speaker.socialSequence()) && CompanionConversation.isUrgent(speaker.socialObservation())) return null;
+        return speaker.getUUID();
+    }
+
     private static boolean jokeAllowed(dev.aicompanion.entity.CompanionEntity speaker) {
+        return CompanionVoiceAudio.audible(speaker) && quietForJoke(speaker);
+    }
+
+    private static boolean quietForJoke(dev.aicompanion.entity.CompanionEntity speaker) {
         var client = Minecraft.getInstance();
         return !CompanionJokeFiles.loading() && OpenRouterConfig.JOKES.get() && OpenRouterConfig.AUTONOMOUS_SPEECH.get()
                 && client.player != null && !client.isPaused() && client.screen == null
                 && conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker)
                 && !speaker.isGatheringTask() && !speaker.isVisiblyBusy() && !speaker.fighting()
                 // #262 (owner, stream 29.11): no timed joke over his own guitar; by the fire between tunes it is told.
-                && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING
-                // #262: a timed joke is told aloud next to the player, never to chat from afar.
-                && CompanionVoiceAudio.audible(speaker);
+                && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.PLAYING;
     }
     static void updateJokeFiles() { CompanionJokeFiles.tick(jokes); }
 
@@ -237,9 +250,7 @@ public final class CompanionAmbientClient {
         if (client.screen != null) return;
         boolean shortMurmurs = OpenRouterConfig.SHORT_MURMURS.get();
         conversation.setIntervalPercent(OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get());
-        // Out of earshot nothing is said unless short murmurs may go to chat without voice.
-        if (speaker == null || !shortMurmurs && !CompanionVoiceAudio.audible(speaker)) return;
-        var scene = scene(speaker);
+        if (speaker == null) return;
         // Initial tracking data is a snapshot, not a new event, except an urgent line still fresh.
         if (!speaker.getUUID().equals(companion)) {
             CompanionActivityClient.reset();
@@ -251,6 +262,9 @@ public final class CompanionAmbientClient {
             urgentText = firstUrgent ? CompanionConversation.stripUrgent(first) : "";
             return;
         }
+        // Track him even with short murmurs off so he can approach, without speaking from afar.
+        if (!shortMurmurs && !CompanionVoiceAudio.audible(speaker)) return;
+        var scene = scene(speaker);
         int current = speaker.socialSequence();
         boolean fresh = conversation.newObservation(current);
         // An urgent remark waits until the player can hear it; only idle murmurs go on in chat out of earshot.

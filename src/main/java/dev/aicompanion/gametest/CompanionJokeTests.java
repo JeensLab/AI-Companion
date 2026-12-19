@@ -5,8 +5,12 @@ import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionJokeBank.Joke;
 import dev.aicompanion.CompanionJokeBank.Theme;
 import dev.aicompanion.CompanionJokes;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionJokeContext;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.HashMap;
@@ -19,6 +23,93 @@ import java.util.Set;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionJokeTests {
+    private static CompanionEntity distantWalker(GameTestHelper h) {
+        for (int x = 8; x <= 82; x++) for (int z = 18; z <= 30; z++)
+            h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 72, 1, 24);
+        var player = h.makeMockServerPlayerInLevel();
+        var at = h.absolutePos(new BlockPos(20, 1, 24));
+        player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        c.setOwnerId(player.getUUID());
+        c.setSearchRadius(16);
+        c.setLifestyle(false, true);
+        c.startRoaming();
+        return c;
+    }
+
+    @GameTest(template = "large_search", batch = "joke_approach", timeoutTicks = 700)
+    public static void aRoamingCompanionWalksIntoEarshotBeforeTheJoke(GameTestHelper h) {
+        var c = distantWalker(h);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var jokes = new CompanionJokes();
+        jokes.reset(-100_000, 0);
+        double[] previous = {c.distanceTo(player)};
+        h.onEachTick(() -> {
+            long now = h.getTick();
+            double distance = c.distanceTo(player);
+            h.assertTrue(distance >= previous[0] - 2, "Teleported to the listener");
+            previous[0] = distance;
+            if (now % 41 == 5) CompanionJokeContext.requestApproach(c, c.getUUID());
+            h.assertTrue(c.isRoaming() && !c.isFollowing() && !c.hasActiveWorkOrder(), "The joke replaced the walk");
+            h.assertTrue(jokes.due(now, 30), "Consumed a joke on the way");
+            if (distance >= 32) return;
+            h.assertTrue(jokes.poll(now, 30, true, 0) != null && jokes.poll(now, 30, true, 0) == null, "Expected one joke on arrival");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "large_search", batch = "joke_stay", timeoutTicks = 550)
+    public static void aJokeCannotOverrideStayOrAnOrder(GameTestHelper h) {
+        var c = distantWalker(h);
+        c.setFollowing(false);
+        var start = c.blockPosition();
+        var tree = new BlockPos(76, 1, 24);
+        h.setBlock(tree, Blocks.OAK_LOG);
+        h.runAtTickTime(10, () -> CompanionJokeContext.requestApproach(c, c.getUUID()));
+        h.runAtTickTime(55, () -> {
+            h.assertTrue(!c.isFollowing() && !c.isRoaming() && c.blockPosition().equals(start)
+                    && c.getNavigation().isDone(), "A pending joke overrode stay");
+            c.startGatheringLogs(1);
+            CompanionJokeContext.requestApproach(c, c.getUUID());
+            h.assertTrue(c.isGatheringLogs() && !c.isFollowing() && !c.isRoaming(), "The joke replaced the order");
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 55 && h.getBlockState(tree).isAir(), "He did not finish cutting the log"));
+    }
+
+    @GameTest(template = "large_search", batch = "joke_cancel", timeoutTicks = 480)
+    public static void aCancelledJokeLetsTheWalkResume(GameTestHelper h) {
+        var c = distantWalker(h);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.getRandom().setSeed(42);
+        long[] cancelled = {-1};
+        h.onEachTick(() -> {
+            if (cancelled[0] >= 0) return;
+            if (h.getTick() % 41 == 5) CompanionJokeContext.requestApproach(c, c.getUUID());
+            if (c.distanceTo(player) < 43) {
+                cancelled[0] = h.getTick();
+                CompanionJokeContext.requestApproach(c, null);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cancelled[0] >= 0 && h.getTick() > cancelled[0] + 65, "Waiting for the walk to resume");
+            h.assertTrue(c.isRoaming() && !c.isFollowing() && c.distanceTo(player) > 36
+                    && !c.getNavigation().isDone(), "Did not resume the free walk");
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyAnEligibleJokeCanCallHimOver(GameTestHelper h) {
+        var jokes = new CompanionJokes();
+        jokes.reset(0, 0);
+        h.assertTrue(!jokes.available(1199, 1), "Started walking before the interval");
+        jokes.reloadBank(List.of());
+        h.assertTrue(!jokes.available(1200, 1), "Walked over with an empty joke bank");
+        jokes.reloadBank(List.of(CompanionJokes.BUNDLED.getFirst()));
+        h.assertTrue(jokes.available(1200, 1) && jokes.poll(1200, 1, true, 0) != null, "Checking the walk used up the joke");
+        h.assertTrue(!jokes.available(2400, 1), "Walked over for a story he could not repeat");
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void timedJokesPreferADifferentThemeWhenOneIsAvailable(GameTestHelper h) {
         var jokes = new CompanionJokes();
