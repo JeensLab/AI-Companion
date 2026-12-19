@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
  * The sorting works on chests and, while the setting allows other containers, on barrels.
  */
 public final class CompanionContainers {
+    public static final String MARKER = "marker:";
     public static final String SHULKER = "minecraft:shulker_box";
     /** The blocks an order may name; a shulker box of any colour counts as {@link #SHULKER}. */
     public static final Set<String> KINDS = Set.of("minecraft:barrel", SHULKER, "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker",
@@ -76,7 +77,10 @@ public final class CompanionContainers {
 
     private CompanionContainers() { }
 
-    public static String into(String kind) { return words(kind).into(); }
+    public static String into(String kind) {
+        if (kind != null && kind.startsWith(MARKER)) return "в сундук у метки «" + kind.substring(MARKER.length()) + "»";
+        return words(kind).into();
+    }
 
     public static String from(String kind) { return words(kind).from(); }
 

@@ -500,10 +500,10 @@ public final class CompanionWork {
         String startNote = ""; insideHouse = "inside_house".equals(location); chests.kind = CompanionChests.kindFor(action, location);
         chests.homeOnly = "store_items".equals(action) && CompanionChests.HOME.equals(location);
         if (!insideHouse && chests.kind == null && !chests.homeOnly && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
-        if (chests.homeOnly) {
-            var home = owner.places.home();
-            if (home == null) return CompanionActionResult.failed("Не знаю, где наш дом.");
-            chests.homePos = home.pos();
+        if ("store_items".equals(action)) {
+            // Resolve the player's destination before accepting the order or moving any items.
+            var refusal = chests.storeDestination(level, location);
+            if (refusal != null) return refusal;
         }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = aimedBlock ? "auto" : cell;

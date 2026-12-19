@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionContainers;
 import dev.aicompanion.entity.CompanionMarkerNames;
 import net.minecraft.core.GlobalPos;
 
@@ -292,12 +293,17 @@ public final class CompanionLocalCommands {
         return true;
     }
 
+    // A chest marker takes the rest of the command, even when its last word is "give".
+    private static boolean markedStore(String command) {
+        return command.startsWith("companion work store_items ") && command.contains(" " + CompanionContainers.MARKER);
+    }
+
     /** The plan step a local command runs. */
     public static PlannedAction action(String command) {
         String namedBoat = "companion work row_boat 1 ";
         if (command.startsWith(namedBoat + "ride:marker:")) return new PlannedAction("row_boat", 0, 1, command.substring(namedBoat.length()));
         if (command.startsWith("companion place ")) return placeAction(command);
-        String[] parts = command.split(" ");
+        String[] parts = command.split(" ", markedStore(command) ? WORK_LOCATION + 1 : 0);
         return switch (parts[1]) {
             case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1);
             case "equip" -> new PlannedAction("equip_item", 0, 1, parts[2], parts[3]);
@@ -329,7 +335,8 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
-        boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
+        boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:")
+                && !markedStore(command);
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))

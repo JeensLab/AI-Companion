@@ -1,8 +1,10 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionContainers;
+import dev.aicompanion.entity.CompanionMarkerNames;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,7 +22,10 @@ final class CompanionContainerCommands {
     private static final Map<String, String> KINDS = kinds();
     private static final String PLACES = "(?<place>" + String.join("|", KINDS.keySet()) + ")";
     private static final Pattern TAKE = Pattern.compile("^(?:забери|возьми|достань)" + COUNT + "\\s+" + ITEMS + "\\s+из\\s+" + PLACES + "$");
-    private static final Pattern STORE = Pattern.compile("^(?:сложи|положи|выгрузи|убери)" + COUNT + "\\s+" + ITEMS + "\\s+в\\s+" + PLACES + "$");
+    private static final String STORE_VERB = "(?:сложи|положи|выгрузи|убери)";
+    private static final Pattern STORE = Pattern.compile("^" + STORE_VERB + COUNT + "\\s+" + ITEMS + "\\s+в\\s+" + PLACES + "$");
+
+    private static final Pattern MARKED_CHEST = Pattern.compile("(?U)\\bв\\s+сундук\\s+(?:(?:у|возле)\\s+метки|на\\s+метке|рядом\\s+с\\s+меткой)\\b(.*)$");
 
     private CompanionContainerCommands() { }
 
@@ -46,13 +51,38 @@ final class CompanionContainerCommands {
             int count = take.group("count") == null ? MAX_COUNT : Integer.parseInt(take.group("count"));
             return count >= 1 && count <= MAX_COUNT ? order("take_items", count, take) : null;
         }
+        Matcher marked = MARKED_CHEST.matcher(value);
+        String marker = null;
+        if (marked.find()) {
+            marker = marked.group(1);
+            String order = value.substring(0, marked.start()).strip();
+            if (order.matches(STORE_VERB)) order += " вещи";
+            value = order + " в сундук";
+        }
         Matcher store = STORE.matcher(value);
         if (!store.matches()) return null;
         String said = store.group("count");
-        // «В сундук» has always meant the whole load of that kind, whatever number is said: a number goes to the model.
-        if (CHEST.equals(KINDS.get(store.group("place")))) return said == null ? order("store_items", 1, store) : null;
+        // A plain chest order still leaves explicit counts to the model. A named destination carries its own quota.
+        if (marker == null && CHEST.equals(KINDS.get(store.group("place")))) return said == null ? order("store_items", 1, store) : null;
         int count = said == null ? PlannedAction.ALL_CARRIED : Integer.parseInt(said);
-        return said != null && (count < 1 || count > MAX_COUNT) ? null : order("store_items", count, store);
+        if (said != null && (count < 1 || count > MAX_COUNT)) return null;
+        PlannedAction step = order("store_items", count, store);
+        return marker == null ? step : atMarker(step, marker);
+    }
+
+    /** For an item outside the local vocabulary, only the player's words can narrow a validated chest order. */
+    static CompanionReply storeAtMarker(String text, CompanionReply decoded) {
+        if (decoded.actions().size() != 1) return decoded;
+        var step = decoded.actions().getFirst();
+        if (!"store_items".equals(step.type()) || !("near_player".equals(step.location()) || "minecraft:chest".equals(step.location()))) return decoded;
+        Matcher marked = MARKED_CHEST.matcher(text);
+        if (!marked.find() || !text.substring(0, marked.start()).matches("(?sU).*\\b" + STORE_VERB + "\\b.*")) return decoded;
+        return new CompanionReply("", List.of(atMarker(step, marked.group(1))), decoded.repeat());
+    }
+
+    private static PlannedAction atMarker(PlannedAction step, String name) {
+        String marker = CompanionMarkerNames.clean(name.strip().replaceFirst("[.,;:!?]+$", ""));
+        return new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), step.slot(), CompanionContainers.MARKER + marker);
     }
 
     private static PlannedAction order(String type, int count, Matcher words) {
