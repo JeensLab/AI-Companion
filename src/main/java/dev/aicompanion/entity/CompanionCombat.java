@@ -110,29 +110,37 @@ final class CompanionCombat {
      * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
      * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
      * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs). And on a trip the foe under the edge he stands at, whole or not.
-     * Past a retreat too, whole: while its plug stands over his stairs the foe below the plug, in the mine, is not walked down to, a bow among them too, and is no target of his ({@link #belowHisPlug}).
+     * Past a retreat too, whole: while its plug stands over his stairs the foe below the plug, in the mine, is not walked down to, a bow among them too, and is no target of his ({@link #shutOutByPlug}: not so a foe within four blocks of the player).
      */
     boolean standsGround(LivingEntity target) {
         if (!hostile(target)) return false;
         // Under the plug a shooter is no exception: a bow among the crowd below it does not draw him down into the crowd either.
-        if (!c.work.expedition.active() && belowHisPlug(target)) return true;
+        if (!c.work.expedition.active() && shutOutByPlug(target)) return true;
         return !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating()
                 || !c.work.expedition.active() && c.work.expedition.fight.wounded());
     }
 
     /** Held back from this foe by the plug alone (not wounded, not on a retreat): the target goals must not keep it as his target, nor his status read a fight (ticket 159). */
     boolean heldByPlugOnly(LivingEntity target) {
-        return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && belowHisPlug(target);
+        return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && shutOutByPlug(target);
     }
 
     /**
-     * Not to be chosen as his target by the nearest-attackable and guard scans: below the plug, and not a creeper (it is met by its own rules) nor within
-     * four blocks of the player (3D: a hollow near the entrance, lower than a shallow plug, must not hide a mob coming at him; the crowd on the stairs is
-     * four or more blocks from where he stands by the entrance). The player's defense and the hurt-by goal keep their picks: a foe that hits him or the
+     * Not to be chosen as his target by the nearest-attackable and guard scans: below the plug and not near the player ({@link #shutOutByPlug}), and not a
+     * creeper (it is met by its own rules). A hollow near the entrance, lower than a shallow plug, must not hide a mob coming at him. The player's defense and the hurt-by goal keep their picks: a foe that hits him or the
      * player is answered, in his reach with the blade, out of it with the bow, and the melee goal lets go of what he is held back from.
      */
     boolean shutOutBelow(LivingEntity foe) {
-        if (foe == null || foe instanceof net.minecraft.world.entity.monster.Creeper || c.work.expedition.active() || !belowHisPlug(foe)) return false;
+        return foe != null && !(foe instanceof net.minecraft.world.entity.monster.Creeper) && !c.work.expedition.active() && shutOutByPlug(foe);
+    }
+
+    /**
+     * {@link #belowHisPlug}, and not within four blocks of the player (3D), for the choice of a target, the holding back from it and the walk to it alike:
+     * a foe near the player is reachable from the surface, not down the closed stairway (a pit by the entrance, lower than the plug, with a zombie at the
+     * player on its ramp: review of #452), and the crowd on the stairs is four or more blocks from where he stands by the entrance.
+     */
+    private boolean shutOutByPlug(LivingEntity foe) {
+        if (!belowHisPlug(foe)) return false;
         var player = c.getOwnerPlayer();
         return player == null || player.distanceToSqr(foe) > NEAR_PLAYER * NEAR_PLAYER;
     }
