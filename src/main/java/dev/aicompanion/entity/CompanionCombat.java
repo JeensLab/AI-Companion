@@ -50,8 +50,10 @@ final class CompanionCombat {
             // him would strike unanswered. The player's defense lets go once he has another target; the guard's pick is not swapped, the guard
             // would pick its own again at once, every other tick.
             if (c.combat.holdsBack(target)) {
+                LivingEntity held = target;
                 target = !c.combat.guardWatch.holds(target) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
-                if (target == null) return false;
+                // Held by the plug alone he drops the target: kept, it counts as a fight (no sleep, no deeds, «Сражается») until the next trip.
+                if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
             }
             if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
@@ -96,6 +98,7 @@ final class CompanionCombat {
      * he strikes the one that reaches him, as a player at a few hearts waits for the zombie rather than runs at it (the owner 07.12, ticket
      * 123: up his stairs from a crowd at four health, the trip over, he went straight back down to it and died). A trip has its own fight
      * rules. A shooter is still met: standing, he would be shot where he stands. Game is still hunted, the bow is not held back.
+     * Healthy too, with a retreat's plug standing over his stairs and the foe under it in the mine, a shooter as well (ticket 159, {@link #standsGround}).
      */
     boolean holdsBack(LivingEntity target) {
         // The cheap reach test first: standsGround searches the mobs about him, and a foe in reach is never held back.
@@ -107,9 +110,51 @@ final class CompanionCombat {
      * to it is a step into the crowd (ticket 123's test: the zombies up to his third step, he went down to them one by one and died there).
      * So on a trip's retreat too, wounded or not: at the top of his stairs a step down to the one that caught up was a step to the rest of
      * the crowd behind it (10 deaths in 64 runs of the crowd on his stairs). And on a trip the foe under the edge he stands at, whole or not.
+     * Past a retreat too, whole: while its plug stands over his stairs the foe below the plug, in the mine, is not walked down to, a bow among them too, and is no target of his ({@link #shutOutByPlug}: not so a foe within four blocks of the player).
      */
     boolean standsGround(LivingEntity target) {
-        return hostile(target) && !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating() || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+        if (!hostile(target)) return false;
+        // Under the plug a shooter is no exception: a bow among the crowd below it does not draw him down into the crowd either.
+        if (!c.work.expedition.active() && shutOutByPlug(target)) return true;
+        return !shooter(target) && (c.work.expedition.fight.underTheEdge(target) || c.work.expedition.retreating()
+                || !c.work.expedition.active() && c.work.expedition.fight.wounded());
+    }
+
+    /** Held back from this foe by the plug alone (not wounded, not on a retreat): the target goals must not keep it as his target, nor his status read a fight (ticket 159). */
+    boolean heldByPlugOnly(LivingEntity target) {
+        return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && shutOutByPlug(target);
+    }
+
+    /**
+     * Not to be chosen as his target by the nearest-attackable and guard scans: below the plug and not near the player ({@link #shutOutByPlug}), and not a
+     * creeper (it is met by its own rules). A hollow near the entrance, lower than a shallow plug, must not hide a mob coming at him. The player's defense and the hurt-by goal keep their picks: a foe that hits him or the
+     * player is answered, in his reach with the blade, out of it with the bow, and the melee goal lets go of what he is held back from.
+     */
+    boolean shutOutBelow(LivingEntity foe) {
+        return foe != null && !(foe instanceof net.minecraft.world.entity.monster.Creeper) && !c.work.expedition.active() && shutOutByPlug(foe);
+    }
+
+    /**
+     * {@link #belowHisPlug}, and not within four blocks of the player (3D), for the choice of a target, the holding back from it and the walk to it alike:
+     * a foe near the player is reachable from the surface, not down the closed stairway (a pit by the entrance, lower than the plug, with a zombie at the
+     * player on its ramp: review of #452), and the crowd on the stairs is four or more blocks from where he stands by the entrance.
+     */
+    private boolean shutOutByPlug(LivingEntity foe) {
+        if (!belowHisPlug(foe)) return false;
+        var player = c.getOwnerPlayer();
+        return player == null || player.distanceToSqr(foe) > NEAR_PLAYER * NEAR_PLAYER;
+    }
+
+    /**
+     * The trip ended by a retreat, the plug of it still stands over his stairs and the foe is below it in the mine's own column: healthy again, he does not
+     * go down to the crowd the plug shut out (ticket 159). The player's attacker and the guard target are held too: on his stairs under the plug it cannot reach
+     * the player either, and a step down to it is the step into the crowd; a foe elsewhere on lower ground is none of this. Unless the player is down in the
+     * mine himself, where it is the player he goes to. Not on a hunt, and only in the Overworld, where the mine is.
+     */
+    private boolean belowHisPlug(LivingEntity foe) {
+        if (c.work.job == CompanionWork.Job.HUNT || !CompanionExpeditionRetreat.shutOut(c, foe.blockPosition())) return false;
+        var player = c.getOwnerPlayer();
+        return player == null || !c.work.mine.belowPlug(player.blockPosition());
     }
 
     /**
@@ -206,6 +251,18 @@ final class CompanionCombat {
             if (entry.attribute().is(Attributes.ATTACK_SPEED) && entry.slot().test(EquipmentSlot.MAINHAND)
                     && entry.modifier().operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) speed += entry.modifier().amount();
         return speed;
+    }
+
+    /** Vanilla «hit back whoever hurt me»; review 22.10, В1: it also hit back the player after a stray blow. */
+    static final class HitBackGoal extends net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal {
+        final CompanionEntity c;
+        HitBackGoal(CompanionEntity c) { super(c); this.c = c; }
+        @Override public boolean canUse() { return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()); }
+        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159). */
+        @Override public boolean canContinueToUse() {
+            LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
+            return !(foe != null && c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe)) && super.canContinueToUse();
+        }
     }
 
     /** A visible recent attacker of the owner interrupts work without waiting for an LLM. */
@@ -350,6 +407,7 @@ final class CompanionCombat {
     }
 
     /** How far from the player Oleg still steps in for him, and how far a fight may take him; how close a monster hunting him in his mine is met. */
+    private static final int NEAR_PLAYER = 4;
     private static final int GUARD_RANGE = 16, MINE_RANGE = 8, FLIER_RANGE = 32, HUNTED_RANGE = 16;
 
     boolean isThreateningOwner(net.minecraft.world.entity.LivingEntity target) {
