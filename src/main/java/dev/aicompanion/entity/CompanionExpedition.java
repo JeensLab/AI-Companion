@@ -213,7 +213,7 @@ final class CompanionExpedition {
         // Wounded with a mob on him, the fight has let it go for the climb: the climb starts before any other turn (the cave's, a bench's, an
         // ore's), which would else keep it from starting and leave him neither fighting nor leaving (run r20261031-d2/water: two zombies, seven
         // seconds, not a blow struck). CompanionHighGround.retreatDue repeats this rule: change both.
-        if (!expired && stage != Stage.LOCATE && stage != Stage.CLIMB && stage != Stage.RETREAT && fight.fleeable()) {
+        if (!expired && stage != Stage.LOCATE && stage != Stage.CLIMB && stage != Stage.RETREAT && (fight.fleeable() || owner.combat.danger.tripAlarm())) {
             String danger = hazard.now();
             if (danger != null) { cave.abandon(); startRetreat(level, danger); return; }
         }
@@ -288,7 +288,7 @@ final class CompanionExpedition {
         // No block to plug with, no stone to cut round him and no stairs to back up (a fight took him into the cave, the mine began again
         // there): new stairs from the surface, in whole rock, instead of a stop (runs fin3-s7/void, e54-s7/water stopped so, again and again).
         // After such a cave any danger counts, fire too: a mere retreat from burning by the water of s7/void stalled at the shore (r4 05.12).
-        if (bareHanded && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
+        if (bareHanded && !CompanionExpeditionDanger.TOO_STRONG.equals(why) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
         w.mine.retreated();
         holdStep(CLIMB_TICKS + CompanionExpeditionRetreat.REST_TICKS);
         retreat.begin(why, fight.hounded(level));

@@ -172,7 +172,10 @@ public final class CompanionChatScreen extends Screen {
         }));
     }
 
-    private static String companionAction(String text) {
+    private static String companionAction(String text) { return companionAction(text, -1); }
+
+    /** {@code askedTick}: the game time the player spoke at (a voice transcript arrives later), -1 for now. */
+    private static String companionAction(String text, long askedTick) {
         var client = Minecraft.getInstance();
         deathConversationTurn++;
         var context = discussedDeaths != null && client.player != null && client.level != null
@@ -230,7 +233,9 @@ public final class CompanionChatScreen extends Screen {
             }
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
-        String again = CompanionDangerAnswer.confirm(text, client.level == null ? 0 : client.level.getGameTime(), companionName());
+        long now = client.level == null ? 0 : client.level.getGameTime(), said = askedTick >= 0 ? askedTick : now;
+        if (speaker != null) CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
+        String again = CompanionDangerAnswer.confirm(text, said, companionName());
         if (again != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
@@ -654,7 +659,7 @@ public final class CompanionChatScreen extends Screen {
         if (trySampleCraftReply(text, trace, craftQuestion)) return;
         if (CompanionActivityClient.answer(text, trace)) return;
         if (trySampleOrder(text, trace, sample)) return;
-        String action = companionAction(text);
+        String action = companionAction(text, askedAt == null ? -1 : askedAt.tick());
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;

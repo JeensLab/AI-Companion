@@ -27,8 +27,9 @@ final class CompanionExpeditionDanger {
         if (!cave.busy() && cave.takeRetreat()) return CAVE_DANGER;
         // The cave sense reads a fire only inside a cave episode.
         if (owner.isOnFire() || owner.isInLava()) return "горю";
+        if (owner.combat.danger.tripAlarm()) return TOO_STRONG;
         float health = owner.getHealth();
-        if (health > CompanionCaveSense.HEALTH_VERY && !fight.wounded()) { mealStart = -1; return owner.combat.danger.tripAlarm() ? TOO_STRONG : null; }
+        if (health > CompanionCaveSense.HEALTH_VERY && !fight.wounded()) { mealStart = -1; return null; }
         // With food in the bag and no mob on him he eats on the spot (a fall, a blast, /damage); climbing at once would give up the order for a meal.
         // A living attacker that struck lately (a skeleton out of the fight's sight) or a harmful effect means a wound a meal does not end, and so does a meal that does not mend.
         if (CompanionEating.hasFood(owner) && !fight.hounded((net.minecraft.server.level.ServerLevel) owner.level()) && !hurtByMobLately() && !hasHarmfulEffect() && mealMends(health)) return null;

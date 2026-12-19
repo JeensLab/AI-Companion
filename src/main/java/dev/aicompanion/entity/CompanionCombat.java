@@ -167,7 +167,7 @@ final class CompanionCombat {
     }
 
     /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */
-    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && (unarmedOnTask() || danger.holdsOff()); }
+    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && (unarmedOnTask() || danger.holdsOff() && !c.archery.wouldShoot(foe)); }
 
     /** Unarmed on a task, with a monster on him: he walks away from it, the faster of the two, until it is left behind, and the work goes on from there. */
     static final class StepOffGoal extends Goal {

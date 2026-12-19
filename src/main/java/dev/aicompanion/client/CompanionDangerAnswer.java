@@ -9,14 +9,22 @@ import java.util.Set;
  * «Да» after his «Опасно» (CompanionDanger): the attack order he held is asked again by a bare yes within five seconds of his line, as if the
  * player had said it twice. Pure helper with the game time as a parameter; the client notes a held order as its report comes back
  * (CompanionActionExecutor.execute) and takes the yes in CompanionChatScreen.companionAction. Not a new command: the order is the old one.
+ * The other yes: guarding, he proposed to leave (his FLEE_ASK line, a standing guard is not held); a yes within the window ends the guard
+ * ("companion unguard", he backs off behind the player), anything else the player says leaves him guarding.
  */
 public final class CompanionDangerAnswer {
     /** Ticks from his line to the yes, a little under the server's five seconds, which run from his line on the server. */
     static final long WINDOW_TICKS = 90;
     /** Exact phrases after the case and the punctuation are taken off, and the companion's own name before them. */
     private static final Set<String> YES = Set.of("да", "давай", "ага", "угу", "го", "ну да", "ну давай", "да давай", "давай давай");
+    /** Beyond a bare yes, what takes his proposal to leave. */
+    private static final Set<String> FLEE = Set.of("бежим", "валим", "уходим", "убегаем", "отходим", "уходить", "валить", "давай бежим", "давай валим", "давай уходить", "давай уйдем", "да бежим", "да валим",
+            "бежим отсюда", "валим отсюда", "уходим отсюда", "давай валить");
+    private static final long NONE = Long.MIN_VALUE / 2;
     private static String held;
     private static long heldAt;
+    /** The game time of his proposal to leave still waiting for an answer, and of the one last seen. */
+    private static long fleeAt = NONE, fleeSeen = NONE;
 
     private CompanionDangerAnswer() { }
 
@@ -29,8 +37,20 @@ public final class CompanionDangerAnswer {
         }
     }
 
-    /** The command that asks the held order again, if {@code text} is a bare yes within the window; taken once. Else null. */
+    /** His latest word (the companion's observation and the time it was said), seen when the player speaks: a proposal to leave opens the window for the yes. */
+    public static synchronized void spoken(String observation, long time) {
+        if (observation == null || time == fleeSeen) return;
+        fleeSeen = time;
+        for (String line : Event.FLEE_ASK.lines()) if (observation.contains(line)) { fleeAt = time; return; }
+    }
+
+    /** The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null. */
     public static synchronized String confirm(String text, long tick, String name) {
+        if (fleeAt != NONE && tick >= fleeAt) {
+            boolean fresh = tick - fleeAt <= WINDOW_TICKS, flee = fresh && (isYes(text, name) || isFlee(text, name));
+            fleeAt = NONE;
+            if (flee) return "companion unguard";
+        }
         if (held == null) return null;
         String order = held;
         if (tick - heldAt > WINDOW_TICKS || tick < heldAt) { held = null; return null; }
@@ -40,12 +60,16 @@ public final class CompanionDangerAnswer {
     }
 
     /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model. */
-    public static boolean isYes(String text, String name) {
+    public static boolean isYes(String text, String name) { return YES.contains(plain(text, name)); }
+
+    private static String plain(String text, String name) {
         String said = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\s]", " ").trim().replaceAll("\\s+", " ");
         String own = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        if (!own.isEmpty() && said.startsWith(own + " ")) said = said.substring(own.length() + 1);
-        return YES.contains(said);
+        return !own.isEmpty() && said.startsWith(own + " ") ? said.substring(own.length() + 1) : said;
     }
+
+    /** A word for leaving: the bare yes or one of {@link #FLEE}. */
+    static boolean isFlee(String text, String name) { return FLEE.contains(plain(text, name)); }
 
     private static boolean saysDanger(String report) {
         for (Event event : List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH))

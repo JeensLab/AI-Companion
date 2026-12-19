@@ -52,7 +52,6 @@ public final class CompanionDangerTests {
         var c = rig(h, true).companion();
         var zombies = crowd(h, c, 5, 2);
         var centre = zombies.get(2).position();
-        c.setProtecting(true);
         double[] farthest = {0};
         h.onEachTick(() -> farthest[0] = Math.max(farthest[0], Math.hypot(c.getX() - centre.x, c.getZ() - centre.z)));
         h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.dangerous(c), "A crowd of five is no danger to a man in no armour: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
@@ -145,6 +144,7 @@ public final class CompanionDangerTests {
         });
     }
 
+    /** Zombies with AI but no goals: they stand (nothing strikes him), and the footwork, which skips mobs with no AI, sees them as foes. */
     @GameTest(template = "empty", batch = "danger_corner", timeoutTicks = 200)
     public static void withNowhereToStepBackToHeFightsTheCrowd(GameTestHelper h) {
         var rig = rig(h, true); var c = rig.companion();
@@ -152,10 +152,29 @@ public final class CompanionDangerTests {
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
         for (int y = 1; y <= 2; y++) for (int[] cell : new int[][] {{15, 16}, {15, 15}, {15, 17}, {16, 15}, {16, 17}}) h.setBlock(new BlockPos(cell[0], y, cell[1]), Blocks.STONE);
-        var zombies = crowd(h, c, 5, 2);
-        c.setProtecting(true);
-        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not fight from the corner"));
+        crowd(h, c, 5, 2, true);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1] || CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        // Cornered, he does not hold off any more: the fight is the goals' own (CompanionCombat.leavesAlone).
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "He holds off from a crowd with no step back from it");
+            h.succeed();
+        });
+    }
+
+    /** The corner's twin on open ground: the same crowd, the same player far off, and he steps back and keeps holding off. */
+    @GameTest(template = "empty", batch = "danger_open", timeoutTicks = 200)
+    public static void withRoomToStepBackHeDoesNotFightTheSameCrowd(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = crowd(h, c, 5, 2, true);
+        var centre = zombies.get(2).position();
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "He stopped holding off with room to step back: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) > 3.5, "He did not step back");
+            h.assertTrue(!hurt(zombies), "He struck the crowd");
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty", batch = "danger_wall", timeoutTicks = 100)
@@ -212,7 +231,6 @@ public final class CompanionDangerTests {
     public static void backingOffHeSaysSoOnceInAWhile(GameTestHelper h) {
         var c = rig(h, true).companion();
         crowd(h, c, 5, 2);
-        c.setProtecting(true);
         var heard = new ArrayList<String>();
         int[] last = {c.socialSequence()};
         h.onEachTick(() -> {
@@ -245,6 +263,92 @@ public final class CompanionDangerTests {
         h.succeed();
     }
 
+    /** A standing guard stays in force: a crowd comes, he proposes to leave once, says no «Опасно», holds nothing off and fights. */
+    @GameTest(template = "empty", batch = "danger_guard_stands", timeoutTicks = 300)
+    public static void guardingACrowdHeProposesToLeaveOnceAndKeepsGuarding(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        var zombies = crowd(h, c, 5, 2);
+        c.setProtecting(true);
+        var heard = new ArrayList<String>();
+        int[] last = {c.socialSequence()};
+        h.onEachTick(() -> {
+            int now = c.socialSequence();
+            if (now == last[0]) return;
+            heard.add(CompanionConversation.stripLine(c.socialObservation()));
+            last[0] = now;
+        });
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(heard.stream().filter(line -> Event.FLEE_ASK.lines().contains(line)).count() == 1, "Not one proposal to leave in the fight: " + heard);
+            h.assertTrue(heard.stream().noneMatch(line -> Event.BACK_OFF.lines().contains(line) || isDangerLine(line)), "A back-off or a danger line while guarding: " + heard);
+            h.assertTrue(c.isProtecting(), "The guard ended with no word from the player");
+            h.assertTrue(!CompanionDanger.dangerous(c), "He held off while guarding");
+            h.assertTrue(hurt(zombies), "He did not fight the crowd he guards against");
+            h.succeed();
+        });
+    }
+
+    /** «Стоп» ends an obeyed order: the next crowd is asked about again, not fought for the old order. */
+    @GameTest(template = "empty", batch = "danger_stop", timeoutTicks = 300)
+    public static void stopAfterAnObeyedOrderEndsTheObeying(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The first order was not held"));
+        h.runAfterDelay(20, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).success(), "The repeat was held"));
+        h.runAfterDelay(40, () -> CompanionEvents.executeAction(rig.player(), "stop", "", 1));
+        h.runAfterDelay(50, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "Still obeying after «стоп»");
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(result.message()), "The attack order after «стоп» was not held again: " + result.status() + ", " + result.message());
+            h.succeed();
+        });
+    }
+
+    /** The proposal to leave is answered on the client: a yes within the window ends the guard, anything else (a «нет, давай драться») leaves him guarding; the held order's yes is another. */
+    @GameTest(template = "empty")
+    public static void aYesAfterHisProposalToLeaveEndsTheGuardAndAnythingElseKeepsIt(GameTestHelper h) {
+        String said = Event.FLEE_ASK.lines().get(0);
+        CompanionDangerAnswer.spoken(said, 5000);
+        h.assertTrue("companion unguard".equals(CompanionDangerAnswer.confirm("Олег, бежим!", 5060, "Олег")), "A «бежим» in three seconds did not end the guard");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 5061, "Олег") == null, "The yes was taken twice");
+        CompanionDangerAnswer.spoken(said, 6000);
+        h.assertTrue(CompanionDangerAnswer.confirm("нет, давай драться", 6030, "Олег") == null, "A no was taken for a yes");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 6040, "Олег") == null, "The yes after a no ended the guard");
+        CompanionDangerAnswer.spoken(said, 7000);
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 7000 + 200, "Олег") == null, "A yes after the window ended the guard");
+        CompanionDangerAnswer.spoken(said, 8000);
+        h.assertTrue("companion unguard".equals(CompanionDangerAnswer.confirm("да", 8020, "Олег")), "A bare yes did not end the guard");
+        h.succeed();
+    }
+
+    /** With a bow and arrows he keeps shooting a crowd from afar in danger, and holds back no more than the sword's reach would make him step off. */
+    @GameTest(template = "empty", batch = "danger_bow", timeoutTicks = 300)
+    public static void withABowInDangerHeShootsTheCrowdFromAfar(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        c.setItem(0, new ItemStack(Items.ARROW, 32));
+        var zombies = crowd(h, c, 5, 9, true);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1] || CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.onEachTick(() -> { if (c.getTarget() == null || !c.getTarget().isAlive()) zombies.stream().filter(Zombie::isAlive).findFirst().ifPresent(c::setTarget); });
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not shoot the crowd from afar"));
+    }
+
+    /** A trip: a crowd in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
+    @GameTest(template = "marathon_cave", batch = "danger_trip", timeoutTicks = 600)
+    public static void onATripACrowdInSightSendsHimUpTheStairs(GameTestHelper h) {
+        CompanionMineArena.mountain(h);
+        var c = CompanionMineFightTests.armed(h);
+        var stairs = CompanionMineArena.carveMine(h, c, 0);
+        var foot = CompanionMineFightTests.chamber(h, stairs);
+        CompanionMineFightTests.place(c, foot);
+        CompanionDanger.configure(c, true);
+        for (int k = 0; k < 5; k++) {
+            var zombie = CompanionMineFightTests.zombie(h, foot.offset(3, 0, k - 2));
+            zombie.setNoAi(true);
+        }
+        CompanionMineArena.start(h, c, 1);
+        h.succeedWhen(() -> h.assertTrue("RETREAT".equals(c.expeditionStage()), "The trip did not go up from the crowd: stage " + c.expeditionStage() + " | " + CompanionMineArena.report(c)));
+    }
+
     private static boolean isDangerLine(String message) {
         return Event.DANGER.lines().contains(message) || Event.DANGER_ARMOUR.lines().contains(message) || Event.DANGER_HEALTH.lines().contains(message);
     }
@@ -261,11 +365,15 @@ public final class CompanionDangerTests {
     }
 
     /** {@code n} zombies standing still in a row {@code dx} blocks east of him, a block apart, in the open, not burning in the day. */
-    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) {
+    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) { return crowd(h, c, n, dx, false); }
+
+    /** {@code goalless}: with AI but no goals instead of no AI at all. */
+    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx, boolean goalless) {
         var zombies = new ArrayList<Zombie>();
         for (int i = 0; i < n; i++) {
             var zombie = h.spawn(EntityType.ZOMBIE, 16, 1, 16);
-            zombie.setNoAi(true);
+            if (goalless) { zombie.goalSelector.removeAllGoals(goal -> true); zombie.targetSelector.removeAllGoals(goal -> true); }
+            else zombie.setNoAi(true);
             zombie.setPersistenceRequired();
             zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
             zombie.moveTo(c.getX() + dx, c.getY(), c.getZ() + i - (n - 1) / 2.0);

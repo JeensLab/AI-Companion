@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.CompanionDiagnostics;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
@@ -11,12 +12,14 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * «Fight or not» (ticket 44): his reserve (weapon, bow, shield, armour, times his share of health) against the summed weights of the
  * hostile mobs he can see, after Borya's «Уверенность» (borya/3-combat.md). Dangerous: the reserve is the smaller. Dangerous and not ordered,
  * he does not strike (CompanionCombat.leavesAlone) and backs off: behind the player when he is near, else away from the foe, and on a mine
- * trip by the trip's own retreat (CompanionExpeditionDanger). An order to attack (hunt_mobs, protect) in danger is held once with a line of his
+ * trip by the trip's own retreat (CompanionExpeditionDanger). A standing guard order stays in force: guarding, he does not hold off but proposes
+ * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line, or one already on foot (a hunt), is obeyed until the fight is over: ten seconds
  * with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
  * to him yet (what he hears is ticket 85). Looked at every half second to a second, and only when something asks: switched off, one boolean.
@@ -35,21 +38,27 @@ public final class CompanionDanger {
     private static final double HEALTHY = .75;
     /** A foe this near sets him backing off, and this far he stops; how near the player he must be for «behind him»; how far behind the player he goes; how near the spot is «there». */
     private static final double START = 7, STOP = 9, NEAR_PLAYER = 16, BEHIND = 2, ARRIVED = 1.5, RUN = 1.3;
+    /** With a bow he shoots from afar and backs off only from a foe within the blade's reach (CompanionArchery); how far from the foes' middle the way away from them is looked for; a blow from a mob this lately makes him back off from any foe in sight; the pause between two path searches. */
+    private static final double BOW_START = 3.5, BOW_STOP = 5, AWAY = 6;
+    private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10;
     /** A foe this near is on him: with no step back left from it he is cornered. */
     private static final double ON_HIM = 3;
     /** The weight of a boss (always dangerous) and of a mob not in the table. */
     static final int BOSS = 1000, UNKNOWN = 30;
+    /** A system property for the runs that have no client to set the switch (a mine series on a GameTest server): {@code -Daicompanion.dangerSense=true}. */
+    private static final String PROPERTY = "aicompanion.dangerSense";
 
     private final CompanionEntity c;
     /**
      * The player's setting «Оценивать опасность» (CompanionPreferences, not saved). Off until the client's first sync, which comes within two
      * seconds of joining a world: a world and the GameTests that never get one stand as they always did.
      */
-    private boolean on;
+    private boolean on = Boolean.getBoolean(PROPERTY);
     private List<Mob> foes = List.of();
     private double weight, reserve;
-    private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2;
-    private boolean obeying;
+    private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
+    /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
+    private boolean obeying, proposed;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
     private long saidBackOff = Long.MIN_VALUE / 2;
     private static final int BACK_OFF_PAUSE = 20 * 20;
@@ -58,6 +67,7 @@ public final class CompanionDanger {
      * five seconds count to the player's phrase, not to the moment a model's plan arrives.
      */
     private static long sentTick = -1;
+    private static final java.util.Set<String> STOPS = java.util.Set.of("stop", "wait", "follow", "come", "enter_room", "stop_protect");
 
     CompanionDanger(CompanionEntity c) { this.c = c; }
 
@@ -65,7 +75,7 @@ public final class CompanionDanger {
     public static void configure(CompanionEntity companion, boolean on) {
         CompanionDanger danger = companion.combat.danger;
         danger.on = on;
-        if (!on) { danger.foes = List.of(); danger.obeying = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; }
+        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; }
     }
 
     /** Whether he holds back from a fight now, by a look made this tick (the GameTests and the orders; the goals use the look of the last half second). */
@@ -75,7 +85,10 @@ public final class CompanionDanger {
         return danger.holdsOff();
     }
 
-    /** The plan port, round each step it dispatches: the game time the player asked at, -1 when not known (then the order's arrival counts). */
+    /**
+     * The plan port, round each step it dispatches: the game time the player asked at, -1 when not known (then the order's arrival counts).
+     * Two clocks: the asked tick is the client's world time, the window runs on the server's; they differ by a tick or two, which the margin of the window absorbs.
+     */
     public static void sentAt(long tick) { sentTick = tick; }
 
     /** What he weighs now, for the journal and the tests: {@code {reserve, weight}} as of the last look. */
@@ -90,9 +103,10 @@ public final class CompanionDanger {
         if (!on) return false;
         long now = c.level().getGameTime();
         boolean hot = look(now);
-        if (!hot || obeying || now < corneredUntil || c.work.isHunting()) return false;
+        // A standing guard stays (he proposes to flee instead, in look); on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
+        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting()) return false;
         var trip = c.work.expedition;
-        return !(trip.retreating() || trip.climbing());
+        return !(trip.retreating() || trip.climbing() || trip.active() && "LOCATE".equals(trip.stageName()));
     }
 
     /** On a mine trip, a danger he is not ordered into: the reason for the trip's own retreat (CompanionExpeditionDanger.now), asked every tick. */
@@ -106,27 +120,33 @@ public final class CompanionDanger {
             looked = now;
             foes = c.level() instanceof ServerLevel level ? see(level) : List.of();
             // Ten seconds with no foe in sight since the last one end the fight he was ordered into; the next one is a new fight.
-            if (obeying && now - lastFoe > FIGHT_OVER) obeying = false;
+            if (now - lastFoe > FIGHT_OVER) obeying = proposed = false;
             if (!foes.isEmpty()) {
                 lastFoe = now;
                 weight = 0;
                 for (Mob foe : foes) weight += weight(foe);
                 reserve = reserve();
-                if (reserve < weight) holdUntil = now + HOLD;
+                if (reserve < weight) { holdUntil = now + HOLD; if (c.isProtecting() && !proposed && !obeying) propose(); }
             }
         }
         return now < holdUntil;
     }
 
-    /** The hostile mobs in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player. */
+    /** The hostile mobs in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player; a warden is counted though he never fights it. */
     private List<Mob> see(ServerLevel level) {
         return level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), foe -> foe.isAlive() && CompanionCombat.hostile(foe)
-                && c.distanceToSqr(foe) <= SIGHT * SIGHT && c.combat.fairTarget(foe, c.combat.provokes(foe)) && c.hasLineOfSight(foe));
+                && c.distanceToSqr(foe) <= SIGHT * SIGHT && (foe instanceof net.minecraft.world.entity.monster.warden.Warden || c.combat.fairTarget(foe, c.combat.provokes(foe))) && c.hasLineOfSight(foe));
     }
 
     /** What a foe weighs against him (Borya's table, cut to the mobs of this game). A zombie is the unit. */
     static int weight(Mob foe) {
-        if (foe instanceof net.minecraft.world.entity.boss.wither.WitherBoss || foe instanceof net.minecraft.world.entity.monster.ElderGuardian) return BOSS;
+        if (foe instanceof net.minecraft.world.entity.boss.wither.WitherBoss || foe instanceof net.minecraft.world.entity.monster.ElderGuardian
+                || foe instanceof net.minecraft.world.entity.monster.warden.Warden) return BOSS;
+        if (foe instanceof net.minecraft.world.entity.monster.Ravager || foe instanceof net.minecraft.world.entity.monster.Evoker) return 30;
+        if (foe instanceof net.minecraft.world.entity.monster.Ghast || foe instanceof net.minecraft.world.entity.monster.Illusioner) return 20;
+        if (foe instanceof net.minecraft.world.entity.monster.Guardian || foe instanceof net.minecraft.world.entity.monster.breeze.Breeze
+                || foe instanceof net.minecraft.world.entity.monster.Zoglin || foe instanceof net.minecraft.world.entity.monster.Shulker) return 16;
+        if (foe instanceof net.minecraft.world.entity.monster.piglin.Piglin || foe instanceof net.minecraft.world.entity.monster.Phantom) return 10;
         if (foe instanceof net.minecraft.world.entity.monster.Creeper) return 12;
         if (foe instanceof net.minecraft.world.entity.monster.AbstractSkeleton) return 15;
         if (foe instanceof net.minecraft.world.entity.monster.Witch || foe instanceof net.minecraft.world.entity.monster.Blaze
@@ -166,10 +186,17 @@ public final class CompanionDanger {
      * seconds later), or to the order's arrival where that is not known (a command from a test or the server's own).
      */
     CompanionActionResult holds(String order) {
-        if (!on || !order.equals("hunt_mobs") && !order.equals("protect")) return null;
+        if (!on) return null;
+        // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too.
+        if (STOPS.contains(order)) { obeying = false; askedAt = Long.MIN_VALUE / 2; return null; }
+        if (!order.equals("hunt_mobs") && !order.equals("protect")) return null;
+        long now = c.level().getGameTime();
         looked = Long.MIN_VALUE / 2;
+        look(now);
+        // The look the order asks for is the freshest: no foe left in sight, or none that outweighs him, and a danger held from before is over.
+        if (foes.isEmpty() || reserve >= weight) holdUntil = Long.MIN_VALUE / 2;
         if (!holdsOff()) return null;
-        long now = c.level().getGameTime(), asked = sentTick >= 0 ? sentTick : now;
+        long asked = sentTick >= 0 ? sentTick : now;
         if (asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
             obeying = true; lastFoe = now; askedAt = Long.MIN_VALUE / 2;
             CompanionDiagnostics.event("", "danger_obeyed", "order", order, "weight", weight, "reserve", reserve);
@@ -193,6 +220,14 @@ public final class CompanionDanger {
         if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
 
+    /** Guarding when a crowd comes: one proposal to leave in a fight, said aloud (the player's yes ends the guard; silence or a no leaves him guarding). Tried again at the next look when it was not heard. */
+    private void propose() {
+        if (c.social.shout(CompanionInstantLines.Event.FLEE_ASK)) {
+            proposed = true;
+            CompanionDiagnostics.event("", "danger_flee_asked", "weight", weight, "reserve", reserve);
+        }
+    }
+
     /** Nowhere to step back to: he fights for the next five seconds. */
     void cornered() {
         corneredUntil = c.level().getGameTime() + CORNERED_TICKS;
@@ -205,38 +240,71 @@ public final class CompanionDanger {
      */
     boolean retreats(boolean going) {
         if (!holdsOff() || c.work.expedition.active()) return false;
-        double range = going ? STOP : START;
+        // With a bow he shoots from afar and backs off from a foe within the blade's reach; shot at by a mob, he backs off from any foe in sight.
+        boolean bow = c.archery.armed(), shot = !bow && c.getLastHurtByMob() != null && c.tickCount - c.getLastHurtByMobTimestamp() < SHOT_TICKS;
+        double range = shot ? SIGHT : bow ? going ? BOW_STOP : BOW_START : going ? STOP : START;
         for (Mob foe : foes) if (foe.isAlive() && c.distanceToSqr(foe) < range * range) return true;
         return false;
     }
 
     /**
      * One tick of the back-off, false when he is cornered: a foe is on him ({@link #ON_HIM}) and there is no step back from it. Near the player,
-     * to a spot two blocks behind him, away from the foes; with no player near, or no way to the spot, a step back from the foe on him
-     * (CompanionFootwork.withdraw, within six blocks of where he began). At the spot, or on his way there, with nobody on him, he is not cornered.
+     * he walks to a spot two blocks behind him, away from the foes (the path made again every half second, not every tick); with no player near,
+     * or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of where he stands), and with
+     * nobody on him a walk of six blocks away from the foes' middle. At the spot, or on his way to it, with nobody on him, he is not cornered.
      */
     boolean fallBack(ServerLevel level) {
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
+        long now = level.getGameTime();
         Vec3 spot = behindPlayer();
-        if (spot != null && c.position().distanceToSqr(spot) > ARRIVED * ARRIVED) {
-            // On the way he is not re-routed every tick: the path is made again every half second, or when it is done.
-            if (c.tickCount % 10 != 0 && !c.getNavigation().isDone()) return true;
-            if (c.getNavigation().moveTo(spot.x, spot.y, spot.z, RUN)) return true;
+        if (spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED) return !pressed || withdraw(level);
+        var route = c.work.route;
+        boolean walking = !route.done() && !route.stuck();
+        if (walking && now < searchAt) return true;
+        if (now >= searchAt && (spot != null || !pressed)) {
+            searchAt = now + SEARCH_EVERY;
+            // By the single route (pathfinding ticket 06), as every way he walks to a spot; its search goes on over some ticks, and in the air there is none (the answer is null meanwhile, no way known yet).
+            int busy = route.busyAnswers();
+            var path = route.toCells(spot != null ? Set.of(BlockPos.containing(spot)) : awayFrom(), spot != null ? 1 : 2);
+            if (path != null) { route.walk(path, RUN); return true; }
+            if (route.busyAnswers() != busy || !c.onGround()) { searchAt = now; return true; }
         }
-        return !pressed || c.combat.footwork.withdraw(level);
+        return !pressed || withdraw(level);
+    }
+
+    private boolean withdraw(ServerLevel level) {
+        c.combat.footwork.begin();
+        return c.combat.footwork.withdraw(level);
+    }
+
+    /** The middle of the foes in sight, or null with none. */
+    private Vec3 middle() {
+        double x = 0, z = 0;
+        int n = 0;
+        for (Mob foe : foes) if (foe.isAlive()) { x += foe.getX(); z += foe.getZ(); n++; }
+        return n == 0 ? null : new Vec3(x / n, 0, z / n);
     }
 
     /** Two blocks behind the player, on the line from the foes' middle through him, or null when the player is not near or no foe is about. */
     private Vec3 behindPlayer() {
         var player = c.getOwnerPlayer();
-        if (player == null || player.level() != c.level() || c.distanceToSqr(player) > NEAR_PLAYER * NEAR_PLAYER) return null;
-        double x = 0, z = 0;
-        int n = 0;
-        for (Mob foe : foes) if (foe.isAlive()) { x += foe.getX(); z += foe.getZ(); n++; }
-        if (n == 0) return null;
-        double dx = player.getX() - x / n, dz = player.getZ() - z / n, length = Math.hypot(dx, dz);
+        Vec3 middle = middle();
+        if (player == null || middle == null || player.level() != c.level() || c.distanceToSqr(player) > NEAR_PLAYER * NEAR_PLAYER) return null;
+        double dx = player.getX() - middle.x, dz = player.getZ() - middle.z, length = Math.hypot(dx, dz);
         if (length < 1.0E-3) return null;
         return new Vec3(player.getX() + dx / length * BEHIND, player.getY(), player.getZ() + dz / length * BEHIND);
+    }
+
+    /** Cells {@link #AWAY} blocks from him straight away from the foes' middle and turned off it by a quarter and a half turn each way. */
+    private Set<BlockPos> awayFrom() {
+        Vec3 middle = middle();
+        if (middle == null) return Set.of();
+        double dx = c.getX() - middle.x, dz = c.getZ() - middle.z, length = Math.hypot(dx, dz);
+        if (length < 1.0E-3) { dx = 1; dz = 0; length = 1; }
+        Set<BlockPos> cells = new java.util.HashSet<>();
+        for (double turn : new double[] {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2})
+            cells.add(BlockPos.containing(c.getX() + (dx * Math.cos(turn) - dz * Math.sin(turn)) / length * AWAY, c.getY(), c.getZ() + (dx * Math.sin(turn) + dz * Math.cos(turn)) / length * AWAY));
+        return cells;
     }
 }
