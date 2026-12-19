@@ -230,10 +230,13 @@ public final class CompanionAmbientClient {
         }
         if (client.level != null) CompanionJokeFiles.tick(jokes);
         if (client.level == null || client.player == null || client.isPaused()) return;
+        boolean talk = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
+        // With his own talk switched off only his proposal to leave is watched, twice a second: the speaker is looked for in the world, not every tick.
+        if (!talk && client.player.tickCount % 10 != 0) return;
         var speaker = CompanionVoiceAudio.speaker();
         // His proposal to leave is kept for the player's yes whatever he said after it, and with his own talk switched off it is still shown and voiced.
         boolean proposal = speaker != null && CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
-        if (!OpenRouterConfig.AUTONOMOUS_SPEECH.get()) {
+        if (!talk) {
             if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
             return;
         }

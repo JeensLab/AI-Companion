@@ -349,7 +349,7 @@ public final class CompanionDangerTests {
         // With the player far off nothing sets the crowd on his goals as a guard's target (the owner is out of the guard's range): the target is given.
         h.onEachTick(() -> { if (c.getTarget() == null || !c.getTarget().isAlive()) zombies.stream().filter(Zombie::isAlive).findFirst().ifPresent(c::setTarget); });
         h.succeedWhen(() -> {
-            h.assertTrue(hurt(zombies), "He did not shoot the crowd: he stands " + Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) + " from it");
+            h.assertTrue(shot(zombies) && c.getItem(0).getCount() < 32, "No arrow of his hit the crowd: he stands " + Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) + " from it");
             h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) >= 6, "He shot from inside the bow's range");
         });
     }
@@ -373,22 +373,26 @@ public final class CompanionDangerTests {
     /** The player near, a bow, zombies coming at him: not behind the player (an arrow is not loosed through him), but away from the foes, and he shoots before one touches him. */
     @GameTest(template = "empty", batch = "danger_bow_near", timeoutTicks = 300)
     public static void withABowAndThePlayerNearHeShootsZombiesComingAtHimBeforeTheyTouchHim(GameTestHelper h) {
-        var c = rig(h, true).companion();
+        var rig = rig(h, true); var c = rig.companion();
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         c.setItem(0, new ItemStack(Items.ARROW, 32));
         var zombies = crowd(h, c, 4, 9, Mode.CHASING);
-        h.onEachTick(() -> h.assertTrue(hurt(zombies) || c.getHealth() >= c.getMaxHealth(), "He was hit before an arrow of his hit a zombie"));
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "No arrow of his hit a zombie"));
+        h.onEachTick(() -> {
+            h.assertTrue(shot(zombies) || c.getHealth() >= c.getMaxHealth(), "He was hit before an arrow of his hit a zombie");
+            h.assertTrue(rig.player().getHealth() >= rig.player().getMaxHealth(), "An arrow of his hit the player");
+        });
+        h.succeedWhen(() -> h.assertTrue(shot(zombies) && c.getItem(0).getCount() < 32, "No arrow of his hit a zombie"));
     }
 
     /** The same, with the crowd on him (standing 2.5 blocks off, set on him): behind the player the line of fire runs through him, so he must step away from the foes and shoot from there. */
     @GameTest(template = "empty", batch = "danger_bow_near_still", timeoutTicks = 300)
     public static void withABowAndThePlayerNearHeStepsAwayFromTheCrowdOnHimAndShoots(GameTestHelper h) {
-        var c = rig(h, true).companion();
+        var rig = rig(h, true); var c = rig.companion();
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         c.setItem(0, new ItemStack(Items.ARROW, 32));
         var zombies = crowd(h, c, 5, 2.5, Mode.GOALLESS);
-        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "No arrow of his hit the crowd on him, with the player near"));
+        h.onEachTick(() -> h.assertTrue(rig.player().getHealth() >= rig.player().getMaxHealth(), "An arrow of his hit the player"));
+        h.succeedWhen(() -> h.assertTrue(shot(zombies) && c.getItem(0).getCount() < 32, "No arrow of his hit the crowd on him, with the player near"));
     }
 
     /** A goal's mine step that ended in the retreat from a crowd is not run again at once: the goal waits half a minute, a few times, then stops and says why. */
@@ -402,13 +406,108 @@ public final class CompanionDangerTests {
         var mine = goal.book().milestones().stream().filter(m -> m.kind() == dev.aicompanion.entity.CompanionMilestones.Kind.EXPEDITION).findFirst().orElseThrow();
         var crowd = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: врагов слишком много. Отдохнул, здоровье 20.", List.of(), 0, false, List.of());
         var other = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: в пещере слишком опасно.", List.of(), 0, false, List.of());
-        h.assertTrue(!CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), other, null), "Another retreat was taken for a crowd");
+        h.assertTrue(!CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), other, null, false), "Another retreat was taken for a crowd");
         for (int i = 0; i < 6; i++) {
-            h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null), "A crowd was not waited out, time " + i);
+            h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false), "A crowd was not waited out, time " + i);
             h.assertTrue(goal.waitUntil() >= h.getLevel().getGameTime() + 20 * 30 - 1 && goal.state() == CompanionAgenda.State.ACTIVE, "The wait did not hold the goal, time " + i + ": " + goal.waitUntil() + " " + goal.state());
         }
-        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null) && goal.state() == CompanionAgenda.State.BLOCKED && goal.reason().contains("врагов"), "The goal did not stop after six waits: " + goal.state() + " " + goal.reason());
+        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.BLOCKED && goal.reason().contains("врагов"), "The goal did not stop after six waits: " + goal.state() + " " + goal.reason());
         h.succeed();
+    }
+
+    /** A trip that moved the bag before the crowd turned it back was no failed one: the count of waits starts again, and the goal is not stopped for it. */
+    @GameTest(template = "empty", batch = "danger_agenda", timeoutTicks = 200)
+    public static void aTripThatMovedTheBagBeforeTheCrowdDoesNotCountAgainstTheGoal(GameTestHelper h) {
+        var r = CompanionDiamondGoalTests.bare(h);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        var data = CompanionAgendaData.get(h.getLevel().getServer());
+        var goal = CompanionDiamondGoalTests.goal(h, r);
+        var mine = goal.book().milestones().stream().filter(m -> m.kind() == dev.aicompanion.entity.CompanionMilestones.Kind.EXPEDITION).findFirst().orElseThrow();
+        var crowd = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: врагов слишком много. Отдохнул, здоровье 20.", List.of(), 0, false, List.of());
+        for (int i = 0; i < 6; i++) h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false), "Not waited out, time " + i);
+        // A seventh trip came back with ore: it waits again instead of stopping the goal, and five more empty ones fit before the stop.
+        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, true) && goal.state() == CompanionAgenda.State.ACTIVE, "A trip that brought ore stopped the goal: " + goal.state());
+        for (int i = 0; i < 5; i++) h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.ACTIVE, "Stopped early, time " + i + ": " + goal.state());
+        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.BLOCKED, "Not stopped after six empty waits: " + goal.state());
+        h.succeed();
+    }
+
+    /** The player on a pillar: the spot behind him cannot be walked to. He walks away from the crowd all the same, instead of standing where the crowd comes to him. */
+    @GameTest(template = "empty", batch = "danger_pillar", timeoutTicks = 300)
+    public static void withTheSpotBehindThePlayerOutOfReachHeWalksAwayFromTheCrowdAllTheSame(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(13, y, 13), Blocks.STONE);
+        rig.player().teleportTo(c.getX() - 2.5, c.getY() + 5, c.getZ() - 2.5);
+        var zombies = crowd(h, c, 5, 5, Mode.GOALLESS);
+        var centre = zombies.get(2).position();
+        h.succeedWhen(() -> {
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) > 8, "He stands " + Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) + " from the crowd: no way away tried");
+            h.assertTrue(!hurt(zombies), "He struck the crowd");
+        });
+    }
+
+    /** Flying mobs (a phantom, a ghast) are not weighed: there is no stepping back from them, and the fight is his as ever. */
+    @GameTest(template = "empty", batch = "danger_flying", timeoutTicks = 100)
+    public static void aFlyingCrowdIsNoDangerHeCouldStepBackFrom(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        for (int i = 0; i < 4; i++) {
+            var phantom = h.spawn(EntityType.PHANTOM, 16, 1, 16);
+            phantom.setNoAi(true);
+            phantom.setPersistenceRequired();
+            phantom.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+            phantom.moveTo(c.getX() + 3, c.getY() + 1, c.getZ() + i - 1.5);
+        }
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 0, "Phantoms were weighed: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** Standing in shallow water (not swimming) he steps back from a crowd as on land. */
+    @GameTest(template = "empty", batch = "danger_shallow", timeoutTicks = 500)
+    public static void inShallowWaterHeStillStepsBackFromACrowd(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        for (int x = 13; x <= 19; x++) for (int z = 13; z <= 19; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        var zombies = crowd(h, c, 5, 5, Mode.GOALLESS);
+        var centre = zombies.get(2).position();
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isUnderWater(), "He swims, the test is not about shallow water");
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) > 7, "He stands " + Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) + " from the crowd");
+            h.assertTrue(!hurt(zombies), "He struck the crowd");
+        });
+    }
+
+    /** The question to the player is not covered by the back-off line of the same moment: the newest warning wins on the client. */
+    @GameTest(template = "empty", batch = "danger_ask_heard", timeoutTicks = 300)
+    public static void aBackOffRightAfterHisProposalToLeaveSaysNothingOverIt(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        crowd(h, c, 5, 2);
+        c.setProtecting(true);
+        var heard = new ArrayList<String>();
+        int[] last = {c.socialSequence()}, askedAt = {-1};
+        h.onEachTick(() -> {
+            int now = c.socialSequence();
+            if (now != last[0]) { heard.add(CompanionConversation.stripLine(c.socialObservation())); last[0] = now; }
+            // The moment of his question: the guard ends (as it does at the player's yes), and the back-off starts.
+            if (askedAt[0] < 0 && heard.stream().anyMatch(line -> Event.FLEE_ASK.lines().contains(line))) { askedAt[0] = (int) h.getLevel().getGameTime(); c.setProtecting(false); }
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(askedAt[0] >= 0, "He did not ask: " + heard);
+            h.assertTrue(heard.stream().noneMatch(line -> Event.BACK_OFF.lines().contains(line) || isDangerLine(line)), "A back-off line over his question: " + heard);
+            h.succeed();
+        });
+    }
+
+    /** «Бежим» after his question: the command expands to the end of the guard and a follow, and run on a guarding companion it does both. */
+    @GameTest(template = "empty", batch = "danger_flee", timeoutTicks = 200)
+    public static void theFleeCommandEndsTheGuardAndHasHimFollow(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var plan = dev.aicompanion.client.CompanionLocalCommands.actions("companion flee");
+        h.assertTrue(plan.size() == 2 && "stop_protect".equals(plan.get(0).type()) && "follow".equals(plan.get(1).type()), "The flee command is not stop_protect, follow: " + plan);
+        c.setProtecting(true);
+        c.setFollowing(false);
+        dev.aicompanion.client.CompanionPlanRunner.run(plan, new dev.aicompanion.client.CompanionServerPlanPort(h.getLevel().getServer(), rig.player().getUUID(), "gametest-flee", () -> false));
+        h.succeedWhen(() -> h.assertTrue(!c.isProtecting() && c.isFollowing(), "Guard " + c.isProtecting() + ", following " + c.isFollowing()));
     }
 
     /** A trip: a crowd in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
@@ -430,6 +529,11 @@ public final class CompanionDangerTests {
 
     private static boolean isDangerLine(String message) {
         return Event.DANGER.lines().contains(message) || Event.DANGER_ARMOUR.lines().contains(message) || Event.DANGER_HEALTH.lines().contains(message);
+    }
+
+    /** Some zombie was last hurt by an arrow (not by a blade). */
+    private static boolean shot(List<Zombie> zombies) {
+        return zombies.stream().anyMatch(zombie -> zombie.getLastDamageSource() != null && zombie.getLastDamageSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow);
     }
 
     private static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }

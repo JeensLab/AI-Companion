@@ -105,8 +105,8 @@ public final class CompanionDanger {
         if (!on) return false;
         long now = c.level().getGameTime();
         boolean hot = look(now);
-        // A standing guard stays (he proposes to flee instead, in look); in water there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
-        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting() || c.isInWater()) return false;
+        // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
+        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting() || c.isUnderWater()) return false;
         var trip = c.work.expedition;
         return !(trip.retreating() || trip.climbing() || trip.active() && "LOCATE".equals(trip.stageName()));
     }
@@ -140,9 +140,10 @@ public final class CompanionDanger {
         return now < holdUntil;
     }
 
-    /** The hostile mobs (what he fights, and an {@code Enemy} he does not: a ghast, a phantom, a slime, a shulker) in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player; a warden is counted though he never fights it. */
+    /** The hostile mobs (what he fights, and an {@code Enemy} he does not: a slime, a shulker; a flying one, a ghast or a phantom, is left out: he cannot step back from it) in his line of sight within {@link #SIGHT} that he would fight: a neutral one only when it is set on him or the player; a warden is counted though he never fights it. */
     private List<Mob> see(ServerLevel level) {
-        return level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), foe -> foe.isAlive() && (CompanionCombat.hostile(foe) || foe instanceof net.minecraft.world.entity.monster.Enemy)
+        return level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(SIGHT), foe -> foe.isAlive() && !(foe instanceof net.minecraft.world.entity.FlyingMob)
+                && (CompanionCombat.hostile(foe) || foe instanceof net.minecraft.world.entity.monster.Enemy)
                 && c.distanceToSqr(foe) <= SIGHT * SIGHT && (foe instanceof net.minecraft.world.entity.monster.warden.Warden || c.combat.fairTarget(foe, c.combat.provokes(foe))) && c.hasLineOfSight(foe));
     }
 
@@ -151,10 +152,10 @@ public final class CompanionDanger {
         if (foe instanceof net.minecraft.world.entity.boss.wither.WitherBoss || foe instanceof net.minecraft.world.entity.monster.ElderGuardian
                 || foe instanceof net.minecraft.world.entity.monster.warden.Warden) return BOSS;
         if (foe instanceof net.minecraft.world.entity.monster.Ravager || foe instanceof net.minecraft.world.entity.monster.Evoker) return 30;
-        if (foe instanceof net.minecraft.world.entity.monster.Ghast || foe instanceof net.minecraft.world.entity.monster.Illusioner) return 20;
+        if (foe instanceof net.minecraft.world.entity.monster.Illusioner) return 20;
         if (foe instanceof net.minecraft.world.entity.monster.Guardian || foe instanceof net.minecraft.world.entity.monster.breeze.Breeze
                 || foe instanceof net.minecraft.world.entity.monster.Zoglin || foe instanceof net.minecraft.world.entity.monster.Shulker) return 16;
-        if (foe instanceof net.minecraft.world.entity.monster.piglin.Piglin || foe instanceof net.minecraft.world.entity.monster.Phantom) return 10;
+        if (foe instanceof net.minecraft.world.entity.monster.piglin.Piglin) return 10;
         if (foe instanceof net.minecraft.world.entity.monster.Creeper) return 12;
         if (foe instanceof net.minecraft.world.entity.monster.AbstractSkeleton) return 15;
         if (foe instanceof net.minecraft.world.entity.monster.Witch || foe instanceof net.minecraft.world.entity.monster.Blaze
@@ -224,6 +225,7 @@ public final class CompanionDanger {
 
     /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
     void backOffBegan() {
+        airTicks = 0;
         long now = c.level().getGameTime();
         if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
@@ -264,7 +266,7 @@ public final class CompanionDanger {
      * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever).
      */
     boolean fallBack(ServerLevel level) {
-        if (!c.onGround()) return ++airTicks <= AIR_TICKS;
+        if (!c.onGround() && !c.onClimbable()) return ++airTicks <= AIR_TICKS;
         airTicks = 0;
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
@@ -274,13 +276,18 @@ public final class CompanionDanger {
         if (!there) {
             var route = c.work.route;
             if (!route.done() && !route.stuck() && now < searchAt) return true;
-            if (spot != null && now >= searchAt && walkTo(Set.of(BlockPos.containing(spot)), 1, false, now)) return true;
+            if (spot != null && now >= searchAt && attempt(spot, now)) return true;
         }
         if (!pressed) {
-            if (spot == null && now >= searchAt) walkTo(awayFrom(), 2, true, now);
+            if (spot == null && now >= searchAt) attempt(null, now);
             return true;
         }
-        return withdraw(level) || now >= searchAt && walkTo(awayFrom(), 2, true, now);
+        return withdraw(level) || now >= searchAt && attempt(null, now);
+    }
+
+    /** One try at a way, a search a half second: to the spot behind the player, and when that is not reachable (a pillar, a ledge), away from the foes as with no spot. */
+    private boolean attempt(Vec3 spot, long now) {
+        return spot != null && walkTo(Set.of(BlockPos.containing(spot)), 1, false, now) || walkTo(awayFrom(), 2, true, now);
     }
 
     /**

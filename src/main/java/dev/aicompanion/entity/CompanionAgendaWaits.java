@@ -56,15 +56,17 @@ public final class CompanionAgendaWaits {
 
     /**
      * A mine step that ended in the retreat from a crowd (CompanionExpeditionDanger.TOO_STRONG) is no failure of the mine and not to be run again at
-     * once, into the same crowd: the goal waits half a minute, a few times, and then stops and asks for help (the waits of the food, with the same counter).
+     * once, into the same crowd: the goal waits half a minute, a few times, and then stops and asks for help. A trip that moved the bag ({@code progressed})
+     * before the crowd turned it back was no failed one: the count starts again.
      */
-    public static boolean forCrowd(CompanionAgendaData data, java.util.UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
+    public static boolean forCrowd(CompanionAgendaData data, java.util.UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error, boolean progressed) {
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || !outcome.report().contains(CompanionExpeditionDanger.TOO_STRONG)) return false;
-        if (goal.hungryWaits >= CROWD_WAITS) {
+        if (progressed) goal.crowdWaits = 0;
+        if (goal.crowdWaits >= CROWD_WAITS) {
             CompanionAgenda.block(data, owner, goal, c, "у шахты слишком много врагов, одному не справиться. Помоги мне или приходи позже.");
             return true;
         }
-        if (goal.hungryWaits++ == 0) c.autonomySay("Там слишком много врагов: пережду и попробую снова.");
+        if (goal.crowdWaits++ == 0) c.autonomySay("Там слишком много врагов: пережду и попробую снова.");
         goal.waitUntil = c.level().getGameTime() + CROWD_WAIT_TICKS;
         goal.reason = CompanionAgenda.reason(outcome.report());
         data.setDirty();

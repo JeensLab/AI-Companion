@@ -89,6 +89,8 @@ final class CompanionSocial {
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         if (!owner.isAlive() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        // As a shout, it is heard through for a moment: the newest warning wins on the client, and a back-off or a foe line must not cover the question.
+        warningHeardThrough = owner.level().getGameTime() + 60;
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
