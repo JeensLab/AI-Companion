@@ -47,13 +47,28 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
      */
     @Override
     public Node getStart() {
-        Node start = super.getStart();
+        Node start = fromBoxCorner(super.getStart());
         if (start == null || start.costMalus >= 0 || !mob.isInWater() || !canFloat()) return start;
         var at = mob.blockPosition();
         var type = typeAt(at.getX(), at.getY(), at.getZ());
         float malus = mob.getPathfindingMalus(type);
         return malus >= 0 ? mark(at.getX(), at.getY(), at.getZ(), type, malus) : start;
     }
+    /**
+     * Where his own cell will not do (a fence post), the game starts the route in the cell of a corner of his box, and an edge exactly
+     * on the line to the next cell counts as that cell: behind a fence corner, a cell he does not reach, so every route began there
+     * and he stood still under a skeleton's arrows (ticket 158). The corners are of a box a hair smaller, in the game's order and at its height.
+     */
+    private Node fromBoxCorner(Node start) {
+        var own = mob.blockPosition();
+        if (start == null || start.x == own.getX() && start.z == own.getZ()) return start;
+        var box = mob.getBoundingBox().deflate(CORNER_INSET, 0, CORNER_INSET);
+        var pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+        if (canStartAt(pos.set(box.minX, start.y, box.minZ)) || canStartAt(pos.set(box.minX, start.y, box.maxZ))
+                || canStartAt(pos.set(box.maxX, start.y, box.minZ)) || canStartAt(pos.set(box.maxX, start.y, box.maxZ))) return getStartNode(pos);
+        return start;
+    }
+    private static final double CORNER_INSET = .01;
     double floorAt(int x, int y, int z) { return getFloorLevel(new net.minecraft.core.BlockPos(x, y, z)); }
     double floorAt(net.minecraft.core.BlockPos pos) { return getFloorLevel(pos); }
     /**
