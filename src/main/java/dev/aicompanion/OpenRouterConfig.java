@@ -130,6 +130,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue MACOS_VOICE = BUILDER
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
+    public static final ModConfigSpec.BooleanValue THINKING_SOUND = BUILDER
+            .comment("While the model is slow to answer (over 0.7 s), he says a short «Хм.» or «Так…» in his own voice, never over his speech. With a cloud voice each of the four lines is synthesized once per game.")
+            .translation("config.aicompanion.thinking_sound")
+            .define("thinkingSound", true);
 
     /** Whether the microphone may go to OpenRouter when the selected voice service has no key. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OPENROUTER_MICROPHONE = BUILDER

@@ -6,7 +6,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -18,6 +20,10 @@ public final class CompanionSpeech {
     private static CompletableFuture<Void> playbackQueue = CompletableFuture.completedFuture(null);
     /** Of two warnings close together, the one asked for last is heard. */
     private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
+    /** Ticket 40: the «хм» lines he fills a slow answer with, each synthesized once per engine and voice, so it starts at once. */
+    private static final CompanionFillerLines FILLERS = new CompanionFillerLines();
+    private static final Map<String, CompletableFuture<byte[]>> FILLER_AUDIO = new HashMap<>();
+    private static String fillerVoice;
 
     private CompanionSpeech() {
     }
@@ -71,13 +77,56 @@ public final class CompanionSpeech {
         return speak(text, trace, joke, false);
     }
 
+    /**
+     * A request went to the model: the filler lines of the current voice are synthesized ahead, once per engine and voice, so they
+     * are ready by {@link #sayFiller()}; a cloud voice is asked for the four short lines once per game.
+     */
+    static synchronized void prepareFiller() {
+        SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
+        String key = OpenRouterConfig.speechKey(provider).get().trim();
+        SpeechEngine engine = engine(provider, key);
+        // Speech off or no voice: no filler either, even one made before for another voice.
+        fillerVoice = null;
+        if (!OpenRouterConfig.THINKING_SOUND.get() || engine == SpeechEngine.NONE) return;
+        String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
+        fillerVoice = engine + "|" + voiceId + "|";
+        for (String line : CompanionFillerLines.LINES) {
+            // A failed synthesis is tried again: a key fixed or a voice installed mid-game must not leave the line dead till restart.
+            FILLER_AUDIO.computeIfPresent(fillerVoice + line, (ignored, audio) -> audio.isCompletedExceptionally() ? null : audio);
+            FILLER_AUDIO.computeIfAbsent(fillerVoice + line, ignored -> synthesize(engine, line, key, voiceId, ""));
+        }
+    }
+
+    /** The model is still thinking: a ready line other than the last one heard, unless he is speaking or the switch is off. Client thread. */
+    static synchronized void sayFiller() {
+        if (fillerVoice == null || !OpenRouterConfig.THINKING_SOUND.get() || !playbackQueue.isDone() || CompanionVoiceAudio.speaking()) return;
+        var speaker = CompanionVoiceAudio.speaker();
+        if (!CompanionVoiceAudio.audible(speaker)) return;
+        String voice = fillerVoice;
+        int index = FILLERS.next(java.util.concurrent.ThreadLocalRandom.current(), i -> {
+            var audio = FILLER_AUDIO.get(voice + CompanionFillerLines.LINES.get(i));
+            return audio != null && audio.isDone() && !audio.isCompletedExceptionally();
+        });
+        if (index < 0) return;
+        byte[] wav = FILLER_AUDIO.get(voice + CompanionFillerLines.LINES.get(index)).join();
+        CompanionDiagnostics.event("", "filler_sound", "line", voice + CompanionFillerLines.LINES.get(index));
+        // Through the reply queue: an answer that comes now waits for the short line instead of talking over it; a warning that
+        // started while it was decoded is not talked over either.
+        playbackQueue = CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speaker.getUUID(), speaker.level(),
+                () -> !CompanionVoiceAudio.speaking()).handle((unused, error) -> null);
+    }
+
+    private static SpeechEngine engine(SpeechProvider provider, String key) {
+        boolean macos = MacOsVoice.macos();
+        boolean localVoiceOn = macos ? OpenRouterConfig.MACOS_VOICE.get() : OpenRouterConfig.WINDOWS_VOICE.get();
+        return SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
+    }
+
     private static CompletableFuture<Void> speak(String text, String trace, boolean joke, boolean warning) {
         if (text == null || text.isBlank()) return CompletableFuture.completedFuture(null);
         SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
         String key = OpenRouterConfig.speechKey(provider).get().trim();
-        boolean macos = MacOsVoice.macos();
-        boolean localVoiceOn = macos ? OpenRouterConfig.MACOS_VOICE.get() : OpenRouterConfig.WINDOWS_VOICE.get();
-        SpeechEngine engine = SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
+        SpeechEngine engine = engine(provider, key);
         if (engine == SpeechEngine.NONE) {
             CompanionDiagnostics.event(trace, "speech_skipped", "reason", "no_speech_provider_key", "provider", provider.displayName());
             return CompletableFuture.completedFuture(null);
