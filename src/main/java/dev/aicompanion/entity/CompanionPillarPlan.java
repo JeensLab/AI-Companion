@@ -584,6 +584,21 @@ final class CompanionPillarPlan {
         return entity.isAlive() && (entity instanceof LivingEntity || entity.canBeCollidedWith());
     }
 
+    /** Stand cells from which this support can be reached and seen; a staircase beside the column is such a way down. */
+    static Set<BlockPos> supportStands(CompanionPillar pillar, BlockPos support) {
+        Set<BlockPos> cells = new HashSet<>();
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -2; dy <= 2; dy++) {
+            BlockPos cell = support.offset(dx, dy, dz);
+            if (!CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
+            double feet = CompanionMiningNavigation.standHeight(pillar.owner, cell);
+            Vec3 at = new Vec3(cell.getX() + 0.5D, feet, cell.getZ() + 0.5D);
+            if (at.distanceToSqr(support.getCenter()) > REACH_SQR) continue;
+            Vec3 eye = new Vec3(cell.getX() + 0.5D, feet + pillar.owner.getEyeHeight(), cell.getZ() + 0.5D);
+            if (CompanionMiningNavigation.visible(pillar.owner, eye, support)) cells.add(cell.immutable());
+        }
+        return cells;
+    }
+
     static int findLandingY(CompanionPillar pillar, ServerLevel level, BlockPos first) {
         for (int below = 0; below <= 2; below++) {
             BlockPos pos = first.below(below);

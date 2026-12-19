@@ -24,6 +24,7 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Real movement, finite materials, interruption and ownership checks for temporary tree supports. */
@@ -510,12 +511,18 @@ public final class CompanionPillarTests {
                 BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)), state, player));
     }
 
-    private static BlockPos lowestSupportDirt(GameTestHelper helper) {
-        for (int y = 2; y <= 13; y++) for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+    private static List<BlockPos> supportDirts(GameTestHelper helper) {
+        List<BlockPos> dirt = new ArrayList<>();
+        for (int y = 2; y <= 14; y++) for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
             BlockPos pos = new BlockPos(x, y, z);
-            if (helper.getBlockState(pos).is(Blocks.DIRT)) return pos;
+            if (helper.getBlockState(pos).is(Blocks.DIRT)) dirt.add(pos);
         }
-        return null;
+        return dirt;
+    }
+
+    private static BlockPos lowestSupportDirt(GameTestHelper helper) {
+        List<BlockPos> dirt = supportDirts(helper);
+        return dirt.isEmpty() ? null : dirt.get(0);
     }
 
     /** A way climb where the player replaces his lowest dirt support with dirt of his own. */
@@ -559,6 +566,79 @@ public final class CompanionPillarTests {
     @GameTest(template = "empty", timeoutTicks = 900)
     public static void playerDirtReplacingASupportIsLeftWholeWithTheWayOff(GameTestHelper helper) {
         replacedDirtSupportOnWay(helper, true);
+    }
+
+    /** A way climb where the player replaces a middle support with dirt of his own; a side staircase is the control way down. */
+    private static void middleSupportReplaced(GameTestHelper helper, boolean stairs, boolean switchOff, boolean blocked) {
+        CompanionEntity companion = flat(helper);
+        companion.setBuildWay(true);
+        BlockPos targetCell = new BlockPos(10, 12, 8);
+        helper.setBlock(targetCell, Blocks.AIR);
+        BlockPos target = helper.absolutePos(targetCell);
+        BlockPos[] replaced = {null};
+        boolean[] ready = {false};
+        boolean[] done = {false};
+        long[] doneTick = {-1};
+        helper.onEachTick(() -> {
+            if (ready[0]) return;
+            var outcome = companion.temporaryPillar().tickTowardCell(target, 64);
+            if (replaced[0] == null && companion.getTemporarySupportCount() >= 8) {
+                List<BlockPos> dirts = supportDirts(helper);
+                helper.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: " + diagnostic(companion));
+                BlockPos support = dirts.get(5);
+                placedByPlayer(helper, companion, support, Blocks.DIRT.defaultBlockState());
+                if (switchOff) companion.setBuildWay(false);
+                if (stairs) {
+                    for (int up = 0; up < 5; up++) {
+                        BlockPos step = new BlockPos(support.getX() + 1 + up, support.getY() - 1 - up, support.getZ());
+                        helper.setBlock(step, Blocks.STONE);
+                    }
+                }
+                replaced[0] = support;
+            }
+            if (outcome == CompanionPillar.Outcome.READY) {
+                companion.temporaryPillar().requestCleanup();
+                ready[0] = true;
+            }
+        });
+        helper.succeedWhen(() -> {
+            if (replaced[0] == null || !ready[0]) return;
+            if (companion.isRecoveringSupports()) return;
+            if (done[0] && helper.getTick() < doneTick[0] + 40) return;
+            done[0] = true; doneTick[0] = helper.getTick();
+            helper.assertTrue(helper.getBlockState(replaced[0]).is(Blocks.DIRT), "The player's middle dirt was destroyed");
+            helper.assertTrue(companion.getTemporarySupportCount() == 0, "Cleanup left stale ownership: " + diagnostic(companion));
+            if (blocked) {
+                helper.assertTrue(companion.temporaryPillar().failureReason().contains("помощь со спуском"), "Descent blockage was not named: " + companion.temporaryPillar().failureReason());
+                helper.assertTrue(companion.getLastTaskResult().contains("помощь со спуском"), "The player was not told about the descent: " + companion.getLastTaskResult());
+                helper.assertTrue(supportDirts(helper).size() == 6, "Unreachable lower supports were not left whole: " + diagnostic(companion));
+                helper.assertTrue(count(companion, Items.DIRT) == 58, "Blocked descent credited or lost soil: " + count(companion, Items.DIRT));
+            } else {
+                helper.assertTrue(supportDirts(helper).size() == 1, "Own supports were left behind: " + diagnostic(companion));
+                helper.assertTrue(count(companion, Items.DIRT) == 63, "The side staircase did not return all own soil: " + count(companion, Items.DIRT));
+                helper.assertTrue(companion.onGround(), "He did not reach the foot of the stairs: " + diagnostic(companion));
+            }
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithClosedDescentLeavesLowerSupports(GameTestHelper helper) {
+        middleSupportReplaced(helper, false, false, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithClosedDescentLeavesLowerSupportsWithTheWayOff(GameTestHelper helper) {
+        middleSupportReplaced(helper, false, true, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithSideStairsCleansAll(GameTestHelper helper) {
+        middleSupportReplaced(helper, true, false, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithSideStairsCleansAllWithTheWayOff(GameTestHelper helper) {
+        middleSupportReplaced(helper, true, true, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
