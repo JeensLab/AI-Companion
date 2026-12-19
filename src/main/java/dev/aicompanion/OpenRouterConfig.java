@@ -105,6 +105,10 @@ public final class OpenRouterConfig {
             .comment("Pause between two such calls, in seconds, however many monsters come. Under ten seconds it would be chatter; over ten minutes the switch is the better choice.")
             .translation("config.aicompanion.foe_call_seconds")
             .defineInRange("foeCallSeconds", 60, 10, 600);
+    public static final ModConfigSpec.BooleanValue HIT_GRUMBLE = BUILDER
+            .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
+            .translation("config.aicompanion.hit_grumble")
+            .define("hitGrumble", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);

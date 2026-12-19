@@ -44,6 +44,13 @@ public final class CompanionInstantLines {
                 "Подожгли динамит, отходим живо!")),
         /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute unless the player sets another pause, however many come. */
         FOE(true, 20 * 60, null, List.of("%s!", "Там %s!", "Гляди, %s!", "Осторожно, %s!")),
+        /** The owner's blows (CompanionGrumble): said on the blow itself, no fuse or call to wait for; the pause between two is the ladder's, not the event's. */
+        HIT(true, 0, null, List.of("Ай! Ты чего творишь!", "Ай, больно же!", "Эй, ты чего дерёшься!", "Ой! За что!")),
+        HIT_AGAIN(true, 0, null, List.of("Да хорош уже!", "Хватит, а!", "Прекрати давай!", "Ну всё, хватит!")),
+        HIT_FOE(true, 0, null, List.of("Эй, я свой!", "Свои, свои!", "Осторожно, я свой!", "Не по мне, я свой!")),
+        /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
+        GRUDGE(false, 20 * 60 * 5, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
+                "Ты меня бил, а я не забыл.", "Синяки-то помню, как ты меня бил.")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
         LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
