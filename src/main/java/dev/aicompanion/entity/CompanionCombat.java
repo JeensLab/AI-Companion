@@ -27,12 +27,13 @@ final class CompanionCombat {
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
     final CompanionCrit crit;
+    final CompanionDanger danger;
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -166,7 +167,7 @@ final class CompanionCombat {
     }
 
     /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */
-    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && unarmedOnTask(); }
+    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && (unarmedOnTask() || danger.holdsOff()); }
 
     /** Unarmed on a task, with a monster on him: he walks away from it, the faster of the two, until it is left behind, and the work goes on from there. */
     static final class StepOffGoal extends Goal {
@@ -176,19 +177,23 @@ final class CompanionCombat {
         private int retryAt;
         StepOffGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            return c.tickCount >= retryAt && c.combat.unarmedOnTask() && c.level() instanceof ServerLevel level && c.combat.footwork.onHim(level);
+            if (c.tickCount < retryAt || !(c.level() instanceof ServerLevel level)) return false;
+            return c.combat.unarmedOnTask() ? c.combat.footwork.onHim(level) : c.combat.danger.retreats(false);
         }
         @Override public boolean canContinueToUse() {
-            return !cornered && c.combat.unarmedOnTask() && c.level() instanceof ServerLevel level && c.combat.footwork.near(level, CompanionFootwork.SAFE);
+            if (cornered || !(c.level() instanceof ServerLevel level)) return false;
+            return c.combat.unarmedOnTask() ? c.combat.footwork.near(level, CompanionFootwork.SAFE) : c.combat.danger.retreats(true);
         }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { cornered = false; c.combat.footwork.begin(); }
         @Override public void tick() {
-            if (c.level() instanceof ServerLevel level && !c.combat.footwork.withdraw(level)) {
-                // Nowhere to step to: the work goes on for a while instead of this goal taking its turn every tick.
-                cornered = true;
-                retryAt = c.tickCount + GIVE_UP_TICKS;
-            }
+            if (!(c.level() instanceof ServerLevel level)) return;
+            boolean unarmed = c.combat.unarmedOnTask();
+            if (unarmed ? c.combat.footwork.withdraw(level) : c.combat.danger.fallBack(level)) return;
+            // Nowhere to step to: the work goes on for a while instead of this goal taking its turn every tick; in danger, he fights from the corner.
+            cornered = true;
+            retryAt = c.tickCount + GIVE_UP_TICKS;
+            if (!unarmed) c.combat.danger.cornered();
         }
     }
 

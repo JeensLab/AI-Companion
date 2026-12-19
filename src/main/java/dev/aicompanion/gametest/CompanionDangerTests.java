@@ -1,0 +1,228 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionDanger;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionInstantLines.Event;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Fight or not (ticket 44, CompanionDanger): his reserve against the zombies he sees. Reserve with an iron sword and nothing else is 19,
+ * in iron armour and with a shield 32.5; a zombie weighs 6, so five of them (30) are too many for the first and not for the second.
+ * The zombies stand still (no AI) a couple of blocks off: what he does about them is the whole test.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionDangerTests {
+    private record Rig(CompanionEntity companion, ServerPlayer player) { }
+
+    @GameTest(template = "empty", batch = "danger_one", timeoutTicks = 300)
+    public static void aLoneZombieAndASwordAreFought(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        var zombies = crowd(h, c, 1, 2);
+        c.setProtecting(true);
+        h.runAfterDelay(5, () -> h.assertTrue(!CompanionDanger.dangerous(c), "One zombie is dangerous to a man with an iron sword: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike the lone zombie"));
+    }
+
+    @GameTest(template = "empty", batch = "danger_crowd", timeoutTicks = 200)
+    public static void aCrowdAgainstAManInNoArmourIsNotFoughtAndHeBacksOffBehindThePlayer(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        var zombies = crowd(h, c, 5, 2);
+        var centre = zombies.get(2).position();
+        c.setProtecting(true);
+        double[] farthest = {0};
+        h.onEachTick(() -> farthest[0] = Math.max(farthest[0], Math.hypot(c.getX() - centre.x, c.getZ() - centre.z)));
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.dangerous(c), "A crowd of five is no danger to a man in no armour: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.runAfterDelay(120, () -> {
+            h.assertTrue(!hurt(zombies), "He struck a crowd that outweighs him");
+            h.assertTrue(farthest[0] >= 4, "He did not back off from the crowd, farthest " + farthest[0]);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_iron", timeoutTicks = 300)
+    public static void theSameCrowdAgainstAManInIronAndAShieldIsFought(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        iron(c);
+        var zombies = crowd(h, c, 5, 2);
+        c.setProtecting(true);
+        h.runAfterDelay(5, () -> h.assertTrue(!CompanionDanger.dangerous(c), "The crowd is too much for a man in iron with a shield: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike the crowd"));
+    }
+
+    @GameTest(template = "empty", batch = "danger_order", timeoutTicks = 200)
+    public static void anOrderToAttackInDangerIsHeldWithALineAndNothingStarts(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var zombies = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> {
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(result.message()), "Not held with his line: " + result.status() + ", " + result.message());
+            h.assertTrue(!c.isWorking(), "The hunt began");
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(!hurt(zombies) && !c.isWorking(), "He went for them after the order was held");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_repeat", timeoutTicks = 300)
+    public static void theSameOrderWithinFiveSecondsIsObeyed(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var zombies = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The first order was not held"));
+        h.runAfterDelay(5 + 60, () -> {
+            var again = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(again.success(), "The repeat after three seconds was held again: " + again.message());
+        });
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not go for them after the order was repeated"));
+    }
+
+    @GameTest(template = "empty", batch = "danger_late", timeoutTicks = 300)
+    public static void theSameOrderSixSecondsAfterHisLineIsHeldAgain(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var zombies = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The first order was not held"));
+        h.runAfterDelay(5 + 120, () -> {
+            var again = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(again.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(again.message()), "No line again six seconds on: " + again.status() + ", " + again.message());
+            h.assertTrue(!hurt(zombies) && !c.isWorking(), "He went for them");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_guard", timeoutTicks = 200)
+    public static void theGuardOrderIsHeldTheSameWay(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> {
+            var result = CompanionEvents.executeAction(rig.player(), "protect", "", 1);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(result.message()), "The guard order was not held: " + result.status() + ", " + result.message());
+            h.assertTrue(!c.isProtecting(), "He is guarding after the order was held");
+            h.succeed();
+        });
+    }
+
+    /** The fight he was ordered into ends after ten seconds with no foe in sight; the next crowd is asked about again. */
+    @GameTest(template = "empty", batch = "danger_over", timeoutTicks = 500)
+    public static void theObeyedOrderEndsWithTheFightAndANewCrowdIsAskedAboutAgain(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var first = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The first order was not held"));
+        h.runAfterDelay(20, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).success(), "The repeat was held"));
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "Still holding back after the order was obeyed");
+            first.forEach(Zombie::discard);
+            c.stopGatheringForPlayer();
+        });
+        h.runAfterDelay(30 + 230, () -> crowd(h, c, 5, 2));
+        h.runAfterDelay(30 + 240, () -> {
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(result.message()), "A new crowd after the fight was over got no question: " + result.status() + ", " + result.message());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_corner", timeoutTicks = 200)
+    public static void withNowhereToStepBackToHeFightsTheCrowd(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        // The player is far off, so no spot behind him; a wall on the west, north and south, the crowd on the east. A stone sword: reserve 16, so any three zombies in sight are too many.
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        for (int y = 1; y <= 2; y++) for (int[] cell : new int[][] {{15, 16}, {15, 15}, {15, 17}, {16, 15}, {16, 17}}) h.setBlock(new BlockPos(cell[0], y, cell[1]), Blocks.STONE);
+        var zombies = crowd(h, c, 5, 2);
+        c.setProtecting(true);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not fight from the corner"));
+    }
+
+    @GameTest(template = "empty", batch = "danger_wall", timeoutTicks = 100)
+    public static void aCrowdBehindAWallIsNoDanger(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        for (int y = 1; y <= 5; y++) for (int z = 4; z <= 28; z++) h.setBlock(new BlockPos(20, y, z), Blocks.STONE);
+        var zombies = crowd(h, c, 5, 7);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "A crowd he cannot see is a danger: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(result.status() != CompanionActionResult.Status.BLOCKED, "The order was held for a crowd behind a wall: " + result.message());
+            zombies.forEach(Zombie::discard);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "danger_off", timeoutTicks = 300)
+    public static void withTheSwitchOffHeFightsAndObeysAsBefore(GameTestHelper h) {
+        var rig = rig(h, false); var c = rig.companion();
+        h.assertTrue(OpenRouterConfig.DANGER_SENSE.getDefault(), "The switch does not open on");
+        var zombies = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "Danger with the switch off");
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+            h.assertTrue(result.success(), "The order was held with the switch off: " + result.message());
+        });
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not fight with the switch off"));
+    }
+
+    private static boolean isDangerLine(String message) {
+        return Event.DANGER.lines().contains(message) || Event.DANGER_ARMOUR.lines().contains(message) || Event.DANGER_HEALTH.lines().contains(message);
+    }
+
+    private static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }
+
+    /** The full set of iron and a shield: reserve 32.5. */
+    private static void iron(CompanionEntity c) {
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+    }
+
+    /** {@code n} zombies standing still in a row {@code dx} blocks east of him, a block apart, in the open, not burning in the day. */
+    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) {
+        var zombies = new ArrayList<Zombie>();
+        for (int i = 0; i < n; i++) {
+            var zombie = h.spawn(EntityType.ZOMBIE, 16, 1, 16);
+            zombie.setNoAi(true);
+            zombie.setPersistenceRequired();
+            zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+            zombie.moveTo(c.getX() + dx, c.getY(), c.getZ() + i - (n - 1) / 2.0);
+            zombies.add(zombie);
+        }
+        return zombies;
+    }
+
+    /** Oleg with an iron sword, the player four blocks off to the south-west, the switch as given. */
+    private static Rig rig(GameTestHelper h, boolean sense) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var p = h.makeMockServerPlayerInLevel();
+        p.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(p.getUUID());
+        p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(p);
+        c.setFollowing(false); c.setLifestyle(false, true); c.tickCount = 300;
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        CompanionDanger.configure(c, sense);
+        return new Rig(c, p);
+    }
+}

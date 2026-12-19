@@ -371,6 +371,8 @@ public final class CompanionEvents {
             dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", "companion_unloaded_or_other_dimension");
             return CompanionActionResult.failed("Компаньон не загружен рядом с тобой.");
         }
+        // An order to attack in a danger he weighs too great is held once with his line, before the order undoes anything of his work (CompanionDanger).
+        if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action); if (held != null) return held; }
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
@@ -489,10 +491,7 @@ public final class CompanionEvents {
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->
                     companion.startWork(action, item, count, location);
-            case "hunt_mobs" -> {
-                companion.setFollowing(false);
-                yield companion.startWork(action, item, count);
-            }
+            case "hunt_mobs" -> { companion.setFollowing(false); yield companion.startWork(action, item, count); }
             case "equip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.equipItem(item, slot);

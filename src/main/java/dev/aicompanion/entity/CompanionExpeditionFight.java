@@ -90,7 +90,8 @@ final class CompanionExpeditionFight {
         nearestWay = Double.MAX_VALUE;
         long now = level.getGameTime();
         // At low health with his way up under him and a mob on him that he can leave behind, the fight is over, whatever else is about: the climb takes the turn.
-        if (fleeable()) { settle(now); return false; }
+        // So when the crowd in sight outweighs him (CompanionDanger): CompanionExpeditionDanger.now then sends him up.
+        if (fleeable() || owner.combat.danger.holdsOff()) { settle(now); return false; }
         Monster foe = nearest(level);
         if (foe == null) {
             Monster near = pressing(level);

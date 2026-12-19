@@ -93,6 +93,13 @@ final class CompanionSocial {
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
+    /** His ready line for an event as the answer to an order (CompanionDanger): the next of its deck, handed back to be the order's own reply, not emitted on its own channel. */
+    String quip(CompanionInstantLines.Event event) {
+        String line = lines.next(event, owner.getRandom());
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        return line;
+    }
     /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
     private long shoutDue(CompanionInstantLines.Event event) {
         Long last = nextShout.get(event);

@@ -48,6 +48,10 @@ public final class CompanionInstantLines {
         HIT(true, 0, null, List.of("Ай! Ты чего творишь!", "Ай, больно же!", "Эй, ты чего дерёшься!", "Ой! За что!")),
         HIT_AGAIN(true, 0, null, List.of("Да хорош уже!", "Хватит, а!", "Прекрати давай!", "Ну всё, хватит!")),
         HIT_FOE(true, 0, null, List.of("Эй, я свой!", "Свои, свои!", "Осторожно, я свой!", "Не по мне, я свой!")),
+        /** An order to attack held back (CompanionDanger.holds), by the reason: a crowd, no armour, health low. The line is the order's reply, not a call of its own. */
+        DANGER(true, 0, null, List.of("Опасно, их много!", "Их слишком много, не полезу!", "Стой, там толпа, так не пойдёт!", "Опасно! Давай сначала отойдём!")),
+        DANGER_ARMOUR(true, 0, null, List.of("Без брони не полезу!", "Без брони туда соваться глупо!", "Я без брони, не пойду на них!", "Без доспехов не полезу, они сильнее!")),
+        DANGER_HEALTH(true, 0, null, List.of("Мало здоровья, назад!", "Я ранен, туда нельзя!", "Здоровья мало, не потяну!", "Сначала подлечиться, потом драться!")),
         /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
         GRUDGE(false, 20 * 60 * 5, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
                 "Ты меня бил, а я не забыл.", "Синяки-то помню, как ты меня бил.")),
