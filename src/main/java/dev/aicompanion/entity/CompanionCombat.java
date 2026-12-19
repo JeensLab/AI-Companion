@@ -245,6 +245,18 @@ final class CompanionCombat {
         return speed;
     }
 
+    /** Vanilla «hit back whoever hurt me»; review 22.10, В1: it also hit back the player after a stray blow. */
+    static final class HitBackGoal extends net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal {
+        final CompanionEntity c;
+        HitBackGoal(CompanionEntity c) { super(c); this.c = c; }
+        @Override public boolean canUse() { return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()); }
+        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159). */
+        @Override public boolean canContinueToUse() {
+            LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
+            return !(foe != null && c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe)) && super.canContinueToUse();
+        }
+    }
+
     /** A visible recent attacker of the owner interrupts work without waiting for an LLM. */
     static final class OwnerDefenseGoal extends Goal {
         final CompanionEntity c;

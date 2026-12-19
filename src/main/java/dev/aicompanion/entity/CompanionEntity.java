@@ -26,7 +26,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.level.block.Blocks;
@@ -524,15 +523,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-        // Review 22.10, В1: vanilla «hit back whoever hurt me» also hit back the player after a stray blow.
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this) {
-            @Override public boolean canUse() { return super.canUse() && fairTarget(getLastHurtByMob(), true) && !combat.leavesAlone(getLastHurtByMob()); }
-            /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159). */
-            @Override public boolean canContinueToUse() {
-                LivingEntity foe = getTarget() != null ? getTarget() : targetMob;
-                return !(foe != null && combat.heldByPlugOnly(foe) && !isWithinMeleeAttackRange(foe)) && super.canContinueToUse();
-            }
-        });
+        this.targetSelector.addGoal(1, new CompanionCombat.HitBackGoal(this));
         this.targetSelector.addGoal(1, new CompanionCombat.OwnerDefenseGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, net.minecraft.world.entity.Mob.class, 10,
                 true, false, target -> (protecting ? (!guardByPlayer || work.isHunting()) && combat.isThreateningOwner(target) : combat.comesForOwner(target)) && !combat.shutOutBelow(target)));
