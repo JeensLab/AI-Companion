@@ -406,8 +406,13 @@ final class CompanionRecovery {
     }
     private record ListDirection(Direction direction, double score) { }
     private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
+    private boolean theirs(ServerLevel level, BlockPos pos) {
+        return owner.getOwnerId() != null && (CompanionPicking.kept(owner, level).test(pos)
+                || CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(pos));
+    }
+
     private boolean diggable(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || owner.distanceToSqr(pos.getCenter()) > 16) return false;
+        if (theirs(level, pos) || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || owner.distanceToSqr(pos.getCenter()) > 16) return false;
         // A plug of his closes a cave: a way cut out of the rock does not go through it.
         if (owner.work.mine.seals().contains(pos) || owner.work.mine.forbidden(pos)) return false;
         BlockState state = level.getBlockState(pos);
@@ -427,7 +432,7 @@ final class CompanionRecovery {
     }
     /** The block under his feet may go: soil or stone, no lava round it, and below it ground within three blocks, nothing hot. */
     private boolean safeBelow(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) return false;
+        if (theirs(level, pos) || !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!(CompanionQuarry.soil(state) || rock(state)) || state.getDestroySpeed(level, pos) < 0
                 || state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) return false;
@@ -489,7 +494,7 @@ final class CompanionRecovery {
         var tool = owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, digTarget, null, owner, tool);
         if (!owner.canStoreDrops(drops)) { owner.putToolAway(); stop(false); return; }
-        if (safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
+        if (!theirs(level, digTarget) && safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
             CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); owner.dropHarvest(digTarget, drops); dug++;
         }
         owner.putToolAway();

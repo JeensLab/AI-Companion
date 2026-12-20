@@ -589,15 +589,16 @@ final class CompanionPillarPlan {
      * column. Visibility of that support is checked only after arriving: a straight stair still hides it from its upper
      * steps, while the lower step sees it (review, 408).
      */
-    static Set<BlockPos> supportStands(CompanionPillar pillar, BlockPos support) {
+    static Set<BlockPos> supportStands(CompanionPillar pillar, BlockPos support, Set<BlockPos> tried) {
         Set<BlockPos> cells = new HashSet<>();
         for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -4; dy <= 1; dy++) {
             BlockPos cell = support.offset(dx, dy, dz);
-            if (cell.equals(pillar.owner.blockPosition()) || !CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
+            if (cell.equals(pillar.owner.blockPosition()) || tried.contains(cell)
+                    || !CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
             double feet = CompanionMiningNavigation.standHeight(pillar.owner, cell);
             if (feet > support.getY() + 0.1D) continue;
-            Vec3 at = new Vec3(cell.getX() + 0.5D, feet, cell.getZ() + 0.5D);
-            if (at.distanceToSqr(support.getCenter()) <= REACH_SQR) cells.add(cell.immutable());
+            Vec3 eye = new Vec3(cell.getX() + 0.5D, feet + pillar.owner.getEyeHeight(), cell.getZ() + 0.5D);
+            if (eye.distanceToSqr(support.getCenter()) <= REACH_SQR) cells.add(cell.immutable());
         }
         return cells;
     }

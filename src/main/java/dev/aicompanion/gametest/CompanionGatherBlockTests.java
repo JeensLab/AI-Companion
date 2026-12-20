@@ -1134,8 +1134,7 @@ public final class CompanionGatherBlockTests {
     }
 
     /** A middle support replaced over a closed way keeps the warning in the order's Outcome and last result (review, 408). */
-    @GameTest(template = "way_high", timeoutTicks = 2400)
-    public static void middleSupportReplacementWarningReachesTheOutcome(GameTestHelper h) {
+    private static void middleSupportReplacementWarning(GameTestHelper h, boolean switchOff) {
         ground(h);
         BlockPos pumpkin = new BlockPos(20, GROUND + 14, 16);
         for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
@@ -1162,6 +1161,7 @@ public final class CompanionGatherBlockTests {
                 }
                 h.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: dirts=" + dirts.size());
                 placedByPlayer(h, c, dirts.get(5), Blocks.DIRT.defaultBlockState());
+                if (switchOff) c.setBuildWay(false);
                 replaced[0] = true;
             }
             var f = future.get();
@@ -1174,6 +1174,16 @@ public final class CompanionGatherBlockTests {
             succeeded[0] = true;
             h.succeed();
         });
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void middleSupportReplacementWarningReachesTheOutcome(GameTestHelper h) {
+        middleSupportReplacementWarning(h, false);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void middleSupportReplacementWarningSurvivesReplanWithTheWayOff(GameTestHelper h) {
+        middleSupportReplacementWarning(h, true);
     }
 
     private static void ground(GameTestHelper h) {

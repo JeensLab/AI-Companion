@@ -569,7 +569,7 @@ public final class CompanionPillarTests {
     }
 
     /** A way climb where the player replaces a middle support with dirt of his own; a side staircase is the control way down. */
-    private static void middleSupportReplaced(GameTestHelper helper, boolean stairs, boolean switchOff, boolean blocked) {
+    private static void middleSupportReplaced(GameTestHelper helper, boolean stairs, boolean switchOff, boolean blocked, boolean stoneBlocks) {
         CompanionEntity companion = flat(helper);
         companion.setBuildWay(true);
         BlockPos targetCell = new BlockPos(10, 12, 8);
@@ -593,7 +593,7 @@ public final class CompanionPillarTests {
                     if (stairs) {
                         for (int up = 0; up < 5; up++) {
                             BlockPos step = new BlockPos(support.getX() + 1 + up, support.getY() - 1 - up, support.getZ());
-                            helper.setBlock(step, Blocks.STONE_STAIRS.defaultBlockState());
+                            helper.setBlock(step, (stoneBlocks ? Blocks.STONE : Blocks.STONE_STAIRS).defaultBlockState());
                         }
                     }
                     replaced[0] = support;
@@ -627,22 +627,32 @@ public final class CompanionPillarTests {
 
     @GameTest(template = "empty", timeoutTicks = 1400)
     public static void middleSupportReplacedWithClosedDescentLeavesLowerSupports(GameTestHelper helper) {
-        middleSupportReplaced(helper, false, false, true);
+        middleSupportReplaced(helper, false, false, true, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 1400)
     public static void middleSupportReplacedWithClosedDescentLeavesLowerSupportsWithTheWayOff(GameTestHelper helper) {
-        middleSupportReplaced(helper, false, true, true);
+        middleSupportReplaced(helper, false, true, true, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 1400)
     public static void middleSupportReplacedWithSideStairsCleansAll(GameTestHelper helper) {
-        middleSupportReplaced(helper, true, false, false);
+        middleSupportReplaced(helper, true, false, false, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 1400)
     public static void middleSupportReplacedWithSideStairsCleansAllWithTheWayOff(GameTestHelper helper) {
-        middleSupportReplaced(helper, true, true, false);
+        middleSupportReplaced(helper, true, true, false, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithStoneBlocksCleansAll(GameTestHelper helper) {
+        middleSupportReplaced(helper, true, false, false, true);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1400)
+    public static void middleSupportReplacedWithStoneBlocksCleansAllWithTheWayOff(GameTestHelper helper) {
+        middleSupportReplaced(helper, true, true, false, true);
     }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
