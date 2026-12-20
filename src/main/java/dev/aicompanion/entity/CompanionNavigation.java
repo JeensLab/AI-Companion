@@ -40,7 +40,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
         if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
             if (mob.tickCount % 20 == 0) prune(server.getGameTime());
-            if (digger.tick(this, c, server, path)) return;
+            if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path)) return;
         }
         bridge();
         super.tick();

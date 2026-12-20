@@ -198,7 +198,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionWaterBucket waterBucket = new CompanionWaterBucket(this);
     final CompanionBoatClutch boatClutch = new CompanionBoatClutch(this);
     /** The gate goal, so a gate he opened is shut when he leaves the world in the middle of it. */
-    private final CompanionGateGoal gateGoal = new CompanionGateGoal(this);
+    final CompanionGateGoal gateGoal = new CompanionGateGoal(this);
     final CompanionRoomEntry.ShelterGoal roomShelter = new CompanionRoomEntry.ShelterGoal(this);
     /** Saplings for the stumps of the trees he fells (RYVTB). */
     final CompanionReplant replant = new CompanionReplant(this);

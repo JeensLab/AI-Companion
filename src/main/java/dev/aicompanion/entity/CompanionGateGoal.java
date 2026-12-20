@@ -25,7 +25,10 @@ final class CompanionGateGoal extends Goal {
     private float gateDirX, gateDirZ;
     private int forgetTime;
 
-    CompanionGateGoal(CompanionEntity companion) { this.companion = companion; }
+    /** The shut iron doors he opens by a button, a lever or a plate (ticket 35); the walk is called by the navigation. */
+    final CompanionIronDoors iron;
+
+    CompanionGateGoal(CompanionEntity companion) { this.companion = companion; this.iron = new CompanionIronDoors(companion); }
 
     @Override public boolean canUse() {
         if (!companion.fenceGates()) return false;
