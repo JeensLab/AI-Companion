@@ -40,7 +40,7 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerTests {
-    private record Rig(CompanionEntity companion, ServerPlayer player) { }
+    record Rig(CompanionEntity companion, ServerPlayer player) { }
 
     @AfterBatch(batch = "danger_agenda") public static void afterAgenda(net.minecraft.server.level.ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
@@ -189,13 +189,13 @@ public final class CompanionDangerTests {
         });
     }
 
-    /** The pit's twin on open ground: the same three zombies on him and room to run, and he runs, not fights. */
+    /** The pit's twin on open ground: the same three zombies coming and room to run, and he runs, not fights, while they have not reached him (a blow on him is a fight: CompanionDangerBlowsTests). */
     @GameTest(template = "empty", batch = "danger_run", timeoutTicks = 200)
     public static void withRoomToRunHeDoesNotFightThreeZombiesOnHim(GameTestHelper h) {
         var rig = rig(h, true); var c = rig.companion();
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
-        var zombies = crowd(h, c, 3, 1, Mode.CHASING);
+        var zombies = crowd(h, c, 3, 5, Mode.CHASING);
         h.runAfterDelay(100, () -> {
             h.assertTrue(CompanionDanger.dangerous(c), "He stopped holding off with room to run: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
             h.assertTrue(!hurt(zombies), "He struck the crowd instead of running");
@@ -729,7 +729,7 @@ public final class CompanionDangerTests {
         return count;
     }
 
-    private static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }
+    static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }
 
     /** The full set of iron and a shield: reserve 32.5. */
     private static void iron(CompanionEntity c) {
@@ -744,9 +744,9 @@ public final class CompanionDangerTests {
     private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx) { return crowd(h, c, n, dx, Mode.STILL); }
 
     /** STILL: no AI at all. GOALLESS: AI but no goals, set on him (they stand, and count as a foe of his). CHASING: ordinary zombies set on him. */
-    private enum Mode { STILL, GOALLESS, CHASING }
+    enum Mode { STILL, GOALLESS, CHASING }
 
-    private static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx, Mode mode) {
+    static List<Zombie> crowd(GameTestHelper h, CompanionEntity c, int n, double dx, Mode mode) {
         var zombies = new ArrayList<Zombie>();
         for (int i = 0; i < n; i++) {
             var zombie = h.spawn(EntityType.ZOMBIE, 16, 1, 16);
@@ -782,7 +782,7 @@ public final class CompanionDangerTests {
     }
 
     /** Oleg with an iron sword, the player four blocks off to the south-west, the switch as given. */
-    private static Rig rig(GameTestHelper h, boolean sense) {
+    static Rig rig(GameTestHelper h, boolean sense) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         var p = h.makeMockServerPlayerInLevel();

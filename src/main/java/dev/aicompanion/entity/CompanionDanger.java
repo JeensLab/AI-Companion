@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -22,7 +23,8 @@ import java.util.Set;
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
  * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
- * to him yet (what he hears is ticket 85). Looked at every half second to a second, and only when something asks: switched off, one boolean.
+ * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him in the last two seconds (a blow of a mob's hand, not an arrow) corners him, and a corner lasts
+ * while a foe is on him. Looked at every half second to a second, and only when something asks: switched off, one boolean.
  */
 public final class CompanionDanger {
     /** How far he looks for foes; how many ticks between two looks with a foe in sight and with none. */
@@ -41,7 +43,7 @@ public final class CompanionDanger {
     /** With a bow he shoots from afar and backs off only from a foe within the blade's reach (CompanionArchery); how far from the foes' middle the way away from them is looked for; a blow from a mob this lately makes him back off from any foe in sight; the pause between two path searches. */
     private static final double BOW_START = CompanionArchery.BLADE_RANGE, BOW_STOP = CompanionArchery.BOW_RANGE, AWAY = 6;
     private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
-    /** A foe this near is on him: with no step back left from it he is cornered. */
+    /** A foe this near is on him: with no step back left from it, or one that has struck him lately (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him. */
     private static final double ON_HIM = 3;
     /** A crowd this many times his reserve sends him off even in a cave episode. */
     private static final double OVERWHELMING = 2;
@@ -157,6 +159,8 @@ public final class CompanionDanger {
                 weight = 0;
                 for (Mob foe : foes) weight += weight(foe);
                 reserve = reserve();
+                // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
+                if (now < corneredUntil) for (Mob foe : foes) if (c.distanceToSqr(foe) < ON_HIM * ON_HIM) { corneredUntil = now + CORNERED_TICKS; break; }
                 if (reserve < weight) { holdUntil = now + HOLD; if (c.isProtecting() && !proposed && !obeying) propose(); }
             }
         }
@@ -302,7 +306,7 @@ public final class CompanionDanger {
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
         long now = level.getGameTime();
-        if (stalled(pressed, now)) return false;
+        if (pressed && struckByHand() || stalled(pressed, now)) return false;
         Vec3 spot = behindPlayer();
         boolean there = spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED;
         if (!there) {
@@ -316,6 +320,12 @@ public final class CompanionDanger {
         }
         // Between two searches (the last walk is over, the next try not due) he is not cornered: that is known only from a try that found no way.
         return withdraw(level) || now < searchAt || attempt(null, now);
+    }
+
+    /** A mob's own hand struck him in the last forty ticks (the game's last damage source; an arrow or a blast is not): the back-off has not taken him out of its reach. */
+    private boolean struckByHand() {
+        var source = c.getLastDamageSource();
+        return source != null && source.is(DamageTypes.MOB_ATTACK) && source.getEntity() instanceof Mob;
     }
 
     /**
