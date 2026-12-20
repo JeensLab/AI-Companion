@@ -527,6 +527,73 @@ public final class CompanionDangerTests {
         h.succeedWhen(() -> h.assertTrue("RETREAT".equals(c.expeditionStage()), "The trip did not go up from the crowd: stage " + c.expeditionStage() + " | " + CompanionMineArena.report(c)));
     }
 
+    /** The owner's reckoning (ticket 44): three skeletons (8 each) do not outweigh a man in iron with a shield (32.5); they did at 15 each. */
+    @GameTest(template = "empty", batch = "danger_weight1", timeoutTicks = 100)
+    public static void threeSkeletonsAreNoDangerToAManInFullIronWithAShield(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        iron(c);
+        foes(h, c, EntityType.SKELETON, 3, 2);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "Three skeletons are a danger to a man in full iron: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[1] == 24 && CompanionDanger.scales(c)[0] >= 30, "Three skeletons did not weigh 24 against his reserve: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** A wither skeleton is an AbstractSkeleton too, and weighs more than the common one: one is no danger to an iron sword, the other is. */
+    @GameTest(template = "empty", batch = "danger_weight2", timeoutTicks = 100)
+    public static void aWitherSkeletonWeighsMoreThanACommonOne(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        var common = foes(h, c, EntityType.SKELETON, 1, 2);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 8, "A skeleton does not weigh 8 or is a danger: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            common.forEach(net.minecraft.world.entity.Mob::discard);
+            foes(h, c, EntityType.WITHER_SKELETON, 1, 2);
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 25, "A wither skeleton does not weigh 25 against an iron sword: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** A vindicator and an enderman weigh 24 and a ravager 60: each alone is more than an iron sword's reserve of 19. */
+    @GameTest(template = "empty", batch = "danger_weight3", timeoutTicks = 100)
+    public static void aVindicatorAnEndermanAndARavagerWeighAsReckoned(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        List<net.minecraft.world.entity.Mob> placed = new ArrayList<>();
+        placed.addAll(foes(h, c, EntityType.VINDICATOR, 1, 3));
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 24, "A vindicator does not weigh 24: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            placed.forEach(net.minecraft.world.entity.Mob::discard);
+            placed.clear();
+            placed.addAll(foes(h, c, EntityType.ENDERMAN, 1, 3));
+        });
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 24, "An enderman does not weigh 24: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            placed.forEach(net.minecraft.world.entity.Mob::discard);
+            placed.clear();
+            placed.addAll(foes(h, c, EntityType.RAVAGER, 1, 4));
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c) && CompanionDanger.scales(c)[1] == 60, "A ravager does not weigh 60: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** A tiny slime weighs nothing: six of them and a size-two one (4) are no danger to a man with bare hands (reserve 10); at 2 each the tiny ones alone were 12. */
+    @GameTest(template = "empty", batch = "danger_weight4", timeoutTicks = 100)
+    public static void aTinySlimeHoldsNoDanger(GameTestHelper h) {
+        var c = rig(h, true).companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        foes(h, c, EntityType.SLIME, 6, 3, slime -> slime.setSize(1, true));
+        foes(h, c, EntityType.SLIME, 1, 2, slime -> slime.setSize(2, true));
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "Tiny slimes are a danger: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[1] == 4, "The weight is not the size-two slime's 4 alone: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
     private static boolean isDangerLine(String message) {
         return Event.DANGER.lines().contains(message) || Event.DANGER_ARMOUR.lines().contains(message) || Event.DANGER_HEALTH.lines().contains(message);
     }
@@ -566,6 +633,26 @@ public final class CompanionDangerTests {
             zombies.add(zombie);
         }
         return zombies;
+    }
+
+    /** {@code n} mobs of a kind standing still (no AI) in a row {@code dx} blocks east of him, set on him (so a neutral one counts as a foe), not burning in the day. */
+    private static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx) {
+        return foes(h, c, type, n, dx, mob -> { });
+    }
+
+    private static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx, java.util.function.Consumer<T> shape) {
+        var mobs = new ArrayList<T>();
+        for (int i = 0; i < n; i++) {
+            var mob = h.spawn(type, 16, 1, 16);
+            mob.setNoAi(true);
+            shape.accept(mob);
+            mob.setTarget(c);
+            mob.setPersistenceRequired();
+            mob.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+            mob.moveTo(c.getX() + dx, c.getY(), c.getZ() + i - (n - 1) / 2.0);
+            mobs.add(mob);
+        }
+        return mobs;
     }
 
     /** Oleg with an iron sword, the player four blocks off to the south-west, the switch as given. */

@@ -147,24 +147,30 @@ public final class CompanionDanger {
                 && c.distanceToSqr(foe) <= SIGHT * SIGHT && (foe instanceof net.minecraft.world.entity.monster.warden.Warden || c.combat.fairTarget(foe, c.combat.provokes(foe))) && c.hasLineOfSight(foe));
     }
 
-    /** What a foe weighs against him (Borya's table, cut to the mobs of this game). A zombie is the unit. */
+    /**
+     * What a foe weighs against him (Borya's table, cut to the mobs of this game, with the owner's reckoning on top: a skeleton 8, a wither skeleton 25,
+     * a vindicator and an enderman 24, a ravager 60, a tiny slime 0). A zombie is the unit.
+     */
     static int weight(Mob foe) {
         if (foe instanceof net.minecraft.world.entity.boss.wither.WitherBoss || foe instanceof net.minecraft.world.entity.monster.ElderGuardian
                 || foe instanceof net.minecraft.world.entity.monster.warden.Warden) return BOSS;
-        if (foe instanceof net.minecraft.world.entity.monster.Ravager || foe instanceof net.minecraft.world.entity.monster.Evoker) return 30;
+        if (foe instanceof net.minecraft.world.entity.monster.Ravager) return 60;
+        if (foe instanceof net.minecraft.world.entity.monster.Evoker) return 30;
+        if (foe instanceof net.minecraft.world.entity.monster.Vindicator || foe instanceof net.minecraft.world.entity.monster.EnderMan) return 24;
+        // A wither skeleton is an AbstractSkeleton too: asked before the common one.
+        if (foe instanceof net.minecraft.world.entity.monster.WitherSkeleton) return 25;
         if (foe instanceof net.minecraft.world.entity.monster.Illusioner) return 20;
         if (foe instanceof net.minecraft.world.entity.monster.Guardian || foe instanceof net.minecraft.world.entity.monster.breeze.Breeze
                 || foe instanceof net.minecraft.world.entity.monster.Zoglin || foe instanceof net.minecraft.world.entity.monster.Shulker) return 16;
         if (foe instanceof net.minecraft.world.entity.monster.piglin.Piglin) return 10;
         if (foe instanceof net.minecraft.world.entity.monster.Creeper) return 12;
-        if (foe instanceof net.minecraft.world.entity.monster.AbstractSkeleton) return 15;
+        if (foe instanceof net.minecraft.world.entity.monster.AbstractSkeleton) return 8;
         if (foe instanceof net.minecraft.world.entity.monster.Witch || foe instanceof net.minecraft.world.entity.monster.Blaze
-                || foe instanceof net.minecraft.world.entity.monster.Vindicator || foe instanceof net.minecraft.world.entity.monster.Pillager
-                || foe instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute || foe instanceof net.minecraft.world.entity.monster.EnderMan
+                || foe instanceof net.minecraft.world.entity.monster.Pillager || foe instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute
                 || foe instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || foe instanceof net.minecraft.world.entity.monster.Vex) return 16;
         if (foe instanceof net.minecraft.world.entity.monster.Zombie zombie) return zombie.isBaby() ? 8 : 6;
         if (foe instanceof net.minecraft.world.entity.monster.Spider) return 6;
-        if (foe instanceof net.minecraft.world.entity.monster.Slime slime) return Math.min(8, 2 * slime.getSize());
+        if (foe instanceof net.minecraft.world.entity.monster.Slime slime) return slime.isTiny() ? 0 : Math.min(8, 2 * slime.getSize());
         if (foe instanceof net.minecraft.world.entity.monster.Silverfish || foe instanceof net.minecraft.world.entity.monster.Endermite) return 2;
         return UNKNOWN;
     }
