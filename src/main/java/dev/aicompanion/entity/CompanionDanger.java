@@ -19,7 +19,7 @@ import java.util.Set;
  * «Fight or not» (ticket 44): his reserve (weapon, bow, shield, armour, times his share of health) against the summed weights of the
  * hostile mobs he can see, after Borya's «Уверенность» (borya/3-combat.md). Dangerous: the reserve is the smaller. Dangerous and not ordered,
  * he does not strike (CompanionCombat.leavesAlone) and backs off: behind the player when he is near, else away from the foe, and on a mine
- * trip by the trip's own retreat (CompanionExpeditionDanger). A standing guard order stays in force: guarding, he does not hold off but proposes
+ * trip, only from a crowd twice his reserve, by the trip's own retreat (CompanionExpeditionDanger); below that, on a trip, he fights as with no danger sense. A standing guard order stays in force: guarding, he does not hold off but proposes
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
  * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
@@ -46,7 +46,7 @@ public final class CompanionDanger {
     /** A foe this near is on him: with no step back left from it, or one that has struck him since the back-off began (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him, up to {@code RENEW_TICKS} since the corner began. */
     private static final double ON_HIM = 3;
     private static final int RENEW_TICKS = 15 * 20;
-    /** A crowd this many times his reserve sends him off even in a cave episode. */
+    /** A crowd this many times his reserve is the only one that sends him off a mine trip. */
     private static final double OVERWHELMING = 2;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
     private static final int STALLED_TICKS = 30;
@@ -113,39 +113,34 @@ public final class CompanionDanger {
 
     /**
      * He holds back from a fight (CompanionCombat.leavesAlone): dangerous, not ordered into it (an order on foot, a hunt of either kind, or one obeyed), not
-     * cornered, and not in the middle of a trip's climb or retreat, whose own fight rules stand, nor of a cave episode ({@link #caveEpisode}). On a trip it only
-     * takes him off the fight, so the trip's retreat can start ({@link #tripAlarm}).
+     * cornered, and not in the middle of a trip's climb or retreat, whose own fight rules stand. On a trip he holds off only from an overwhelming crowd ({@link #overwhelming}),
+     * which takes him off the fight so the trip's retreat can start ({@link #tripAlarm}); below that he fights as with no danger sense, since the trip no longer retreats from it.
      */
     boolean holdsOff() {
         if (!on) return false;
         long now = c.level().getGameTime();
         boolean hot = look(now);
-        // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
+        // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, the locating of the mine has no alarm to go up on, and below an overwhelming crowd the trip's wound rule stands.
         if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater()) return false;
         var trip = c.work.expedition;
-        return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || caveEpisode() && !overwhelming()));
+        return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || !overwhelming()));
     }
 
     /**
-     * A breach into a cave is being sealed or the cave looked over: the cave judges its own foes and goes up by its own rule (CompanionExpeditionCave.takeRetreat), after
-     * the plugs are in. A retreat from here leaves the breach open and shuns the cave's air, so the mine is cut back to above it and the way down is lost (ticket 44, run
-     * d44on7/descent, two creepers and a crowd at a breach): no alarm and no standing off in the episode, he fights as with no danger sense, and a wound still sends him up; a crowd twice his reserve still does ({@link #overwhelming}).
+     * A crowd twice his reserve and more: the only danger that sends him off a mine trip. Below it he fights as with no danger sense and a wound still sends him up
+     * (CompanionExpeditionDanger); an alarm at every crowd above his reserve sent him up for ordinary skirmishes (mine series on 1210aac28, scenarios mobs and water), and in a cave
+     * episode, with a breach being sealed or the cave looked over, left the breach open and shunned the cave's air, so the mine was cut back to above it and the way down was lost
+     * (run d44on7/descent, two creepers and a crowd at a breach).
      */
-    private boolean caveEpisode() {
-        String phase = c.expeditionCavePhase();
-        return !phase.isEmpty() && !phase.equals("IDLE");
-    }
-
-    /** A crowd twice his reserve and more: in a cave episode he does not wait for the cave's own judging, which looks only when the cave is found, waited at and looked over. */
     private boolean overwhelming() { return weight >= OVERWHELMING * reserve; }
 
     /**
-     * On a mine trip, a danger he is not ordered into that is close or coming: the reason for the trip's own retreat (CompanionExpeditionDanger.now),
+     * On a mine trip, an overwhelming crowd ({@link #overwhelming}) he is not ordered into that is close or coming: the reason for the trip's own retreat (CompanionExpeditionDanger.now),
      * asked every tick. A crowd across a ravine or in a far corner of a cave is no reason to end the order: only a foe within {@link #START}
      * blocks or one set on him counts (as the back-off's).
      */
     boolean tripAlarm() {
-        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || caveEpisode() && !overwhelming()) return false;
+        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming()) return false;
         for (Mob foe : foes) if (foe.isAlive() && (c.distanceToSqr(foe) < START * START || foe.getTarget() == c)) return true;
         return false;
     }

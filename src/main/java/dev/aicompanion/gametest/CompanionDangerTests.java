@@ -544,7 +544,7 @@ public final class CompanionDangerTests {
         h.succeedWhen(() -> h.assertTrue(!c.isProtecting() && c.isFollowing(), "Guard " + c.isProtecting() + ", following " + c.isFollowing()));
     }
 
-    /** A trip: a crowd in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
+    /** A trip: a crowd of twice his reserve (six zombies, 36 against 16) in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
     @GameTest(template = "marathon_cave", batch = "danger_trip", timeoutTicks = 600)
     public static void onATripACrowdInSightSendsHimUpTheStairs(GameTestHelper h) {
         CompanionMineArena.mountain(h);
@@ -553,8 +553,8 @@ public final class CompanionDangerTests {
         var foot = CompanionMineFightTests.chamber(h, stairs);
         CompanionMineFightTests.place(c, foot);
         CompanionDanger.configure(c, true);
-        for (int k = 0; k < 5; k++) {
-            var zombie = CompanionMineFightTests.zombie(h, foot.offset(3, 0, k - 2));
+        for (int k = 0; k < 6; k++) {
+            var zombie = CompanionMineFightTests.zombie(h, foot.offset(3, 0, k - 3));
             zombie.setNoAi(true);
         }
         CompanionMineArena.start(h, c, 1);

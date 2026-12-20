@@ -24,11 +24,12 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 /**
  * Fight or not on a mine trip (ticket 44, CompanionDanger), in the middle of a cave episode: the crowd at a breach being sealed is the cave's to judge, not the trip's alarm.
  * An alarm there left the breach open and shunned the cave, which cut the mine back above it (run d44on7/descent seed 7: the way down was lost, the goal blocked five times).
+ * The same holds for the whole trip: a crowd above his reserve but below twice it is fought, not retreated from.
  */
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, STRIKE_TICKS = 100;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100;
     private static final double WEAK_BLOW = 1;
 
     /**
@@ -77,6 +78,49 @@ public final class CompanionDangerCaveTests {
             // The episode is over, the breach plugged on his side: the stairs are whole.
             if (phase.equals("IDLE") && struck[0]) {
                 h.assertTrue(c.mineSite().firstShunned() == -1, "The cave was shunned and the stairs cut back" + trace);
+                h.assertTrue(hot[0], "The crowd never outweighed him: the scene proves nothing" + trace);
+                h.succeed();
+            }
+        });
+    }
+
+    /**
+     * On a mine trip, once the mine is located, four zombies (24 against his reserve of 16: a stone sword, a crowd above it but below twice it) wake close to him in the chamber at the foot of the
+     * stairs: no trip retreat and no standing off, a zombie is struck by him. Their blows are one health, so only the crowd is in question (a wound sends him up whatever the alarm does).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCrowdAboveHisReserveButBelowTwiceItOnATripIsFoughtNotRetreatedFrom(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = CompanionMineFightTests.chamber(h, stairs);
+        CompanionMineFightTests.place(c, foot);
+        CompanionDanger.configure(c, true);
+        List<Zombie> zombies = new ArrayList<>();
+        boolean[] hot = {false};
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            // The locating of the mine has no alarm at all: the crowd wakes once the trip is under way.
+            if (zombies.isEmpty() && !stage.isEmpty() && !stage.equals("LOCATE")) {
+                for (int k = 0; k < FIGHT_CROWD; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(3, 0, k - 2));
+                    zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+                    zombies.add(zombie);
+                }
+            }
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null && h.getTick() % 20 == 0) zombie.setTarget(c);
+            // The look is made this tick; with the crowd above his reserve it is a danger, and on a trip he holds off only from an overwhelming one.
+            boolean holds = !zombies.isEmpty() && CompanionDanger.dangerous(c);
+            double[] scales = CompanionDanger.scales(c);
+            hot[0] |= scales[1] > scales[0];
+            String trace = " | stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", scales " + java.util.Arrays.toString(scales) + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(!"RETREAT".equals(stage) && !"CLIMB".equals(stage), "A crowd he can take sent him up the stairs" + trace);
+            h.assertTrue(!holds, "He held off from a crowd he can take on a trip" + trace);
+            boolean struck = false;
+            for (Zombie zombie : zombies) struck |= zombie.getLastHurtByMob() == c;
+            if (struck) {
                 h.assertTrue(hot[0], "The crowd never outweighed him: the scene proves nothing" + trace);
                 h.succeed();
             }
