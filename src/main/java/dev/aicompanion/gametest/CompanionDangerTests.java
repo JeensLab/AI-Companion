@@ -169,6 +169,40 @@ public final class CompanionDangerTests {
         h.succeedWhen(() -> h.assertTrue(hurt(zombies), "He did not strike from the corner"));
     }
 
+    /**
+     * Death in a mine series (d44on, 20261031): after a jump into a pit he «backed off» for two hundred ticks without a step while a zombie on him struck
+     * him to death. A pit too deep to climb out of, three zombies in it, the player on the rim (so there is a spot «behind him» and a search that
+     * answers with a way that leads nowhere): a back-off that does not move him while he is pressed is a corner, and he fights.
+     */
+    @GameTest(template = "empty", batch = "danger_pit", timeoutTicks = 300)
+    public static void aBackOffThatGoesNowhereUnderBlowsIsACornerAndHeFights(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        for (int x = 3; x <= 29; x++) for (int z = 3; z <= 29; z++) if (x < 15 || x > 17 || z < 15 || z > 17) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        rig.player().teleportTo(c.getX() - 5, c.getY() + 3, c.getZ());
+        var zombies = crowd(h, c, 3, 1, Mode.CHASING);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1] || CompanionDanger.dangerous(c), "No danger in the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c))));
+        h.succeedWhen(() -> {
+            h.assertTrue(c.isAlive(), "He died in the pit");
+            h.assertTrue(hurt(zombies), "He did not strike back from the pit");
+            h.assertTrue(!CompanionDanger.dangerous(c), "He holds off in the pit");
+        });
+    }
+
+    /** The pit's twin on open ground: the same three zombies on him and room to run, and he runs, not fights. */
+    @GameTest(template = "empty", batch = "danger_run", timeoutTicks = 200)
+    public static void withRoomToRunHeDoesNotFightThreeZombiesOnHim(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = crowd(h, c, 3, 1, Mode.CHASING);
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "He stopped holding off with room to run: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(!hurt(zombies), "He struck the crowd instead of running");
+            h.succeed();
+        });
+    }
+
     /** The corner's twin on open ground: the same crowd, the same player far off, and he steps back and keeps holding off. */
     @GameTest(template = "empty", batch = "danger_open", timeoutTicks = 200)
     public static void withRoomToStepBackHeDoesNotFightTheSameCrowd(GameTestHelper h) {

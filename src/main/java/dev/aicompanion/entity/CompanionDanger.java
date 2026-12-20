@@ -43,6 +43,9 @@ public final class CompanionDanger {
     private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
     /** A foe this near is on him: with no step back left from it he is cornered. */
     private static final double ON_HIM = 3;
+    /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
+    private static final int STALLED_TICKS = 30;
+    private static final double HEADWAY = 1;
     /** The weight of a boss (always dangerous) and of a mob not in the table. */
     static final int BOSS = 1000, UNKNOWN = 30;
     /** A system property for the runs that have no client to set the switch (a mine series on a GameTest server): {@code -Daicompanion.dangerSense=true}. */
@@ -61,6 +64,9 @@ public final class CompanionDanger {
     private String askedOrder = "";
     /** Ticks off the ground, in a row. */
     private int airTicks;
+    /** Where he stood when the foe on him began to stand over him, and since when: the back-off's headway is measured from here. */
+    private Vec3 pressedAt;
+    private long pressedSince;
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
@@ -234,6 +240,7 @@ public final class CompanionDanger {
     /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
     void backOffBegan() {
         airTicks = 0;
+        pressedAt = null;
         long now = c.level().getGameTime();
         if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
@@ -248,6 +255,7 @@ public final class CompanionDanger {
 
     /** Nowhere to step back to: he fights for the next five seconds. */
     void cornered() {
+        pressedAt = null;
         corneredUntil = c.level().getGameTime() + CORNERED_TICKS;
         CompanionDiagnostics.event("", "danger_cornered", "weight", weight, "reserve", reserve);
     }
@@ -271,7 +279,7 @@ public final class CompanionDanger {
      * tick); with no player near, or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of
      * where he stands) and, when that finds none (a foe it does not see: a bowman, a creeper), a walk of six blocks away from the foes' middle.
      * With nobody on him he walks away the same way. At the spot, or on his way to it, with nobody on him, he is not cornered. In the air
-     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever). Cornered is only what a search found: between two searches he waits.
+     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever). Cornered is only what a search found, or a back-off that gets him nowhere under a foe on him ({@link #stalled}): between two searches he waits.
      */
     boolean fallBack(ServerLevel level) {
         if (!c.onGround() && !c.onClimbable()) return ++airTicks <= AIR_TICKS;
@@ -279,6 +287,7 @@ public final class CompanionDanger {
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
         long now = level.getGameTime();
+        if (stalled(pressed, now)) return false;
         Vec3 spot = behindPlayer();
         boolean there = spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED;
         if (!there) {
@@ -292,6 +301,19 @@ public final class CompanionDanger {
         }
         // Between two searches (the last walk is over, the next try not due) he is not cornered: that is known only from a try that found no way.
         return withdraw(level) || now < searchAt || attempt(null, now);
+    }
+
+    /**
+     * A back-off that answers «going» and does not go (a way that leads nowhere, a step the body cannot make, a search that is never done) while a foe is on him
+     * is a corner all the same: no headway for {@link #STALLED_TICKS} with a foe on him. One position check a tick, no search.
+     */
+    private boolean stalled(boolean pressed, long now) {
+        if (!pressed || pressedAt == null || c.position().distanceToSqr(pressedAt) > HEADWAY * HEADWAY) {
+            pressedAt = pressed ? c.position() : null;
+            pressedSince = now;
+            return false;
+        }
+        return now - pressedSince >= STALLED_TICKS;
     }
 
     /** One try at a way, a search a half second: to the spot behind the player, and when that is not reachable (a pillar, a ledge), away from the foes as with no spot. */
