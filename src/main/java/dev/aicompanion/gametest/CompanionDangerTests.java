@@ -732,7 +732,7 @@ public final class CompanionDangerTests {
     static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }
 
     /** The full set of iron and a shield: reserve 32.5. */
-    private static void iron(CompanionEntity c) {
+    static void iron(CompanionEntity c) {
         c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
         c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));

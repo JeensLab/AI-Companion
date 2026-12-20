@@ -109,4 +109,38 @@ public final class CompanionDangerShotTests {
             h.assertTrue(Math.sqrt(c.distanceToSqr(skeletons.get(2))) > 8, "He does not back off from the crowd: " + Math.sqrt(c.distanceToSqr(skeletons.get(2))) + " blocks");
         });
     }
+
+    /**
+     * An arrow and, thirty ticks after it, a blow the shield takes whole are one hit, not two: the game moves its hurt-by stamp for the blocked blow, and the arrow is still the last damage source, so the two together
+     * once made a series of hits and cornered him. The shield is raised by his own defence (CompanionShieldDefense), a wooden sword and the shield are a gear of 19 against three skeletons' 24, and a hit that never landed is no hit.
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 200)
+    public static void anArrowAndABlowTheShieldTookAreNoSeriesOfHitsAndNoCorner(GameTestHelper h) {
+        var c = man(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        var skeletons = skeletons(h, c, 3, 6);
+        boolean[] blocked = {false};
+        h.onEachTick(() -> {
+            aim(c, skeletons);
+            String trace = ", " + Arrays.toString(CompanionDanger.scales(c)) + ", health " + c.getHealth() + ", tick " + h.getTick();
+            h.assertTrue(c.isAlive(), "He died" + trace);
+            h.assertTrue(!struck(skeletons), "He struck the skeletons for an arrow and a blow the shield took" + trace);
+            // The arrow lands before his shield is up (it takes five ticks); the blow comes in the window of 20 to 40 ticks after it, once the shield is up, from the skeleton his head is turned to.
+            if (h.getTick() == 3) shoot(h, c, skeletons.get(0));
+            if (!blocked[0] && h.getTick() >= 3 + 25 && c.isBlocking()) {
+                float health = c.getHealth();
+                var blow = skeletons.get(1);
+                c.setYHeadRot((float) Math.toDegrees(Math.atan2(c.getX() - blow.getX(), blow.getZ() - c.getZ())));
+                h.assertTrue(!c.hurt(c.damageSources().mobAttack(blow), 3) && c.getHealth() == health, "The shield did not take the blow: the scene proves nothing" + trace);
+                blocked[0] = true;
+            }
+            h.assertTrue(blocked[0] || h.getTick() < 3 + 40, "The shield never came up in time: the scene proves nothing" + trace);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(blocked[0] && h.getTick() >= 3 + 40 + 100, "Too early to tell");
+            h.assertTrue(c.getHealth() < c.getMaxHealth(), "No arrow hit him: the scene proves nothing");
+            h.assertTrue(CompanionDanger.dangerous(c), "He holds no danger: the scene proves nothing" + Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
 }

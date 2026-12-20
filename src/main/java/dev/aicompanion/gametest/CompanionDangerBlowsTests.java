@@ -30,6 +30,8 @@ public final class CompanionDangerBlowsTests {
     private static final int RENEW_CAP = 15 * 20, FIRST_BLOW_WITHIN = 3 * 20;
     private static final double ON_HIM = 2.5;
     private static final float WOUNDED = 8;
+    /** The tick a blow is made to land in the first moments of the back-off, and how long the man is watched for a corner from it (CompanionDanger.BLOW_GRACE is twenty ticks from the back-off's start). */
+    private static final int BLOW_AT = 6, FIRST_MOMENTS = 18;
 
     /**
      * Three zombies (18 against a stone sword's 16) in the open, with the player far off: a blow that lands on him once he backs off shows the back-off
@@ -219,23 +221,78 @@ public final class CompanionDangerBlowsTests {
     }
 
     /**
-     * The pit of {@link #aBackOffThatGoesNowhereIsACornerEvenWhenNoZombieStrikes} with a crowd twice his gear in it (two vindicators, 48 against 16) that stands and never strikes: a back-off
-     * that goes nowhere is no corner to fight such a crowd from (the class's rule: no fight to be cornered into), so he does not strike and holds off all the same.
+     * The pit of {@link #aBackOffThatGoesNowhereIsACornerEvenWhenNoZombieStrikes} with a crowd twice his gear in it (two vindicators, 48 against 16) that stands and never strikes: a stall is no corner to fight such a crowd from (the class's rule: no fight to be
+     * cornered into), but the pit is a dead end (no path to the player's spot, no step back and no way away, the search found none), and that is a corner whatever the crowd: he strikes.
      */
     @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 300)
-    public static void aBackOffThatGoesNowhereFromACrowdHeCannotTakeIsNoCorner(GameTestHelper h) {
+    public static void aPitWithACrowdHeCannotTakeInItIsACornerAllTheSame(GameTestHelper h) {
         var rig = CompanionDangerTests.rig(h, true);
         var c = rig.companion();
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         for (int x = 3; x <= 29; x++) for (int z = 3; z <= 29; z++) if (x < 15 || x > 17 || z < 15 || z > 17) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
         rig.player().teleportTo(c.getX() - 5, c.getY() + 3, c.getZ());
         var vindicators = CompanionDangerTests.foes(h, c, EntityType.VINDICATOR, 2, 1, vindicator -> { vindicator.setNoAi(false); vindicator.goalSelector.removeAllGoals(goal -> true); vindicator.targetSelector.removeAllGoals(goal -> true); });
-        h.runAfterDelay(200, () -> {
+        h.succeedWhen(() -> {
             h.assertTrue(c.getHealth() >= c.getMaxHealth(), "A vindicator struck him: the scene proves nothing about the stall");
-            h.assertTrue(c.getY() < 3, "He is out of the pit: the scene proves nothing about the stall");
-            h.assertTrue(vindicators.stream().noneMatch(vindicator -> vindicator.getHealth() < vindicator.getMaxHealth()), "He struck a crowd he cannot take from a stalled back-off");
-            h.assertTrue(CompanionDanger.dangerous(c), "He is cornered by a stall against a crowd he cannot take: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
-            h.succeed();
+            h.assertTrue(c.getY() < 3, "He is out of the pit: the scene proves nothing");
+            h.assertTrue(vindicators.stream().anyMatch(vindicator -> vindicator.getHealth() < vindicator.getMaxHealth()), "He did not strike back from a dead end: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
+
+    /**
+     * A dead end: a slit in the rock five blocks long, closed at both ends and too deep to climb out of, he at one end and a crowd twice his gear and more in it (four zombies, 24 against his fists' 10) between him and
+     * the open, the player on the rock above, near. There is no path to the spot behind the player, no step back and no way away: whatever the crowd, he is cornered and strikes back before the zombies kill him.
+     * A crowd he cannot take is no fight to be cornered into by a blow, a stall or a shot, but a dead end is not a back-off that fails.
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 300)
+    public static void inADeadEndHeStrikesBackAtACrowdHeCannotTakeWithThePlayerNear(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        for (int x = 3; x <= 29; x++) for (int z = 3; z <= 29; z++) if (z != 16 || x < 16 || x > 20) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        rig.player().teleportTo(c.getX() - 5, c.getY() + 3, c.getZ());
+        var zombies = new java.util.ArrayList<Zombie>();
+        for (int i = 0; i < 4; i++) {
+            var zombie = h.spawn(EntityType.ZOMBIE, 17 + i, 1, 16);
+            zombie.setTarget(c);
+            zombie.setPersistenceRequired();
+            zombie.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION));
+            zombies.add(zombie);
+        }
+        h.onEachTick(() -> {
+            // With the player near nothing sets the crowd on his goals as a target: given, as the bow test does.
+            if (c.getTarget() == null || !c.getTarget().isAlive()) zombies.stream().filter(Zombie::isAlive).findFirst().ifPresent(c::setTarget);
+            h.assertTrue(c.isAlive() || CompanionDangerTests.hurt(zombies), "He died in the dead end without a stroke: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getHealth() < c.getMaxHealth(), "No zombie struck him: the scene proves nothing");
+            h.assertTrue(c.getY() < 3, "He is out of the slit: the scene proves nothing");
+            h.assertTrue(CompanionDangerTests.hurt(zombies), "He did not strike back from the dead end");
+        });
+    }
+
+    /**
+     * A wounded man in good gear (four health, the full set of iron and an iron sword, no shield to take the blows: a gear of 26 against three zombies' 18) has the zombies on him as the danger begins, in the open, the player near. A blow of theirs in the first moments
+     * of the back-off (the zombies standing on him as it began strike once on their way out of reach; one of them is made to again, five ticks in, the second thing that can happen there) is no corner: he runs, and a man who stands among them to answer is killed in a second or two.
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 100)
+    public static void aBlowInTheFirstMomentsOfTheBackOffOfAWoundedManInGoodGearIsNoCorner(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        CompanionDangerTests.iron(c);
+        c.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        c.setHealth(WOUNDED / 2);
+        var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.CHASING);
+        boolean[] blow = {false};
+        h.onEachTick(() -> {
+            // The zombie's own blow of the tick it spawns by him has landed by now and invulnerability runs ten more ticks: a harder one goes through for the difference.
+            if (h.getTick() == BLOW_AT) blow[0] = c.hurt(c.damageSources().mobAttack(zombies.stream().min(java.util.Comparator.comparingDouble(c::distanceToSqr)).orElseThrow()), 4);
+            h.assertTrue(c.isAlive(), "He died: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            if (h.getTick() < FIRST_MOMENTS) h.assertTrue(!CompanionDangerTests.hurt(zombies), "He stood and struck back in the first moments of the back-off, " + h.getTick() + " ticks, health " + c.getHealth() + ": " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() >= FIRST_MOMENTS, "Too early to tell");
+            h.assertTrue(blow[0], "The blow did not land: the scene proves nothing");
         });
     }
 }
