@@ -54,7 +54,7 @@ public final class CompanionInstantLines {
          */
         DANGER(true, 0, null, List.of("Опасно, их много!", "Их слишком много, не полезу!", "Стой, там толпа, так не пойдёт!", "Опасно, там целая толпа!")),
         /** His own word as he backs off from a crowd (CompanionDanger.backOffBegan), said by the pause of a call; for no armour or low health the two lines below are said. */
-        BACK_OFF(true, 0, null, List.of("Их много, отхожу!", "Их слишком много, отступаю!", "Много их, отхожу назад!", "Не потянем, отходим!")),
+        BACK_OFF(true, 0, null, List.of("Их много, отхожу!", "Их слишком много, отступаю!", "Много их, отхожу назад!", "Не потяну, отхожу!")),
         /** Guarding when a crowd comes (CompanionDanger.propose): his proposal to leave, once in a fight; no question mark, a murmur never leaves a question open. The player's yes takes it (CompanionDangerAnswer). */
         FLEE_ASK(true, 0, null, List.of("Их очень много, давай валить отсюда!", "Их слишком много, давай уйдём отсюда!", "Не вытянем, давай уходить!", "Толпа, не справимся, давай бежим!")),
         DANGER_ARMOUR(true, 0, null, List.of("Без брони не полезу!", "Без брони туда соваться глупо!", "Я без брони, не пойду на них!", "Без доспехов не полезу, они сильнее!")),

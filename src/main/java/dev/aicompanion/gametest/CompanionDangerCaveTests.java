@@ -55,7 +55,7 @@ public final class CompanionDangerCaveTests {
             zombies.add(zombie);
         }
         long[] sealing = {-1};
-        boolean[] struck = {false};
+        boolean[] struck = {false}, hot = {false};
         start(h, c, 1);
         h.onEachTick(() -> {
             String phase = c.expeditionCavePhase();
@@ -71,10 +71,13 @@ public final class CompanionDangerCaveTests {
             if (sealing[0] < 0) return;
             h.assertTrue(!"RETREAT".equals(c.expeditionStage()) && !"CLIMB".equals(c.expeditionStage()), "The crowd at the breach sent him up the stairs" + trace);
             for (Zombie zombie : zombies) struck[0] |= zombie.getHealth() < zombie.getMaxHealth();
+            double[] scales = CompanionDanger.scales(c);
+            hot[0] |= scales[1] > scales[0];
             h.assertTrue(struck[0] || h.getTick() - sealing[0] < STRIKE_TICKS, "No zombie was struck while the cave was being sealed" + trace);
             // The episode is over, the breach plugged on his side: the stairs are whole.
             if (phase.equals("IDLE") && struck[0]) {
                 h.assertTrue(c.mineSite().firstShunned() == -1, "The cave was shunned and the stairs cut back" + trace);
+                h.assertTrue(hot[0], "The crowd never outweighed him: the scene proves nothing" + trace);
                 h.succeed();
             }
         });

@@ -43,6 +43,8 @@ public final class CompanionDanger {
     private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
     /** A foe this near is on him: with no step back left from it he is cornered. */
     private static final double ON_HIM = 3;
+    /** A crowd this many times his reserve sends him off even in a cave episode. */
+    private static final double OVERWHELMING = 2;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
     private static final int STALLED_TICKS = 30;
     private static final double HEADWAY = 1;
@@ -116,18 +118,21 @@ public final class CompanionDanger {
         // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
         if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater()) return false;
         var trip = c.work.expedition;
-        return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || caveEpisode()));
+        return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || caveEpisode() && !overwhelming()));
     }
 
     /**
      * A breach into a cave is being sealed or the cave looked over: the cave judges its own foes and goes up by its own rule (CompanionExpeditionCave.takeRetreat), after
      * the plugs are in. A retreat from here leaves the breach open and shuns the cave's air, so the mine is cut back to above it and the way down is lost (ticket 44, run
-     * d44on7/descent, two creepers and a crowd at a breach): no alarm and no standing off in the episode, he fights as with no danger sense, and a wound still sends him up.
+     * d44on7/descent, two creepers and a crowd at a breach): no alarm and no standing off in the episode, he fights as with no danger sense, and a wound still sends him up; a crowd twice his reserve still does ({@link #overwhelming}).
      */
     private boolean caveEpisode() {
         String phase = c.expeditionCavePhase();
         return !phase.isEmpty() && !phase.equals("IDLE");
     }
+
+    /** A crowd twice his reserve and more: in a cave episode he does not wait for the cave's own judging, which looks only when the cave is found, waited at and looked over. */
+    private boolean overwhelming() { return weight >= OVERWHELMING * reserve; }
 
     /**
      * On a mine trip, a danger he is not ordered into that is close or coming: the reason for the trip's own retreat (CompanionExpeditionDanger.now),
@@ -135,7 +140,7 @@ public final class CompanionDanger {
      * blocks or one set on him counts (as the back-off's).
      */
     boolean tripAlarm() {
-        if (!on || !c.work.expedition.active() || caveEpisode() || obeying || !look(c.level().getGameTime())) return false;
+        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || caveEpisode() && !overwhelming()) return false;
         for (Mob foe : foes) if (foe.isAlive() && (c.distanceToSqr(foe) < START * START || foe.getTarget() == c)) return true;
         return false;
     }
@@ -188,7 +193,7 @@ public final class CompanionDanger {
                 || foe instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || foe instanceof net.minecraft.world.entity.monster.Vex) return 16;
         if (foe instanceof net.minecraft.world.entity.monster.Zombie zombie) return zombie.isBaby() ? 8 : 6;
         if (foe instanceof net.minecraft.world.entity.monster.Spider) return 6;
-        if (foe instanceof net.minecraft.world.entity.monster.Slime slime) return slime.isTiny() ? 0 : Math.min(8, 2 * slime.getSize());
+        if (foe instanceof net.minecraft.world.entity.monster.Slime slime) return slime.isTiny() && !(slime instanceof net.minecraft.world.entity.monster.MagmaCube) ? 0 : Math.min(8, 2 * slime.getSize());
         if (foe instanceof net.minecraft.world.entity.monster.Silverfish || foe instanceof net.minecraft.world.entity.monster.Endermite) return 2;
         return UNKNOWN;
     }
