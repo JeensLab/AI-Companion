@@ -121,6 +121,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download shard logs
         uses: actions/download-artifact@v4
         with:
@@ -154,3 +158,5 @@ jobs:
           if [ "$(printf '%s\n' $pools | sort -u | wc -l)" -ne 1 ]; then echo "::error::the shards saw different pools:$pools"; exit 1; fi
           if [ "$sum" -ne "$pool_required" ]; then echo "::error::the shards selected $sum required tests, the pool has $pool_required"; exit 1; fi
           echo "shards OK: selected-required $shards shards = pool-required $pool_required"
+          # The suite may only grow: the shard summary reports the required pool, and a smaller pool fails here.
+          bash scripts/test-budget.sh --pool "$pool_required"
