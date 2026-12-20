@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -76,8 +77,11 @@ public final class CompanionIronDoorTests {
     }
 
     /** The shut iron door, both halves, facing east: the leaf lies across the way along the arena's x. Placed after the openers. */
-    private static void door(GameTestHelper h) {
-        var leaf = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+    private static void door(GameTestHelper h) { door(h, DoorHingeSide.LEFT); }
+
+    /** The hinge decides which side of the doorway the open leaf covers: a frame lever behind the open leaf is not in sight from the doorway. */
+    private static void door(GameTestHelper h, DoorHingeSide hinge) {
+        var leaf = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HINGE, hinge);
         h.setBlock(DOOR, leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
         h.setBlock(DOOR.above(), leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
     }
@@ -96,6 +100,13 @@ public final class CompanionIronDoorTests {
     private static BlockPos planeLever(GameTestHelper h) {
         BlockPos at = new BlockPos(WALL, 8, DOOR_Z + 1);
         h.setBlock(at, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.SOUTH));
+        return at;
+    }
+
+    /** A lever on the frame of the door's west side, one above its bottom, at {@code z}: the wall face beside the door, left or right of it. */
+    private static BlockPos frameLever(GameTestHelper h, int z) {
+        BlockPos at = new BlockPos(WALL - 1, 7, z);
+        h.setBlock(at, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST));
         return at;
     }
 
@@ -169,9 +180,38 @@ public final class CompanionIronDoorTests {
         });
     }
 
+    /**
+     * The common build: a lever on the frame beside the door, on the side he comes from (the door's leaf lies on that side when shut, so it
+     * shuts behind him). Pulled, he is through, and he puts it back from the doorway, where the frame's lever is still in his sight: the
+     * wall hides it from anywhere further on.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aLeverOnTheFrameIsPutBackAsItWas(GameTestHelper h) { frameLeverTest(h, DOOR_Z - 1); }
+
+    /** The same with the lever on the other side of the door's frame. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aLeverOnTheOtherSideOfTheFrameIsPutBackAsItWas(GameTestHelper h) { frameLeverTest(h, DOOR_Z + 1); }
+
+    private static void frameLeverTest(GameTestHelper h, int z) {
+        CompanionEntity c = arena(h, 0);
+        BlockPos lever = frameLever(h, z);
+        button(h, true);
+        // The open leaf lies on the side of the doorway away from the lever.
+        door(h, z < DOOR_Z ? DoorHingeSide.RIGHT : DoorHingeSide.LEFT);
+        boolean[] pulled = {false}, opened = {false};
+        h.onEachTick(() -> { pulled[0] |= h.getBlockState(lever).getValue(LeverBlock.POWERED); opened[0] |= isOpen(h); });
+        h.succeedWhen(() -> {
+            h.assertTrue(across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»");
+            h.assertTrue(pulled[0] && opened[0], "The lever was never pulled, the door never open");
+            h.assertFalse(h.getBlockState(lever).getValue(LeverBlock.POWERED), "The lever was left pulled");
+            h.assertFalse(isOpen(h), "The door was left open");
+            h.assertTrue(doorStands(h), "The door is gone");
+        });
+    }
+
     /** A lever in the wall's plane (it serves both sides): pulled to pass and put back as it was once he is through, there and back, the door shut after. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void aLeverIsPulledAndPutBackAsItWas(GameTestHelper h) {
+    public static void aLeverInTheWallPlaneIsPutBackThereAndBack(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         BlockPos lever = planeLever(h);
         door(h);

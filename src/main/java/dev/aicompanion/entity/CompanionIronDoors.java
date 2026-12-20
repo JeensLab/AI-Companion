@@ -287,9 +287,20 @@ public final class CompanionIronDoors {
         return true;
     }
 
-    /** Whether he sees the block from his eyes, as a player must to press it: the sight line ends on the block itself, nothing stands in it. */
+    /**
+     * Whether he sees the block from his eyes, as a player must to press it: a sight line to its middle, or to a point a third of a block
+     * off it either way (a lever on the frame is seen past the frame's corner, not through it), ends on the block itself, nothing stands in it.
+     */
     private boolean sees(ServerLevel level, BlockPos pos) {
-        var hit = level.clip(new ClipContext(c.getEyePosition(), Vec3.atCenterOf(pos), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, c));
+        Vec3 eye = c.getEyePosition(), mid = Vec3.atCenterOf(pos);
+        if (clear(level, eye, mid, pos)) return true;
+        for (double off : new double[]{.3, -.3})
+            if (clear(level, eye, mid.add(off, 0, 0), pos) || clear(level, eye, mid.add(0, 0, off), pos)) return true;
+        return false;
+    }
+
+    private boolean clear(ServerLevel level, Vec3 eye, Vec3 to, BlockPos pos) {
+        var hit = level.clip(new ClipContext(eye, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, c));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 
@@ -376,8 +387,10 @@ public final class CompanionIronDoors {
 
     /**
      * The levers he pulled, put back as they were once the door is behind him: while he is passing it, or something stands in it, they
-     * wait. Only with a sight line to the lever and within a player's reach, so right after the door, while he looks back through the
-     * open doorway; a lever he cannot see from where he is waits (a minute at most) and is then left, not flipped through the wall.
+     * wait. Only with a sight line to the lever and within a player's reach: in the doorway, past the door's middle, when the leaf shuts
+     * behind him (a lever on the frame beside the door is in sight from there and from nowhere further on), or once he is out of it,
+     * looking back through the open doorway. A lever he cannot see waits (a minute at most) and is then left, not flipped through the wall;
+     * with the leaf on the far side of the way a frame lever on the side he came from is left so, as the door cannot shut in his face.
      * {@code leaving}: he is taken out of the world, now or never.
      */
     private void restore(ServerLevel level, long now, boolean leaving) {
@@ -390,17 +403,36 @@ public final class CompanionIronDoors {
                 dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_left", "reason", "no_sight");
                 return true;
             }
-            if (!leaving && stage != Stage.NONE && r.door.equals(door)) return false;
+            // While he passes the door it waits, but for the moment he is past its middle with the leaf (as it shuts) behind him: from the doorway
+            // the lever on the frame beside it is still in sight, and the door shuts at his back.
+            if (!leaving && stage != Stage.NONE && r.door.equals(door) && !(stage == Stage.THROUGH && leafBehind(level))) return false;
             double dx = r.lever.getX() + .5 - c.getX(), dy = r.lever.getY() + .5 - c.getEyeY(), dz = r.lever.getZ() + .5 - c.getZ();
             if (dx * dx + dy * dy + dz * dz > REACH_SQR) return leaving;
-            // Anything alive in the doorway, he himself included: the door is not shut on anyone.
-            if (!leaving && !level.getEntities((net.minecraft.world.entity.Entity)null, new AABB(r.door).expandTowards(0, 1, 0).inflate(.3), e -> e instanceof LivingEntity && !e.isSpectator()).isEmpty()) return false;
+            // Anything alive where the shut leaf would stand, he himself included: the door is not shut on anyone.
+            if (!leaving && !leafFree(level, r.door)) return false;
             if (!sees(level, r.lever)) return leaving;
             c.swing(InteractionHand.MAIN_HAND);
             lever.pull(state, level, r.lever, null);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_restored");
             return true;
         });
+    }
+
+    /** He is past the door's middle and the leaf of the shut door lies on the side he came from: it shuts behind him, not in front of him. */
+    private boolean leafBehind(ServerLevel level) {
+        BlockState state = level.getBlockState(door);
+        if (!(state.getBlock() instanceof DoorBlock) || beyond() <= 0) return false;
+        AABB leaf = state.setValue(DoorBlock.OPEN, false).getCollisionShape(level, door).bounds();
+        boolean xAxis = state.getValue(DoorBlock.FACING).getAxis() == Direction.Axis.X;
+        return ((xAxis ? leaf.minX + leaf.maxX : leaf.minZ + leaf.maxZ) / 2 - .5) * side > 0;
+    }
+
+    /** Nothing alive stands where the leaf of the shut door would be. */
+    private static boolean leafFree(ServerLevel level, BlockPos lower) {
+        BlockState state = level.getBlockState(lower);
+        if (!(state.getBlock() instanceof DoorBlock)) return true;
+        AABB leaf = state.setValue(DoorBlock.OPEN, false).getCollisionShape(level, lower).bounds().move(lower).expandTowards(0, 1, 0).inflate(.05);
+        return level.getEntities((net.minecraft.world.entity.Entity)null, leaf, e -> e instanceof LivingEntity && !e.isSpectator()).isEmpty();
     }
 
     /** He is taken out of the world (logout, portal, unload) in the middle of it: the levers within his sight are put back, the walk is dropped. */
