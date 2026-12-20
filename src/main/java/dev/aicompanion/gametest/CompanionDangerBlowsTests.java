@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionDanger;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -21,11 +23,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class CompanionDangerBlowsTests {
     /** After the first blow on him he has this long to strike back, and this long between two strokes while a zombie is within reach of him: the corner stands for as long as it is. */
     private static final int STRIKE_WITHIN = 2 * 20, WEAK_BLOW = 1;
+    private static final double FAST_ZOMBIE = .7;
+    private static final float HIGH_HEALTH = 2000, UNKILLABLE = 1_000_000;
+    private static final int RENEW_CAP = 15 * 20, FIRST_BLOW_WITHIN = 3 * 20;
     private static final double ON_HIM = 2.5;
 
     /**
-     * Three zombies (18 against a stone sword's 16) in the open, with the player far off: the first blow that lands on him while he backs off shows the back-off
-     * does not take him clear of them, and he strikes back within two seconds.
+     * Three zombies (18 against a stone sword's 16) in the open, with the player far off: a blow that lands on him once he backs off shows the back-off
+     * does not take him clear of them, and he strikes back within three seconds of the first one (which may have landed before the back-off began: the next one is the proof).
      */
     @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 400)
     public static void aBlowOnHimWhileBackingOffFromZombiesThatKeepPaceMakesHimStrikeBack(GameTestHelper h) {
@@ -34,11 +39,13 @@ public final class CompanionDangerBlowsTests {
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
         var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.CHASING);
+        // Faster than he runs: they keep pace, which is the scene (the stock zombie is slower, and he gets clear of it).
+        zombies.forEach(zombie -> zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(FAST_ZOMBIE));
         long[] firstBlow = {-1};
         h.onEachTick(() -> {
             h.assertTrue(c.isAlive(), "He died without a stroke: health " + c.getHealth());
             if (firstBlow[0] < 0 && c.getHealth() < c.getMaxHealth()) firstBlow[0] = h.getTick();
-            if (firstBlow[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - firstBlow[0] <= STRIKE_WITHIN,
+            if (firstBlow[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - firstBlow[0] <= FIRST_BLOW_WITHIN,
                     "He ran without a stroke for " + (h.getTick() - firstBlow[0]) + " ticks after the first blow: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
         h.succeedWhen(() -> {
@@ -58,7 +65,7 @@ public final class CompanionDangerBlowsTests {
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
         var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.CHASING);
-        zombies.forEach(zombie -> zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW));
+        zombies.forEach(zombie -> { zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW); zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(FAST_ZOMBIE); });
         long[] firstBlow = {-1}, lastStroke = {-1};
         float[] zombiesHealth = {Float.MAX_VALUE};
         h.onEachTick(() -> {
@@ -79,6 +86,111 @@ public final class CompanionDangerBlowsTests {
         h.succeedWhen(() -> {
             h.assertTrue(firstBlow[0] >= 0, "No zombie struck him: the scene proves nothing");
             h.assertTrue(zombies.stream().noneMatch(Zombie::isAlive), "The zombies are not all dead");
+        });
+    }
+
+    /** The path with no blow: a pit too deep to climb out of, zombies in it that stand and never strike. A back-off that goes nowhere with a foe on him is a corner by itself (the stall), and he fights. */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 300)
+    public static void aBackOffThatGoesNowhereIsACornerEvenWhenNoZombieStrikes(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        for (int x = 3; x <= 29; x++) for (int z = 3; z <= 29; z++) if (x < 15 || x > 17 || z < 15 || z > 17) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        rig.player().teleportTo(c.getX() - 5, c.getY() + 3, c.getZ());
+        var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.GOALLESS);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getHealth() >= c.getMaxHealth(), "A zombie struck him: the scene proves nothing about the stall");
+            h.assertTrue(CompanionDangerTests.hurt(zombies), "He did not strike back from the pit");
+            h.assertTrue(!CompanionDanger.dangerous(c), "He holds off in the pit");
+        });
+    }
+
+    /** The control: zombies on him that do not strike, and room to run: he steps back and does not fight, a foe at his side is no corner by itself. */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 200)
+    public static void zombiesOnHimThatDoNotStrikeAreNoCornerAndHeStepsBack(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.GOALLESS);
+        var centre = zombies.get(1).position();
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "He stopped holding off: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) > 3.5, "He did not step back");
+            h.assertTrue(!CompanionDangerTests.hurt(zombies), "He struck the zombies");
+            h.succeed();
+        });
+    }
+
+    /** A blow from before the back-off began says nothing of it: the same zombies, one of them has struck him a moment ago, and the back-off, which is yet to prove itself, goes on. */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 200)
+    public static void aBlowFromBeforeTheBackOffBeganIsNoCorner(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.GOALLESS);
+        var centre = zombies.get(1).position();
+        c.hurt(c.damageSources().mobAttack(zombies.get(0)), WEAK_BLOW);
+        h.assertTrue(c.getHealth() < c.getMaxHealth(), "The blow did not land: the scene proves nothing");
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "A blow from before the back-off made him fight: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(Math.hypot(c.getX() - centre.x, c.getZ() - centre.z) > 3.5, "He did not step back");
+            h.assertTrue(!CompanionDangerTests.hurt(zombies), "He struck the zombies");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A crowd of twice his reserve and more (six zombies, 36 against 16) is no fight to be cornered into by a blow: he goes on backing off and never strikes,
+     * as with a warden, whose weight is a boss's and whom he never strikes at all. His health is high so that the blows of the crowd that keeps pace do not end the scene.
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 400)
+    public static void aBlowFromACrowdHeCannotTakeIsNoCornerAndHeKeepsBackingOff(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HIGH_HEALTH);
+        c.setHealth(HIGH_HEALTH);
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = CompanionDangerTests.crowd(h, c, 6, 1, CompanionDangerTests.Mode.CHASING);
+        zombies.forEach(zombie -> zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW));
+        long[] firstBlow = {-1};
+        h.onEachTick(() -> {
+            if (firstBlow[0] < 0 && c.getHealth() < c.getMaxHealth()) firstBlow[0] = h.getTick();
+            h.assertTrue(!CompanionDangerTests.hurt(zombies), "He struck the crowd that outweighs him twice: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(firstBlow[0] >= 0, "No zombie struck him: the scene proves nothing");
+            h.assertTrue(h.getTick() - firstBlow[0] >= 100, "Too early to tell");
+            h.assertTrue(CompanionDanger.dangerous(c), "He is cornered by a blow from a crowd he cannot take: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
+
+    /**
+     * A corner is renewed while a foe is on him, but not for ever: three zombies he cannot kill (a million health) keep at his side, and after the cap
+     * (fifteen seconds from the first blow) the corner lapses and he is sent off again.
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 800)
+    public static void aCornerRenewedByFoesOnHimLapsesAtTheCap(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HIGH_HEALTH);
+        c.setHealth(HIGH_HEALTH);
+        rig.player().teleportTo(c.getX() - 15, c.getY(), c.getZ() - 15);
+        var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.CHASING);
+        zombies.forEach(zombie -> {
+            zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+            zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
+            zombie.setHealth(UNKILLABLE);
+        });
+        long[] firstBlow = {-1};
+        h.onEachTick(() -> { if (firstBlow[0] < 0 && c.getHealth() < c.getMaxHealth()) firstBlow[0] = h.getTick(); });
+        h.succeedWhen(() -> {
+            h.assertTrue(firstBlow[0] >= 0, "No zombie struck him: the scene proves nothing");
+            h.assertTrue(h.getTick() - firstBlow[0] >= RENEW_CAP, "Too early to tell");
+            h.assertTrue(CompanionDanger.dangerous(c), "He is cornered still, " + (h.getTick() - firstBlow[0]) + " ticks after the first blow: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
     }
 }

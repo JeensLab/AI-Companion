@@ -23,8 +23,8 @@ import java.util.Set;
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
  * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
- * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him in the last two seconds (a blow of a mob's hand, not an arrow) corners him, and a corner lasts
- * while a foe is on him. Looked at every half second to a second, and only when something asks: switched off, one boolean.
+ * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him, since the back-off began, with its hand (not an arrow) corners him, and a corner lasts
+ * while a foe is on him, for fifteen seconds at most; a crowd twice his reserve or a boss is no fight to be cornered into by a blow, and its corner is not renewed. Looked at every half second to a second, and only when something asks: switched off, one boolean.
  */
 public final class CompanionDanger {
     /** How far he looks for foes; how many ticks between two looks with a foe in sight and with none. */
@@ -43,8 +43,9 @@ public final class CompanionDanger {
     /** With a bow he shoots from afar and backs off only from a foe within the blade's reach (CompanionArchery); how far from the foes' middle the way away from them is looked for; a blow from a mob this lately makes him back off from any foe in sight; the pause between two path searches. */
     private static final double BOW_START = CompanionArchery.BLADE_RANGE, BOW_STOP = CompanionArchery.BOW_RANGE, AWAY = 6;
     private static final int SHOT_TICKS = 60, SEARCH_EVERY = 10, AIR_TICKS = 20;
-    /** A foe this near is on him: with no step back left from it, or one that has struck him lately (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him. */
+    /** A foe this near is on him: with no step back left from it, or one that has struck him since the back-off began (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him, up to {@code RENEW_TICKS} since the corner began. */
     private static final double ON_HIM = 3;
+    private static final int RENEW_TICKS = 15 * 20;
     /** A crowd this many times his reserve sends him off even in a cave episode. */
     private static final double OVERWHELMING = 2;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
@@ -63,7 +64,7 @@ public final class CompanionDanger {
     private boolean on = Boolean.getBoolean(PROPERTY);
     private List<Mob> foes = List.of();
     private double weight, reserve;
-    private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
+    private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, corneredSince = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
     /** The kind of order held last, at {@code askedAt}: only the same one again within the window is obeyed. */
     private String askedOrder = "";
     /** Ticks off the ground, in a row. */
@@ -71,6 +72,8 @@ public final class CompanionDanger {
     /** Where he stood when the foe on him began to stand over him, and since when: the back-off's headway is measured from here. */
     private Vec3 pressedAt;
     private long pressedSince;
+    /** The companion's tick count when the back-off began: only a blow after it shows that the back-off does not take him clear. */
+    private int backOffTick = Integer.MIN_VALUE / 2;
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
@@ -160,7 +163,8 @@ public final class CompanionDanger {
                 for (Mob foe : foes) weight += weight(foe);
                 reserve = reserve();
                 // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
-                if (now < corneredUntil) for (Mob foe : foes) if (c.distanceToSqr(foe) < ON_HIM * ON_HIM) { corneredUntil = now + CORNERED_TICKS; break; }
+                // Not against a crowd he cannot take (a warden he never strikes would hold him there) and not for ever: after RENEW_TICKS the back-off is tried again.
+                if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming()) for (Mob foe : foes) if (c.distanceToSqr(foe) < ON_HIM * ON_HIM) { corneredUntil = now + CORNERED_TICKS; break; }
                 if (reserve < weight) { holdUntil = now + HOLD; if (c.isProtecting() && !proposed && !obeying) propose(); }
             }
         }
@@ -260,6 +264,7 @@ public final class CompanionDanger {
     void backOffBegan() {
         airTicks = 0;
         pressedAt = null;
+        backOffTick = c.tickCount;
         long now = c.level().getGameTime();
         if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
     }
@@ -275,7 +280,9 @@ public final class CompanionDanger {
     /** Nowhere to step back to: he fights for the next five seconds. */
     void cornered() {
         pressedAt = null;
-        corneredUntil = c.level().getGameTime() + CORNERED_TICKS;
+        long now = c.level().getGameTime();
+        if (now >= corneredUntil) corneredSince = now;
+        corneredUntil = now + CORNERED_TICKS;
         CompanionDiagnostics.event("", "danger_cornered", "weight", weight, "reserve", reserve);
     }
 
@@ -306,7 +313,7 @@ public final class CompanionDanger {
         boolean pressed = false;
         for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
         long now = level.getGameTime();
-        if (pressed && struckByHand() || stalled(pressed, now)) return false;
+        if (pressed && !overwhelming() && struckSinceBackOff() || stalled(pressed, now)) return false;
         Vec3 spot = behindPlayer();
         boolean there = spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED;
         if (!there) {
@@ -322,10 +329,13 @@ public final class CompanionDanger {
         return withdraw(level) || now < searchAt || attempt(null, now);
     }
 
-    /** A mob's own hand struck him in the last forty ticks (the game's last damage source; an arrow or a blast is not): the back-off has not taken him out of its reach. */
-    private boolean struckByHand() {
+    /** A foe on him struck him with its own hand (the game's last damage source; an arrow or a blast is not) after the back-off began: the back-off has not taken him out of its reach. A blow from before it says nothing of it. */
+    private boolean struckSinceBackOff() {
         var source = c.getLastDamageSource();
-        return source != null && source.is(DamageTypes.MOB_ATTACK) && source.getEntity() instanceof Mob;
+        if (source == null || !source.is(DamageTypes.MOB_ATTACK) || c.getLastHurtByMobTimestamp() <= backOffTick) return false;
+        var attacker = c.getLastHurtByMob();
+        for (Mob foe : foes) if (foe == attacker && foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM) return true;
+        return false;
     }
 
     /**
