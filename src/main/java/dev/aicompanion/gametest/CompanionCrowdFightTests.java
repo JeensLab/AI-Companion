@@ -35,7 +35,7 @@ import java.util.List;
 public final class CompanionCrowdFightTests {
     /** The arena (the template "empty" is this wide), its middle, the height of the walls and of the air in a passage, and the times the checks run. */
     private static final int SIZE = 32, MIDDLE = 16, WALL = 8, HIGH = 5, KILL_TICKS = 1800, FIRST_KILL_TICKS = 400, TIMEOUT = 2600;
-    private static final int BLOWS = 3, COLUMN = 2, COLUMN_TICKS = 200, LEAST_CROWD = 3, THROWN = 2, ROOF = 4;
+    private static final int BLOWS = 3, COLUMN = 2, COLUMN_TICKS = 200, LEAST_CROWD = 3, THROWN = 2, ROOF = 4, STILL_A_CROWD = 4, LET_GO_TICKS = 100, ONE_LEFT_TICKS = 30, UNSEEN_TICKS = 15;
     private static final float HURT = 12, WEAK_BLOW = 1;
     /** The corner he stands in: the walls run along the cells east and south of it. */
     private static final int CORNER = 24;
@@ -262,6 +262,69 @@ public final class CompanionCrowdFightTests {
             h.assertTrue(thrown[0] || alive > 0, "The three were dead before he was thrown off, or two at once: the scene shows nothing" + trace);
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "The last of the three was not killed and the column taken down in time" + trace);
             if (thrown[0] && alive == 0 && c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports() && count(c, Items.COBBLESTONE) >= stone) h.succeed();
+        });
+    }
+
+    /**
+     * Thrown off it with the crowd still alive (ticket 166, series r160m 20261031 mobs: nine zombies, dead in a corner 260 ticks after the
+     * fall): the old column is let go while the crowd is about, as a descent that waits for the end of the fight forbids the next column and the retreat. The zombies strike weakly:
+     * the claim is about the column, not about who wins on the ground.
+     */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT)
+    public static void thrownOffTheColumnAmongACrowdHeLetsItGo(GameTestHelper h) { thrownOff(h, TALL, 0); }
+
+    /** Off a column of one block that did not go up whole: it is let go with the crowd still about, and keeps him from nothing. */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT)
+    public static void thrownOffAColumnHalfRaisedHeLetsItGo(GameTestHelper h) { thrownOff(h, 1, 0); }
+
+    /** The same with the crowd losing him for a moment as he falls: the descent asked for then is let go when it is after him again. */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT)
+    public static void thrownOffTheColumnAndLostByTheCrowdForAMomentHeLetsItGo(GameTestHelper h) { thrownOff(h, TALL, UNSEEN_TICKS); }
+
+    private static void thrownOff(GameTestHelper h, int raised, int unseen) {
+        CompanionEntity c = armed(h, CORNER, CORNER);
+        edge(h);
+        List<Zombie> zombies = new ArrayList<>();
+        for (int[] d : CROWD) zombies.add(zombie(h, CORNER + d[0], CORNER + d[1]));
+        for (Zombie zombie : zombies) zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        long[] freeSince = {-1};
+        boolean[] over = {false};
+        int stone = count(c, Items.COBBLESTONE);
+        long[] thrown = {-1};
+        h.onEachTick(() -> {
+            if (over[0]) {
+                if (c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports() && count(c, Items.COBBLESTONE) >= stone) h.succeed();
+                return;
+            }
+            if (thrown[0] >= 0 && h.getTick() - thrown[0] < unseen) for (Zombie zombie : zombies) zombie.setTarget(null);
+            else target(zombies, c);
+            long alive = zombies.stream().filter(Zombie::isAlive).count();
+            int supports = c.getTemporarySupportCount();
+            String trace = " | thrown at " + thrown[0] + ", now " + h.getTick() + ", zombies alive " + alive + ", health " + c.getHealth() + ", he at " + at(h, c) + ", supports " + supports;
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (thrown[0] < 0) {
+                h.assertTrue(alive >= STILL_A_CROWD, "The crowd was thinned before he was thrown off: the scene shows nothing" + trace);
+                if (supports != raised || !c.onGround() || c.getY() < h.absolutePos(new BlockPos(0, 1 + raised, 0)).getY()) return;
+                thrown[0] = h.getTick();
+                place(h, c, rel(h, c.blockPosition()).getX() - THROWN, rel(h, c.blockPosition()).getZ() - THROWN);
+                return;
+            }
+            h.assertTrue(freeSince[0] >= 0 || alive >= LEAST_CROWD, "The crowd was gone before the old column was let go" + trace);
+            if (supports == 0 && !c.isRecoveringSupports() && freeSince[0] < 0) {
+                freeSince[0] = h.getTick();
+                // One of them left is no crowd, and the column is not his again with it about: its descent would keep him from a retreat.
+                zombies.stream().filter(Zombie::isAlive).skip(1).forEach(Zombie::discard);
+            }
+            if (freeSince[0] >= 0) {
+                if (zombies.stream().noneMatch(Zombie::isAlive)) { over[0] = true; return; }
+                h.assertTrue(supports == 0 && !c.isRecoveringSupports(), "The column was taken back with a zombie about" + trace);
+                if (h.getTick() - freeSince[0] < ONE_LEFT_TICKS) return;
+                // The fight is over: he comes back for the blocks of the column.
+                zombies.forEach(Zombie::discard);
+                over[0] = true;
+                return;
+            }
+            else h.assertTrue(freeSince[0] >= 0 || h.getTick() - thrown[0] < LET_GO_TICKS, "The old column was not let go" + trace);
         });
     }
 

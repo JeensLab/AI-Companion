@@ -11,6 +11,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Incremental loaded-section search. Keeps exposed targets spread across the search area. */
 final class CompanionStoneSearch {
@@ -20,9 +21,12 @@ final class CompanionStoneSearch {
     private final int minY;
     private final int maxY;
     private final Deque<Section> pending = new ArrayDeque<>();
+    /** The floors of his own stairs: the face kept for a cell is not one of them, or a wall beside it would be lost. */
+    private final Set<BlockPos> kept;
     private final Map<BlockPos, BlockPos> samples = new LinkedHashMap<>();
 
-    CompanionStoneSearch(ServerLevel level, BlockPos origin, int radius) {
+    CompanionStoneSearch(ServerLevel level, BlockPos origin, int radius, Set<BlockPos> kept) {
+        this.kept = kept;
         this.origin = origin.immutable(); this.radius = Math.clamp(radius, 16, CompanionEntity.MAX_SEARCH_RADIUS);
         minY = Math.max(level.getMinBuildHeight(), origin.getY() - 24);
         maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 32);
@@ -50,7 +54,7 @@ final class CompanionStoneSearch {
                 if (!CompanionWork.isStone(section.getBlockState(x, y & 15, z))) continue;
                 BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
                 long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-                if (dx * dx + dz * dz > (long)radius * radius || !exposed(level, pos)) continue;
+                if (dx * dx + dz * dz > (long)radius * radius || !exposed(level, pos) || kept.contains(pos)) continue;
                 // One starting face per 3x3x3 cell prevents an inaccessible cave nearby from
                 // crowding every reachable cliff out of the result. New faces are added after mining.
                 BlockPos cell = new BlockPos(Math.floorDiv(pos.getX(), 3), Math.floorDiv(pos.getY(), 3), Math.floorDiv(pos.getZ(), 3));

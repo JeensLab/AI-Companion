@@ -294,6 +294,9 @@ public final class CompanionMineSite {
     /** The air of the records the restarts replaced; empty in a save from before it was kept. */
     public Set<BlockPos> dug() { return Collections.unmodifiableSet(dug); }
 
+    /** Air he cut himself beside his stairs (a niche for a bench): his own, no cave to plug when a step is judged later. */
+    void ownAir(BlockPos cell) { if (entrance != null) remember(dug, cell.immutable(), MAX_DUG); }
+
     public void clear() {
         entrance = null;
         above.clear();
