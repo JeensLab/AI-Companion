@@ -23,8 +23,9 @@ import java.util.Set;
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
  * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
- * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him, since the back-off began, with its hand (not an arrow) corners him, and a corner lasts
- * while a foe is on him, for fifteen seconds at most; a crowd twice his reserve or a boss is no fight to be cornered into by a blow, and its corner is not renewed. Looked at every half second to a second, and only when something asks: switched off, one boolean.
+ * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him, since the back-off began, with its hand corners him, and so does a foe that has shot him (an arrow,
+ * a potion, a fireball: it need not be near) after the back-off had {@code SHOT_GRACE} ticks to take him out of its fire; a corner lasts while a foe is on him or a shot keeps coming, for fifteen seconds at most.
+ * A crowd twice his reserve or a boss is no fight to be cornered into by a blow, a shot or a stall, and its corner is not renewed; there the back-off goes on, with a new search every half second. Looked at every half second to a second, and only when something asks: switched off, one boolean.
  */
 public final class CompanionDanger {
     /** How far he looks for foes; how many ticks between two looks with a foe in sight and with none. */
@@ -50,6 +51,8 @@ public final class CompanionDanger {
     private static final double OVERWHELMING = 2;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
     private static final int STALLED_TICKS = 30;
+    /** A shot at him after the back-off began this many ticks ago (three seconds) shows that it does not take him out of the foe's fire; a shot earlier says nothing yet. */
+    private static final int SHOT_GRACE = 60;
     private static final double HEADWAY = 1;
     /** The weight of a boss (always dangerous) and of a mob not in the table. */
     static final int BOSS = 1000, UNKNOWN = 30;
@@ -159,7 +162,7 @@ public final class CompanionDanger {
                 reserve = reserve();
                 // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
                 // Not against a crowd he cannot take (a warden he never strikes would hold him there) and not for ever: after RENEW_TICKS the back-off is tried again.
-                if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming()) for (Mob foe : foes) if (c.distanceToSqr(foe) < ON_HIM * ON_HIM) { corneredUntil = now + CORNERED_TICKS; break; }
+                if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming() && (shotByFoe() || onHim())) corneredUntil = now + CORNERED_TICKS;
                 if (reserve < weight) { holdUntil = now + HOLD; if (c.isProtecting() && !proposed && !obeying) propose(); }
             }
         }
@@ -300,15 +303,15 @@ public final class CompanionDanger {
      * tick); with no player near, or no way to the spot, a step back from the foe on him (CompanionFootwork.withdraw, within six blocks of
      * where he stands) and, when that finds none (a foe it does not see: a bowman, a creeper), a walk of six blocks away from the foes' middle.
      * With nobody on him he walks away the same way. At the spot, or on his way to it, with nobody on him, he is not cornered. In the air
-     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever). Cornered is only what a search found, or a back-off that gets him nowhere under a foe on him ({@link #stalled}): between two searches he waits.
+     * there is nothing to do and a path is not searched; a fall of more than a second corners him (he fights, or swims, as ever). Cornered is only what a search found, a back-off that gets him nowhere under a foe on him ({@link #stalled}) or one he is still shot in ({@link #shotSinceBackOff}): between two searches he waits.
      */
     boolean fallBack(ServerLevel level) {
         if (!c.onGround() && !c.onClimbable()) return ++airTicks <= AIR_TICKS;
         airTicks = 0;
-        boolean pressed = false;
-        for (Mob foe : foes) pressed |= foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM;
+        boolean pressed = onHim();
         long now = level.getGameTime();
-        if (pressed && !overwhelming() && struckSinceBackOff() || stalled(pressed, now)) return false;
+        boolean stalled = stalled(pressed, now);
+        if (!overwhelming() && (stalled || pressed && struckSinceBackOff() || shotSinceBackOff() && reserve < weight)) return false;
         Vec3 spot = behindPlayer();
         boolean there = spot != null && c.position().distanceToSqr(spot) <= ARRIVED * ARRIVED;
         if (!there) {
@@ -323,6 +326,23 @@ public final class CompanionDanger {
         // Between two searches (the last walk is over, the next try not due) he is not cornered: that is known only from a try that found no way.
         return withdraw(level) || now < searchAt || attempt(null, now);
     }
+
+    /** Some foe in sight is within {@link #ON_HIM}. */
+    private boolean onHim() {
+        for (Mob foe : foes) if (foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM) return true;
+        return false;
+    }
+
+    /** The game's last damage source (kept forty ticks) is a shot (not a hand's blow) of a foe in sight: an arrow, a potion, a fireball, a blast. */
+    private boolean shotByFoe() {
+        var source = c.getLastDamageSource();
+        if (source == null || source.is(DamageTypes.MOB_ATTACK)) return false;
+        for (Mob foe : foes) if (foe == source.getEntity() && foe.isAlive()) return true;
+        return false;
+    }
+
+    /** A foe in sight shot him, {@link #SHOT_GRACE} ticks or more after the back-off began: it has had its chance to take him out of the fire and has not, however far the foe stands. Only while what he sees still outweighs him: the crowd at the edge of his sight may be one foe of it at a look, and no danger is no corner to fight from. */
+    private boolean shotSinceBackOff() { return c.getLastHurtByMobTimestamp() - backOffTick > SHOT_GRACE && shotByFoe(); }
 
     /** A foe on him struck him with its own hand (the game's last damage source; an arrow or a blast is not) after the back-off began: the back-off has not taken him out of its reach. A blow from before it says nothing of it. */
     private boolean struckSinceBackOff() {

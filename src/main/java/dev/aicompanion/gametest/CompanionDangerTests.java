@@ -762,11 +762,11 @@ public final class CompanionDangerTests {
     }
 
     /** {@code n} mobs of a kind standing still (no AI) in a row {@code dx} blocks east of him, set on him (so a neutral one counts as a foe), not burning in the day. */
-    private static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx) {
+    static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx) {
         return foes(h, c, type, n, dx, mob -> { });
     }
 
-    private static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx, java.util.function.Consumer<T> shape) {
+    static <T extends net.minecraft.world.entity.Mob> List<T> foes(GameTestHelper h, CompanionEntity c, EntityType<T> type, int n, double dx, java.util.function.Consumer<T> shape) {
         var mobs = new ArrayList<T>();
         for (int i = 0; i < n; i++) {
             var mob = h.spawn(type, 16, 1, 16);

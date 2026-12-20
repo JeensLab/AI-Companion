@@ -29,8 +29,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100;
-    private static final double WEAK_BLOW = 1;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60;
+    private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2;
 
     /**
      * The breach of a cave is being sealed and three zombies (18 against his reserve of 16: a stone sword) wake in the passage he stands in: no climb up the stairs, no standing off,
@@ -124,6 +124,45 @@ public final class CompanionDangerCaveTests {
                 h.assertTrue(hot[0], "The crowd never outweighed him: the scene proves nothing" + trace);
                 h.succeed();
             }
+        });
+    }
+
+    /**
+     * On a trip, six zombies (36 against his reserve of 16: twice it and more) with AI come at him in the chamber, his bag with the blocks of a column in it: the column
+     * (CompanionHighGround, a goal above the work's) must not take the turn with the trip's alarm raised, as it did on a wound (ticket 137): the retreat begins within {@link #RETREAT_TICKS}.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void anOverwhelmingCrowdOnATripSendsHimUpAndNoColumnHoldsTheTurn(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = CompanionMineFightTests.chamber(h, stairs);
+        CompanionMineFightTests.place(c, foot.east(3));
+        CompanionDanger.configure(c, true);
+        List<Zombie> zombies = new ArrayList<>();
+        long begun = h.getTick();
+        long[] woke = {-1};
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            // They come once the trip is under way: the locating of the mine has no alarm. Slower than he is, and with AI, set on him.
+            if (woke[0] < 0) {
+                h.assertTrue(h.getTick() - begun < TIMEOUT / 2, "SETUP: the descent never began, stage " + stage + " | " + report(c));
+                if (stage.isEmpty() || stage.equals("LOCATE")) return;
+                woke[0] = h.getTick();
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(8, 0, k - 3));
+                    zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
+                    zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW_ZOMBIE);
+                    zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+                    zombies.add(zombie);
+                }
+            }
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", task " + c.getLastTaskResult() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if ("RETREAT".equals(stage) || "CLIMB".equals(stage)) { h.succeed(); return; }
+            h.assertTrue(h.getTick() - woke[0] <= RETREAT_TICKS, "The retreat did not begin in " + RETREAT_TICKS + " ticks of the crowd's waking" + trace);
         });
     }
 }
