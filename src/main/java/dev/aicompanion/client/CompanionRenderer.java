@@ -152,6 +152,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
     @Override
     public void render(CompanionEntity entity, float yaw, float partialTick,
             com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
+        // Vanilla normally hides the camera entity, except when it is asleep.
+        if (entity.isSleeping() && CompanionCamera.lookingThrough(entity)) return;
         super.render(entity, yaw, partialTick, pose, buffers, light);
         if (net.minecraft.client.Minecraft.getInstance().screen instanceof CompanionInventoryScreen) return;
         renderDamageNumbers(entity, partialTick, pose, buffers);
