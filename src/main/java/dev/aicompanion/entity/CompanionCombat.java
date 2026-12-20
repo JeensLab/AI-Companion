@@ -249,12 +249,16 @@ final class CompanionCombat {
         if (CompanionPetBonds.belongsTo(c, entity)
                 || c.ownerId != null && entity instanceof net.minecraft.world.entity.OwnableEntity pet && c.ownerId.equals(pet.getOwnerUUID())) return false;
         if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) return false;
-        // Nobody but a player hurts the dragon (EnderDragon.hurt): a blade or an arrow of his is spent for nothing; its crystals are his part.
+        // Nobody but a player hurts the dragon (EnderDragon.hurt): a blade of his is spent for nothing. His arrows and its crystals are CompanionEndCrystals.
         if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) return false;
         if (wakesLava(entity)) return false;
-        boolean neutral = entity instanceof net.minecraft.world.entity.NeutralMob || entity instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin
+        return !neutral(entity) || provoked;
+    }
+
+    /** Endermen, (zombified) piglins and spiders: fought, and named as a foe (CompanionFoeSight), only once they attack. */
+    static boolean neutral(net.minecraft.world.entity.Entity entity) {
+        return entity instanceof net.minecraft.world.entity.NeutralMob || entity instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin
                 || entity instanceof net.minecraft.world.entity.monster.Spider;
-        return !neutral || provoked;
     }
 
     /**

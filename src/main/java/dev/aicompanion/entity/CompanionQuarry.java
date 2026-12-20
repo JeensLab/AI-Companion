@@ -47,7 +47,7 @@ final class CompanionQuarry {
                         boolean safe = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP);
                         for (BlockPos pos : new BlockPos[]{foot.above(2), foot.above(), foot}) {
                             if (!safe) break;
-                            if (rejected.contains(pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
+                            if (rejected.contains(pos) || mineFloor(owner, pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
                             BlockState state = level.getBlockState(pos);
                             if (CompanionWork.isStone(state)) { step.add(pos.immutable()); stepStone++; }
                             else if (soil(state)) step.add(pos.immutable());
@@ -72,6 +72,16 @@ final class CompanionQuarry {
     private static boolean underSomeone(CompanionEntity owner, BlockPos pos) {
         return !owner.level().getEntities(owner, new net.minecraft.world.phys.AABB(pos).expandTowards(0, 1.1, 0),
                 entity -> entity instanceof net.minecraft.world.entity.LivingEntity && entity.isAlive()).isEmpty();
+    }
+
+    /** The floor of a step of his own mine: no stone to take. The record of the mine keeps no dimension, and a mine is dug in the Overworld only. */
+    static boolean mineFloor(CompanionEntity owner, BlockPos pos) {
+        return owner.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && owner.mineSite().carriesStand(pos);
+    }
+
+    /** The same floors all together, for a search over many blocks. */
+    static java.util.Set<BlockPos> mineFloors(CompanionEntity owner) {
+        return owner.level().dimension() == net.minecraft.world.level.Level.OVERWORLD ? owner.mineSite().stairFloors() : java.util.Set.of();
     }
 
     static boolean diggable(BlockState state) { return soil(state) || CompanionWork.isStone(state); }

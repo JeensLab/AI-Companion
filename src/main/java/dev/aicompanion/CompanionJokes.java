@@ -1,5 +1,7 @@
 package dev.aicompanion;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -16,11 +18,12 @@ public final class CompanionJokes {
     private final HashMap<String, Long> toldAt = new HashMap<>();
     private long lastJoke;
     private int delayJitter;
-    private String previous;
+    private Joke previous;
+    private final EnumMap<Theme, Long> lastTheme = new EnumMap<>(Theme.class);
 
     public void reloadBank(List<Joke> lines) { bank = List.copyOf(lines); }
     public void reset(long now, int jitter) {
-        toldAt.clear(); lastJoke = now; delayJitter = jitter; previous = null;
+        toldAt.clear(); lastTheme.clear(); lastJoke = now; delayJitter = jitter; previous = null;
     }
     public static long gap(int minutes, int jitter) {
         long minimum = Math.clamp(minutes, 1, 60) * 60L * 20;
@@ -33,7 +36,7 @@ public final class CompanionJokes {
     }
     private boolean eligible(Joke joke, long now) {
         Long last = toldAt.get(joke.text());
-        return !joke.text().equals(previous) && (last == null || now - last >= HOUR)
+        return (previous == null || !joke.text().equals(previous.text())) && (last == null || now - last >= HOUR)
                 && CompanionJokeBank.valid(joke.text());
     }
     public String poll(long now, int minutes, boolean allowed, int jitter) {
@@ -43,13 +46,24 @@ public final class CompanionJokes {
                        Set<Theme> surroundings, Set<Theme> recent, RandomGenerator random) {
         if (!allowed || !due(now, minutes)) return null;
         var eligible = bank.stream().filter(joke -> eligible(joke, now)).toList();
+        lastTheme.values().removeIf(time -> now - time > dev.aicompanion.entity.CompanionJokeContext.RECENT_TICKS);
+        if (previous != null) {
+            // Still vary consecutive stories at the usual 30-minute interval or when all themes were recent.
+            var different = eligible.stream().filter(joke -> Collections.disjoint(joke.themes(), previous.themes())).toList();
+            if (!different.isEmpty()) eligible = different;
+            if (!lastTheme.isEmpty()) {
+                var fresh = eligible.stream().filter(joke -> Collections.disjoint(joke.themes(), lastTheme.keySet())).toList();
+                if (!fresh.isEmpty()) eligible = fresh;
+            }
+        }
         int total = eligible.stream().mapToInt(joke -> weight(joke, surroundings, recent)).sum();
         if (total == 0) return null;
         int selected = random.nextInt(total);
         for (Joke joke : eligible) {
             selected -= weight(joke, surroundings, recent);
             if (selected >= 0) continue;
-            toldAt.put(joke.text(), now); previous = joke.text(); lastJoke = now; delayJitter = jitter;
+            for (Theme theme : joke.themes()) lastTheme.put(theme, now);
+            toldAt.put(joke.text(), now); previous = joke; lastJoke = now; delayJitter = jitter;
             return joke.text();
         }
         throw new IllegalStateException("Weighted joke selection failed");
