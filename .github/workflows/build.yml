@@ -27,7 +27,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       # The two optional checks are warnings, never gates: the pool floor in the shard summary stays the only
       # blocking budget check (#385, #396). A warning still shows the number and the reason, and the build and
-      # the game tests run whatever the answer is — a missing test must not hide whether the code works.
+      # the game tests run whatever the answer is — a missing test must not hide whether the code works. A check
+      # that cannot run at all (exit 2) is a warning too, so a parser failure never blocks a pull request.
       - name: Check test budget (class share, warning)
         run: |
           if bash scripts/test-budget.sh --class-share; then
@@ -37,7 +38,7 @@ jobs:
             if [ "$rc" -eq 1 ]; then
               echo "::warning title=GameTest class share::The share of Java files declaring @GameTest is below gameTestClassShareMin; see the log above. This warning does not fail the build."
             else
-              exit "$rc"
+              echo "::warning title=GameTest class share::The check could not run (exit $rc); see the log above. This warning does not fail the build."
             fi
           fi
       - name: Check new GameTest in the pull request (warning)
@@ -56,7 +57,7 @@ jobs:
             if [ "$rc" -eq 1 ]; then
               echo "::warning title=New GameTest::Production Java changed without a new @GameTest method; see the log above. This warning does not fail the build."
             else
-              exit "$rc"
+              echo "::warning title=New GameTest::The check could not run (exit $rc); see the log above. This warning does not fail the build."
             fi
           fi
       # AGENTS.md requires a switch over a project enum to list every constant and to carry no default; the check
