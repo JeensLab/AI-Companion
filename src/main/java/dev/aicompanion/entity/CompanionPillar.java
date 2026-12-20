@@ -659,8 +659,8 @@ public final class CompanionPillar {
                 if (back == null) {
                     if (!stands.isEmpty() && owner.work.route.busyAnswers() != busy) return false;
                     failureReason = "Мне нужна помощь со спуском: опоры под чужим блоком недоступны";
-                    String said = owner.getLastTaskResult();
-                    owner.workStatus(said == null || said.isBlank() ? failureReason : said + " " + failureReason);
+                    owner.work.warnPillar(failureReason);
+                    owner.workStatus(failureReason);
                     supports.clear();
                     clearColumn();
                     return true;

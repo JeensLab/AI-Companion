@@ -1133,6 +1133,49 @@ public final class CompanionGatherBlockTests {
         pumpkinBesideProtectedVine(h, 20, false);
     }
 
+    /** A middle support replaced over a closed way keeps the warning in the order's Outcome and last result (review, 408). */
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void middleSupportReplacementWarningReachesTheOutcome(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 14, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        boolean[] replaced = {false};
+        boolean[] succeeded = {false};
+        long[] doneAt = {-1};
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (succeeded[0]) return;
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+            if (!replaced[0] && c.getTemporarySupportCount() >= 8) {
+                List<BlockPos> dirts = new java.util.ArrayList<>();
+                for (int y = GROUND + 1; y <= GROUND + 15; y++) for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (h.getBlockState(pos).is(Blocks.DIRT)) dirts.add(pos);
+                }
+                h.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: dirts=" + dirts.size());
+                placedByPlayer(h, c, dirts.get(5), Blocks.DIRT.defaultBlockState());
+                replaced[0] = true;
+            }
+            var f = future.get();
+            if (f == null || !f.isDone() || c.isRecoveringSupports() || c.getTemporarySupportCount() != 0) return;
+            if (doneAt[0] < 0) doneAt[0] = h.getTick();
+            if (h.getTick() < doneAt[0] + 40) return;
+            String report = f.join().report();
+            h.assertTrue(report.contains("помощь со спуском"), "Outcome lost the descent warning: " + report);
+            h.assertTrue(c.getLastTaskResult().contains("помощь со спуском"), "Last result lost the descent warning: " + c.getLastTaskResult());
+            succeeded[0] = true;
+            h.succeed();
+        });
+    }
+
     private static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;

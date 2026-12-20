@@ -577,35 +577,37 @@ public final class CompanionPillarTests {
         BlockPos target = helper.absolutePos(targetCell);
         BlockPos[] replaced = {null};
         boolean[] ready = {false};
-        boolean[] done = {false};
+        boolean[] succeeded = {false};
         long[] doneTick = {-1};
+        double footY = companion.getY();
         helper.onEachTick(() -> {
-            if (ready[0]) return;
-            var outcome = companion.temporaryPillar().tickTowardCell(target, 64);
-            if (replaced[0] == null && companion.getTemporarySupportCount() >= 8) {
-                List<BlockPos> dirts = supportDirts(helper);
-                helper.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: " + diagnostic(companion));
-                BlockPos support = dirts.get(5);
-                placedByPlayer(helper, companion, support, Blocks.DIRT.defaultBlockState());
-                if (switchOff) companion.setBuildWay(false);
-                if (stairs) {
-                    for (int up = 0; up < 5; up++) {
-                        BlockPos step = new BlockPos(support.getX() + 1 + up, support.getY() - 1 - up, support.getZ());
-                        helper.setBlock(step, Blocks.STONE);
+            if (succeeded[0]) return;
+            if (!ready[0]) {
+                var outcome = companion.temporaryPillar().tickTowardCell(target, 64);
+                if (replaced[0] == null && companion.getTemporarySupportCount() >= 8) {
+                    List<BlockPos> dirts = supportDirts(helper);
+                    helper.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: " + diagnostic(companion));
+                    BlockPos support = dirts.get(5);
+                    placedByPlayer(helper, companion, support, Blocks.DIRT.defaultBlockState());
+                    if (switchOff) companion.setBuildWay(false);
+                    if (stairs) {
+                        for (int up = 0; up < 5; up++) {
+                            BlockPos step = new BlockPos(support.getX() + 1 + up, support.getY() - 1 - up, support.getZ());
+                            helper.setBlock(step, Blocks.STONE_STAIRS.defaultBlockState());
+                        }
                     }
+                    replaced[0] = support;
                 }
-                replaced[0] = support;
+                if (outcome == CompanionPillar.Outcome.READY) {
+                    companion.temporaryPillar().requestCleanup();
+                    ready[0] = true;
+                }
+                return;
             }
-            if (outcome == CompanionPillar.Outcome.READY) {
-                companion.temporaryPillar().requestCleanup();
-                ready[0] = true;
-            }
-        });
-        helper.succeedWhen(() -> {
-            if (replaced[0] == null || !ready[0]) return;
             if (companion.isRecoveringSupports()) return;
-            if (done[0] && helper.getTick() < doneTick[0] + 40) return;
-            done[0] = true; doneTick[0] = helper.getTick();
+            if (doneTick[0] < 0) doneTick[0] = helper.getTick();
+            if (helper.getTick() < doneTick[0] + 40) return;
+            succeeded[0] = true;
             helper.assertTrue(helper.getBlockState(replaced[0]).is(Blocks.DIRT), "The player's middle dirt was destroyed");
             helper.assertTrue(companion.getTemporarySupportCount() == 0, "Cleanup left stale ownership: " + diagnostic(companion));
             if (blocked) {
@@ -613,11 +615,13 @@ public final class CompanionPillarTests {
                 helper.assertTrue(companion.getLastTaskResult().contains("помощь со спуском"), "The player was not told about the descent: " + companion.getLastTaskResult());
                 helper.assertTrue(supportDirts(helper).size() == 6, "Unreachable lower supports were not left whole: " + diagnostic(companion));
                 helper.assertTrue(count(companion, Items.DIRT) == 58, "Blocked descent credited or lost soil: " + count(companion, Items.DIRT));
+                helper.assertTrue(companion.getY() > footY + 1.0D, "He was not left higher on the borrowed block: " + diagnostic(companion));
             } else {
                 helper.assertTrue(supportDirts(helper).size() == 1, "Own supports were left behind: " + diagnostic(companion));
                 helper.assertTrue(count(companion, Items.DIRT) == 63, "The side staircase did not return all own soil: " + count(companion, Items.DIRT));
-                helper.assertTrue(companion.onGround(), "He did not reach the foot of the stairs: " + diagnostic(companion));
+                helper.assertTrue(Math.abs(companion.getY() - footY) < 0.25D, "He did not reach the foot of the stairs: " + diagnostic(companion));
             }
+            helper.succeed();
         });
     }
 

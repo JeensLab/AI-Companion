@@ -584,17 +584,20 @@ final class CompanionPillarPlan {
         return entity.isAlive() && (entity instanceof LivingEntity || entity.canBeCollidedWith());
     }
 
-    /** Stand cells from which this support can be reached and seen; a staircase beside the column is such a way down. */
+    /**
+     * Safe stands beside the column for walking down to a support that a borrowed block hides from the top of the
+     * column. Visibility of that support is checked only after arriving: a straight stair still hides it from its upper
+     * steps, while the lower step sees it (review, 408).
+     */
     static Set<BlockPos> supportStands(CompanionPillar pillar, BlockPos support) {
         Set<BlockPos> cells = new HashSet<>();
-        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -4; dy <= 1; dy++) {
             BlockPos cell = support.offset(dx, dy, dz);
-            if (!CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
+            if (cell.equals(pillar.owner.blockPosition()) || !CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
             double feet = CompanionMiningNavigation.standHeight(pillar.owner, cell);
+            if (feet > support.getY() + 0.1D) continue;
             Vec3 at = new Vec3(cell.getX() + 0.5D, feet, cell.getZ() + 0.5D);
-            if (at.distanceToSqr(support.getCenter()) > REACH_SQR) continue;
-            Vec3 eye = new Vec3(cell.getX() + 0.5D, feet + pillar.owner.getEyeHeight(), cell.getZ() + 0.5D);
-            if (CompanionMiningNavigation.visible(pillar.owner, eye, support)) cells.add(cell.immutable());
+            if (at.distanceToSqr(support.getCenter()) <= REACH_SQR) cells.add(cell.immutable());
         }
         return cells;
     }
