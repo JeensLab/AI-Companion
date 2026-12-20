@@ -594,6 +594,92 @@ public final class CompanionDangerTests {
         });
     }
 
+    /** His refusals are not proposals: the player's bare yes after one asks the attack again, so no line may sound like «давай отойдём» or «сначала подлечиться». */
+    @GameTest(template = "empty")
+    public static void theRefusalLinesNeverProposeToRetreatOrToHeal(GameTestHelper h) {
+        for (Event event : List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH))
+            for (String line : event.lines())
+                for (String stem : List.of("давай", "отойд", "отход", "подлеч", "бежим", "уйд", "уход"))
+                    h.assertTrue(!line.toLowerCase(java.util.Locale.ROOT).contains(stem), event + " line «" + line + "» sounds like a proposal («" + stem + "»)");
+        h.succeed();
+    }
+
+    /** The name after the yes is no word of its own; a yes to a different question, or a no, is still not a yes; the drop order is kept with its item. */
+    @GameTest(template = "empty")
+    public static void aYesWithTheNameAfterItAsksTheHeldOrderAgainAndNoOtherPhraseDoes(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        var report = "План остановлен: " + Event.DANGER.lines().get(0);
+        long tick = 1000;
+        for (String yes : List.of("да, Олег", "давай, олег!", "Да Олег", "ну да, Олег.", "Олег, да")) {
+            CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, tick);
+            h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm(yes, tick + 30, "Олег")), "«" + yes + "» was not a yes");
+            tick += 1000;
+        }
+        // A name with a digit or a hyphen is taken off the same way.
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, tick);
+        h.assertTrue("companion guard".equals(CompanionDangerAnswer.confirm("да, Олег-2", tick + 30, "Олег-2")), "A yes with a hyphenated name was not taken");
+        for (String no : List.of("давай драться", "да ну его", "нет", "нет, Олег", "Олег", "да, не надо", "давай не надо, Олег")) {
+            tick += 1000;
+            CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, tick);
+            h.assertTrue(CompanionDangerAnswer.confirm(no, tick + 30, "Олег") == null, "«" + no + "» was taken for a yes");
+        }
+        tick += 1000;
+        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_drop", 0, 3, "minecraft:string")), report, tick);
+        String command = CompanionDangerAnswer.confirm("да", tick + 30, "Олег");
+        h.assertTrue("companion work hunt_drop 3 minecraft:string".equals(command), "The held drop order was kept as: " + command);
+        var plan = dev.aicompanion.client.CompanionLocalCommands.actions(command);
+        h.assertTrue(plan.size() == 1 && "hunt_drop".equals(plan.get(0).type()) && plan.get(0).count() == 3 && "minecraft:string".equals(plan.get(0).item()), "The command does not run the drop order again: " + plan);
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** A hunt for a drop is an order to attack like the hunt of monsters: held once in danger with his line, obeyed when asked again, and then it mines the drop. */
+    @GameTest(template = "empty", batch = "danger_drop", timeoutTicks = 600)
+    public static void anOrderForADropInDangerIsHeldOnceAndTheRepeatGetsTheDrop(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        var zombies = crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> {
+            var result = CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 1);
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && isDangerLine(result.message()), "The hunt for a drop was not held with his line: " + result.status() + ", " + result.message());
+            h.assertTrue(!c.isWorking() && !hurt(zombies), "The hunt for a drop began");
+        });
+        h.runAfterDelay(5 + 60, () -> {
+            var again = CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 1);
+            h.assertTrue(again.success(), "The repeat after three seconds was held again: " + again.status() + ", " + again.message());
+        });
+        h.runAfterDelay(5 + 80, () -> h.assertTrue(c.isWorking() && !CompanionDanger.dangerous(c), "He is not on the hunt, or he holds off from it: working " + c.isWorking()));
+        h.succeedWhen(() -> h.assertTrue(hurt(zombies) && carried(c, Items.ROTTEN_FLESH) >= 1, "No flesh in his bag, hurt " + hurt(zombies)));
+    }
+
+    /** A hunt for a drop that was on foot before the crowd came is the order's fight, as a hunt of monsters is: he does not step off it. */
+    @GameTest(template = "empty", batch = "danger_drop_on", timeoutTicks = 300)
+    public static void aHuntForADropOnFootIsNotHeldOffWhenACrowdComes(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        crowd(h, c, 1, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 20).success(), "A lone zombie held the hunt for a drop"));
+        h.runAfterDelay(10, () -> crowd(h, c, 4, 2.5));
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(c.isWorking(), "The hunt ended");
+            h.assertTrue(!CompanionDanger.dangerous(c), "He holds off from the hunt he is ordered on: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[0] < CompanionDanger.scales(c)[1], "The crowd does not outweigh him, the test says nothing: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** The window is for the kind of order that was held: a guard held, a hunt asked next is held in its turn, and a drop after a hunt too. */
+    @GameTest(template = "empty", batch = "danger_kinds", timeoutTicks = 300)
+    public static void anotherKindOfOrderWithinTheWindowIsHeldInItsTurn(GameTestHelper h) {
+        var rig = rig(h, true); var c = rig.companion();
+        crowd(h, c, 5, 2);
+        h.runAfterDelay(5, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "protect", "", 1).status() == CompanionActionResult.Status.BLOCKED, "The guard was not held"));
+        h.runAfterDelay(25, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1).status() == CompanionActionResult.Status.BLOCKED, "A hunt after the held guard was obeyed"));
+        h.runAfterDelay(45, () -> h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 1).status() == CompanionActionResult.Status.BLOCKED, "A drop after the held hunt was obeyed"));
+        h.runAfterDelay(65, () -> {
+            h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 1).success(), "The drop asked again was held");
+            h.succeed();
+        });
+    }
+
     private static boolean isDangerLine(String message) {
         return Event.DANGER.lines().contains(message) || Event.DANGER_ARMOUR.lines().contains(message) || Event.DANGER_HEALTH.lines().contains(message);
     }
@@ -601,6 +687,12 @@ public final class CompanionDangerTests {
     /** Some zombie was last hurt by an arrow (not by a blade). */
     private static boolean shot(List<Zombie> zombies) {
         return zombies.stream().anyMatch(zombie -> zombie.getLastDamageSource() != null && zombie.getLastDamageSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow);
+    }
+
+    private static int carried(CompanionEntity c, net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
     }
 
     private static boolean hurt(List<Zombie> zombies) { return zombies.stream().anyMatch(zombie -> zombie.getHealth() < zombie.getMaxHealth()); }

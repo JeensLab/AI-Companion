@@ -79,7 +79,9 @@ public final class CompanionActionExecutor {
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
         return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)).thenApply(report -> {
             // A held attack order (CompanionDanger) can be confirmed by a bare «да» for five seconds (CompanionDangerAnswer).
-            CompanionDangerAnswer.noted(planned, report, client.level == null ? 0 : client.level.getGameTime());
+            // This runs off the client thread: the level is read once, it can be gone (left the world) between two reads.
+            var level = client.level;
+            CompanionDangerAnswer.noted(planned, report, level == null ? 0 : level.getGameTime());
             return report;
         });
     }

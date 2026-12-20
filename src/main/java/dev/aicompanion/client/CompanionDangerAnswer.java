@@ -33,6 +33,7 @@ public final class CompanionDangerAnswer {
         if (report == null || !saysDanger(report)) return;
         for (PlannedAction action : actions) {
             if ("hunt_mobs".equals(action.type())) { held = "companion work hunt_mobs 1 resources"; heldAt = tick; return; }
+            if ("hunt_drop".equals(action.type()) && !action.item().isBlank()) { held = "companion work hunt_drop " + action.count() + " " + action.item(); heldAt = tick; return; }
             if ("protect".equals(action.type())) { held = "companion guard"; heldAt = tick; return; }
         }
     }
@@ -69,10 +70,17 @@ public final class CompanionDangerAnswer {
     /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model. */
     public static boolean isYes(String text, String name) { return YES.contains(plain(text, name)); }
 
+    /** The phrase as bare words; the companion's name is taken off the front («Олег, давай») or the back («да, Олег»). */
     private static String plain(String text, String name) {
-        String said = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\s]", " ").trim().replaceAll("\\s+", " ");
-        String own = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !own.isEmpty() && said.startsWith(own + " ") ? said.substring(own.length() + 1) : said;
+        String said = words(text), own = words(name);
+        if (own.isEmpty()) return said;
+        if (said.startsWith(own + " ")) return said.substring(own.length() + 1);
+        return said.endsWith(" " + own) ? said.substring(0, said.length() - own.length() - 1) : said;
+    }
+
+    /** Lower case, «ё» as «е», anything but letters (punctuation, digits, a hyphen) as a space, the spaces single. */
+    private static String words(String text) {
+        return text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\s]", " ").trim().replaceAll("\\s+", " ");
     }
 
     /** A word for leaving: the bare yes or one of {@link #FLEE}. */

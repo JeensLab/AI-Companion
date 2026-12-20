@@ -19,9 +19,9 @@ import java.util.Set;
  * hostile mobs he can see, after Borya's «Уверенность» (borya/3-combat.md). Dangerous: the reserve is the smaller. Dangerous and not ordered,
  * he does not strike (CompanionCombat.leavesAlone) and backs off: behind the player when he is near, else away from the foe, and on a mine
  * trip by the trip's own retreat (CompanionExpeditionDanger). A standing guard order stays in force: guarding, he does not hold off but proposes
- * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, protect) in danger is held once with a line of his
- * own; the same order again within five seconds of that line, or one already on foot (a hunt), is obeyed until the fight is over: ten seconds
- * with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
+ * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
+ * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
+ * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
  * to him yet (what he hears is ticket 85). Looked at every half second to a second, and only when something asks: switched off, one boolean.
  */
 public final class CompanionDanger {
@@ -57,6 +57,8 @@ public final class CompanionDanger {
     private List<Mob> foes = List.of();
     private double weight, reserve;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
+    /** The kind of order held last, at {@code askedAt}: only the same one again within the window is obeyed. */
+    private String askedOrder = "";
     /** Ticks off the ground, in a row. */
     private int airTicks;
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
@@ -77,7 +79,7 @@ public final class CompanionDanger {
     public static void configure(CompanionEntity companion, boolean on) {
         CompanionDanger danger = companion.combat.danger;
         danger.on = on;
-        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; }
+        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; }
     }
 
     /** Whether he holds back from a fight now, by a look made this tick (the GameTests and the orders; the goals use the look of the last half second). */
@@ -97,7 +99,7 @@ public final class CompanionDanger {
     public static double[] scales(CompanionEntity companion) { return new double[] {companion.combat.danger.reserve, companion.combat.danger.weight}; }
 
     /**
-     * He holds back from a fight (CompanionCombat.leavesAlone): dangerous, not ordered into it (an order on foot, a hunt, or one obeyed), not
+     * He holds back from a fight (CompanionCombat.leavesAlone): dangerous, not ordered into it (an order on foot, a hunt of either kind, or one obeyed), not
      * cornered, and not in the middle of a trip's climb or retreat, whose own fight rules stand. On a trip it only takes him off the fight, so the
      * trip's retreat can start ({@link #tripAlarm}).
      */
@@ -106,7 +108,7 @@ public final class CompanionDanger {
         long now = c.level().getGameTime();
         boolean hot = look(now);
         // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
-        if (!hot || obeying || now < corneredUntil || c.work.isHunting() || c.isProtecting() || c.isUnderWater()) return false;
+        if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater()) return false;
         var trip = c.work.expedition;
         return !(trip.retreating() || trip.climbing() || trip.active() && "LOCATE".equals(trip.stageName()));
     }
@@ -203,8 +205,8 @@ public final class CompanionDanger {
     CompanionActionResult holds(String order) {
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too.
-        if (STOPS.contains(order)) { obeying = false; askedAt = Long.MIN_VALUE / 2; return null; }
-        if (!order.equals("hunt_mobs") && !order.equals("protect")) return null;
+        if (STOPS.contains(order)) { obeying = false; askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
+        if (!order.equals("hunt_mobs") && !order.equals("hunt_drop") && !order.equals("protect")) return null;
         long now = c.level().getGameTime();
         looked = Long.MIN_VALUE / 2;
         look(now);
@@ -212,12 +214,12 @@ public final class CompanionDanger {
         if (foes.isEmpty() || reserve >= weight) holdUntil = Long.MIN_VALUE / 2;
         if (!holdsOff()) return null;
         long asked = sentTick >= 0 ? sentTick : now;
-        if (asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
-            obeying = true; lastFoe = now; askedAt = Long.MIN_VALUE / 2;
+        if (order.equals(askedOrder) && asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
+            obeying = true; lastFoe = now; askedAt = Long.MIN_VALUE / 2; askedOrder = "";
             CompanionDiagnostics.event("", "danger_obeyed", "order", order, "weight", weight, "reserve", reserve);
             return null;
         }
-        askedAt = now;
+        askedAt = now; askedOrder = order;
         CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER);
         CompanionDiagnostics.event("", "danger_held", "order", order, "weight", weight, "reserve", reserve, "reason", reason.name());
         return CompanionActionResult.blocked(c.social.quip(reason));
