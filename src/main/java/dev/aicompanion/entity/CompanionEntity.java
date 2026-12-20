@@ -1343,7 +1343,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** A gate he opened is shut when he is taken out of the world in the middle of it: a goal is not stopped then. */
     @Override public void remove(net.minecraft.world.entity.Entity.RemovalReason reason) {
-        gateGoal.shutBehind();
+        gateGoal.removed();
         super.remove(reason);
     }
 

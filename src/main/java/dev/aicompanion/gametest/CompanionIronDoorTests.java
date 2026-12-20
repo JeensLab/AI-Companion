@@ -37,7 +37,7 @@ import java.util.HashMap;
  * on each side opens it (the lever is put back after he passes, the door shuts after him, there and back); with one on one side only the
  * passage is one-way and he does not take it; a lever four blocks off is never touched; with the switch off the door is a wall. With
  * nothing to open it a door inside a generated structure is broken by his pickaxe in real time, or walked round when that is not much
- * longer; a door outside the structures (or in a village) is never broken.
+ * longer; any other door, and a stronghold's within a building of the player's, is never broken.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -86,6 +86,16 @@ public final class CompanionIronDoorTests {
     private static BlockPos button(GameTestHelper h, boolean east) {
         BlockPos at = new BlockPos(east ? WALL + 1 : WALL - 1, 6, DOOR_Z - 1);
         h.setBlock(at, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.WALL).setValue(ButtonBlock.FACING, east ? Direction.EAST : Direction.WEST));
+        return at;
+    }
+
+    /**
+     * A lever in a notch of the wall's own plane, on the south side of the block over the door: it powers that block and with it the door, it
+     * counts for both sides of the door, and is seen from both sides (the frame's levers are hidden by the wall from the far side).
+     */
+    private static BlockPos planeLever(GameTestHelper h) {
+        BlockPos at = new BlockPos(WALL, 8, DOOR_Z + 1);
+        h.setBlock(at, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.SOUTH));
         return at;
     }
 
@@ -159,18 +169,42 @@ public final class CompanionIronDoorTests {
         });
     }
 
-    /** A lever on each side: pulled to pass and put back as it was, both of them, and the door is shut after. */
+    /** A lever in the wall's plane (it serves both sides): pulled to pass and put back as it was once he is through, there and back, the door shut after. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void aLeverIsPulledAndPutBackAsItWas(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
-        BlockPos west = lever(h, false, DOOR_Z - 1), east = lever(h, true, DOOR_Z - 1);
+        BlockPos lever = planeLever(h);
         door(h);
-        boolean[] pulled = {false, false};
-        h.onEachTick(() -> { pulled[0] |= h.getBlockState(west).getValue(LeverBlock.POWERED); pulled[1] |= h.getBlockState(east).getValue(LeverBlock.POWERED); });
+        int[] pulls = {0};
+        boolean[] was = {false};
+        h.onEachTick(() -> {
+            boolean on = h.getBlockState(lever).getValue(LeverBlock.POWERED);
+            if (on && !was[0]) pulls[0]++;
+            was[0] = on;
+        });
         thereAndBack(h, c, () -> {
-            h.assertTrue(pulled[0] && pulled[1], "A lever was never pulled: west " + pulled[0] + ", east " + pulled[1]);
-            h.assertFalse(h.getBlockState(west).getValue(LeverBlock.POWERED), "The west lever was left pulled");
-            h.assertFalse(h.getBlockState(east).getValue(LeverBlock.POWERED), "The east lever was left pulled");
+            h.assertTrue(pulls[0] >= 2, "The lever was pulled " + pulls[0] + " times, there and back wants two");
+            h.assertFalse(h.getBlockState(lever).getValue(LeverBlock.POWERED), "The lever was left pulled");
+        });
+    }
+
+    /**
+     * The way turns right after the door (a second wall at x 17 leaves a corridor along z): he is through the door at a block and not
+     * further along its axis, and the lever he pulled is put back all the same, the door shut (it stood open and the lever on for ever).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aLeverIsPutBackWhenThePathTurnsRightAfterTheDoor(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        box(h, WALL + 2, 6, 0, WALL + 2, 9, 14, Blocks.STONE_BRICKS);
+        BlockPos lever = planeLever(h);
+        door(h);
+        boolean[] pulled = {false}, opened = {false};
+        h.onEachTick(() -> { pulled[0] |= h.getBlockState(lever).getValue(LeverBlock.POWERED); opened[0] |= isOpen(h); });
+        h.succeedWhen(() -> {
+            h.assertTrue(along(h, c) > 3, "Not through and round the corner: at " + c.blockPosition().toShortString());
+            h.assertTrue(pulled[0] && opened[0], "The lever was never pulled, the door never open");
+            h.assertFalse(h.getBlockState(lever).getValue(LeverBlock.POWERED), "The lever was left pulled");
+            h.assertFalse(isOpen(h), "The door was left open");
         });
     }
 
@@ -259,7 +293,7 @@ public final class CompanionIronDoorTests {
         });
     }
 
-    /** The same door with a way round that is hardly longer (a gap three blocks off): walked round, the door left standing. */
+    /** The same door with a way round that is hardly longer (a gap two blocks off): walked round, the door left standing. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aStructureDoorWithAShortWayRoundIsWalkedAround(GameTestHelper h) {
         CompanionEntity c = arena(h, DOOR_Z + 2);
@@ -268,6 +302,107 @@ public final class CompanionIronDoorTests {
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         h.onEachTick(() -> h.assertTrue(doorStands(h), "The door was broken though the way round is short"));
         h.succeedWhen(() -> h.assertTrue(across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»"));
+    }
+
+    /** The order is called off in the middle of the swings: no swing after it, the door stands, the pickaxe is back where it was. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void aCallOffStopsTheBreakingAtOnce(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        long[] stopped = {-1};
+        h.onEachTick(() -> {
+            long now = h.getLevel().getGameTime();
+            if (stopped[0] < 0) {
+                if (c.getMainHandItem().is(Items.IRON_PICKAXE)) { stopped[0] = now; c.setFollowing(false); c.getNavigation().stop(); }
+                return;
+            }
+            h.assertTrue(doorStands(h), "The door was broken after the call-off");
+            if (now - stopped[0] > 5) h.assertFalse(c.getMainHandItem().is(Items.IRON_PICKAXE), "The pickaxe is still in his hand after the call-off");
+        });
+        h.succeedWhen(() -> h.assertTrue(stopped[0] >= 0 && h.getLevel().getGameTime() - stopped[0] > 80, "Not yet"));
+    }
+
+    /** Someone opens the door while he swings at it: he does not finish it, he walks through the open door. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDoorOpenedMeanwhileIsNotBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        boolean[] opened = {false};
+        h.onEachTick(() -> {
+            if (!opened[0] && c.getMainHandItem().is(Items.IRON_PICKAXE)) {
+                opened[0] = true;
+                var leaf = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.OPEN, true);
+                h.setBlock(DOOR, leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
+                h.setBlock(DOOR.above(), leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+            }
+            if (opened[0]) h.assertTrue(doorStands(h), "The door opened by someone else was broken");
+        });
+        h.succeedWhen(() -> h.assertTrue(opened[0] && across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»"));
+    }
+
+    /** A stronghold's door with a button on his side only: the button is pressed and he is through, the pickaxe stays in the bag, the door stands. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aStructureDoorWithAButtonOnHisSideIsPressedNotBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        BlockPos west = button(h, false);
+        door(h);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        boolean[] pressed = {false};
+        h.onEachTick(() -> {
+            pressed[0] |= powered(h, west);
+            h.assertTrue(doorStands(h), "The door was broken with a button beside him");
+        });
+        h.succeedWhen(() -> h.assertTrue(pressed[0] && across(h, c), "Not across by the button: pressed " + pressed[0] + ", at " + c.blockPosition().toShortString()));
+    }
+
+    /** A stronghold's door within a building of the player's (a chest of his by it) is his: not broken, a wall. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aStrongholdDoorInAPlayersBuildingIsNeverBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        BlockPos chest = new BlockPos(12, 6, 14);
+        h.setBlock(chest, Blocks.CHEST);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(chest)),
+                Blocks.STONE.defaultBlockState(), owner(h, c)));
+        h.onEachTick(() -> {
+            h.assertTrue(doorStands(h), "The door in the player's building was broken");
+            h.assertTrue(along(h, c) < -.4, "He went through the player's door: " + c.blockPosition().toShortString());
+        });
+        h.runAfterDelay(400, h::succeed);
+    }
+
+    /**
+     * A lever within two blocks that does not open the door (it drives something else): pulled once, put back, and not pulled again after the
+     * door's wait is over (there was a second pull every twenty seconds).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aLeverThatDidNotOpenTheDoorIsNotPulledAgain(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        BlockPos stray = lever(h, false, DOOR_Z - 2);
+        button(h, true);
+        door(h);
+        int[] pulls = {0};
+        boolean[] was = {false};
+        h.onEachTick(() -> {
+            boolean on = h.getBlockState(stray).getValue(LeverBlock.POWERED);
+            if (on && !was[0]) pulls[0]++;
+            was[0] = on;
+            h.assertTrue(along(h, c) < -.4, "He went through a door nothing opened: " + c.blockPosition().toShortString());
+        });
+        // The player calls him again after the door's wait is over (the first refusal lasts 400 ticks).
+        h.runAfterDelay(500, () -> { c.getNavigation().stop(); c.setFollowing(false); c.setFollowing(true); });
+        h.runAfterDelay(700, () -> {
+            h.assertTrue(pulls[0] == 1, "The lever was pulled " + pulls[0] + " times");
+            h.succeed();
+        });
     }
 
     /** A door outside every structure is the player's: with a pickaxe in the bag and no way round, it is not broken and he stays out. */

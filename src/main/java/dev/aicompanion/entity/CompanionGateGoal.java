@@ -106,6 +106,12 @@ final class CompanionGateGoal extends Goal {
         opened = false; passed = false; forgetTime = 0;
     }
 
+    /** He is taken out of the world: the gate he opened is shut, the iron door's lever put back (ticket 35). */
+    void removed() {
+        shutBehind();
+        iron.removed();
+    }
+
     /** A shut wooden gate he may open by hand: no redstone signal decides it. */
     private static boolean shutByHand(net.minecraft.world.level.Level level, BlockPos at) {
         BlockState state = level.getBlockState(at);
