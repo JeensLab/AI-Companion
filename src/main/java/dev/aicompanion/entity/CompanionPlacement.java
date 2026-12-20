@@ -22,7 +22,10 @@ final class CompanionPlacement {
     /** The bench is taken up again at once: a cell that shuts the way back for that while is a last resort, not a refusal. */
     boolean takenUpAtOnce;
 
-    CompanionPlacement(CompanionEntity c) { this.c = c; }
+    /** The niche cut in the wall of his mine's stairs for a block with no free cell (ticket 170). */
+    final CompanionNiche niche;
+
+    CompanionPlacement(CompanionEntity c) { this.c = c; niche = new CompanionNiche(c); }
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {
@@ -280,6 +283,16 @@ final class CompanionPlacement {
         if (CompanionMineSite.mineCells(c.mineSite()).contains(cell)) c.mineSite().temporary(cell);
     }
 
+    /** A cell {@code dy} blocks above or below his feet that a block of his can go in from where he is: two up or down only as near as a player reaches. */
+    static boolean inReach(CompanionEntity c, BlockPos pos, int dy) { return c.distanceToSqr(pos.getCenter()) <= (Math.abs(dy) == 2 ? 3.2 * 3.2 : 16); }
+
+    /** Nothing but the cell itself stands on the line from his eyes to its centre. */
+    static boolean lineClear(ServerLevel level, CompanionEntity c, BlockPos pos) {
+        var hit = level.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
+        return hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {
         BlockState state = block.defaultBlockState();
         int returnHeight = CompanionMiningNavigation.provenReturnHeight(c);
@@ -303,10 +316,8 @@ final class CompanionPlacement {
                 if (!serverLevel.getFluidState(pos).isEmpty() || !serverLevel.getWorldBorder().isWithinBounds(pos)) continue;
                 if (!serverLevel.getBlockState(pos.below()).isFaceSturdy(serverLevel, pos.below(), Direction.UP)) continue;
                 if (!state.canSurvive(serverLevel, pos)) continue;
-                if (c.distanceToSqr(pos.getCenter()) > (Math.abs(dy) == 2 ? 3.2 * 3.2 : 16)) continue;
-                var hit = serverLevel.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter(),
-                        net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
-                if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS && !hit.getBlockPos().equals(pos)) continue;
+                if (!inReach(c, pos, dy)) continue;
+                if (!lineClear(serverLevel, c, pos)) continue;
                 if (block instanceof net.minecraft.world.level.block.ChestBlock) {
                     if (!serverLevel.getBlockState(pos.above()).getCollisionShape(serverLevel, pos.above()).isEmpty()) continue;
                     boolean adjacentChest = false;

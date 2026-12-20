@@ -13,7 +13,9 @@ import net.minecraft.util.valueproviders.ConstantFloat;
 import javax.sound.sampled.*;
 import java.nio.ByteBuffer;
 import java.util.*;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import dev.aicompanion.client.VoicePcm.Pcm;
 import dev.aicompanion.AICompanionMod;
 import com.mojang.blaze3d.audio.Channel;
@@ -54,20 +56,28 @@ public final class CompanionVoiceAudio {
         for (Voice voice : List.copyOf(ACTIVE)) if (!voice.done.isDone()) { client.getSoundManager().stop(voice); voice.finish(); cut++; }
         dev.aicompanion.CompanionDiagnostics.event(null, event, "cut", cut);
     }
-    public static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world) {
+    public static CompletableFuture<Void> play(byte[] wav, UUID speakerId, Object world) { return play(() -> VoicePcm.decode(wav), speakerId, world, () -> true); }
+
+    /**
+     * As {@link #play(byte[], UUID, Object)}, the audio from {@code decode}, run off the client thread: null drops the sound.
+     * {@code mayStart} is asked on the client thread right before the sound starts: false drops it.
+     */
+    static CompletableFuture<Void> play(Callable<Pcm> decode, UUID speakerId, Object world, BooleanSupplier mayStart) {
         CompletableFuture<Void> done = new CompletableFuture<>();
         // Decoding and envelope analysis must not stall a client tick or a rendered frame.
         CompletableFuture.supplyAsync(() -> {
-            try { Pcm pcm = VoicePcm.decode(wav); return new Prepared(pcm, new CompanionSpeechEnvelope(pcm)); }
+            try { Pcm pcm = decode.call(); return pcm == null ? null : new Prepared(pcm, new CompanionSpeechEnvelope(pcm)); }
             catch (Exception error) { throw new java.util.concurrent.CompletionException(error); }
         }).whenComplete((prepared, error) -> {
             if (error != null) { done.completeExceptionally(error); return; }
+            if (prepared == null) { done.complete(null); return; }
             Minecraft.getInstance().execute(() -> {
                 var client = Minecraft.getInstance(); var speaker = speaker();
                 if (hushed) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
                 if (done.isDone() || client.level != world || !audible(speaker) || !speaker.getUUID().equals(speakerId)
                         || client.options.getSoundSourceVolume(SoundSource.VOICE) == 0 || client.options.getSoundSourceVolume(SoundSource.MASTER) == 0) { done.complete(null); return; }
                 try {
+                    if (!mayStart.getAsBoolean()) { done.complete(null); return; }
                     Voice voice = new Voice(speaker, prepared, done);
                     ACTIVE.add(voice); client.getSoundManager().play(voice);
                 } catch (Exception playbackError) { done.completeExceptionally(playbackError); }

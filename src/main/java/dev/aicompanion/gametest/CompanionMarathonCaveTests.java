@@ -91,11 +91,12 @@ public final class CompanionMarathonCaveTests {
         a.script.run("cave-torches", watch::summary);
     }
 
-    /** «Сделай железную кирку» with an empty bag: wood, stone, iron in the cave, a furnace, the pickaxe — and back up. */
+    /** «Сделай железную кирку» with an empty bag: wood, stone, three irons in sight on the meadow, a furnace, the pickaxe. (The iron in the cave is out of sight from the meadow.) */
     @GameTest(template = "marathon_cave", batch = "marathon", timeoutTicks = 36000)
     public static void anIronPickaxeFromAnEmptyBag(GameTestHelper h) {
         cave(h);
         var a = new MarathonArena(h, X, Y, Z, 54, 46, 56, 47, 32);
+        for (int x = 58; x <= 60; x++) h.setBlock(a.cell(x, a.ground(x, 44), 44), Blocks.IRON_ORE);
         var watch = a.watch;
         a.script
                 .ask("Сделай железную кирку", null, 20 * 1500)
@@ -108,11 +109,14 @@ public final class CompanionMarathonCaveTests {
         a.script.run("cave-iron-pickaxe", watch::summary);
     }
 
-    /** «Добудь железо и переплавь» from the meadow: the iron is in the cave's far chamber; ingots by the bag, then back up. */
+    /** «Добудь железо и переплавь» from the cave's far chamber, the iron in its walls in sight; ingots by the bag, then back up. */
     @GameTest(template = "marathon_cave", batch = "marathon", timeoutTicks = 20000)
     public static void ironFromTheCaveSmelted(GameTestHelper h) {
         cave(h);
         var a = new MarathonArena(h, X, Y, Z, 56, 44, 57, 46, 32);
+        // He is down in chamber B, where the iron in its walls is in his sight (from the meadow it is not), and comes out with it.
+        var below = h.absoluteVec(a.spot(41.5, FLOOR, 42.5));
+        a.oleg.teleportTo(below.x, below.y, below.z);
         a.oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         a.oleg.setItem(0, new ItemStack(Items.OAK_LOG, 6));
         var watch = a.watch;

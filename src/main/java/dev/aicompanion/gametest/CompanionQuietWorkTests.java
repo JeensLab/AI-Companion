@@ -113,6 +113,26 @@ public final class CompanionQuietWorkTests {
         String smelt=CompanionDialogue.summarize(craft,"План остановлен: Не удалось забрать плавку из печи.\nДобыча земли завершена: добыл 4 блоков.");
         h.assertTrue(smelt.equals("Не удалось забрать плавку из печи."),"A later line was spoken: "+smelt);h.succeed();
     }
+    @GameTest(template = "empty")
+    public static void houseSiteRefusalNamesTheBuildingCatalogue(GameTestHelper h) {
+        var house = List.of(new PlannedAction("build_house", 0, 1, ""));
+        String reason = "Не нашёл ровную свободную площадку 7×7 рядом. Давай выберем место попросторнее.";
+        String stopped = "План остановлен: " + reason;
+        String bound = CompanionDialogue.summarize(house, stopped, "Ctrl + K");
+        h.assertTrue(bound.startsWith(reason) && bound.contains("«Постройки»") && bound.contains("Ctrl + K"),
+                "The refusal should keep the reason and name the catalogue shortcut: " + bound);
+        String unbound = CompanionDialogue.summarize(house, stopped, "");
+        h.assertTrue(unbound.startsWith(reason) && unbound.contains("«Постройки» в задачах компаньона"),
+                "The menu route should work without a shortcut: " + unbound);
+        String materials = "План остановлен: Не хватает брёвен.";
+        h.assertTrue(CompanionDialogue.summarize(house, materials, "Ctrl + K").equals(CompanionDialogue.summarize(house, materials)),
+                "A material shortage should keep its own reply");
+        var pen = List.of(new PlannedAction("build_pen", 0, 1, ""));
+        h.assertTrue(CompanionDialogue.summarize(pen, stopped, "Ctrl + K").equals(CompanionDialogue.summarize(pen, stopped)),
+                "A pen may use the same site refusal and has its own building rules");
+        h.succeed();
+    }
+
     /** Issue 61 (stream 01.11): his own cooking was told aloud with the furnaces' places and the whole bag. */
     @GameTest(template="empty")
     public static void furnacePlacesAreNotSpoken(GameTestHelper h) {

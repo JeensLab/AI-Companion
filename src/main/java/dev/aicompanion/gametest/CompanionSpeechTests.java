@@ -26,6 +26,30 @@ public final class CompanionSpeechTests {
     private static final PlannedAction ONE_IRON = new PlannedAction("mine_ore", 0, 1, "minecraft:iron_ore");
 
     @GameTest(template = "empty")
+    public static void modelVoiceUsesThreeShortSentences(GameTestHelper h) {
+        String shortReply = "Держись у стены. Я прикрою!";
+        h.assertTrue(CompanionDialogue.spokenModelReply(shortReply).equals(shortReply), "Changed a short reply");
+        String spoken = "Разбей кристаллы. Держись подальше от дыхания. Стреляй из лука.";
+        String detail = spoken + " Когда дракон сядет, подойди сбоку.";
+        var message = new com.google.gson.JsonObject();
+        message.addProperty("content", detail);
+        var reply = CompanionPlanCodec.decode(message);
+        h.assertTrue(CompanionDialogue.spokenModelReply(reply.text()).equals(spoken), "Voiced the entire reply");
+        h.assertTrue(reply.text().equals(detail), "Lost advice from chat");
+        String lower = "ты сбивай кристаллы. я прикрою. береги стрелы.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lower + " потом пойдём к порталу.").equals(lower), "Lowercase bypassed the cap");
+        String list = "1. Сбивай кристаллы.\n2. Я прикрою.\n3. Отбеги в сторону.";
+        h.assertTrue(CompanionDialogue.spokenModelReply(list + "\n4. Возьми меч.").equals(list), "Counted list numbers as sentences");
+        String lines = "Возьми лук\nРазбей кристаллы\nЯ прикрою";
+        h.assertTrue(CompanionDialogue.spokenModelReply(lines + "\nСмотри вверх").equals(lines), "Read a fourth line");
+        String longSentence = "Прежде чем прыгать, " + "смотри под ноги ".repeat(24) + "и бери блоки.";
+        String excerpt = CompanionDialogue.spokenModelReply(longSentence);
+        h.assertTrue(excerpt.length() <= 240 && excerpt.endsWith("…")
+                && longSentence.startsWith(excerpt.substring(0, excerpt.length() - 1) + " "), "Cut a single long sentence mid-word");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
@@ -98,6 +122,27 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void aHouseOrderWaitsForTheServerOnBothChatRoutes(GameTestHelper h) {
+        String order = "построй дом";
+        var local = CompanionWorkCommands.parse(order, "Олег");
+        var message = new com.google.gson.JsonObject();
+        message.addProperty("content", "{\"reply\":\"Дом готов, пойдём посмотрим!\",\"steps\":[{\"action\":\"build_house\"}]}");
+        var decoded = CompanionPlanRequirements.apply(order, CompanionPlanCodec.decode(message));
+        h.assertTrue(decoded.actions().equals(List.of(local)), "The model and the local command requested different work");
+        h.assertTrue(decoded.text().isBlank() && CompanionDialogue.acknowledge(List.of(local)).isBlank(), "Promised a house before a refusal");
+        String refusal = "Не нашёл ровную свободную площадку 7×7 рядом.";
+        for (boolean direct : List.of(true, false)) {
+            String answer = CompanionDialogue.summarize(decoded.actions(), "План остановлен: " + refusal);
+            h.assertTrue(CompanionDialogue.heard(decoded.actions(), answer, direct, false).equals(refusal), "Lost reason: " + answer);
+        }
+        var wood = new PlannedAction("gather_wood", 0, 1);
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(local, wood)).isBlank(), "Announced a later step first");
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(wood, local)).equals(CompanionDialogue.acknowledge(List.of(wood))),
+                "A later build silenced the first step");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void buildingPauseAndResumeNeverSoundLikeCompletion(GameTestHelper h) {
         var house = List.of(new PlannedAction("build_house", 0, 1, "бревенчатый дом@4,5,6,1"));
         for (var report : List.of("Стройка на паузе.", "План остановлен: Стройка на паузе.")) {
@@ -105,7 +150,7 @@ public final class CompanionSpeechTests {
             h.assertTrue(heard.equals("Окей, стройка пока на паузе."), "Wrong pause reply: " + heard);
         }
         var resumed = CompanionDialogue.acknowledge(List.of(new PlannedAction("build_house", 0, 1, "resume")));
-        h.assertTrue(resumed.equals("Окей, продолжим стройку."), "Wrong resume reply: " + resumed);
+        h.assertTrue(resumed.equals("Проверю, можно ли продолжить стройку."), "Wrong resume reply: " + resumed);
         h.assertTrue(CompanionDialogue.acknowledge(house).contains("бревенчатый дом"), "New house sounded like a resume");
         h.assertTrue(!CompanionDialogue.summarize(house, "Строю дом.").contains("Дом готов"), "Progress became success");
         h.assertTrue(CompanionDialogue.summarize(house, "Построил: бревенчатый дом. Место: 4, 5, 6.").contains("Дом готов"),

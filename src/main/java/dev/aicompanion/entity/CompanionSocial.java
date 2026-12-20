@@ -23,10 +23,14 @@ final class CompanionSocial {
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
     private final CompanionInstantLines lines = new CompanionInstantLines();
+    /** The tick a call was last said at (a monster's name) or may next be said at (the others): the name's pause is the player's, changed any time. */
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
-    private long fuseHeardThrough;
+    /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
+    private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); }
+    final CompanionFoeSight foeSight;
+    final CompanionGrumble grumble = new CompanionGrumble();
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
@@ -51,26 +55,52 @@ final class CompanionSocial {
         owner.socialEvent(fact);
     }
     /**
-     * His ready warning at a fuse heard (creeper, TNT) or a monster behind the player, at once with no model request, over the pacing
-     * and the client being busy, but only with the owner within earshot. Once in five seconds per event. A fuse is heard only once,
-     * so its warning never waits; a monster behind is looked for again every social tick, so its call waits a little for a fuse
-     * warning to be heard through.
+     * His ready warning at a fuse heard (creeper, TNT), a monster behind the player or one he newly sees, at once with no model request,
+     * over the pacing and the client being busy, but only with the owner within earshot. Once in five seconds per event, or its own
+     * longer pause (a monster's name: the player's setting). A fuse is heard only once, so its warning never waits; a monster is looked
+     * for again in a second or two, so its call waits a little for a fuse warning, and a monster's name also for a call behind, to be
+     * heard through.
      */
-    boolean shout(CompanionInstantLines.Event event) {
+    boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
+
+    /** {@code mob}: the name for a line with a place for it (FOE), else null. */
+    boolean shout(CompanionInstantLines.Event event, String mob) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        boolean behind = event == CompanionInstantLines.Event.BEHIND;
-        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < nextShout.getOrDefault(event, 0L) || player == null
+        boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
+        if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < shoutDue(event) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || behind && now < fuseHeardThrough) return false;
-        nextShout.put(event, now + 100);
-        if (!behind) fuseHeardThrough = now + 60;
-        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+                || !fuse && now < warningHeardThrough) return false;
+        nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, event.gap));
+        if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
+        String line = lines.next(event, owner.getRandom());
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
         lines.said(event);
-        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        if (mob == null) CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
+    /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
+    boolean say(CompanionInstantLines.Event event) {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        // A fuse warning still being heard is not cut by «Ай!» (the newest warning wins on the client); a fuse still cuts this one.
+        if (warningHeard()) return false;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        return true;
+    }
+    /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
+    private long shoutDue(CompanionInstantLines.Event event) {
+        Long last = nextShout.get(event);
+        if (last == null) return 0;
+        return event == CompanionInstantLines.Event.FOE ? last + Math.max(100, foeSight.gap()) : last;
+    }
+    /** A fuse warning or a call behind is still being heard: no monster's name over it. */
+    boolean warningHeard() { return owner.level().getGameTime() < warningHeardThrough; }
     /** His ready remark on an event: the ordinary pacing and pause per event, but not left to chance. True when it was said. */
     boolean line(CompanionInstantLines.Event event) {
         if (event.warning) return false;
@@ -85,7 +115,7 @@ final class CompanionSocial {
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
-    void inheritLines(CompoundTag memory) { lines.load(memory); }
+    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
         urgentKey = key;
@@ -118,27 +148,29 @@ final class CompanionSocial {
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
+        // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
+        if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
         if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
         rain = owner.level().isRaining();
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
-        if (owner.tickCount % 100 == 0) {
+        if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
             BlockPos feet = owner.blockPosition();
-            net.minecraft.world.level.block.state.BlockState ore = null;
+            java.util.List<BlockPos> diamonds = new java.util.ArrayList<>(), common = new java.util.ArrayList<>();
             for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, -2, -4), feet.offset(4, 2, 4))) {
                 if (!owner.level().hasChunkAt(pos)) continue;
                 var state = owner.level().getBlockState(pos);
-                // A diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
-                if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES) && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) {
-                    if (line(CompanionInstantLines.Event.DIAMOND)) ore = null;
-                    break;
-                }
-                if (ore == null && (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE))
-                        && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos)) ore = state;
+                if (state.is(net.minecraft.tags.BlockTags.DIAMOND_ORES)) diamonds.add(pos.immutable());
+                else if (state.is(Blocks.COAL_ORE) || state.is(Blocks.IRON_ORE) || state.is(Blocks.COPPER_ORE)) common.add(pos.immutable());
             }
-            if (ore != null) observe("ore", "Видна руда: " + ore.getBlock().getName().getString() + ". Я её пока не добывал.");
+            // One look, the nearest first: a diamond in sight is worth his own word, ahead of a common ore seen in the same look around.
+            var look = new CompanionOre.Look(level, owner.getEyePosition());
+            if (look.nearest(diamonds) == null || !line(CompanionInstantLines.Event.DIAMOND)) {
+                BlockPos ore = look.nearest(common);
+                if (ore != null) observe("ore", "Видна руда: " + level.getBlockState(ore).getBlock().getName().getString() + ". Я её пока не добывал.");
+            }
         }
         var player = owner.getOwnerPlayer();
         if (player != null && owner.distanceToSqr(player) < 12 * 12 && owner.tickCount >= CompanionConversation.MIN_GAP) {
@@ -173,6 +205,7 @@ final class CompanionSocial {
             var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(12),
                     monster -> CompanionHostiles.observed(owner, monster, 12)
                             || player != null && CompanionHostiles.observed(player, monster, 12));
+            foeSight.look(threats, this);
             owner.nearbySocialThreat = !threats.isEmpty() || player != null && player.level() == owner.level()
                     && !owner.level().getEntitiesOfClass(Monster.class, player.getBoundingBox().inflate(12),
                             monster -> CompanionHostiles.observed(player, monster, 12)).isEmpty();
@@ -181,6 +214,7 @@ final class CompanionSocial {
             // Endermen, zombified piglins and spiders by day are monsters too, but only one after him or the player makes a fight.
             attacked = threats.stream().anyMatch(monster -> monster.getTarget() == owner || player != null && monster.getTarget() == player);
         }
+        foeSight.glance();
         boolean danger = owner.getHealth() <= owner.getMaxHealth() * .35F || owner.isOnFire() || owner.isInLava() || owner.isUnderWater() && owner.getAirSupply() < 40
                 || owner.recovery.active() || owner.nearbyExplosiveThreat;
         boolean combat = owner.getTarget() != null && owner.getTarget().isAlive();
@@ -201,7 +235,7 @@ final class CompanionSocial {
     void socialEvent(String fact) { owner.getEntityData().set(CompanionEntity.DATA_SOCIAL, fact); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SERIAL, socialSequence() + 1); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_TIME, owner.level().getGameTime()); }
 
     void save(CompoundTag tag) {
-        lines.save(tag);
+        lines.save(tag); foeSight.save(tag);
         if (!initialized) return;
         CompoundTag social = new CompoundTag(); social.putLong("Next", nextSpeech);
         ListTag entries = new ListTag();
@@ -209,7 +243,7 @@ final class CompanionSocial {
         social.put("Seen", entries); tag.put("SocialCadence", social);
     }
     void load(CompoundTag tag) {
-        lines.load(tag);
+        lines.load(tag); foeSight.load(tag);
         seen.clear(); initialized = tag.contains("SocialCadence");
         if (!initialized) { nextSpeech = 0; return; }
         CompoundTag social = tag.getCompound("SocialCadence");
