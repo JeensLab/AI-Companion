@@ -323,26 +323,119 @@ public final class CompanionInstantLineTests {
 
     /**
      * Oleg-Soroko, #453: a synthesis that fails to even start (Inworld cannot put a key with Cyrillic in a header) threw out of the
-     * filler's preparation, past the model request. Now it is a line not ready, tried again next time, and only its class is reported.
+     * filler's preparation, past the model request. Now it is a line not ready, and only its class is reported. Ordered again only
+     * once the settings (a voice, a key) change.
      */
     @GameTest(template = "empty")
     public static void aFillerSynthesisThatCannotStartDoesNotKeepTheRequestFromTheModel(GameTestHelper h) {
-        var fillers = new dev.aicompanion.client.CompanionFillerLines();
+        var reports = new java.util.ArrayList<String>();
+        var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> 0, (reason, error) -> reports.add(reason + ":" + error));
         var moment = new Moment();
         moment.voice = "inworld|Ashley|";
-        var failed = new java.util.ArrayList<String>();
         try {
-            failed.addAll(fillers.prepare("inworld|Ashley|", line -> { throw new IllegalArgumentException("Illegal header value: ключ-тест"); }));
+            fillers.prepare("inworld|Ashley|", "k1", line -> { throw new IllegalArgumentException("Illegal header value: ключ-тест"); });
         } catch (RuntimeException error) { h.fail("The synthesis error got out of the preparation: " + error); return; }
-        h.assertTrue(failed.equals(java.util.Collections.nCopies(4, "IllegalArgumentException")), "Not the class names only: " + failed);
+        h.assertTrue(reports.equals(java.util.List.of("synthesis_not_started:IllegalArgumentException")), "Not the class name only: " + reports);
         h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> {
             h.fail("A line that never started was played"); return null;
         }) == null, "A line was said with no audio");
         var asked = new java.util.ArrayList<String>();
-        fillers.prepare("inworld|Ashley|", line -> { asked.add(line); return java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}); });
-        h.assertTrue(asked.size() == 4, "The failed lines were not tried again: " + asked);
+        fillers.prepare("inworld|Ashley|", "k2", line -> { asked.add(line); return java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}); });
+        h.assertTrue(asked.size() == 4, "The lines were not tried again with another key: " + asked);
         h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> java.util.concurrent.CompletableFuture.completedFuture(null)) != null,
                 "No line was said after the second try");
+        h.succeed();
+    }
+
+    /** What a message of the player orders of a filler: the lines asked of the synthesis, with {@code made} said of each. */
+    private static int ordered(dev.aicompanion.client.CompanionFillerLines fillers, String settings,
+            java.util.function.Function<String, java.util.concurrent.CompletableFuture<byte[]>> made) {
+        var asked = new int[1];
+        fillers.prepare("inworld|Ashley|", settings, line -> { asked[0]++; return made.apply(line); });
+        return asked[0];
+    }
+
+    /**
+     * #453 review: a wrong key, a quota or no network failed the lines, and every message of the player ordered four more requests.
+     * Now a failure orders nothing until the voice, provider or key changes (the settings hash), or ten minutes passed; one request
+     * is ordered at a time, so the failure costs one, and only the class name of the error is reported.
+     */
+    @GameTest(template = "empty")
+    public static void aFailedFillerIsNotOrderedAgainBeforeTheSettingsChange(GameTestHelper h) {
+        var now = new long[1];
+        var reports = new java.util.ArrayList<String>();
+        var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> now[0], (reason, error) -> reports.add(reason + ":" + error));
+        java.util.function.Function<String, java.util.concurrent.CompletableFuture<byte[]>> refused = line ->
+                java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("401 key=секрет"));
+        h.assertTrue(ordered(fillers, "k1", refused) == 1, "The first message did not order one line, or ordered more than one");
+        h.assertTrue(reports.equals(java.util.List.of("synthesis_failed:IllegalStateException")), "Not the class name only: " + reports);
+        for (int message = 0; message < 5; message++)
+            h.assertTrue(ordered(fillers, "k1", refused) == 0, "A failed line was ordered again by message " + message);
+        now[0] = dev.aicompanion.client.CompanionFillerLines.RETRY_MS - 1;
+        h.assertTrue(ordered(fillers, "k1", refused) == 0, "A failed line was ordered again before the pause passed");
+        h.assertTrue(ordered(fillers, "k2", refused) == 1, "The settings changed, yet nothing was ordered");
+        h.assertTrue(ordered(fillers, "k2", refused) == 0, "The new settings failed and were ordered again at once");
+        now[0] += dev.aicompanion.client.CompanionFillerLines.RETRY_MS;
+        h.assertTrue(ordered(fillers, "k2", refused) == 1, "After the pause the failed line was not tried again");
+        h.succeed();
+    }
+
+    /**
+     * #453 review: the system voice speaks on one thread, and four lines ordered at once held a creeper's warning behind them. Now
+     * the next line is ordered only after the previous is ready, however many messages come meanwhile.
+     */
+    @GameTest(template = "empty")
+    public static void fillerLinesAreOrderedOneAtATime(GameTestHelper h) {
+        var fillers = new dev.aicompanion.client.CompanionFillerLines();
+        var pending = new java.util.ArrayDeque<java.util.concurrent.CompletableFuture<byte[]>>();
+        var total = new int[1];
+        java.util.function.Function<String, java.util.concurrent.CompletableFuture<byte[]>> slow = line -> {
+            var made = new java.util.concurrent.CompletableFuture<byte[]>();
+            total[0]++;
+            pending.add(made);
+            return made;
+        };
+        for (int ready = 0; ready < 4; ready++) {
+            ordered(fillers, "k1", slow);
+            ordered(fillers, "k1", slow); // another message while the line is still being made
+            h.assertTrue(total[0] == ready + 1 && pending.size() == 1, "Not one line alone in the queue: ordered " + total[0] + ", waiting " + pending.size());
+            pending.poll().complete(new byte[] {1});
+            h.assertTrue(total[0] == Math.min(ready + 2, 4), "The next line was not ordered once the previous was ready: " + total[0]);
+        }
+        h.assertTrue(ordered(fillers, "k1", slow) == 0 && total[0] == 4, "A line was ordered with all four ready");
+        h.succeed();
+    }
+
+    /**
+     * #453 review: a line that was made but cannot be decoded or played stayed «ready» for ever, and he fell silent with nothing in
+     * the journal. Now it is dropped and reported (the class name only); it is not ordered at once, but after the settings change.
+     */
+    @GameTest(template = "empty")
+    public static void aFillerThatCannotBePlayedIsDroppedAndReported(GameTestHelper h) {
+        var reports = new java.util.ArrayList<String>();
+        var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> 0, (reason, error) -> reports.add(reason + ":" + error));
+        java.util.function.Function<String, java.util.concurrent.CompletableFuture<byte[]>> made = line ->
+                java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1});
+        h.assertTrue(ordered(fillers, "k1", made) == 4, "The four lines were not made");
+        var moment = new Moment();
+        moment.voice = "inworld|Ashley|";
+        var broken = new String[1];
+        var played = fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(3), (line, wav, mayStart) -> {
+            broken[0] = line;
+            return java.util.concurrent.CompletableFuture.failedFuture(new java.io.IOException("not a wav, key=секрет"));
+        });
+        h.assertTrue(played != null && played.isCompletedExceptionally(), "The failure of the sound did not reach the caller");
+        h.assertTrue(reports.equals(java.util.List.of("playback_failed:IOException")), "Not reported by the class name only: " + reports);
+        var heard = new java.util.HashSet<String>();
+        for (int i = 0; i < 100; i++)
+            fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(i), (line, wav, mayStart) -> {
+                heard.add(line); return java.util.concurrent.CompletableFuture.completedFuture(null);
+            });
+        h.assertTrue(heard.size() == 3 && !heard.contains(broken[0]), "The line that failed was said again: " + heard);
+        h.assertTrue(ordered(fillers, "k1", made) == 0, "The line that failed to play was ordered again at once");
+        var again = new java.util.ArrayList<String>();
+        h.assertTrue(ordered(fillers, "k2", line -> { again.add(line); return made.apply(line); }) == 1 && again.equals(java.util.List.of(broken[0])),
+                "After the settings changed not only the dropped line was made again: " + again);
         h.succeed();
     }
 
@@ -358,7 +451,7 @@ public final class CompanionInstantLineTests {
     /** The first try of {@code fillers} in a moment: the start check it hands to the player, null when it plays nothing. */
     private static java.util.function.BooleanSupplier handedStartCheck(Moment moment) {
         var fillers = new dev.aicompanion.client.CompanionFillerLines();
-        fillers.prepare("windows|ru|", line -> java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+        fillers.prepare("windows|ru|", "k", line -> java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
         var check = new java.util.function.BooleanSupplier[1];
         fillers.say("windows|ru|", moment.wanted(), new java.util.Random(2), (line, wav, mayStart) -> { check[0] = mayStart; return java.util.concurrent.CompletableFuture.completedFuture(null); });
         return check[0];

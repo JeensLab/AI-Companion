@@ -20,7 +20,8 @@ public final class CompanionSpeech {
     /** Of two warnings close together, the one asked for last is heard. */
     private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
     /** Ticket 40: the «хм» lines he fills a slow answer with, each synthesized once per engine and voice, so it starts at once. */
-    private static final CompanionFillerLines FILLERS = new CompanionFillerLines();
+    private static final CompanionFillerLines FILLERS = new CompanionFillerLines(System::currentTimeMillis,
+            (reason, error) -> CompanionDiagnostics.event("", "filler_unavailable", "reason", reason, "error", error));
 
     private CompanionSpeech() {
     }
@@ -75,9 +76,10 @@ public final class CompanionSpeech {
     }
 
     /**
-     * A request went to the model: the filler lines of the current voice are synthesized ahead, once per engine and voice, so they
-     * are ready by {@link #sayFiller}; a cloud voice is asked for the four short lines once per game. Returns that voice, null when
-     * there is none or the switch is off. A synthesis that cannot even start never fails the request: it is a line not ready.
+     * A request went to the model: the filler lines of the current voice are synthesized ahead, one after another, once per engine and
+     * voice, so they are ready by {@link #sayFiller}; a cloud voice is asked for the four short lines once per game, and after an
+     * error not again till the voice, provider or key changes (or ten minutes pass). Returns that voice, null when there is none or
+     * the switch is off. A synthesis that cannot even start never fails the request: it is a line not ready.
      */
     static synchronized String prepareFiller() {
         String voice = fillerVoiceNow();
@@ -86,8 +88,9 @@ public final class CompanionSpeech {
         String key = OpenRouterConfig.speechKey(provider).get().trim();
         SpeechEngine engine = engine(provider, key);
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
-        for (String error : FILLERS.prepare(voice, line -> synthesize(engine, line, key, voiceId, "")))
-            CompanionDiagnostics.event("", "filler_unavailable", "reason", "synthesis_not_started", "error", error);
+        // A failure is not retried before this changes: the voice, the provider or the key. Only its hash, never the key itself.
+        String settings = Integer.toHexString((provider + "|" + voice + key).hashCode());
+        FILLERS.prepare(voice, settings, line -> synthesize(engine, line, key, voiceId, ""));
         return voice;
     }
 

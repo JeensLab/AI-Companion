@@ -1,25 +1,37 @@
 package dev.aicompanion.client;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 /**
  * Ticket 40 (MYQLX): the short lines he fills a slow answer of the model with, never the one last heard again; their audio, made ahead
- * once per voice; and the right to start one only while its request is still waited for. No Minecraft classes here: the server's
- * GameTest checks it.
+ * once per voice, one line at a time, and not made again after a failure till the settings change; and the right to start one only
+ * while its request is still waited for. No Minecraft classes here: the server's GameTest checks it.
  */
 public final class CompanionFillerLines {
     public static final List<String> LINES = List.of("Хм.", "Так…", "Щас…", "Ага…");
+    /** How long after a failure the lines are tried again though nothing in the settings changed (a voice installed meanwhile). */
+    public static final long RETRY_MS = 600_000;
     private int last = -1;
     private final Map<String, CompletableFuture<byte[]>> audio = new HashMap<>();
+    private final LongSupplier clock;
+    private final BiConsumer<String, String> report;
+    private String settings, failedSettings;
+    private long failedAt;
+
+    public CompanionFillerLines() { this(System::currentTimeMillis, (reason, error) -> { }); }
+
+    /** {@code report} gets the reason and the class name of an error of a line, for the journal. */
+    public CompanionFillerLines(LongSupplier millis, BiConsumer<String, String> report) { this.clock = millis; this.report = report; }
 
     /** The index in {@link #LINES} of a ready line other than the last one said, at random; -1 when there is none. */
     public int next(RandomGenerator random, IntPredicate ready) {
@@ -32,21 +44,43 @@ public final class CompanionFillerLines {
     }
 
     /**
-     * Starts the synthesis of each line of {@code voice} that has none yet or whose last try failed (a key fixed or a voice installed
-     * mid-game must not leave the line dead till restart). A synthesis that fails to even start, as a key Inworld cannot put in a header
-     * does, is a failed line like a failed request: it never reaches the player's message. Returns the class names of such errors, never
-     * their text, which may hold the key.
+     * Orders the synthesis of the lines of {@code voice} that have none yet, one at a time: the next only after the previous one is
+     * ready, so a system voice with one thread is never queued behind four lines at once, and a failure stops the rest. After a
+     * failure (a wrong key, a quota, no network, no voice installed) nothing is ordered again until {@code settings} changed (a voice,
+     * a provider, a key: a hash of them, never the text) or {@link #RETRY_MS} passed, so a message of the player costs at most one
+     * request that is known to fail, not four. A synthesis that fails to even start, as a key Inworld cannot put in a header does, is
+     * a failure like any other and never reaches the player's message. Only the class names of errors are reported, never their text,
+     * which may hold the key.
      */
-    public synchronized List<String> prepare(String voice, Function<String, CompletableFuture<byte[]>> synthesize) {
-        List<String> failed = new ArrayList<>();
-        for (String line : LINES) {
-            audio.computeIfPresent(voice + line, (ignored, made) -> made.isCompletedExceptionally() ? null : made);
-            audio.computeIfAbsent(voice + line, ignored -> {
-                try { return synthesize.apply(line); }
-                catch (RuntimeException error) { failed.add(error.getClass().getSimpleName()); return CompletableFuture.failedFuture(error); }
-            });
+    public synchronized void prepare(String voice, String settings, Function<String, CompletableFuture<byte[]>> synthesize) {
+        if (failedSettings != null) {
+            if (failedSettings.equals(settings) && clock.getAsLong() - failedAt < RETRY_MS) return;
+            failedSettings = null;
         }
-        return failed;
+        this.settings = settings;
+        for (String line : LINES) if (audio.containsKey(voice + line) && !audio.get(voice + line).isDone()) return;
+        for (String line : LINES) {
+            if (audio.containsKey(voice + line)) continue;
+            CompletableFuture<byte[]> made;
+            try { made = synthesize.apply(line); }
+            catch (RuntimeException error) { failed(settings, "synthesis_not_started", error); return; }
+            audio.put(voice + line, made);
+            made.whenComplete((wav, error) -> {
+                synchronized (this) {
+                    if (error != null) { if (audio.remove(voice + line, made)) failed(settings, "synthesis_failed", error); }
+                    else prepare(voice, settings, synthesize);
+                }
+            });
+            return;
+        }
+    }
+
+    /** A line that made trouble: it is not ready, nothing is ordered anew before the settings change or the pause passes. */
+    private void failed(String forSettings, String reason, Throwable error) {
+        failedSettings = forSettings;
+        failedAt = clock.getAsLong();
+        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
+        report.accept(reason, cause.getClass().getSimpleName());
     }
 
     /** Where the sound of a line goes; {@code mayStart} is asked right before it starts, false drops it. */
@@ -71,6 +105,11 @@ public final class CompanionFillerLines {
             return made != null && made.isDone() && !made.isCompletedExceptionally();
         });
         if (index < 0) return null;
-        return player.play(LINES.get(index), audio.get(voice + LINES.get(index)).join(), mayStart);
+        String key = voice + LINES.get(index);
+        var made = audio.get(key);
+        // A sound that was made but cannot be decoded or played is not ready for ever: it goes, and it is no reason to order at once.
+        return player.play(LINES.get(index), made.join(), mayStart).whenComplete((done, error) -> {
+            if (error != null) synchronized (this) { if (audio.remove(key, made)) failed(settings, "playback_failed", error); }
+        });
     }
 }

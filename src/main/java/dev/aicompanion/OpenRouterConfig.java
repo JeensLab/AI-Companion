@@ -131,7 +131,7 @@ public final class OpenRouterConfig {
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
     public static final ModConfigSpec.BooleanValue THINKING_SOUND = BUILDER
-            .comment("While the model is slow to answer (over 0.7 s), he says a short «Хм.» or «Так…» in his own voice, never over his speech. With a cloud voice each of the four lines is synthesized once per game.")
+            .comment("While the model is slow to answer (over 0.7 s), he says a short «Хм.» or «Так…» in his own voice, never over his speech. With a cloud voice each of the four lines is synthesized once per game, one after another; after an error not again until the voice or key changes, or 10 minutes pass.")
             .translation("config.aicompanion.thinking_sound")
             .define("thinkingSound", true);
 
