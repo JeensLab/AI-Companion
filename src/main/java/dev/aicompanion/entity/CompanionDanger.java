@@ -106,8 +106,8 @@ public final class CompanionDanger {
 
     /**
      * He holds back from a fight (CompanionCombat.leavesAlone): dangerous, not ordered into it (an order on foot, a hunt of either kind, or one obeyed), not
-     * cornered, and not in the middle of a trip's climb or retreat, whose own fight rules stand. On a trip it only takes him off the fight, so the
-     * trip's retreat can start ({@link #tripAlarm}).
+     * cornered, and not in the middle of a trip's climb or retreat, whose own fight rules stand, nor of a cave episode ({@link #caveEpisode}). On a trip it only
+     * takes him off the fight, so the trip's retreat can start ({@link #tripAlarm}).
      */
     boolean holdsOff() {
         if (!on) return false;
@@ -116,7 +116,17 @@ public final class CompanionDanger {
         // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, and the locating of the mine has no alarm to go up on.
         if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater()) return false;
         var trip = c.work.expedition;
-        return !(trip.retreating() || trip.climbing() || trip.active() && "LOCATE".equals(trip.stageName()));
+        return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || caveEpisode()));
+    }
+
+    /**
+     * A breach into a cave is being sealed or the cave looked over: the cave judges its own foes and goes up by its own rule (CompanionExpeditionCave.takeRetreat), after
+     * the plugs are in. A retreat from here leaves the breach open and shuns the cave's air, so the mine is cut back to above it and the way down is lost (ticket 44, run
+     * d44on7/descent, two creepers and a crowd at a breach): no alarm and no standing off in the episode, he fights as with no danger sense, and a wound still sends him up.
+     */
+    private boolean caveEpisode() {
+        String phase = c.expeditionCavePhase();
+        return !phase.isEmpty() && !phase.equals("IDLE");
     }
 
     /**
@@ -125,7 +135,7 @@ public final class CompanionDanger {
      * blocks or one set on him counts (as the back-off's).
      */
     boolean tripAlarm() {
-        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime())) return false;
+        if (!on || !c.work.expedition.active() || caveEpisode() || obeying || !look(c.level().getGameTime())) return false;
         for (Mob foe : foes) if (foe.isAlive() && (c.distanceToSqr(foe) < START * START || foe.getTarget() == c)) return true;
         return false;
     }
