@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -10,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.ArrayDeque;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /**
  * Issue #32: an answer took 58 s on stream, and «думает…» over the hotbar faded in three seconds — the player asked again,
@@ -38,10 +40,19 @@ final class CompanionThinking {
         Asked asked = new Asked(Util.getMillis(), OpenRouterClient.generation(), CompanionActionExecutor.currentPlanGeneration());
         ASKED.addLast(asked);
         // Ticket 40: a model answer is ~2 s of silence; when this one is slow, a short «хм» in his voice fills it.
-        CompanionSpeech.prepareFiller();
-        CompletableFuture.delayedExecutor(FILLER_DELAY_MS, TimeUnit.MILLISECONDS).execute(() -> Minecraft.getInstance().execute(() -> {
-            if (waiting() && waitedFor() == asked) CompanionSpeech.sayFiller();
-        }));
+        // The filler is a nicety: whatever goes wrong with it must not keep the request from the model.
+        try {
+            String voice = CompanionSpeech.prepareFiller();
+            if (voice == null) return;
+            // Asked again where the sound starts: «стоп» or the switch turned meanwhile must not be answered with a «хм».
+            BooleanSupplier stillWaited = () -> waiting() && waitedFor() == asked;
+            CompletableFuture.delayedExecutor(FILLER_DELAY_MS, TimeUnit.MILLISECONDS).execute(() -> Minecraft.getInstance().execute(() -> {
+                if (stillWaited.getAsBoolean()) CompanionSpeech.sayFiller(voice, stillWaited);
+            }));
+        } catch (RuntimeException error) {
+            // The class only: the text of a speech error may hold the key.
+            CompanionDiagnostics.event("", "filler_unavailable", "reason", "prepare_failed", "error", error.getClass().getSimpleName());
+        }
     }
 
     /** A quick answer comes without a filler before it. */

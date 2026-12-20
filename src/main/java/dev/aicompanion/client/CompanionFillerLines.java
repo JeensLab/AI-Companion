@@ -1,13 +1,25 @@
 package dev.aicompanion.client;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
-/** Ticket 40 (MYQLX): the short lines he fills a slow answer of the model with, never the one last heard again. */
+/**
+ * Ticket 40 (MYQLX): the short lines he fills a slow answer of the model with, never the one last heard again; their audio, made ahead
+ * once per voice; and the right to start one only while its request is still waited for. No Minecraft classes here: the server's
+ * GameTest checks it.
+ */
 public final class CompanionFillerLines {
     public static final List<String> LINES = List.of("Хм.", "Так…", "Щас…", "Ага…");
     private int last = -1;
+    private final Map<String, CompletableFuture<byte[]>> audio = new HashMap<>();
 
     /** The index in {@link #LINES} of a ready line other than the last one said, at random; -1 when there is none. */
     public int next(RandomGenerator random, IntPredicate ready) {
@@ -17,5 +29,48 @@ public final class CompanionFillerLines {
         int pick = random.nextInt(count);
         for (int i = 0; i < LINES.size(); i++) if (i != last && ready.test(i) && pick-- == 0) return last = i;
         throw new IllegalStateException("Unreachable");
+    }
+
+    /**
+     * Starts the synthesis of each line of {@code voice} that has none yet or whose last try failed (a key fixed or a voice installed
+     * mid-game must not leave the line dead till restart). A synthesis that fails to even start, as a key Inworld cannot put in a header
+     * does, is a failed line like a failed request: it never reaches the player's message. Returns the class names of such errors, never
+     * their text, which may hold the key.
+     */
+    public synchronized List<String> prepare(String voice, Function<String, CompletableFuture<byte[]>> synthesize) {
+        List<String> failed = new ArrayList<>();
+        for (String line : LINES) {
+            audio.computeIfPresent(voice + line, (ignored, made) -> made.isCompletedExceptionally() ? null : made);
+            audio.computeIfAbsent(voice + line, ignored -> {
+                try { return synthesize.apply(line); }
+                catch (RuntimeException error) { failed.add(error.getClass().getSimpleName()); return CompletableFuture.failedFuture(error); }
+            });
+        }
+        return failed;
+    }
+
+    /** Where the sound of a line goes; {@code mayStart} is asked right before it starts, false drops it. */
+    public interface Player { CompletableFuture<Void> play(String line, byte[] wav, BooleanSupplier mayStart); }
+
+    /**
+     * What decides, now and again right before the sound starts, whether this filler is still wanted: its request is still waited for
+     * and the switch is on; the voice chosen now; he is speaking (a warning that started meanwhile included).
+     */
+    public record Wanted(BooleanSupplier request, Supplier<String> voiceNow, BooleanSupplier speaking) { }
+
+    /**
+     * Starts a ready line of {@code voice}, which was the voice when the request was asked. Null when nothing starts: the filler is not
+     * wanted, the voice changed or was turned off meanwhile, or no line is ready. The same is asked again where the sound starts, for
+     * decoding takes a moment in which the player may say «стоп», turn the switch or the voice off, or a warning may start.
+     */
+    public synchronized CompletableFuture<Void> say(String voice, Wanted wanted, RandomGenerator random, Player player) {
+        BooleanSupplier mayStart = () -> wanted.request().getAsBoolean() && voice.equals(wanted.voiceNow().get()) && !wanted.speaking().getAsBoolean();
+        if (!mayStart.getAsBoolean()) return null;
+        int index = next(random, i -> {
+            var made = audio.get(voice + LINES.get(i));
+            return made != null && made.isDone() && !made.isCompletedExceptionally();
+        });
+        if (index < 0) return null;
+        return player.play(LINES.get(index), audio.get(voice + LINES.get(index)).join(), mayStart);
     }
 }

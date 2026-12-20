@@ -6,12 +6,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /** Routes cloud speech and plays replies through the shared positional audio queue. */
 public final class CompanionSpeech {
@@ -22,8 +21,6 @@ public final class CompanionSpeech {
     private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
     /** Ticket 40: the «хм» lines he fills a slow answer with, each synthesized once per engine and voice, so it starts at once. */
     private static final CompanionFillerLines FILLERS = new CompanionFillerLines();
-    private static final Map<String, CompletableFuture<byte[]>> FILLER_AUDIO = new HashMap<>();
-    private static String fillerVoice;
 
     private CompanionSpeech() {
     }
@@ -79,41 +76,45 @@ public final class CompanionSpeech {
 
     /**
      * A request went to the model: the filler lines of the current voice are synthesized ahead, once per engine and voice, so they
-     * are ready by {@link #sayFiller()}; a cloud voice is asked for the four short lines once per game.
+     * are ready by {@link #sayFiller}; a cloud voice is asked for the four short lines once per game. Returns that voice, null when
+     * there is none or the switch is off. A synthesis that cannot even start never fails the request: it is a line not ready.
      */
-    static synchronized void prepareFiller() {
+    static synchronized String prepareFiller() {
+        String voice = fillerVoiceNow();
+        if (voice == null || !OpenRouterConfig.THINKING_SOUND.get()) return null;
         SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
         String key = OpenRouterConfig.speechKey(provider).get().trim();
         SpeechEngine engine = engine(provider, key);
-        // Speech off or no voice: no filler either, even one made before for another voice.
-        fillerVoice = null;
-        if (!OpenRouterConfig.THINKING_SOUND.get() || engine == SpeechEngine.NONE) return;
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
-        fillerVoice = engine + "|" + voiceId + "|";
-        for (String line : CompanionFillerLines.LINES) {
-            // A failed synthesis is tried again: a key fixed or a voice installed mid-game must not leave the line dead till restart.
-            FILLER_AUDIO.computeIfPresent(fillerVoice + line, (ignored, audio) -> audio.isCompletedExceptionally() ? null : audio);
-            FILLER_AUDIO.computeIfAbsent(fillerVoice + line, ignored -> synthesize(engine, line, key, voiceId, ""));
-        }
+        for (String error : FILLERS.prepare(voice, line -> synthesize(engine, line, key, voiceId, "")))
+            CompanionDiagnostics.event("", "filler_unavailable", "reason", "synthesis_not_started", "error", error);
+        return voice;
     }
 
-    /** The model is still thinking: a ready line other than the last one heard, unless he is speaking or the switch is off. Client thread. */
-    static synchronized void sayFiller() {
-        if (fillerVoice == null || !OpenRouterConfig.THINKING_SOUND.get() || !playbackQueue.isDone() || CompanionVoiceAudio.speaking()) return;
+    /** The voice he would speak with now, as the filler keys it; null when speech is off or has no voice. */
+    private static String fillerVoiceNow() {
+        SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
+        SpeechEngine engine = engine(provider, OpenRouterConfig.speechKey(provider).get().trim());
+        return engine == SpeechEngine.NONE ? null : engine + "|" + OpenRouterConfig.speechVoiceId(provider).get().trim() + "|";
+    }
+
+    /**
+     * The model is still thinking: a ready line of {@code voice} (the one the request was asked with) other than the last one heard,
+     * unless {@code waitedFor} says its request is gone, he is speaking, the switch is off or the voice is not the chosen one now.
+     * All that is asked again right before the sound starts. Client thread.
+     */
+    static synchronized void sayFiller(String voice, BooleanSupplier waitedFor) {
+        if (voice == null || !playbackQueue.isDone()) return;
         var speaker = CompanionVoiceAudio.speaker();
         if (!CompanionVoiceAudio.audible(speaker)) return;
-        String voice = fillerVoice;
-        int index = FILLERS.next(java.util.concurrent.ThreadLocalRandom.current(), i -> {
-            var audio = FILLER_AUDIO.get(voice + CompanionFillerLines.LINES.get(i));
-            return audio != null && audio.isDone() && !audio.isCompletedExceptionally();
+        var wanted = new CompanionFillerLines.Wanted(() -> OpenRouterConfig.THINKING_SOUND.get() && waitedFor.getAsBoolean(),
+                CompanionSpeech::fillerVoiceNow, CompanionVoiceAudio::speaking);
+        // Through the reply queue: an answer that comes now waits for the short line instead of talking over it.
+        var playing = FILLERS.say(voice, wanted, java.util.concurrent.ThreadLocalRandom.current(), (line, wav, mayStart) -> {
+            CompanionDiagnostics.event("", "filler_sound", "line", voice + line);
+            return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speaker.getUUID(), speaker.level(), mayStart);
         });
-        if (index < 0) return;
-        byte[] wav = FILLER_AUDIO.get(voice + CompanionFillerLines.LINES.get(index)).join();
-        CompanionDiagnostics.event("", "filler_sound", "line", voice + CompanionFillerLines.LINES.get(index));
-        // Through the reply queue: an answer that comes now waits for the short line instead of talking over it; a warning that
-        // started while it was decoded is not talked over either.
-        playbackQueue = CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speaker.getUUID(), speaker.level(),
-                () -> !CompanionVoiceAudio.speaking()).handle((unused, error) -> null);
+        if (playing != null) playbackQueue = playing.handle((unused, error) -> null);
     }
 
     private static SpeechEngine engine(SpeechProvider provider, String key) {

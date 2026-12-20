@@ -322,6 +322,94 @@ public final class CompanionInstantLineTests {
     }
 
     /**
+     * Oleg-Soroko, #453: a synthesis that fails to even start (Inworld cannot put a key with Cyrillic in a header) threw out of the
+     * filler's preparation, past the model request. Now it is a line not ready, tried again next time, and only its class is reported.
+     */
+    @GameTest(template = "empty")
+    public static void aFillerSynthesisThatCannotStartDoesNotKeepTheRequestFromTheModel(GameTestHelper h) {
+        var fillers = new dev.aicompanion.client.CompanionFillerLines();
+        var moment = new Moment();
+        moment.voice = "inworld|Ashley|";
+        var failed = new java.util.ArrayList<String>();
+        try {
+            failed.addAll(fillers.prepare("inworld|Ashley|", line -> { throw new IllegalArgumentException("Illegal header value: ключ-тест"); }));
+        } catch (RuntimeException error) { h.fail("The synthesis error got out of the preparation: " + error); return; }
+        h.assertTrue(failed.equals(java.util.Collections.nCopies(4, "IllegalArgumentException")), "Not the class names only: " + failed);
+        h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> {
+            h.fail("A line that never started was played"); return null;
+        }) == null, "A line was said with no audio");
+        var asked = new java.util.ArrayList<String>();
+        fillers.prepare("inworld|Ashley|", line -> { asked.add(line); return java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}); });
+        h.assertTrue(asked.size() == 4, "The failed lines were not tried again: " + asked);
+        h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> java.util.concurrent.CompletableFuture.completedFuture(null)) != null,
+                "No line was said after the second try");
+        h.succeed();
+    }
+
+    /** What the player does while the sound of a «хм» is decoded, as the game asks it: his request still waited for, the voice, speech. */
+    private static final class Moment {
+        boolean waited = true, speaking;
+        String voice = "windows|ru|";
+        dev.aicompanion.client.CompanionFillerLines.Wanted wanted() { return new dev.aicompanion.client.CompanionFillerLines.Wanted(() -> waited, () -> voice, () -> speaking); }
+    }
+
+    private static final dev.aicompanion.client.CompanionFillerLines.Wanted SAYING = new Moment().wanted();
+
+    /** The first try of {@code fillers} in a moment: the start check it hands to the player, null when it plays nothing. */
+    private static java.util.function.BooleanSupplier handedStartCheck(Moment moment) {
+        var fillers = new dev.aicompanion.client.CompanionFillerLines();
+        fillers.prepare("windows|ru|", line -> java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+        var check = new java.util.function.BooleanSupplier[1];
+        fillers.say("windows|ru|", moment.wanted(), new java.util.Random(2), (line, wav, mayStart) -> { check[0] = mayStart; return java.util.concurrent.CompletableFuture.completedFuture(null); });
+        return check[0];
+    }
+
+    /**
+     * Oleg-Soroko, #453: between the 0.7 s timer and the start of the sound (decoding) he said «стоп», or turned «Хм» off: the check
+     * before the start asked only whether he was speaking. Now it is asked of that request: still waited for (not cancelled, same
+     * session, switch on). Control: a warning that began meanwhile still keeps it from starting, and with nothing changed it starts.
+     */
+    @GameTest(template = "empty")
+    public static void aFillerDoesNotStartForARequestNoLongerWaitedFor(GameTestHelper h) {
+        var moment = new Moment();
+        var check = handedStartCheck(moment);
+        h.assertTrue(check != null && check.getAsBoolean(), "Nothing changed, yet the filler may not start");
+        moment.waited = false;
+        h.assertFalse(check.getAsBoolean(), "The filler started after «стоп» or the switch off");
+        moment.waited = true;
+        h.assertTrue(check.getAsBoolean(), "The filler did not start once its request was waited for again");
+        moment.speaking = true;
+        h.assertFalse(check.getAsBoolean(), "The filler started over a warning that began meanwhile");
+        var cancelled = new Moment();
+        cancelled.waited = false;
+        h.assertTrue(handedStartCheck(cancelled) == null, "A filler was played for a request already cancelled");
+        var talking = new Moment();
+        talking.speaking = true;
+        h.assertTrue(handedStartCheck(talking) == null, "A filler was played over his speech");
+        h.succeed();
+    }
+
+    /**
+     * Oleg-Soroko, #453: the system voice turned off (or another chosen) within the 0.7 s: the filler still sounded in the voice the
+     * request was asked with. Now the voice chosen at the start must be that one.
+     */
+    @GameTest(template = "empty")
+    public static void aFillerInAVoiceNoLongerChosenDoesNotSound(GameTestHelper h) {
+        var moment = new Moment();
+        var check = handedStartCheck(moment);
+        moment.voice = null;
+        h.assertFalse(check.getAsBoolean(), "The filler sounded after his voice was turned off");
+        moment.voice = "inworld|Ashley|";
+        h.assertFalse(check.getAsBoolean(), "The filler sounded in an old voice after another was chosen");
+        moment.voice = "windows|ru|";
+        h.assertTrue(check.getAsBoolean(), "The filler did not sound in the voice that is still chosen");
+        var gone = new Moment();
+        gone.voice = null;
+        h.assertTrue(handedStartCheck(gone) == null, "A filler was played with his voice already off");
+        h.succeed();
+    }
+
+    /**
      * A call behind, then a creeper's hiss, both of their audio ready before the client's next frame: the two sounds wait to start in
      * that frame, and only the creeper warning is heard, not the two voices at once (Oleg-Soroko, #391). A newer warning whose audio
      * comes after the older one has started still starts, cutting it. An older warning whose audio is decoded after the newer one's is
