@@ -233,7 +233,6 @@ public final class CompanionCreeperEscapeTests {
             long elapsed = h.getTick() - begun;
             String trace = " | tick " + elapsed + ", he at " + String.format("%.2f %.2f %.2f", c.getX() - stand.getX(), c.getY() - stand.getY(), c.getZ() - stand.getZ())
                     + ", health " + c.getHealth() + ", creepers " + (near.isAlive() ? String.format("%.2f", near.getSwelling(0)) : "gone") + "/" + (far.isAlive() ? String.format("%.2f", far.getSwelling(0)) : "gone") + " | " + report(c);
-            System.out.println("TRENCH" + trace);
             h.assertTrue(c.isAlive(), "Died" + trace);
             if (elapsed == IN_TICKS) h.assertTrue(c.getY() < stand.getY() - 1, "He is not in his stairs yet" + trace);
             if (elapsed < ALIVE_AT) return;
