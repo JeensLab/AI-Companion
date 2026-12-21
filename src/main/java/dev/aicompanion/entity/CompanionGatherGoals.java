@@ -76,7 +76,8 @@ final class CompanionGatherGoals {
         /** The species the order named (the work's item), or null: any log. Read when the goal starts, so a parked order that goes on keeps it. */
         private CompanionWoodKind kind;
         private net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> logBlocks() { return kind == null ? BlockTags.LOGS : kind.blocks; }
-        private int logs() { return CompanionTools.count(c, kind == null ? ItemTags.LOGS : kind.items); }
+        private net.minecraft.tags.TagKey<net.minecraft.world.item.Item> logItems() { return kind == null ? ItemTags.LOGS : kind.items; }
+        private int logs() { return CompanionTools.count(c, logItems()); }
 
         GatherLogsGoal(CompanionEntity c) {
             this.c = c;
@@ -180,7 +181,7 @@ final class CompanionGatherGoals {
                     String accessNote = unreachableLogs.isEmpty() ? "Текущее дерево закончил." : "До части брёвен не удалось добраться, поэтому оставил их.";
                     finish("Закончил сбор: срубил " + gathered + " брёвен (цель была " + c.requestedLogs + "). "
                             + accessNote + " У меня в сумке: " + c.getStoredItemsSummary() + ".");
-                } else if (!heldByFoes.isEmpty() || c.loot.logsLeftToFoes()) {
+                } else if (!heldByFoes.isEmpty() || c.loot.leftToFoes(logItems())) {
                     c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, heldByFoes.isEmpty() ? "Бревно лежит у врагов, пережду и подберу."
                             : "У дерева слишком много врагов, пережду и попробую снова.");
                 } else if (++noLogsTicks >= 100) { c.gathering.noTreeFound = gathered == 0; finish(kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
@@ -369,8 +370,8 @@ final class CompanionGatherGoals {
             lookedForBackOff = c.tickCount;
             c.replant.leave(stump -> fromHere || c.combat.danger.guards(stump));
             if (fromHere || currentTreeLogs.stream().anyMatch(c.combat.danger::guards)) for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
-            if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && unreachableLogs.add(log)) heldByFoes.add(log);
-            if (!heldByFoes.isEmpty() || c.loot.logsLeftToFoes()) drivenOff = true;
+            if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && c.level().getBlockState(log).is(logBlocks()) && unreachableLogs.add(log)) heldByFoes.add(log);
+            if (!heldByFoes.isEmpty() || c.loot.leftToFoes(logItems())) drivenOff = true;
             heldUntil = c.tickCount + HELD_TICKS;
             if (target != null && unreachableLogs.contains(target)) target = null;
         }

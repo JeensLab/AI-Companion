@@ -98,7 +98,7 @@ final class CompanionLoot {
             item.getPersistentData().putUUID(HARVESTER, owner.getUUID());
             item.getPersistentData().remove(CompanionPickUp.LEFT); // an order for it ends «leave it lying»
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
-            shunned.remove(item.getUUID()); leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
+            leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
@@ -124,7 +124,7 @@ final class CompanionLoot {
         UUID id = drop.getUUID();
         pending.add(id);
         born.put(id, owner.level().getGameTime());
-        shunned.remove(id); leftToFoes.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+        leftToFoes.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
     }
 
     void releaseSampleDrop(UUID id) {
@@ -311,10 +311,10 @@ final class CompanionLoot {
                 leftToFoes.put(id, level.getGameTime() + LEFT_TICKS);
         } else if (!leftToFoes.isEmpty() && owner.combat.danger.overcome()) leftToFoes.clear();
     }
-    /** A log of his lies by foes he backed off from. */
-    boolean logsLeftToFoes() {
+    /** Something of this kind lies by foes he backed off from. */
+    boolean leftToFoes(net.minecraft.tags.TagKey<net.minecraft.world.item.Item> kind) {
         return owner.level() instanceof ServerLevel level && pending.stream().anyMatch(id -> leftToFoes.getOrDefault(id, 0L) > level.getGameTime()
-                && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && item.getItem().is(ItemTags.LOGS));
+                && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && item.getItem().is(kind));
     }
     boolean canChase() {
         if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
@@ -323,7 +323,7 @@ final class CompanionLoot {
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
                 || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)
                 // The back-off has the pickup's priority and cannot take his legs from it: he walked on to a drop at the feet of the crowd.
-                || owner.combat.danger.retreats(false)) return false;
+                || !owner.combat.unarmedOnTask() && owner.combat.danger.retreats(false)) return false;
         // On a trip at the cave's very low health the turn is the trip's: its danger check sends him up (a blast's drop held it ~30 ticks while a
         // skeleton came, ticket 138), or he eats and the drop waits; a chase would walk him off. Nor while the retreat is on its way up, mended by
         // a meal on it or not: the chase walked him back to the drop. Only in the trip's own phase: a trip ended in packing up its bench waits on it.
@@ -587,7 +587,7 @@ final class CompanionLoot {
     int incoming(java.util.function.Predicate<ItemStack> matches) {
         if (!(owner.level() instanceof ServerLevel level)) return 0;
         int amount = 0;
-        for (UUID id : pending) if (!unreachable.contains(id) && !letLie(level, id) && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && matches.test(item.getItem())) amount += item.getItem().getCount();
+        for (UUID id : pending) if (!unreachable.contains(id) && leftToFoes.getOrDefault(id, 0L) <= level.getGameTime() && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && matches.test(item.getItem())) amount += item.getItem().getCount();
         return amount;
     }
     private static final int FALL_SCAN = 8;

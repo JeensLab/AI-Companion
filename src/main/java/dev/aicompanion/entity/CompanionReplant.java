@@ -79,16 +79,20 @@ final class CompanionReplant {
             if (sapling != null && c.level().getBlockState(log.below()).is(BlockTags.DIRT)) stumps.put(log, sapling);
         }
         Set<BlockPos> taken = new HashSet<>();
+        List<Plot> added = new ArrayList<>();
         // Sorted by x, then z: a square trunk is met at its north-west corner first.
         for (BlockPos stump : stumps.keySet().stream().sorted(Comparator.<BlockPos>comparingInt(pos -> pos.getX()).thenComparingInt(pos -> pos.getZ())).toList()) {
-            if (taken.contains(stump)) continue;
+            // A stump put aside with its tree and recalled (leave, recall) is kept already.
+            if (taken.contains(stump) || awaits(stump)) continue;
             Item sapling = stumps.get(stump);
             List<BlockPos> square = List.of(stump, stump.east(), stump.south(), stump.south().east());
             List<BlockPos> cells = square;
             if (!square.stream().allMatch(cell -> stumps.get(cell) == sapling && !taken.contains(cell))) cells = List.of(stump);
             taken.addAll(cells);
-            plots.add(new Plot(cells, sapling));
+            added.add(new Plot(cells, sapling));
         }
+        // Before the recalled ones: the foes may still stand by those.
+        for (int i = added.size() - 1; i >= 0; i--) plots.addFirst(added.get(i));
     }
 
     /** One tick of planting: true while he is at it, false once nothing is left to plant. */
