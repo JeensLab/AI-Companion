@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -26,6 +27,8 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.structures.BuriedTreasurePieces;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -513,6 +516,33 @@ public final class CompanionIronDoorTests {
                 Blocks.STONE.defaultBlockState(), owner(h, c)));
         h.onEachTick(() -> {
             h.assertTrue(doorStands(h), "The door in the player's building was broken");
+            h.assertTrue(along(h, c) < -.4, "He went through the player's door: " + c.blockPosition().toShortString());
+        });
+        h.runAfterDelay(400, h::succeed);
+    }
+
+    /**
+     * A lone iron door the player sets down himself in a stronghold (the real placing from his hand, no chest or bed by it: a door alone
+     * does not make a building) is his: not broken, a wall. Review of 6dea7cb5: it was broken on the 49th tick.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorThePlayerSetDownInAStrongholdIsNeverBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        h.setBlock(DOOR, Blocks.AIR);
+        h.setBlock(DOOR.above(), Blocks.AIR);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        ServerPlayer owner = owner(h, c);
+        placeOwner(h, owner, WALL + 2);
+        owner.setYRot(90);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_DOOR));
+        BlockPos floor = h.absolutePos(DOOR.below());
+        var result = owner.gameMode.useItemOn(owner, h.getLevel(), owner.getMainHandItem(), InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(floor).add(0, .5, 0), Direction.UP, floor, false));
+        h.assertTrue(result.consumesAction() && h.getBlockState(DOOR).getBlock() instanceof DoorBlock, "The door was not set down: " + result);
+        placeOwner(h, owner, OWNER_X);
+        h.onEachTick(() -> {
+            h.assertTrue(doorStands(h), "The door the player set down was broken");
             h.assertTrue(along(h, c) < -.4, "He went through the player's door: " + c.blockPosition().toShortString());
         });
         h.runAfterDelay(400, h::succeed);

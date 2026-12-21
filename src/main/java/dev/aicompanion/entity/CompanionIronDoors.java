@@ -32,7 +32,7 @@ import java.util.Map;
  * on his side, as a player does: presses the button and walks through while it holds, pulls the lever and puts it back afterwards,
  * steps on the plate; a button or a lever is pressed only when he sees it, as a player does. A passage he could not open again from the
  * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold (the only
- * generated structure with iron doors) that is not within a building of the player's may be broken by him honestly, with a pickaxe
+ * generated structure with iron doors) that is neither within a building of the player's nor set down by him may be broken by him honestly, with a pickaxe
  * of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
  * broken, a wall when nothing opens it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
  * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
@@ -173,9 +173,14 @@ public final class CompanionIronDoors {
         return known;
     }
 
-    /** Whether the cell lies within a building of the player's (CompanionPicking.sites), as a door he set down in a stronghold would. */
-    private boolean site(BlockPos pos) {
-        return c.level() instanceof ServerLevel level && CompanionPicking.sites(c, level).test(pos);
+    /**
+     * Whether the door at {@code lower} is the player's: within a building of his (CompanionPicking.sites), or set down by him himself (a lone door
+     * is no building, its points stay below a home's). Asked with the lower cell, as the search and the walk name a door (what is recorded is the lower cell too).
+     */
+    private boolean site(BlockPos lower) {
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        if (CompanionPicking.sites(c, level).test(lower)) return true;
+        return c.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedDoors(c.getOwnerId(), level).test(lower);
     }
 
     // ---- the walk ----
