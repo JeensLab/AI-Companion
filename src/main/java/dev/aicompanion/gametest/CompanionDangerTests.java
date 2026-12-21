@@ -292,15 +292,15 @@ public final class CompanionDangerTests {
     @GameTest(template = "empty")
     public static void aBareYesWithinTheWindowAsksTheHeldOrderAgainOnceAndNothingElseDoes(GameTestHelper h) {
         var report = "План остановлен: " + Event.DANGER.lines().get(0);
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, 1000);
+        CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), report, 1000);
         h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm("Олег, давай!", 1060, "Олег")), "A yes in three seconds did not ask the order again");
         h.assertTrue(CompanionDangerAnswer.confirm("да", 1061, "Олег") == null, "The yes was taken twice");
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, 2000);
+        CompanionDangerAnswer.noted(new PlannedAction("protect", 0, 1), report, 2000);
         h.assertTrue(CompanionDangerAnswer.confirm("да", 2000 + 200, "Олег") == null, "A yes after the window was taken");
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, 3000);
+        CompanionDangerAnswer.noted(new PlannedAction("protect", 0, 1), report, 3000);
         h.assertTrue(CompanionDangerAnswer.confirm("да ну его", 3010, "Олег") == null, "More than a bare yes was taken");
         h.assertTrue("companion guard".equals(CompanionDangerAnswer.confirm("Ну давай.", 3020, "Олег")), "The guard order was not kept");
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), "Готово, всех перебил.", 4000);
+        CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), "Готово, всех перебил.", 4000);
         h.assertTrue(CompanionDangerAnswer.confirm("да", 4010, "Олег") == null, "A report with no danger line kept an order");
         h.succeed();
     }
@@ -645,20 +645,20 @@ public final class CompanionDangerTests {
         var report = "План остановлен: " + Event.DANGER.lines().get(0);
         long tick = 1000;
         for (String yes : List.of("да, Олег", "давай, олег!", "Да Олег", "ну да, Олег.", "Олег, да")) {
-            CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, tick);
+            CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), report, tick);
             h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm(yes, tick + 30, "Олег")), "«" + yes + "» was not a yes");
             tick += 1000;
         }
         // A name with a digit or a hyphen is taken off the same way.
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("protect", 0, 1)), report, tick);
+        CompanionDangerAnswer.noted(new PlannedAction("protect", 0, 1), report, tick);
         h.assertTrue("companion guard".equals(CompanionDangerAnswer.confirm("да, Олег-2", tick + 30, "Олег-2")), "A yes with a hyphenated name was not taken");
         for (String no : List.of("давай драться", "да ну его", "нет", "нет, Олег", "Олег", "да, не надо", "давай не надо, Олег")) {
             tick += 1000;
-            CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_mobs", 0, 1)), report, tick);
+            CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), report, tick);
             h.assertTrue(CompanionDangerAnswer.confirm(no, tick + 30, "Олег") == null, "«" + no + "» was taken for a yes");
         }
         tick += 1000;
-        CompanionDangerAnswer.noted(List.of(new PlannedAction("hunt_drop", 0, 3, "minecraft:string")), report, tick);
+        CompanionDangerAnswer.noted(new PlannedAction("hunt_drop", 0, 3, "minecraft:string"), report, tick);
         String command = CompanionDangerAnswer.confirm("да", tick + 30, "Олег");
         h.assertTrue("companion work hunt_drop 3 minecraft:string".equals(command), "The held drop order was kept as: " + command);
         var plan = dev.aicompanion.client.CompanionLocalCommands.actions(command);

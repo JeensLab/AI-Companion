@@ -312,6 +312,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         }).thenCompose(dispatch -> {
             if (dispatch.guideWait() != null) return pause(1).thenCompose(unused -> dispatchStep(action, standBy, dispatch.guideWait()));
             CompanionActionResult result = dispatch.result();
+            // The step his danger line refused, with its item and count, is what a «да» asks again (CompanionDangerAnswer); the tick is the line's, on the server clock the window runs on.
+            if (result.status() == CompanionActionResult.Status.BLOCKED) CompanionDangerAnswer.noted(action, result.message(), dispatch.tick());
             if (!result.success()) return CompletableFuture.completedFuture(new Attempt(result, false));
             CompletableFuture<CompanionActionResult> verified;
             if (dispatch.workId() > 0 && tracksWork(action.type())) verified = waitForWork(dispatch.workId(), dispatch.tick(), limitSeconds(action));

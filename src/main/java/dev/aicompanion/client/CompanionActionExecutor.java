@@ -77,13 +77,7 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)).thenApply(report -> {
-            // A held attack order (CompanionDanger) can be confirmed by a bare «да» for five seconds (CompanionDangerAnswer).
-            // This runs off the client thread: the level is read once, it can be gone (left the world) between two reads.
-            var level = client.level;
-            CompanionDangerAnswer.noted(planned, report, level == null ? 0 : level.getGameTime());
-            return report;
-        });
+        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */

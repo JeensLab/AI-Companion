@@ -236,15 +236,17 @@ public final class CompanionDanger {
 
     /**
      * An order to attack (CompanionEvents.executeAction): null lets it through; else the result that holds it, his line in the message. The
-     * first order in a danger is held; the same kind of order again, asked within five seconds after that line, is obeyed to the end of the fight.
+     * first order in a danger is held; the same order again, asked within five seconds after that line, is obeyed to the end of the fight. The same: a hunt
+     * for a drop is the drop and the count asked for (another item or count is another order, held in its turn), a hunt of monsters and a guard are known by the kind alone.
      * The five seconds run to the moment the player asked ({@link #sentAt}, taken from the plan's asked point; a model's plan reaches the server
      * seconds later), or to the order's arrival where that is not known (a command from a test or the server's own).
      */
-    CompanionActionResult holds(String order) {
+    CompanionActionResult holds(String kind, String item, int count) {
+        String order = "hunt_drop".equals(kind) ? kind + " " + count + " " + item : kind;
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too.
-        if (STOPS.contains(order)) { obeying = false; askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
-        if (!order.equals("hunt_mobs") && !order.equals("hunt_drop") && !order.equals("protect")) return null;
+        if (STOPS.contains(kind)) { obeying = false; askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
+        if (!kind.equals("hunt_mobs") && !kind.equals("hunt_drop") && !kind.equals("protect")) return null;
         long now = c.level().getGameTime();
         looked = Long.MIN_VALUE / 2;
         look(now);
