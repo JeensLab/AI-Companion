@@ -410,6 +410,33 @@ public final class CompanionIronDoorTests {
         h.succeedWhen(() -> h.assertTrue(shutAgain[0] && across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»"));
     }
 
+    /**
+     * Coming from the east, the leaf of the shut door lies on the far side of the cell (x 0..3/16). The button is let go and the door shuts
+     * while he is between the cell's middle and the leaf: he stands against the leaf past the middle, and must press again and go through.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDoorThatShutsAgainInFrontOfItsFarLeafIsPressedAgain(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        button(h, false);
+        BlockPos east = button(h, true);
+        door(h);
+        BlockPos from = h.absolutePos(new BlockPos(WALL + 3, 6, DOOR_Z));
+        c.teleportTo(from.getX() + .5, from.getY(), from.getZ() + .5);
+        placeOwner(h, owner(h, c), OLEG_X - 2);
+        boolean[] shut = {false};
+        h.onEachTick(() -> {
+            if (shut[0] || !isOpen(h) || along(h, c) > .35 || along(h, c) < 0) return;
+            shut[0] = true;
+            h.setBlock(east, h.getBlockState(east).setValue(ButtonBlock.POWERED, false));
+            door(h);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(shut[0], "The door was never shut on him: at " + c.blockPosition().toShortString());
+            h.assertTrue(back(h, c), "Not through: at " + c.blockPosition().toShortString() + ", along " + along(h, c) + ", the door open " + isOpen(h) + "; «" + c.getLastTaskResult() + "»");
+            h.assertTrue(doorStands(h), "The door is gone");
+        });
+    }
+
     /** Seven round trips through one button door: no refusal for the tries piling up (twelve approaches were the limit). */
     @GameTest(template = "tall_tree", timeoutTicks = 4800)
     public static void sevenRoundTripsThroughOneDoorAreNotRefused(GameTestHelper h) {

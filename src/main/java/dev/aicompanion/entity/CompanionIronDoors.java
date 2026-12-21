@@ -218,8 +218,9 @@ public final class CompanionIronDoors {
             case THROUGH -> {
                 if (passed()) { tries = 0; leave(level); return false; }
                 if (now - since > THROUGH) { leave(level); return false; }
-                // A button let go while he is still short of the door: once more, as often as the tries go. Not once he is in the doorway or past it.
-                if (!open && beyond() < -.4) {
+                // A button let go while the shut leaf is still between him and the way on (it may lie on the far side of the cell, so the cell's middle is no measure):
+                // once more, as often as the tries go. Not once he is past the leaf.
+                if (!open && beyondLeaf() < 0) {
                     stage = Stage.USE; since = now;
                     // begin() may turn to breaking (nothing to press on his side): there is no opener to use then.
                     return !begin(nav, level, path, now) || stage != Stage.USE || use(nav, level, now);
@@ -254,11 +255,12 @@ public final class CompanionIronDoors {
             BlockState state = level.getBlockState(at);
             if (!shutIron(state) || state.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER) continue;
             if (c.distanceToSqr(node.x + .5, c.getY(), node.z + .5) > 6.25) continue;
-            // A door that shut behind him (the lever put back) is on the nodes of the path still: it is not a door ahead.
+            // A door that shut behind him (the lever put back) is on the nodes of the path still: it is not a door ahead. Measured from the shut leaf, not the cell's middle:
+            // he stands against a leaf on the far side of the cell with his centre short of the middle.
             boolean xAxis = state.getValue(DoorBlock.FACING).getAxis() == Direction.Axis.X;
             int before = xAxis ? path.getNode(Math.max(0, i - 1)).x : path.getNode(Math.max(0, i - 1)).z;
             int after = xAxis ? path.getNode(Math.min(path.getNodeCount() - 1, i + 1)).x : path.getNode(Math.min(path.getNodeCount() - 1, i + 1)).z;
-            double from = (xAxis ? c.getX() - (node.x + .5) : c.getZ() - (node.z + .5));
+            double from = (xAxis ? c.getX() - (node.x + .5) : c.getZ() - (node.z + .5)) - leafOffset(level, at, state);
             if (Integer.signum(after - before) * from >= 0 && after != before) continue;
             return at.immutable();
         }
@@ -338,8 +340,17 @@ public final class CompanionIronDoors {
         return -side * (xAxis ? c.getX() - (door.getX() + .5) : c.getZ() - (door.getZ() + .5));
     }
 
-    /** He is past the door's middle on the side he went to (the door is still there). */
-    private boolean pastDoor(ServerLevel level) { return level.getBlockState(door).getBlock() instanceof DoorBlock && beyond() > 0; }
+    /** He is past the shut leaf on the side he went to (the door is still there). */
+    private boolean pastDoor(ServerLevel level) { return level.getBlockState(door).getBlock() instanceof DoorBlock && beyondLeaf() > 0; }
+
+    /** How far the shut leaf's middle lies from the cell's middle along the door's axis (a leaf is 3/16 thick and lies against one face of the cell). */
+    private static double leafOffset(BlockGetter level, BlockPos pos, BlockState state) {
+        AABB leaf = state.setValue(DoorBlock.OPEN, false).getCollisionShape(level, pos).bounds();
+        return (state.getValue(DoorBlock.FACING).getAxis() == Direction.Axis.X ? leaf.minX + leaf.maxX : leaf.minZ + leaf.maxZ) / 2 - .5;
+    }
+
+    /** How far past the shut leaf's middle he is, on the side he is going to: negative while the leaf is still between him and the way on. */
+    private double beyondLeaf() { return beyond() + side * leafOffset(c.level(), door, c.level().getBlockState(door)); }
 
     /** He is on the far side of the door and out of its cell (the path may turn right after it: a measure along the door's axis alone would miss that). */
     private boolean passed() { return beyond() > 0 && !c.getBoundingBox().intersects(new AABB(door).expandTowards(0, 1, 0)); }
@@ -418,24 +429,32 @@ public final class CompanionIronDoors {
      */
     private void restore(ServerLevel level, long now, boolean leaving) {
         restores.removeIf(r -> {
-            if (!level.isLoaded(r.lever)) return leaving || r.until < now;
+            if (!level.isLoaded(r.lever)) {
+                if (leaving) leverLeft(r, "unloaded");
+                return leaving || r.until < now;
+            }
             BlockState state = level.getBlockState(r.lever);
             if (!(state.getBlock() instanceof LeverBlock lever)) return true;
             if (state.getValue(LeverBlock.POWERED) == r.powered) return true;
             if (!leaving && r.until < now) {
-                dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_left", "reason", "no_sight");
-                leversLeft++;
-                c.autonomySay("Рычаг у двери остался включённым: с этой стороны не дотянуться.", false);
+                leverLeft(r, "no_sight");
+                c.autonomySay("Рычаг у двери не вернул как было: не дотянуться или в проходе кто-то стоял.", false);
                 return true;
             }
             // While he passes the door it waits, but for the moment he is past its middle with the leaf (as it shuts) behind him: from the doorway
             // the lever on the frame beside it is still in sight, and the door shuts at his back.
             if (!leaving && stage != Stage.NONE && r.door.equals(door) && !(stage == Stage.THROUGH && leafBehind(level))) return false;
             double dx = r.lever.getX() + .5 - c.getX(), dy = r.lever.getY() + .5 - c.getEyeY(), dz = r.lever.getZ() + .5 - c.getZ();
-            if (dx * dx + dy * dy + dz * dz > REACH_SQR) return leaving;
+            if (dx * dx + dy * dy + dz * dz > REACH_SQR) {
+                if (leaving) leverLeft(r, "no_reach");
+                return leaving;
+            }
             // Anything alive where the shut leaf would stand, he himself included: the door is not shut on anyone.
             if (!leaving && !leafFree(level, r.door)) return false;
-            if (!sees(level, r.lever)) return leaving;
+            if (!sees(level, r.lever)) {
+                if (leaving) leverLeft(r, "no_sight");
+                return leaving;
+            }
             c.swing(InteractionHand.MAIN_HAND);
             lever.pull(state, level, r.lever, null);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_restored");
@@ -443,13 +462,17 @@ public final class CompanionIronDoors {
         });
     }
 
+    /** A lever he did not put back: it stays as it is, noted in the journal and in the count. */
+    private void leverLeft(Restore r, String why) {
+        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_left", "reason", why);
+        leversLeft++;
+    }
+
     /** He is past the door's middle and the leaf of the shut door lies on the side he came from: it shuts behind him, not in front of him. */
     private boolean leafBehind(ServerLevel level) {
         BlockState state = level.getBlockState(door);
         if (!(state.getBlock() instanceof DoorBlock) || beyond() <= 0) return false;
-        AABB leaf = state.setValue(DoorBlock.OPEN, false).getCollisionShape(level, door).bounds();
-        boolean xAxis = state.getValue(DoorBlock.FACING).getAxis() == Direction.Axis.X;
-        return ((xAxis ? leaf.minX + leaf.maxX : leaf.minZ + leaf.maxZ) / 2 - .5) * side > 0;
+        return leafOffset(level, door, state) * side > 0;
     }
 
     /** Nothing alive stands where the leaf of the shut door would be. */
@@ -463,6 +486,7 @@ public final class CompanionIronDoors {
     /**
      * He dies, is discarded (Entity.remove) or goes through a portal (CompanionEntity.changeDimension) in the middle of it: the levers within
      * his sight are put back, the walk is dropped. A logout or a chunk unload does not come here (the game does not call remove for them): the lever stays.
+     * Nor do {@code /companion summon} from another dimension and a {@code /tp} across dimensions (Entity.teleportTo ends in setRemoved(CHANGED_DIMENSION)).
      */
     void removed() {
         if (!(c.level() instanceof ServerLevel level) || level.isClientSide) return;
