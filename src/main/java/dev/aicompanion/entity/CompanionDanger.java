@@ -87,6 +87,8 @@ public final class CompanionDanger {
     private int shotFirst = Integer.MIN_VALUE / 2, shotLast = Integer.MIN_VALUE / 2;
     /** The last ranged hit of a mob that landed on him (not one the shield took): when (his tick count) and whose; {@link #landed}. */
     private int shotAt = Integer.MIN_VALUE / 2;
+    /** The tick of the blow a look was forced for ({@link #fights}): one forced look for each blow; and how many searches for foes were made (for the tests). */
+    private int lookedForBlow = Integer.MIN_VALUE / 2, looks;
     private Mob shotBy;
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
@@ -134,6 +136,9 @@ public final class CompanionDanger {
     /** A new world, or a test's end: no replies known, the check of replies is off. */
     public static void forgetSaid() { saidNow = saidBefore = NO_REPLY; }
 
+    /** How many searches for foes he has made (for the tests: the looks are what costs). */
+    public static int looks(CompanionEntity companion) { return companion.combat.danger.looks; }
+
     /** What he weighs now, for the journal and the tests: {@code {reserve, weight}} as of the last look. */
     public static double[] scales(CompanionEntity companion) { return new double[] {companion.combat.danger.reserve, companion.combat.danger.weight}; }
 
@@ -156,15 +161,21 @@ public final class CompanionDanger {
      * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
      * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of
      * a pit (CompanionEntityGoals.RecoverRouteGoal), which lets go of him while this is true; neither of the two would get a turn, and nobody would ask whether he was struck
-     * (run y44on, seed 20261031: fifteen blows in 290 ticks after a trip's alarm, no stroke back). With the setting off, never; unarmed on a task he does not fight
-     * (CompanionCombat.unarmedOnTask), he walks off.
+     * (run y44on, seed 20261031: fifteen blows in 290 ticks after a trip's alarm, no stroke back). With the setting off, never; unarmed on a task, or against a foe the trip
+     * shuns (CompanionExpedition.shuns), not either: the steps go on there as before, since the melee goal would not fight it.
+     * Asked every other tick while the steps go: the cheap tests come first (a hand's blow within reach, the game's own record of it), a search for foes only when the blow
+     * is new and its giver was not seen at the last look, one such search for each blow, and the ordinary pace of looks otherwise.
      */
     boolean fights() {
         if (!on) return false;
+        var source = c.getLastDamageSource();
+        var attacker = c.getLastHurtByMob();
+        if (source == null || !source.is(DamageTypes.MOB_ATTACK) || attacker == null || !attacker.isAlive() || c.distanceToSqr(attacker) >= ON_HIM * ON_HIM) return false;
         // The foe that struck him came after the last look (the half second, the second with nothing in sight): looked at again, so that the crowd it belongs to is weighed too.
-        if (c.getLastHurtByMob() != null && !foes.contains(c.getLastHurtByMob())) looked = Long.MIN_VALUE / 2;
+        int blow = c.getLastHurtByMobTimestamp();
+        if (blow != lookedForBlow && !foes.contains(attacker)) { lookedForBlow = blow; looked = Long.MIN_VALUE / 2; }
         look(c.level().getGameTime());
-        return !overwhelming() && !c.combat.unarmedOnTask() && struckByFoeOnHim();
+        return !overwhelming() && struckByFoeOnHim() && !c.work.expedition.shuns(attacker) && !c.combat.unarmedOnTask();
     }
 
     /**
@@ -190,6 +201,7 @@ public final class CompanionDanger {
     private boolean look(long now) {
         if (now - looked >= (foes.isEmpty() ? LOOK_IDLE : LOOK_EVERY)) {
             looked = now;
+            looks++;
             foes = c.level() instanceof ServerLevel level ? see(level) : List.of();
             // Ten seconds with no foe in sight since the last one end the fight he was ordered into; the next one is a new fight.
             if (now - lastFoe > FIGHT_OVER) obeying = proposed = false;

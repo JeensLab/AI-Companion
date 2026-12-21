@@ -34,7 +34,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.rig;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerStairsTests {
-    private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, WATCH = 5 * 20, CROWD = 8;
+    private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, WATCH = 5 * 20, CROWD = 12, MOST_LOOKS = 15, BLOWS = 5, GIVE_WAY = 10;
     private static final float WOUNDED = 4, WEAK_BLOW = 1, FEEBLE_BLOW = .2F, ZOMBIE_HEALTH = 8;
 
     private CompanionDangerStairsTests() { }
@@ -82,24 +82,65 @@ public final class CompanionDangerStairsTests {
     }
 
     /**
-     * The control: a crowd twice his gear (eight zombies, 48 against a stone sword's 32; some stand out of his sight) strikes him in the same pit at full health, and he does not turn on it: no blow
+     * The control: a crowd twice his gear (twelve zombies, 72 in all; a stone sword's 16 is outweighed twice by any six of them, and from a step up the wall he does not see them all) strikes him in the same pit at full health, and he does not turn on it while he cuts steps: no blow
      * corners him against a crowd like that, and the steps go on. (Their blows are feeble, so that the five seconds watched are not his death.)
      */
     @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aCrowdTwiceHisGearThatStrikesHimWhileHeCutsStepsIsNotFought(GameTestHelper h) {
         CompanionEntity c = pit(h);
+        // Nothing to build a column from: he gives a column up when a zombie stands in the cell of its next block, and that is not the blow's doing.
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, ItemStack.EMPTY);
         var zombies = new java.util.ArrayList<Zombie>();
         long[] firstBlow = {-1};
+        boolean[] over = {false};
         h.onEachTick(() -> {
             h.assertTrue(c.isAlive(), "He died in the pit: health " + c.getHealth());
+            // The steps may end of themselves (he is up, or gives them up): what follows is the back-off's, and in a pit's dead end it fights any crowd.
+            if (over[0] |= firstBlow[0] >= 0 && h.getTick() - firstBlow[0] > GIVE_WAY && !c.isSelfRescuing()) return;
             if (zombies.isEmpty() && c.isSelfRescuing()) zombies.addAll(foes(h, c, CROWD, FEEBLE_BLOW));
             if (zombies.isEmpty()) return;
             if (firstBlow[0] < 0 && c.getLastHurtByMob() instanceof Zombie) firstBlow[0] = h.getTick();
+            // The steps do not give way to the blow (they would within two ticks): a man who stood still and struck nobody would pass the rest.
+            if (firstBlow[0] >= 0 && h.getTick() - firstBlow[0] <= GIVE_WAY) h.assertTrue(c.isSelfRescuing(), "He stopped cutting steps at the crowd's blow: " + c.getLastTaskResult() + " " + java.util.Arrays.toString(CompanionDanger.scales(c)));
             h.assertTrue(!CompanionDangerTests.hurt(zombies), "He struck a zombie of the crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
         h.succeedWhen(() -> {
-            h.assertTrue(firstBlow[0] >= 0 && h.getTick() - firstBlow[0] >= WATCH, "Not struck for " + WATCH + " ticks yet");
+            h.assertTrue(over[0] || firstBlow[0] >= 0 && h.getTick() - firstBlow[0] >= WATCH, "Not struck for " + WATCH + " ticks yet");
             h.assertTrue(CompanionDanger.scales(c)[1] >= 2 * CompanionDanger.scales(c)[0], "The crowd is not twice his gear: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
+
+    /**
+     * The cost: a blow of one he never sees as a foe (a wolf, which is no hostile; the same of a player's slip, a golem, a ghast) is no reason to search for foes every other tick
+     * for the hundred ticks the game keeps who struck him. Five blows of a wolf in a hundred ticks, a fifth of them within reach: the searches are the ordinary ones and one for each blow, not fifty.
+     */
+    @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aBlowOfSomeoneHeNeverSeesAsAFoeCostsOneLookAndNotOneForEveryTick(GameTestHelper h) {
+        CompanionEntity c = pit(h);
+        net.minecraft.world.entity.animal.Wolf[] wolf = {null};
+        long[] began = {-1};
+        int[] looksThen = {0}, blows = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "He died in the pit: health " + c.getHealth());
+            if (wolf[0] == null) {
+                if (!c.isSelfRescuing()) return;
+                wolf[0] = h.spawn(EntityType.WOLF, CENTER, GROUND - PIT_DEPTH + 1, CENTER);
+                wolf[0].setNoAi(true);
+                // He may turn on it or shut it in a step: dead, it would be forgotten and cost nothing.
+                wolf[0].setInvulnerable(true);
+                began[0] = h.getTick();
+                looksThen[0] = CompanionDanger.looks(c);
+            }
+            long since = h.getTick() - began[0];
+            if (since < WATCH && since % 20 == 0) {
+                wolf[0].moveTo(c.getX(), c.getY(), c.getZ());
+                if (c.hurt(c.damageSources().mobAttack(wolf[0]), FEEBLE_BLOW) && c.getLastHurtByMob() == wolf[0]) blows[0]++;
+            }
+            if (since < WATCH) return;
+            h.assertTrue(blows[0] == BLOWS, "Only " + blows[0] + " of the wolf's " + BLOWS + " blows landed: the scene proves nothing");
+            int looks = CompanionDanger.looks(c) - looksThen[0];
+            h.assertTrue(looks <= MOST_LOOKS, looks + " searches for foes in " + WATCH + " ticks of a wolf's blows, at most " + MOST_LOOKS + " are the ordinary pace and one a blow");
+            h.succeed();
         });
     }
 
@@ -107,7 +148,7 @@ public final class CompanionDangerStairsTests {
     private static List<Zombie> foes(GameTestHelper h, CompanionEntity c, int n, float blow) {
         var zombies = new java.util.ArrayList<Zombie>();
         for (int i = 0; i < n; i++) {
-            var zombie = h.spawn(EntityType.ZOMBIE, CENTER + i % 3 - 1, GROUND - PIT_DEPTH + 1, CENTER + i / 3 - 1);
+            var zombie = h.spawn(EntityType.ZOMBIE, CENTER + i % 3 - 1, GROUND - PIT_DEPTH + 1, CENTER + i / 3 % 3 - 1);
             zombie.setPersistenceRequired();
             zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
             zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(blow);
