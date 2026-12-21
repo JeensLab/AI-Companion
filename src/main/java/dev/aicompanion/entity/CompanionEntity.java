@@ -1341,7 +1341,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     @Override public void onRemovedFromLevel() { if (!level().isClientSide) CompanionChunkTicket.release(this); super.onRemovedFromLevel(); }
 
-    /** A gate he opened is shut when he is taken out of the world in the middle of it: a goal is not stopped then. */
+    /** A gate he opened is shut, an iron door's lever put back, when he dies or is discarded in the middle of it (a goal is not stopped then); a portal does the same in changeDimension. A logout or a chunk unload does not come here. */
     @Override public void remove(net.minecraft.world.entity.Entity.RemovalReason reason) {
         gateGoal.removed();
         super.remove(reason);
@@ -1438,6 +1438,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
+        gateGoal.removed();
         boolean marked = errand.crossing(transition.newLevel());
         try { return super.changeDimension(transition); } finally { errand.crossed(marked); }
     }

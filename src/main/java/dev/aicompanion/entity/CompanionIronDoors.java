@@ -34,7 +34,7 @@ import java.util.Map;
  * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold (the only
  * generated structure with iron doors) that is not within a building of the player's may be broken by him honestly, with a pickaxe
  * of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
- * broken, a wall when nothing opens it. An opener that did not open the door is not used again. Levers farther than two blocks
+ * broken, a wall when nothing opens it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
  * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
  * navigation each tick, and begins only when the next nodes of the path hold a shut iron door.
  */
@@ -71,8 +71,11 @@ public final class CompanionIronDoors {
     private final Map<Long, Long> refused = new LinkedHashMap<>();
     /** Whether a door cell lies in a stronghold, asked once per cell: the lookup reads the chunk's structure references. */
     private final Map<Long, Boolean> structures = new LinkedHashMap<>();
-    /** The openers that did not open their door (a lever of someone's trap): never used again, until the world is loaded anew; the oldest forgotten. */
-    private final Map<Long, Boolean> useless = new LinkedHashMap<>();
+    /** The openers that did not open their door (a lever of someone's trap), until when: not used meanwhile, so a one-off failure is forgiven; the oldest forgotten at 32. */
+    private final Map<Long, Long> useless = new LinkedHashMap<>();
+    private static final int USELESS_FOR = 6000;
+    /** The levers he could not put back (they stay as he pulled them): the test's and the journal's count. */
+    private int leversLeft;
 
     /** The walk: the door in hand and how far it is. */
     private enum Stage { NONE, USE, CHECK, THROUGH, BREAK }
@@ -95,6 +98,12 @@ public final class CompanionIronDoors {
     CompanionIronDoors(CompanionEntity c) { this.c = c; this.breaking = new CompanionBlockBreaking(c); }
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.gateGoal.iron.on = on; }
+
+    /** Whether the walk gave the door up and the search takes it for a wall now (the tests'). */
+    public static boolean isRefused(CompanionEntity companion, BlockPos lower) { return companion.gateGoal.iron.refused(lower, companion.level().getGameTime()); }
+
+    /** How many levers he left as he pulled them, as he could not reach them to put them back. */
+    public static int leversLeft(CompanionEntity companion) { return companion.gateGoal.iron.leversLeft; }
 
     // ---- what the search asks ----
 
@@ -129,10 +138,11 @@ public final class CompanionIronDoors {
         Opener minus = null, plus = null;
         int dMinus = Integer.MAX_VALUE, dPlus = Integer.MAX_VALUE;
         var at = new BlockPos.MutableBlockPos();
+        long now = c.level().getGameTime();
         for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) for (int dy = 0; dy <= AROUND; dy++) {
             at.set(lower.getX() + dx, lower.getY() + dy, lower.getZ() + dz);
             Kind kind = kind(level.getBlockState(at));
-            if (kind == null || !useless.isEmpty() && useless.containsKey(at.asLong())) continue;
+            if (kind == null || !useless.isEmpty() && useless.getOrDefault(at.asLong(), 0L) > now) continue;
             int along = Integer.signum(xAxis ? dx : dz), d = dx * dx + dy * dy + dz * dz;
             if (along <= 0 && d < dMinus) { dMinus = d; minus = new Opener(kind, at.immutable()); }
             if (along >= 0 && d < dPlus) { dPlus = d; plus = new Opener(kind, at.immutable()); }
@@ -173,10 +183,16 @@ public final class CompanionIronDoors {
     /** Called by the navigation each tick; true when the tick was his (the path is not followed this tick). */
     boolean tick(CompanionNavigation nav, ServerLevel level, Path path) {
         long now = level.getGameTime();
-        if (!restores.isEmpty()) restore(level, now, false);
+        // Every tick only during the walk (the doorway, where the lever is in sight for a moment); otherwise once in five ticks.
+        if (!restores.isEmpty() && (stage != Stage.NONE || now % 5 == 0)) restore(level, now, false);
         if (!on) { if (stage != Stage.NONE) leave(level); return false; }
         // The path is gone or done, or no longer goes through the door (a call-off, a new order, a way round): the walk is over, the tool put away.
-        if (stage != Stage.NONE && (path == null || path.isDone() || !onPath(path))) { leave(level); return false; }
+        if (stage != Stage.NONE && (path == null || path.isDone() || !onPath(path))) {
+            // The path counts the node past the door as reached before the frame is cleared: that is a pass, and passed() would come a tick too late.
+            if (stage == Stage.THROUGH && pastDoor(level)) tries = 0;
+            leave(level);
+            return false;
+        }
         if (stage == Stage.NONE) {
             if (path == null || path.isDone() || (door = ahead(level, path)) == null) return false;
             if (!door.equals(lastDoor)) { lastDoor = door; tries = 0; }
@@ -203,7 +219,11 @@ public final class CompanionIronDoors {
                 if (passed()) { tries = 0; leave(level); return false; }
                 if (now - since > THROUGH) { leave(level); return false; }
                 // A button let go while he is still short of the door: once more, as often as the tries go. Not once he is in the doorway or past it.
-                if (!open && beyond() < -.4) { stage = Stage.USE; since = now; return begin(nav, level, path, now) ? use(nav, level, now) : true; }
+                if (!open && beyond() < -.4) {
+                    stage = Stage.USE; since = now;
+                    // begin() may turn to breaking (nothing to press on his side): there is no opener to use then.
+                    return !begin(nav, level, path, now) || stage != Stage.USE || use(nav, level, now);
+                }
                 return false;
             }
             case BREAK -> {
@@ -318,15 +338,18 @@ public final class CompanionIronDoors {
         return -side * (xAxis ? c.getX() - (door.getX() + .5) : c.getZ() - (door.getZ() + .5));
     }
 
+    /** He is past the door's middle on the side he went to (the door is still there). */
+    private boolean pastDoor(ServerLevel level) { return level.getBlockState(door).getBlock() instanceof DoorBlock && beyond() > 0; }
+
     /** He is on the far side of the door and out of its cell (the path may turn right after it: a measure along the door's axis alone would miss that). */
     private boolean passed() { return beyond() > 0 && !c.getBoundingBox().intersects(new AABB(door).expandTowards(0, 1, 0)); }
 
     /** The door stays shut by what he did: the opener is no use, and the search leaves the door alone for a while. */
     private boolean fail(CompanionNavigation nav, ServerLevel level, String why, long now) {
-        // An opener that did not open the door, or could not be reached, is not tried again (a lever of a trap, say), and the tries go on counting.
+        // An opener that did not open the door, or could not be reached, is not tried again for a while (a lever of a trap, say), and the tries go on counting.
         if (use != null && (why.equals("no_open") || why.equals("unreached"))) {
             if (useless.size() >= 32) useless.remove(useless.keySet().iterator().next());
-            useless.put(use.pos.asLong(), Boolean.TRUE);
+            useless.put(use.pos.asLong(), now + USELESS_FOR);
         }
         if (pulled != null) {
             BlockState lever = level.getBlockState(pulled);
@@ -389,9 +412,9 @@ public final class CompanionIronDoors {
      * The levers he pulled, put back as they were once the door is behind him: while he is passing it, or something stands in it, they
      * wait. Only with a sight line to the lever and within a player's reach: in the doorway, past the door's middle, when the leaf shuts
      * behind him (a lever on the frame beside the door is in sight from there and from nowhere further on), or once he is out of it,
-     * looking back through the open doorway. A lever he cannot see waits (a minute at most) and is then left, not flipped through the wall;
+     * looking back through the open doorway. A lever he cannot see waits (a minute at most) and is then left, not flipped through the wall, and he says so to the owner;
      * with the leaf on the far side of the way a frame lever on the side he came from is left so, as the door cannot shut in his face.
-     * {@code leaving}: he is taken out of the world, now or never.
+     * {@code leaving}: he dies, is discarded or leaves by a portal: now or never.
      */
     private void restore(ServerLevel level, long now, boolean leaving) {
         restores.removeIf(r -> {
@@ -401,6 +424,8 @@ public final class CompanionIronDoors {
             if (state.getValue(LeverBlock.POWERED) == r.powered) return true;
             if (!leaving && r.until < now) {
                 dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "iron_door", "entity", c.getUUID(), "door", r.door, "action", "lever_left", "reason", "no_sight");
+                leversLeft++;
+                c.autonomySay("Рычаг у двери остался включённым: с этой стороны не дотянуться.", false);
                 return true;
             }
             // While he passes the door it waits, but for the moment he is past its middle with the leaf (as it shuts) behind him: from the doorway
@@ -435,7 +460,10 @@ public final class CompanionIronDoors {
         return level.getEntities((net.minecraft.world.entity.Entity)null, leaf, e -> e instanceof LivingEntity && !e.isSpectator()).isEmpty();
     }
 
-    /** He is taken out of the world (logout, portal, unload) in the middle of it: the levers within his sight are put back, the walk is dropped. */
+    /**
+     * He dies, is discarded (Entity.remove) or goes through a portal (CompanionEntity.changeDimension) in the middle of it: the levers within
+     * his sight are put back, the walk is dropped. A logout or a chunk unload does not come here (the game does not call remove for them): the lever stays.
+     */
     void removed() {
         if (!(c.level() instanceof ServerLevel level) || level.isClientSide) return;
         restore(level, level.getGameTime(), true);

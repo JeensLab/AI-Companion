@@ -98,7 +98,7 @@ final class CompanionGateGoal extends Goal {
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
     /**
-     * Shut the gate he opened himself: when he gives up, walks past it, or is taken out of the world in the middle of it
+     * Shut the gate he opened himself: when he gives up, walks past it, or dies or is discarded (or leaves by a portal) in the middle of it
      * (a goal's stop() is not called for an entity removed with the gate still open). A gate he did not open is left as it is.
      */
     void shutBehind() {
@@ -106,7 +106,7 @@ final class CompanionGateGoal extends Goal {
         opened = false; passed = false; forgetTime = 0;
     }
 
-    /** He is taken out of the world: the gate he opened is shut, the iron door's lever put back (ticket 35). */
+    /** He dies, is discarded or goes through a portal: the gate he opened is shut, the iron door's lever put back (ticket 35). */
     void removed() {
         shutBehind();
         iron.removed();
