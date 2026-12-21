@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionContainers;
 import dev.aicompanion.entity.CompanionMarkerNames;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,9 @@ final class CompanionContainerCommands {
     private static final String STORE_VERB = "(?:сложи|положи|выгрузи|убери)";
     private static final Pattern STORE = Pattern.compile("^" + STORE_VERB + COUNT + "\\s+" + ITEMS + "\\s+в\\s+" + PLACES + "$");
 
-    private static final Pattern MARKED_CHEST = Pattern.compile("(?U)\\bв\\s+сундук\\s+(?:(?:у|возле)\\s+метки|на\\s+метке|рядом\\s+с\\s+меткой)\\b(.*)$");
+    private static final Pattern MARKED_CHEST = Pattern.compile("(?U)\\bв\\s+сундук\\s+(?:(?:у|возле)\\s+метки|на\\s+метке|рядом\\s+с\\s+меткой)\\b");
+    private static final Pattern QUOTED = Pattern.compile("^[«„\"'“]([^»“”\"']+)[»“”\"']");
+    private static final Pattern CONTINUATION = Pattern.compile("(?U)[,;.!?]|\\s+(?:и|потом|затем|когда|если|спасибо|пожалуйста|плиз)\\b");
 
     private CompanionContainerCommands() { }
 
@@ -45,7 +48,7 @@ final class CompanionContainerCommands {
     }
 
     /** The order, or null when the text is not one (or says a number the work cannot do). */
-    static PlannedAction parse(String value) {
+    static PlannedAction parse(String value, List<String> markers) {
         Matcher take = TAKE.matcher(value);
         if (take.matches()) {
             int count = take.group("count") == null ? MAX_COUNT : Integer.parseInt(take.group("count"));
@@ -54,7 +57,9 @@ final class CompanionContainerCommands {
         Matcher marked = MARKED_CHEST.matcher(value);
         String marker = null;
         if (marked.find()) {
-            marker = marked.group(1);
+            Destination target = destination(value.substring(marked.end()).strip(), markers);
+            if (!target.single()) return null;
+            marker = target.name();
             String order = value.substring(0, marked.start()).strip();
             if (order.matches(STORE_VERB)) order += " вещи";
             value = order + " в сундук";
@@ -70,14 +75,59 @@ final class CompanionContainerCommands {
         return marker == null ? step : atMarker(step, marker);
     }
 
-    /** For an item outside the local vocabulary, only the player's words can narrow a validated chest order. */
+    static boolean mentionsMarkedChest(String text) {
+        return MARKED_CHEST.matcher(text).find();
+    }
+
+    private record Destination(String name, boolean single) { }
+
+    /** Keep a quoted or known name intact, even when it contains a conjunction («сад и огород»). */
+    private static Destination destination(String tail, List<String> markers) {
+        Matcher quoted = QUOTED.matcher(tail);
+        if (quoted.find()) return new Destination(quoted.group(1), CompanionLocalCommands.oneStep(tail.substring(quoted.end())));
+        int last = -1;
+        String longest = null;
+        for (String marker : markers) {
+            int[] span = CompanionMarkerNames.span(marker, tail);
+            if (span != null && span[0] == 0 && span[1] > last) {
+                last = span[1];
+                longest = marker;
+            }
+        }
+        String rest = longest == null ? tail : CompanionMarkerNames.without(longest, tail);
+        String prefix = tail.substring(0, tail.length() - rest.length()).stripTrailing();
+        if (last >= 0 && CompanionLocalCommands.oneStep(rest)) return new Destination(prefix, true);
+
+        // The client's list may be stale. Keep unknown names for the server, never redirect to a shorter prefix.
+        Matcher next = CONTINUATION.matcher(tail);
+        if (next.find(prefix.length()))
+            return new Destination(tail.substring(0, next.start()), CompanionLocalCommands.oneStep(tail.substring(next.start())));
+        return new Destination(tail, last < 0);
+    }
+
+    /** Only the player's words can narrow a validated chest order. Preserve the other steps in their original order. */
     static CompanionReply storeAtMarker(String text, CompanionReply decoded) {
-        if (decoded.actions().size() != 1) return decoded;
-        var step = decoded.actions().getFirst();
-        if (!"store_items".equals(step.type()) || !("near_player".equals(step.location()) || "minecraft:chest".equals(step.location()))) return decoded;
         Matcher marked = MARKED_CHEST.matcher(text);
-        if (!marked.find() || !text.substring(0, marked.start()).matches("(?sU).*\\b" + STORE_VERB + "\\b.*")) return decoded;
-        return new CompanionReply("", List.of(atMarker(step, marked.group(1))), decoded.repeat());
+        if (!marked.find() || !text.substring(0, marked.start()).matches("(?sU).*\\b(?:" + STORE_VERB
+                + "|сложить|положить|выгрузить|убрать)\\b.*")) return decoded;
+        int index = -1;
+        for (int i = 0; i < decoded.actions().size(); i++) {
+            var step = decoded.actions().get(i);
+            if (!"store_items".equals(step.type()) || !("near_player".equals(step.location()) || "minecraft:chest".equals(step.location()))) continue;
+            if (index >= 0) return clarifyDeposit();
+            index = i;
+        }
+        if (index < 0) return decoded;
+        String tail = text.substring(marked.end()).strip();
+        if (marked.find()) return clarifyDeposit();
+        var target = destination(tail, CompanionMarkerView.names());
+        var actions = new ArrayList<>(decoded.actions());
+        actions.set(index, atMarker(actions.get(index), target.name()));
+        return new CompanionReply("", List.copyOf(actions), decoded.repeat());
+    }
+
+    private static CompanionReply clarifyDeposit() {
+        return new CompanionReply("Скажи, пожалуйста, по отдельности, что в какой сундук сложить.", List.of());
     }
 
     private static PlannedAction atMarker(PlannedAction step, String name) {

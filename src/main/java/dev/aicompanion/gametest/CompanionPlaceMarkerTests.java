@@ -804,6 +804,57 @@ public final class CompanionPlaceMarkerTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aMarkedDepositLeavesTheNextOrderToTheModel(GameTestHelper h) {
+        String order = "Сложи вещи в сундук у метки ";
+        var names = List.of("склад", "сад", "сад и огород");
+        for (String tail : List.of(" и отдай мне камень", ", потом пойди домой", " затем иди домой", " если сможешь", " возьми кирку")) {
+            String local = CompanionLocalCommands.route(order + "склад" + tail, "Олег", names, true);
+            h.assertTrue(local == null, "The deposit swallowed a second order: " + local);
+        }
+        for (String tail : List.of(", спасибо", " и всё", ", пожалуйста!")) {
+            String local = CompanionLocalCommands.route(order + "склад" + tail, "Олег", names, true);
+            h.assertTrue(local != null && "marker:склад".equals(CompanionLocalCommands.actions(local).getFirst().location()),
+                    "The marker includes the polite ending: " + local);
+        }
+        String garden = CompanionLocalCommands.route(order + "сад и огород, спасибо", "Олег", names, true);
+        h.assertTrue(garden != null && "marker:сад и огород".equals(CompanionLocalCommands.actions(garden).getFirst().location()),
+                "Split a known name at the conjunction: " + garden);
+        h.assertTrue(CompanionLocalCommands.route(order + "склад и отдай мне камень", "Олег", List.of(), true) == null,
+                "A stale marker list swallowed the next step");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aMarkedDepositKeepsTheValidatedPlan(GameTestHelper h) {
+        var steps = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:diamond","count":3},{"action":"give_items","item":"minecraft:stone","count":1}]
+                """));
+        var plan = new CompanionReply("", steps);
+        String order = "Сложи 3 алмаза в сундук у метки склад и отдай мне камень";
+        var reply = CompanionPlanRequirements.apply(order, plan);
+        var store = reply.actions().getFirst();
+        h.assertTrue(reply.actions().size() == 2 && reply.actions().getLast().equals(steps.getLast()) && reply.repeat() == plan.repeat()
+                && store.location().equals("marker:склад") && store.count() == 3 && store.item().equals("minecraft:diamond"),
+                "Lost the named chest or changed the validated plan: " + reply);
+        var single = new CompanionReply("", List.of(steps.getFirst()));
+        var polite = CompanionPlanRequirements.apply("Можешь сложить 3 алмаза в сундук у метки склад?", single);
+        h.assertTrue(polite.actions().getFirst().equals(store), "The polite request lost its marker: " + polite);
+        var reversed = CompanionPlanRequirements.apply("Отдай камень, потом сложи 3 алмаза в сундук у метки «Сад и огород», спасибо",
+                new CompanionReply("", List.of(steps.getLast(), steps.getFirst())));
+        h.assertTrue(reversed.actions().getFirst().equals(steps.getLast())
+                && reversed.actions().getLast().location().equals("marker:сад и огород"), "Changed the wrong step: " + reversed);
+        var placement = CompanionPlanRequirements.apply("Поставь печь внутри дома и сложи вещи в сундук у метки склад", single);
+        h.assertTrue(placement.actions().size() == 2 && placement.actions().getLast().equals(store)
+                && placement.actions().getFirst().location().equals("inside_house"), "The placement replaced the chest: " + placement);
+        var ambiguous = CompanionPlanRequirements.apply("Сложи вещи в сундук у метки склад и сложи камень в сундук у метки дом",
+                new CompanionReply("", List.of(steps.getFirst(), steps.getFirst())));
+        h.assertTrue(ambiguous.actions().isEmpty() && !ambiguous.text().isBlank(), "Guessed the destination of two deposits");
+        h.assertTrue(CompanionPlanRequirements.apply(order, new CompanionReply("", List.of())).actions().isEmpty(),
+                "Added a deposit to an empty plan");
+        h.succeed();
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_by_marker")
     public static void theNamedChestWinsOverAnOldChestAndItsGroups(GameTestHelper h) {
         arena(h);

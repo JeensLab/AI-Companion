@@ -172,7 +172,7 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static String plain(String text, String name) {
+    static String plain(String text, String name) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').replace('\u00A0', ' ').trim();
         String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').trim();
         if (!address.isEmpty()) value = value.replaceFirst("^" + Pattern.quote(address) + "[,.! ]+", "");
@@ -523,7 +523,7 @@ public final class CompanionWorkCommands {
         // after «сколько у тебя железа?» is all of the iron, and «ресурсы» are without the tools: the model reads those with the talk.
         if (value.matches("^(?:отдай|дай|передай|скинь)(?: мне)? все(?: (?:свои|твои))? (?:вещи|предметы)$")) return new PlannedAction("give_items", 0, 1, "all");
         // Store and take orders, with the container they name («в бочку», «из печи»; «в сундук» as it always was).
-        PlannedAction container = CompanionContainerCommands.parse(value);
+        PlannedAction container = CompanionContainerCommands.parse(value, CompanionMarkerView.names());
         if (container != null) return container;
         // The field and the harvest need no model either: «собери урожай», «сделай огород», «посади морковь».
         if (bare.matches("^(?:собери|сними|убери)(?: мне| нам)?(?: весь| созревший)? урожай(?: рядом| вокруг| с огорода| с грядок| с фермы)?$"))

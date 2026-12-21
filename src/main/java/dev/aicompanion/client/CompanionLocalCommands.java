@@ -72,6 +72,11 @@ public final class CompanionLocalCommands {
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                      java.util.List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        // A second order must reach the planner with the deposit, even if another local command recognises its tail.
+        if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
+            var deposit = CompanionContainerCommands.parse(CompanionWorkCommands.plain(text, companionName), markers);
+            return deposit == null ? null : workCommand(deposit);
+        }
         String death = CompanionDeathCommands.route(withoutAddress(normalized, companionName), List.of());
         if (death != null) return death;
         String terrain = dev.aicompanion.terrain.TerrainQuestions.command(normalized, companionName);
@@ -169,12 +174,7 @@ public final class CompanionLocalCommands {
             return "companion work " + picked.type() + " " + picked.count() + " " + picked.item();
         }
         PlannedAction workAction = CompanionWorkCommands.parse(text, companionName);
-        if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
-                // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
-                + (workAction.item().isEmpty() ? "resources" : "build_house".equals(workAction.type()) ? workAction.item().replace(' ', '_') : workAction.item())
-                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location())
-                // A cell is named only for a furnace or a brewing stand, so a location always stands before it.
-                + ("auto".equals(workAction.slot()) || NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.slot());
+        if (workAction != null) return workCommand(workAction);
         String water = CompanionWorkCommands.water(text, companionName);
         if (water != null) return water;
         String obsidian = CompanionWorkCommands.obsidian(text, companionName);
@@ -280,6 +280,15 @@ public final class CompanionLocalCommands {
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
     private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
 
+    private static String workCommand(PlannedAction workAction) {
+        return "companion work " + workAction.type() + " " + workAction.count() + " "
+                // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
+                + (workAction.item().isEmpty() ? "resources" : "build_house".equals(workAction.type()) ? workAction.item().replace(' ', '_') : workAction.item())
+                + (NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.location())
+                // A cell is named only for a furnace or a brewing stand, so a location always stands before it.
+                + ("auto".equals(workAction.slot()) || NEAR_PLAYER.equals(workAction.location()) ? "" : " " + workAction.slot());
+    }
+
     /** Words that only soften the order: «и всё», «пожалуйста» after the place ask no second step of him, and «и обратно» is the same one place walked to and back. */
     private static final java.util.Set<String> SOFTENERS = java.util.Set.of("и", "все", "всё", "пожалуйста", "пожалуста",
             "пожалуй", "спасибо", "ладно", "хорошо", "ок", "ok", "давай", "ну", "плиз", "обратно");
@@ -288,7 +297,7 @@ public final class CompanionLocalCommands {
      * True when the words left after the place name are no second step: nothing, or only the words that soften the
      * order. Anything else — «потом домой», «и домой», «возьми кирку» — is a plan with steps, and the model makes it.
      */
-    private static boolean oneStep(String leftover) {
+    static boolean oneStep(String leftover) {
         for (String word : CompanionMarkerNames.tokens(leftover)) if (!SOFTENERS.contains(word)) return false;
         return true;
     }
