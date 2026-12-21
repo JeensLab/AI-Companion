@@ -118,7 +118,7 @@ public final class CompanionDanger {
 
     /**
      * The plan port, round each step it dispatches: the game time the player asked at, -1 when not known (then the order's arrival counts).
-     * Two clocks: the asked tick is the client's world time, the window runs on the server's; they differ by a tick or two, which the margin of the window absorbs.
+     * Two clocks: the asked tick is the client's world time, the line's tick the server's; they differ by a tick or two (more when the server lags), and there is no margin: the client's yes (CompanionDangerAnswer) is judged by the same two numbers.
      */
     public static void sentAt(long tick) { sentTick = tick; }
 

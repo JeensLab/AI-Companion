@@ -20,26 +20,38 @@ public final class CompanionDangerAnswer {
     /** Beyond a bare yes, what takes his proposal to leave. */
     private static final Set<String> FLEE = Set.of("бежим", "валим", "уходим", "убегаем", "отходим", "уходить", "валить", "давай бежим", "давай валим", "давай уходить", "давай уйдем", "да бежим", "да валим",
             "бежим отсюда", "валим отсюда", "уходим отсюда", "давай валить");
-    private static final Set<String> NO = Set.of("нет", "не", "отбой", "отмена");
     private static final long NONE = Long.MIN_VALUE / 2;
-    private static String held;
-    private static long heldAt;
+    private static String held, refused;
+    private static long heldAt = NONE, refusedAt = NONE;
     /** The game time of his proposal to leave still waiting for an answer, and of the one last seen. */
     private static long fleeAt = NONE, fleeSeen = NONE;
 
     private CompanionDangerAnswer() { }
 
-    /** A step of a plan was refused with his line (the plan port, at the tick of his line on the server): that step, with its item and count, is kept for a yes. A later refusal replaces it. */
-    public static synchronized void noted(PlannedAction step, String report, long tick) {
-        if (report == null || !saysDanger(report)) return;
+    /** A step of a plan was refused with his line (the plan port, at the tick of his line on the server): that step, with its item and count, waits to be heard. A later refusal replaces it. */
+    public static synchronized void refused(PlannedAction step, String message, long tick) {
+        if (message == null || !saysDanger(message)) return;
         String order = switch (step.type()) {
             case "hunt_mobs" -> "companion work hunt_mobs 1 resources";
             case "hunt_drop" -> step.item().isBlank() ? null : "companion work hunt_drop " + step.count() + " " + step.item();
             case "protect" -> "companion guard";
             default -> null;
         };
-        if (order != null) { held = order; heldAt = tick; }
+        if (order != null) { refused = order; refusedAt = tick; }
     }
+
+    /**
+     * The plan's report came back (CompanionActionExecutor.execute): the player hears his line now, so the refused step can be answered with a yes. Armed no
+     * sooner: the plan may go on after a refused part of an obtain_item for minutes and speak at its end, and a yes said meanwhile is for something else.
+     * The window runs from his line, so a reply heard late has the rest of it, or none.
+     */
+    public static synchronized void reported() {
+        if (refused == null) return;
+        held = refused; heldAt = refusedAt; refused = null; refusedAt = NONE;
+    }
+
+    /** A refusal heard at once (a plan that ended with it). */
+    public static synchronized void noted(PlannedAction step, String report, long tick) { refused(step, report, tick); reported(); }
 
     /**
      * His latest word (the companion's observation and the time it was said), seen by the client every tick (CompanionAmbientClient), not when the
@@ -53,7 +65,7 @@ public final class CompanionDangerAnswer {
     }
 
     /** A new world: nothing of the last one is waited for. */
-    public static synchronized void reset() { held = null; heldAt = 0; fleeAt = fleeSeen = NONE; }
+    public static synchronized void reset() { held = refused = null; heldAt = refusedAt = fleeAt = fleeSeen = NONE; }
 
     /** The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null. */
     public static synchronized String confirm(String text, long tick, String name) {
@@ -63,20 +75,15 @@ public final class CompanionDangerAnswer {
             if (flee) return "companion flee";
         }
         if (held == null) return null;
+        // Whatever the player says first answers it: a yes asks the order, anything else (a no in any words, another order, a remark) takes it away.
         String order = held;
-        if (tick - heldAt > WINDOW_TICKS || tick < heldAt) { held = null; return null; }
-        // An explicit no ends the proposal with its time: a yes after it asks nothing.
-        if (isNo(text, name)) { held = null; heldAt = 0; return null; }
-        if (!isYes(text, name)) return null;
-        held = null;
-        return order;
+        long since = tick - heldAt;
+        held = null; heldAt = NONE;
+        return since >= 0 && since <= WINDOW_TICKS && isYes(text, name) ? order : null;
     }
 
-    /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model. */
-    public static boolean isYes(String text, String name) { return YES.contains(plain(text, name)); }
-
-    /** A no to his proposal: «нет», «не надо», «давай не надо»; any of these words, since a no may come with more («нет, давай драться»). */
-    static boolean isNo(String text, String name) { return java.util.Arrays.stream(plain(text, name).split(" ")).anyMatch(NO::contains); }
+    /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model, and a yes that asks («Да?») is no consent. */
+    public static boolean isYes(String text, String name) { return !(text != null && text.contains("?")) && YES.contains(plain(text, name)); }
 
     /** The phrase as bare words; the companion's name is taken off the front («Олег, давай») or the back («да, Олег»). */
     private static String plain(String text, String name) {
