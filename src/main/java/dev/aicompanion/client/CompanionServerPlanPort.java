@@ -134,7 +134,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A dig in a plan of several steps is put aside with the plan: it waits for «продолжай», not for «за мной».
             if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork(plan.size() > 1 || resumedRest))) {
                 // Only the player's own cancel ends the dig that was put aside; another order on the way («иди за мной») leaves it for later.
-                if (byPlayer && !urgent) companion.stopGatheringForPlayer();
+                // The cancel releases the order's smelt too: a further round of «всё» this work was loading has just become a batch.
+                if (byPlayer && !urgent) { companion.stopGatheringForPlayer(); companion.releaseBatch(ownedWorkId); }
                 else companion.stopGathering();
             }
         });

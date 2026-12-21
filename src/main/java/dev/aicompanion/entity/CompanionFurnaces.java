@@ -452,11 +452,11 @@ final class CompanionFurnaces {
         // «Всё» goes on while the bag has some, whatever was taken out of the furnaces: a round cut short by too few furnaces
         // still gives way to the next one.
         if (sound && w.smeltAll) {
-            CompanionSmelting.Recipe next = CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
+            CompanionSmelting.Recipe next = !w.lastRound && CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
             if (next == null && w.mixedMeat) {
                 w.mixedKinds++;
                 w.mixedInputs.add(w.smelt.input());
-                next = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT,
+                if (!w.lastRound) next = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT,
                         w.items.carriedItems().stream().filter(stack -> !w.mixedInputs.contains(stack.getItem())).toList());
             }
             if (next != null) { nextRound(level, next, taken, tookOut); return; }

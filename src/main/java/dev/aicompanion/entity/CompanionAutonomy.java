@@ -186,6 +186,8 @@ public final class CompanionAutonomy {
         owner.sleep.giveWayToOrder();
         owner.portals.stop();
         owner.endCrystals.playerOrder(action);
+        // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
+        if ("stop".equals(action)) owner.batches().endChains();
         if (deed != null) drop("player_order:" + action);
         boolean wasHeld = held;
         held = switch (action) {

@@ -271,7 +271,7 @@ public final class CompanionWork {
     int smeltCount;
     boolean smeltAll;
     boolean mixedMeat;
-    int mixedCooked, mixedKinds, tookEarlier; // tookEarlier: product of earlier rounds someone else took out
+    int mixedCooked, mixedKinds, tookEarlier; boolean lastRound; // tookEarlier: product of earlier rounds someone else took out; lastRound: «стоп» ended the chain
     final Set<net.minecraft.world.item.Item> mixedInputs = new HashSet<>();
     final List<Lot> lots = new ArrayList<>();
     final Set<BlockPos> triedFurnaces = new HashSet<>();
@@ -609,7 +609,7 @@ public final class CompanionWork {
                 // Like a player: what is in the bag goes in; a shortfall is said at the end, not hidden.
                 smeltAll = count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = 0;
+                mixedCooked = mixedKinds = tookEarlier = 0; lastRound = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);
