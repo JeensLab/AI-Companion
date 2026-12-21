@@ -1241,7 +1241,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
-        // His eyes on the player, and the habits of a companion at ease: after his goals, so it has the last word on the look.
+        // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
         attention.tick();
         autonomy.tick();
         diagnostics.tick();

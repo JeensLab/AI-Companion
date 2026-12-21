@@ -57,6 +57,30 @@ public final class CompanionAttentionTests {
                 .thenSucceed();
     }
 
+    /** A step is no voice and spends no pause; a blast does not wait for a voice's pause, only for another blast's. */
+    @GameTest(template = "empty", batch = "attention_steps", timeoutTicks = 100)
+    public static void aStepDrawsNoLookAndABlastDoesNotWaitForAVoice(GameTestHelper h) {
+        CompanionEntity oleg = scene(h).oleg();
+        Vec3 step = oleg.position().add(8, 1, 0), growl = oleg.position().add(0, 1, 8), blast = oleg.position().add(-8, 1, 0);
+        h.startSequence()
+                .thenIdle(5).thenExecute(() ->
+                        h.getLevel().playSound(null, step.x, step.y, step.z, SoundEvents.ZOMBIE_STEP, SoundSource.HOSTILE, 0.15F, 1.0F))
+                .thenIdle(3).thenExecute(() -> {
+                    h.assertTrue(!looksAt(oleg, step), "He turned to a monster's step");
+                    voice(h, growl, SoundSource.HOSTILE);
+                })
+                .thenIdle(3).thenExecute(() -> {
+                    h.assertTrue(looksAt(oleg, growl), "The step spent the pause: no turn to the voice after it");
+                    h.getLevel().explode(null, blast.x, blast.y, blast.z, 1.0F, Level.ExplosionInteraction.NONE);
+                })
+                .thenIdle(3).thenExecute(() -> {
+                    h.assertTrue(looksAt(oleg, blast), "The voice's pause kept him from the blast");
+                    h.getLevel().explode(null, step.x, step.y, step.z, 1.0F, Level.ExplosionInteraction.NONE);
+                })
+                .thenIdle(3).thenExecute(() -> h.assertTrue(!looksAt(oleg, step), "He turned to a second blast within eight seconds"))
+                .thenSucceed();
+    }
+
     /** His bag open, the switch off, an offended bond: no turn. The refused sounds do not spend the pause either. */
     @GameTest(template = "empty", batch = "attention_not_now", timeoutTicks = 400)
     public static void busySwitchedOffOrOffendedHeDoesNotTurn(GameTestHelper h) {
@@ -83,36 +107,46 @@ public final class CompanionAttentionTests {
     }
 
     /**
-     * Eyes that keep moving and a player over eight blocks away draw nothing. Held near him for two seconds, they are followed for a
-     * few seconds, then left alone for ten.
+     * Eyes that keep moving, a player over eight blocks away and one behind a wall draw nothing. Held near him for two seconds, they
+     * are followed for a few seconds, then left alone for ten.
      */
     @GameTest(template = "empty", batch = "attention_stare", timeoutTicks = 800)
     public static void heLooksWhereThePlayerHasBeenLooking(GameTestHelper h) {
         Scene s = scene(h);
         CompanionEntity oleg = s.oleg();
         ServerPlayer player = s.player();
-        // Two walls to look at from where the player stands: one to the east of him, one to the south.
+        // Walls to look at from where the player stands: to the east of him, to the south, and south of the far spot.
         for (int y = 1; y <= 3; y++) {
             h.setBlock(new BlockPos(28, y, 13), Blocks.STONE);
             h.setBlock(new BlockPos(13, y, 28), Blocks.STONE);
+            h.setBlock(new BlockPos(4, y, 28), Blocks.STONE);
         }
         Vec3 near = player.position(), far = near.add(-9, 0, 0);
         Vec3 east = h.absoluteVec(new Vec3(28, 2.62, 13.5)), south = h.absoluteVec(new Vec3(13.5, 2.62, 28));
+        // From the far spot he is well to the side of the player's view: only the distance can refuse it.
+        Vec3 farSouth = h.absoluteVec(new Vec3(4.5, 2.62, 28));
         boolean[] restless = {true}, drawn = {false};
         h.onEachTick(() -> {
             long t = h.getTick();
             if (!restless[0]) return;
             if (t <= 160) look(player, t / 20 % 2 == 0 ? east : south);
-            drawn[0] |= looksAt(oleg, east) || looksAt(oleg, south);
+            drawn[0] |= looksAt(oleg, east) || looksAt(oleg, south) || looksAt(oleg, farSouth);
         });
         h.startSequence()
                 .thenIdle(160).thenExecute(() -> {
                     h.assertTrue(!drawn[0], "He followed eyes that never rested");
                     player.teleportTo(far.x, far.y, far.z);
-                    look(player, east);
+                    look(player, farSouth);
                 })
                 .thenIdle(80).thenExecute(() -> {
                     h.assertTrue(!drawn[0], "He followed the eyes of a player far from him");
+                    wall(h, Blocks.STONE);
+                    player.teleportTo(near.x, near.y, near.z);
+                    look(player, east);
+                })
+                .thenIdle(80).thenExecute(() -> {
+                    h.assertTrue(!drawn[0], "He followed the eyes of a player he cannot see");
+                    wall(h, Blocks.AIR);
                     restless[0] = false;
                     player.teleportTo(near.x, near.y, near.z);
                     look(player, south);

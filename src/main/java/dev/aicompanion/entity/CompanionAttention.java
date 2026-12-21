@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
@@ -28,8 +29,10 @@ public final class CompanionAttention {
     private static final float GAZE_TURN_YAW = 30.0F;
     private static final float GAZE_TURN_PITCH = 30.0F;
 
-    /** A second and a half on the sound, then none for eight seconds: a pack of zombies does not spin his head. */
+    /** A second and a half on the sound, then none for eight seconds: a pack of zombies does not spin his head. A blast waits only for a blast. */
     private static final int SOUND_LOOK_TICKS = 30, SOUND_PAUSE_TICKS = 160;
+    /** A monster's step is played at .15 of full, its voice at 1, the smallest slime's at .4: steps are not heard. */
+    private static final float VOICE_VOLUME = 0.3F;
     /** The player's eyes are read every half second; held within five degrees for two seconds, they are on something. */
     private static final int STARE_CHECK_TICKS = 10, STARE_HELD_TICKS = 40, STARE_LOOK_TICKS = 50, STARE_PAUSE_TICKS = 200;
     private static final double STARE_HELD_COS = 0.996D, STARE_RANGE_SQR = 8.0D * 8.0D, STARE_REACH = 32.0D;
@@ -37,15 +40,22 @@ public final class CompanionAttention {
     private static final double CROUCH_RANGE_SQR = 6.0D * 6.0D;
 
     private final CompanionEntity c;
+    /** Saved and kept over a death (CompanionEntityNbt): a new body keeps the player's switch before the client's next sync. */
+    static final String KEY = "LivelyHabits";
     /** The player's switch for the habits, pushed by every sync (CompanionPreferences); the eye contact is not under it. */
     private boolean on = true;
     private Vec3 soundAt, held, stareAt;
-    private long soundUntil, nextSound, heldSince, stareUntil, nextStare;
+    private long soundUntil, nextSound, nextBlast, heldSince, stareUntil, nextStare;
     private int crouchTicks;
 
     CompanionAttention(CompanionEntity companion) { this.c = companion; }
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.attention.on = on; }
+
+    void save(CompoundTag tag) { tag.putBoolean(KEY, on); }
+
+    /** An old save has no record: on. */
+    void load(CompoundTag tag) { on = !tag.contains(KEY) || tag.getBoolean(KEY); }
 
     /** Every server tick, after his goals have had their say on the look. */
     void tick() {
@@ -109,7 +119,9 @@ public final class CompanionAttention {
         Vec3 view = player.getViewVector(1.0F);
         if (held == null || view.dot(held) < STARE_HELD_COS) { held = view; heldSince = now; return; }
         if (now - heldSince < STARE_HELD_TICKS || now < nextStare || now < soundUntil || c.gazeTalkTicks > 0
-                || c.distanceToSqr(player) > STARE_RANGE_SQR || looksAtHim(player) || !atEase()) return;
+                || c.distanceToSqr(player) > STARE_RANGE_SQR || looksAtHim(player) || !atEase()
+                // Last, the dearest: eyes he cannot see, behind a wall or a floor up, tell him nothing.
+                || !c.hasLineOfSight(player)) return;
         stareAt = player.pick(STARE_REACH, 1.0F, false).getLocation();
         stareUntil = now + STARE_LOOK_TICKS;
         nextStare = stareUntil + STARE_PAUSE_TICKS;
@@ -129,29 +141,31 @@ public final class CompanionAttention {
         }
     }
 
-    /** A monster's voice. Every sound of the world comes here: its source is checked first, then who is near. */
+    /** A monster's voice. Every sound of the world comes here: its source and loudness are checked first, then who is near. */
     public static void heard(PlayLevelSoundEvent.AtPosition event) {
-        if (event.getSource() == SoundSource.HOSTILE && event.getLevel() instanceof ServerLevel level) noise(level, event.getPosition());
+        if (event.getSource() == SoundSource.HOSTILE && event.getOriginalVolume() >= VOICE_VOLUME && event.getLevel() instanceof ServerLevel level)
+            noise(level, event.getPosition(), false);
     }
 
     /** A blast's sound is played by the client alone: the server hears it by the explosion itself. */
     public static void exploded(ExplosionEvent.Detonate event) {
-        if (event.getLevel() instanceof ServerLevel level) noise(level, event.getExplosion().center());
+        if (event.getLevel() instanceof ServerLevel level) noise(level, event.getExplosion().center(), true);
     }
 
     /** Within the same sixteen blocks he hears a fuse from. */
-    private static void noise(ServerLevel level, Vec3 at) {
+    private static void noise(ServerLevel level, Vec3 at, boolean blast) {
         double range = CompanionInstantLines.HEARING;
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(range),
                 companion -> companion.position().distanceToSqr(at) <= range * range))
-            companion.attention.turnTo(at);
+            companion.attention.turnTo(at, blast);
     }
 
-    private void turnTo(Vec3 at) {
+    private void turnTo(Vec3 at, boolean blast) {
         long now = c.level().getGameTime();
-        if (now < nextSound || !atEase()) return;
+        if (now < (blast ? nextBlast : nextSound) || !atEase()) return;
         soundAt = at;
         soundUntil = now + SOUND_LOOK_TICKS;
         nextSound = now + SOUND_PAUSE_TICKS;
+        if (blast) nextBlast = nextSound;
     }
 }
