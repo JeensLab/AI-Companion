@@ -65,10 +65,14 @@ public final class CompanionCameraClientProbe {
             check(!key.isUnbound() && OpenRouterConfig.COMPANION_CAMERA.get(), "Missing default binding or switch");
             mc.setScreen(new CompanionSettingsScreen(mc.screen));
             button(mc.screen, "Поиск").onPress();
-            mc.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
-                    .findFirst().orElseThrow().setValue("глазами");
-            button(mc.screen, "Companion camera").onPress();
-            var toggle = button(mc.screen, "Companion camera");
+            var search = mc.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast)
+                    .findFirst().orElseThrow();
+            String label = "Мир глазами Олега";
+            search.setValue("глазами");
+            check(button(mc.screen, label) != null, "Missing camera title in search");
+            search.setValue("камера");
+            button(mc.screen, label).onPress();
+            var toggle = button(mc.screen, label);
             toggle.onPress();
             check(!OpenRouterConfig.COMPANION_CAMERA.get(), "Search result did not switch off");
             toggle.onPress();
