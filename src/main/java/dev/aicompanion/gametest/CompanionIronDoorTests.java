@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -29,7 +30,9 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.structures.BuriedTreasurePieces;
+import net.minecraft.world.level.levelgen.structure.structures.StrongholdPieces;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -40,8 +43,8 @@ import java.util.HashMap;
  * Oleg west of it at x 8 following the player who stands east at x 24. A button, lever or pressure plate within two blocks of the door
  * on each side opens it (the lever is put back after he passes, the door shuts after him, there and back); with one on one side only the
  * passage is one-way and he does not take it; a lever four blocks off is never touched; with the switch off the door is a wall. With
- * nothing to open it a door inside a generated structure is broken by his pickaxe in real time, or walked round when that is not much
- * longer; any other door, and a stronghold's within a building of the player's, is never broken.
+ * nothing to open it a door in a prison hall of a stronghold is broken by his pickaxe in real time, or walked round when that is not much
+ * longer; any other door, and a prison hall's within a building of the player's, is never broken.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -319,7 +322,7 @@ public final class CompanionIronDoorTests {
     public static void aStructureDoorWithNothingToOpenItIsBrokenByThePickaxe(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         long[] near = {-1, -1};
         h.onEachTick(() -> {
@@ -341,7 +344,7 @@ public final class CompanionIronDoorTests {
     public static void aStructureDoorWithAShortWayRoundIsWalkedAround(GameTestHelper h) {
         CompanionEntity c = arena(h, DOOR_Z + 2);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         h.onEachTick(() -> h.assertTrue(doorStands(h), "The door was broken though the way round is short"));
         h.succeedWhen(() -> h.assertTrue(across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»"));
@@ -352,7 +355,7 @@ public final class CompanionIronDoorTests {
     public static void aCallOffStopsTheBreakingAtOnce(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         long[] stopped = {-1};
         h.onEachTick(() -> {
@@ -372,7 +375,7 @@ public final class CompanionIronDoorTests {
     public static void aDoorOpenedMeanwhileIsNotBroken(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         boolean[] opened = {false};
         h.onEachTick(() -> {
@@ -396,7 +399,7 @@ public final class CompanionIronDoorTests {
         CompanionEntity c = arena(h, 0);
         button(h, true);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         long[] opened = {-1};
         boolean[] shutAgain = {false};
@@ -492,7 +495,7 @@ public final class CompanionIronDoorTests {
         CompanionEntity c = arena(h, 0);
         BlockPos west = button(h, false);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         boolean[] pressed = {false};
         h.onEachTick(() -> {
@@ -507,7 +510,7 @@ public final class CompanionIronDoorTests {
     public static void aStrongholdDoorInAPlayersBuildingIsNeverBroken(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         door(h);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         BlockPos chest = new BlockPos(12, 6, 14);
         h.setBlock(chest, Blocks.CHEST);
@@ -587,6 +590,23 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
+    /**
+     * A stronghold's iron door outside the prison halls, with nothing to open it (a small door of a stronghold has a button on each side, so
+     * this one is not the world's: a player's, set by /setblock, a friend on the LAN, a machine, or an old save): not broken, a wall.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorOfAStrongholdOutsideThePrisonHallsIsNeverBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inStructure(h, BuiltinStructures.STRONGHOLD);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.onEachTick(() -> {
+            h.assertTrue(doorStands(h), "The door outside the prison halls was broken");
+            h.assertTrue(along(h, c) < -.4, "He went through the door outside the prison halls: " + c.blockPosition().toShortString());
+        });
+        h.runAfterDelay(400, h::succeed);
+    }
+
     /** A village is where players live: a door of a village is theirs too, however much the structure it is in. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void anIronDoorInAVillageIsNeverBroken(GameTestHelper h) {
@@ -601,15 +621,21 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
-    /** The door's two cells are pieces of a structure of the world (one block each, as the world's generation would have them). */
-    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) {
+    /** The door's two cells lie in a prison hall of a stronghold, the one place of the world with an iron door that has no button. */
+    private static void inPrisonHall(GameTestHelper h) { inStructure(h, BuiltinStructures.STRONGHOLD, true); }
+
+    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) { inStructure(h, key, false); }
+
+    /** The door's two cells are pieces of a structure of the world (one block each, as the world's generation would have them): {@code prison} ones of a prison hall. */
+    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key, boolean prison) {
         var level = h.getLevel();
         var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(key);
         var pieces = new java.util.ArrayList<net.minecraft.world.level.levelgen.structure.StructurePiece>();
         BlockPos at = h.absolutePos(DOOR);
         var chunk = level.getChunkAt(at);
         for (BlockPos cell : new BlockPos[]{at, at.above()}) {
-            pieces.add(new BuriedTreasurePieces.BuriedTreasurePiece(cell));
+            pieces.add(prison ? new StrongholdPieces.PrisonHall(0, RandomSource.create(1), new BoundingBox(cell), Direction.WEST)
+                    : new BuriedTreasurePieces.BuriedTreasurePiece(cell));
             level.getChunkAt(cell).addReferenceForStructure(structure, chunk.getPos().toLong());
         }
         chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0, new PiecesContainer(pieces)));

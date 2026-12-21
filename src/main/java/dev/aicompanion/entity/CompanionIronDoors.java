@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -31,9 +32,9 @@ import java.util.Map;
  * so a base with an iron door and a button was shut to him. He uses a button, a lever or a pressure plate within two blocks of the door
  * on his side, as a player does: presses the button and walks through while it holds, pulls the lever and puts it back afterwards,
  * steps on the plate; a button or a lever is pressed only when he sees it, as a player does. A passage he could not open again from the
- * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold (the only
- * generated structure with iron doors) that is neither within a building of the player's nor set down by him may be broken by him honestly, with a pickaxe
- * of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
+ * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold's prison cells (the
+ * only iron doors the world generates with no button: a small door of a stronghold has one on each side) that is not within a building of the
+ * player's may be broken by him honestly, with a pickaxe of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
  * broken, a wall when nothing opens it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
  * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
  * navigation each tick, and begins only when the next nodes of the path hold a shut iron door.
@@ -69,7 +70,7 @@ public final class CompanionIronDoors {
     boolean on = true;
     /** The doors the walk gave up, until when: the search takes them for walls meanwhile. */
     private final Map<Long, Long> refused = new LinkedHashMap<>();
-    /** Whether a door cell lies in a stronghold, asked once per cell: the lookup reads the chunk's structure references. */
+    /** Whether a door cell lies in a prison hall of a stronghold, asked once per cell: the lookup reads the chunk's structure references. */
     private final Map<Long, Boolean> structures = new LinkedHashMap<>();
     /** The openers that did not open their door (a lever of someone's trap), until when: not used meanwhile, so a one-off failure is forgiven; the oldest forgotten at 32. */
     private final Map<Long, Long> useless = new LinkedHashMap<>();
@@ -149,7 +150,7 @@ public final class CompanionIronDoors {
         }
         if (minus != null && plus != null) return new Verdict(minus, plus, false, 0);
         float ticks = breakTicks(state);
-        return new Verdict(minus, plus, ticks >= 0 && inStronghold(lower) && !site(lower), Math.max(0, ticks));
+        return new Verdict(minus, plus, ticks >= 0 && inPrisonHall(lower) && !site(lower), Math.max(0, ticks));
     }
 
     /** The swings the door takes with the pickaxe of his that gives its drop; -1 if he has none, or may not use it. */
@@ -161,26 +162,25 @@ public final class CompanionIronDoors {
         return Math.max(1, (float)Math.ceil(hardness * 30 / Math.max(1, CompanionTools.breakSpeed(c, pick, state))));
     }
 
-    /** Whether the cell is a piece of a stronghold: the only structure the world generates with iron doors, any other is a player's. */
-    private boolean inStronghold(BlockPos lower) {
+    /**
+     * Whether the cell lies in a prison hall, the one piece of a stronghold with iron doors that have no button (StrongholdPieces.PrisonHall, its cells'
+     * doors; the small doors of the other pieces have a button on each side). Any other iron door is the player's, however it came there.
+     */
+    private boolean inPrisonHall(BlockPos lower) {
         if (!(c.level() instanceof ServerLevel level)) return false;
         Boolean known = structures.get(lower.asLong());
         if (known == null) {
-            known = level.structureManager().getStructureWithPieceAt(lower, holder -> holder.is(BuiltinStructures.STRONGHOLD)).isValid();
+            var start = level.structureManager().getStructureWithPieceAt(lower, holder -> holder.is(BuiltinStructures.STRONGHOLD));
+            known = start.isValid() && start.getPieces().stream().anyMatch(piece -> piece.getType() == StructurePieceType.STRONGHOLD_PRISON_HALL && piece.getBoundingBox().isInside(lower));
             if (structures.size() >= 64) structures.remove(structures.keySet().iterator().next());
             structures.put(lower.asLong(), known);
         }
         return known;
     }
 
-    /**
-     * Whether the door at {@code lower} is the player's: within a building of his (CompanionPicking.sites), or set down by him himself (a lone door
-     * is no building, its points stay below a home's). Asked with the lower cell, as the search and the walk name a door (what is recorded is the lower cell too).
-     */
-    private boolean site(BlockPos lower) {
-        if (!(c.level() instanceof ServerLevel level)) return false;
-        if (CompanionPicking.sites(c, level).test(lower)) return true;
-        return c.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedDoors(c.getOwnerId(), level).test(lower);
+    /** Whether the cell lies within a building of the player's (CompanionPicking.sites), as a door he set down in a stronghold would. */
+    private boolean site(BlockPos pos) {
+        return c.level() instanceof ServerLevel level && CompanionPicking.sites(c, level).test(pos);
     }
 
     // ---- the walk ----
@@ -404,7 +404,7 @@ public final class CompanionIronDoors {
     /** The door a player's hand does not break, broken by his pickaxe in a structure: real swings, the drop picked up as any mined block's. */
     private boolean breakDoor(CompanionNavigation nav, ServerLevel level, BlockState state, long now) {
         if (c.distanceToSqr(door.getX() + .5, c.getY(), door.getZ() + .5) > 2.9) return false;
-        if (!on || c.getTarget() != null || !c.rightToolForBlock() || !inStronghold(door) || site(door)) return fail(nav, level, "not_allowed", now);
+        if (!on || c.getTarget() != null || !c.rightToolForBlock() || !inPrisonHall(door) || site(door)) return fail(nav, level, "not_allowed", now);
         if (!tool) { tool = true; handBefore = c.getMainHandItem().copy(); }
         c.takeToolForBlock(state);
         ItemStack pick = c.getMainHandItem();
