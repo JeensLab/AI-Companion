@@ -56,6 +56,8 @@ public final class CompanionChopHelp {
     private final Map<Item, Integer> own = new LinkedHashMap<>();
     /** Logs of his own harvest taken into the bag since the help began: what is put there otherwise is not his to give away. */
     private final Map<Item, Integer> picked = new HashMap<>();
+    /** The item of the hand-over under way. */
+    private Item gift;
 
     CompanionChopHelp(CompanionEntity c) { this.c = c; }
 
@@ -154,6 +156,8 @@ public final class CompanionChopHelp {
     void finished(CompanionAutonomy.Deed was, CompanionActionResult result) {
         if (!helping) return;
         if (result.status() == CompanionActionResult.Status.CANCELLED) { interrupt(); return; }
+        // Given: no longer in his count, or logs the player has put into his bag would be handed over in their place, again and again.
+        if (was == HELP_GIVE && result.success()) picked.remove(gift);
         boolean any = !gathered().isEmpty();
         if (was == HELP_CHOP && result.success() && c.level().getGameTime() - lastBroken <= PAUSE_TICKS && total() < MAX_LOGS && freeCell()) next = HELP_CHOP;
         // A hand-over that failed is not tried again: the logs stay with him.
@@ -175,7 +179,7 @@ public final class CompanionChopHelp {
     }
 
     /** One item a hand-over: what he gathered of two woods is given in turn, so his own logs of another wood are never given for them. */
-    String giftItem() { return BuiltInRegistries.ITEM.getKey(gathered().keySet().iterator().next()).toString(); }
+    String giftItem() { return BuiltInRegistries.ITEM.getKey(gift = gathered().keySet().iterator().next()).toString(); }
     int giftCount() { return gathered().values().iterator().next(); }
 
     private int total() { return gathered().values().stream().mapToInt(Integer::intValue).sum(); }
