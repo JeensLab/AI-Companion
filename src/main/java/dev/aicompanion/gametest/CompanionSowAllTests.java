@@ -9,11 +9,13 @@ import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionCrops;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -157,6 +159,9 @@ public final class CompanionSowAllTests {
             h.assertTrue(!result.success() && said.contains("Посадил пшеницу на 3 грядках") && said.contains(" из 10") && said.contains("Мотыга сломалась.")
                     && said.contains("Ещё не посадил морковь.") && said.contains("дерева"), "Report: " + said);
             h.assertTrue(result.evidence() != null && result.evidence().workId() == id && result.evidence().count() == 3, "Evidence: " + result.evidence());
+            // Its words of wood are the farm's: the player hears how much is sown, not the general line about trees.
+            String heard = CompanionDialogue.summarize(List.of(new PlannedAction("farm_crops", 0, 0, "all")), "План остановлен: " + said);
+            h.assertTrue(heard.contains("Посадил пшеницу на 3 грядках"), "Heard: " + heard);
             h.assertTrue(blocks(h, GROUND + 1, Blocks.WHEAT).size() == 3 && count(companion, Items.WHEAT_SEEDS) == 7 && count(companion, Items.CARROT) == 2, "Bag: " + companion.getStoredItemsSummary());
         });
     }
@@ -182,7 +187,7 @@ public final class CompanionSowAllTests {
                 h.setBlock(new BlockPos(14, GROUND, 15), Blocks.GRASS_BLOCK);
                 h.setBlock(new BlockPos(14, GROUND, 17), Blocks.GRASS_BLOCK);
             }
-            if (covered[0] != null && !freed[0] && farming(companion, "changed") == 1 && blocks(h, GROUND + 1, Blocks.WHEAT).size() == 2) {
+            if (covered[0] != null && !freed[0] && Integer.valueOf(1).equals(farming(companion, "changed")) && blocks(h, GROUND + 1, Blocks.WHEAT).size() == 2) {
                 h.setBlock(covered[0].above(), Blocks.AIR);
                 freed[0] = true;
             }
@@ -193,6 +198,141 @@ public final class CompanionSowAllTests {
             h.assertTrue(!result.success() && said.contains("всего 4 из 5"), "Report: " + said);
             h.assertTrue(freed[0] && h.getBlockState(covered[0]).is(Blocks.GRASS_BLOCK) && blocks(h, GROUND + 1, Blocks.BEETROOTS).size() == 2
                     && count(companion, Items.BEETROOT_SEEDS) == 1 && count(companion, Items.WHEAT_SEEDS) == 1, "Field: " + said);
+        });
+    }
+
+    /**
+     * The one carrot goes from the bag between the choice of its kind and the look for its field, with more than eight tiles sown:
+     * the order goes on to the potato.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "farm")
+    public static void aKindWhoseSeedsAreGonePassesToTheNext(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.WHEAT_SEEDS, 10), new ItemStack(Items.CARROT, 1), new ItemStack(Items.POTATO, 1));
+        long id = order(h, companion, "farm_crops", "all", 0);
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (!gone[0] && farming(companion, "kind") == CompanionCrops.Kind.CARROT) {
+                take(companion, Items.CARROT, 1);
+                gone[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(gone[0] && result.success(), result.message());
+            h.assertTrue(blocks(h, GROUND + 1, Blocks.WHEAT).size() == 10 && blocks(h, GROUND + 1, Blocks.CARROTS).isEmpty()
+                    && blocks(h, GROUND + 1, Blocks.POTATOES).size() == 1, "Field: " + result.message());
+            h.assertTrue(result.message().contains("пшеницу на 10 грядках, картофель на 1 грядке."), "Report: " + result.message());
+        });
+    }
+
+    /** All the seeds go from the bag before the first look: nothing is sown, and that is no success. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "farm")
+    public static void seedsGoneBeforeTheFirstLookAreNoSuccess(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.WHEAT_SEEDS, 2));
+        long id = order(h, companion, "farm_crops", "seeds", 0);
+        take(companion, Items.WHEAT_SEEDS, 2);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(!result.success() && result.message().startsWith("Ничего не посадил. Сажать стало нечего"), "Report: " + result.message());
+        });
+    }
+
+    /** Two carrots of ten are eaten on the way, with land to spare: the report names the carrots, not the ground. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "farm")
+    public static void seedsThatRanOutOnTheWayAreNamedNotTheGround(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.CARROT, 10), new ItemStack(Items.POTATO, 5));
+        long id = order(h, companion, "farm_crops", "all", 0);
+        boolean[] eaten = {false};
+        h.onEachTick(() -> {
+            if (!eaten[0] && !blocks(h, GROUND + 1, Blocks.CARROTS).isEmpty()) {
+                take(companion, Items.CARROT, 2);
+                eaten[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            String said = result.message();
+            h.assertTrue(!result.success() && said.contains("всего 13 из 15"), "Report: " + said);
+            h.assertTrue(said.contains("Моркови хватило только на 8.") && !said.contains("земли"), "Reason: " + said);
+        });
+    }
+
+    /** A second hoe after two wood trips of the order: the tiles sown since start the count again, and the tree nearby gives it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "farm")
+    public static void allOfItGoesForWoodAsLongAsTheFieldGrows(GameTestHelper h) {
+        ground(h); pond(h, 16, 16); CompanionHouseTests.noTrees(h);
+        tree(h, 6, 8);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 10);
+        ItemStack hoe = new ItemStack(Items.WOODEN_HOE);
+        hoe.setDamageValue(hoe.getMaxDamage() - 2);
+        give(companion, hoe, new ItemStack(Items.WHEAT_SEEDS, 6));
+        long id = order(h, companion, "farm_crops", "minecraft:wheat_seeds", 0);
+        boolean[] spent = {false};
+        h.onEachTick(() -> {
+            if (!spent[0] && !blocks(h, GROUND + 1, Blocks.WHEAT).isEmpty()) {
+                woodTrips(companion, 2);
+                spent[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(spent[0] && result.success() && blocks(h, GROUND + 1, Blocks.WHEAT).size() == 6, result.message());
+        });
+    }
+
+    /** A numbered order keeps its time from the start, as the plan's limit does: its end by the deadline still says what is sown. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "farm")
+    public static void aNumberedFieldKeepsItsDeadline(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.WHEAT_SEEDS, 16));
+        long id = order(h, companion, "farm_crops", "minecraft:wheat_seeds", 16);
+        boolean[] cut = {false};
+        h.onEachTick(() -> {
+            if (!cut[0] && !blocks(h, GROUND + 1, Blocks.WHEAT).isEmpty()) {
+                shortDeadline(h, companion, 40);
+                cut[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(cut[0] && !result.success() && result.message().startsWith("Посадил пшеницу на ") && result.message().contains(" из 16"), "Report: " + result.message());
+        });
+    }
+
+    /** «Посади всю тыкву» with one pumpkin and no seeds: the four seeds it gives are the whole order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "farm")
+    public static void allThePumpkinIsWhatTheFruitGives(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.PUMPKIN, 1));
+        long id = order(h, companion, "farm_crops", "minecraft:pumpkin_seeds", 0);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && result.message().contains("Готово: посадил тыкву на 4 грядках"), "Report: " + result.message());
+            h.assertTrue(blocks(h, GROUND + 1, Blocks.PUMPKIN_STEM).size() == 4 && count(companion, Items.PUMPKIN_SEEDS) == 0, "Bag: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** Twenty pumpkins along a long water: eighty seeds, more than one craft makes. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "farm")
+    public static void moreSeedsOfTheFruitThanOneCraftMakes(GameTestHelper h) {
+        ground(h);
+        for (int z = 5; z <= 26; z += 3) pond(h, 16, z);
+        CompanionEntity companion = spawn(h, 12, 16, 12, 14, 20);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.PUMPKIN, 20));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        order(h, companion, "farm_crops", "minecraft:pumpkin_seeds", 0);
+        h.succeedWhen(() -> {
+            String status = companion.getLastTaskResult();
+            h.assertTrue(status.contains(" из 80.") && count(companion, Items.PUMPKIN) == 0, "Status: " + status);
+            CompanionEvents.executeAction(player, "stop", "", 1);
         });
     }
 
@@ -235,14 +375,37 @@ public final class CompanionSowAllTests {
         h.succeed();
     }
 
-    /** A counter of the field in hand. */
-    private static int farming(CompanionEntity companion, String counter) {
+    /** A field of the farming in hand: a counter or the kind. */
+    private static Object farming(CompanionEntity companion, String name) {
         try {
             var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
             var farming = work.get(companion).getClass().getDeclaredField("farming"); farming.setAccessible(true);
-            var field = farming.get(work.get(companion)).getClass().getDeclaredField(counter); field.setAccessible(true);
-            return field.getInt(farming.get(work.get(companion)));
+            var field = farming.get(work.get(companion)).getClass().getDeclaredField(name); field.setAccessible(true);
+            return field.get(farming.get(work.get(companion)));
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    /** The wood trips the order in hand has already asked for. */
+    private static void woodTrips(CompanionEntity companion, int trips) {
+        try {
+            var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
+            var attempts = work.get(companion).getClass().getDeclaredField("woodAttempts"); attempts.setAccessible(true);
+            attempts.setInt(work.get(companion), trips);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    /** So many of an item go from the bag, as eaten or taken by the player. */
+    private static void take(CompanionEntity companion, Item item, int count) {
+        for (int slot = 0; slot < companion.getContainerSize() && count > 0; slot++)
+            if (companion.getItem(slot).is(item)) count -= companion.removeItem(slot, count).getCount();
+    }
+
+    /** A small oak, its leaves kept. */
+    private static void tree(GameTestHelper h, int x, int z) {
+        for (int y = GROUND + 1; y <= GROUND + 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.OAK_LOG);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int y = GROUND + 4; y <= GROUND + 5; y++)
+            if (h.getBlockState(new BlockPos(x + dx, y, z + dz)).isAir())
+                h.setBlock(new BlockPos(x + dx, y, z + dz), Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true));
     }
 
     /** The server's deadline of the work in hand, set {@code ticks} from now. */
