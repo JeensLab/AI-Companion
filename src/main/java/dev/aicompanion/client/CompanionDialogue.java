@@ -235,7 +235,8 @@ public final class CompanionDialogue {
             case "trade_items" -> "обменяться с торговцем";
             case "farm_crops" -> {
                 var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(action.item());
-                yield "посадить " + (crop == null ? "культуру" : crop.plant) + " (грядок: " + action.count() + ")";
+                yield "посадить " + (crop != null ? crop.plant : "seeds".equals(action.item()) ? "все семена" : "all".equals(action.item()) ? "всё" : "культуру")
+                        + (action.count() == PlannedAction.ALL_CARRIED ? " (сколько есть в сумке)" : " (грядок: " + action.count() + ")");
             }
             case "harvest_crops" -> "собрать урожай";
             case "use_bone_meal" -> "sapling".equals(action.item()) ? "вырастить дерево костной мукой" : "удобрить грядки костной мукой";

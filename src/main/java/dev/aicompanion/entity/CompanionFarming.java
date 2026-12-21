@@ -49,6 +49,7 @@ import java.util.Set;
  * the melon slices he carries if the bag has too few.
  * use_bone_meal throws the bone meal of his bag, as a player clicks it, on the young crops about the player or on the sapling
  * nearest the player; a chain's harvest («meal:») does the same to young crops when the ripe ones are too few.
+ * How much farm_crops sows (a number, or all the seeds of the bag) and what it reports is CompanionSowing's.
  */
 final class CompanionFarming {
     /** The field is looked for this far from the player at most: the whole search radius would be a world to scan. */
@@ -74,20 +75,21 @@ final class CompanionFarming {
     private record Again(Block crop, Item seed) { }
 
     final CompanionWork w;
+    private final CompanionSowing sowing = new CompanionSowing(this);
     private Stage stage = Stage.LOOK;
     private boolean harvest;
     /** use_bone_meal (on a sapling), and whether young crops get his bone meal (that order, or a chain's harvest). */
     private boolean feed, tree, meal, grown, mealShort, stemFed;
     private int ripened, meals;
-    private CompanionCrops.Kind kind;
-    private int wanted;
+    CompanionCrops.Kind kind;
+    int wanted;
     /** The farmland (or soil to be) of what is left to do; the plant stands above it. */
     private final List<BlockPos> todo = new ArrayList<>(), spare = new ArrayList<>(), grass = new ArrayList<>();
     private final Set<BlockPos> tilledNow = new HashSet<>();
     private final Map<BlockPos, Again> replant = new HashMap<>();
     private final Map<Item, Integer> bagBefore = new HashMap<>();
-    private int byStems, total, found, waterCells, tilled, planted, reused, cleared, grassCut, unreachable, unfit, changed, harvested, replanted, noSeeds, growing, spent, made;
-    private boolean seedShort, bagFull;
+    int byStems, total, found, waterCells, tilled, planted, reused, cleared, grassCut, unreachable, unfit, changed, harvested, replanted, noSeeds, growing, spent, made;
+    boolean seedShort, bagFull;
     /** Why the seeds of a stem could not be made of the fruit in the bag (no cell for them), or null. */
     private String craftWhy;
     private long seedsUntil;
@@ -104,9 +106,9 @@ final class CompanionFarming {
         if (item != null && item.startsWith(MEAL)) item = item.substring(MEAL.length());
         tree = feed && SAPLING.equals(item);
         kind = tree ? null : CompanionCrops.Kind.of(item);
-        if (!tree && kind == null && !CompanionCrops.anyKind(item)) return feed ? "Не понял, что удобрить: грядки (пшеницу, морковь, картофель, свёклу, тыкву, арбуз) или саженец."
+        if (!tree && kind == null && !CompanionCrops.anyKind(item) && (harvest || feed || !CompanionSowing.SEEDS.equals(item))) return feed ? "Не понял, что удобрить: грядки (пшеницу, морковь, картофель, свёклу, тыкву, арбуз) или саженец."
                 : "Не понял, " + (harvest ? "какой урожай собрать" : "что сажать") + ": пшеницу, морковь, картофель, свёклу, тыкву или арбуз.";
-        if (kind == null && !harvest && !feed) kind = CompanionCrops.Kind.WHEAT;
+        if (!harvest && !feed) { String none = sowing.begin(item, count); if (none != null) return none; }
         if (!harvest && !feed && count > CompanionCrops.MAX_TILES) return "За раз вскапываю до " + CompanionCrops.MAX_TILES + " клеток.";
         if (feed && w.items.countCarried(Items.BONE_MEAL) == 0) return NO_MEAL;
         wanted = count;
@@ -139,6 +141,13 @@ final class CompanionFarming {
         }
     }
 
+    /** The next kind of the order is looked for as a field of its own (CompanionSowing). */
+    void again(CompanionCrops.Kind next) {
+        kind = next;
+        stage = Stage.LOOK;
+        todo.clear(); spare.clear();
+    }
+
     // ---- looking round -------------------------------------------------------------------------------------------------------
 
     /** The tile or tuft in hand is done with or let go; the generic work resets its own target now and then (after the wood), this one is his. */
@@ -159,7 +168,7 @@ final class CompanionFarming {
             return;
         }
         if (soil.isEmpty()) {
-            w.finish(CompanionActionResult.blocked("У воды рядом нет подходящей земли: нужна земля или трава не дальше " + WET + " блоков от воды, со свободным местом и светом над ней."
+            if (!sowing.passBy()) w.finish(CompanionActionResult.blocked("У воды рядом нет подходящей земли: нужна земля или трава не дальше " + WET + " блоков от воды, со свободным местом и светом над ней."
                     + (byStems > 0 ? " У стеблей тыкв и арбузов не сажаю — там вырастут плоды." : "")));
             return;
         }
@@ -167,14 +176,15 @@ final class CompanionFarming {
         BlockPos heart = nearestOnFoot(soil, centre);
         if (kind.stem()) soil = stemRows(level, soil, heart);
         if (soil.isEmpty()) {
-            w.finish(CompanionActionResult.blocked("У воды нет места под " + kind.plant + ": стеблю нужна свободная земля сбоку — там вырастет плод, а места под плод тут нет."));
+            if (!sowing.passBy()) w.finish(CompanionActionResult.blocked("У воды нет места под " + kind.plant + ": стеблю нужна свободная земля сбоку — там вырастет плод, а места под плод тут нет."));
             return;
         }
         List<BlockPos> nearest = soil.stream().sorted(Comparator.comparingDouble(tile -> spread(tile, heart))).toList();
-        todo.addAll(nearest.subList(0, Math.min(wanted, nearest.size())));
+        wanted = sowing.wanted(nearest.size());
+        todo.addAll(nearest.subList(0, Math.min(wanted - planted, nearest.size())));
         // The next nearest stand in for a tile that turns out unusable on the way (a bench set down on it, no route to it).
         spare.addAll(nearest.subList(todo.size(), Math.min(nearest.size(), todo.size() + CompanionCrops.MAX_TILES)));
-        found = todo.size();
+        found = planted + todo.size();
         int have = w.items.countCarried(kind.seed);
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "farm_field_chosen", "entity", w.owner.getUUID(), "crop", kind,
                 "tiles", found, "wanted", wanted, "water", waterCells, "seeds", have, "heart", heart);
@@ -479,7 +489,7 @@ final class CompanionFarming {
     }
 
     private void startWork() {
-        total = harvest ? Math.min(wanted, todo.size()) : todo.size();
+        total = harvest ? Math.min(wanted, todo.size()) : planted + todo.size();
         stage = Stage.WORK;
     }
 
@@ -562,7 +572,7 @@ final class CompanionFarming {
         }
         w.owner.workStatus("Сажу: " + planted + " из " + total + ".");
         switch (sow(level, soil, kind.crop, kind.seed)) {
-            case SOWN -> { planted++; if (!tilledNow.contains(soil)) reused++; w.gathered++; next(); }
+            case SOWN -> { planted++; if (!tilledNow.contains(soil)) reused++; w.gathered++; w.progressed(); next(); }
             case NO_SEEDS -> { noSeeds++; finishWork(); }
             case UNFIT -> { unfit++; letGo(); }
         }
@@ -735,13 +745,13 @@ final class CompanionFarming {
 
     // ---- the report ---------------------------------------------------------------------------------------------------------
 
-    private static final String FULL_BAG = "В сумке нет места: освободи ячейки или попроси сложить вещи в сундук.";
+    static final String FULL_BAG = "В сумке нет места: освободи ячейки или попроси сложить вещи в сундук.";
 
-    private static String plots(int n, String one, String many) { return n + " " + (n % 10 == 1 && n % 100 != 11 ? one : many); }
+    static String plots(int n, String one, String many) { return n + " " + (n % 10 == 1 && n % 100 != 11 ? one : many); }
 
     private void finishWork() {
         next();
-        if (feed) finishFeed(); else if (harvest) finishHarvest(); else finishField();
+        if (feed) finishFeed(); else if (harvest) finishHarvest(); else sowing.finish();
     }
 
     private void finishFeed() {
@@ -761,25 +771,6 @@ final class CompanionFarming {
         }
         w.finish(new CompanionActionResult(ok, text + " Муки ушло: " + meals + ". В сумке: " + w.owner.getStoredItemsSummary() + ".")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "use_bone_meal", tree ? SAPLING : kind == null ? "" : kind.seedId(), tree ? (grown ? 1 : 0) : ripened, w.owner.getUUID(), null, null)));
-    }
-
-    private void finishField() {
-        boolean ok = planted >= wanted;
-        String text = planted == 0 ? "Ничего не посадил." : (ok ? "Готово: посадил " : "Посадил ") + kind.plant + " на " + plots(planted, "грядке", "грядках")
-                + (ok ? "" : " из " + wanted) + (tilled > 0 ? " (вскопал " + tilled + ")" : "") + ".";
-        if (ok) text += " Вырастет не сразу — позови собрать, когда созреет.";
-        List<String> why = new ArrayList<>();
-        if (bagFull) why.add(FULL_BAG);
-        if (seedShort || noSeeds > 0) why.add(planted == 0 ? cap(kind.lacking) + " не хватило." : cap(kind.lacking) + " хватило только на " + planted + ".");
-        if (!ok && found < wanted) why.add("Подходящей земли у воды нашлось только на " + found + "." + (byStems > 0 ? " У стеблей тыкв и арбузов не сажаю — там вырастут плоды." : ""));
-        if (unreachable > 0) why.add("До " + unreachable + " не смог дойти.");
-        if (unfit > 0) why.add("На " + unfit + " слишком темно: там ничего не вырастет.");
-        if (changed > 0) why.add(changed + " изменились по дороге, их пропустил.");
-        if (grassCut > 0) why.add("Траву рвал ради семян: " + grassCut + ".");
-        if (reused > 0) why.add("Уже вскопанных грядок использовал: " + reused + ".");
-        if (made > 0) why.add("Семян сделал сам: " + made + ".");
-        w.finish(new CompanionActionResult(ok, text + (why.isEmpty() ? "" : " " + String.join(" ", why)) + " В сумке: " + w.owner.getStoredItemsSummary() + ".")
-                .withEvidence(new CompanionActionResult.Evidence(w.taskId, "farm_crops", kind.seedId(), planted, w.owner.getUUID(), null, null)));
     }
 
     private void finishHarvest() {
@@ -806,6 +797,4 @@ final class CompanionFarming {
         now.forEach((item, count) -> { int plus = count - bagBefore.getOrDefault(item, 0); if (plus > 0) more.add(plus + " «" + CompanionWork.itemName(item) + "»"); });
         return String.join(", ", more);
     }
-
-    private static String cap(String text) { return Character.toUpperCase(text.charAt(0)) + text.substring(1); }
 }
