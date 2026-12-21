@@ -73,6 +73,13 @@ public final class CompanionJokeContext {
         }
         return Set.copyOf(themes);
     }
+    /** Renewed every 41 client ticks. A missed sync expires without leaving an order in the world. */
+    public static void requestApproach(CompanionEntity speaker, UUID expectedSpeaker) {
+        var player = speaker.getOwnerPlayer();
+        speaker.social.jokeWalkUntil = speaker.getUUID().equals(expectedSpeaker) && player != null
+                && !CompanionEndCrystals.dragonNear(player.serverLevel(), player) ? speaker.level().getGameTime() + 60 : 0;
+    }
+
     /** No snapshot during the dragon fight: the client leaves the timed joke pending, even between hits. */
     public static Snapshot capture(ServerPlayer player) { return capture(player, false); }
     public static Snapshot capture(ServerPlayer player, boolean travelling) {
