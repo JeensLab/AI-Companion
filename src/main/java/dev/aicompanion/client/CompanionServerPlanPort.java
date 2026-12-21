@@ -54,7 +54,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final CompanionParkLink link;
     private final Offer offer;
     private long ownedWorkId;
-    /** The work of a goal's collection that stands by its furnace to the end instead of parking again. Server thread only. */
+    /** The work of a collection asked for by name: it stands by that batch's furnaces instead of parking; a further round of «всё» parks itself. Server thread only. */
     private long standByWork;
     /** Server tick at which the companion was first missing in a row; -1 while he is there. Written by the queue's tick only. */
     private long missingSince = -1;

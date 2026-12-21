@@ -186,7 +186,8 @@ final class CompanionParkedOrder {
 
     /**
      * «Продолжай»: the rest of the plan put aside, once; empty when none. The dig he was in goes on with what is left of it (nothing left:
-     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here.
+     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here. A «всё» smelt with no
+     * such batch left (cut in a further round) is smelt anew from what the bag holds.
      */
     List<PlannedAction> takePlan() {
         if (plan == null) return List.of();
@@ -211,11 +212,20 @@ final class CompanionParkedOrder {
             if (!"collect_smelt".equals(step.type()) || !step.item().matches("\\d+")) continue;
             String output = batches.stream().filter(batch -> batch.orphan() && String.valueOf(batch.id()).equals(step.item()))
                     .map(CompanionFurnaceBatches.Summary::output).findFirst().orElse(null);
-            if (output == null) steps.remove(i);
-            else steps.set(i, new PlannedAction("collect_smelt", 0, 1, output));
+            if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, step.slot()));
+            else if (step.count() == PlannedAction.ALL_CARRIED && carriesRaw(step.slot())) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, step.slot()));
+            else steps.remove(i);
         }
         if (!steps.isEmpty()) owner.autonomySay("Продолжаю: " + CompanionDialogue.describeAll(steps) + ".", false);
         return List.copyOf(steps);
+    }
+
+    /** Whether the bag holds raw material of a «всё» smelt ({@code raw}: its item, or any meat). */
+    private boolean carriesRaw(String raw) {
+        if (!(owner.level() instanceof net.minecraft.server.level.ServerLevel level)) return false;
+        var carried = owner.work.items.carriedItems();
+        var recipe = CompanionSmelting.resolve(level, raw, carried);
+        return recipe != null && CompanionSmelting.count(carried, recipe.input()) > 0;
     }
 
     /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */

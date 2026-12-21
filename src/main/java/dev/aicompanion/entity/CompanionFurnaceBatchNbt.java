@@ -37,6 +37,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putBoolean("FurnacesShort", batch.furnacesShort);
         tag.putInt("MixedCooked", batch.mixedCooked);
         tag.putInt("MixedKinds", batch.mixedKinds);
+        tag.putInt("TookEarlier", batch.tookEarlier);
         ListTag mixed = new ListTag();
         for (Item item : batch.mixedInputs) mixed.add(StringTag.valueOf(id(item)));
         tag.put("MixedInputs", mixed);
@@ -66,7 +67,7 @@ final class CompanionFurnaceBatchNbt {
         }
         CompanionFurnaceBatches.Batch batch = new CompanionFurnaceBatches.Batch(tag.getLong("Id"), ResourceKey.create(Registries.DIMENSION, dimension), recipe,
                 count(tag, "RequestedCount"), count(tag, "SmeltCount"), tag.getBoolean("SmeltAll"), tag.getBoolean("MixedMeat"), tag.getBoolean("FurnacesShort"),
-                count(tag, "MixedCooked"), count(tag, "MixedKinds"), mixed, lots);
+                count(tag, "MixedCooked"), count(tag, "MixedKinds"), count(tag, "TookEarlier"), mixed, lots);
         try { batch.status = CompanionFurnaceBatches.Status.valueOf(tag.getString("Status")); } catch (IllegalArgumentException ignored) { /* WAITING until the first read says otherwise */ }
         batch.orphan = true;
         batch.failures = Math.clamp(tag.getInt("Failures"), 0, 100);

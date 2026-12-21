@@ -126,7 +126,7 @@ public final class CompanionPlanRunner {
         if (settleFirst(run, index, action))
             return settle(run, false).thenCompose(goesOn -> {
                 if (goesOn) return step(run, index, action, retried);
-                if (run.cancelled) keepRest(run, index, run.settling);
+                if (run.cancelled) keepRest(run, index, run.settling, run.settlingStep);
                 return CompletableFuture.completedFuture(index);
             });
         if (index >= run.plan.size() && !run.replan) return CompletableFuture.completedFuture(index);
@@ -137,7 +137,7 @@ public final class CompanionPlanRunner {
             CompanionDiagnostics.event(port.trace(), "step_cancelled", "step", number, "reason", "generation_changed");
             run.reports.add("План отменён командой остановки.");
             run.cancelled = true;
-            keepRest(run, index, run.pending == null ? 0 : batchOf(run.pending.parked));
+            keepRest(run, index, run.pending == null ? 0 : batchOf(run.pending.parked), run.pending == null ? null : run.pending.action);
             return CompletableFuture.completedFuture(index);
         }
         if (run.replan) return replan(run, index);
@@ -233,10 +233,9 @@ public final class CompanionPlanRunner {
                     CompanionDiagnostics.event(port.trace(), "run_ahead", "step", number, "parked", action, "next", next);
                     return step(run, index + 1, next, false);
                 }
-                long loaded = batchOf(attempt);
                 return collectLoop(run, attempt, 0).thenCompose(collected -> {
                     // Cancelled while it waited at the furnace: the smelt is loaded, the rest collects it instead of smelting again.
-                    if (collected.result().status() == Status.CANCELLED) keepRest(run, index + 1, loaded);
+                    if (collected.result().status() == Status.CANCELLED) keepRest(run, index + 1, run.settling, action);
                     return after(run, index, action, retried, before, collected);
                 });
             }
@@ -314,7 +313,8 @@ public final class CompanionPlanRunner {
                     boolean cancelledStop = "cancelled".equals(verdict.reason());
                     // A smelt the cancel found loaded is collected by the rest, not smelted again.
                     boolean loaded = result.status() == Status.PARKED && result.evidence() != null;
-                    if (cancelledStop) keepRest(run, loaded ? index + 1 : index, loaded ? result.evidence().workId() : run.pending == null ? 0 : batchOf(run.pending.parked));
+                    if (cancelledStop) keepRest(run, loaded ? index + 1 : index, loaded ? result.evidence().workId() : run.pending == null ? 0 : batchOf(run.pending.parked),
+                            loaded ? action : run.pending == null ? null : run.pending.action);
                     // A failed step that ran ahead must not drop the batch: it is collected first and the stop line stays the last one.
                     CompletableFuture<Boolean> settled = run.pending != null && !cancelledStop && !port.cancelled()
                             ? settle(run, true) : CompletableFuture.completedFuture(true);
@@ -339,11 +339,12 @@ public final class CompanionPlanRunner {
      * What a cancel leaves of a plan of several steps, once (the first cancel point that sees it wins): the steps from {@code from} on; an
      * obtain_item still running is put back whole, planned again from the bag on resume; a smelt still in the furnace ({@code batch}) is
      * collected first, by its batch number, which the companion turns into its product or drops when it is gone.
+     * {@code smelt}: the step that loaded that batch, or was collecting it.
      */
-    private static void keepRest(Run run, int from, long batch) {
+    private static void keepRest(Run run, int from, long batch, PlannedAction smelt) {
         if (run.rest != null || run.plan.size() < 2 && run.obtain == null && !run.fromRest) return;
         List<PlannedAction> rest = new ArrayList<>();
-        if (batch > 0) rest.add(new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch)));
+        if (batch > 0) rest.add(collectLater(batch, smelt));
         int start = Math.min(from, run.plan.size());
         if (run.obtain != null && start < run.obtainEnd) {
             rest.add(run.obtain);
@@ -354,6 +355,16 @@ public final class CompanionPlanRunner {
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
         rest.addAll(tail);
         run.rest = List.copyOf(rest);
+    }
+
+    /**
+     * The collect step of a smelt still out. A «всё» one says so (count 0, its raw material in the slot): the batch may be gone by
+     * «продолжай», with a further round not parked yet, and what is left in the bag is then smelt anew (CompanionParkedOrder).
+     */
+    private static PlannedAction collectLater(long batch, PlannedAction smelt) {
+        boolean all = smelt.count() == PlannedAction.ALL_CARRIED && ("smelt_items".equals(smelt.type()) || "collect_smelt".equals(smelt.type()));
+        String raw = !all ? "auto" : "smelt_items".equals(smelt.type()) ? smelt.item() : smelt.slot();
+        return new PlannedAction("collect_smelt", 0, all ? PlannedAction.ALL_CARRIED : 1, String.valueOf(batch), raw);
     }
 
     private static void leftInFurnace(Run run) {
@@ -382,7 +393,7 @@ public final class CompanionPlanRunner {
     private static CompletableFuture<Boolean> settle(Run run, boolean planStopped) {
         Pending pending = run.pending;
         run.pending = null;
-        run.settling = batchOf(pending.parked);
+        run.settlingStep = pending.action;
         Port port = run.port;
         return collectLoop(run, pending.parked, 0).thenCompose(collected -> port.state(pending.action).thenApply(now -> {
             CompanionActionResult result = collected.result();
@@ -403,7 +414,8 @@ public final class CompanionPlanRunner {
      */
     private static CompletableFuture<Attempt> collectLoop(Run run, Attempt parked, int reparks) {
         Port port = run.port;
-        long batch = parked.result().evidence() == null ? 0 : parked.result().evidence().workId();
+        long batch = batchOf(parked);
+        run.settling = batch;
         if (reparks >= MAX_REPARKS || batch <= 0)
             return CompletableFuture.completedFuture(new Attempt(CompanionActionResult.failed("Не удалось забрать плавку из печи."), true));
         PlannedAction collect = new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch));
@@ -554,9 +566,10 @@ public final class CompanionPlanRunner {
         /** The step that runs now and its index; a retry differs from the plan's own step. */
         PlannedAction running;
         int runningAt = -1;
-        /** What a cancel left of the plan; null until one did. The batch a settle was collecting, for that rest. */
+        /** What a cancel left of the plan; null until one did. The last batch a collection waited for and the step behind a settle, for that rest. */
         List<PlannedAction> rest;
         long settling;
+        PlannedAction settlingStep;
         /** The parked batch that is still cooking while the next independent steps run. */
         Pending pending;
         /** What a build_portal step was short of and is got for it: once each. */
