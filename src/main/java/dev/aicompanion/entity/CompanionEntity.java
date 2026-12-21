@@ -899,6 +899,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean canRecoverRoute() { return inventoryViewers == 0 && !gatheringLogs && !supportSoilTask && work.allowsRouteRecovery()
             && !temporaryPillar.isActive() && !temporaryPillar.isRecovering() && (!isInWater() || onGround()) && !isInLava(); }
     void workStatus(String message) {
+        String warning = work.pendingPillarWarning();
+        if (!warning.isEmpty() && !message.contains(warning)) message = message + " " + warning;
         if (!message.equals(getLastTaskResult())) dev.aicompanion.CompanionDiagnostics.event(diagnostics.trace(),
                 "work_status", "entity", getUUID(), "message", message, "state", diagnosticState());
         entityData.set(DATA_LAST_TASK_RESULT, message); syncWorkState();

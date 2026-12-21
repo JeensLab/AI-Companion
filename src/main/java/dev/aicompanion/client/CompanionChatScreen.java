@@ -154,7 +154,7 @@ public final class CompanionChatScreen extends Screen {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
                 }
-                if (!replyText.isBlank()) CompanionSpeech.speak(replyText, trace).exceptionally(speechError -> {
+                if (!replyText.isBlank()) CompanionSpeech.speak(CompanionDialogue.spokenModelReply(replyText), trace).exceptionally(speechError -> {
                     dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
                     return null;
                 });
@@ -306,8 +306,10 @@ public final class CompanionChatScreen extends Screen {
                 return;
             }
         }
-        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type()))
-            addVoiceReply(CompanionDialogue.acknowledge(actions), trace, "local_acknowledgement");
+        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type())) {
+            String acknowledgement = CompanionDialogue.acknowledge(actions);
+            if (!acknowledgement.isBlank()) addVoiceReply(acknowledgement, trace, "local_acknowledgement");
+        }
         runLocalActions(actions, null, trace, asked);
     }
 
@@ -791,7 +793,8 @@ public final class CompanionChatScreen extends Screen {
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
         if (!voiced) return;
-        ("joke".equals(source) ? CompanionSpeech.speakJoke(text, trace) : CompanionSpeech.speak(text, trace)).exceptionally(speechError -> {
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
+        ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
         });

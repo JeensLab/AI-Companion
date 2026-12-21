@@ -36,6 +36,7 @@ import java.util.Set;
  * his however high it hangs (the owner, 28.11: no artificial thirty-two).
  */
 public final class CompanionPillar {
+    public static final String DESCENT_HELP = "Мне нужна помощь со спуском";
     /** The steps a leaf crown's column may take: a crown stands close over the trunk. */
     public static final int LEAF_SUPPORTS = 6;
     /** The same six under the name the scaffold of a construction foundation asks it by. */
@@ -59,16 +60,18 @@ public final class CompanionPillar {
     static final double STAND_OFF_CENTRE_SQR = .25 * .25;
     /** How long in all the descent of a stand waits with mobs about that cannot get at him, and with one that can, before it goes on regardless; how often they are looked for. */
     static final int WAIT_ABOUT = 20 * 30, WAIT_SOUGHT = 20 * 120, WAIT_LOOK_EVERY = 20;
-
     public enum Outcome { WORKING, READY, FAILED }
 
-    record Support(BlockPos pos, BlockState state) { }
+    record Support(BlockPos pos, BlockState state, boolean borrowed) { }
+    record Left(BlockPos base, List<Support> supports) { }
     record Column(BlockPos feet, Path path, int steps, double score) { }
 
     final CompanionEntity owner;
     final CompanionBlockBreaking breaking;
     final CompanionStandCells cells;
     final List<Support> supports = new ArrayList<>();
+    /** The stands he was thrown off and let go in the middle of a fight (letGo), the last one last. */
+    final List<Left> left = new ArrayList<>();
     BlockPos base;
     BlockPos target;
     BlockPos jumpCell;
@@ -83,6 +86,7 @@ public final class CompanionPillar {
     int failedJumps;
     int cooldown;
     int cleanupTicks;
+    final Set<BlockPos> triedStands = new HashSet<>();
     /** Ticks the column could not be planned for want of a search (he is in the air): waited for, bounded. */
     int unplannedTicks;
     static final int UNPLANNED_TICKS = 40;
@@ -135,7 +139,6 @@ public final class CompanionPillar {
     ItemStack keptHand;
     /** Whether the tool of the gather that asked for this descent stays in his hand: also a failed climb leaves it there. */
     boolean keepTool;
-
     public CompanionPillar(CompanionEntity owner) {
         this.owner = owner;
         breaking = new CompanionBlockBreaking(owner);
@@ -173,7 +176,6 @@ public final class CompanionPillar {
 
     /** Called every server tick while harvesting. READY means that a normal log swing is in range. */
     public Outcome tickToward(BlockPos log) { return tickToward(log, true, LEAF_SUPPORTS, false, false); }
-
     /**
      * The same climb toward a block he breaks — a log of the trunk, or a leaf of a crown that stands above every stand cell
      * (a tree grown with bone meal, the owner 17.11: «он должен понимать что до него можно добраться если прокопать что то
@@ -204,7 +206,6 @@ public final class CompanionPillar {
     public Outcome tickTowardWay(BlockPos block, int maxSupports) {
         return tickToward(block, false, maxSupports, false, true);
     }
-
     Outcome tickToward(BlockPos block, boolean wood, int maxSupports, boolean cellWay, boolean way) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
         this.cellWay = cellWay;
@@ -302,12 +303,11 @@ public final class CompanionPillar {
         if (Math.abs(owner.getY() - surfaceY) > 0.2D) return fail("Здесь неудобно подниматься, поищу другое место");
         if (owner.distanceToSqr(block.getX() + 0.5D, block.getY() + 0.5D, block.getZ() + 0.5D) <= REACH_SQR && !cellWay) return Outcome.READY;
         if (supports.size() >= needed || supports.size() >= limit || cooldown > 0) return Outcome.WORKING;
-
         BlockPos placement = base.above(supports.size());
         // A branch of the same crown hanging over the column is not an obstacle: it is the next log to chop from here.
         BlockPos overhead = wood ? CompanionPillarPlan.reachableLogAbove(this, level, placement) : null;
         if (overhead != null) { branch = overhead; return Outcome.WORKING; }
-        if (!CompanionPillarPlan.clearJumpSpace(this, level, placement)) return CompanionPillarPlan.footFailed(this, level, block, "над опорой не хватает свободного места");
+        if (!CompanionPillarPlan.clearJumpSpace(this, level, placement, block)) return CompanionPillarPlan.footFailed(this, level, block, "над опорой не хватает свободного места");
         // Clearing one leaf at a time is visible; wait until the next tick before jumping.
         if (!CompanionPillarPlan.jumpSpaceClear(this, level, placement)) return Outcome.WORKING;
         if (!CompanionPillarPlan.prepareSoil(this)) return fail("Не могу взять землю в руку, проверь место в моей сумке");
@@ -372,7 +372,6 @@ public final class CompanionPillar {
 
     /** The cell his column stands in, or null with no column. */
     public BlockPos foot() { return base; }
-
     /** The fight took him off his stand: it stays in the world and in the record until he comes back for it, takes it down by an order, or gives it up. */
     public void leaveStanding() {
         if (!stand || supports.isEmpty() || recovering) return;
@@ -395,7 +394,6 @@ public final class CompanionPillar {
      * corner it was not needed for held the drop on the ground for half a minute).
      */
     public void forgetPlan() { if (plannedOnly()) clearColumn(); }
-
     /** The supports stay in the world as blocks anybody may take, and the column is forgotten: he could not come back for them. Nothing is refunded. */
     public void abandon() {
         supports.clear();
@@ -427,11 +425,49 @@ public final class CompanionPillar {
         heldForFight = stand && recovering;
     }
 
+    /** A player placed a block on a support cell: even the same block is the player's now, not his to break on cleanup. */
+    void playerPlaced(BlockPos pos) {
+        for (int i = 0; i < supports.size(); i++) {
+            Support s = supports.get(i);
+            if (s.pos().equals(pos) && !s.borrowed()) supports.set(i, new Support(s.pos(), s.state(), true));
+        }
+        for (int i = 0; i < left.size(); i++) {
+            Left l = left.get(i);
+            List<Support> marked = null;
+            for (int j = 0; j < l.supports().size(); j++) {
+                Support s = l.supports().get(j);
+                if (s.pos().equals(pos) && !s.borrowed()) {
+                    if (marked == null) marked = new ArrayList<>(l.supports());
+                    marked.set(j, new Support(s.pos(), s.state(), true));
+                }
+            }
+            if (marked != null) left.set(i, new Left(l.base(), marked));
+        }
+    }
+
+    /** He was thrown off his stand with the crowd still about: it is no column of his until the fight is over ({@link #takeBack}), and keeps him from no other. */
+    public void letGo() {
+        left.add(new Left(base, List.copyOf(supports)));
+        supports.clear();
+        clearColumn();
+    }
+    public boolean hasLetGo() { return !left.isEmpty(); }
+    /** The fight is over: the last stand he let go is his again, left standing, to be taken down as any other. */
+    public void takeBack() {
+        if (isActive() || left.isEmpty()) return;
+        Left last = left.removeLast();
+        base = last.base();
+        supports.addAll(last.supports());
+        stand = leftStanding = true;
+    }
+
+    /** The descent asked for by {@link #requestCleanupAfterFight} is still to be made. */
+    public boolean heldForFight() { return heldForFight; }
+
     /** He stands on the top support of his column. */
     public boolean onTop() {
         return !supports.isEmpty() && owner.onGround() && Math.abs(owner.getY() - (supports.getLast().pos().getY() + 1.0D)) < 0.2D && CompanionPillarPlan.overlapsColumn(owner.getBoundingBox(), supports.getLast().pos());
     }
-
     /**
      * Whether the column is his way right now: a jump of it is under way, he stands on its top, or he is in its column — the
      * climb's own cell, the foot it was raised from and the supports over it. A column he walked off is no way to anything: it
@@ -474,7 +510,7 @@ public final class CompanionPillar {
             BlockState state = ((BlockItem) hand.getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) return fail("Не удалось поставить опору");
             owner.rememberPlaced(jumpCell);
-            supports.add(new Support(jumpCell.immutable(), state));
+            supports.add(new Support(jumpCell.immutable(), state, false));
             owner.animateAction(1, jumpCell, hand);
             hand.shrink(1);
             if (hand.isEmpty()) owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
@@ -506,7 +542,6 @@ public final class CompanionPillar {
 
     /** Cancel wood swings immediately; keep the pillar until normal descent has finished. */
     public void requestCleanup() { requestCleanup(false); }
-
     /**
      * The same, with {@code keepTool} for a gather whose own tool stays in his hand: the shears of a leaf order are not put
      * away while its column comes down — the tool for a support goes back into that hand after each break, and the hand the
@@ -536,19 +571,17 @@ public final class CompanionPillar {
             owner.getNavigation().stop();
             return;
         }
-        if (!recovering) cleanupTicks = 0;
+        if (!recovering) { cleanupTicks = 0; triedStands.clear(); }
         recovering = isActive();
         jumpCell = null;
         approach = null;
         owner.getNavigation().stop();
         if (!recovering || supports.isEmpty() && owner.onGround()) clearColumn();
     }
-
     /** Whether the column standing is the way to a drop of his still on or above his feet, with the way's own switch on. */
     boolean holdForDrop() {
         return !holdGivenUp && owner.buildWay() && owner.loot.dropAtOrAbove() != null;
     }
-
     /**
      * Called every tick: a column held for the drop it was the way to climbs the steps it still needs from the same foot and
      * comes back once the drop is in his bag. A drop it cannot come at gives the column up: the pickup's own way is the drop's,
@@ -562,7 +595,6 @@ public final class CompanionPillar {
         if (owner.loot.touches(owner.position(), drop)) return;
         if (tickTowardCell(drop.blockPosition(), waySpan()) == Outcome.FAILED) { held = false; holdGivenUp = true; requestCleanup(keepTool); }
     }
-
     /** Called every tick by the recovery goal, including while falling between two supports. */
     public boolean tickCleanup() {
         if (!(owner.level() instanceof ServerLevel level)) return true;
@@ -572,30 +604,37 @@ public final class CompanionPillar {
         if (cooldown > 0) cooldown--;
         // Afloat he is never on the ground: off the column into water he would wait out no budget at all (series f16b s7, 09.12).
         boolean settled = owner.onGround() || owner.isInWater();
-
         // The budget is per support (reset at each one taken): six stones with a wooden pickaxe take longer than one budget.
         if (cleanupTicks > MAX_ATTEMPT_TICKS && settled) {
-            // Another player may now be using this soil. Leave it without issuing any refund.
-            // Relinquishing only this bounded list also prevents an endless recovery-goal loop.
+            // Another player may now be using this soil. Leave it without issuing any refund; keep the help line for the order.
             supports.clear();
-            failureReason = "Опоры заняты или изменены, оставил их на месте";
+            failureReason = DESCENT_HELP + ": не все опоры удалось убрать";
+            owner.work.warnPillar(failureReason);
+            owner.workStatus(failureReason);
             clearColumn();
             return true;
         }
-
         // A player may have broken/replaced an owned block. Never turn that into a free item.
         while (!supports.isEmpty()) {
             Support highest = supports.getLast();
             if (!level.hasChunkAt(highest.pos())) return false;
+            if (highest.borrowed()) {
+                // The player replaced this support with a block of his own (even the same block): leave it where it stands.
+                supports.removeLast();
+                triedStands.clear();
+                cleanupTicks = 0;
+                cooldown = 5;
+                continue;
+            }
             if (level.getBlockState(highest.pos()) == highest.state()) break;
             supports.removeLast();
+            triedStands.clear();
         }
         if (supports.isEmpty()) {
             if (!settled) return false;
             clearColumn();
             return true;
         }
-
         Support highest = supports.getLast();
         BlockPos pos = highest.pos();
         if (!settled) return false;
@@ -607,14 +646,26 @@ public final class CompanionPillar {
             int landing = CompanionPillarPlan.findLandingY(this, level, pos.below());
             if (landing == Integer.MIN_VALUE || owner.getY() - landing > 2.1D) return false;
         } else {
-            double distance = owner.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
-            if (distance > REACH_SQR) {
-                // Out of his reach, he walks back to the cell beside it instead of standing out the budget: a blow that took him a few
-                // steps off in the middle of the descent, or a fight on the ground beside a stand.
-                if (base != null && cleanupTicks % WALK_BACK_EVERY == 1) {
-                    Path back = owner.work.route.toCells(Set.of(base.north(), base.south(), base.east(), base.west()));
-                    if (back != null) CompanionMiningNavigation.walk(owner, back);
+            var eye = owner.getEyePosition();
+            boolean seen = eye.distanceToSqr(pos.getCenter()) <= REACH_SQR && CompanionMiningNavigation.visible(owner, eye, pos);
+            if (!seen) {
+                // A borrowed block can stand between him and the rest of the column: find a safe stand (the stairs beside it)
+                // and walk down to it; with no way there leave the unreachable supports whole and ask for help (review, 408).
+                if (!owner.work.route.legOver()) return false;
+                triedStands.add(owner.blockPosition());
+                Set<BlockPos> stands = CompanionPillarPlan.supportStands(this, pos, triedStands);
+                int busy = owner.work.route.busyAnswers();
+                Path back = stands.isEmpty() ? null : owner.work.route.toCells(stands);
+                if (back == null) {
+                    if (!stands.isEmpty() && owner.work.route.busyAnswers() != busy) return false;
+                    failureReason = DESCENT_HELP + ": опоры под чужим блоком недоступны";
+                    owner.work.warnPillar(failureReason);
+                    owner.workStatus(failureReason);
+                    supports.clear();
+                    clearColumn();
+                    return true;
                 }
+                CompanionMiningNavigation.walk(owner, back);
                 return false;
             }
         }
@@ -634,106 +685,57 @@ public final class CompanionPillar {
         if (!CompanionPillarPlan.breakAndStore(this, level, pos, highest.state())) return false;
         breaking.reset();
         supports.removeLast();
+        triedStands.clear();
         cleanupTicks = 0;
         cooldown = 5;
         return false;
     }
-
-
     /**
      * The same cells as if the bag held the soil for the longest column: what the crown asks of him with the soil aside. When
      * these are there and {@link #buildCells} has none, the soil is what he lacks for it.
      */
     public Set<BlockPos> buildCellsWithAnySoil(BlockPos block) { return buildCellsWithAnySoil(block, LEAF_SUPPORTS); }
-
     /** The same for a way of {@code limit} steps: the cells a column could stand at whether or not its soil is in the bag yet. */
     public Set<BlockPos> buildCellsWithAnySoil(BlockPos block, int limit) {
         return CompanionPillarPlan.buildCells(this, block, limit, Math.max(limit, soilCarried()));
     }
-
     /** The soil he carries for a column now: what the bag and the hands hold. */
     public int soilCarried() { return CompanionPillarPlan.soilCount(this); }
-
-
-
-
-
-
-
-
-
-
-
-
-
     /** Whether the column is being raised toward this block: the climb for it is what stands, not soil to be taken back. */
     public boolean climbingTo(BlockPos block) { return !recovering && target != null && target.equals(block); }
-
     /** Whether a swing from where he stands now reaches this block: the same reach the climb works to (a log from the eyes, any other block from the feet). */
     public boolean inReach(BlockPos block) {
         return jumpCell == null && owner.onGround()
                 && (wood ? owner.getEyePosition() : owner.position()).distanceToSqr(block.getCenter()) <= REACH_SQR;
     }
-
-
-
-
-
-
     /** The feet of a column asked of the route in one tick: each answer is a search, and a search is not free. */
     static final int FEET_TRIES = 6;
-
-
-
-
-
-
-
-
-
     /** A log found over the column during the last tick; the harvester switches to it and keeps the pillar. */
     public BlockPos takeBranch() { BlockPos found = branch; branch = null; return found; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     void resetWatchdog(BlockPos log) {
         target = log.immutable();
         attemptTicks = stalledTicks = 0;
         lastProgress = owner.position();
         failureReason = "";
     }
-
     Outcome fail(String reason) {
         failureReason = reason;
         // A stand that does not go up in a fight stays as far as it went: whether to take it down is the decision of its goal, with the mobs in view.
         if (!stand || supports.isEmpty()) requestCleanup(keepTool);
         return Outcome.FAILED;
     }
-
     /** The ticks one climb may take: a leaf crown's six steps in 200, a way's steps at {@link #WAY_STEP_TICKS} each, and a tall foundation's sixteen supports at the old extra twenty ticks a support. */
     public int attemptBudget() {
         return way ? Math.max(MAX_ATTEMPT_TICKS, limit * WAY_STEP_TICKS)
                 : MAX_ATTEMPT_TICKS + Math.max(0, limit - MAX_SUPPORTS) * 20;
     }
-
     void clearColumn() {
         breaking.reset();
         base = target = jumpCell = branch = null;
         approach = null;
         feetTarget = null; feet.clear(); feetAsked = 0; footUnknown = false; cellWayNoSoil = false;
         lastProgress = null;
+        triedStands.clear();
         attemptTicks = stalledTicks = jumpTicks = failedJumps = cooldown = cleanupTicks = unplannedTicks = 0;
         recovering = stand = leftStanding = false;
         held = false; heldTicks = 0; holdGivenUp = false;
@@ -748,25 +750,27 @@ public final class CompanionPillar {
         keptHand = null;
         keepTool = false;
     }
-
     public void save(CompoundTag tag) {
-        if (base != null) {
-            tag.putLong("PillarBase", base.asLong());
+        // ponytail: one column is saved, the one he has or the last he let go; a second let go in the same fight stays in the world if the game is closed then.
+        Left last = base == null && !left.isEmpty() ? left.getLast() : new Left(base, supports);
+        if (last.base() != null) {
+            tag.putLong("PillarBase", last.base().asLong());
             tag.putString("PillarDimension", owner.level().dimension().location().toString());
         }
         ListTag saved = new ListTag();
-        for (Support support : supports) {
+        for (Support support : last.supports()) {
             CompoundTag entry = new CompoundTag();
             entry.putLong("Pos", support.pos().asLong());
             entry.putString("Block", BuiltInRegistries.BLOCK.getKey(support.state().getBlock()).toString());
+            if (support.borrowed()) entry.putBoolean("Borrowed", true);
             saved.add(entry);
         }
         tag.put("PillarSupports", saved);
     }
-
     public void load(CompoundTag tag) {
         clearColumn();
         supports.clear();
+        left.clear();
         if (!tag.contains("PillarBase", Tag.TAG_LONG)) return;
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
@@ -779,11 +783,10 @@ public final class CompanionPillar {
             Block block = BuiltInRegistries.BLOCK.get(id);
             if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
-            supports.add(new Support(pos.immutable(), block.defaultBlockState()));
+            supports.add(new Support(pos.immutable(), block.defaultBlockState(), entry.contains("Borrowed") && entry.getBoolean("Borrowed")));
         }
         requestCleanup();
     }
-
     // ---- the planning, asked by the callers that know the column only by its climb (CompanionPillarPlan) ----
     static boolean isSoilBlock(Block block) { return CompanionPillarPlan.isSoilBlock(block); }
     static boolean blocksSupport(Entity entity) { return CompanionPillarPlan.blocksSupport(entity); }

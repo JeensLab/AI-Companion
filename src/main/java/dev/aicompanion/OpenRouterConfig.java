@@ -105,6 +105,10 @@ public final class OpenRouterConfig {
             .comment("Pause between two such calls, in seconds, however many monsters come. Under ten seconds it would be chatter; over ten minutes the switch is the better choice.")
             .translation("config.aicompanion.foe_call_seconds")
             .defineInRange("foeCallSeconds", 60, 10, 600);
+    public static final ModConfigSpec.BooleanValue HIT_GRUMBLE = BUILDER
+            .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
+            .translation("config.aicompanion.hit_grumble")
+            .define("hitGrumble", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
@@ -337,6 +341,12 @@ public final class OpenRouterConfig {
             .comment("Under rock, with a lit creeper he cannot run from, he sets two blocks from his bag between them and takes them back afterwards; in his mine he shuts the stairs the same way. Off: no blocks against a creeper, he strikes it as before.")
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
+
+    /** Whether he shoots the End's dragon itself once its crystals are down. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_ARROWS = BUILDER
+            .comment("In the fight with the Ender Dragon, with no crystal left standing, his arrows go at the flying dragon and hurt it as a player's do; he may kill it. Off: the dragon is the player's alone, he only shoots the crystals.")
+            .translation("config.aicompanion.dragon_arrows")
+            .define("dragonArrows", true);
 
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
