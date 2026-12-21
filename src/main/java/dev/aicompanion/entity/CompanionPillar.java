@@ -36,7 +36,7 @@ import java.util.Set;
  * his however high it hangs (the owner, 28.11: no artificial thirty-two).
  */
 public final class CompanionPillar {
-    public static final String DESCENT_HELP = "Мне нужна помощь со спуском: опоры под чужим блоком недоступны";
+    public static final String DESCENT_HELP = "Мне нужна помощь со спуском";
     /** The steps a leaf crown's column may take: a crown stands close over the trunk. */
     public static final int LEAF_SUPPORTS = 6;
     /** The same six under the name the scaffold of a construction foundation asks it by. */
@@ -609,7 +609,7 @@ public final class CompanionPillar {
         if (cleanupTicks > MAX_ATTEMPT_TICKS && settled) {
             // Another player may now be using this soil. Leave it without issuing any refund; keep the help line for the order.
             supports.clear();
-            failureReason = DESCENT_HELP;
+            failureReason = DESCENT_HELP + ": не все опоры удалось убрать";
             owner.work.warnPillar(failureReason);
             owner.workStatus(failureReason);
             clearColumn();
@@ -659,7 +659,7 @@ public final class CompanionPillar {
                 Path back = stands.isEmpty() ? null : owner.work.route.toCells(stands);
                 if (back == null) {
                     if (!stands.isEmpty() && owner.work.route.busyAnswers() != busy) return false;
-                    failureReason = DESCENT_HELP;
+                    failureReason = DESCENT_HELP + ": опоры под чужим блоком недоступны";
                     owner.work.warnPillar(failureReason);
                     owner.workStatus(failureReason);
                     supports.clear();

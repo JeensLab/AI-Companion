@@ -68,9 +68,10 @@ final class CompanionTreeDescent extends Goal {
         if (c.getY() - player.getY() <= MAX_DROP) return false;
         BlockPos below = c.blockPosition().below();
         BlockState support = c.level().getBlockState(below);
-        if (!(c.level() instanceof ServerLevel level)) return support.is(BlockTags.LOGS) || naturalLeaves(support);
-        if (theirs(level, below)) return false;
-        return support.is(BlockTags.LOGS) || naturalLeaves(support) || columnOn && post(level, below);
+        boolean natural = support.is(BlockTags.LOGS) || naturalLeaves(support);
+        if (!(c.level() instanceof ServerLevel level)) return natural;
+        if (!natural && !(columnOn && post(level, below))) return false;
+        return !theirs(level, below);
     }
 
     /** Called after the ordinary walking route fails; true also covers a search waiting for its next tick's budget. */
@@ -309,12 +310,12 @@ final class CompanionTreeDescent extends Goal {
      */
     private boolean theirs(ServerLevel level, BlockPos pos) {
         if (c.getOwnerId() == null) return false;
-        return CompanionPicking.kept(c, level).test(pos)
-                || CompanionPlayerBuilds.get(level.getServer()).placedNatural(c.getOwnerId(), level).test(pos);
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(c.getOwnerId(), level).test(pos) || builds.placedStone(c.getOwnerId(), level).test(pos);
     }
 
     private boolean post(ServerLevel level, BlockPos pos) {
-        if (theirs(level, pos) || !dryCell(level, pos)) return false;
+        if (theirs(level, pos) || CompanionPicking.sites(c, level).test(pos) || !dryCell(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) {

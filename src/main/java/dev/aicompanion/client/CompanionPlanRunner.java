@@ -513,7 +513,9 @@ public final class CompanionPlanRunner {
     }
 
     private static void rememberHelp(Run run, String message) {
-        if (message != null && message.contains(dev.aicompanion.entity.CompanionPillar.DESCENT_HELP)) run.helpWarning = dev.aicompanion.entity.CompanionPillar.DESCENT_HELP;
+        if (message == null) return;
+        int at = message.indexOf(dev.aicompanion.entity.CompanionPillar.DESCENT_HELP);
+        if (at >= 0) run.helpWarning = message.substring(at).trim();
     }
 
     private static String retryNote(Verdict verdict) {

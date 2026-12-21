@@ -407,8 +407,9 @@ final class CompanionRecovery {
     private record ListDirection(Direction direction, double score) { }
     private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
     private boolean theirs(ServerLevel level, BlockPos pos) {
-        return owner.getOwnerId() != null && (CompanionPicking.kept(owner, level).test(pos)
-                || CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(pos));
+        if (owner.getOwnerId() == null) return false;
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(owner.getOwnerId(), level).test(pos) || builds.placedStone(owner.getOwnerId(), level).test(pos);
     }
 
     private boolean diggable(ServerLevel level, BlockPos pos) {
