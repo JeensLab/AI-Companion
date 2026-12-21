@@ -1098,7 +1098,7 @@ public final class CompanionWork {
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).
         if (chests.homeOnly && job == Job.STORE && result.evidence() == null) result = result.withEvidence(homeStoreEvidence());
-        owner.goals().skillCompleted(result.evidence());
+        if (job == Job.FARM) result = farming.sowing.ended(result); owner.goals().skillCompleted(result.evidence());
         boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE || job == Job.CAVE_EXIT || job == Job.ROW;
         boolean sleeping = job == Job.SLEEP && owner.isSleeping();
         boolean waitingForHabitat = activePet != null && activePet.waitingForHabitat();

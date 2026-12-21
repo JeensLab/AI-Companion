@@ -138,11 +138,73 @@ public final class CompanionSowAllTests {
         });
     }
 
+    /**
+     * A hoe with three uses left and no wood anywhere: the job ends on the way for wood, and still says how much of the wheat is in the
+     * ground, that the hoe broke, and that the carrots were not sown.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "farm")
+    public static void aBrokenHoeWithNoWoodStillSaysWhatIsSown(GameTestHelper h) {
+        ground(h); pond(h, 16, 16); CompanionHouseTests.noTrees(h);
+        // A search radius that stays inside the arena: no tree of a neighbour test is his.
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 10);
+        ItemStack hoe = new ItemStack(Items.WOODEN_HOE);
+        hoe.setDamageValue(hoe.getMaxDamage() - 3);
+        give(companion, hoe, new ItemStack(Items.WHEAT_SEEDS, 10), new ItemStack(Items.CARROT, 2));
+        long id = order(h, companion, "farm_crops", "all", 0);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            String said = result.message();
+            h.assertTrue(!result.success() && said.contains("Посадил пшеницу на 3 грядках") && said.contains(" из 10") && said.contains("Мотыга сломалась.")
+                    && said.contains("Ещё не посадил морковь.") && said.contains("дерева"), "Report: " + said);
+            h.assertTrue(result.evidence() != null && result.evidence().workId() == id && result.evidence().count() == 3, "Evidence: " + result.evidence());
+            h.assertTrue(blocks(h, GROUND + 1, Blocks.WHEAT).size() == 3 && count(companion, Items.WHEAT_SEEDS) == 7 && count(companion, Items.CARROT) == 2, "Bag: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /**
+     * Three tiles for three wheat seeds, one of them covered on the way: the wheat ends one short. Two more tiles appear for the
+     * beetroot, and the covered one is free again: the report keeps the wheat's shortfall, and the tile given up is not tried again.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "farm")
+    public static void theShortfallAndTheTileGivenUpCarryOverToTheNextKind(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        List<BlockPos> soil = List.of(new BlockPos(12, GROUND, 16), new BlockPos(13, GROUND, 16), new BlockPos(14, GROUND, 16));
+        for (BlockPos pos : blocks(h, GROUND, Blocks.GRASS_BLOCK)) if (!soil.contains(pos)) h.setBlock(pos, Blocks.STONE);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.IRON_HOE), new ItemStack(Items.WHEAT_SEEDS, 3), new ItemStack(Items.BEETROOT_SEEDS, 3));
+        long id = order(h, companion, "farm_crops", "seeds", 0);
+        BlockPos[] covered = {null};
+        boolean[] freed = {false};
+        h.onEachTick(() -> {
+            if (covered[0] == null && !blocks(h, GROUND, Blocks.FARMLAND).isEmpty()) {
+                covered[0] = soil.stream().filter(tile -> h.getBlockState(tile).is(Blocks.GRASS_BLOCK)).findFirst().orElseThrow();
+                h.setBlock(covered[0].above(), Blocks.TORCH);
+                h.setBlock(new BlockPos(14, GROUND, 15), Blocks.GRASS_BLOCK);
+                h.setBlock(new BlockPos(14, GROUND, 17), Blocks.GRASS_BLOCK);
+            }
+            if (covered[0] != null && !freed[0] && farming(companion, "changed") == 1 && blocks(h, GROUND + 1, Blocks.WHEAT).size() == 2) {
+                h.setBlock(covered[0].above(), Blocks.AIR);
+                freed[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            String said = result.message();
+            h.assertTrue(!result.success() && said.contains("всего 4 из 5"), "Report: " + said);
+            h.assertTrue(freed[0] && h.getBlockState(covered[0]).is(Blocks.GRASS_BLOCK) && blocks(h, GROUND + 1, Blocks.BEETROOTS).size() == 2
+                    && count(companion, Items.BEETROOT_SEEDS) == 1 && count(companion, Items.WHEAT_SEEDS) == 1, "Field: " + said);
+        });
+    }
+
     /** The phrases that are these orders and those that are not; the model may send 0 for the field, and for no other work of it. */
     @GameTest(template = "empty", batch = "farm")
     public static void allOfItIsSaidInWholePhrases(GameTestHelper h) {
         String[][] orders = {
                 {"Посади всю пшеницу", "companion work farm_crops 0 minecraft:wheat_seeds"},
+                {"посади весь картофель", "companion work farm_crops 0 minecraft:potato"},
+                {"засади весь арбуз у воды", "companion work farm_crops 0 minecraft:melon_seeds"},
+                {"посади все семена пшеницы", "companion work farm_crops 0 minecraft:wheat_seeds"},
+                {"посади семена свёклы", "companion work farm_crops 8 minecraft:beetroot_seeds"},
                 {"посади всю морковь, пожалуйста", "companion work farm_crops 0 minecraft:carrot"},
                 {"посади все семена", "companion work farm_crops 0 seeds"},
                 {"Олег, посади всё", "companion work farm_crops 0 all"},
@@ -156,7 +218,12 @@ public final class CompanionSowAllTests {
             h.assertTrue(CompanionLocalCommands.route(said, "Олег", List.of(), true) == null, "Taken for an order: " + said + " -> " + CompanionLocalCommands.route(said, "Олег", List.of(), true));
         var zero = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"farm_crops\",\"item\":\"minecraft:carrot\",\"count\":0}]"));
         h.assertTrue(zero.size() == 1 && zero.getFirst().count() == 0 && zero.getFirst().item().equals("minecraft:carrot"), "Model's zero: " + zero);
-        for (String bad : new String[]{"{\"action\":\"harvest_crops\",\"count\":0}", "{\"action\":\"farm_crops\",\"item\":\"seeds\",\"count\":0}", "{\"action\":\"farm_crops\",\"count\":-1}"}) {
+        String[][] several = {{"all", "all"}, {"any", "all"}, {"crops", "all"}, {"seeds", "seeds"}, {"minecraft:seeds", "seeds"}, {"", "minecraft:wheat_seeds"}};
+        for (String[] row : several) {
+            var step = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"farm_crops\",\"item\":\"" + row[0] + "\",\"count\":0}]"));
+            h.assertValueEqual(step.getFirst().item(), row[1], "Model's zero of «" + row[0] + "»");
+        }
+        for (String bad : new String[]{"{\"action\":\"harvest_crops\",\"count\":0}", "{\"action\":\"farm_crops\",\"item\":\"seeds\",\"count\":4}", "{\"action\":\"farm_crops\",\"count\":-1}"}) {
             boolean rejected = false;
             try { CompanionPlanCodec.parsePlan(JsonParser.parseString("[" + bad + "]")); } catch (IllegalStateException expected) { rejected = true; }
             h.assertTrue(rejected, "Accepted: " + bad);
@@ -166,6 +233,16 @@ public final class CompanionSowAllTests {
         String words = CompanionDialogue.describeAll(List.of(new PlannedAction("farm_crops", 0, 0, "seeds")));
         h.assertTrue(words.contains("все семена") && !words.contains("грядок: 0"), "Steps in words: " + words);
         h.succeed();
+    }
+
+    /** A counter of the field in hand. */
+    private static int farming(CompanionEntity companion, String counter) {
+        try {
+            var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
+            var farming = work.get(companion).getClass().getDeclaredField("farming"); farming.setAccessible(true);
+            var field = farming.get(work.get(companion)).getClass().getDeclaredField(counter); field.setAccessible(true);
+            return field.getInt(farming.get(work.get(companion)));
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     /** The server's deadline of the work in hand, set {@code ticks} from now. */

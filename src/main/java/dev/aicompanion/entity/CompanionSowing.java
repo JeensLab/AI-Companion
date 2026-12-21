@@ -1,14 +1,19 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * How much one farm_crops order sows, and the report of the field. A number is that many tiles of one crop. Count 0 is all of it:
  * every seed of the crop in the bag, as far as the ground by the water goes («посади всю пшеницу»). «Посади все семена» and «посади
- * всё» take the kinds the bag holds one after another, each looked for and sown as a field of its own (CompanionFarming).
+ * всё» take the kinds the bag holds one after another, each looked for and sown as a field of its own (CompanionFarming). A job
+ * cut short outside the field still ends with the field's report.
  */
 final class CompanionSowing {
     /** farm_crops' items for several kinds: the seeds of the bag; carrots and potatoes as well. */
@@ -18,9 +23,11 @@ final class CompanionSowing {
     /** The kinds of the order not begun yet, and what the finished ones have in the ground, in words. */
     private final List<CompanionCrops.Kind> left = new ArrayList<>();
     private final List<String> sown = new ArrayList<>();
+    /** The tiles given up in this order (no way to them, too dark, changed): the next kind does not try them again. */
+    final Set<BlockPos> givenUp = new HashSet<>();
     private boolean all, several, crowded;
-    /** Planted before the kind in hand. */
-    private int before;
+    /** Planted before the kind in hand, and what the finished kinds were short of. */
+    private int before, missed;
 
     CompanionSowing(CompanionFarming f) { this.f = f; }
 
@@ -29,8 +36,8 @@ final class CompanionSowing {
         all = count == CompanionWork.ALL_CARRIED;
         several = all && (SEEDS.equals(item) || EVERYTHING.equals(item));
         crowded = false;
-        before = 0;
-        left.clear(); sown.clear();
+        before = missed = 0;
+        left.clear(); sown.clear(); givenUp.clear();
         if (!several) {
             if (f.kind == null) f.kind = CompanionCrops.Kind.WHEAT;
             return null;
@@ -60,33 +67,50 @@ final class CompanionSowing {
         return f.planted + Math.min(have, ground);
     }
 
-    /** No ground for the kind in hand: true when something is sown already and the order goes on, false for the plain refusal. */
+    /** No ground for the kind in hand: true when something is sown or tried already and the order goes on, false for the plain refusal. */
     boolean passBy() {
-        if (f.planted == 0) return false;
+        if (f.planted == 0 && givenUp.isEmpty()) return false;
         crowded = true;
         finish();
         return true;
     }
 
+    /** Not a tile of soil left: no kind after this one could find any, so none is looked for and the report comes after this one scan. */
+    boolean noSoil() {
+        left.clear();
+        return passBy();
+    }
+
     /** The field of the kind in hand is done: the next kind of the order, else the report of all of it. */
     void finish() {
-        if (f.planted > before) sown.add(f.kind.plant + " на " + CompanionFarming.plots(f.planted - before, "грядке", "грядках"));
         CompanionCrops.Kind next = f.bagFull ? null : nextCarried();
-        if (next == null) { report(); return; }
-        before = f.planted;
+        if (next == null) { f.w.finish(report(null)); return; }
+        if (f.planted > before) sown.add(inHand());
+        missed += Math.max(0, f.wanted - f.planted);
+        before = f.wanted = f.planted;
         f.again(next);
     }
 
-    private void report() {
+    /** A job ended outside the field (no wood for a new hoe, the deadline, a stall) still says what is sown, and gives the count. */
+    CompanionActionResult ended(CompanionActionResult result) {
+        return result.success() || result.evidence() != null || f.planted == 0 ? result : report(result);
+    }
+
+    private String inHand() { return f.kind.plant + " на " + CompanionFarming.plots(f.planted - before, "грядке", "грядках"); }
+
+    /** The report of the order; {@code cut} is the failure that ended the job before the field was done, or null. */
+    private CompanionActionResult report(CompanionActionResult cut) {
         CompanionCrops.Kind kind = f.kind;
-        int planted = f.planted, wanted = f.wanted;
-        boolean ok = planted >= wanted;
-        String text = planted == 0 ? "Ничего не посадил." : (ok ? "Готово: посадил " : "Посадил ") + String.join(", ", sown)
+        int planted = f.planted, wanted = f.wanted + missed;
+        boolean ok = cut == null && planted >= wanted;
+        List<String> fields = new ArrayList<>(sown);
+        if (planted > before) fields.add(inHand());
+        String text = planted == 0 ? "Ничего не посадил." : (ok ? "Готово: посадил " : "Посадил ") + String.join(", ", fields)
                 + (ok ? "" : (several ? ", всего " + planted : "") + " из " + wanted) + (f.tilled > 0 ? " (вскопал " + f.tilled + ")" : "") + ".";
         if (ok) text += " Вырастет не сразу — позови собрать, когда созреет.";
         List<String> why = new ArrayList<>();
         if (f.bagFull) why.add(CompanionFarming.FULL_BAG);
-        if (!several && (f.seedShort || f.noSeeds > 0)) why.add(planted == 0 ? cap(kind.lacking) + " не хватило." : cap(kind.lacking) + " хватило только на " + planted + ".");
+        if (cut == null && !several && (f.seedShort || f.noSeeds > 0)) why.add(planted == 0 ? cap(kind.lacking) + " не хватило." : cap(kind.lacking) + " хватило только на " + planted + ".");
         String stems = f.byStems > 0 ? " У стеблей тыкв и арбузов не сажаю — там вырастут плоды." : "";
         if (crowded) why.add("Подходящей земли у воды на всё не хватило." + stems);
         else if (!ok && f.found < wanted) why.add("Подходящей земли у воды нашлось только на " + f.found + "." + stems);
@@ -96,8 +120,15 @@ final class CompanionSowing {
         if (f.grassCut > 0) why.add("Траву рвал ради семян: " + f.grassCut + ".");
         if (f.reused > 0) why.add("Уже вскопанных грядок использовал: " + f.reused + ".");
         if (f.made > 0) why.add("Семян сделал сам: " + f.made + ".");
-        f.w.finish(new CompanionActionResult(ok, text + (why.isEmpty() ? "" : " " + String.join(" ", why)) + " В сумке: " + f.w.owner.getStoredItemsSummary() + ".")
-                .withEvidence(new CompanionActionResult.Evidence(f.w.taskId, "farm_crops", several ? "" : kind.seedId(), planted, f.w.owner.getUUID(), null, null)));
+        if (cut != null) {
+            if (f.tilled > 0 && f.w.items.carriedItems().stream().noneMatch(stack -> stack.is(ItemTags.HOES))) why.add("Мотыга сломалась.");
+            List<String> untried = left.stream().filter(next -> f.w.items.countCarried(next.seed) > 0).map(next -> next.plant).toList();
+            if (!untried.isEmpty()) why.add("Ещё не посадил " + String.join(", ", untried) + ".");
+            why.add(cut.message());
+        }
+        String full = text + (why.isEmpty() ? "" : " " + String.join(" ", why)) + " В сумке: " + f.w.owner.getStoredItemsSummary() + ".";
+        return (cut == null ? new CompanionActionResult(ok, full) : new CompanionActionResult(false, full, cut.status()))
+                .withEvidence(new CompanionActionResult.Evidence(f.w.taskId, "farm_crops", several ? "" : kind.seedId(), planted, f.w.owner.getUUID(), null, null));
     }
 
     private static String cap(String text) { return Character.toUpperCase(text.charAt(0)) + text.substring(1); }

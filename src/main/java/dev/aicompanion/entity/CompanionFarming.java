@@ -75,7 +75,7 @@ final class CompanionFarming {
     private record Again(Block crop, Item seed) { }
 
     final CompanionWork w;
-    private final CompanionSowing sowing = new CompanionSowing(this);
+    final CompanionSowing sowing = new CompanionSowing(this);
     private Stage stage = Stage.LOOK;
     private boolean harvest;
     /** use_bone_meal (on a sapling), and whether young crops get his bone meal (that order, or a chain's harvest). */
@@ -163,12 +163,13 @@ final class CompanionFarming {
         BlockPos centre = w.placementAnchor;
         int radius = radius();
         List<BlockPos> soil = hydratedSoil(level, centre, radius);
+        soil.removeIf(sowing.givenUp::contains);
         if (waterCells == 0) {
             w.finish(CompanionActionResult.blocked("Воды в " + radius + " блоках от тебя нет, а без неё грядки пересохнут. Воду я не создаю: подойдём к реке или озеру — вскопаю там."));
             return;
         }
         if (soil.isEmpty()) {
-            if (!sowing.passBy()) w.finish(CompanionActionResult.blocked("У воды рядом нет подходящей земли: нужна земля или трава не дальше " + WET + " блоков от воды, со свободным местом и светом над ней."
+            if (!sowing.noSoil()) w.finish(CompanionActionResult.blocked("У воды рядом нет подходящей земли: нужна земля или трава не дальше " + WET + " блоков от воды, со свободным местом и светом над ней."
                     + (byStems > 0 ? " У стеблей тыкв и арбузов не сажаю — там вырастут плоды." : "")));
             return;
         }
@@ -580,6 +581,7 @@ final class CompanionFarming {
 
     /** A tile that cannot be worked is let go, and the next nearest one stands in for it. */
     private void letGo() {
+        if (current != null) sowing.givenUp.add(current);
         next();
         // Only the field, use_bone_meal and a harvest with bone meal keep spares (lookForField, lookForCrops); a harvest takes one
         // only if the ripe left fall short, so no meal goes on a young one while ripe ones will do.

@@ -376,8 +376,10 @@ public final class CompanionPlanCodec {
                     if (meal.equals("bone_meal")) item = "any";
                     // One of the crops, a pumpkin and a melon too (each named by its seeds), or for a harvest any of them; anything else spoils the plan.
                     var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(item);
-                    if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(item)) throw invalid();
-                    item = crop != null ? crop.seedId() : "farm_crops".equals(type) ? "minecraft:wheat_seeds" : "any";
+                    // All of it (count 0) may be several kinds: «all» (also «any», «crops») and «seeds». A number, or no item, is wheat.
+                    String every = "farm_crops".equals(type) && count == PlannedAction.ALL_CARRIED ? item.replaceFirst("^minecraft:", "") : "";
+                    if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(item) && !"seeds".equals(every)) throw invalid();
+                    item = crop != null ? crop.seedId() : "seeds".equals(every) ? every : !every.isEmpty() ? "all" : "farm_crops".equals(type) ? "minecraft:wheat_seeds" : "any";
                 }
                 // A larger field is the same field in consecutive steps of at most 16 tiles.
                 if ("farm_crops".equals(type) && count != PlannedAction.ALL_CARRIED) {

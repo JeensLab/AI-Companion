@@ -539,14 +539,14 @@ public final class CompanionWorkCommands {
             return new PlannedAction("use_bone_meal", 0, 1, "sapling");
         if (bare.matches("^(?:сделай|разбей|вскопай|создай)(?: мне| нам| себе)? (?:небольшой |маленький )?(?:огород|огородик|грядки|грядку|ферму(?: пшеницы)?)(?: у воды| рядом)?$"))
             return new PlannedAction("farm_crops", 0, dev.aicompanion.entity.CompanionCrops.DEFAULT_TILES, "minecraft:wheat_seeds");
-        // Count 0 is all the bag holds (CompanionSowing): «всю пшеницу», «все семена», «всё». «Пожалуйста» anywhere is no part of it.
+        // Count 0 is all the bag holds (CompanionSowing): «всю пшеницу», «весь картофель», «все семена», «всё». «Пожалуйста» anywhere is no part of it.
         String planting = plain(text.replaceAll("(?iu)[,\\s]*пожалуйста[,\\s]*", " "), name);
         var every = Pattern.compile("^(?:посади|засади|посей|высади)(?: мне| нам)? все( семена| семечки)?(?: у воды| рядом)?$").matcher(planting);
         if (every.matches()) return new PlannedAction("farm_crops", 0, PlannedAction.ALL_CARRIED, every.group(1) == null ? "all" : "seeds");
         var asked = CompanionNumbers.parse(planting);
-        var sow = Pattern.compile("^(?:посади|засади|посей|высади)(?: мне| нам)?\\s+(пшениц\\p{L}*|морков\\p{L}*|картош\\p{L}*|картофел\\p{L}*|свекл\\p{L}*|тыкв\\p{L}*|арбуз\\p{L}*)(?: у воды| рядом)?$").matcher(asked.rest());
+        var sow = Pattern.compile("^(?:посади|засади|посей|высади)(?: мне| нам)?( весь)?(?: семена| семечки)?\\s+(пшениц\\p{L}*|морков\\p{L}*|картош\\p{L}*|картофел\\p{L}*|свекл\\p{L}*|тыкв\\p{L}*|арбуз\\p{L}*)(?: у воды| рядом)?$").matcher(asked.rest());
         if (sow.matches()) {
-            var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(switch (sow.group(1).substring(0, 4)) {
+            var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(switch (sow.group(2).substring(0, 4)) {
                 case "морк" -> "carrot";
                 case "карт" -> "potato";
                 case "свек" -> "beetroot";
@@ -554,7 +554,7 @@ public final class CompanionWorkCommands {
                 case "арбу" -> "melon";
                 default -> "wheat";
             });
-            int count = asked.count() == CompanionNumbers.AS_MANY ? PlannedAction.ALL_CARRIED
+            int count = sow.group(1) != null || asked.count() == CompanionNumbers.AS_MANY ? PlannedAction.ALL_CARRIED
                     : amount(asked.count(), dev.aicompanion.entity.CompanionCrops.DEFAULT_TILES, dev.aicompanion.entity.CompanionCrops.MAX_TILES, dev.aicompanion.entity.CompanionCrops.MAX_TILES);
             return count <= dev.aicompanion.entity.CompanionCrops.MAX_TILES ? new PlannedAction("farm_crops", 0, count, crop.seedId()) : null;
         }
