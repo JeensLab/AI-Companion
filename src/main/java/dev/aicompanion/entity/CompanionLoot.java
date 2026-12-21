@@ -295,7 +295,23 @@ final class CompanionLoot {
             }
         }
     }
+    /** The drops he had to back off from (CompanionDanger), let lie for half a minute or until those foes are no match for him; the last one he went for. */
+    private final Set<UUID> leftToFoes = new HashSet<>();
+    private static final int LEFT_TICKS = 20 * 30;
+    private int lookedForBackOff;
+    private UUID wentFor;
+    /** As with a tree (GatherLogsGoal.leaveToFoes): without it he walked up to the drop by the crowd and backed off again and again, and the work waited. */
+    private void leaveToFoes(ServerLevel level) {
+        if (owner.combat.danger.backedOffAt() > lookedForBackOff) {
+            lookedForBackOff = owner.tickCount;
+            for (UUID id : pending) if (id.equals(wentFor) || level.getEntity(id) instanceof ItemEntity item && owner.combat.danger.guards(item.blockPosition())) {
+                shun(id, level.getGameTime() + LEFT_TICKS);
+                leftToFoes.add(id);
+            }
+        } else if (!leftToFoes.isEmpty() && owner.combat.danger.overcome()) { shunned.keySet().removeAll(leftToFoes); leftToFoes.clear(); }
+    }
     boolean canChase() {
+        if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
@@ -326,6 +342,7 @@ final class CompanionLoot {
             target = pending.stream().filter(id -> chaseable(level, id)).map(level::getEntity).filter(e -> e instanceof ItemEntity).map(e -> (ItemEntity)e)
                     .min(java.util.Comparator.comparingDouble(owner::distanceToSqr)).orElse(null);
             chaseFrom = target == null ? null : target.position();
+            wentFor = target == null ? null : target.getUUID();
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
         }

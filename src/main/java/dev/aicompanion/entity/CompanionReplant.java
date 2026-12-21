@@ -58,6 +58,9 @@ final class CompanionReplant {
 
     boolean pending() { return !plots.isEmpty(); }
 
+    /** The tree is left to foes (CompanionDanger): its stumps do not call him back. What was planted stays counted. */
+    void forget() { plots.clear(); planting.clear(); path = null; }
+
     /** A stump cell waiting for its sapling: nothing of his goes there in the meantime. */
     boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)); }
 
@@ -86,7 +89,7 @@ final class CompanionReplant {
     boolean tick() {
         if (!(c.level() instanceof ServerLevel level)) { reset(); return false; }
         // Switched off on the way to a stump: that stump stays bare too.
-        if (!c.replantSaplings()) { plots.clear(); planting.clear(); path = null; return false; }
+        if (!c.replantSaplings()) { forget(); return false; }
         while (!plots.isEmpty()) {
             if (planting.isEmpty() && !choose(level, plots.peekFirst())) { plots.removeFirst(); continue; }
             plant(level);

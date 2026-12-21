@@ -72,6 +72,8 @@ public final class CompanionDanger {
      */
     private boolean on = Boolean.getBoolean(PROPERTY);
     private List<Mob> foes = List.of();
+    /** The foes of the last look that was a danger: known also when he has walked out of their sight. */
+    private List<Mob> crowd = List.of();
     /** The weight of the foes in sight, his reserve now and his gear alone (the reserve at full health, what {@link #overwhelming} is measured against): all as of the last look. */
     private double weight, reserve, gear;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, corneredSince = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
@@ -216,11 +218,21 @@ public final class CompanionDanger {
         return target != null && !c.work.expedition.active() && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
     }
 
-    /** A foe of the crowd he is backing off from stands so near this place that he would back off from it again there. */
+    /** A foe of the crowd he backed off from stands so near this place that he would back off from it again there. */
     boolean guards(BlockPos place) {
         double range = c.archery.armed() ? BOW_STOP : STOP;
-        for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < range * range) return true;
+        for (Mob foe : crowd) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < range * range) return true;
         return false;
+    }
+
+    /** His tick count when he last began to back off: the work he had to leave asks whether that was since it last looked. */
+    int backedOffAt() { return backOffTick; }
+
+    /** Those left of the crowd he backed off from are too many for him no longer (dead, gone for good, or he is stronger now), or the setting is off. Merely out of his sight they still are. */
+    boolean overcome() {
+        double left = 0;
+        for (Mob foe : crowd) if (foe.isAlive()) left += weight(foe);
+        return !on || left <= reserve;
     }
 
     /** A look when it is due, then whether the danger stands. */
@@ -240,7 +252,7 @@ public final class CompanionDanger {
                 // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
                 // Not against a crowd he cannot take (a warden he never strikes would hold him there) and not for ever: after RENEW_TICKS the back-off is tried again.
                 if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming() && (shotByFoe() || onHim())) corneredUntil = now + CORNERED_TICKS;
-                if (reserve < weight) { holdUntil = now + HOLD; if (c.isProtecting() && !proposed && !obeying) propose(); }
+                if (reserve < weight) { holdUntil = now + HOLD; crowd = foes; if (c.isProtecting() && !proposed && !obeying) propose(); }
             }
         }
         return now < holdUntil;

@@ -54,11 +54,13 @@ final class CompanionGatherGoals {
         private final Set<BlockPos> currentTreeLogs = new HashSet<>();
         /**
          * The tree he had to back off from on his way to it or at it (CompanionDanger), and the trees as near to those foes: among the unreachable ones
-         * for half a minute, then tried again, as the foes may be gone. Without it he walked up to the same tree and backed off until the order's time was out.
+         * for half a minute or until those foes are no match for him, then tried again. Without it he walked up to the same tree and backed off until the order's time was out.
          */
         private final Set<BlockPos> heldByFoes = new HashSet<>();
         private static final int HELD_TICKS = 20 * 30;
-        private int heldUntil;
+        private int heldUntil, lookedForBackOff;
+        /** No log was felled since he last had to leave a tree to foes: when the time runs out, they are the reason. */
+        private boolean drivenOff;
         /** A log of the current tree was refused for want of any route: the rest of the tree is asked about as a whole before it is tried log by log. */
         private boolean treeRefusedNoRoute;
         /** The whole-tree question is still being searched: not yet «no trees». */
@@ -119,7 +121,7 @@ final class CompanionGatherGoals {
             currentTreeLogs.clear();
             treeRefusedNoRoute = treeSearching = false;
             c.gathering.noTreeFound = c.gathering.treesHeld = false;
-            heldByFoes.clear();
+            heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
             searchOrigin = c.blockPosition();
             searchCandidates = null; searchedByPlayer = false;
@@ -131,10 +133,11 @@ final class CompanionGatherGoals {
             elapsedTicks++;
             if (c.actionAnimation() != 0 && !c.temporaryPillar.isActive() && !c.temporaryPillar.isRecovering()) return;
             if (elapsedTicks > 20 * 180) {
-                c.gathering.treesHeld = !heldByFoes.isEmpty();
+                c.gathering.treesHeld = drivenOff;
                 finish(c.gathering.treesHeld ? CompanionGathering.TREES_HELD : "Не успел закончить сбор древесины, попробуем позже.");
                 return;
             }
+            if (c.combat.danger.backedOffAt() > lookedForBackOff) leaveToFoes();
             ServerPlayer owner = c.getOwnerPlayer();
             if (owner == null) {
                 finish("Я потерял связь с тобой и остановил сбор.");
@@ -227,7 +230,7 @@ final class CompanionGatherGoals {
                 }
                 if (!c.woodBreaking.tick((ServerLevel)c.level(), target)) return;
                 if (c.gathering.mineLog(target)) {
-                    gathered++;
+                    gathered++; drivenOff = false;
                     c.logsRemaining = Math.max(0, inventoryTarget - logs());
                     c.getEntityData().set(CompanionEntity.DATA_LOGS_REMAINING, c.logsRemaining);
                     c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, gathered >= c.requestedLogs
@@ -350,21 +353,26 @@ final class CompanionGatherGoals {
         public void stop() {
             c.woodBreaking.reset();
             c.work.route.stop();
-            if (target != null && c.combat.danger.retreats(true)) leaveToFoes();
             target = null;
             c.temporaryPillar.requestCleanup();
             resumeAfterCleanup = c.gatheringLogs || c.supportSoilTask;
         }
 
+        /** He had to back off since this was last asked: the tree he was at or on his way to, and what stands by those foes, wait; its stump gets no sapling. */
         private void leaveToFoes() {
+            lookedForBackOff = c.tickCount;
+            c.replant.forget();
             for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
             if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && unreachableLogs.add(log)) heldByFoes.add(log);
+            if (heldByFoes.isEmpty()) return;
             heldUntil = c.tickCount + HELD_TICKS;
+            drivenOff = true;
+            target = null;
         }
 
         private BlockPos findNearestLog() {
             if (!(c.level() instanceof ServerLevel serverLevel)) return null;
-            if (c.tickCount >= heldUntil && !heldByFoes.isEmpty()) { unreachableLogs.removeAll(heldByFoes); heldByFoes.clear(); }
+            if (!heldByFoes.isEmpty() && (c.tickCount >= heldUntil || c.combat.danger.overcome())) { unreachableLogs.removeAll(heldByFoes); heldByFoes.clear(); }
             if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
             List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
                     && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))
