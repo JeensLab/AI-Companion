@@ -72,7 +72,7 @@ public final class CompanionDanger {
      */
     private boolean on = Boolean.getBoolean(PROPERTY);
     private List<Mob> foes = List.of();
-    /** The foes of the last look that was a danger: known also when he has walked out of their sight. */
+    /** The foes of the last look that was a danger, until he is a match for those left of them: known also when he has walked out of their sight. */
     private List<Mob> crowd = List.of();
     /** The weight of the foes in sight, his reserve now and his gear alone (the reserve at full health, what {@link #overwhelming} is measured against): all as of the last look. */
     private double weight, reserve, gear;
@@ -243,12 +243,15 @@ public final class CompanionDanger {
             foes = c.level() instanceof ServerLevel level ? see(level) : List.of();
             // Ten seconds with no foe in sight since the last one end the fight he was ordered into; the next one is a new fight.
             if (now - lastFoe > FIGHT_OVER) obeying = proposed = false;
+            if (!foes.isEmpty() || !crowd.isEmpty()) {
+                gear = gear();
+                reserve = gear * Math.min(1, c.getHealth() / c.getMaxHealth() / HEALTHY);
+                if (overcome()) crowd = List.of();
+            }
             if (!foes.isEmpty()) {
                 lastFoe = now;
                 weight = 0;
                 for (Mob foe : foes) weight += weight(foe);
-                gear = gear();
-                reserve = gear * Math.min(1, c.getHealth() / c.getMaxHealth() / HEALTHY);
                 // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
                 // Not against a crowd he cannot take (a warden he never strikes would hold him there) and not for ever: after RENEW_TICKS the back-off is tried again.
                 if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming() && (shotByFoe() || onHim())) corneredUntil = now + CORNERED_TICKS;

@@ -58,8 +58,8 @@ final class CompanionGatherGoals {
          */
         private final Set<BlockPos> heldByFoes = new HashSet<>();
         private static final int HELD_TICKS = 20 * 30;
-        private int heldUntil, lookedForBackOff;
-        /** No log was felled since he last had to leave a tree to foes: when the time runs out, they are the reason. */
+        private int heldUntil, lookedForBackOff, stoppedAt;
+        /** No log was felled since he last had to leave a tree or a log to foes, and they were not overcome: when the time runs out, they are the reason. */
         private boolean drivenOff;
         /** A log of the current tree was refused for want of any route: the rest of the tree is asked about as a whole before it is tried log by log. */
         private boolean treeRefusedNoRoute;
@@ -180,8 +180,9 @@ final class CompanionGatherGoals {
                     String accessNote = unreachableLogs.isEmpty() ? "Текущее дерево закончил." : "До части брёвен не удалось добраться, поэтому оставил их.";
                     finish("Закончил сбор: срубил " + gathered + " брёвен (цель была " + c.requestedLogs + "). "
                             + accessNote + " У меня в сумке: " + c.getStoredItemsSummary() + ".");
-                } else if (!heldByFoes.isEmpty()) {
-                    c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, "У дерева слишком много врагов, пережду и попробую снова.");
+                } else if (!heldByFoes.isEmpty() || c.loot.logsLeftToFoes()) {
+                    c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, heldByFoes.isEmpty() ? "Бревно лежит у врагов, пережду и подберу."
+                            : "У дерева слишком много врагов, пережду и попробую снова.");
                 } else if (++noLogsTicks >= 100) { c.gathering.noTreeFound = gathered == 0; finish(kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен " + kind.genitive()
                         + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
@@ -354,25 +355,38 @@ final class CompanionGatherGoals {
             c.woodBreaking.reset();
             c.work.route.stop();
             target = null;
+            stoppedAt = c.tickCount;
             c.temporaryPillar.requestCleanup();
             resumeAfterCleanup = c.gatheringLogs || c.supportSoilTask;
         }
 
-        /** He had to back off since this was last asked: the tree he was at or on his way to, and what stands by those foes, wait; its stump gets no sapling. */
+        /**
+         * He had to back off since this was last asked: what stands by those foes waits, and the tree he was at or on his way to when it was this goal that the
+         * back-off took him from (on his way after a drop by the crowd, the tree he is felling elsewhere is none of its business).
+         */
         private void leaveToFoes() {
+            boolean fromHere = c.combat.danger.backedOffAt() == stoppedAt;
             lookedForBackOff = c.tickCount;
-            c.replant.forget();
-            for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
+            c.replant.leave(stump -> fromHere || c.combat.danger.guards(stump));
+            if (fromHere || currentTreeLogs.stream().anyMatch(c.combat.danger::guards)) for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
             if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && unreachableLogs.add(log)) heldByFoes.add(log);
-            if (heldByFoes.isEmpty()) return;
+            if (!heldByFoes.isEmpty() || c.loot.logsLeftToFoes()) drivenOff = true;
             heldUntil = c.tickCount + HELD_TICKS;
-            drivenOff = true;
-            target = null;
+            if (target != null && unreachableLogs.contains(target)) target = null;
+        }
+
+        /** The half minute is over, or those foes are no match for him any more: the trees and stumps he left to them are his again. */
+        private void letGoOfHeld() {
+            boolean overcome = c.combat.danger.overcome();
+            if (overcome) drivenOff = false;
+            if (!overcome && c.tickCount < heldUntil) return;
+            unreachableLogs.removeAll(heldByFoes); heldByFoes.clear();
+            c.replant.recall();
         }
 
         private BlockPos findNearestLog() {
             if (!(c.level() instanceof ServerLevel serverLevel)) return null;
-            if (!heldByFoes.isEmpty() && (c.tickCount >= heldUntil || c.combat.danger.overcome())) { unreachableLogs.removeAll(heldByFoes); heldByFoes.clear(); }
+            letGoOfHeld();
             if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
             List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
                     && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))

@@ -54,15 +54,21 @@ final class CompanionReplant {
     CompanionReplant(CompanionEntity c) { this.c = c; }
 
     /** A new request: nothing to plant yet, nothing planted. */
-    void reset() { plots.clear(); planting.clear(); path = null; planted = 0; }
+    void reset() { plots.clear(); left.clear(); planting.clear(); path = null; planted = 0; }
 
     boolean pending() { return !plots.isEmpty(); }
 
-    /** The tree is left to foes (CompanionDanger): its stumps do not call him back. What was planted stays counted. */
-    void forget() { plots.clear(); planting.clear(); path = null; }
+    /** The stumps he had to leave to foes (GatherLogsGoal.leaveToFoes): they do not call him back until {@link #recall}. */
+    private final Deque<Plot> left = new ArrayDeque<>();
+
+    void leave(java.util.function.Predicate<BlockPos> toFoes) {
+        for (Plot plot : List.copyOf(plots)) if (plot.cells().stream().anyMatch(toFoes)) { plots.remove(plot); left.add(plot); planting.clear(); path = null; }
+    }
+
+    void recall() { plots.addAll(left); left.clear(); }
 
     /** A stump cell waiting for its sapling: nothing of his goes there in the meantime. */
-    boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)); }
+    boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)) || left.stream().anyMatch(plot -> plot.cells().contains(pos)); }
 
     /** A tree about to be felled: its stumps, the logs standing on dirt or grass, are kept for a sapling once it is down. */
     void felling(Collection<BlockPos> logs) {
@@ -89,7 +95,7 @@ final class CompanionReplant {
     boolean tick() {
         if (!(c.level() instanceof ServerLevel level)) { reset(); return false; }
         // Switched off on the way to a stump: that stump stays bare too.
-        if (!c.replantSaplings()) { forget(); return false; }
+        if (!c.replantSaplings()) { plots.clear(); planting.clear(); path = null; return false; }
         while (!plots.isEmpty()) {
             if (planting.isEmpty() && !choose(level, plots.peekFirst())) { plots.removeFirst(); continue; }
             plant(level);
