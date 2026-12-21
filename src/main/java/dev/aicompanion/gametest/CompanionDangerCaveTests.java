@@ -29,7 +29,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 200, UP = 3, STEPS_CUT = 5;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2;
 
     /**
@@ -163,6 +163,51 @@ public final class CompanionDangerCaveTests {
             h.assertTrue(c.isAlive(), "Died" + trace);
             if ("RETREAT".equals(stage) || "CLIMB".equals(stage)) { h.succeed(); return; }
             h.assertTrue(h.getTick() - woke[0] <= RETREAT_TICKS, "The retreat did not begin in " + RETREAT_TICKS + " ticks of the crowd's waking" + trace);
+        });
+    }
+
+    /**
+     * At full health a fight has taken him seven blocks off the foot of his stairs when a crowd twice his gear comes (runs zcd/void and zcd/void-4 on 1107da5e2, seed 20261031): the alarm
+     * sends him back to his stairs and up them. It ended the trip where he stood, in the midst of the crowd: an unhurt man looked for his way within three and a half blocks only.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void offHisStairsAtFullHealthAnOverwhelmingCrowdSendsHimBackToThemAndUp(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = CompanionMineFightTests.chamber(h, stairs);
+        // The chamber takes the last steps with it: they stand again, of solid rock, for there to be stairs to go back to.
+        for (BlockPos stand : stairs) for (BlockPos cell = stand.below(); cell.getY() >= foot.getY() && cell.getY() < foot.getY() + STEPS_CUT; cell = cell.below()) {
+            h.getLevel().setBlock(cell, Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        CompanionMineFightTests.place(c, foot);
+        CompanionDanger.configure(c, true);
+        List<Zombie> zombies = new ArrayList<>();
+        long begun = h.getTick();
+        long[] woke = {-1};
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            if (woke[0] < 0) {
+                h.assertTrue(h.getTick() - begun < TIMEOUT / 2, "SETUP: the descent never began, stage " + stage + " | " + report(c));
+                if (stage.isEmpty() || stage.equals("LOCATE")) return;
+                woke[0] = h.getTick();
+                CompanionMineFightTests.place(c, foot.east(OFF_HIS_STAIRS));
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(OFF_HIS_STAIRS + 2, 0, k - 3));
+                    zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
+                    zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW_ZOMBIE);
+                    zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+                    zombies.add(zombie);
+                }
+            }
+            for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            String trace = " | stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", task " + c.getLastTaskResult() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            // On a step of his, not on a column of his own blocks.
+            if ("RETREAT".equals(stage) && c.getY() >= foot.getY() + UP && stairs.contains(c.blockPosition())) { h.succeed(); return; }
+            h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + trace);
+            h.assertTrue(h.getTick() - woke[0] <= CLIMB_TICKS, "He is not up his stairs in " + CLIMB_TICKS + " ticks" + trace);
         });
     }
 }

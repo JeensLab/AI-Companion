@@ -54,7 +54,7 @@ final class CompanionExpeditionRetreat {
 
     /**
      * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
-     * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
+     * (not on his stairs, or already at the entrance) he rests where he is. With a mob or a crowd on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}.
      */
