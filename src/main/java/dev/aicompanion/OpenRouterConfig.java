@@ -118,6 +118,11 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
+            .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
+            .translation("config.aicompanion.speech_bubble")
+            .define("speechBubble", true);
     public static final ModConfigSpec.BooleanValue CHUNK_LOADING = BUILDER.define("companionChunkLoading", true);
     public static final ModConfigSpec.BooleanValue DIAGNOSTICS = BUILDER
             .comment("Write local diagnostic events, dialogue and game state to logs/aicompanion. May include private conversations and coordinates.")
