@@ -205,11 +205,4 @@ public final class CompanionMakeRoom extends Goal {
         BlockPos low = feet.relative(side), high = low.above();
         return level.getBlockState(low).isCollisionShapeFullBlock(level, low) || level.getBlockState(high).isCollisionShapeFullBlock(level, high);
     }
-
-    /** Solid ground under the spot, so he stays there instead of falling back into the block. */
-    static boolean supported(CompanionEntity companion, AABB box) {
-        var level = companion.level();
-        var below = BlockPos.containing(box.getCenter().x, box.minY - 0.1D, box.getCenter().z);
-        return !level.getBlockState(below).getCollisionShape(level, below).isEmpty();
-    }
 }

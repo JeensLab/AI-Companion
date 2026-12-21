@@ -893,15 +893,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     int collectedLogs() { return loot.collectedLogs(); }
     int collectedStone() { return loot.collectedStone(); }
     /** Physical pickups that count toward a gather order; -1 when the order has no measurable stock. */
-    public int planProgress(String action) {
-        return switch (action) {
-            case "gather_wood" -> loot.collectedLogs();
-            case "gather_stone" -> loot.collectedStone();
-            case "gather_dirt" -> loot.collectedSoil();
-            case "gather_loose" -> loot.collectedLoose();
-            default -> -1;
-        };
-    }
+    public int planProgress(String action) { return loot.collected(action); }
     void movementIntent(BlockPos pos) { movementIntent = pos == null ? null : pos.immutable(); }
     void routeRecovered() { work.routeRecovered(); }
     int workStoneReserve() { return work.stoneReserve(); }
@@ -1139,7 +1131,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // Upwards only onto something solid, or gravity drops him back into the same block.
         for (double height : new double[]{0.5D, 1.0D, 2.0D}) {
             var target = box.move(0.0D, height, 0.0D);
-            if (!freeAt(target) || !CompanionMakeRoom.supported(this, target)) continue;
+            if (!freeAt(target) || !supported(target)) continue;
             putAt(target);
             return;
         }
@@ -1148,6 +1140,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private void putAt(AABB target) {
         teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D);
         stuckTicks = 0;
+    }
+
+    /** Solid ground under the spot, so he stays there instead of falling back into the block. */
+    boolean supported(AABB box) {
+        var below = BlockPos.containing(box.getCenter().x, box.minY - 0.1D, box.getCenter().z);
+        return !level().getBlockState(below).getCollisionShape(level(), below).isEmpty();
     }
 
     /** Inside blocks, his own walk would fight the way out, so travel drops it until he is free. */

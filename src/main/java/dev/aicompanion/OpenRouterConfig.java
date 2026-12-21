@@ -317,11 +317,6 @@ public final class OpenRouterConfig {
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
             .translation("config.aicompanion.fence_gates")
             .define("fenceGates", true);
-    /** Whether he steps out of the cell his owner puts a block in. On unless the player turns it off. */
-    public static final ModConfigSpec.BooleanValue MAKE_ROOM = BUILDER
-            .comment("You put a block where the free companion stands: he steps to a cell beside it, over safe floor only, and the block goes in. Off: he stays where he is.")
-            .translation("config.aicompanion.make_room")
-            .define("makeRoom", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
             .translation("config.aicompanion.room_entry")
@@ -356,6 +351,12 @@ public final class OpenRouterConfig {
             .comment("A wall of earth, sand or stone on his way to the player or to work: if the way round is at least twice as long, he digs through it (stone with a pickaxe he has), never what was built by hand and never near a door, bed or glass. Off: he only walks round, as before.")
             .translation("config.aicompanion.dig_through")
             .define("digThrough", true);
+
+    /** Whether he steps out of the cell his owner puts a block in. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MAKE_ROOM = BUILDER
+            .comment("You put a block where the free companion stands: he steps to a cell beside it, over safe floor only, and the block goes in. Off: he stays where he is.")
+            .translation("config.aicompanion.make_room")
+            .define("makeRoom", true);
 
     /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
     public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER
