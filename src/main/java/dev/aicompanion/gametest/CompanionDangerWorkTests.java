@@ -136,10 +136,27 @@ public final class CompanionDangerWorkTests {
             if (!gone[0]) {
                 gone[0] = true;
                 if (log[0] == null || !log[0].isAlive() || times[0] != 1 || !result.success()) wrong[0] = "He did not leave the log and take another: came up to the crowd " + times[0] + " times, " + result;
+                else if (standing(h, tree) != 0) wrong[0] = "He left the tree nobody is near half felled";
                 crowd.forEach(Zombie::discard);
             }
             h.assertTrue(wrong[0] == null, wrong[0]);
             h.assertTrue(!log[0].isAlive(), "The log lies with nobody by it");
+        });
+    }
+
+    /** The last log of a tree has rolled off to the crowd: it is not waited for with another tree standing free. */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 550)
+    public static void theLastLogByACrowdIsMadeUpForAtAnotherTree(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16), other = new BlockPos(28, 1, 16);
+        var rig = order(h, new BlockPos(19, 1, 16), TRUNK, tree, other);
+        var c = rig.companion();
+        row(h, c, new BlockPos(3, 1, 15));
+        ItemEntity[] log = rolledOff(h, tree, TRUNK, new BlockPos(7, 1, 16));
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking() && result.success() && standing(h, other) == 0, "He stands by the free tree: " + result + ", " + c.getLastTaskResult());
+            h.assertTrue(log[0] != null && log[0].isAlive(), "He has the log from the crowd: the scene proves nothing");
         });
     }
 
