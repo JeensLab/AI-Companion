@@ -197,6 +197,16 @@ public final class CompanionDanger {
         return false;
     }
 
+    /**
+     * Those of the crowd who stand nearer to this place than he does are too many for him as well: a way through its midst is no way out (CompanionExpeditionWayBack). One foe alone
+     * before him is struck down on the way.
+     */
+    boolean cutOff(Vec3 place) {
+        double ahead = 0, his = c.distanceToSqr(place);
+        for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(place) < his) ahead += weight(foe);
+        return ahead > reserve;
+    }
+
     /** A look when it is due, then whether the danger stands. */
     private boolean look(long now) {
         if (now - looked >= (foes.isEmpty() ? LOOK_IDLE : LOOK_EVERY)) {

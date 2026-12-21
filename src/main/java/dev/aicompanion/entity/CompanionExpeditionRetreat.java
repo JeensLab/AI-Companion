@@ -19,7 +19,7 @@ import java.util.List;
 final class CompanionExpeditionRetreat {
     enum Result { WORKING, DONE }
 
-    private enum Phase { CLIMB, PLUG, UP, REST }
+    private enum Phase { BACK, CLIMB, PLUG, UP, REST }
 
     /** The fit health he rests up to, the longest rest and the ticks a plug may take. */
     static final float FIT = 18;
@@ -33,6 +33,8 @@ final class CompanionExpeditionRetreat {
     private final CompanionEntity owner;
     private final CompanionExpeditionWalk walk;
     private final CompanionExpeditionShelter shelter;
+    /** The way on foot back to his stairs, from a crowd ({@link Phase#BACK}). */
+    final CompanionExpeditionWayBack back;
     private Phase phase = Phase.REST;
     private String reason = "";
     private BlockPos plugCell;
@@ -41,6 +43,8 @@ final class CompanionExpeditionRetreat {
     /** The stairs he shuts himself in by and the index in them of the stand he holds ({@link CompanionExpeditionShelter#hold}). */
     private List<BlockPos> shelterRoute = List.of();
     private int shelterHold;
+    /** An overwhelming crowd is why he goes ({@link CompanionDanger#tripAlarm}). */
+    private boolean crowd;
     private boolean climbed, plugged, plugFailed, stuck, unmendable, sheltering;
     private long restEnd;
     private int tries;
@@ -50,20 +54,25 @@ final class CompanionExpeditionRetreat {
         this.owner = w.owner;
         this.walk = new CompanionExpeditionWalk(dig);
         this.shelter = new CompanionExpeditionShelter(w);
+        this.back = new CompanionExpeditionWayBack(w);
     }
 
     /**
      * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
-     * (not on his stairs, or already at the entrance) he rests where he is. With a mob or a crowd on him
+     * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
-     * from as far as {@link #FLEE_REACH}.
+     * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground: on the surface, or with no such
+     * way, the trip ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal).
      */
-    void begin(String why, boolean hounded) {
+    void begin(String why, boolean hounded, boolean crowd) {
         reset();
+        this.crowd = crowd;
         reason = why;
         owner.getNavigation().stop();
         if (!w.mine.exists() || shelter(hounded)) return;
         planUp(hounded);
+        if (crowd && phase == Phase.REST && w.expedition.underground()
+                && CompanionExpeditionRecord.nearest(CompanionMineSite.wayOut(w.mine), owner.blockPosition(), CompanionMineSite.NEAR_STAND) < 0) phase = Phase.BACK;
     }
 
     /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
@@ -127,12 +136,21 @@ final class CompanionExpeditionRetreat {
 
     Result tick(ServerLevel level) {
         switch (phase) {
+            case BACK -> walkBack();
             case CLIMB -> climb();
             case PLUG -> plug(level);
             case UP -> up();
             case REST -> { return rest(level); }
         }
         return Result.WORKING;
+    }
+
+    /** On his way again he goes up it as from any danger; with no way left on foot, wounded by now, he pushes straight for it as a hounded man does. */
+    private void walkBack() {
+        CompanionExpeditionWayBack.Result walked = back.tick(CompanionMineSite.wayOut(w.mine));
+        if (walked == CompanionExpeditionWayBack.Result.WALKING) return;
+        phase = Phase.REST;
+        if (walked == CompanionExpeditionWayBack.Result.THERE || w.expedition.fight.wounded()) planUp(true);
     }
 
     private void climb() {
@@ -184,6 +202,8 @@ final class CompanionExpeditionRetreat {
 
     private Result rest(ServerLevel level) {
         if (restEnd == 0) restEnd = level.getGameTime() + REST_TICKS;
+        // Nowhere to go from the crowd: no rest in the midst of it. The trip ends, and he steps off from them or fights as anywhere.
+        if (crowd && !climbed && !sheltering) return Result.DONE;
         boolean fit = owner.getHealth() >= FIT;
         unmendable = !fit && cannotMend();
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;
@@ -214,6 +234,8 @@ final class CompanionExpeditionRetreat {
 
     void reset() {
         walk.clear();
+        back.reset();
+        crowd = false;
         phase = Phase.REST;
         reason = "";
         plugCell = null;

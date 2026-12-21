@@ -325,10 +325,14 @@ final class CompanionExpeditionFight {
             least = Math.min(least, dx * dx + dy * dy + dz * dz);
         }
         long now = owner.level().getGameTime();
-        double gap = Math.sqrt(least);
+        int left = w.expedition.retreat.back.left();
+        double gap = left < 0 ? Math.sqrt(least) : left;
         if (gap <= nearestWay - GAIN) { nearestWay = gap; cameNearer = now; }
         return now - cameNearer < CAUGHT_TICKS;
     }
+
+    /** The walk back to his way begins, or begins again from another place: what he gains is counted from there. */
+    void wayAnew() { nearestWay = Double.MAX_VALUE; }
 
     boolean gettingAway() { return gettingAway(CompanionMineSite.wayOut(w.mine)); }
 

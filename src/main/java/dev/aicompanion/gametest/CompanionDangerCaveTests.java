@@ -29,7 +29,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 200, UP = 3, STEPS_CUT = 5;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2;
 
     /**
@@ -171,7 +171,17 @@ public final class CompanionDangerCaveTests {
      * sends him back to his stairs and up them. It ended the trip where he stood, in the midst of the crowd: an unhurt man looked for his way within three and a half blocks only.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void offHisStairsAtFullHealthAnOverwhelmingCrowdSendsHimBackToThemAndUp(GameTestHelper h) {
+    public static void offHisStairsAtFullHealthAnOverwhelmingCrowdSendsHimBackToThemAndUp(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_BEHIND); }
+
+    /** The same with a wall across the chamber between him and the stairs, open at one end: round it on foot, not straight at it (a review of the first fix, 22.12). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void offHisStairsBehindAWallAnOverwhelmingCrowdSendsHimRoundItAndUp(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND); }
+
+    /** The crowd stands between him and his stairs: no way back through its midst, the trip ends and he keeps off. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void anOverwhelmingCrowdBetweenHimAndHisStairsIsNotWalkedInto(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_AHEAD); }
+
+    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt) {
         mountain(h, false);
         CompanionEntity c = CompanionMineFightTests.armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
@@ -180,11 +190,15 @@ public final class CompanionDangerCaveTests {
         for (BlockPos stand : stairs) for (BlockPos cell = stand.below(); cell.getY() >= foot.getY() && cell.getY() < foot.getY() + STEPS_CUT; cell = cell.below()) {
             h.getLevel().setBlock(cell, Blocks.STONE.defaultBlockState(), 2 | 16);
         }
+        // No blocks for a column (CompanionHighGround), which once begun is finished and holds the turn: here the way back alone is asked.
+        if (wall || crowdAt == CROWD_AHEAD) for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        if (wall) for (int dz = -OFF_HIS_STAIRS; dz <= WALL_TO; dz++) for (int dy = 0; dy < STEPS_CUT; dy++) h.getLevel().setBlock(foot.offset(WALL_AT, dy, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
         CompanionMineFightTests.place(c, foot);
         CompanionDanger.configure(c, true);
         List<Zombie> zombies = new ArrayList<>();
         long begun = h.getTick();
         long[] woke = {-1};
+        double[] from = {Double.NaN};
         start(h, c, 1);
         h.onEachTick(() -> {
             String stage = c.expeditionStage();
@@ -194,16 +208,25 @@ public final class CompanionDangerCaveTests {
                 woke[0] = h.getTick();
                 CompanionMineFightTests.place(c, foot.east(OFF_HIS_STAIRS));
                 for (int k = 0; k < OVERWHELMING_CROWD; k++) {
-                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(OFF_HIS_STAIRS + 2, 0, k - 3));
+                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(crowdAt, 0, k - 3));
                     zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
                     zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW_ZOMBIE);
                     zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
                     zombies.add(zombie);
                 }
+                // He looks at them now: in the second before his own look the fight would take him into their midst, one time in ten past the first of them.
+                if (wall || crowdAt == CROWD_AHEAD) CompanionDanger.dangerous(c);
             }
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             String trace = " | stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", task " + c.getLastTaskResult() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
+            if (crowdAt == CROWD_AHEAD) {
+                if ("RETREAT".equals(stage) && Double.isNaN(from[0])) from[0] = c.getX();
+                h.assertTrue(Double.isNaN(from[0]) || c.getX() > from[0] - 1, "He walked on into the crowd" + trace);
+                if (stage.isEmpty()) { h.succeed(); return; }
+                h.assertTrue(h.getTick() - woke[0] <= RETREAT_TICKS, "The trip goes on with the crowd before him" + trace);
+                return;
+            }
             // On a step of his, not on a column of his own blocks.
             if ("RETREAT".equals(stage) && c.getY() >= foot.getY() + UP && stairs.contains(c.blockPosition())) { h.succeed(); return; }
             h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + trace);

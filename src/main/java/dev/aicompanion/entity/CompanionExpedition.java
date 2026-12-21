@@ -291,7 +291,7 @@ final class CompanionExpedition {
         if (bareHanded && !CompanionExpeditionDanger.TOO_STRONG.equals(why) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
         w.mine.retreated();
         holdStep(CLIMB_TICKS + CompanionExpeditionRetreat.REST_TICKS);
-        retreat.begin(why, fight.hounded(level) || CompanionExpeditionDanger.TOO_STRONG.equals(why)); // a crowd is on him, wounded or not: back to his stairs from afar
+        retreat.begin(why, fight.hounded(level), owner.combat.danger.tripAlarm());
         stage = Stage.RETREAT;
     }
 
