@@ -243,6 +243,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private final CompanionLighting lighting = new CompanionLighting(this);
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
+    final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -482,6 +483,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionSwimming.WadingFloatGoal(this));
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
+        this.goalSelector.addGoal(1, makeRoom);
         CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
@@ -1137,7 +1139,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // Upwards only onto something solid, or gravity drops him back into the same block.
         for (double height : new double[]{0.5D, 1.0D, 2.0D}) {
             var target = box.move(0.0D, height, 0.0D);
-            if (!freeAt(target) || !supported(target)) continue;
+            if (!freeAt(target) || !CompanionMakeRoom.supported(this, target)) continue;
             putAt(target);
             return;
         }
@@ -1146,12 +1148,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private void putAt(AABB target) {
         teleportTo(target.minX + getBbWidth() / 2.0D, target.minY, target.minZ + getBbWidth() / 2.0D);
         stuckTicks = 0;
-    }
-
-    /** Solid ground under the spot, so he stays there instead of falling back into the block. */
-    private boolean supported(AABB box) {
-        var below = BlockPos.containing(box.getCenter().x, box.minY - 0.1D, box.getCenter().z);
-        return !level().getBlockState(below).getCollisionShape(level(), below).isEmpty();
     }
 
     /** Inside blocks, his own walk would fight the way out, so travel drops it until he is free. */
@@ -1194,6 +1190,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             }
         };
     }
+
+    /** In a narrow passage he and his owner do not shove each other (CompanionMakeRoom.squeezed). */
+    @Override protected void doPush(Entity other) { if (!CompanionMakeRoom.squeezed(this, other)) super.doPush(other); }
+    @Override public void push(Entity other) { if (!CompanionMakeRoom.squeezed(this, other)) super.push(other); }
 
     /** The game advances the stroke the renderer draws only for players and monsters; a pathfinder mob is neither,
      * so without this his arm stayed still through every hit (Monster.aiStep does the same for the same reason). */

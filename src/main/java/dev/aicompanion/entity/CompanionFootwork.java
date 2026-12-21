@@ -167,7 +167,7 @@ final class CompanionFootwork {
     private static final double EDGE = .02, SETTLED = .001;
 
     /** Where a run along the heading ends, or null where the floor fails him, a wall stops him or a fluid lies in the way. */
-    private static Vec3 runTo(CompanionEntity owner, ServerLevel level, double dx, double dz, int samples, double step) {
+    static Vec3 runTo(CompanionEntity owner, ServerLevel level, double dx, double dz, int samples, double step) {
         Vec3 from = owner.position(), at = from;
         for (int i = 1; i <= samples; i++) {
             double x = from.x + dx * i * step, z = from.z + dz * i * step;
