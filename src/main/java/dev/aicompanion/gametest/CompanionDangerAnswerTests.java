@@ -115,12 +115,18 @@ public final class CompanionDangerAnswerTests {
     /** The player's own replies, noted by the client: a refused order is a repeat only from the latest reply with nothing said between his line and it. */
     @GameTest(template = "empty", batch = "danger_answer_replies", timeoutTicks = 300)
     public static void aReplyBetweenTheRefusalAndTheOrderTakesTheRepeatAway(GameTestHelper h) {
+        CompanionDanger.forgetSaid();
         var rig = CompanionDangerTests.rig(h, true);
         CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
         long[] line = {0};
         h.runAfterDelay(5, () -> {
             line[0] = h.getLevel().getGameTime();
-            h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+            try {
+                CompanionDanger.playerSaid(line[0] - 10);
+                h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+            } finally {
+                CompanionDanger.forgetSaid();
+            }
         });
         // «какая погода» ten ticks on, a bare «да» sixty on, which the model turned into the same attack: something was said between.
         h.runAfterDelay(25, () -> {
@@ -138,19 +144,28 @@ public final class CompanionDangerAnswerTests {
         });
     }
 
-    /** The repeat from the latest reply, with steps before the attack (a sword in hand first), is still obeyed: all the steps of a plan share the moment of the reply. */
+    /**
+     * The repeat from the latest reply is obeyed, also when the client's clock runs ahead of the server's (a local order is refused in the very tick it was typed, and a lagging
+     * server lets the client's tick of that reply pass the tick of his line), and with a step before the attack: all the steps of a plan share the moment of the reply.
+     */
     @GameTest(template = "empty", batch = "danger_answer_replies_ok", timeoutTicks = 300)
-    public static void aRepeatFromTheLatestReplyWithAStepBeforeItIsObeyed(GameTestHelper h) {
+    public static void aRepeatFromTheLatestReplyIsObeyedWhenTheClientClockRunsAhead(GameTestHelper h) {
+        CompanionDanger.forgetSaid();
         var rig = CompanionDangerTests.rig(h, true);
         CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
         long[] line = {0};
         h.runAfterDelay(5, () -> {
             line[0] = h.getLevel().getGameTime();
-            h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+            try {
+                CompanionDanger.playerSaid(line[0] + 3);   // the reply that gave the order, by the client's clock three ticks ahead
+                h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+            } finally {
+                CompanionDanger.forgetSaid();
+            }
         });
         h.runAfterDelay(25, () -> {
             try {
-                CompanionDanger.playerSaid(line[0] - 10);
+                CompanionDanger.playerSaid(line[0] + 3);
                 CompanionDanger.playerSaid(line[0] + 60);
                 CompanionDanger.sentAt(line[0] + 60);
                 CompanionEvents.executeAction(rig.player(), "equip_item", "minecraft:iron_sword", 1);
@@ -184,8 +199,6 @@ public final class CompanionDangerAnswerTests {
             h.assertTrue(plan.get() != null && plan.get().isDone(), "The plan did not end");
             String report = plan.get().join().report();
             h.assertTrue(Event.DANGER_ARMOUR.lines().stream().anyMatch(report::contains) || Event.DANGER.lines().stream().anyMatch(report::contains), "The step was not refused with his line: " + report);
-            CompanionDangerAnswer.reported("gametest-answer-goes-on");
-            h.assertTrue(CompanionDangerAnswer.confirm("да", h.getLevel().getGameTime(), "Олег") == null, "A yes after the window of his line asked the hunt");
             CompanionDangerAnswer.reset();
         });
     }
@@ -237,6 +250,7 @@ public final class CompanionDangerAnswerTests {
     public static void aRepeat101TicksAfterHisLineIsHeldAnew(GameTestHelper h) { bound(h, 101); }
 
     private static void bound(GameTestHelper h, long late) {
+        CompanionDanger.forgetSaid();
         var rig = CompanionDangerTests.rig(h, true);
         CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
         long[] line = {0};

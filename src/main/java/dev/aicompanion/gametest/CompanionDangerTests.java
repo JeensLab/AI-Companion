@@ -302,6 +302,7 @@ public final class CompanionDangerTests {
         h.assertTrue(CompanionDangerAnswer.confirm("Ну давай.", 3020, "Олег") == null, "The guard order was kept after more than a bare yes");
         CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), "Готово, всех перебил.", 4000);
         h.assertTrue(CompanionDangerAnswer.confirm("да", 4010, "Олег") == null, "A report with no danger line kept an order");
+        CompanionDangerAnswer.reset();
         h.succeed();
     }
 
@@ -363,6 +364,7 @@ public final class CompanionDangerTests {
         h.assertTrue(CompanionDangerAnswer.confirm("да", 7000 + 200, "Олег") == null, "A yes after the window ended the guard");
         CompanionDangerAnswer.spoken(said, 8000);
         h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm("да", 8020, "Олег")), "A bare yes did not end the guard");
+        CompanionDangerAnswer.reset();
         h.succeed();
     }
 
