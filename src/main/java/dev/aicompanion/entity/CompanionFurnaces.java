@@ -469,6 +469,8 @@ final class CompanionFurnaces {
         // A named number: every piece came to his hands. «Всё»: done once something is smelt, whoever took pieces out, raw or ready.
         int handed = w.mixedCooked + taken, smelt = handed + w.tookEarlier + tookOut;
         if (sound && (w.smeltAll ? smelt > 0 : w.smeltCount == w.requestedCount && taken >= w.smeltCount * per)) {
+            // Raw material that was its own fuel is told of for «всё» only: a named number has arrived in full.
+            String burntToo = w.smeltAll ? burntNote(burnt) : "";
             w.smeltAll = false; // the report has every round in it: furnaceNote adds nothing
             String others = smelt > handed || gone > 0 ? " Остальное забрали из печи до меня." : "";
             if (w.mixedMeat) {
@@ -476,7 +478,7 @@ final class CompanionFurnaces {
                 return;
             }
             w.finish(true, "Переплавил " + smelt / per + " «" + inName + "»" + (used.size() > 1 ? " в " + used.size() + " печах" : "") + " и забрал " + handed
-                    + " «" + outName + "»." + where + others + burntNote(burnt) + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+                    + " «" + outName + "»." + where + others + burntToo + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         // What was loaded and neither came out as product nor came back raw was taken by someone (stream 29.11, #268: the player).
         int takenAway = used.stream().filter(lot -> lot.emptied && !lot.stuck).mapToInt(lot -> Math.max(0, lot.count - lot.taken / per - lot.rawBack)).sum();
