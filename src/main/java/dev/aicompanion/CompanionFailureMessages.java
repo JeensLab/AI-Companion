@@ -13,6 +13,8 @@ public final class CompanionFailureMessages {
      */
     private static final java.util.regex.Pattern TRIP_NOTE = java.util.regex.Pattern.compile(
             "(?iu)\\s+(?:Домой дойти не смог|До места на -?\\d+, -?\\d+, -?\\d+ дойти не смог): нет пути\\.$");
+    /** «Всё» cut short says how far it got: a count, not a reason (its «порций мяса» would read as a failed hunt). */
+    private static final java.util.regex.Pattern TALLY = java.util.regex.Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.");
     private CompanionFailureMessages() { }
     public static String primary(String report) {
         int stopped = report.lastIndexOf("План остановлен:");
@@ -28,7 +30,7 @@ public final class CompanionFailureMessages {
         return text.contains("рядом лава") || text.contains("над лавой") || text.contains("лавопад");
     }
     public static Kind kind(String report) {
-        String text = primary(report).toLowerCase(Locale.ROOT).replace('ё','е');
+        String text = TALLY.matcher(primary(report)).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
         if (text.contains("нет места") || text.contains("сумка заполнена") || text.contains("сумка забита")) return Kind.BAG;
         // Not there to do it at all: no walk of his own is at fault, so no excuse for one.
         if (text.contains("не загружен рядом") || text.contains("выгружен из мира")) return Kind.NOT_LOADED;
