@@ -801,9 +801,7 @@ public final class CompanionChatScreen extends Screen {
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
         if (!voiced) return;
-        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text)
-                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
-                : "local_where_here".equals(source) ? CompanionDialogue.speakable(text) : text;
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
         ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
@@ -985,7 +983,9 @@ public final class CompanionChatScreen extends Screen {
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, action.equals(here) ? "local_where_here" : "local_where_going");
+                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
+                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
+                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
             });
         });
         return true;
