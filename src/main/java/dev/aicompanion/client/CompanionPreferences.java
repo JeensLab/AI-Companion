@@ -39,6 +39,7 @@ public final class CompanionPreferences {
         int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
+        var jokeSpeaker = speech && conversationAvailable ? CompanionAmbientClient.approachForJoke() : null;
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
         CompanionMemoryFlow.bind(server, playerId, longTerm);
         CompanionMemoryFlow.shortMurmurs(OpenRouterConfig.SHORT_MURMURS.get());
@@ -71,6 +72,7 @@ public final class CompanionPreferences {
                 companion.setHorseEnabled(OpenRouterConfig.PET_HORSE.get());
                 companion.setPetSearchRadius(OpenRouterConfig.PET_SEARCH_RADIUS.get());
                 companion.setConversationAvailable(conversationAvailable);
+                dev.aicompanion.entity.CompanionJokeContext.requestApproach(companion, jokeSpeaker);
                 companion.autonomy().configureFishing(leisureFishing);
                 companion.setDeathRecovery(OpenRouterConfig.DEATH_RECOVERY.get());
                 companion.setBoatRide(OpenRouterConfig.BOAT_RIDE.get());

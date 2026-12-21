@@ -95,6 +95,9 @@ public final class CompanionDialogue {
     public static String acknowledge(List<PlannedAction> actions, int repeat) {
         // The queue can tell whether sorting has to wait only after submission.
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) return "";
+        // Wait for the server to check the setting before announcing a deposit into an optional container.
+        if (!actions.isEmpty() && "store_items".equals(actions.getFirst().type())
+                && CompanionContainers.NAMEABLE.contains(actions.getFirst().location())) return "";
         // A plain house can still be refused. For a named build or resume, identify the request without promising it.
         if (!actions.isEmpty() && "build_house".equals(actions.getFirst().type())) {
             String item = actions.getFirst().item();
