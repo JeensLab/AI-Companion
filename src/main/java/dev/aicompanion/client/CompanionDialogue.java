@@ -633,6 +633,8 @@ public final class CompanionDialogue {
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
             if (actions.stream().anyMatch(action -> "build_pen".equals(action.type()) || "breed_animals".equals(action.type()) || "scout_traders".equals(action.type()) || "trade_items".equals(action.type()))) return speakable(failure);
+            // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
+            if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             String partial = partialGather(actions, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
