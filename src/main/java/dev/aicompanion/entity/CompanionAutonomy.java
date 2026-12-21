@@ -489,6 +489,8 @@ public final class CompanionAutonomy {
         owner.syncAutonomy();
         event("autonomy_deed_finished", "deed", was.action, "success", result.success(), "status", result.status(), "message", result.message());
         if (result.status() == CompanionActionResult.Status.CANCELLED) return;
+        // A further round of «всё» he parks himself is no news each time: the status says it, the end is told.
+        if (was == Deed.COLLECT && result.status() == CompanionActionResult.Status.PARKED) return;
         if (was == Deed.COLLECT) { report(result.message()); return; }
         if (was == Deed.FISH && result.success()) { report(result.message()); return; }
         if (result.status() == CompanionActionResult.Status.PARKED) { reportedFailures.remove(was); report(result.message()); return; }

@@ -187,7 +187,8 @@ final class CompanionParkedOrder {
     /**
      * «Продолжай»: the rest of the plan put aside, once; empty when none. The dig he was in goes on with what is left of it (nothing left:
      * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here. A «всё» smelt with no
-     * such batch left (cut in a further round) is smelt anew from what the bag holds.
+     * such batch left (cut in a further round) is smelt anew from what the bag holds, also on a second cut, when the step already names
+     * the product.
      */
     List<PlannedAction> takePlan() {
         if (plan == null) return List.of();
@@ -209,11 +210,14 @@ final class CompanionParkedOrder {
         var batches = owner.batches().summaries();
         for (int i = steps.size() - 1; i >= 0; i--) {
             PlannedAction step = steps.get(i);
-            if (!"collect_smelt".equals(step.type()) || !step.item().matches("\\d+")) continue;
-            String output = batches.stream().filter(batch -> batch.orphan() && String.valueOf(batch.id()).equals(step.item()))
+            if (!"collect_smelt".equals(step.type())) continue;
+            // A «всё» step names its raw material in the slot; a batch number is not yet turned into its product.
+            boolean numbered = step.item().matches("\\d+"), all = step.count() == PlannedAction.ALL_CARRIED && !"auto".equals(step.slot());
+            if (!numbered && !all) continue;
+            String output = batches.stream().filter(batch -> batch.orphan() && (numbered ? String.valueOf(batch.id()) : batch.output()).equals(step.item()))
                     .map(CompanionFurnaceBatches.Summary::output).findFirst().orElse(null);
             if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, step.slot()));
-            else if (step.count() == PlannedAction.ALL_CARRIED && carriesRaw(step.slot())) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, step.slot()));
+            else if (all && carriesRaw(step.slot())) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, step.slot()));
             else steps.remove(i);
         }
         if (!steps.isEmpty()) owner.autonomySay("Продолжаю: " + CompanionDialogue.describeAll(steps) + ".", false);

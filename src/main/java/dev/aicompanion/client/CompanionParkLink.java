@@ -230,7 +230,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         batches.forEach(batch -> live.add(batch.id()));
         notes.keySet().retainAll(live);
         // A further round of «всё» holds only what would take its raw material: its product is in the bag, and the whole chain is no short wait.
-        parked = batches.stream().filter(batch -> !batch.orphan()).map(batch -> new Parked(batch.input(), batch.further() ? "" : batch.output())).toList();
+        parked = batches.stream().filter(batch -> !batch.orphan())
+                .map(batch -> new Parked(batch.input(), batch.productInBag() ? "" : batch.output(), batch.further())).toList();
         if (!parked.isEmpty() && recipes == null) recipes = recipesOf(current);
     }
 

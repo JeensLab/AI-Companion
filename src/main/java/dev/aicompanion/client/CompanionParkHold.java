@@ -22,7 +22,7 @@ import java.util.function.Function;
 public final class CompanionParkHold {
     /**
      * A parked batch as the rule sees it: the raw item in the furnace and what comes out. {@code further}: a later round of «всё»,
-     * which holds only what would take its raw material.
+     * which holds only what would take its raw material: not what gathers more of it, not «отдай всё» and «сложи всё».
      */
     public record Parked(String input, String output, boolean further) {
         public Parked(String input, String output) { this(input, output, false); }
@@ -31,6 +31,8 @@ public final class CompanionParkHold {
     private static final Set<String> ITEM_BOUND = Set.of("give_items", "store_items", "craft_item", "verify_item", "obtain_item", "place_block");
     private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
     private static final Set<String> GENERIC = Set.of("", "all", "resources");
+    /** Steps that only bring more of a raw material, never take it. */
+    private static final Set<String> PRODUCERS = Set.of("hunt_animals", "mine_ore", "gather_wood", "gather_stone", "gather_loose");
     private static final Set<String> STONE = Set.of("stone", "cobblestone", "blackstone", "cobbled_deepslate");
     private static final Set<String> LOG_SUFFIXES = Set.of("_log", "_stem", "_wood", "_hyphae");
     private static final int MAX_RECIPE_ITEMS = 64;
@@ -52,7 +54,8 @@ public final class CompanionParkHold {
 
     private static boolean depends(PlannedAction step, Parked batch, Function<String, Set<String>> ingredients) {
         String type = step.type(), item = id(step.item());
-        if (ITEM_BOUND.contains(type)) return GENERIC.contains(item) || touches(item, batch) || RECIPE_BOUND.contains(type) && needs(item, batch, ingredients);
+        if (ITEM_BOUND.contains(type)) return GENERIC.contains(item) && !batch.further() || touches(item, batch) || RECIPE_BOUND.contains(type) && needs(item, batch, ingredients);
+        if (batch.further() && PRODUCERS.contains(type)) return false;
         return switch (type) {
             case "smelt_items" -> item.equals(id(batch.input())) || item.equals(id(batch.output()))
                     || id(CompanionGame.ANY_MEAT).equals(item) && CompanionGame.Kind.of(batch.input()) != null;

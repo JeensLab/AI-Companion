@@ -30,9 +30,9 @@ public final class CompanionFurnaceBatches {
     public record State(Status status, int ready, int total, BlockPos nearest, boolean orphan, boolean here) { }
     /**
      * A batch as the queue sees it: item ids and the note that names where the leftovers are. {@code further}: a later round of a «всё»
-     * smelt of one raw material, so the product of an earlier round is in his bag already.
+     * smelt. {@code productInBag}: of one raw material, so the product of an earlier round is in his bag already.
      */
-    public record Summary(long id, String input, String output, String note, boolean orphan, boolean further) { }
+    public record Summary(long id, String input, String output, String note, boolean orphan, boolean further, boolean productInBag) { }
 
     /** The snapshot names this many batches (and furnaces per batch); the rest is only counted. */
     private static final int AI_MAX_LISTED = 3;
@@ -78,6 +78,9 @@ public final class CompanionFurnaceBatches {
             this.furnacesShort = furnacesShort; this.mixedCooked = mixedCooked; this.mixedKinds = mixedKinds; this.tookEarlier = tookEarlier; this.mixedInputs = mixedInputs;
             this.goneEarlier = goneEarlier; this.burntEarlier = burntEarlier;
         }
+        boolean further() { return mixedCooked + tookEarlier + goneEarlier > 0; }
+        /** A later kind of «пожарь мясо» has no product of its own yet: only a round of one raw material counts. */
+        boolean productInBag() { return !mixedMeat && mixedCooked > 0; }
         Status evaluate() {
             List<CompanionWork.Lot> live = lots.stream().filter(lot -> lot.loaded && !lot.emptied).toList();
             if (live.stream().allMatch(lot -> lot.gaveUp)) return Status.LOST;
@@ -290,7 +293,8 @@ public final class CompanionFurnaceBatches {
 
     /** What his own batches still cooking here will give: a long goal does not make that item itself meanwhile. */
     public List<Item> cookingOutputs(ServerLevel level) {
-        return batches.values().stream().filter(batch -> batch.orphan && batch.status == Status.WAITING && canProgress(batch, level))
+        // Not a further round: that product is in the bag already, and a goal does not wait for the rest of the whole stock.
+        return batches.values().stream().filter(batch -> batch.orphan && !batch.productInBag() && batch.status == Status.WAITING && canProgress(batch, level))
                 .map(batch -> batch.recipe.result().getItem()).toList();
     }
 
@@ -319,7 +323,7 @@ public final class CompanionFurnaceBatches {
     public List<Summary> summaries() {
         return batches.values().stream().map(batch -> new Summary(batch.id, BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString(),
                 BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString(), CompanionFurnaceReader.note(batch.lots), batch.orphan,
-                !batch.mixedMeat && batch.mixedCooked > 0)).toList();
+                batch.further(), batch.productInBag())).toList();
     }
 
     /** One short line for the model's snapshot: what each batch holds, where it stands and how much is ready; empty when no batch is left. */
