@@ -1626,6 +1626,23 @@ public final class CompanionCampfireTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void unsupportedGuitarMoodDoesNotReplaceTheCurrentOrder(GameTestHelper h) {
+        for (String phrase : new String[]{"давай другую песню, адскую", "эпическую песню для битвы с драконом",
+                "Олег, сыграй что-нибудь боевое", "сыграй адскую"}) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue("companion guitar_mood_help".equals(command), "Expected a mood reply for «" + phrase + "», got " + command);
+            h.assertTrue(!CompanionLocalCommands.cancelsPlans(command), "A mood reply cancelled the current order");
+        }
+        h.assertTrue("companion campfire next".equals(CompanionLocalCommands.route("давай другую песню", "Олег")),
+                "An ordinary request for another tune should still change it");
+        h.assertTrue("companion campfire happiest".equals(CompanionLocalCommands.route("сыграй адски весёлую песню", "Олег")),
+                "An intensifier should not change the meaning of a supported mood");
+        h.assertTrue(CompanionLocalCommands.route("Я слышал адскую песню", "Олег") == null,
+                "Talking about a song should not be treated as an order");
+        h.succeed();
+    }
+
     private static void ground(GameTestHelper h) {
         // Every batch that lays a ground points the library at the empty folder before its tests: a batch that forgot says so
         // here, instead of playing whatever the player left in the run's config folder.
