@@ -32,12 +32,21 @@ final class CompanionWhereabouts {
         return "В " + blocks + " " + word + " от тебя" + height(c, player) + ". Координаты: " + coordinates(c);
     }
 
-    /** «Нужно» of the task window: the first thing he waits for, empty when nothing. */
+    /**
+     * «Нужно» of the task window: the first thing he waits for, empty when nothing. The obstacle of a long goal counts only while the goal
+     * stands (stopped, or waiting for food): a working goal keeps the tail of its last step's report there, and that is no need.
+     */
     static String needs(CompanionEntity c, CompanionAgendaView.View agenda) {
-        if (agenda != null && !agenda.obstacle().isEmpty()) return agenda.obstacle();
+        if (agenda != null && !agenda.obstacle().isEmpty() && (agenda.state() == CompanionAgenda.State.BLOCKED || waitsForFood(c))) return agenda.obstacle();
         if (c.goals().state() == CompanionGoals.State.BLOCKED) return "кирки — " + c.goals().reason();
         if (c.getHealth() <= c.getMaxHealth() / 2 && !CompanionEating.hasMeal(c)) return "еда — я ранен, а есть нечего";
         return "";
+    }
+
+    /** A time to wait to is set only by a goal that waits (CompanionAgendaWaits); its reason then says what for. */
+    private static boolean waitsForFood(CompanionEntity c) {
+        var goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        return goal != null && c.level().getGameTime() < goal.waitUntil;
     }
 
     private static int blocks(CompanionEntity c, ServerPlayer player) { return Math.round(c.distanceTo(player)); }

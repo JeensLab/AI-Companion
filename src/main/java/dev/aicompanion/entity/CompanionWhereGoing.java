@@ -27,7 +27,9 @@ public final class CompanionWhereGoing {
 
     /** The answer of the server to the question; he is not created or revived for it, and nothing of his work is touched. */
     static CompanionActionResult reply(CompanionEntity c, ServerPlayer player, String item) {
-        if (c == null) return CompanionActionResult.failed(NOT_LOADED);
+        // Dead and not back yet is not «not loaded»: the server knows he returns.
+        if (c == null) return CompanionActionResult.failed(HERE.equals(item) && CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID())
+                ? "Я погиб, скоро вернусь к тебе." : NOT_LOADED);
         // Before the check of the world: «где ты?» is exactly the question to answer from another one.
         if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
         if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(NOT_LOADED);

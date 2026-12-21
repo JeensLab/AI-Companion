@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionTaskBoard;
@@ -82,6 +83,34 @@ public final class CompanionWhereaboutsTests {
         h.assertTrue(needs(p).contains("есть нечего"), "Wounded, empty bag: " + needs(p));
         c.setItem(0, new ItemStack(Items.BREAD));
         h.assertTrue(needs(p).isEmpty(), "Wounded with bread: " + needs(p));
+        h.succeed();
+    }
+
+    /** A working goal keeps the report of its last step; «Нужно» shows it only while the goal stands and waits for food. */
+    @GameTest(template = "empty", batch = "whereabouts")
+    public static void aWorkingGoalsLastReportIsNoNeed(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 1, 2, 1);
+        ServerPlayer p = owner(h, c);
+        CompanionEvents.executeAction(p, "pursue_goal", "gear_up", 1);
+        var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+        goal.leaveReason("Время вылазки вышло.", 0);
+        var shown = CompanionTaskBoard.read(p);
+        h.assertTrue(shown.agenda().obstacle().equals("Время вылазки вышло.") && shown.needs().isEmpty(), "Working goal: " + shown.needs() + " / " + shown.agenda());
+        c.setHealth(c.getMaxHealth() / 2);
+        h.assertTrue(needs(p).contains("есть нечего"), "Wounded beside a working goal: " + needs(p));
+        goal.leaveReason("нет еды для спуска", h.getLevel().getGameTime() + 1200);
+        h.assertTrue(needs(p).equals("нет еды для спуска"), "Waiting for food: " + needs(p));
+        CompanionEvents.executeAction(p, "goal_cancel", "", 1);
+        h.succeed();
+    }
+
+    /** Dead and not back yet, he is not «не загружен»: the server knows he returns. */
+    @GameTest(template = "empty", batch = "whereabouts")
+    public static void deadHeSaysHeWillBeBack(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 1, 2, 1);
+        ServerPlayer p = owner(h, c);
+        c.kill();
+        h.assertTrue(here(p).equals("Я погиб, скоро вернусь к тебе."), "Dead: " + here(p));
         h.succeed();
     }
 

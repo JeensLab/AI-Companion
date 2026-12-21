@@ -258,17 +258,20 @@ public final class CompanionTasksScreen extends Screen {
         if (CompanionThinking.waiting()) g.drawString(font, "· думает над твоей просьбой…" + CompanionThinking.seconds(), left + 12 + font.width("СЕЙЧАС"), 57, 0xE3C26A, false);
         int activityWidth = panelWidth - 138;
         boolean tall = height >= 290;
-        // Under what he does stands «Где», so it keeps two lines in a tall window and one in a low one.
-        g.enableScissor(left + 8, 72, left + 8 + activityWidth, snapshot == null ? listTop - 17 : tall ? 90 : 81);
-        g.drawWordWrap(font, Component.literal(snapshot == null ? notice.isEmpty() ? "Ожидаю данные компаньона…" : notice : snapshot.activity()), left + 8, 72, activityWidth, 0xF1F5FA);
-        g.disableScissor();
+        // Under what he does stands «Где», so it keeps two lines in a tall window and one in a low one, the rest of it in the tooltip.
+        if (!tall && snapshot != null) clipped(g, snapshot.activity(), 72, activityWidth, 0xF1F5FA, mouseX, mouseY);
+        else {
+            g.enableScissor(left + 8, 72, left + 8 + activityWidth, snapshot == null ? listTop - 17 : 90);
+            g.drawWordWrap(font, Component.literal(snapshot == null ? notice.isEmpty() ? "Ожидаю данные компаньона…" : notice : snapshot.activity()), left + 8, 72, activityWidth, 0xF1F5FA);
+            g.disableScissor();
+        }
         String detail = snapshot == null ? notice : CompanionDialogue.names(snapshot.detail());
         if (tall && (snapshot == null || snapshot.needs().isEmpty())) g.drawString(font, font.plainSubstrByWidth(detail.replace('\n', ' '), panelWidth - 16), left + 8, 103, 0xA6B4C6, false);
         if (snapshot != null) {
             // Both stand under the stop button, so they have the whole width.
-            clipped(g, "Где: " + snapshot.where(), tall ? 92 : 85, 0xA6B4C6, mouseX, mouseY);
+            clipped(g, "Где: " + snapshot.where(), tall ? 92 : 85, panelWidth - 16, 0xA6B4C6, mouseX, mouseY);
             if (!snapshot.needs().isEmpty())
-                clipped(g, "Нужно: " + CompanionDialogue.names(snapshot.needs()), tall ? 103 : 95, 0xE6C77C, mouseX, mouseY);
+                clipped(g, "Нужно: " + CompanionDialogue.names(snapshot.needs()), tall ? 103 : 95, panelWidth - 16, 0xE6C77C, mouseX, mouseY);
         }
         g.drawString(font, "ПОРУЧЕНИЯ · " + rows.size() + (rows.size() > capacity() ? " ↕" : ""), left + 8, listTop - 14, 0xC6CFDC, false);
         g.drawString(font, "ПЛАН И РЕЗУЛЬТАТ", split + 10, listTop - 14, 0xC6CFDC, false);
@@ -299,9 +302,9 @@ public final class CompanionTasksScreen extends Screen {
         }
         super.render(g, mouseX, mouseY, partialTick);
     }
-    /** One line cut to the panel; the whole of it is the tooltip. */
-    private void clipped(GuiGraphics g, String text, int y, int color, int mouseX, int mouseY) {
-        String line = font.plainSubstrByWidth(text.replace('\n', ' '), panelWidth - 16);
+    /** One line cut to the width; the whole of it is the tooltip. */
+    private void clipped(GuiGraphics g, String text, int y, int width, int color, int mouseX, int mouseY) {
+        String line = font.plainSubstrByWidth(text.replace('\n', ' '), width);
         g.drawString(font, line, left + 8, y, color, false);
         if (mouseX >= left + 8 && mouseX < left + 8 + font.width(line) && mouseY >= y && mouseY < y + font.lineHeight)
             setTooltipForNextRenderPass(font.split(Component.literal(text), Math.min(300, this.width - 24)));
