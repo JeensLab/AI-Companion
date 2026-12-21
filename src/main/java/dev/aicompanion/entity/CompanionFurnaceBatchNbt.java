@@ -38,6 +38,8 @@ final class CompanionFurnaceBatchNbt {
         tag.putInt("MixedCooked", batch.mixedCooked);
         tag.putInt("MixedKinds", batch.mixedKinds);
         tag.putInt("TookEarlier", batch.tookEarlier);
+        tag.putInt("GoneEarlier", batch.goneEarlier);
+        tag.putInt("BurntEarlier", batch.burntEarlier);
         tag.putBoolean("LastRound", batch.lastRound);
         ListTag mixed = new ListTag();
         for (Item item : batch.mixedInputs) mixed.add(StringTag.valueOf(id(item)));
@@ -68,7 +70,8 @@ final class CompanionFurnaceBatchNbt {
         }
         CompanionFurnaceBatches.Batch batch = new CompanionFurnaceBatches.Batch(tag.getLong("Id"), ResourceKey.create(Registries.DIMENSION, dimension), recipe,
                 count(tag, "RequestedCount"), count(tag, "SmeltCount"), tag.getBoolean("SmeltAll"), tag.getBoolean("MixedMeat"), tag.getBoolean("FurnacesShort"),
-                count(tag, "MixedCooked"), count(tag, "MixedKinds"), count(tag, "TookEarlier"), mixed, lots);
+                count(tag, "MixedCooked"), count(tag, "MixedKinds"), count(tag, "TookEarlier"),
+                count(tag, "GoneEarlier"), count(tag, "BurntEarlier"), mixed, lots);
         try { batch.status = CompanionFurnaceBatches.Status.valueOf(tag.getString("Status")); } catch (IllegalArgumentException ignored) { /* WAITING until the first read says otherwise */ }
         batch.orphan = true; batch.lastRound = tag.getBoolean("LastRound");
         batch.failures = Math.clamp(tag.getInt("Failures"), 0, 100);
@@ -92,6 +95,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putBoolean("Placed", lot.placed);
         tag.putInt("Count", lot.count); tag.putInt("OutputBefore", lot.outputBefore); tag.putInt("Ready", lot.ready); tag.putInt("Taken", lot.taken);
         tag.putInt("RawBack", lot.rawBack); tag.putInt("FuelOurs", lot.fuelOurs); tag.putInt("FuelTheirs", lot.fuelTheirs); tag.putInt("Misses", lot.misses); tag.putInt("TookOut", lot.tookOut);
+        tag.putInt("Gone", lot.gone); tag.putInt("RawFuel", lot.rawFuel);
         if (lot.fuelPut != null) tag.putString("FuelPut", id(lot.fuelPut));
         tag.putBoolean("Loaded", lot.loaded); tag.putBoolean("Emptied", lot.emptied); tag.putBoolean("GaveUp", lot.gaveUp);
         tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled);
@@ -103,6 +107,7 @@ final class CompanionFurnaceBatchNbt {
         CompanionWork.Lot lot = new CompanionWork.Lot(BlockPos.of(tag.getLong("Pos")), tag.getBoolean("Placed"));
         lot.count = count(tag, "Count"); lot.outputBefore = count(tag, "OutputBefore"); lot.ready = count(tag, "Ready"); lot.taken = count(tag, "Taken");
         lot.rawBack = count(tag, "RawBack"); lot.fuelOurs = count(tag, "FuelOurs"); lot.fuelTheirs = count(tag, "FuelTheirs"); lot.misses = count(tag, "Misses"); lot.tookOut = count(tag, "TookOut");
+        lot.gone = count(tag, "Gone"); lot.rawFuel = count(tag, "RawFuel");
         lot.fuelPut = tag.contains("FuelPut") ? item(tag.getString("FuelPut")) : null;
         lot.loaded = tag.getBoolean("Loaded"); lot.emptied = tag.getBoolean("Emptied"); lot.gaveUp = tag.getBoolean("GaveUp");
         lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled");

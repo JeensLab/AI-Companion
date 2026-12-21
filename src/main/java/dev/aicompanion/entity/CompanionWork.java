@@ -271,7 +271,7 @@ public final class CompanionWork {
     int smeltCount;
     boolean smeltAll;
     boolean mixedMeat;
-    int mixedCooked, mixedKinds, tookEarlier; boolean lastRound; // tookEarlier: product of earlier rounds someone else took out; lastRound: «стоп» ended the chain
+    int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier; boolean lastRound; // of earlier rounds: product (tookEarlier) and raw material (goneEarlier) someone else took out, raw burnt as fuel; lastRound: «стоп» ended the chain
     final Set<net.minecraft.world.item.Item> mixedInputs = new HashSet<>();
     final List<Lot> lots = new ArrayList<>();
     final Set<BlockPos> triedFurnaces = new HashSet<>();
@@ -288,7 +288,7 @@ public final class CompanionWork {
     static final class Lot {
         final BlockPos pos;
         final boolean placed;
-        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut; // tookOut: ours taken out by someone else, smelt all the same
+        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel; // tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
         net.minecraft.world.item.Item fuelPut;
         boolean loaded, emptied, gaveUp, stuck, stalled, again; // again: used by an earlier round of this work
         long progressTick;
@@ -609,7 +609,7 @@ public final class CompanionWork {
                 // Like a player: what is in the bag goes in; a shortfall is said at the end, not hidden.
                 smeltAll = count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = 0; lastRound = false;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; lastRound = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);
