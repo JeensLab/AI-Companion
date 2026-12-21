@@ -14,6 +14,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -56,13 +57,13 @@ public final class CompanionMakeRoomTests {
         });
     }
 
-    /** On a column with nothing round it he stays; with one cell of floor beside he takes that one and no other. */
+    /** On a column of ice with nothing round it he stays; with one cell of ice beside he takes that one, no other, and does not slide off it. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void heDoesNotStepOffAColumn(GameTestHelper h) {
         CompanionEntity c = still(h);
         ServerPlayer player = holding(h, c);
         BlockPos top = new BlockPos(16, 5, 16), safe = top.east();
-        for (int y = 1; y < top.getY(); y++) h.setBlock(new BlockPos(16, y, 16), Blocks.STONE);
+        for (int y = 1; y < top.getY(); y++) h.setBlock(new BlockPos(16, y, 16), Blocks.PACKED_ICE);
         Vec3 up = Vec3.atBottomCenterOf(h.absolutePos(top));
         c.teleportTo(up.x, up.y, up.z);
         h.startSequence()
@@ -71,7 +72,7 @@ public final class CompanionMakeRoomTests {
                 .thenIdle(WATCH)
                 .thenExecute(() -> {
                     h.assertTrue(c.position().distanceTo(up) < .1, "He left the only floor there was: " + c.position());
-                    h.setBlock(safe.below(), Blocks.STONE);
+                    h.setBlock(safe.below(), Blocks.PACKED_ICE);
                     place(h, player, top.below());
                 })
                 .thenWaitUntil(() -> h.assertTrue(!in(h, c, top) && c.onGround(), "He did not step to the floor beside: " + c.position()))
@@ -80,15 +81,111 @@ public final class CompanionMakeRoomTests {
                 .thenSucceed();
     }
 
-    /** Switched off, busy (his bag open), or a bench clicked without sneaking (it opens, no block is put): he stays. Otherwise he steps. */
+    /** The shortest way is into the player, who stands in the next cell: he takes the longer one, the other way of a passage. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void heStepsAwayFromThePlayerNotIntoHim(GameTestHelper h) {
+        CompanionEntity c = still(h);
+        ServerPlayer player = holding(h, c);
+        for (int x = 14; x <= 18; x++) {
+            for (int y = 1; y <= 2; y++) {
+                h.setBlock(new BlockPos(x, y, 15), Blocks.STONE);
+                h.setBlock(new BlockPos(x, y, 17), Blocks.STONE);
+            }
+        }
+        Vec3 middle = c.position(), near = middle.add(.3, 0, 0), beside = middle.add(1, 0, 0);
+        h.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    player.teleportTo(beside.x, beside.y, beside.z);
+                    c.teleportTo(near.x, near.y, near.z);
+                    place(h, player, CELL.below());
+                })
+                .thenWaitUntil(() -> h.assertTrue(!in(h, c, CELL), "He did not leave the cell: " + c.position().subtract(middle)))
+                .thenIdle(WATCH)
+                .thenExecute(() -> {
+                    h.assertTrue(c.getX() < middle.x - .5, "He went towards the player: " + c.position().subtract(middle));
+                    h.assertTrue(!c.getBoundingBox().intersects(player.getBoundingBox()), "He stands in the player: " + c.position().subtract(middle));
+                })
+                .thenSucceed();
+    }
+
+    /** The only way out is over a path, a carpet or a slab, which the fight's footwork refuses; and beside magma, away from it. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void heStepsOntoAPathACarpetASlabOrAwayFromMagma(GameTestHelper h) {
+        CompanionEntity c = still(h);
+        ServerPlayer player = holding(h, c);
+        BlockPos out = CELL.west(), hot = CELL.east();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                if (x == 0 && z == 0 || x == -1 && z == 0) continue;
+                for (int y = 0; y <= 1; y++) h.setBlock(CELL.offset(x, y, z), Blocks.STONE);
+            }
+        }
+        Vec3 middle = c.position();
+        var sequence = h.startSequence().thenIdle(10);
+        BlockPos[] at = {out.below(), out, out, hot.below()};
+        Block[] floors = {Blocks.DIRT_PATH, Blocks.WHITE_CARPET, Blocks.STONE_SLAB, Blocks.MAGMA_BLOCK};
+        for (int i = 0; i < floors.length; i++) {
+            BlockPos cell = at[i];
+            Block floor = floors[i];
+            boolean magma = floor == Blocks.MAGMA_BLOCK;
+            // By the magma he starts a little towards it, so the nearer way would be onto it.
+            Vec3 start = magma ? middle.add(.1, 0, 0) : middle;
+            sequence.thenExecute(() -> {
+                        if (magma) for (int y = 0; y <= 1; y++) h.setBlock(hot.above(y), Blocks.AIR);
+                        h.setBlock(cell, floor);
+                        c.teleportTo(start.x, start.y, start.z);
+                        c.setDeltaMovement(Vec3.ZERO);
+                    })
+                    .thenIdle(5)
+                    .thenExecute(() -> place(h, player, CELL.below()))
+                    .thenIdle(WATCH)
+                    .thenExecute(() -> {
+                        h.assertTrue(!in(h, c, CELL) && c.blockPosition().getX() == h.absolutePos(out).getX(),
+                                "He did not step out by " + floor.getDescriptionId() + ": " + c.position().subtract(middle));
+                        h.setBlock(cell, cell.getY() < CELL.getY() ? Blocks.BEDROCK : Blocks.AIR);
+                    });
+        }
+        sequence.thenSucceed();
+    }
+
+    /** He hangs a little over the lower cell beside: a fence there stands half a block over its cell, so he has to move back for it. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void heStepsOutOfTheWayOfAFenceBesideAndBelow(GameTestHelper h) {
+        CompanionEntity c = still(h);
+        ServerPlayer player = holding(h, c);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_FENCE, 64));
+        h.setBlock(CELL, Blocks.STONE);
+        BlockPos fence = CELL.east();
+        Vec3 over = Vec3.atBottomCenterOf(h.absolutePos(CELL.above())).add(.3, 0, 0);
+        h.startSequence()
+                .thenExecute(() -> c.teleportTo(over.x, over.y, over.z))
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    place(h, player, fence.below());
+                    h.assertTrue(h.getBlockState(fence).isAir(), "The fence went in with him over it, so the test proves nothing");
+                })
+                .thenIdle(WATCH)
+                .thenExecute(() -> {
+                    place(h, player, fence.below());
+                    h.assertTrue(h.getBlockState(fence).is(Blocks.OAK_FENCE), "The fence is not in: him at " + c.position().subtract(over));
+                    h.assertTrue(Math.abs(c.getY() - over.y) < .01, "He left the block he stood on: " + c.position().subtract(over));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Switched off, busy (his bag open), a bench, an ender chest or a trapdoor clicked without sneaking (it opens, no block is put), or a
+     * cactus on bare floor (never put): he stays. Otherwise he steps.
+     */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void heStaysWhenSwitchedOffBusyOrNothingIsPut(GameTestHelper h) {
         CompanionEntity c = still(h);
         ServerPlayer player = holding(h, c);
         BlockPos bench = CELL.west();
         Vec3 start = c.position();
-        h.startSequence()
-                .thenIdle(10)
+        var sequence = h.startSequence();
+        sequence.thenIdle(10)
                 .thenExecute(() -> {
                     CompanionMakeRoom.setOn(c, false);
                     place(h, player, CELL.below());
@@ -104,20 +201,34 @@ public final class CompanionMakeRoomTests {
                 .thenExecute(() -> {
                     h.assertTrue(c.position().distanceTo(start) < .1, "He stepped while busy: " + c.position());
                     c.stopOpen(player);
-                    h.setBlock(bench, Blocks.CRAFTING_TABLE);
-                    use(h, player, bench, Direction.EAST);
+                });
+        for (Block opened : new Block[]{Blocks.CRAFTING_TABLE, Blocks.ENDER_CHEST, Blocks.OAK_TRAPDOOR}) {
+            sequence.thenExecute(() -> {
+                        h.setBlock(bench, opened);
+                        use(h, player, bench, Direction.EAST);
+                    })
+                    .thenIdle(WATCH)
+                    .thenExecute(() -> {
+                        h.assertTrue(c.position().distanceTo(start) < .1, "He stepped for a click on " + opened.getDescriptionId() + ": " + c.position());
+                        player.closeContainer();
+                    });
+        }
+        sequence.thenExecute(() -> {
+                    h.setBlock(bench, Blocks.AIR);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CACTUS));
+                    place(h, player, CELL.below());
                 })
                 .thenIdle(WATCH)
                 .thenExecute(() -> {
-                    h.assertTrue(c.position().distanceTo(start) < .1, "He stepped for a bench that was only opened: " + c.position());
-                    player.closeContainer();
+                    h.assertTrue(c.position().distanceTo(start) < .1, "He stepped for a cactus that is never put: " + c.position());
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE, 64));
                     place(h, player, CELL.below());
                 })
                 .thenWaitUntil(() -> h.assertTrue(!in(h, c, CELL), "He did not step aside at all, so the test proves nothing: " + c.position()))
                 .thenSucceed();
     }
 
-    /** Walls on two opposite sides: neither body moves the other. A mob still does, and with one wall only the two shove as before. */
+    /** Walls on two opposite sides: neither body moves the other. A mob still does; with one wall, or on an open path, the two shove as before. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void heDoesNotShoveHisOwnerInATunnel(GameTestHelper h) {
         CompanionEntity c = still(h);
@@ -155,6 +266,18 @@ public final class CompanionMakeRoomTests {
                     against(player, c);
                 })
                 .thenWaitUntil(() -> h.assertTrue(c.position().distanceTo(start) > .1, "With one wall they no longer shove: " + c.position().subtract(start)))
+                .thenExecute(() -> {
+                    // A path is a sixteenth low: his feet are in its own cell, between the floor blocks on both sides.
+                    for (int x = 14; x <= 18; x++) {
+                        for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, 15), Blocks.AIR);
+                        h.setBlock(new BlockPos(x, 0, 16), Blocks.DIRT_PATH);
+                    }
+                    c.teleportTo(start.x, start.y - 1 / 16.0, start.z);
+                    c.setDeltaMovement(Vec3.ZERO);
+                    against(player, c);
+                })
+                .thenWaitUntil(() -> h.assertTrue(c.position().distanceTo(start.add(0, -1 / 16.0, 0)) > .1,
+                        "On an open path they no longer shove: " + c.position().subtract(start)))
                 .thenSucceed();
     }
 
