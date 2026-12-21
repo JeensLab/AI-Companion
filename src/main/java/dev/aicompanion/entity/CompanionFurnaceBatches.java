@@ -284,7 +284,7 @@ public final class CompanionFurnaceBatches {
     }
 
     /** What his own batches still cooking here will give: a long goal does not make that item itself meanwhile. */
-    List<Item> cookingOutputs(ServerLevel level) {
+    public List<Item> cookingOutputs(ServerLevel level) {
         return batches.values().stream().filter(batch -> batch.orphan && batch.status == Status.WAITING && canProgress(batch, level))
                 .map(batch -> batch.recipe.result().getItem()).toList();
     }

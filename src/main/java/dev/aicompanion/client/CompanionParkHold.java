@@ -20,8 +20,13 @@ import java.util.function.Function;
  * world, so it is safe under the queue lock. A held request is skipped, not reordered, until the batch is collected.
  */
 public final class CompanionParkHold {
-    /** A parked batch as the rule sees it: the raw item in the furnace and what comes out. */
-    public record Parked(String input, String output) { }
+    /**
+     * A parked batch as the rule sees it: the raw item in the furnace and what comes out. {@code further}: a later round of «всё»,
+     * which holds only what would take its raw material.
+     */
+    public record Parked(String input, String output, boolean further) {
+        public Parked(String input, String output) { this(input, output, false); }
+    }
 
     private static final Set<String> ITEM_BOUND = Set.of("give_items", "store_items", "craft_item", "verify_item", "obtain_item", "place_block");
     private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
