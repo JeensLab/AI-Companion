@@ -62,7 +62,7 @@ public final class CompanionMakeRoomTests {
     public static void heDoesNotStepOffAColumn(GameTestHelper h) {
         CompanionEntity c = still(h);
         ServerPlayer player = holding(h, c);
-        BlockPos top = new BlockPos(16, 5, 16), safe = top.east();
+        BlockPos top = new BlockPos(16, 4, 16), safe = top.east();
         for (int y = 1; y < top.getY(); y++) h.setBlock(new BlockPos(16, y, 16), Blocks.PACKED_ICE);
         Vec3 up = Vec3.atBottomCenterOf(h.absolutePos(top));
         c.teleportTo(up.x, up.y, up.z);
