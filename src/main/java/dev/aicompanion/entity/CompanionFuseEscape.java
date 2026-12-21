@@ -124,6 +124,14 @@ final class CompanionFuseEscape {
         queue.add(start);
         BlockPos best = start;
         Score bestScore = score(level, start, 0, threats);
+        BlockPos under = under(level, start);
+        if (under != null) {
+            from.put(under, start);
+            steps.put(under, 1);
+            queue.add(under);
+            Score score = score(level, under, 1, threats);
+            if (score.beats(bestScore)) { best = under; bestScore = score; }
+        }
         while (!queue.isEmpty()) {
             BlockPos cell = queue.poll();
             int taken = steps.get(cell);
@@ -149,6 +157,20 @@ final class CompanionFuseEscape {
         index = 0;
         holding = cells.isEmpty() && !bestScore.exposed();
         clears = !bestScore.exposed() || bestScore.gap() >= CompanionCreeperGuard.SAFE_GAP;
+    }
+
+    /**
+     * On the edge of a hole, with his middle over it, the first step is straight down into it. By the steps to the side alone the way led back
+     * on to the edge and in again, a tick each, until the blast (run h2c-s314159 lava: over the open top of his own stairs, dead at full health).
+     */
+    private BlockPos under(ServerLevel level, BlockPos start) {
+        if (!owner.onGround() || CompanionExpeditionLedge.stands(owner, level, start.getX() + .5, start.getY(), start.getZ() + .5)) return null;
+        for (int down = 1; down <= MAX_DROP; down++) {
+            BlockPos to = start.below(down);
+            if (!CompanionShaftPlan.open(level, to)) return null;
+            if (CompanionExpeditionLedge.stands(owner, level, to.getX() + .5, to.getY(), to.getZ() + .5)) return CompanionLavaExit.beside(level, to) ? null : to;
+        }
+        return null;
     }
 
     /**
