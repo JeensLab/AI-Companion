@@ -480,6 +480,14 @@ final class CompanionPillarPlan {
                 && CompanionPlayerBuilds.get(level.getServer()).placedNatural(pillar.owner.getOwnerId(), level).test(pos);
     }
 
+    /** Whatever natural block or stone the player has actually set at this cell: a support found so on load is his. */
+    static boolean laidByPlayer(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        if (pillar.owner.getOwnerId() == null) return false;
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(pillar.owner.getOwnerId(), level).test(pos)
+                || builds.placedStone(pillar.owner.getOwnerId(), level).test(pos);
+    }
+
     static boolean keepsLeaves(ServerLevel level, BlockPos target) {
         return target == null || !level.getBlockState(target).is(BlockTags.LEAVES);
     }

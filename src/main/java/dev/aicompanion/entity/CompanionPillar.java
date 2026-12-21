@@ -619,7 +619,7 @@ public final class CompanionPillar {
         while (!supports.isEmpty()) {
             Support highest = supports.getLast();
             if (!level.hasChunkAt(highest.pos())) return false;
-            if (highest.borrowed()) {
+            if (highest.borrowed() || CompanionPillarPlan.laidByPlayer(this, level, highest.pos())) {
                 // The player replaced this support with a block of his own (even the same block): leave it where it stands.
                 supports.removeLast();
                 triedStands.clear();
@@ -784,7 +784,7 @@ public final class CompanionPillar {
             Block block = BuiltInRegistries.BLOCK.get(id);
             if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
-            supports.add(new Support(pos.immutable(), block.defaultBlockState(), entry.contains("Borrowed") && entry.getBoolean("Borrowed")));
+            supports.add(new Support(pos.immutable(), block.defaultBlockState(), entry.getBoolean("Borrowed") || owner.level() instanceof ServerLevel level && CompanionPillarPlan.laidByPlayer(this, level, pos)));
         }
         requestCleanup();
     }

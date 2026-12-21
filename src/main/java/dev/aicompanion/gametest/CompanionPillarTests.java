@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionPillar;
+import dev.aicompanion.entity.CompanionPlayerBuilds;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -657,6 +658,15 @@ public final class CompanionPillarTests {
 
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void playerReplacementSurvivesReloadAndKeepsTheBlock(GameTestHelper helper) {
+        replacementSurvivesReload(helper, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void playerReplacementWhileUnloadedSurvivesReload(GameTestHelper helper) {
+        replacementSurvivesReload(helper, true);
+    }
+
+    private static void replacementSurvivesReload(GameTestHelper helper, boolean replaceWhileUnloaded) {
         CompanionEntity original = flat(helper);
         original.setBuildWay(true);
         BlockPos targetCell = new BlockPos(10, 10, 8);
@@ -672,12 +682,20 @@ public final class CompanionPillarTests {
                 if (active[0].getTemporarySupportCount() >= 3) {
                     support[0] = lowestSupportDirt(helper);
                     helper.assertTrue(support[0] != null, "Three supports did not match three dirt blocks: " + diagnostic(active[0]));
-                    placedByPlayer(helper, active[0], support[0], Blocks.DIRT.defaultBlockState());
+                    if (!replaceWhileUnloaded) placedByPlayer(helper, active[0], support[0], Blocks.DIRT.defaultBlockState());
                     CompanionEntity old = active[0];
                     CompoundTag saved = new CompoundTag();
                     old.saveWithoutId(saved);
                     old.discard();
                     helper.runAfterDelay(1, () -> {
+                        if (replaceWhileUnloaded) {
+                            helper.assertTrue(helper.getLevel().getEntity(old.getUUID()) == null, "Old companion was still loaded after a tick");
+                            helper.setBlock(support[0], Blocks.AIR);
+                            placedByPlayer(helper, old, support[0], Blocks.DIRT.defaultBlockState());
+                            helper.assertTrue(CompanionPlayerBuilds.get(helper.getLevel().getServer())
+                                            .placedNatural(old.getOwnerId(), helper.getLevel()).test(helper.absolutePos(support[0])),
+                                    "The owner's replacement while the companion was unloaded was not registered");
+                        }
                         CompanionEntity replacement = AICompanionMod.COMPANION.get().create(helper.getLevel());
                         helper.assertTrue(replacement != null, "Could not restore companion");
                         replacement.load(saved);
