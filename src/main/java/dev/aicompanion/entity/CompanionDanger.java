@@ -122,6 +122,16 @@ public final class CompanionDanger {
      */
     public static void sentAt(long tick) { sentTick = tick; }
 
+    /** The two latest replies of the player, by the game time he spoke at (the client notes each: CompanionDangerAnswer.confirm), or {@code NO_REPLY}. */
+    private static final long NO_REPLY = Long.MIN_VALUE / 2;
+    private static volatile long saidNow = NO_REPLY, saidBefore = NO_REPLY;
+
+    /** The player said something (any reply, an order or not): it is the latest now, the one before it the one before. */
+    public static void playerSaid(long tick) { saidBefore = saidNow; saidNow = tick; }
+
+    /** A new world, or a test's end: no replies known, the check of replies is off. */
+    public static void forgetSaid() { saidNow = saidBefore = NO_REPLY; }
+
     /** What he weighs now, for the journal and the tests: {@code {reserve, weight}} as of the last look. */
     public static double[] scales(CompanionEntity companion) { return new double[] {companion.combat.danger.reserve, companion.combat.danger.weight}; }
 
@@ -238,6 +248,7 @@ public final class CompanionDanger {
      * An order to attack (CompanionEvents.executeAction): null lets it through; else the result that holds it, his line in the message. The
      * first order in a danger is held; the same order again, asked within five seconds after that line, is obeyed to the end of the fight. The same: a hunt
      * for a drop is the drop and the count asked for (another item or count is another order, held in its turn), a hunt of monsters and a guard are known by the kind alone.
+     * The same order from a plan counts only from the player's latest reply, with nothing said between his line and it ({@link #playerSaid}); the steps of one plan share the moment of the reply, so a step before the attack does not spoil it.
      * The five seconds run to the moment the player asked ({@link #sentAt}, taken from the plan's asked point; a model's plan reaches the server
      * seconds later), or to the order's arrival where that is not known (a command from a test or the server's own).
      */
@@ -254,7 +265,9 @@ public final class CompanionDanger {
         if (foes.isEmpty() || reserve >= weight) holdUntil = Long.MIN_VALUE / 2;
         if (!holdsOff()) return null;
         long asked = sentTick >= 0 ? sentTick : now;
-        if (order.equals(askedOrder) && asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
+        // A plan's order is a repeat only from the player's latest reply with nothing said between his line and it: the bare «да» the model turned into this attack after a «какая погода» is not.
+        boolean ownReply = sentTick < 0 || saidNow == NO_REPLY || asked == saidNow && saidBefore <= askedAt;
+        if (ownReply && order.equals(askedOrder) && asked >= askedAt && asked - askedAt <= REPEAT_TICKS) {
             obeying = true; lastFoe = now; askedAt = Long.MIN_VALUE / 2; askedOrder = "";
             CompanionDiagnostics.event("", "danger_obeyed", "order", order, "weight", weight, "reserve", reserve);
             return null;

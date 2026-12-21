@@ -85,6 +85,7 @@ public final class CompanionChatScreen extends Screen {
     private static void processPlayerMessage(String text) {
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "player_message", "source", "text", "text", text);
+        String again = answerToDanger(text, -1);
         CompanionAmbientClient.playerMessage(text);
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
@@ -92,7 +93,7 @@ public final class CompanionChatScreen extends Screen {
         if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
         if (CompanionActivityClient.answer(text, trace)) return;
         if (trySampleOrder(text, trace, sampleInHand())) return;
-        String action = companionAction(text);
+        String action = companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -172,10 +173,18 @@ public final class CompanionChatScreen extends Screen {
         }));
     }
 
-    private static String companionAction(String text) { return companionAction(text, -1); }
+    /**
+     * Every reply of the player meets his held order first, before any other taker of it (a sample, an activity, a death offer, a pet, the boat): only the bare «да»
+     * asks the order again (the command returned, taken at {@link #companionAction}); anything else takes the held order away (CompanionDangerAnswer.confirm).
+     * {@code askedTick}: the game time the player spoke at (a voice transcript arrives later), -1 for now.
+     */
+    private static String answerToDanger(String text, long askedTick) {
+        var level = Minecraft.getInstance().level;
+        return CompanionDangerAnswer.confirm(text, askedTick >= 0 ? askedTick : level == null ? 0 : level.getGameTime(), companionName());
+    }
 
-    /** {@code askedTick}: the game time the player spoke at (a voice transcript arrives later), -1 for now. */
-    private static String companionAction(String text, long askedTick) {
+    /** {@code again}: what {@link #answerToDanger} returned. */
+    private static String companionAction(String text, String again) {
         var client = Minecraft.getInstance();
         deathConversationTurn++;
         var context = discussedDeaths != null && client.player != null && client.level != null
@@ -233,8 +242,6 @@ public final class CompanionChatScreen extends Screen {
             }
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
-        long now = client.level == null ? 0 : client.level.getGameTime(), said = askedTick >= 0 ? askedTick : now;
-        String again = CompanionDangerAnswer.confirm(text, said, companionName());
         if (again != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
@@ -659,6 +666,7 @@ public final class CompanionChatScreen extends Screen {
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
                                          PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
+        String again = answerToDanger(text, askedAt == null ? -1 : askedAt.tick());
         // A transcript may arrive after the offer it answered was replaced or consumed.
         if (heardContext != discussedDeaths
                 && (answersDeathOffer(text, heardContext) || answersDeathOffer(text, discussedDeaths))) return;
@@ -666,7 +674,7 @@ public final class CompanionChatScreen extends Screen {
         if (trySampleCraftReply(text, trace, craftQuestion)) return;
         if (CompanionActivityClient.answer(text, trace)) return;
         if (trySampleOrder(text, trace, sample)) return;
-        String action = companionAction(text, askedAt == null ? -1 : askedAt.tick());
+        String action = companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;

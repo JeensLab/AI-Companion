@@ -77,11 +77,8 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)).thenApply(report -> {
-            // The report is what the player hears: a step refused with his line (CompanionServerPlanPort) can be answered with a «да» from now (CompanionDangerAnswer).
-            CompanionDangerAnswer.reported();
-            return report;
-        });
+        // The report is what the player hears: a step this plan had refused with his line (CompanionServerPlanPort) can be answered with a «да» from now (CompanionDangerAnswer).
+        return CompanionDangerAnswer.whenHeard(trace, ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */

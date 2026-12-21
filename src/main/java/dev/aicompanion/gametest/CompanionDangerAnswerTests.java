@@ -66,16 +66,102 @@ public final class CompanionDangerAnswerTests {
     public static void anythingButTheYesClearsTheHeldOrder(GameTestHelper h) {
         CompanionDangerAnswer.reset();
         long tick = 1000;
-        for (String said : List.of("построй дом", "какая погода", "да ну нафиг", "неа", "забей", "да, не бойся", "Да?", "Давай?")) {
+        for (String said : List.of("построй дом", "веди к месту смерти", "принеси такое", "какая погода", "да ну нафиг", "неа", "забей", "да, не бойся", "Да?", "Давай?")) {
             CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), REPORT, tick);
             h.assertTrue(CompanionDangerAnswer.confirm(said, tick + 10, "Олег") == null, "«" + said + "» was taken for a yes");
             h.assertTrue(CompanionDangerAnswer.confirm("да", tick + 30, "Олег") == null, "The yes after «" + said + "» asked the order again");
             tick += 1000;
         }
-        CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), REPORT, tick);
-        h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm("да.", tick + 10, "Олег")), "A plain yes was not taken");
+        for (String yes : List.of("да.", "Ну давай.")) {
+            tick += 1000;
+            CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), REPORT, tick);
+            h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm(yes, tick + 10, "Олег")), "«" + yes + "» was not taken for a yes");
+        }
         CompanionDangerAnswer.reset();
         h.succeed();
+    }
+
+    /** The refusal belongs to its plan: another plan's report does not arm it, the plan's own does, and a plan that failed has none to wait for. */
+    @GameTest(template = "empty")
+    public static void onlyTheReportOfThePlanThatWasRefusedArmsTheYes(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        var step = new PlannedAction("hunt_mobs", 0, 1);
+        CompanionDangerAnswer.refused(step, REPORT, 1000, "plan-1");
+        CompanionDangerAnswer.reported("plan-2");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 1010, "Олег") == null, "The report of another plan armed the refusal");
+        CompanionDangerAnswer.refused(step, REPORT, 2000, "plan-1");
+        CompanionDangerAnswer.whenHeard("plan-1", CompletableFuture.completedFuture("report"));
+        h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm("да", 2010, "Олег")), "The plan's own report did not arm it");
+        CompanionDangerAnswer.refused(step, REPORT, 3000, "plan-1");
+        CompanionDangerAnswer.whenHeard("plan-1", CompletableFuture.failedFuture(new IllegalStateException("plan failed")));
+        CompanionDangerAnswer.reported("plan-1");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 3010, "Олег") == null, "The refusal of a plan that failed was waited for");
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** The yes that takes up his proposal to leave answers that proposal only: the attack order he held before is gone with it. */
+    @GameTest(template = "empty")
+    public static void aYesToTheProposalToLeaveTakesTheHeldAttackAway(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), REPORT, 1000);
+        CompanionDangerAnswer.spoken(Event.FLEE_ASK.lines().get(0), 1005);
+        h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm("да", 1020, "Олег")), "The yes did not end the guard");
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 1040, "Олег") == null, "The next yes asked the held attack");
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** The player's own replies, noted by the client: a refused order is a repeat only from the latest reply with nothing said between his line and it. */
+    @GameTest(template = "empty", batch = "danger_answer_replies", timeoutTicks = 300)
+    public static void aReplyBetweenTheRefusalAndTheOrderTakesTheRepeatAway(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
+        long[] line = {0};
+        h.runAfterDelay(5, () -> {
+            line[0] = h.getLevel().getGameTime();
+            h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+        });
+        // «какая погода» ten ticks on, a bare «да» sixty on, which the model turned into the same attack: something was said between.
+        h.runAfterDelay(25, () -> {
+            try {
+                CompanionDanger.playerSaid(line[0] - 10);
+                CompanionDanger.playerSaid(line[0] + 10);
+                CompanionDanger.playerSaid(line[0] + 60);
+                CompanionDanger.sentAt(line[0] + 60);
+                h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The attack after another reply was obeyed");
+            } finally {
+                CompanionDanger.sentAt(-1);
+                CompanionDanger.forgetSaid();
+            }
+            h.succeed();
+        });
+    }
+
+    /** The repeat from the latest reply, with steps before the attack (a sword in hand first), is still obeyed: all the steps of a plan share the moment of the reply. */
+    @GameTest(template = "empty", batch = "danger_answer_replies_ok", timeoutTicks = 300)
+    public static void aRepeatFromTheLatestReplyWithAStepBeforeItIsObeyed(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
+        long[] line = {0};
+        h.runAfterDelay(5, () -> {
+            line[0] = h.getLevel().getGameTime();
+            h.assertTrue(held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The order was not held");
+        });
+        h.runAfterDelay(25, () -> {
+            try {
+                CompanionDanger.playerSaid(line[0] - 10);
+                CompanionDanger.playerSaid(line[0] + 60);
+                CompanionDanger.sentAt(line[0] + 60);
+                CompanionEvents.executeAction(rig.player(), "equip_item", "minecraft:iron_sword", 1);
+                var again = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+                h.assertTrue(again.success(), "The repeat after a step of its own plan was held: " + again.message());
+            } finally {
+                CompanionDanger.sentAt(-1);
+                CompanionDanger.forgetSaid();
+            }
+            h.succeed();
+        });
     }
 
     /** The drop's step refused while the plan goes on (a wait of eight seconds follows): the proposal is not armed while he is still at the rest of the plan, the player has not heard him yet. */
@@ -90,11 +176,15 @@ public final class CompanionDangerAnswerTests {
         // Forty ticks on: refused, the wait is running.
         h.runAfterDelay(45, () -> {
             h.assertTrue(plan.get() != null && !plan.get().isDone(), "The plan did not go on after the refused step");
+            // The report of another plan (a meal, a duplicate, a cancel) comes meanwhile: it is not the report of the refused one.
+            CompanionDangerAnswer.reported("a-meal");
             h.assertTrue(CompanionDangerAnswer.confirm("да", h.getLevel().getGameTime(), "Олег") == null, "A yes before the reply was heard asked the hunt");
         });
         h.succeedWhen(() -> {
             h.assertTrue(plan.get() != null && plan.get().isDone(), "The plan did not end");
-            CompanionDangerAnswer.reported();
+            String report = plan.get().join().report();
+            h.assertTrue(Event.DANGER_ARMOUR.lines().stream().anyMatch(report::contains) || Event.DANGER.lines().stream().anyMatch(report::contains), "The step was not refused with his line: " + report);
+            CompanionDangerAnswer.reported("gametest-answer-goes-on");
             h.assertTrue(CompanionDangerAnswer.confirm("да", h.getLevel().getGameTime(), "Олег") == null, "A yes after the window of his line asked the hunt");
             CompanionDangerAnswer.reset();
         });
@@ -113,7 +203,7 @@ public final class CompanionDangerAnswerTests {
             h.assertTrue(plan.get() != null && plan.get().isDone(), "The plan did not end");
             String report = plan.get().join().report();
             h.assertTrue(Event.DANGER_ARMOUR.lines().stream().anyMatch(report::contains) || Event.DANGER.lines().stream().anyMatch(report::contains), "The step was not refused with his line: " + report);
-            CompanionDangerAnswer.reported();   // what the executor does with the report
+            CompanionDangerAnswer.reported("gametest-answer-obtain");   // what the executor does with the report
             String command = CompanionDangerAnswer.confirm("да", h.getLevel().getGameTime(), "Олег");
             h.assertTrue(("companion work hunt_drop 1 " + FLESH).equals(command), "The yes did not ask the refused drop again: " + command);
             CompanionDangerAnswer.reset();

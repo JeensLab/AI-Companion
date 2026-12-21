@@ -1,8 +1,10 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.Set;
 
 /**
@@ -21,15 +23,15 @@ public final class CompanionDangerAnswer {
     private static final Set<String> FLEE = Set.of("бежим", "валим", "уходим", "убегаем", "отходим", "уходить", "валить", "давай бежим", "давай валим", "давай уходить", "давай уйдем", "да бежим", "да валим",
             "бежим отсюда", "валим отсюда", "уходим отсюда", "давай валить");
     private static final long NONE = Long.MIN_VALUE / 2;
-    private static String held, refused;
+    private static String held, refused, refusedTrace;
     private static long heldAt = NONE, refusedAt = NONE;
     /** The game time of his proposal to leave still waiting for an answer, and of the one last seen. */
     private static long fleeAt = NONE, fleeSeen = NONE;
 
     private CompanionDangerAnswer() { }
 
-    /** A step of a plan was refused with his line (the plan port, at the tick of his line on the server): that step, with its item and count, waits to be heard. A later refusal replaces it. */
-    public static synchronized void refused(PlannedAction step, String message, long tick) {
+    /** A step of a plan ({@code trace}) was refused with his line (the plan port, at the tick of his line on the server): that step, with its item and count, waits to be heard. A later refusal replaces it. */
+    public static synchronized void refused(PlannedAction step, String message, long tick, String trace) {
         if (message == null || !saysDanger(message)) return;
         String order = switch (step.type()) {
             case "hunt_mobs" -> "companion work hunt_mobs 1 resources";
@@ -37,21 +39,31 @@ public final class CompanionDangerAnswer {
             case "protect" -> "companion guard";
             default -> null;
         };
-        if (order != null) { refused = order; refusedAt = tick; }
+        if (order != null) { refused = order; refusedAt = tick; refusedTrace = trace; }
     }
 
     /**
-     * The plan's report came back (CompanionActionExecutor.execute): the player hears his line now, so the refused step can be answered with a yes. Armed no
-     * sooner: the plan may go on after a refused part of an obtain_item for minutes and speak at its end, and a yes said meanwhile is for something else.
-     * The window runs from his line, so a reply heard late has the rest of it, or none.
+     * The report of the plan {@code trace} came back: the player hears his line now, so the step it refused can be answered with a yes. Armed no
+     * sooner, and by no other plan's report (a meal, a duplicate, a cancel): the plan may go on after a refused part of an obtain_item for minutes and
+     * speak at its end, and a yes said meanwhile is for something else. The window runs from his line, so a reply heard late has the rest of it, or none.
      */
-    public static synchronized void reported() {
-        if (refused == null) return;
-        held = refused; heldAt = refusedAt; refused = null; refusedAt = NONE;
+    public static synchronized void reported(String trace) {
+        if (refused == null || !java.util.Objects.equals(refusedTrace, trace)) return;
+        held = refused; heldAt = refusedAt; refused = null; refusedAt = NONE; refusedTrace = null;
     }
 
-    /** A refusal heard at once (a plan that ended with it). */
-    public static synchronized void noted(PlannedAction step, String report, long tick) { refused(step, report, tick); reported(); }
+    /** The plan {@code trace} ended with an error and has no report: its refusal is not waited for. */
+    public static synchronized void dropped(String trace) {
+        if (refused != null && java.util.Objects.equals(refusedTrace, trace)) { refused = refusedTrace = null; refusedAt = NONE; }
+    }
+
+    /** The plan's future ({@link CompanionActionExecutor#execute}): its report arms the refusal of that plan, its failure drops it. Returns the same future. */
+    public static CompletableFuture<String> whenHeard(String trace, CompletableFuture<String> report) {
+        return report.whenComplete((text, error) -> { if (error == null) reported(trace); else dropped(trace); });
+    }
+
+    /** Tests: a refusal of a plan that ended with it, heard at once. */
+    public static synchronized void noted(PlannedAction step, String report, long tick) { refused(step, report, tick, ""); reported(""); }
 
     /**
      * His latest word (the companion's observation and the time it was said), seen by the client every tick (CompanionAmbientClient), not when the
@@ -65,14 +77,18 @@ public final class CompanionDangerAnswer {
     }
 
     /** A new world: nothing of the last one is waited for. */
-    public static synchronized void reset() { held = refused = null; heldAt = refusedAt = fleeAt = fleeSeen = NONE; }
+    public static synchronized void reset() { held = refused = refusedTrace = null; heldAt = refusedAt = fleeAt = fleeSeen = NONE; CompanionDanger.forgetSaid(); }
 
     /** The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null. */
     public static synchronized String confirm(String text, long tick, String name) {
+        // Called for every reply of the player (CompanionChatScreen, before any other taker of it); the server learns that something was said (CompanionDanger.holds).
+        CompanionDanger.playerSaid(tick);
+        // A refusal not yet heard is no proposal to answer: whatever he says now is about something else.
+        refused = refusedTrace = null; refusedAt = NONE;
         if (fleeAt != NONE && tick >= fleeAt) {
             boolean fresh = tick - fleeAt <= WINDOW_TICKS, flee = fresh && (isYes(text, name) || isFlee(text, name));
             fleeAt = NONE;
-            if (flee) return "companion flee";
+            if (flee) { held = null; heldAt = NONE; return "companion flee"; }
         }
         if (held == null) return null;
         // Whatever the player says first answers it: a yes asks the order, anything else (a no in any words, another order, a remark) takes it away.
