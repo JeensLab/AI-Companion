@@ -610,6 +610,10 @@ public final class CompanionDialogue {
             String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
             if (receipt.startsWith("Переплавил ")) return speakable(receipt);
         }
+        // «Всё» cut short part way: how much is smelt and how much is left is the answer (fuel is wood when there is no coal). With
+        // nothing smelt the reason it stopped says more.
+        var tally = Pattern.compile("Переплавил всего [1-9]\\d* из \\d+[^.]*\\.").matcher(lastLine);
+        if (tally.find()) return speakable(tally.group() + (lastLine.contains("дерев") ? " Топить больше нечем." : ""));
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();

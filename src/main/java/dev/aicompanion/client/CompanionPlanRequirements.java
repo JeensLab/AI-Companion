@@ -173,7 +173,7 @@ public final class CompanionPlanRequirements {
      * Asked to smelt and given ore to dig but no furnace step: smelt all of that raw ore after digging it.
      */
     static CompanionReply smeltAfterOre(String text, CompanionReply decoded) {
-        if (!text.matches("(?sU).*(переплав|расплав|переплави|в печ|пережги).*") || text.matches("(?sU).*\\b(не\\s+(переплавляй|плавь|надо)|почему|зачем)\\b.*")
+        if (!text.matches("(?sU).*(переплав|расплав|переплави|сплавь|в печ|пережги).*") || text.matches("(?sU).*\\b(не\\s+(переплавляй|плавь|сплавь|сплавляй|надо)|почему|зачем)\\b.*")
                 || decoded.actions().stream().anyMatch(step -> step.type().equals("smelt_items"))) return decoded;
         int last = -1;
         for (int i = 0; i < decoded.actions().size(); i++) if (decoded.actions().get(i).type().equals("mine_ore")) last = i;

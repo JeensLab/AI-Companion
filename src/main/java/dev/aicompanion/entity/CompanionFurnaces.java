@@ -26,7 +26,29 @@ final class CompanionFurnaces {
 
     String furnaceNote() {
         // Smelting as its own order or as the iron step of a tool: either way the furnaces are ours.
-        return CompanionFurnaceReader.note(w.lots);
+        // «Всё» cut short also says how far it got; finishSmelt drops the flag once its own report has said it.
+        return CompanionFurnaceReader.note(w.lots) + (w.job == CompanionWork.Job.SMELT && w.smeltAll ? " " + tally() : "");
+    }
+    /** «Всё», every round together: what is smelt of the raw material there was, and what is left of it in the bag and the furnaces. */
+    private String tally() {
+        if (!(w.owner.level() instanceof ServerLevel level)) return "";
+        int per = w.smelt.result().getCount(), done = w.mixedCooked / per, left = 0;
+        for (CompanionWork.Lot lot : w.lots) {
+            if (!lot.loaded) continue;
+            if (lot.emptied) {
+                int cooked = (lot.taken + lot.tookOut) / per;
+                done += cooked;
+                if (lot.stuck) left += Math.max(0, lot.count - cooked - lot.rawBack);
+            } else {
+                if (oven(level, lot) != null) watch(level, lot);
+                done += lot.ready;
+                left += Math.max(0, lot.count - lot.ready);
+            }
+        }
+        for (ItemStack stack : w.items.carriedItems())
+            if (w.mixedMeat ? stack.is(ItemTags.MEAT) && CompanionSmelting.recipeFor(level, stack) != null : stack.is(w.smelt.input())) left += stack.getCount();
+        return "Переплавил всего " + done + " из " + (done + left) + (w.mixedMeat ? " порций мяса" : " «" + CompanionWork.itemName(w.smelt.input()) + "»")
+                + (left > 0 ? ", осталось " + left : "") + ".";
     }
     private int loadedTotal() { return w.lots.stream().filter(lot -> lot.loaded).mapToInt(lot -> lot.count).sum(); }
     int smeltReady() { return w.lots.stream().mapToInt(lot -> lot.ready).sum(); }
@@ -415,44 +437,57 @@ final class CompanionFurnaces {
                 : " Печи: " + String.join("; ", used.stream().map(lot -> lot.pos.toShortString()).toList()) + ".")
                 + (used.stream().anyMatch(lot -> lot.placed && level.getBlockState(lot.pos).is(Blocks.SMOKER)) ? " Жарил в своей коптильне, она осталась стоять." : "");
         String stuck = used.stream().anyMatch(lot -> lot.stuck) ? " Часть не влезла в сумку и осталась в печи." : "";
-        int more = CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - rawBack;
-        String rest = w.smeltAll && more > 0 ? " В сумке ещё " + more + " «" + inName + "» — больше стопки за раз не беру." : "";
         if (w.ironPrep && taken > 0) {
             // Iron for a tool: the ingots are counted from the bag in the next step; furnaces stay where they are.
             w.owner.noteDeed("Для «" + CompanionWork.itemName(w.ironTool) + "» переплавил " + taken / per + " «" + inName + "» и забрал " + taken + " «" + outName + "»." + where + stuck, true);
             w.oreMining.ironStageDone(); return;
         }
-        if (stuck.isEmpty() && used.stream().noneMatch(lot -> lot.gaveUp) && w.smeltCount == w.requestedCount && taken >= w.smeltCount * per) {
-            if (w.mixedMeat) {
-                w.mixedCooked += taken; w.mixedKinds++;
-                w.mixedInputs.add(w.smelt.input());
-                var next = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT,
-                        w.items.carriedItems().stream().filter(stack -> !w.mixedInputs.contains(stack.getItem())).toList());
-                if (next != null && w.mixedKinds < CompanionGame.Kind.values().length) {
-                    // One verified load at a time, one workId for the whole request. Never burn someone else's input.
-                    w.smelt = next; w.smeltCount = w.requestedCount = Math.min(64, CompanionSmelting.count(w.items.carriedItems(), next.input()));
-                    w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null;
-                    w.ownFurnaceFailed = w.furnacesShort = false; w.furnacesPlaced = 0; w.benchClimbs = w.benchCutWait = 0; w.benchCutRescues = -1;
-                    w.phase = CompanionWork.Phase.FURNACE; w.resetTarget();
-                    w.owner.workStatus("Пожарил одну часть мяса, готовлю остальное.");
-                    return;
+        // «Всё» goes on while the bag has some: a round cut short by too few furnaces still gives way to the next one.
+        if (stuck.isEmpty() && used.stream().noneMatch(lot -> lot.gaveUp) && (w.smeltAll || w.smeltCount == w.requestedCount) && taken >= w.smeltCount * per) {
+            if (w.smeltAll) {
+                CompanionSmelting.Recipe next = CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
+                if (next == null && w.mixedMeat) {
+                    w.mixedKinds++;
+                    w.mixedInputs.add(w.smelt.input());
+                    next = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT,
+                            w.items.carriedItems().stream().filter(stack -> !w.mixedInputs.contains(stack.getItem())).toList());
                 }
-                String excess = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT, w.items.carriedItems()) == null ? ""
-                        : " Сырьё сверх стопки каждого вида осталось в сумке.";
-                w.finish(true, "Пожарил и забрал " + w.mixedCooked + " порций мяса (видов: " + w.mixedKinds + ")." + excess + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                if (next != null) { nextRound(next, taken); return; }
+            }
+            w.smeltAll = false; // the report has every round in it: furnaceNote adds nothing
+            if (w.mixedMeat) {
+                w.finish(true, "Пожарил и забрал " + (w.mixedCooked + taken) + " порций мяса (видов: " + w.mixedKinds + "). В сумке: " + w.owner.getStoredItemsSummary() + ".");
                 return;
             }
-            w.finish(true, "Переплавил " + w.smeltCount + " «" + inName + "»" + (used.size() > 1 ? " в " + used.size() + " печах" : "") + " и забрал " + taken
-                    + " «" + outName + "»." + where + rest + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            w.finish(true, "Переплавил " + (w.mixedCooked / per + w.smeltCount) + " «" + inName + "»" + (used.size() > 1 ? " в " + used.size() + " печах" : "") + " и забрал " + (w.mixedCooked + taken)
+                    + " «" + outName + "»." + where + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         // What was loaded and neither came out as product nor came back raw was taken by someone (stream 29.11, #268: the player).
         int takenAway = used.stream().filter(lot -> lot.emptied && !lot.stuck).mapToInt(lot -> Math.max(0, lot.count - lot.taken / per - lot.rawBack)).sum();
         String why = used.stream().anyMatch(lot -> lot.stalled) ? " Печь перестала плавить."
                 : used.stream().anyMatch(lot -> lot.gaveUp) ? " Печь пропала или недоступна: что в ней было, не забрать."
                 : w.furnacesShort ? " Свободных печей на всё не хватило, остальное сырьё у меня."
-                : w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
+                : !w.smeltAll && w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
         if (takenAway > 0) why += " Остальное забрали из печи до меня.";
-        w.finish(false, "Переплавил " + (taken + used.stream().mapToInt(lot -> lot.tookOut).sum()) / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "»." + why
-                + (rawBack > 0 ? " Непереплавленное сырьё (" + rawBack + ") забрал обратно." : "") + stuck);
+        String counts = w.smeltAll ? tally() : "Переплавил " + (taken + used.stream().mapToInt(lot -> lot.tookOut).sum()) / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "».";
+        w.smeltAll = false;
+        w.finish(false, counts + why + (rawBack > 0 ? " Непереплавленное сырьё (" + rawBack + ") забрал обратно." : "") + stuck);
+    }
+
+    /**
+     * «Всё» takes a stack a round: the same raw material again, or the next kind of meat. One work order; what the earlier rounds gave
+     * is counted in mixedCooked, which a parked batch saves. One verified load at a time: never burn someone else's input.
+     */
+    private void nextRound(CompanionSmelting.Recipe next, int taken) {
+        w.mixedCooked += taken;
+        w.owner.workStatus(w.mixedMeat ? "Пожарил одну часть мяса, готовлю остальное."
+                : "Переплавил " + w.mixedCooked / w.smelt.result().getCount() + " «" + CompanionWork.itemName(w.smelt.input()) + "», закладываю остальное.");
+        w.smelt = next; w.smeltCount = w.requestedCount = Math.min(64, CompanionSmelting.count(w.items.carriedItems(), next.input()));
+        w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null;
+        w.ownFurnaceFailed = w.furnacesShort = false; w.furnacesPlaced = 0; w.benchClimbs = w.benchCutWait = 0; w.benchCutRescues = -1;
+        w.woodAttempts = w.craftAttempts = 0;
+        w.phase = CompanionWork.Phase.FURNACE; w.resetTarget(); w.progressed();
+        // A collection he went for by himself parks its further rounds too: a reload or an order must not leave them untended.
+        if (w.owner.autonomy().running()) w.owner.batches().markDeedParkable(w.taskId);
     }
 }

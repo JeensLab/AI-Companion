@@ -255,7 +255,7 @@ public final class CompanionWork {
     Phase afterStone;
     /** bench_craft: only walk to the bench and craft, nothing is gathered for it. */
     boolean craftOnly;
-    /** smelt_items without a number: everything of the raw material carried, at most a stack (client PlannedAction.ALL_CARRIED). */
+    /** smelt_items without a number: everything of the raw material carried, a stack a round (client PlannedAction.ALL_CARRIED). */
     public static final int ALL_CARRIED = 0;
     /**
      * store_items of a deed of his own (CompanionAutonomy): like «resources» (tools, armour, food, bench and chest stay), and the

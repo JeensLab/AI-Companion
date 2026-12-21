@@ -448,8 +448,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
         if ("build_house".equals(action.type())) return 0;
-        int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
-        if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
+        // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
+        if ("smelt_items".equals(action.type())) return action.count() == PlannedAction.ALL_CARRIED ? 0 : WORK_LIMIT_SECONDS + 10 * action.count() + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
         if ("dig_for_diamonds".equals(action.type())) return WORK_LIMIT_SECONDS + DIG_RETREAT_SECONDS;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.

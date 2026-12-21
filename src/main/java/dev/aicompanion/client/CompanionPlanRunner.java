@@ -23,8 +23,8 @@ import java.util.concurrent.CompletionException;
 public final class CompanionPlanRunner {
     public static final int MAX_RECOVERIES = 2;
     public static final int IDLE_WAIT_SECONDS = 20;
-    /** Collections in a row that parked again (a mixed smelt cooks one kind after the other) before the plan gives the batch up. */
-    private static final int MAX_REPARKS = 8;
+    /** Collections in a row that parked again before the plan gives the batch up: a «всё» smelt cooks a stack a round, a full bag is 36 of them. */
+    private static final int MAX_REPARKS = 64;
     /** In a row, steps of one obtain_item after which the bag layout is unchanged: the second one gives the part up. */
     private static final int NO_GAIN_LIMIT = 2;
     /** Steps run for one obtain_item, replans included: twice the longest chain the planner gives (CompanionObtain.MAX_STEPS). */
