@@ -207,6 +207,28 @@ public final class CompanionDangerWorkTests {
         });
     }
 
+    /**
+     * With nothing to strike with on the diamond goal he steps off only from a foe on him (CompanionCombat.StepOffGoal): a log of his first tree, four blocks
+     * from a crowd that goes for nobody, still goes into the bag.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 700)
+    public static void unarmedOnTheDiamondGoalHePicksUpALogByACrowd(GameTestHelper h) {
+        BlockPos tree = new BlockPos(20, 1, 16), start = new BlockPos(23, 1, 16);
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        BlockPos from = h.absolutePos(start);
+        c.moveTo(from.getX() + .5, from.getY(), from.getZ() + .5);
+        rig.player().teleportTo(from.getX() + 1.5, from.getY(), from.getZ() - 1.5);
+        for (int y = 0; y < TRUNK; y++) h.setBlock(tree.above(y), Blocks.OAK_LOG);
+        row(h, c, new BlockPos(14, 1, 15));
+        var goal = CompanionEvents.executeAction(rig.player(), "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(goal.status() == CompanionActionResult.Status.ACCEPTED, "The goal was not taken: " + goal.message());
+        ItemEntity[] log = rolledOff(h, tree, 1, new BlockPos(17, 1, 12));
+        h.succeedWhen(() -> h.assertTrue(log[0] != null && !log[0].isAlive() && c.getStoredItemsSummary().contains("Oak"),
+                "The log by the crowd is not in the bag: " + standing(h, tree) + " stand, " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition())));
+    }
+
     /** The {@code n}-th log to fall from the trunk is moved to this place as it falls. */
     private static ItemEntity[] rolledOff(GameTestHelper h, BlockPos trunk, int n, BlockPos to) {
         ItemEntity[] log = {null};
