@@ -10,7 +10,8 @@ import java.util.Set;
 
 /**
  * Back to his way up from where a crowd he cannot take has come on him off it ({@link CompanionExpeditionRetreat}): a real way on foot, not the straight push of a wounded man, which a
- * wall between him and the stairs stops. One search when the retreat begins and one more each time a fight or a fuse has led him off it or he gets nowhere on it, {@link #SEARCHES} in all.
+ * wall between him and the stairs stops. One search when the retreat begins and one more each time a fight or a fuse has led him off it, {@link #SEARCHES} in all; where he gets nowhere on it
+ * the way is given up, as a search from the same place finds the same one.
  */
 final class CompanionExpeditionWayBack {
     enum Result { WALKING, THERE, NONE }
@@ -43,6 +44,8 @@ final class CompanionExpeditionWayBack {
     private boolean seek(List<BlockPos> way) {
         path = null;
         if (++searches > SEARCHES) return false;
+        // A path still walked to one of these cells would be the answer, wherever the fight has led him since.
+        owner.getNavigation().stop();
         BlockPos here = owner.blockPosition();
         Set<BlockPos> cells = new HashSet<>();
         for (BlockPos cell : way) if (cell.distSqr(here) < CompanionExpeditionRetreat.FLEE_REACH * CompanionExpeditionRetreat.FLEE_REACH) cells.add(cell);
@@ -66,13 +69,13 @@ final class CompanionExpeditionWayBack {
             }
             if (left() < fewest) { fewest = left(); gainedAt = owner.tickCount; }
         }
-        boolean lost = path == null || owner.tickCount - turnAt > TURN_LOST || owner.tickCount - gainedAt > IDLE_TICKS;
+        boolean lost = path == null || owner.tickCount - turnAt > TURN_LOST;
         turnAt = owner.tickCount;
         if (lost) {
             // Thrown up by a blow he has no cell to search from: that is no evidence of no way.
             if (!owner.onGround() && !owner.isInWater() && ++inAir < IDLE_TICKS) { path = null; return Result.WALKING; }
             if (!seek(way)) return Result.NONE;
-        }
+        } else if (owner.tickCount - gainedAt > IDLE_TICKS) return Result.NONE;
         CompanionMiningNavigation.walk(owner, path, SPEED);
         return Result.WALKING;
     }

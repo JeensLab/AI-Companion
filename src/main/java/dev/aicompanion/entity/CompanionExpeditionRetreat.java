@@ -71,7 +71,7 @@ final class CompanionExpeditionRetreat {
         owner.getNavigation().stop();
         if (!w.mine.exists() || shelter(hounded)) return;
         planUp(hounded);
-        if (crowd && phase == Phase.REST && w.expedition.underground()
+        if (crowd && phase == Phase.REST && w.expedition.underground() && !(w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above()))
                 && CompanionExpeditionRecord.nearest(CompanionMineSite.wayOut(w.mine), owner.blockPosition(), CompanionMineSite.NEAR_STAND) < 0) phase = Phase.BACK;
     }
 
@@ -145,12 +145,12 @@ final class CompanionExpeditionRetreat {
         return Result.WORKING;
     }
 
-    /** On his way again he goes up it as from any danger; with no way left on foot, wounded by now, he pushes straight for it as a hounded man does. */
+    /** On his way again he goes up it (or, wounded by now, down to shut himself in) as from any danger; with no way left on foot, wounded by now, he pushes straight for it as a hounded man does. */
     private void walkBack() {
         CompanionExpeditionWayBack.Result walked = back.tick(CompanionMineSite.wayOut(w.mine));
         if (walked == CompanionExpeditionWayBack.Result.WALKING) return;
         phase = Phase.REST;
-        if (walked == CompanionExpeditionWayBack.Result.THERE || w.expedition.fight.wounded()) planUp(true);
+        if ((walked == CompanionExpeditionWayBack.Result.THERE || w.expedition.fight.wounded()) && !shelter(true)) planUp(true);
     }
 
     private void climb() {
@@ -222,10 +222,11 @@ final class CompanionExpeditionRetreat {
 
     /** What he did and how it ended, for the report. */
     String text() {
-        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
+        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : crowd ? "остановился" : "остановился отдохнуть").append(": ").append(reason).append('.');
         if (plugged) text.append(" Поставил пробку на лестнице.");
         if (plugFailed) text.append(" Пробку на лестнице поставить не вышло.");
         if (stuck) text.append(sheltering ? " Спуститься в укрытие по своей лестнице не вышло, остался где стою." : " Подняться по своей лестнице до конца не вышло, остался где стою.");
+        if (crowd && !climbed && !sheltering) return text.toString();
         int health = (int) owner.getHealth();
         if (owner.getHealth() >= FIT) text.append(" Отдохнул, здоровье ").append(health).append('.');
         else text.append(" Отдохнуть до ").append((int) FIT).append(unmendable ? " здоровья не вышло: " + NO_FOOD + ", сейчас " : " здоровья не вышло, сейчас ").append(health).append('.');
