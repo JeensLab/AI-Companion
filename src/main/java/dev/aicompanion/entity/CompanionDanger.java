@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -205,6 +206,21 @@ public final class CompanionDanger {
         double ahead = 0, his = c.distanceToSqr(place);
         for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(place) < his) ahead += weight(foe);
         return ahead > reserve;
+    }
+
+    /**
+     * A foe he holds off from that keeps its distance and goes for nobody is no target of his: it stayed one for as long as it was in sight, and the
+     * long goal stood «in danger» with it (series w44on, seed 314159, come: skeletons in the shade of a wood, four and a half minutes by the player).
+     */
+    boolean letsGo(LivingEntity target) {
+        return target != null && !c.work.expedition.active() && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
+    }
+
+    /** A foe of a crowd he holds off from stands so near this place that he would back off from it before he did his work there. Not on a mine trip, which has its own rules. */
+    boolean guards(BlockPos place) {
+        if (!holdsOff() || c.work.expedition.active()) return false;
+        for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < STOP * STOP) return true;
+        return false;
     }
 
     /** A look when it is due, then whether the danger stands. */

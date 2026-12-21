@@ -149,6 +149,13 @@ final class CompanionGatherGoals {
             boolean spareWood = currentTreeLogs.size() >= AXE_WOOD && logs() - inventoryTarget >= AXE_WOOD;
             if (!c.temporaryPillar.isActive() && (c.logsRemaining > 0 ? axeSense.tick() : spareWood && axeSense.tickWooden())) { c.woodBreaking.reset(); return; }
             if (c.logsRemaining > 0 && !c.temporaryPillar.isActive()) CompanionTools.equip(c, ItemTags.AXES, Blocks.OAK_LOG.defaultBlockState());
+            // He would walk to a tree with such a crowd by it and back off from it until the order's time is out: another tree.
+            if (target != null && !c.temporaryPillar.isActive() && c.combat.danger.guards(target)) {
+                accessIssue = "У одного из деревьев слишком много врагов, туда не пошёл";
+                unreachableLogs.addAll(currentTreeLogs);
+                rejectTarget(false);
+                return;
+            }
             if (target == null || !c.level().getBlockState(target).is(logBlocks())) {
                 c.woodBreaking.reset();
                 if (target != null) currentTreeLogs.remove(target);
