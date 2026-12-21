@@ -52,6 +52,13 @@ final class CompanionGatherGoals {
         /** Logs of a player's building (no living crown, touching planks, doors, glass…): never chopped. */
         private final Set<BlockPos> builtLogs = new HashSet<>();
         private final Set<BlockPos> currentTreeLogs = new HashSet<>();
+        /**
+         * The tree he had to back off from on his way to it or at it (CompanionDanger), and the trees as near to those foes: among the unreachable ones
+         * for half a minute, then tried again, as the foes may be gone. Without it he walked up to the same tree and backed off until the order's time was out.
+         */
+        private final Set<BlockPos> heldByFoes = new HashSet<>();
+        private static final int HELD_TICKS = 20 * 30;
+        private int heldUntil;
         /** A log of the current tree was refused for want of any route: the rest of the tree is asked about as a whole before it is tried log by log. */
         private boolean treeRefusedNoRoute;
         /** The whole-tree question is still being searched: not yet «no trees». */
@@ -111,7 +118,8 @@ final class CompanionGatherGoals {
             unreachableLogs.clear(); builtLogs.clear(); walkTried.clear();
             currentTreeLogs.clear();
             treeRefusedNoRoute = treeSearching = false;
-            c.gathering.noTreeFound = false;
+            c.gathering.noTreeFound = c.gathering.treesHeld = false;
+            heldByFoes.clear();
             c.replant.reset();
             searchOrigin = c.blockPosition();
             searchCandidates = null; searchedByPlayer = false;
@@ -123,7 +131,8 @@ final class CompanionGatherGoals {
             elapsedTicks++;
             if (c.actionAnimation() != 0 && !c.temporaryPillar.isActive() && !c.temporaryPillar.isRecovering()) return;
             if (elapsedTicks > 20 * 180) {
-                finish("Не успел закончить сбор древесины, попробуем позже.");
+                c.gathering.treesHeld = !heldByFoes.isEmpty();
+                finish(c.gathering.treesHeld ? CompanionGathering.TREES_HELD : "Не успел закончить сбор древесины, попробуем позже.");
                 return;
             }
             ServerPlayer owner = c.getOwnerPlayer();
@@ -149,13 +158,6 @@ final class CompanionGatherGoals {
             boolean spareWood = currentTreeLogs.size() >= AXE_WOOD && logs() - inventoryTarget >= AXE_WOOD;
             if (!c.temporaryPillar.isActive() && (c.logsRemaining > 0 ? axeSense.tick() : spareWood && axeSense.tickWooden())) { c.woodBreaking.reset(); return; }
             if (c.logsRemaining > 0 && !c.temporaryPillar.isActive()) CompanionTools.equip(c, ItemTags.AXES, Blocks.OAK_LOG.defaultBlockState());
-            // He would walk to a tree with such a crowd by it and back off from it until the order's time is out: another tree.
-            if (target != null && !c.temporaryPillar.isActive() && c.combat.danger.guards(target)) {
-                accessIssue = "У одного из деревьев слишком много врагов, туда не пошёл";
-                unreachableLogs.addAll(currentTreeLogs);
-                rejectTarget(false);
-                return;
-            }
             if (target == null || !c.level().getBlockState(target).is(logBlocks())) {
                 c.woodBreaking.reset();
                 if (target != null) currentTreeLogs.remove(target);
@@ -175,6 +177,8 @@ final class CompanionGatherGoals {
                     String accessNote = unreachableLogs.isEmpty() ? "Текущее дерево закончил." : "До части брёвен не удалось добраться, поэтому оставил их.";
                     finish("Закончил сбор: срубил " + gathered + " брёвен (цель была " + c.requestedLogs + "). "
                             + accessNote + " У меня в сумке: " + c.getStoredItemsSummary() + ".");
+                } else if (!heldByFoes.isEmpty()) {
+                    c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, "У дерева слишком много врагов, пережду и попробую снова.");
                 } else if (++noLogsTicks >= 100) { c.gathering.noTreeFound = gathered == 0; finish(kind != null ? (gathered == 0 ? unreachableLogs.isEmpty() ? kind.none() : kind.outOfReach()
                         : "Сбор завершён раньше цели: срубил " + gathered + " из " + c.requestedLogs + " брёвен " + kind.genitive()
                         + (unreachableLogs.isEmpty() ? ", больше рядом не нашёл. " : ", до остальных не добрался. ") + "У меня в сумке: " + c.getStoredItemsSummary() + ".")
@@ -346,13 +350,21 @@ final class CompanionGatherGoals {
         public void stop() {
             c.woodBreaking.reset();
             c.work.route.stop();
+            if (target != null && c.combat.danger.retreats(true)) leaveToFoes();
             target = null;
             c.temporaryPillar.requestCleanup();
             resumeAfterCleanup = c.gatheringLogs || c.supportSoilTask;
         }
 
+        private void leaveToFoes() {
+            for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
+            if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && unreachableLogs.add(log)) heldByFoes.add(log);
+            heldUntil = c.tickCount + HELD_TICKS;
+        }
+
         private BlockPos findNearestLog() {
             if (!(c.level() instanceof ServerLevel serverLevel)) return null;
+            if (c.tickCount >= heldUntil && !heldByFoes.isEmpty()) { unreachableLogs.removeAll(heldByFoes); heldByFoes.clear(); }
             if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
             List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
                     && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))

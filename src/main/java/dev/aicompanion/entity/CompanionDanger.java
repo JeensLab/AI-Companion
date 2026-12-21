@@ -216,10 +216,10 @@ public final class CompanionDanger {
         return target != null && !c.work.expedition.active() && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
     }
 
-    /** A foe of a crowd he holds off from stands so near this place that he would back off from it before he did his work there. Not on a mine trip, which has its own rules. */
+    /** A foe of the crowd he is backing off from stands so near this place that he would back off from it again there. */
     boolean guards(BlockPos place) {
-        if (!holdsOff() || c.work.expedition.active()) return false;
-        for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < STOP * STOP) return true;
+        double range = c.archery.armed() ? BOW_STOP : STOP;
+        for (Mob foe : foes) if (foe.isAlive() && foe.distanceToSqr(Vec3.atCenterOf(place)) < range * range) return true;
         return false;
     }
 
