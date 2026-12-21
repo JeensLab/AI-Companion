@@ -160,6 +160,7 @@ final class CompanionFarming {
 
     /** The tiles for the field, the nearest to the player first, and what is missing for them said before anything is touched. */
     private void lookForField(ServerLevel level) {
+        if (sowing.gone()) { sowing.finish(); return; }
         BlockPos centre = w.placementAnchor;
         int radius = radius();
         List<BlockPos> soil = hydratedSoil(level, centre, radius);
@@ -182,7 +183,7 @@ final class CompanionFarming {
         }
         List<BlockPos> nearest = soil.stream().sorted(Comparator.comparingDouble(tile -> spread(tile, heart))).toList();
         wanted = sowing.wanted(nearest.size());
-        todo.addAll(nearest.subList(0, Math.min(wanted - planted, nearest.size())));
+        todo.addAll(nearest.subList(0, Math.max(0, Math.min(wanted - planted, nearest.size()))));
         // The next nearest stand in for a tile that turns out unusable on the way (a bench set down on it, no route to it).
         spare.addAll(nearest.subList(todo.size(), Math.min(nearest.size(), todo.size() + CompanionCrops.MAX_TILES)));
         found = planted + todo.size();
@@ -272,7 +273,11 @@ final class CompanionFarming {
     /** Seeds made of the pumpkins or melon slices of the bag (a pumpkin gives four, a slice one), about as many as wanted; how many. */
     private int seedsMade(int wanted) {
         int make = Math.min(wanted, w.items.countCarried(kind.produce) * kind.seedsOfOne), before = w.items.countCarried(kind.seed);
-        if (make > 0) { var crafted = w.owner.craftFromBag(kind.seedId(), make); if (!crafted.success()) craftWhy = crafted.message(); }
+        // One craft makes 64 at most: the fruit of «всю тыкву» may give more.
+        for (int rest = make; rest > 0; rest -= 64) {
+            var crafted = w.owner.craftFromBag(kind.seedId(), Math.min(rest, 64));
+            if (!crafted.success()) { craftWhy = crafted.message(); break; }
+        }
         made = w.items.countCarried(kind.seed) - before;
         return made;
     }
@@ -573,7 +578,7 @@ final class CompanionFarming {
         }
         w.owner.workStatus("Сажу: " + planted + " из " + total + ".");
         switch (sow(level, soil, kind.crop, kind.seed)) {
-            case SOWN -> { planted++; if (!tilledNow.contains(soil)) reused++; w.gathered++; w.progressed(); next(); }
+            case SOWN -> { planted++; if (!tilledNow.contains(soil)) reused++; w.gathered++; if (sowing.all) w.progressed(); next(); }
             case NO_SEEDS -> { noSeeds++; finishWork(); }
             case UNFIT -> { unfit++; letGo(); }
         }
@@ -625,6 +630,7 @@ final class CompanionFarming {
     private void prepareHoe() {
         BlockState sample = Blocks.HAY_BLOCK.defaultBlockState();
         if (CompanionTools.equip(w.owner, ItemTags.HOES, sample)) return;
+        sowing.needHoe();
         if (w.crafting.approachCraftingTable() || !w.items.moveHandMaterialsToBag()) return;
         if (CompanionTools.craft(w.owner, "hoe", sample, ItemTags.HOES)) return;
         w.owner.workStatus("Нужна мотыга, сделаю деревянную.");

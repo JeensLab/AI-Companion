@@ -223,7 +223,7 @@ public final class CompanionSowAllTests {
             h.assertTrue(gone[0] && result.success(), result.message());
             h.assertTrue(blocks(h, GROUND + 1, Blocks.WHEAT).size() == 10 && blocks(h, GROUND + 1, Blocks.CARROTS).isEmpty()
                     && blocks(h, GROUND + 1, Blocks.POTATOES).size() == 1, "Field: " + result.message());
-            h.assertTrue(result.message().contains("пшеницу на 10 грядках, картофель на 1 грядке."), "Report: " + result.message());
+            h.assertTrue(result.message().contains("посадил пшеницу на 10 грядках, картофель на 1 грядке (вскопал 11)."), "Report: " + result.message());
         });
     }
 
