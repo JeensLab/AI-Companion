@@ -16,6 +16,7 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches;
+import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -425,6 +426,26 @@ public final class CompanionSmeltAllTests {
             h.assertTrue(count(companion, Items.RAW_IRON) == 6 && inFurnaces(h, Items.RAW_IRON) == 0, "He went on after «стоп»: " + companion.getStoredItemsSummary());
             h.assertTrue(companion.getLastTaskResult().contains("Переплавил 64 «"), companion.getLastTaskResult());
             link.close();
+        });
+    }
+
+    /** «Прервать дело» in the tasks window on a smelt that no request of the queue holds: a cancel all the same, the chain ends. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_button", timeoutTicks = 4800)
+    public static void theCancelButtonEndsTheChain(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 24));
+        companion.setItem(2, new ItemStack(Items.COAL, 12));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        boolean[] cancelled = {false};
+        h.onEachTick(() -> {
+            if (cancelled[0] || count(companion, Items.IRON_INGOT) != 64 || count(companion, Items.RAW_IRON) != 8) return;
+            CompanionTaskBoard.control(owner(h, companion), CompanionTaskBoard.read(owner(h, companion)), "cancel_work");
+            cancelled[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cancelled[0] && !companion.isWorking() && companion.batches().summaries().isEmpty() && inFurnaces(h, Items.RAW_IRON) == 0,
+                    "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 80 && count(companion, Items.RAW_IRON) == 8, "He went on after the cancel: " + companion.getStoredItemsSummary());
         });
     }
 
