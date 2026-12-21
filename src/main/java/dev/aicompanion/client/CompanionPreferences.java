@@ -74,6 +74,7 @@ public final class CompanionPreferences {
                 companion.setConversationAvailable(conversationAvailable);
                 dev.aicompanion.entity.CompanionJokeContext.requestApproach(companion, jokeSpeaker);
                 companion.autonomy().configureFishing(leisureFishing);
+                companion.autonomy().setChopHelp(OpenRouterConfig.CHOP_HELP.get());
                 companion.setDeathRecovery(OpenRouterConfig.DEATH_RECOVERY.get());
                 companion.setBoatRide(OpenRouterConfig.BOAT_RIDE.get());
                 companion.setBoatCrossing(OpenRouterConfig.BOAT_CROSSING.get());

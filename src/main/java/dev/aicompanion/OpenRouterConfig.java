@@ -64,6 +64,10 @@ public final class OpenRouterConfig {
             .comment("Minimum active minutes between Oleg's offers of work.")
             .translation("config.aicompanion.activity_offer_minutes")
             .defineInRange("activityOfferMinutes", 10, 1, 60);
+    public static final ModConfigSpec.BooleanValue CHOP_HELP = BUILDER
+            .comment("While the player fells a tree, Oleg fells the tree beside it and tosses him the logs he gathered. Off: he only follows.")
+            .translation("config.aicompanion.chop_help")
+            .define("chopHelp", true);
     public static final ModConfigSpec.BooleanValue FISHING_INVITATIONS = BUILDER
             .comment("Let Oleg invite the player to fish in quiet moments near water.")
             .define("fishingInvitations", true);

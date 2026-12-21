@@ -44,6 +44,7 @@
   "config.aicompanion.room_entry": "Понимание помещений",
   "config.aicompanion.landscape_understanding": "Понимание ландшафта",
   "config.aicompanion.activity_offers": "Предлагать дела",
+  "config.aicompanion.chop_help": "Помогает рубить",
   "config.aicompanion.activity_offer_minutes": "Пауза между предложениями дел, мин.",
   "config.aicompanion.short_murmurs": "Короткие самостоятельные реплики",
   "config.aicompanion.listen_normal_chat": "Слушать обычный чат",

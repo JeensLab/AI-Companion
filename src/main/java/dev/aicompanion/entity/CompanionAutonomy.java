@@ -65,7 +65,9 @@ public final class CompanionAutonomy {
         FISH("fish", "порыбачить у берега"),
         TAKE_WOOD("take_items", "взять свои дрова"), TAKE_STONE("take_items", "взять свой камень"),
         /** A batch left in its furnaces: started by the batches themselves, with deeds switched off too. */
-        COLLECT("collect_smelt", "забрать плавку из печей");
+        COLLECT("collect_smelt", "забрать плавку из печей"),
+        /** «Помогу!» and the logs at the player's feet after it: taken up by CompanionChopHelp, with deeds switched off too. */
+        HELP_CHOP("gather_wood", "помочь тебе нарубить дров"), HELP_GIVE("give_items", "отдать тебе брёвна");
         final String action, what;
         Deed(String action, String what) { this.action = action; this.what = what; }
     }
@@ -81,6 +83,7 @@ public final class CompanionAutonomy {
     }
 
     private final CompanionEntity owner;
+    final CompanionChopHelp chopHelp;
     private boolean enabled;
     /** «Стоп» or «стой» came: nothing is taken up by itself until the next order or call. */
     private boolean held;
@@ -109,7 +112,7 @@ public final class CompanionAutonomy {
     /** What he said on his own, newest last (for the journal and the GameTests). */
     private final List<String> said = new ArrayList<>();
 
-    CompanionAutonomy(CompanionEntity owner) { this.owner = owner; }
+    CompanionAutonomy(CompanionEntity owner) { this.owner = owner; this.chopHelp = new CompanionChopHelp(owner); }
 
     public boolean enabled() { return enabled; }
     public boolean held() { return held; }
@@ -119,6 +122,11 @@ public final class CompanionAutonomy {
     public boolean running() { return starting || deed != null; }
     boolean storesInPlayersChests() { return playersChests; }
     public void setStoresInPlayersChests(boolean on) { playersChests = on; }
+    /** «Помогает рубить» in the settings. Not saved: the client gives it anew. */
+    public void setChopHelp(boolean on) {
+        chopHelp.setEnabled(on);
+        if (!on) endHelp("help_off");
+    }
     public String deedName() { return deed == null ? "" : deed.what; }
     /** Explain only the next eligible deed. Conditions are checked again when it actually starts. */
     public String taskPreview() {
@@ -140,7 +148,10 @@ public final class CompanionAutonomy {
     public BlockPos workArea() { return workArea; }
     /** A player's temporary request still works around the saved workplace and must keep its exit. */
     boolean protectsReturn() { return enabled && workArea != null && here() && inArea(owner.blockPosition()); }
-    BlockPos center() { return workArea == null ? owner.blockPosition() : workArea; }
+    /** The help with a tree stays round the player's tree, wherever his own workplace is. */
+    BlockPos center() { return chopHelp.helping() ? chopHelp.foot() : workArea == null ? owner.blockPosition() : workArea; }
+    /** How far from {@link #center} a deed of his own reaches. */
+    int leash() { return chopHelp.helping() ? CompanionChopHelp.RANGE : LEASH; }
     private void rememberArea() {
         if (workArea != null && (!here() || workArea.distSqr(owner.blockPosition()) > LEASH * LEASH)) reportedFailures.clear();
         workArea = owner.blockPosition().immutable();
@@ -187,6 +198,7 @@ public final class CompanionAutonomy {
         owner.portals.stop();
         owner.endCrystals.playerOrder(action);
         if (deed != null) drop("player_order:" + action);
+        chopHelp.interrupt(); // between two steps of the help no deed runs
         boolean wasHeld = held;
         held = switch (action) {
             case "stop", "wait", "follow", "come", "enter_room", "walk_heading", "protect", "wander", "enter_portal" -> true;
@@ -203,6 +215,18 @@ public final class CompanionAutonomy {
     void dropDeed(String action) {
         idleTicks = 0;
         if (deed != null) drop("player_order:" + action);
+        chopHelp.interrupt();
+    }
+
+    /** «Прервать дело» on the task screen: the help with a tree ends alone, any other deed of his switches his deeds off. */
+    void cancelDeed() {
+        if (chopHelp.helping()) endHelp("button");
+        else setEnabled(false);
+    }
+
+    private void endHelp(String reason) {
+        if (deed == Deed.HELP_CHOP || deed == Deed.HELP_GIVE) drop(reason);
+        chopHelp.interrupt();
     }
 
     /** Once a second on the server. */
@@ -210,6 +234,7 @@ public final class CompanionAutonomy {
         if (owner.tickCount % 20 != 0 || !(owner.level() instanceof ServerLevel level)) return;
         if (owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner)) return;
         if (deed != null) { watchDeed(level); return; }
+        if (chopHelp.tick(level)) return;
         if (!enabled || held) { idleTicks = 0; return; }
         // Old saves had only the mode flag. Adopt the existing location once, without moving him.
         if (workArea == null) rememberArea();
@@ -270,7 +295,7 @@ public final class CompanionAutonomy {
         return null;
     }
 
-    private String danger(ServerLevel level, ServerPlayer player) {
+    String danger(ServerLevel level, ServerPlayer player) {
         boolean nearby = owner.distanceToSqr(player) <= THREAT_RANGE * THREAT_RANGE;
         if (nearby && (player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < COMBAT_TICKS
                 || player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < COMBAT_TICKS)) return "player_fighting";
@@ -398,7 +423,7 @@ public final class CompanionAutonomy {
      */
     boolean collectOrphan(long batch) {
         long now = owner.level().getGameTime();
-        if (deed != null || starting || playerStopped() || !available(Deed.COLLECT, now) || !(owner.level() instanceof ServerLevel level)) return false;
+        if (deed != null || starting || chopHelp.helping() || playerStopped() || !available(Deed.COLLECT, now) || !(owner.level() instanceof ServerLevel level)) return false;
         ServerPlayer player = owner.getOwnerPlayer();
         if (player == null || !player.isAlive() || player.isSpectator() || !owner.isFollowing() || owner.isProtecting() || owner.isRoaming()) return false;
         if (owner.hasActiveWorkOrder() || owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner) || owner.hasPendingLoot() || owner.isSelfRescuing() || owner.getTarget() != null || !owner.canCollectItems()
@@ -410,11 +435,12 @@ public final class CompanionAutonomy {
         return true;
     }
 
-    private void begin(ServerPlayer player, Deed next) { begin(player, next, null); }
+    void begin(ServerPlayer player, Deed next) { begin(player, next, null); }
 
     private void begin(ServerPlayer player, Deed next, String forcedItem) {
         int count = switch (next) {
-            case STORE, COLLECT -> 1;
+            case STORE, COLLECT, HELP_CHOP -> 1; // one log asked for: the whole tree comes down
+            case HELP_GIVE -> chopHelp.giftCount();
             case PICK -> 1;
             case IRON_PICK -> 1;
             case SWORD, SHIELD -> 1;
@@ -442,7 +468,8 @@ public final class CompanionAutonomy {
             case HUNT -> "food";
             case FISH -> CompanionFishing.ANY;
             case COOK -> CompanionGame.ANY_MEAT;
-            case WOOD, STONE, COLLECT -> "";
+            case HELP_GIVE -> chopHelp.giftItem();
+            case WOOD, STONE, COLLECT, HELP_CHOP -> "";
         };
         starting = true;
         CompanionActionResult result;
@@ -459,7 +486,7 @@ public final class CompanionAutonomy {
     /** Observe this workId. Distance to the owner never cancels work. */
     private void watchDeed(ServerLevel level) {
         ServerPlayer player = owner.getOwnerPlayer();
-        boolean own = deed == Deed.COLLECT;
+        boolean own = deed == Deed.COLLECT || deed == Deed.HELP_CHOP || deed == Deed.HELP_GIVE;
         if (player == null || player.level() != owner.level() || !own && !here()) {
             drop("player_unavailable");
             return;
@@ -486,6 +513,8 @@ public final class CompanionAutonomy {
         if (was == Deed.STONE) woodNext = true;
         owner.syncAutonomy();
         event("autonomy_deed_finished", "deed", was.action, "success", result.success(), "status", result.status(), "message", result.message());
+        // What did not work out in the help is not explained aloud: nobody asked for it.
+        if (was == Deed.HELP_CHOP || was == Deed.HELP_GIVE) { chopHelp.finished(was, result); return; }
         if (result.status() == CompanionActionResult.Status.CANCELLED) return;
         if (was == Deed.COLLECT) { report(result.message()); return; }
         if (was == Deed.FISH && result.success()) { report(result.message()); return; }
@@ -505,6 +534,7 @@ public final class CompanionAutonomy {
         // Still his deed while it is cancelled: the journal says «сам, без просьбы».
         owner.endAutonomousDeed();
         deed = null; deedWorkId = 0; idleTicks = 0;
+        chopHelp.interrupt();
         owner.syncAutonomy();
     }
 

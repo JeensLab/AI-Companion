@@ -202,7 +202,9 @@ final class CompanionLoot {
     boolean isLoose(ItemEntity item) {
         return item.getTarget() == null && !pending.contains(item.getUUID()) && item.getOwner() != owner
                 && !item.getPersistentData().hasUUID(HARVESTER) && !item.getPersistentData().getBoolean(CompanionBag.JUNK)
-                && !item.getPersistentData().getBoolean(CompanionPickUp.LEFT); // «подбери всё, кроме лазурита» (#236): left lying until an order takes it
+                && !item.getPersistentData().getBoolean(CompanionPickUp.LEFT) // «подбери всё, кроме лазурита» (#236): left lying until an order takes it
+                // While he helps with a tree, logs lying about are the player's (his own harvest is not loose).
+                && !(owner.autonomy.chopHelp.helping() && item.getItem().is(ItemTags.LOGS));
     }
 
     /** Hands over what was stored: the pickup sound, the note in the log, and the rest of the stack left on the floor. */
