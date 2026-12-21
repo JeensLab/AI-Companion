@@ -33,7 +33,8 @@ import java.util.Map;
  * on his side, as a player does: presses the button and walks through while it holds, pulls the lever and puts it back afterwards,
  * steps on the plate; a button or a lever is pressed only when he sees it, as a player does. A passage he could not open again from the
  * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold's prison cells (the
- * only iron doors the world generates with no button: a small door of a stronghold has one on each side) that is not within a building of the
+ * stronghold's doors made with no button; a small door of its other pieces gets one on each side, though the outer one is lost where the
+ * piece ends on a chunk's edge, and that door is a one-way passage to him) that is not within a building of the
  * player's may be broken by him honestly, with a pickaxe of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
  * broken, a wall when nothing opens it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
  * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
@@ -130,7 +131,7 @@ public final class CompanionIronDoors {
     /**
      * The door at {@code lower} as the search sees it (the shut door's state read from {@code level}): the openers around it, within two
      * blocks and on each side, and, with an opener missing on one side, whether he may break it. O(75) block reads, once per door cell
-     * per search (the evaluator keeps the answer); the structure is looked up only when the door is found to be a wall otherwise.
+     * per search (the evaluator keeps the answer); the structure is looked up only when the door is found to be a wall otherwise and he carries a pickaxe for it.
      */
     Verdict verdict(BlockGetter level, BlockPos lower) {
         BlockState state = level.getBlockState(lower);
@@ -163,8 +164,8 @@ public final class CompanionIronDoors {
     }
 
     /**
-     * Whether the cell lies in a prison hall, the one piece of a stronghold with iron doors that have no button (StrongholdPieces.PrisonHall, its cells'
-     * doors; the small doors of the other pieces have a button on each side). Any other iron door is the player's, however it came there.
+     * Whether the cell lies in a prison hall, the one piece of a stronghold with iron doors made with no button (StrongholdPieces.PrisonHall, its cells'
+     * doors; the small doors of the other pieces get a button on each side). Any other iron door is the player's, however it came there.
      */
     private boolean inPrisonHall(BlockPos lower) {
         if (!(c.level() instanceof ServerLevel level)) return false;

@@ -526,7 +526,8 @@ public final class CompanionIronDoorTests {
 
     /**
      * A lone iron door the player sets down himself in a stronghold (the real placing from his hand, no chest or bed by it: a door alone
-     * does not make a building) is his: not broken, a wall. Review of 6dea7cb5: it was broken on the 49th tick.
+     * does not make a building) is his: not broken, a wall. Review of 6dea7cb5: it was broken on the 49th tick. Set inside a prison hall with no building by it, it
+     * would be broken: the price of telling the hall's doors by the piece alone.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void anIronDoorThePlayerSetDownInAStrongholdIsNeverBroken(GameTestHelper h) {
@@ -591,7 +592,7 @@ public final class CompanionIronDoorTests {
     }
 
     /**
-     * A stronghold's iron door outside the prison halls, with nothing to open it (a small door of a stronghold has a button on each side, so
+     * A stronghold's iron door outside the prison halls, with nothing to open it (a small door of a stronghold gets a button on each side, so
      * this one is not the world's: a player's, set by /setblock, a friend on the LAN, a machine, or an old save): not broken, a wall.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
@@ -621,7 +622,7 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
-    /** The door's two cells lie in a prison hall of a stronghold, the one place of the world with an iron door that has no button. */
+    /** The door's two cells lie in a prison hall of a stronghold, the one piece of a stronghold with iron doors made with no button. */
     private static void inPrisonHall(GameTestHelper h) { inStructure(h, BuiltinStructures.STRONGHOLD, true); }
 
     private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) { inStructure(h, key, false); }
