@@ -1359,8 +1359,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
-            lastHurtTick = tickCount;
-            combat.danger.landed(source);
+            lastHurtTick = tickCount; combat.danger.landed(source);
             CompanionHappeningEvents.playerHit(this, source);
             // A touch from the player turns his eyes to him (CompanionGaze, owner 29.10).
             if (!level().isClientSide && source.getEntity() instanceof ServerPlayer player && player.getUUID().equals(ownerId)) gazeTalk();
