@@ -153,6 +153,21 @@ public final class CompanionDanger {
     }
 
     /**
+     * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
+     * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of
+     * a pit (CompanionEntityGoals.RecoverRouteGoal), which lets go of him while this is true; neither of the two would get a turn, and nobody would ask whether he was struck
+     * (run y44on, seed 20261031: fifteen blows in 290 ticks after a trip's alarm, no stroke back). With the setting off, never; unarmed on a task he does not fight
+     * (CompanionCombat.unarmedOnTask), he walks off.
+     */
+    boolean fights() {
+        if (!on) return false;
+        // The foe that struck him came after the last look (the half second, the second with nothing in sight): looked at again, so that the crowd it belongs to is weighed too.
+        if (c.getLastHurtByMob() != null && !foes.contains(c.getLastHurtByMob())) looked = Long.MIN_VALUE / 2;
+        look(c.level().getGameTime());
+        return !overwhelming() && !c.combat.unarmedOnTask() && struckByFoeOnHim();
+    }
+
+    /**
      * A crowd twice his gear and more (the reserve at full health: wounds alone make no crowd overwhelming, they make him fight from a corner all the more) or a boss: the only danger that sends him off a mine trip. Below it he fights as with no danger sense and a wound still sends him up
      * (CompanionExpeditionFight.fleeable); an alarm at every crowd above his reserve sent him up for ordinary skirmishes (mine series on 1210aac28, scenarios mobs and water), and in a cave
      * episode, with a breach being sealed or the cave looked over, left the breach open and shunned the cave's air, so the mine was cut back to above it and the way down was lost
@@ -399,8 +414,13 @@ public final class CompanionDanger {
      * A blow from before it says nothing of it, nor does one of a foe that stood on him as it began: a wounded man in good gear outruns zombies, which a corner at the first blow would hold among them.
      */
     private boolean struckSinceBackOff() {
+        return c.getLastHurtByMobTimestamp() - backOffTick >= BLOW_GRACE && struckByFoeOnHim();
+    }
+
+    /** A foe in sight within {@link #ON_HIM} struck him with its own hand lately (the game's last damage source, kept forty ticks; an arrow or a blast is not one). */
+    private boolean struckByFoeOnHim() {
         var source = c.getLastDamageSource();
-        if (source == null || !source.is(DamageTypes.MOB_ATTACK) || c.getLastHurtByMobTimestamp() - backOffTick < BLOW_GRACE) return false;
+        if (source == null || !source.is(DamageTypes.MOB_ATTACK)) return false;
         var attacker = c.getLastHurtByMob();
         for (Mob foe : foes) if (foe == attacker && foe.isAlive() && c.distanceToSqr(foe) < ON_HIM * ON_HIM) return true;
         return false;
