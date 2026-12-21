@@ -43,6 +43,8 @@ public final class CompanionTaskBoard {
             case "resume_pickaxes" -> resumePickaxes(c, shown);
             case "cancel_work" -> {
                 if (shown.work() <= 0 || c.activeWorkId() != shown.work()) return;
+                // A cancel: a «всё» smelt it cuts only collects what is in the furnaces.
+                c.batches().endChains();
                 if (c.goals().ownsWork(shown.work())) c.goals().cancel();
                 else if (c.autonomy().running()) c.autonomy().setEnabled(false);
                 else c.stopGatheringForPlayer();
