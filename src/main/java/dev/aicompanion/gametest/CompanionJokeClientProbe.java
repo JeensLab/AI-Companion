@@ -11,6 +11,8 @@ import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.Registries;
@@ -29,6 +31,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.sound.PlayStreamingSourceEvent;
 import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 /** Opt-in real-client integration probe in its own offline world. Excluded from the release JAR with gametest/. */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
@@ -92,16 +95,27 @@ public final class CompanionJokeClientProbe {
                 blocked(mc, speaker, "player out of earshot", () -> mc.player.setPos(home.add(60, 0, 0)));
                 check(!CompanionVoiceAudio.audible(speaker), "Probe player was not out of earshot");
                 mc.player.setPos(home);
+                OpenRouterConfig.JOKES.set(false);
+                testWalk(mc, speaker, true);
+                phase = 8;
+            } else if (phase == 8 && speaker.isRoaming() && speaker.distanceTo(mc.player) > 16 && !filesLoading()) {
                 prepare(mc, speaker);
-                invokeTick();
-                deliveryStarted = mc.level.getGameTime(); phase = 2;
+                OpenRouterConfig.SHORT_MURMURS.set(false);
+                OpenRouterConfig.VOICE_DISTANCE.set(8);
+                check(!CompanionVoiceAudio.audible(speaker), "Expected a distant walker");
+                deliveryStarted = mc.level.getGameTime();
+                dev.aicompanion.client.CompanionPreferences.sync();
+                phase = 2;
             } else if (phase == 2 && historyContainsJoke()) {
+                check(CompanionVoiceAudio.audible(speaker) && speaker.isRoaming(), "Joke told too far away or roaming was cancelled");
                 check(lastJoke() >= deliveryStarted, "Quiet scene did not deliver a joke: " + lastJoke() + " < " + deliveryStarted);
                 check(historyContainsJoke(), "Joke did not reach the actual conversation history");
                 check(!conversation().ready(mc.level.getGameTime()), "Joke did not reserve the conversation pause");
                 check(conversation().nextOpportunity() >= mc.level.getGameTime() + CompanionConversation.MIN_GAP,
                         "Joke did not reserve the full initiative interval");
+                testWalk(mc, speaker, false);
                 checkSettings(mc);
+                AICompanionMod.LOGGER.info("JOKE_APPROACH_PASSED: entered voice range before telling the joke and kept roaming");
                 prepare(mc, speaker);
                 var wav = CompanionFaceRenderProbe.class.getDeclaredMethod("wav", int.class, boolean.class);
                 wav.setAccessible(true);
@@ -124,7 +138,9 @@ public final class CompanionJokeClientProbe {
                 openFileScreen(mc); press(mc, "Перезагрузить"); phase = 3;
             } else if (phase == 3 && !filesLoading()) {
                 check(fileStatus().contains("Из файла: 1"), "File was not loaded through UI");
-                prepare(mc, speaker); OpenRouterConfig.MACOS_VOICE.set(true); OpenRouterConfig.MACOS_VOICE.save();
+                prepare(mc, speaker);
+                var voice = net.minecraft.Util.getPlatform() == net.minecraft.Util.OS.WINDOWS ? OpenRouterConfig.WINDOWS_VOICE : OpenRouterConfig.MACOS_VOICE;
+                voice.set(true); voice.save();
                 deliveryStarted = mc.level.getGameTime(); soundStarted = false; invokeTick(); phase = 4;
             } else if (phase == 4 && lastJoke() >= deliveryStarted) {
                 check(field(OpenRouterClient.class, "HISTORY").get(null).toString().contains("Внимание, анекдот. " + LONG_STORY), "Custom story announcement or full text missing from history");
@@ -158,6 +174,20 @@ public final class CompanionJokeClientProbe {
         } catch (Exception | AssertionError error) { fail(mc, error.toString()); }
     }
 
+    /** Set up a distant walker in the disposable world, then restore following for the audio checks. */
+    private static void testWalk(Minecraft mc, CompanionEntity speaker, boolean start) {
+        var server = mc.getSingleplayerServer();
+        var playerId = mc.player.getUUID();
+        var speakerId = speaker.getUUID();
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            if (player == null || !(player.serverLevel().getEntity(speakerId) instanceof CompanionEntity walker)) return;
+            if (!start) { walker.setFollowing(true); return; }
+            walker.teleportTo(player.getX() + 24, player.getY(), player.getZ());
+            walker.startRoaming();
+        });
+    }
+
     private static void prepare(Minecraft mc, CompanionEntity speaker) throws Exception {
         mc.setScreen(null); OpenRouterConfig.JOKES.set(true); OpenRouterConfig.AUTONOMOUS_SPEECH.set(true);
         OpenRouterConfig.SHORT_MURMURS.set(true); OpenRouterConfig.JOKE_INTERVAL_MINUTES.set(5);
@@ -176,9 +206,14 @@ public final class CompanionJokeClientProbe {
         var constructor = Class.forName("dev.aicompanion.client.CompanionJokeScreen").getDeclaredConstructor(Screen.class);
         constructor.setAccessible(true); mc.setScreen((Screen) constructor.newInstance((Screen)null));
     }
+    // The controls of a settings group live in the rows of a scrolling list.
+    private static Stream<GuiEventListener> controls(GuiEventListener element) {
+        return element instanceof ContainerEventHandler group
+                ? group.children().stream().flatMap(CompanionJokeClientProbe::controls) : Stream.of(element);
+    }
     private static void press(Minecraft mc, String text) {
-        mc.screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().equals(text))
-                .map(Button.class::cast).findFirst().orElseThrow().onPress();
+        controls(mc.screen).filter(c -> c instanceof Button b && b.getMessage().getString().equalsIgnoreCase(text))
+                .map(Button.class::cast).findFirst().orElseThrow(() -> new AssertionError("Missing button: " + text)).onPress();
     }
     private interface Change { void run() throws Exception; }
     private static void blocked(Minecraft mc, CompanionEntity speaker, String label, Change change) throws Exception {
@@ -191,16 +226,14 @@ public final class CompanionJokeClientProbe {
     }
     private static void checkSettings(Minecraft mc) throws Exception {
         mc.setScreen(new dev.aicompanion.client.settings.CompanionSettingsScreen(null));
+        press(mc, "Все настройки");
         press(mc, "Общение");
         press(mc, "Реплики и анекдоты");
-        var screen = mc.screen;
-        Button toggle = screen.children().stream().filter(c -> c instanceof Button b && b.getMessage().getString().equals("Рассказывать анекдоты"))
-                .map(Button.class::cast).findFirst().orElseThrow();
-        toggle.onPress(); check(!OpenRouterConfig.JOKES.get(), "UI did not disable jokes");
+        press(mc, "Рассказывать анекдоты"); check(!OpenRouterConfig.JOKES.get(), "UI did not disable jokes");
         press(mc, "Рассказывать анекдоты"); check(OpenRouterConfig.JOKES.get(), "UI did not enable jokes");
         // The pause is a number field (idea NUMIN): a number in range is kept as typed, a wrong one brings back the opening value.
         int opened = OpenRouterConfig.JOKE_INTERVAL_MINUTES.get();
-        EditBox interval = screen.children().stream().filter(c -> c instanceof EditBox e && e.getMessage().getString().equals("Пауза между анекдотами, мин."))
+        EditBox interval = controls(mc.screen).filter(c -> c instanceof EditBox e && e.getMessage().getString().equals("Пауза между анекдотами, мин."))
                 .map(EditBox.class::cast).findFirst().orElseThrow();
         interval.setValue("10"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 10, "UI did not change interval");
         interval.setValue("60"); check(OpenRouterConfig.JOKE_INTERVAL_MINUTES.get() == 60, "UI did not take the maximum interval");

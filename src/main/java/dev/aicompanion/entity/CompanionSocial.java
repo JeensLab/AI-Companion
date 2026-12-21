@@ -15,6 +15,7 @@ final class CompanionSocial {
     private final CompanionEntity owner;
     private final Map<String, Long> seen = new LinkedHashMap<>();
     private long nextSpeech;
+    long jokeWalkUntil;
     private boolean initialized;
     private int timeBand = -1;
     private boolean rain;
@@ -31,6 +32,17 @@ final class CompanionSocial {
     final CompanionFoeSight foeSight;
     final CompanionGrumble grumble = new CompanionGrumble();
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
+
+    boolean approachForJoke() {
+        if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
+                || !sociallySafe() || owner.isVisiblyBusy() || CompanionEvents.guideBusy(owner) || owner.autonomy.staysAtWork()
+                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING) return false;
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return player != null && player.isAlive() && !player.isSpectator() && !player.isOnFire() && !player.isInLava()
+                && owner.distanceToSqr(player) >= voice * voice;
+    }
+
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
