@@ -277,6 +277,14 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
+            String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
+                    ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."
+                    : "Играть у костра выключено в настройках поведения.";
+            OpenRouterClient.recordSpokenLine(answer);
+            addVoiceReply(answer, trace, "guitar_mood_help");
+            return;
+        }
         if (command.startsWith("companion place point ")) {
             pointMarker(command.substring("companion place point ".length()), trace);
             return;
