@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -78,13 +79,16 @@ public final class CompanionDangerWorkTests {
         });
     }
 
-    /** The crowd comes to a tree with two logs down, a sapling for its stump in the bag: he goes over to the other tree, not back to the stump. */
-    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 700)
+    /**
+     * The crowd comes to a tree with two logs down, a sapling for its stump in the bag: he goes over to the other tree, not back to the stump. The crowd
+     * gone, he fells the rest and the stump gets its sapling.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 900)
     public static void theStumpOfATreeLeftToACrowdDoesNotCallHimBack(GameTestHelper h) {
         BlockPos held = new BlockPos(10, 1, 16), free = new BlockPos(28, 1, 16);
         h.setBlock(held.above(TRUNK), Blocks.OAK_LOG);
         h.setBlock(held.above(TRUNK + 1), Blocks.OAK_LOG);
-        var rig = order(h, new BlockPos(14, 1, 16), 4, held, free);
+        var rig = order(h, new BlockPos(14, 1, 16), 2 * TRUNK + 2, held, free);
         var c = rig.companion();
         // The bedrock of the scene grows nothing.
         h.setBlock(held.below(), Blocks.DIRT);
@@ -96,10 +100,109 @@ public final class CompanionDangerWorkTests {
             if (crowd.isEmpty() && standing(h, held) == TRUNK - 2) crowd.addAll(row(h, c, new BlockPos(7, 1, 15)));
             h.assertTrue(times[0] < 2, "He went back to the crowd: " + c.getLastTaskResult());
         });
+        // succeedWhen tries again after an assertion: what was wrong at the turn of the scene is kept.
+        String[] wrong = {null};
+        boolean[] gone = {false};
         h.succeedWhen(() -> {
             h.assertTrue(standing(h, free) == 0, "The tree with nobody by it stands: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
-            h.assertTrue(times[0] == 1 && h.getBlockState(held.above(TRUNK + 1)).is(Blocks.OAK_LOG), "He did not leave the first tree half felled: the scene proves nothing");
+            if (!gone[0]) {
+                gone[0] = true;
+                if (times[0] != 1 || !h.getBlockState(held.above(TRUNK + 1)).is(Blocks.OAK_LOG)) wrong[0] = "He did not leave the first tree half felled: the scene proves nothing";
+                crowd.forEach(Zombie::discard);
+            }
+            h.assertTrue(wrong[0] == null, wrong[0]);
+            h.assertTrue(h.getBlockState(held).is(Blocks.OAK_SAPLING), "No sapling on the stump: " + c.getLastTaskResult());
         });
+    }
+
+    /**
+     * A log rolled off to the crowd: he lets it lie and gets the one he was asked for from the rest of the tree, which nobody is near. With the crowd
+     * gone he picks it up at once.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 550)
+    public static void aLogByACrowdIsLeftAndMadeUpForFromTheTree(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16);
+        var rig = order(h, new BlockPos(19, 1, 16), 1, tree);
+        var c = rig.companion();
+        var crowd = row(h, c, new BlockPos(3, 1, 15));
+        int[] times = approaches(h, c, crowd);
+        ItemEntity[] log = rolledOff(h, tree, 1, new BlockPos(7, 1, 16));
+        long id = c.activeWorkId();
+        String[] wrong = {null};
+        boolean[] gone = {false};
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            if (!gone[0]) {
+                gone[0] = true;
+                if (log[0] == null || !log[0].isAlive() || times[0] != 1 || !result.success()) wrong[0] = "He did not leave the log and take another: came up to the crowd " + times[0] + " times, " + result;
+                crowd.forEach(Zombie::discard);
+            }
+            h.assertTrue(wrong[0] == null, wrong[0]);
+            h.assertTrue(!log[0].isAlive(), "The log lies with nobody by it");
+        });
+    }
+
+    /** The last log of the only tree has rolled off to the crowd: he waits and says so, and does not end the order with «no more logs here». */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 650)
+    public static void theLastLogByACrowdIsWaitedFor(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16);
+        var rig = order(h, new BlockPos(19, 1, 16), TRUNK, tree);
+        var c = rig.companion();
+        var crowd = row(h, c, new BlockPos(3, 1, 15));
+        rolledOff(h, tree, TRUNK, new BlockPos(7, 1, 16));
+        long id = c.activeWorkId();
+        h.runAtTickTime(400, () -> {
+            h.assertTrue(standing(h, tree) == 0 && c.isWorking() && c.getLastTaskResult().contains("у врагов"), "He does not wait for the log: " + c.getLastTaskResult());
+            crowd.forEach(Zombie::discard);
+        });
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking() && result.success(), "The order is not done: " + result + ", " + c.getLastTaskResult());
+        });
+    }
+
+    /** A log he has let lie is asked for by name when the crowd has moved off: he goes for it at once. */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 600)
+    public static void aLogHeLetLieIsPickedUpWhenAskedFor(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16);
+        var rig = order(h, new BlockPos(19, 1, 16), 1, tree);
+        var c = rig.companion();
+        var crowd = row(h, c, new BlockPos(3, 1, 15));
+        ItemEntity[] log = rolledOff(h, tree, 1, new BlockPos(7, 1, 16));
+        long id = c.activeWorkId();
+        String[] wrong = {null};
+        boolean[] asked = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(asked[0] || c.workResult(id) != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult());
+            if (!asked[0]) {
+                asked[0] = true;
+                // Behind a wall, out of his sight, but there: too many for him still.
+                for (int x = 24; x < 32; x++) for (int y = 1; y < 4; y++) h.setBlock(new BlockPos(x, y, 26), Blocks.STONE);
+                for (int z = 26; z < 32; z++) for (int y = 1; y < 4; y++) h.setBlock(new BlockPos(24, y, z), Blocks.STONE);
+                BlockPos off = h.absolutePos(new BlockPos(30, 1, 30));
+                crowd.forEach(foe -> foe.moveTo(off.getX() + .5, off.getY(), off.getZ() + .5));
+                if (log[0] == null || !log[0].isAlive()) wrong[0] = "He has the log already: the scene proves nothing";
+                CompanionEvents.executeAction(rig.player(), "pick_up", "minecraft:oak_log", 1);
+            }
+            h.assertTrue(wrong[0] == null, wrong[0]);
+            h.assertTrue(!log[0].isAlive(), "The log he was asked for lies: " + c.getLastTaskResult());
+        });
+    }
+
+    /** The {@code n}-th log to fall from the trunk is moved to this place as it falls. */
+    private static ItemEntity[] rolledOff(GameTestHelper h, BlockPos trunk, int n, BlockPos to) {
+        ItemEntity[] log = {null};
+        BlockPos at = h.absolutePos(to);
+        h.onEachTick(() -> {
+            if (log[0] != null || standing(h, trunk) != TRUNK - n) return;
+            log[0] = h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(trunk)).inflate(2, TRUNK + 2, 2),
+                    item -> item.getItem().is(Items.OAK_LOG)).stream().max(java.util.Comparator.comparingInt(ItemEntity::getId)).orElse(null);
+            if (log[0] == null) return;
+            log[0].setDeltaMovement(0, 0, 0);
+            log[0].teleportTo(at.getX() + .5, at.getY() + .1, at.getZ() + .5);
+        });
+        return log;
     }
 
     /** The crowd keeps its eight blocks off, he fells the tree and does not back off: the player who looks into his bag for a second does not make him leave the tree. */
