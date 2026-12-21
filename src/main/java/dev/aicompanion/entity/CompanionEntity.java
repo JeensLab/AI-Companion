@@ -1343,8 +1343,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** A gate he opened is shut, an iron door's lever put back, when he dies or is discarded in the middle of it (a goal is not stopped then); a portal does the same in changeDimension. A logout or a chunk unload does not come here. */
     @Override public void remove(net.minecraft.world.entity.Entity.RemovalReason reason) {
-        gateGoal.removed();
-        super.remove(reason);
+        gateGoal.removed(); super.remove(reason);
     }
 
     /** Food in the bag heals, like a player who eats: nothing is conjured, the food is eaten (review 22.10: he never healed). */
