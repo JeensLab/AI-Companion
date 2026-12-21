@@ -14,6 +14,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,6 +54,8 @@ public final class CompanionChopHelp {
     private CompanionAutonomy.Deed next;
     /** The logs he carried when the help began, by item: only what is over these goes to the player. */
     private final Map<Item, Integer> own = new LinkedHashMap<>();
+    /** Logs of his own harvest taken into the bag since the help began: what is put there otherwise is not his to give away. */
+    private final Map<Item, Integer> picked = new HashMap<>();
 
     CompanionChopHelp(CompanionEntity c) { this.c = c; }
 
@@ -91,6 +94,14 @@ public final class CompanionChopHelp {
     BlockPos foot() { return foot; }
     /** A log of a tree the player is at: left to him while the help runs. */
     boolean players(BlockPos pos) { return helping && trees.contains(pos); }
+    /** A stack of his harvest went into the bag. */
+    void pickedUp(ItemStack stack, int count) { if (helping && stack.is(ItemTags.LOGS)) picked.merge(stack.getItem(), count, Integer::sum); }
+    /** His deeds keep him at his workplace: a player who went off from it and from the tree is not trailed with the logs. */
+    boolean left(ServerPlayer player) {
+        if (!c.autonomy.staysAtWork()) return false;
+        BlockPos at = player.blockPosition(), work = c.autonomy.workArea();
+        return !at.closerThan(foot, RANGE) && (work == null || !at.closerThan(work, RANGE));
+    }
 
     /** He picked a tree: said once a help, and only when there is one for him. */
     void treeTaken() {
@@ -109,7 +120,9 @@ public final class CompanionChopHelp {
             // The logs go to the player when he is through: while he is still at it, Oleg waits beside him (a full load is given at once).
             if (level.getGameTime() - lastBroken <= PAUSE_TICKS && total() < MAX_LOGS) return true;
         }
-        if (c.hasActiveWorkOrder() || c.isSelfRescuing() || !c.canWorkNow() || c.getTarget() != null || c.isSleeping() || c.campfire().active()) return true;
+        // In a seat he waits: a work of his own would take him out of the player's boat.
+        if (c.isPassenger() || c.hasActiveWorkOrder() || c.isSelfRescuing() || !c.canWorkNow() || c.getTarget() != null || c.isSleeping() || c.campfire().active()) return true;
+        if (next == HELP_GIVE && left(player)) { end(true); return false; }
         var deed = next;
         next = null;
         c.autonomy.begin(player, deed);
@@ -120,14 +133,21 @@ public final class CompanionChopHelp {
         long now = level.getGameTime();
         if (!enabled || broken < START_LOGS || now - lastBroken > PAUSE_TICKS || now < restUntil || level.dimension() != dimension) return false;
         ServerPlayer player = c.getOwnerPlayer();
-        if (player == null || c.autonomy.playerStopped() || !c.isFollowing() || c.isRoaming() || !c.hasRoomForLogs()
+        if (player == null || c.autonomy.playerStopped() || !c.isFollowing() || c.isRoaming() || !freeCell()
                 || !CompanionActivityOffers.free(player, c, RANGE)) return false;
         helping = true;
         said = false;
         next = HELP_CHOP;
         own.clear();
         own.putAll(logs());
+        picked.clear();
         return tick(level);
+    }
+
+    /** A part stack of logs is no room: the neighbour tree may be of another wood, and he would only hack at it. */
+    private boolean freeCell() {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) return true;
+        return false;
     }
 
     /** A step of the help ended: another tree while the player is still at his, else the logs go to him. */
@@ -135,7 +155,7 @@ public final class CompanionChopHelp {
         if (!helping) return;
         if (result.status() == CompanionActionResult.Status.CANCELLED) { interrupt(); return; }
         boolean any = !gathered().isEmpty();
-        if (was == HELP_CHOP && result.success() && c.level().getGameTime() - lastBroken <= PAUSE_TICKS && total() < MAX_LOGS) next = HELP_CHOP;
+        if (was == HELP_CHOP && result.success() && c.level().getGameTime() - lastBroken <= PAUSE_TICKS && total() < MAX_LOGS && freeCell()) next = HELP_CHOP;
         // A hand-over that failed is not tried again: the logs stay with him.
         else if (any && (was == HELP_CHOP || result.success())) next = HELP_GIVE;
         // Nothing to show for it: not taken up again at once.
@@ -150,6 +170,7 @@ public final class CompanionChopHelp {
         next = null;
         broken = 0;
         own.clear();
+        picked.clear();
         if (rest) restUntil = c.level().getGameTime() + REST_TICKS;
     }
 
@@ -161,7 +182,7 @@ public final class CompanionChopHelp {
 
     private Map<Item, Integer> gathered() {
         Map<Item, Integer> over = logs();
-        over.replaceAll((item, count) -> count - own.getOrDefault(item, 0));
+        over.replaceAll((item, count) -> Math.min(count - own.getOrDefault(item, 0), picked.getOrDefault(item, 0)));
         over.values().removeIf(count -> count <= 0);
         return over;
     }

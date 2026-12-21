@@ -77,7 +77,9 @@ final class CompanionLoot {
     void drop(BlockPos pos, List<ItemStack> drops) {
         if (!(owner.level() instanceof ServerLevel level)) return;
         collecting = true;
-        sites.addLast(new Site(pos.immutable(), drops.stream().map(ItemStack::copy).toList(), level.getGameTime() + 20 * 300));
+        // Cut while helping with a tree: a log lying there later may as well be the player's, none is taken back by its place.
+        boolean helping = owner.autonomy.chopHelp.helping();
+        sites.addLast(new Site(pos.immutable(), drops.stream().filter(stack -> !(helping && stack.is(ItemTags.LOGS))).map(ItemStack::copy).toList(), level.getGameTime() + 20 * 300));
         while (sites.size() > 256) sites.removeFirst();
         rescanUntil = level.getGameTime() + 40;
         for (ItemStack stack : drops) if (!stack.isEmpty()) {
@@ -111,6 +113,8 @@ final class CompanionLoot {
         if (item.getTarget() != null && !item.getTarget().equals(owner.getOwnerId())) return false;
         // Thrown by someone (the player dropping cobblestone by his pit): not his harvest (review 22.10, М3).
         if (item.getOwner() != null) return false;
+        // While he helps with a tree, an untagged log is the player's, wherever it lies.
+        if (owner.autonomy.chopHelp.helping() && item.getItem().is(ItemTags.LOGS)) return false;
         // Vanilla can merge our item INTO an older, untagged stack. Recover the survivor
         // from the real harvest location and type, instead of silently losing its UUID.
         for (Site site : sites) if (site.pos.getCenter().distanceToSqr(item.position()) < 9
@@ -154,6 +158,7 @@ final class CompanionLoot {
             int moved = before - offered.getCount();
             if (moved == 0) continue;
             if (item.getItem().is(ItemTags.LOGS)) collectedLogs += moved;
+            owner.autonomy.chopHelp.pickedUp(item.getItem(), moved);
             if (item.getItem().is(ItemTags.STONE_TOOL_MATERIALS)) collectedStone += moved;
             if (CompanionTools.soilItem(item.getItem())) collectedSoil += moved;
             for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose() && ground == owner.gathering.ground && ground.counts(item.getItem())) collectedLoose[ground.ordinal()] += moved;

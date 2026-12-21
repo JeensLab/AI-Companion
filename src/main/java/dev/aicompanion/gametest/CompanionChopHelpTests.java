@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -35,10 +36,22 @@ public final class CompanionChopHelpTests {
         // Logs lying round the free trunk, as the player's own would: not his to pick up while he helps.
         for (Vec3 at : new Vec3[]{new Vec3(21.5, 1, 16.5), new Vec3(22.5, 1, 15.5), new Vec3(22.5, 1, 17.5), new Vec3(23.5, 1, 16.5)})
             h.spawnItem(Items.SPRUCE_LOG, (float) at.x, (float) at.y, (float) at.z);
+        // Logs of the very wood he cuts, two blocks off the trunk: within the reach of his recovery of merged drops.
+        h.spawnItem(Items.OAK_LOG, 24.5F, 1, 16.5F);
+        h.spawnItem(Items.OAK_LOG, 22.5F, 1, 18.5F);
         h.runAtTickTime(5, () -> chop(h, c, PLAYERS, 1, 3));
+        // The player puts logs into Oleg's bag while the help runs: they are not what Oleg gathered.
+        boolean[] put = {false};
+        long[] given = {-1};
+        h.onEachTick(() -> {
+            if (!put[0] && helps(c) == 1) { put[0] = true; c.setItem(5, new ItemStack(Items.OAK_LOG, 16)); }
+            if (given[0] < 0 && gifts(h, Items.OAK_LOG) > 0) given[0] = h.getTick();
+        });
         h.succeedWhen(() -> {
             h.assertTrue(gifts(h, Items.OAK_LOG) == 4, "Not the four logs at the player's feet: " + gifts(h, Items.OAK_LOG) + ", " + state(c));
-            h.assertTrue(gifts(h, Items.BIRCH_LOG) == 0 && count(c, Items.BIRCH_LOG) == 5 && count(c, Items.OAK_LOG) == 0, "His own stock was touched: " + c.getStoredItemsSummary());
+            h.assertTrue(h.getTick() - given[0] >= 100, "Looking whether he goes for the player's logs after the help");
+            h.assertTrue(lying(h, Items.OAK_LOG) == 2, "He took the oak logs off the ground: " + lying(h, Items.OAK_LOG));
+            h.assertTrue(gifts(h, Items.BIRCH_LOG) == 0 && count(c, Items.BIRCH_LOG) == 5 && count(c, Items.OAK_LOG) == 16, "His own stock was touched: " + c.getStoredItemsSummary());
             h.assertTrue(standing(h, FREE, 1, 4) == 0, "The neighbour tree stands");
             h.assertTrue(standing(h, PLAYERS, 4, 5) == 2, "The player's tree was chopped");
             h.assertTrue(count(c, Items.SPRUCE_LOG) == 0, "He took the logs off the ground: " + c.getStoredItemsSummary());
@@ -145,6 +158,62 @@ public final class CompanionChopHelpTests {
         });
     }
 
+    /** A part stack of another wood in a full bag is no room for the neighbour tree: he does not start. */
+    @GameTest(template = "empty", batch = "chop_help", timeoutTicks = 300)
+    public static void withNoFreeCellHeDoesNotHelp(GameTestHelper h) {
+        CompanionEntity c = trees(h);
+        for (int slot = 1; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        c.setItem(0, new ItemStack(Items.BIRCH_LOG, 5));
+        h.runAtTickTime(5, () -> chop(h, c, PLAYERS, 1, 3));
+        noHelp(h, c);
+    }
+
+    /** «Стой» between his tree and the hand-over, when no deed of his runs: the logs stay with him. */
+    @GameTest(template = "empty", batch = "chop_help", timeoutTicks = 1600)
+    public static void anOrderBeforeTheHandOverEndsTheHelp(GameTestHelper h) {
+        CompanionEntity c = trees(h);
+        keepsTheLogs(h, c, () -> h.assertTrue(CompanionEvents.executeAction(owner(h, c), "wait", "", 1).success(), "The order was refused"));
+    }
+
+    /** He sits in the player's boat when the time to hand over comes: he does not jump out for it. */
+    @GameTest(template = "empty", batch = "chop_help", timeoutTicks = 1600)
+    public static void inThePlayersBoatHeDoesNotGetOutToHandOver(GameTestHelper h) {
+        CompanionEntity c = trees(h);
+        keepsTheLogs(h, c, () -> {
+            Boat boat = new Boat(h.getLevel(), c.getX(), c.getY(), c.getZ());
+            h.getLevel().addFreshEntity(boat);
+            h.assertTrue(owner(h, c).startRiding(boat, true) && c.startRiding(boat), "Nobody got into the boat");
+        });
+    }
+
+    /** His deeds keep him at his workplace and the player went off: he does not trail after him with the logs. */
+    @GameTest(template = "empty", batch = "chop_help", timeoutTicks = 1600)
+    public static void thePlayerGoneHeStaysAtHisWorkWithTheLogs(GameTestHelper h) {
+        CompanionEntity c = trees(h);
+        c.autonomy().setEnabled(true);
+        keepsTheLogs(h, c, () -> {
+            Vec3 away = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(30, 1, 30)));
+            owner(h, c).teleportTo(away.x, away.y, away.z);
+        });
+    }
+
+    /** {@code then} happens when his tree is down and he waits for the player to be through; past that pause nothing is handed over. */
+    private static void keepsTheLogs(GameTestHelper h, CompanionEntity c, Runnable then) {
+        h.runAtTickTime(5, () -> chop(h, c, PLAYERS, 1, 3));
+        long[] since = {-1};
+        int[] idle = {0};
+        h.onEachTick(() -> {
+            // Between two deeds of the help he is free for a second at most: three in a row are the wait for the player.
+            idle[0] = !c.autonomy().running() && count(c, Items.OAK_LOG) == 4 ? idle[0] + 1 : 0;
+            if (since[0] < 0 && helps(c) == 1 && idle[0] == 60) { since[0] = h.getTick(); then.run(); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(since[0] >= 0 && h.getTick() - since[0] >= 700, "Looking whether he keeps the logs: " + state(c));
+            // With his deeds on he may use the wood himself afterwards.
+            h.assertTrue(gifts(h, Items.OAK_LOG) == 0 && (c.autonomy().enabled() || count(c, Items.OAK_LOG) == 4), "He handed the logs over: " + state(c));
+        });
+    }
+
     private static CompanionEntity trees(GameTestHelper h) {
         CompanionEntity c = setup(h);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
@@ -187,6 +256,13 @@ public final class CompanionChopHelpTests {
     private static int gifts(GameTestHelper h, Item item) {
         AABB area = new AABB(h.absolutePos(BlockPos.ZERO)).expandTowards(32, 8, 32);
         return h.getLevel().getEntitiesOfClass(ItemEntity.class, area, drop -> drop.getPersistentData().getBoolean("aicompanion:gift") && drop.getItem().is(item))
+                .stream().mapToInt(drop -> drop.getItem().getCount()).sum();
+    }
+
+    /** Logs on the ground that are no gift of his. */
+    private static int lying(GameTestHelper h, Item item) {
+        AABB area = new AABB(h.absolutePos(BlockPos.ZERO)).expandTowards(32, 8, 32);
+        return h.getLevel().getEntitiesOfClass(ItemEntity.class, area, drop -> !drop.getPersistentData().getBoolean("aicompanion:gift") && drop.getItem().is(item))
                 .stream().mapToInt(drop -> drop.getItem().getCount()).sum();
     }
 

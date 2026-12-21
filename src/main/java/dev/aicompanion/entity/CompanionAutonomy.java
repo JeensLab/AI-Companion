@@ -492,6 +492,7 @@ public final class CompanionAutonomy {
             return;
         }
         if (!enabled && !own) { drop("disabled"); return; }
+        if (deed == Deed.HELP_GIVE && chopHelp.left(player)) { drop("player_left"); return; }
         if (deed == Deed.FISH && (fishingMinutes == 0 || owner.distanceToSqr(player) > 16 * 16)) {
             drop("fishing_break_over");
             return;
