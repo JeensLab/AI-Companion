@@ -32,7 +32,8 @@ import static dev.aicompanion.client.CompanionBubbleTurns.*;
 /**
  * His words in a bubble beside his head, with a tail to him. A line is wrapped and measured once, when said; a frame only draws the
  * ready lines. Seen while the camera sees him, within 24 blocks; drawn after the world without a depth test, like the health bar,
- * so a wall or a ceiling beside him does not cut it. Which line and for how long: {@link CompanionBubbleTurns}. Client thread only.
+ * so a wall or a ceiling beside him does not cut it. Which line, for how long and where it stands: {@link CompanionBubbleTurns}.
+ * Client thread only.
  */
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionSpeechBubble {
@@ -44,7 +45,8 @@ public final class CompanionSpeechBubble {
     private static final double RANGE = 24;
     /** Ticks in a row out of sight before it goes, so a passing corner does not blink it. */
     private static final int HIDDEN_AFTER = 5;
-    private static final int BACKGROUND = 0xB0101316;
+    /** Thin enough to make out what is behind: without a depth test it lies over nearer mobs and walls too. */
+    private static final int BACKGROUND = 0x70101316;
 
     private static final CompanionBubbleTurns<Bubble> TURNS = new CompanionBubbleTurns<>();
     private static Object world;
@@ -53,14 +55,15 @@ public final class CompanionSpeechBubble {
     private static long now;
     private static int unseen = HIDDEN_AFTER;
 
-    /** A line laid out: its wrapped text and the body's size; {@code side} 1 right, -1 left, 0 not chosen yet. */
+    /** A line laid out: its wrapped text, the body's size and his name's width; {@code side} as {@link CompanionBubbleTurns#side}. */
     private static final class Bubble {
         final List<FormattedCharSequence> lines;
-        final float width, height, tip, gap;
+        final float width, height;
+        final int name;
         int side;
 
-        Bubble(List<FormattedCharSequence> lines, float width, float height, float tip, float gap) {
-            this.lines = lines; this.width = width; this.height = height; this.tip = tip; this.gap = gap;
+        Bubble(List<FormattedCharSequence> lines, float width, float height, int name) {
+            this.lines = lines; this.width = width; this.height = height; this.name = name;
         }
     }
 
@@ -75,7 +78,10 @@ public final class CompanionSpeechBubble {
     /** A warning, over whatever is shown. */
     static void warned(String text, String trace, CompletableFuture<Void> voice) { add(Kind.WARNING, trace, text, text, voice); }
 
-    /** The «хм» of thinking: seen only until its sound ends and only while nothing else is. Returns {@code voice}. */
+    /**
+     * The «хм» of thinking, seen only while its sound goes on and nothing else is: the {@code mayStart} of its playback must call
+     * {@code sounding("", line)} before it returns true. Returns {@code voice}.
+     */
     static CompletableFuture<Void> filler(String line, CompletableFuture<Void> voice) {
         add(Kind.FILLER, "", line, line, voice);
         return voice;
@@ -99,8 +105,8 @@ public final class CompanionSpeechBubble {
         var lines = fit(split, MAX_LINES).stream().map(line -> FormattedCharSequence.forward(line, Style.EMPTY)).toList();
         int widest = 0;
         for (var line : lines) widest = Math.max(widest, font.width(line));
-        int name = font.width(CompanionChatScreen.companionName());
-        return new Bubble(lines, 2 * PADDING + widest * TEXT_SCALE, 2 * PADDING + lines.size() * 10 * TEXT_SCALE, tip(name), gap(name));
+        return new Bubble(lines, 2 * PADDING + widest * TEXT_SCALE, 2 * PADDING + lines.size() * 10 * TEXT_SCALE,
+                font.width(CompanionChatScreen.companionName()));
     }
 
     /** His lines that come from the server, not through the chat screen: «Олег: …» as a system message. */
@@ -108,7 +114,12 @@ public final class CompanionSpeechBubble {
     public static void chat(ClientChatReceivedEvent.System event) {
         if (event.isOverlay()) return;
         String text = event.getMessage().getString(), prefix = CompanionChatScreen.companionName() + ": ";
-        if (text.startsWith(prefix)) said(text.substring(prefix.length()));
+        if (!text.startsWith(prefix)) {
+            // A LAN guest's configured name does not reach his companion on the host: ask the entity itself.
+            var speaker = text.contains(": ") ? CompanionVoiceAudio.speaker() : null;
+            if (speaker == null || !text.startsWith(prefix = speaker.getName().getString() + ": ")) return;
+        }
+        said(text.substring(prefix.length()));
     }
 
     @SubscribeEvent
@@ -143,7 +154,7 @@ public final class CompanionSpeechBubble {
         unseen = HIDDEN_AFTER;
     }
 
-    /** Once a tick: finds him, picks the side for a new line and asks whether the camera sees him. */
+    /** Once a tick: finds him, picks the side and asks whether the camera sees him. */
     private static void look(Minecraft client, Bubble bubble) {
         if (companion == null || companion.isRemoved() || !companion.isAlive() || companion.level() != client.level)
             companion = CompanionVoiceAudio.speaker();
@@ -153,11 +164,8 @@ public final class CompanionSpeechBubble {
             unseen = HIDDEN_AFTER;
             return;
         }
-        if (bubble.side == 0) {
-            // Right of him, unless he stands in the right part of the screen; kept for this line, so it does not jump.
-            var way = companion.position().subtract(from).toVector3f();
-            bubble.side = -way.dot(camera.getLeftVector()) > 0.25F * way.dot(camera.getLookVector()) ? -1 : 1;
-        }
+        var way = companion.position().subtract(from).toVector3f();
+        bubble.side = side(bubble.side, -way.dot(camera.getLeftVector()), way.dot(camera.getLookVector()));
         boolean seen = open(companion, from, companion.getEyePosition()) || open(companion, from, companion.getBoundingBox().getCenter());
         unseen = seen ? 0 : Math.min(unseen + 1, HIDDEN_AFTER);
     }
@@ -184,33 +192,43 @@ public final class CompanionSpeechBubble {
         float y = (float) (Mth.lerp(partial, entity.yOld, entity.getY()) + anchor.y + 0.85D - from.y);
         float z = (float) (Mth.lerp(partial, entity.zOld, entity.getZ()) + anchor.z - from.z);
         var look = camera.getLookVector();
-        if (x * look.x + y * look.y + z * look.z < 0.3F) return;
-        float scale = 0.025F * CompanionRenderer.distanceFactor(entity);
+        float depth = x * look.x + y * look.y + z * look.z;
+        if (depth < 0.3F) return;
+        float factor = CompanionRenderer.distanceFactor(entity);
+        // Up close it keeps its size on screen instead of growing with him.
+        float size = Math.min(factor, depth / 6), scale = 0.025F * size;
+        var bubble = shown.payload();
+        // The screen's upper edge, a little inside it: a tall bubble moves down so that its beginning is read.
+        var up = camera.getUpVector();
+        float room = 0.95F * depth / event.getProjectionMatrix().m11() - (x * up.x + y * up.y + z * up.z);
+        float drop = drop(bubble.height - BOTTOM, room, scale);
         draw(client, new Matrix4f(event.getModelViewMatrix()).translate(x, y, z).rotate(camera.rotation()).scale(scale, -scale, scale),
-                shown.payload());
+                bubble, offset(bubble.name, factor, size, drop), tip(bubble.name) * factor / size, drop);
     }
 
-    private static void draw(Minecraft client, Matrix4f matrix, Bubble bubble) {
+    private static void draw(Minecraft client, Matrix4f matrix, Bubble bubble, float gap, float tip, float drop) {
         var buffers = client.renderBuffers().bufferSource();
         var type = RenderType.textBackgroundSeeThrough();
         var back = buffers.getBuffer(type);
         boolean right = bubble.side >= 0;
-        float x0 = right ? bubble.gap : -bubble.gap - bubble.width, x1 = x0 + bubble.width, y0 = BOTTOM - bubble.height;
+        float x0 = right ? gap : -gap - bubble.width, x1 = x0 + bubble.width, y1 = BOTTOM + drop, y0 = y1 - bubble.height;
         // The body with its corners cut, in three pieces that do not overlap: two layers of a translucent colour would show.
-        quad(back, matrix, x0 + 2, y0, x1 - 2, BOTTOM);
-        quad(back, matrix, x0, y0 + 2, x0 + 2, BOTTOM - 2);
-        quad(back, matrix, x1 - 2, y0 + 2, x1, BOTTOM - 2);
-        // The tail: a quad with two corners together, wound like the rest on either side.
+        quad(back, matrix, x0 + 2, y0, x1 - 2, y1);
+        quad(back, matrix, x0, y0 + 2, x0 + 2, y1 - 2);
+        quad(back, matrix, x1 - 2, y0 + 2, x1, y1 - 2);
+        // The tail: a quad with two corners together, wound like the rest on either side. It stays by his head; its base slides
+        // down only when the body's top has come below it.
+        float slide = Math.max(0, y0 + 2 - TAIL_TOP), top = TAIL_TOP + slide, bottom = TAIL_BOTTOM + slide;
         if (right) {
-            vertex(back, matrix, x0, TAIL_TOP);
-            vertex(back, matrix, bubble.tip, 5);
-            vertex(back, matrix, x0, TAIL_BOTTOM);
-            vertex(back, matrix, x0, TAIL_BOTTOM);
+            vertex(back, matrix, x0, top);
+            vertex(back, matrix, tip, 5);
+            vertex(back, matrix, x0, bottom);
+            vertex(back, matrix, x0, bottom);
         } else {
-            vertex(back, matrix, x1, TAIL_TOP);
-            vertex(back, matrix, x1, TAIL_BOTTOM);
-            vertex(back, matrix, -bubble.tip, 5);
-            vertex(back, matrix, -bubble.tip, 5);
+            vertex(back, matrix, x1, top);
+            vertex(back, matrix, x1, bottom);
+            vertex(back, matrix, -tip, 5);
+            vertex(back, matrix, -tip, 5);
         }
         // The background reaches the screen before the text; no depth test tells them apart.
         buffers.endBatch(type);

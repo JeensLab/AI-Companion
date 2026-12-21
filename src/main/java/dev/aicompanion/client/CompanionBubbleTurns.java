@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * Which of his lines the bubble above him shows, and for how long. A line with a voice stays while it sounds; without one, or once
  * the sound is over or cut, as long as its length takes to read, counted from the first show. A warning goes over everything; of the
- * replies the sounding one, else the oldest, as the voice queue plays them; the «хм» of thinking only when there is nothing else.
+ * replies the sounding one, else the oldest, as the voice queue plays them; the «хм» of thinking only while it sounds and there is
+ * nothing else.
  * Time is the client's ticks. No client classes here: the server's GameTest checks it. Client thread only.
  */
 public final class CompanionBubbleTurns<T> {
@@ -75,23 +76,17 @@ public final class CompanionBubbleTurns<T> {
     private Line<T> pick(long now) {
         for (var line : lines) if (line.kind == Kind.WARNING && live(line, now)) return line;
         for (var line : lines) if (line.kind == Kind.REPLY && line.voice == Voice.SOUNDING) return line;
-        Line<T> read = null;
-        for (var line : lines) {
-            if (line.kind != Kind.REPLY || !live(line, now)) continue;
-            // With no voice and read for two seconds, it gives way to the next one.
-            if (line.voice != Voice.SILENT || line.shownAt < 0 || now - line.shownAt < MIN) return line;
-            read = line;
-        }
-        if (read != null) return read;
+        // With no voice it holds its reading time before the next one.
+        for (var line : lines) if (line.kind == Kind.REPLY && live(line, now)) return line;
         for (var line : lines) if (line.kind == Kind.FILLER && live(line, now)) return line;
         return null;
     }
 
     private boolean live(Line<T> line, long now) {
-        // The «хм» is only its sound: nothing to read after it.
+        // The «хм» is only its sound: nothing before it starts, nothing to read after it.
         return switch (line.voice) {
             case SOUNDING -> true;
-            case WAITING -> line.shownAt < 0 || now - line.shownAt < MAX;
+            case WAITING -> line.kind != Kind.FILLER && (line.shownAt < 0 || now - line.shownAt < MAX);
             case SILENT -> line.kind != Kind.FILLER && (line.shownAt < 0 || now - line.shownAt < reading(line.length));
         };
     }
@@ -121,4 +116,30 @@ public final class CompanionBubbleTurns<T> {
     public static float tip(int nameWidth) { return Math.max(22, (nameWidth / 2F + 1) / 2.17F + 2); }
 
     public static float gap(int nameWidth) { return Math.max(44, (nameWidth / 2F + 1) / 1.625F + 2); }
+
+    /**
+     * {@link #gap} in a bubble of {@code size}, smaller up close than his distance {@code factor}: it stands where it did in the
+     * world. A body moved down by {@code drop} to the height of his name stands past the name as well.
+     */
+    public static float offset(int nameWidth, float factor, float size, float drop) {
+        float at = gap(nameWidth) * factor / size;
+        return BOTTOM + drop > 13 / size ? Math.max(at, (nameWidth / 2F + 1) / size + 2) : at;
+    }
+
+    /**
+     * Units the body moves down for its top to stay on screen: the top is {@code top} units above the anchor, the screen has
+     * {@code room} blocks above the anchor, a unit is {@code unit} blocks. It never goes below the top of his head.
+     */
+    public static float drop(float top, float room, float unit) { return Math.clamp(top - room / unit, 0, top + 0.85F / unit); }
+
+    /**
+     * The side of him the bubble takes: 1 right, -1 left, 0 not chosen yet; {@code right} and {@code forward} say where he is from
+     * the camera. Right of him, unless he stands in the right part of the screen. Far into the bubble's own part it goes over;
+     * the margin between the two keeps a turning camera from flipping it. Behind the camera nothing changes.
+     */
+    public static int side(int side, float right, float forward) {
+        if (forward <= 0) return side;
+        if (side == 0) return right > 0.25F * forward ? -1 : 1;
+        return side * right > 0.45F * forward ? -side : side;
+    }
 }

@@ -75,10 +75,10 @@ public final class CompanionSpeechBubbleTests {
         turns.add(Kind.REPLY, "", "раз", 200, "read", false);
         var next = turns.add(Kind.REPLY, "n", "два", 3, "next", true);
         shows(h, turns, 1000, "read");
-        shows(h, turns, 1039, "read");
-        shows(h, turns, 1040, "next");
+        shows(h, turns, 1159, "read");
+        shows(h, turns, 1160, "next");
         turns.ended(next);
-        shows(h, turns, 1090, null);
+        shows(h, turns, 1200, null);
 
         turns.add(Kind.REPLY, "", "раз", 200, "read", false);
         turns.add(Kind.REPLY, "n", "два", 3, "next", true);
@@ -105,9 +105,11 @@ public final class CompanionSpeechBubbleTests {
         shows(h, turns, 161, null);
 
         var filler = turns.add(Kind.FILLER, "", "Хм", 2, "hm", true);
-        shows(h, turns, 200, "hm");
+        shows(h, turns, 200, null); // its sound has not started
+        turns.sounding("", "Хм");
+        shows(h, turns, 201, "hm");
         turns.ended(filler);
-        shows(h, turns, 201, null);
+        shows(h, turns, 202, null);
         turns.add(Kind.FILLER, "", "Хм", 2, "hm", true);
         turns.add(Kind.REPLY, "", "ответ", 5, "answer", false);
         shows(h, turns, 300, "answer");
@@ -147,8 +149,29 @@ public final class CompanionSpeechBubbleTests {
                         "The tail covers the name: width " + width + ", factor " + factor);
                 // The health bar reaches 18 to each side, the damage numbers 42.
                 h.assertTrue(CompanionBubbleTurns.tip(width) > 18 && CompanionBubbleTurns.gap(width) > 42, "Over the bar: " + width);
+                // Up close the bubble is smaller than him: where it stands in the world is the same, and past the name if moved down.
+                float size = factor / 3, drop = 200;
+                h.assertTrue(CompanionBubbleTurns.offset(width, factor, size, 0) * size >= CompanionBubbleTurns.gap(width) * factor - 0.01F,
+                        "Nearer to him up close: width " + width + ", factor " + factor);
+                h.assertTrue(CompanionBubbleTurns.offset(width, factor, size, drop) * size >= width / 2F + 1,
+                        "Moved down over the name: width " + width + ", factor " + factor);
             }
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aTallBubbleStaysOnScreenAndGoesToTheFreeSide(GameTestHelper h) {
+        h.assertTrue(CompanionBubbleTurns.drop(50, 1F, 0.01F) == 0, "It fits");
+        h.assertTrue(CompanionBubbleTurns.drop(50, 0.25F, 0.01F) == 25, "The top is brought to the screen's edge");
+        h.assertTrue(Math.abs(CompanionBubbleTurns.drop(50, -5F, 0.01F) - 135) < 0.01F, "Never below the top of his head");
+
+        h.assertTrue(CompanionBubbleTurns.side(0, 0, 10) == 1, "Right of him");
+        h.assertTrue(CompanionBubbleTurns.side(0, 3, 10) == -1, "He is in the right part of the screen");
+        h.assertTrue(CompanionBubbleTurns.side(0, 0, -10) == 0, "Not chosen while he is behind");
+        h.assertTrue(CompanionBubbleTurns.side(1, 4, 10) == 1 && CompanionBubbleTurns.side(-1, -4, 10) == -1, "A small turn keeps it");
+        h.assertTrue(CompanionBubbleTurns.side(1, 5, 10) == -1 && CompanionBubbleTurns.side(-1, -5, 10) == 1, "Off its edge it goes over");
+        h.assertTrue(CompanionBubbleTurns.side(1, 5, -10) == 1, "Behind, it keeps its side");
         h.succeed();
     }
 
