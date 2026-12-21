@@ -25,7 +25,8 @@ final class CompanionAgendaWaits {
     static boolean forGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= GAME_WAITS
                 || outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type())) || !milestone.foodShort(CompanionFacts.of(c))) return false;
-        boolean hurt = c.getHealth() < c.getMaxHealth();
+        // Under one missing health is no wound: passive healing (CompanionEating) has the same line, missing >= 1.
+        boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
         if (outcome.report().contains(NO_GAME) && !hurt) {
             // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
             if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
