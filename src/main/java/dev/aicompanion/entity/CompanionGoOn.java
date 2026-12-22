@@ -20,7 +20,9 @@ public final class CompanionGoOn {
         if (c == null || waits(player, c)) return null;
         // The player's order, not a deed of his own or his walk to bed.
         if (!c.busyForOrders()) return queued ? NEVER_STOPPED : null;
-        boolean named = c.level() == player.level() && (c.work.isActive() || c.isGatheringTask());
+        // An interrupted long goal would be named instead of the order he does now.
+        CompanionAgendaData.Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        boolean named = c.level() == player.level() && (c.work.isActive() || c.isGatheringTask()) && (goal == null || goal.state() != CompanionAgenda.State.INTERRUPTED);
         return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
     }
 
@@ -30,8 +32,7 @@ public final class CompanionGoOn {
      */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
         if (c.autonomy().halted() || c.parked.hasRest()) return true;
-        CompanionGoals.State order = c.goals().state();
-        if (c.goals().outstanding()) return order != CompanionGoals.State.ACTIVE && order != CompanionGoals.State.PAUSED_COMBAT;
+        if (c.goals().outstanding()) return c.goals().waitsForResume();
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         CompanionAgendaData.Goal goal = data.active(player.getUUID());
         if (goal == null || !goal.state().outstanding()) return data.deferred(player.getUUID()) != null;

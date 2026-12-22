@@ -74,7 +74,10 @@ public final class CompanionGoOnTests {
         h.succeed();
     }
 
-    /** The plan is at its furnace and he only follows: the word leaves it there, and the step after the smelt is still done. */
+    /**
+     * The plan is at its furnace and he stands beside it: the word leaves it there. The same after «стой» and «продолжай»: the rest that starts
+     * with taking the smelt out ends the halt, so a second «продолжай» does not drop it.
+     */
     @GameTest(template = "tall_tree", batch = "go_on_smelt", timeoutTicks = 400)
     public static void goOnLeavesThePlanAtItsFurnace(GameTestHelper h) {
         Rig rig = smeltRig(h, "gametest-go-on-smelt");
@@ -83,6 +86,38 @@ public final class CompanionGoOnTests {
             String answer = CompanionGoOn.answer(owner(h, rig.companion()), rig.link().tasks().stream().anyMatch(CompanionTaskQueue.View::open));
             h.assertTrue("Я и не бросал.".equals(answer), "The plan at the furnace is dropped: " + answer);
             rig.link().close();
+        });
+    }
+
+    /** «Стой», «продолжай», «продолжай» while the smelt of the plan cooks: the first takes the rest up, the second leaves it alone. */
+    @GameTest(template = "tall_tree", batch = "go_on_twice", timeoutTicks = 600)
+    public static void aSecondGoOnLeavesThePlanTheFirstTookUp(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var player = owner(h, companion);
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"), new PlannedAction("mine_ore", 0, ORES, "coal")), "gametest-go-on-twice", () -> false);
+        long[] at = {-1, -1};
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(!companion.batches().summaries().isEmpty() && !companion.hasActiveWorkOrder(), "Nothing cooks yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-go-on-twice-stay", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 40, "Standing after «стой»");
+                h.assertTrue(CompanionGoOn.answer(player, false) == null, "After «стой» the word was not for the plan");
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-go-on-twice-resume", () -> false);
+                at[1] = now;
+            }
+            h.assertTrue(now - at[1] >= 20, "Taking the plan up");
+            h.assertTrue(link.tasks().stream().anyMatch(CompanionTaskQueue.View::open), "The plan is over too soon");
+            String answer = CompanionGoOn.answer(player, true);
+            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The second word drops the plan: " + answer);
+            link.close();
         });
     }
 
@@ -121,7 +156,7 @@ public final class CompanionGoOnTests {
         h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1).success(), "No long goal");
         h.assertTrue(CompanionEvents.executeAction(player, "mine_ore", "coal", ORES).success(), "The order was refused");
         String answer = CompanionGoOn.answer(player, true);
-        h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order would be dropped for the goal: " + answer);
+        h.assertTrue("Я и не бросал.".equals(answer), "The order would be dropped for the goal, or the goal is named for it: " + answer);
         for (String goal : List.of("Олег, вернись к цели", "продолжай нашу цель")) h.assertTrue(CompanionGoOn.namesGoal(goal), "Not about the goal: " + goal);
         for (String work : List.of("продолжай", "Продолжай работу", "продолжай, цел?")) h.assertTrue(!CompanionGoOn.namesGoal(work), "About the goal: " + work);
         h.succeed();
