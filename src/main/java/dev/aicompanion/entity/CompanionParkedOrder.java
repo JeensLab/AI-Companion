@@ -91,7 +91,7 @@ final class CompanionParkedOrder {
                 // Not requestedItem: it holds the pickaxe once one was made for the order.
                 String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
                 int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
-                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - work.oreMined, location);
+                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location);
                 // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
                 // would; in a plan its step goes.
                 boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
@@ -211,6 +211,10 @@ final class CompanionParkedOrder {
         if (!enabled || token != epoch || rest.isEmpty()) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
         kept.addAll(rest);
+        // A dig that had nothing left to do when the plan was cut: its step goes now, and is not told as put aside.
+        for (int at = 0; parked != null && parked.remaining() == DONE && at < kept.size(); at++)
+            if (kept.get(at).type().equals(parked.action())) { kept.remove(at); parked = null; forPlan = false; }
+        if (kept.isEmpty()) return;
         plan = List.copyOf(kept);
         planDimension = dimension();
         announceAt = owner.level().getGameTime() + 20;

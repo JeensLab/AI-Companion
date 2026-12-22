@@ -326,13 +326,7 @@ public final class CompanionMineAllTests {
     /** Nothing left to dig for the order (the bag is full): a call away does not put it aside, and a plan goes on without its step. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void aDoneOrderForAllIsNotPutAside(GameTestHelper h) {
-        CompanionEntity companion = flat(h);
-        wall(h);
-        face(h, 2, 2, 13, 19);
-        companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
-        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        CompanionEntity companion = bagForTwoMore(h);
         // A one-time check: its failure is kept and asserted on every tick after.
         String[] wrong = {null};
         boolean[] checked = {false};
@@ -352,15 +346,55 @@ public final class CompanionMineAllTests {
         });
     }
 
+    /** A plan cut with only that done step left: nothing is put aside, and nothing is said of it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aDoneStepAloneIsNotToldAsPutAside(GameTestHelper h) {
+        CompanionEntity companion = bagForTwoMore(h);
+        long[] cut = {-1};
+        h.onEachTick(() -> {
+            if (cut[0] >= 0 || !companion.isWorking() || !Boolean.TRUE.equals(work(companion, "oreDone"))) return;
+            cut[0] = h.getTick();
+            companion.parkWork(true);
+            companion.deferPlan(List.of(all("iron")), companion.planDeferToken());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cut[0] >= 0 && h.getTick() >= cut[0] + 60, "Not watched long enough yet");
+            h.assertTrue(!companion.autonomyLine().startsWith("Отложил"), "Said: " + companion.autonomyLine());
+            h.assertTrue(companion.takeDeferredPlan().isEmpty(), "A rest is kept");
+        });
+    }
+
+    /** An order for all the ore with room in the bag for two more raw iron, and seven of them in the wall. */
+    private static CompanionEntity bagForTwoMore(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        face(h, 2, 2, 13, 19);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        return companion;
+    }
+
     /** «Ко мне» while he is getting iron for the pickaxe of the gold: what is put aside is all of the gold. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aGoldOrderForAllPutAsideInItsIronStageStaysGoldAndAll(GameTestHelper h) {
+        goldPutAsideInItsIronStage(h, PlannedAction.ALL_CARRIED);
+    }
+
+    /** The same with a number: what is put aside is that many of the gold, not the numbers of the iron. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aGoldOrderWithANumberPutAsideInItsIronStageKeepsIt(GameTestHelper h) {
+        goldPutAsideInItsIronStage(h, 3);
+    }
+
+    private static void goldPutAsideInItsIronStage(GameTestHelper h, int count) {
         CompanionEntity companion = flat(h);
         wall(h);
         h.setBlock(new BlockPos(20, 2, 15), Blocks.GOLD_ORE);
         h.setBlock(new BlockPos(20, 2, 18), Blocks.IRON_ORE);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "gold", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        h.assertTrue(companion.startWork("mine_ore", "gold", count).success(), "Order for the gold not accepted");
         String[] saved = {null};
         h.onEachTick(() -> {
             if (saved[0] != null || work(companion, "goalOre") == null) return;
@@ -369,7 +403,7 @@ public final class CompanionMineAllTests {
             companion.saveWithoutId(data);
             saved[0] = parked + " " + data.getString("ParkedAction") + " " + data.getString("ParkedItem") + " " + data.getInt("ParkedCount");
         });
-        h.succeedWhen(() -> h.assertTrue(("true mine_ore minecraft:gold_ore " + PlannedAction.ALL_CARRIED).equals(saved[0]), "Put aside: " + saved[0]));
+        h.succeedWhen(() -> h.assertTrue(("true mine_ore minecraft:gold_ore " + count).equals(saved[0]), "Put aside: " + saved[0]));
     }
 
     /** The water of his fall still stands: it goes back into a bucket of his first, and «all» is what is empty after that. */
