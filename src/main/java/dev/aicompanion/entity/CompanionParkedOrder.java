@@ -209,10 +209,9 @@ final class CompanionParkedOrder {
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
      * The same cancel may cut several plans (one at its furnace, one on the slot): their rests are kept one after another.
-     * An empty rest is a resumed plan that is over: a part its ore step never took is nobody's.
      */
     void deferPlan(List<PlannedAction> rest, long token) {
-        if (rest.isEmpty()) carried = null;
+        if (rest.isEmpty()) carried = null; // a resumed plan that is over: a part its ore step never took is nobody's
         if (!enabled || token != epoch || rest.isEmpty()) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
         kept.addAll(rest);
