@@ -1106,6 +1106,11 @@ public final class OpenRouterClient {
      */
     private static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
                                                       boolean dropReasoning) {
+        return post(endpoint, body, withTools, trace, dropReasoning, clientSetting(OpenRouterConfig.API_KEY).trim());
+    }
+
+    static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
+                                              boolean dropReasoning, String key) {
         boolean responses = isOpenAi(endpoint);
         JsonObject sent = wireBody(endpoint, body, dropReasoning);
         HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
@@ -1113,8 +1118,10 @@ public final class OpenRouterClient {
                 // with one message instead of whichever of two timers fired first.
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
-        String key = clientSetting(OpenRouterConfig.API_KEY).trim();
-        if (!key.isEmpty() && sendsKey(endpoint, key)) builder.header("Authorization", "Bearer " + key);
+        if (!key.isEmpty() && sendsKey(endpoint, key)) {
+            if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
+            builder.header("Authorization", "Bearer " + key);
+        }
         String withheld = withheldKeyNote(endpoint, key);
         HttpRequest request = builder.build();
         String service = service(endpoint);

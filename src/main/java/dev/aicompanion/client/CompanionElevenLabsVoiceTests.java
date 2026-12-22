@@ -66,6 +66,39 @@ public final class CompanionElevenLabsVoiceTests {
         h.succeed();
     }
 
+    /** The JDK puts a refused header value into its exception, so a key with one stray character reached the chat and latest.log. */
+    @GameTest(template = "empty")
+    public static void aKeyWithAStrayCharacterIsRefusedWithoutNamingIt(GameTestHelper h) {
+        byte[] audio = new byte[3200];
+        for (String stray : new String[]{"\u200B", "с", "…", "\n", "\u00A0", " "}) {
+            String key = "sk-or-secret" + stray + "tail";
+            refused(h, "OpenRouter", () -> OpenRouterClient.post(java.net.URI.create("https://openrouter.ai/api/v1/chat/completions"),
+                    new com.google.gson.JsonObject(), false, "test", false, key));
+            refused(h, "OpenRouter", () -> CompanionSpeech.transcribe(audio, SpeechListener.OPENROUTER, key));
+            refused(h, "Inworld", () -> CompanionSpeech.transcribe(audio, SpeechListener.INWORLD, key));
+            refused(h, "Inworld", () -> InworldTtsClient.synthesize("Привет", key, "", "test"));
+            refused(h, "ElevenLabs", () -> CompanionSpeech.transcribe(audio, SpeechListener.ELEVENLABS, key));
+            refused(h, "ElevenLabs", () -> ElevenLabsVoiceClient.synthesize("Привет", key, "voice123", "test"));
+        }
+        h.succeed();
+    }
+
+    private static void refused(GameTestHelper h, String service, java.util.function.Supplier<CompletableFuture<?>> call) {
+        Throwable error;
+        try {
+            var answer = call.get();
+            // Refused before sending: a request on its way would still be open here.
+            h.assertTrue(answer.isCompletedExceptionally(), service + ": the bad key was sent");
+            error = answer.handle((value, failure) -> failure).join();
+        } catch (IllegalArgumentException thrown) {
+            throw new net.minecraft.gametest.framework.GameTestAssertException(service + ": thrown at the caller: " + thrown.getMessage());
+        }
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            h.assertFalse(String.valueOf(cause.getMessage()).contains("secret"), service + ": the key is in the message");
+        }
+        h.assertTrue(error.getMessage().contains("Проверь ключ " + service), service + ": the message does not say which key to check: " + error);
+    }
+
     private static String body(HttpRequest request) {
         var result = new CompletableFuture<String>();
         var bytes = new ByteArrayOutputStream();
