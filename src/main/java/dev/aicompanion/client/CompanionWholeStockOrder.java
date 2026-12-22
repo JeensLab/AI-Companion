@@ -350,6 +350,26 @@ final class CompanionWholeStockOrder {
         return !said.equals(counts) && said.stream().sorted().toList().equals(counts.stream().sorted().toList());
     }
 
+    /**
+     * The report's lines of crafts of «всё» as one phrase with every number; empty without them. How an earlier step ran out
+     * is overtaken by the next one (the logs it left may be planks by then); another reason it stopped is kept.
+     */
+    static String told(String report) {
+        var lines = report.lines().filter(line -> line.startsWith("Скрафтил всего ")).toList();
+        var told = new StringBuilder();
+        boolean listing = false;
+        for (int i = 0; i < lines.size(); i++) {
+            // Each line has its own bag list, and everything after the first one is not spoken.
+            String line = lines.get(i).split(" В сумке:", 2)[0];
+            if (listing) line = ", " + line.substring("Скрафтил всего ".length());
+            else if (i > 0) line = " " + line;
+            int ranOut = line.indexOf("» — ");
+            listing = i < lines.size() - 1 && ranOut >= 0;
+            told.append(listing ? line.substring(0, ranOut + 1) : line);
+        }
+        return told.toString();
+    }
+
     private static PlannedAction withCount(PlannedAction step, int count) {
         return new PlannedAction(step.type(), step.seconds(), count, step.item(), step.slot(), step.location());
     }

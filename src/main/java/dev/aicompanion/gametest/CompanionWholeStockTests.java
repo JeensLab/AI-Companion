@@ -433,6 +433,10 @@ public final class CompanionWholeStockTests {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.OAK_PLANKS) == 40 && count(companion, Items.BIRCH_PLANKS) == 40,
                     "Not both woods: " + companion.getStoredItemsSummary() + " / " + run.join().report());
+            String said = CompanionDialogue.summarize(steps, run.join().report()), capped = CompanionDialogue.summarize(steps,
+                    "Скрафтил всего 640 «A». За раз больше 640 не делаю. В сумке: B.\nСкрафтил всего 40 «C» — из сумки больше не выходит.");
+            h.assertTrue(said.contains("40 «Oak Planks», 40 «Birch Planks»") && !said.contains("не трогал"), "Not both woods said: " + said);
+            h.assertTrue(capped.contains("За раз больше 640 не делаю. Скрафтил всего 40 «C»"), "The first limit is lost: " + capped);
         });
     }
 

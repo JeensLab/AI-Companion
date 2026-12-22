@@ -666,9 +666,9 @@ public final class CompanionDialogue {
         long tools = crafted.stream().filter(action -> action.item().matches(".*_(sword|pickaxe|axe|shovel|hoe)")).count();
         if (tools > 1) return "Готово, инструменты сделал.";
         if (!crafted.isEmpty()) {
-            // A craft of «всё» tells its number (CompanionWholeStock).
-            var every = report.lines().filter(line -> line.startsWith("Скрафтил всего ")).reduce((first, second) -> second);
-            if (every.isPresent()) return speakable(every.get());
+            // A craft of «всё» tells its numbers (CompanionWholeStock).
+            String every = CompanionWholeStockOrder.told(report);
+            if (!every.isEmpty()) return speakable(every);
             String item = crafted.getLast().item();
             if (item.endsWith("crafting_table")) return "Верстак готов.";
             if (item.endsWith("_sword")) return "Меч готов.";
