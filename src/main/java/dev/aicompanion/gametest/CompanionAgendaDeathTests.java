@@ -38,6 +38,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_long_fight") public static void afterLongFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_long_fight_switch") public static void afterSwitchFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_swept_foe") public static void afterSweptFoe(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -207,6 +208,29 @@ public final class CompanionAgendaDeathTests {
         h.succeedWhen(() -> {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
             h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.BLOCKED, "The goal still waits: " + (goal == null ? null : goal.state()));
+            h.assertTrue(goal.reason().contains("опасность не отступает"), "Stopped for another reason: " + goal.reason());
+        });
+    }
+
+    /** A foe that falls by his hand and was never the one he was on (his sweep, or between two looks) starts the minute over too. */
+    @GameTest(template = "tall_tree", batch = "agenda_swept_foe", timeoutTicks = 1800)
+    public static void aFoeHeKilledInPassingCounts(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        var held = standingFoe(h, 25);
+        h.onEachTick(() -> {
+            c.setTarget(held);
+            if (h.getTick() != 900) return;
+            var passed = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 23, 1, 25);
+            passed.setNoAi(true);
+            passed.hurt(c.damageSources().mobAttack(c), 1000);
+            h.assertTrue(!passed.isAlive(), "The foe did not fall");
+        });
+        h.runAtTickTime(1600, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.PAUSED_DANGER, "Stopped in spite of the kill: " + (goal == null ? null : goal.reason()));
+            h.succeed();
         });
     }
 

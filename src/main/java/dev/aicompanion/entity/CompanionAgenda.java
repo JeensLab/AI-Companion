@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -371,6 +372,13 @@ public final class CompanionAgenda {
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
         RUNS.clear(); LEASES.clear(); REQUESTS.clear();
+    }
+
+    /** A foe that falls by his hand is progress in the fight, the one he was on or not (his sweep, one between two looks). */
+    static void foeFell(LivingEntity victim, Entity killer) {
+        if (!(victim instanceof Enemy) || !(killer instanceof CompanionEntity c) || c.getOwnerId() == null) return;
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        if (goal != null) goal.pausedTicks = 0;
     }
 
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
