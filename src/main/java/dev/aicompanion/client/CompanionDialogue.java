@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
 public final class CompanionDialogue {
-    static final String RESUME_BUILD = "Окей, продолжим стройку.";
+    static final String RESUME_BUILD = "Проверю, можно ли продолжить стройку.";
 
     private CompanionDialogue() { }
 
@@ -43,6 +43,34 @@ public final class CompanionDialogue {
     /** One place or a list of them: «12, 64, -30», «1, 2, 3; -4, 5, 6». */
     private static final String PLACES = "-?\\d+, -?\\d+, -?\\d+(?:; -?\\d+, -?\\d+, -?\\d+)*";
 
+    private static final int MODEL_VOICE_SENTENCES = 3;
+    private static final int MODEL_VOICE_CHARACTERS = 240;
+    // A model can start the next sentence in lowercase or put each step on a separate line.
+    private static final Pattern VOICE_END = Pattern.compile("(?U)[.!?…]+[»”\")]*+(?=\\s|$)|\\R|\\z");
+
+    public static String spokenModelReply(String text) {
+        String reply = text.strip();
+        if (reply.isEmpty()) return "";
+        var boundaries = VOICE_END.matcher(reply).region(0, Math.min(reply.length(), MODEL_VOICE_CHARACTERS + 1));
+        int end = 0, count = 0;
+        while (boundaries.find() && boundaries.end() <= MODEL_VOICE_CHARACTERS) {
+            String phrase = reply.substring(end, boundaries.end()).strip();
+            // Keep a numbered list marker with the instruction that follows it.
+            if (phrase.isEmpty() || phrase.matches("\\d+\\.")) continue;
+            end = boundaries.end();
+            if (++count == MODEL_VOICE_SENTENCES || end == reply.length()) break;
+        }
+        if (end > 0) return reply.substring(0, end).stripTrailing();
+        if (reply.length() <= MODEL_VOICE_CHARACTERS) return reply;
+
+        // A single very long sentence still needs a limit. Keep the final word whole when possible.
+        int limit = MODEL_VOICE_CHARACTERS - 1;
+        int cut = limit;
+        while (cut > 0 && !Character.isWhitespace(reply.charAt(cut))) cut--;
+        if (cut == 0) cut = Character.isLowSurrogate(reply.charAt(limit)) ? limit - 1 : limit;
+        return reply.substring(0, cut).stripTrailing() + "…";
+    }
+
     /**
      * What Oleg says aloud after work: the gist in a sentence or two. Lists of places, the bag, the recipe chain and coordinates
      * stay in the journal (game log 22.10: 465 characters of «minecraft:furnace на 21, 70, -129 … (проверено)» read aloud for a minute).
@@ -67,6 +95,15 @@ public final class CompanionDialogue {
     public static String acknowledge(List<PlannedAction> actions, int repeat) {
         // The queue can tell whether sorting has to wait only after submission.
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) return "";
+        // Wait for the server to check the setting before announcing a deposit into an optional container.
+        if (!actions.isEmpty() && "store_items".equals(actions.getFirst().type())
+                && CompanionContainers.NAMEABLE.contains(actions.getFirst().location())) return "";
+        // A plain house can still be refused. For a named build or resume, identify the request without promising it.
+        if (!actions.isEmpty() && "build_house".equals(actions.getFirst().type())) {
+            String item = actions.getFirst().item();
+            if (item.isEmpty()) return "";
+            return item.startsWith("resume") ? RESUME_BUILD : "Проверю, получится ли построить «" + CompanionBuildPlacement.Site.nameOf(item) + "».";
+        }
         boolean wood = actions.stream().anyMatch(action -> "gather_wood".equals(action.type()));
         boolean crafting = actions.stream().anyMatch(action -> "craft_item".equals(action.type()));
         if (wood && crafting) return "Окей, схожу за деревом и сделаю инструменты.";
@@ -77,7 +114,6 @@ public final class CompanionDialogue {
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
             case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
-            case "build_house" -> actions.getFirst().item().isEmpty() ? "Окей, построю нам небольшой деревянный дом." : actions.getFirst().item().startsWith("resume") ? RESUME_BUILD : "Окей, построю: " + CompanionBuildPlacement.Site.nameOf(actions.getFirst().item()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
             case "build_cobble_gen" -> "Окей, сделаю генератор булыжника.";
@@ -199,7 +235,8 @@ public final class CompanionDialogue {
             case "trade_items" -> "обменяться с торговцем";
             case "farm_crops" -> {
                 var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(action.item());
-                yield "посадить " + (crop == null ? "культуру" : crop.plant) + " (грядок: " + action.count() + ")";
+                yield "посадить " + (crop != null ? crop.plant : "seeds".equals(action.item()) ? "все семена" : "all".equals(action.item()) ? "всё" : "культуру")
+                        + (action.count() == PlannedAction.ALL_CARRIED ? " (сколько есть в сумке)" : " (грядок: " + action.count() + ")");
             }
             case "harvest_crops" -> "собрать урожай";
             case "use_bone_meal" -> "sapling".equals(action.item()) ? "вырастить дерево костной мукой" : "удобрить грядки костной мукой";
@@ -336,6 +373,15 @@ public final class CompanionDialogue {
         String spoken = summarizeReport(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
         return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
+    }
+
+    public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
+        String spoken = summarize(actions, report);
+        if (actions.size() != 1 || !"build_house".equals(actions.getFirst().type())
+                || !spoken.startsWith("Не нашёл ровную свободную площадку ")) return spoken;
+        return spoken + (catalogueKey.isEmpty()
+                ? " Другую постройку можно выбрать в разделе «Постройки» в задачах компаньона."
+                : " В игре нажми " + catalogueKey + " и выбери другой вариант в каталоге «Постройки».");
     }
 
     private static String summarizeReport(List<PlannedAction> actions, String report) {
@@ -567,6 +613,13 @@ public final class CompanionDialogue {
         if (lower.contains("отменён") || lower.contains("остановки")) return "Ладно, остановился.";
         int stoppedAt = report.lastIndexOf("План остановлен:");
         String last = stoppedAt >= 0 ? report.substring(stoppedAt) : report.substring(report.lastIndexOf('\n') + 1);
+        // Smelting can finish even when someone else took part of the product. Keep the counts and that reason together.
+        String lastLine = last.lines().findFirst().orElse("");
+        if (lastLine.contains("Остальное забрали из печи до меня.")
+                && actions.stream().anyMatch(action -> "smelt_items".equals(action.type()) || "collect_smelt".equals(action.type()))) {
+            String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
+            if (receipt.startsWith("Переплавил ")) return speakable(receipt);
+        }
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();
@@ -596,6 +649,8 @@ public final class CompanionDialogue {
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
             if (actions.stream().anyMatch(action -> "build_pen".equals(action.type()) || "breed_animals".equals(action.type()) || "scout_traders".equals(action.type()) || "trade_items".equals(action.type()))) return speakable(failure);
+            // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
+            if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             String partial = partialGather(actions, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";

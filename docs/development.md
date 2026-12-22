@@ -97,11 +97,12 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Путь по стороне света (`walk_heading`, «веди на северо-восток») и к крепости Края по оку (`walk_heading stronghold`, «веди к крепости», «брось око») | `entity/CompanionCourse.java` (точки на линии курса, лава и широкая вода, ожидание игрока, цель пути; бросок ока, подбор упавшего, три броска до крепости), фразы — `client/CompanionHeadingCommands.java`; тесты `gametest/CompanionCourseTests.java`, `entity/CompanionEyeCourseTests.java` (в `entity/`: подставляет точку крепости, которой в плоском мире тестов нет) |
 | Самостоятельная переправа (`row_boat`, «переплыви на лодке к той горе» по прицелу, «левее» и «правее» на 15°, «сильно налево» и «сильно направо» на 40°, «плыви вдоль берега» и «оплыви этот остров» с отступом около четырёх блоков, «провези меня на лодке» с игроком на втором месте) | `entity/CompanionBoatCrossing.java` (поручение и лодка), `CompanionBoatRoute.java` (переправа), `CompanionCoastRoute.java` (путь вдоль берега и вокруг острова), `gametest/CompanionBoatCrossingTests.java` |
 | Грядки, посадка и урожай | `entity/CompanionFarming.java` (поле у воды, мотыга, семена, посадка, сбор), `CompanionCrops.java` (культуры, стебли тыквы и арбуза); костная мука на грядки и саженец (`use_bone_meal`) и дозревание в цепочке «добудь» — там же; тесты `gametest/CompanionFarmTests.java`, `CompanionFarmObtainTests.java`, `CompanionStemTests.java` (тыква и арбуз) |
+| «Посади всю пшеницу», «посади все семена», «посади всё» (`farm_crops` с `count` 0): все семена из сумки, вид за видом, пока хватает земли у воды | `entity/CompanionSowing.java` (сколько сажать: число или всё, отчёт о поле); тесты `gametest/CompanionSowAllTests.java` |
 | Сохранение, бой, питание и плавание | `entity/CompanionEntityNbt.java`, `CompanionCombat.java`, `CompanionEating.java`, `CompanionSwimming.java` |
 | Еда по просьбе («поешь», «перекуси», действие `eat_food`): ранен хоть немного — ест сразу, цел — «Я не голоден», без безопасной еды — «Есть нечего»; еда — с наименьшим перебором над недостающим здоровьем (так же выбирает автоеда) | `entity/CompanionEating.java` (`order`, `mealOutcome`, выбор еды), `client/CompanionEatCommands.java` (только голая просьба — локально, составная — у модели), `CompanionLocalCommands.java`, `CompanionPlanCodec.java`, `CompanionServerPlanPort.waitForMeal` (ответ после еды, с фактами), `entity/CompanionEvents.java`; тесты `gametest/CompanionEatOrderTests.java` |
 | Лук в бою: натяжение, стрелы из сумки, линия огня | `entity/CompanionArchery.java`; тесты `gametest/CompanionBowTests.java` |
 | Рыбалка («порыбачь», «налови 5 рыб», `fish`; «добудь треску» без рыбы рядом): берег ближайшей воды, заброс, поклёвка, улов по таблице рыбалки игры, износ удочки | `entity/CompanionFishing.java` (шаг, вызывается из `CompanionChores`), `entity/CompanionBobber.java` (ванильный `FishingHook` живёт только на леске игрока), `client/CompanionBobberRenderer.java`, фразы — `client/CompanionWorkCommands.java`; приглашения — `CompanionFishingInvitation.java`, `client/CompanionAmbientClient.java`; самостоятельные вылазки — `entity/CompanionAutonomy.java`; тесты `gametest/CompanionFishingTests.java` |
-| Бой с драконом: кристаллы на колоннах, полёт стрелы навесом | `entity/CompanionEndCrystals.java`, `entity/CompanionArrowFlight.java`; тесты `gametest/CompanionEndCrystalTests.java` |
+| Бой с драконом: кристаллы на колоннах, стрелы по летящему дракону, полёт стрелы | `entity/CompanionEndCrystals.java`, `entity/CompanionDragonArrows.java`, `entity/CompanionArrowFlight.java`; тесты `gametest/CompanionEndCrystalTests.java`, `gametest/CompanionDragonArrowTests.java` |
 | Долговременная цель и подтверждение выдачи | `entity/CompanionGoals.java`, `CompanionActionResult.java` |
 | Долгая цель (броня, Незер, дракон): каталог, этапы, состояние, экран | `entity/CompanionAgenda.java` (движок, раз в секунду), `CompanionPlaybooks.java` (каталог), `CompanionMilestones.java` и `CompanionFacts.java` (этапы по фактам), `CompanionAgendaData.java` (сохранение `aicompanion_agenda`), `CompanionAgendaView.java` (экран и строка «Долгая цель» для модели); действие `pursue_goal` — `client/CompanionPlanCodec.java`; фразы «отмени цель», «отложи цель» — `client/CompanionLocalCommands.java`; экран — `client/CompanionTasksScreen.java`, `entity/CompanionTaskBoard.java`; тесты `gametest/CompanionAgendaTests.java`, `CompanionAgendaModelTests.java`, `CompanionAgendaBoardTests.java` |
 | Алмазная шахта (`find_diamonds`, шаг `dig_for_diamonds`): лестница, тоннель 2×2, пещеры, отступление, свои чанки | `entity/CompanionExpedition.java` (стадии шага) и `CompanionExpedition*.java` (копание, ходьба, подъём, руда, пещера, отступление), `CompanionShaftPlan.java` (клетки лестницы и тоннеля), `CompanionMineSite.java` (запись шахты в NBT), `CompanionCaveSense.java` (оценка опасности), `CompanionSeal.java` (заделка), `CompanionChunkTicket.java` (загрузка своих чанков); этап `EXPEDITION` — `CompanionMilestones.java`; фразы — `client/CompanionWorkCommands.java`; выключатель «Шахта за алмазами» — `OpenRouterConfig.DIAMOND_MINE`, `client/settings/CompanionSettingsCatalog.java`, `client/CompanionPreferences.java`, отказ — `CompanionAgenda.accept`; тесты `gametest/CompanionDiamond*Tests.java`, `CompanionExpedition*Tests.java`, `CompanionCave*Tests.java`, `CompanionRetreatTests.java`, `CompanionMineFoundationTests.java` |
@@ -162,7 +163,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 | Новое действие плана, автономное занятие или перечислимая прямая команда | `./gradlew runGameTestServer -PgameTestClasses=CompanionAbilitiesTests` (на Windows — `gradlew.bat runGameTestServer -PgameTestClasses=...`): реестр умений сверяется в обе стороны с действиями `CompanionPlanCodec` и `CompanionAutonomy.Deed`; константа без фразы валит тест с её именем, а в игре только пишется в журнал |
 | Игровая механика, планы, навигация | Повседневно `.\scripts\verify-fast.ps1` на Windows или `./scripts/verify-fast.sh` на Linux/macOS: все тесты без трёх длинных сценариев `endurance` в нескольких процессах, итог в `build/diagnostics/fast-summary.json`. Число процессов считается по ядрам и свободной памяти, по умолчанию не больше 4 на обеих ОС; `-Shards <1-4>` (Windows) или `--shards <1-4>` (Linux/macOS) задаёт его явно, 5–8 — только с `-Force` / `--force` и без гарантии стабильности (6 не всегда быстрее, 8 флакуют); `-DryRun` / `--dry-run` только печатает выбранное число. Миры `run/shard-N/world` удаляются перед каждым прогоном. Перед PR один раз полный `.\gradlew.bat runGameTestServer` |
 | Набор построек по шаблонам деревни (новое здание, размер, имена, вид) | `.\gradlew.bat runGameTestServer -PgameTestClasses=CompanionCatalogueTests,CompanionHouseTests,CompanionBuildPlacementTests,CompanionBuildReviewTests,CompanionBuildResumeTests,CompanionBuildRoomTests,CompanionBuildPartsTests` (перед правкой набора читайте раздел «Как добавить постройку» ниже) |
-| Копание по дороге (ход `dig` в поиске, правила `CompanionDigging`, выключатель «Пробивать проход») | `.\gradlew.bat runGameTestServer -PgameTestClasses=CompanionDigWayTests`; поиск и ходы — ещё `CompanionOwnSearchTests,CompanionSingleRouteTests,CompanionTravelTests` |
+| Копание по дороге (ход `dig` в поиске, правила `CompanionDigging`, выключатель «Пробивать проход») | `.\gradlew.bat runGameTestServer -PgameTestClasses=CompanionDigWayTests,CompanionComeFromMineTests`; поиск и ходы — ещё `CompanionOwnSearchTests,CompanionSingleRouteTests,CompanionTravelTests` |
 | Очередь и отмена задач | `.\scripts\verify-tasks.ps1 -Repetitions 1` |
 | Сохраняемая цель | `.\scripts\verify-goals.ps1 -Repetitions 1` |
 | Цель при настоящем перезапуске сервера | `.\scripts\verify-goal-restart.ps1` после создания `build/diagnostics/` |
@@ -257,6 +258,32 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 можно надёжно проверить. Проверяйте состояние мира и инвентаря, а не только текст
 «успешно». Утверждения о сохранении после перезапуска проверяйте отдельным
 процессом; одна сериализация в памяти этого не доказывает.
+
+## Виды тестов и бюджет
+
+CI следит, чтобы набор игровых тестов не усох: число обязательных тестов в сводке
+шардов сравнивается с нижним порогом из `gradle.properties` (`gameTestPoolMin`).
+Сейчас порог равен текущему числу на `main` — 3273; его можно только повышать,
+когда тестов становится больше.
+
+Дополнительно проверяются доля файлов с `@GameTest` (`gameTestClassShareMin`)
+и новый `@GameTest` в ПР, который меняет боевой код; если менялись только
+документация, скрипты или тесты, эта проверка печатает `SKIP`, а не `PASS`.
+Эти две проверки — предупреждения (`::warning::`), они не валят сборку и не
+скрывают её результат: блокирует только нижний порог пула выше (#385, #396).
+Новый тест сравнивается от общей базы ПР и головы; переименование параметра,
+перенос или переименование файла и правка одной аннотации новым тестом не
+считаются. Порог покрытия модульных тестов (`unitCoverageMin=0`) заведён заранее
+и начнёт проверяться вместе с JaCoCo.
+
+Проверки выполняет `scripts/test-budget.sh`; его собственные тесты —
+`scripts/test-budget-tests.sh`.
+
+| Вид | Где | Запуск | Порог |
+| --- | --- | --- | --- |
+| Модульные (unit) | `src/test/java` — сейчас каталога нет | JUnit 5 с `@Tag("unit")`, когда появятся; `./gradlew test` | `unitCoverageMin=0`; JaCoCo отложен |
+| Интеграционные игровые | `src/main/java/dev/aicompanion/gametest` и `*Tests.java` в других пакетах (`entity`, `client`) | `@GameTest`; `./gradlew runGameTestServer` или `runGameTestShardN` | `gameTestPoolMin=3273`, `gameTestClassShareMin=40` |
+| Ручная проверка ОС | `src/test/macos` | вручную, вне гейта | — |
 
 ## Локальная разработка: компиляция и загрузка мода «на лету»
 

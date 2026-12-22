@@ -20,7 +20,7 @@ import java.util.Locale;
 public final class CompanionCrops {
     private CompanionCrops() { }
 
-    /** Farmland tiles one farm_crops order makes (a bigger field is several orders), the usual field, and the most crops one harvest takes. */
+    /** Farmland tiles a farm_crops order of a number makes at most (a bigger field is several; 0 is all the seeds), the usual field, and the most crops one harvest takes. */
     public static final int MAX_TILES = 16, DEFAULT_TILES = 8, MAX_HARVEST = 64;
 
     public enum Kind {

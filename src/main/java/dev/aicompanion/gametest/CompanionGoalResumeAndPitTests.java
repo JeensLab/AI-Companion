@@ -101,10 +101,11 @@ public final class CompanionGoalResumeAndPitTests {
         h.onEachTick(() -> h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r)));
     }
 
-    /** No bench, no stone pickaxe and no tree in reach: the top-up gives the wood part up, and the dig step after it is not begun; the goal stops for the missing wood. */
+    /** No bench, no second stone pickaxe, an iron one kept for ore and no tree in reach: the top-up gives the wood part up, and the dig step after it is not begun; the goal stops for the missing wood. */
     @GameTest(template = "marathon_cave", batch = "kit_gate", timeoutTicks = 2400, skyAccess = true)
     public static void aTopUpWithoutATreeDoesNotStartTheDescent(GameTestHelper h) {
         ItemStack[] bag = supplies(32, 0);
+        bag[0].setDamageValue(bag[0].getMaxDamage() - CompanionMineGoalStopsTests.WORN_LEFT);
         bag[6] = ItemStack.EMPTY;
         Rig r = rig(h, false, bag);
         start(h, r, 1);
@@ -126,6 +127,23 @@ public final class CompanionGoalResumeAndPitTests {
             h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
             h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.succeed();
+        });
+    }
+
+    /** Under one missing health is no wound (passive healing has the same line): with 19.5 of 20 the goal still stops at once and asks for food (seed 20261031, ten minutes of «рана сама не заживает»). */
+    @GameTest(template = "marathon_cave", batch = "kit_gate", timeoutTicks = HUNT_TICKS + 300)
+    public static void aScratchUnderOneHealthStopsTheGoalAtOnceAskingForFood(GameTestHelper h) {
+        ItemStack[] bag = supplies(32, 4);
+        bag[2] = ItemStack.EMPTY;
+        Rig r = rig(h, false, bag);
+        r.c().setHealth(r.c().getMaxHealth() - .5F);
+        start(h, r, 1);
+        h.onEachTick(() -> {
+            h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
+            if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
+            h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.assertTrue(r.c().getHealth() < r.c().getMaxHealth(), "The scratch healed, the test proves nothing");
             h.succeed();
         });
     }
@@ -188,11 +206,17 @@ public final class CompanionGoalResumeAndPitTests {
     public static void anOreOrderLeavesThePitItEndedIn(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         for (int x = 8; x <= 24; x++) for (int z = 8; z <= 24; z++) for (int y = 1; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        for (int y = 4; y < SURFACE; y++) h.setBlock(new BlockPos(20, y, 20), Blocks.AIR);
-        h.setBlock(new BlockPos(21, 4, 20), Blocks.COAL_ORE);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, SURFACE, 16);
+        // Two blocks wide: from the lip the coal on the far wall is in sight with room to spare (a one-wide shaft hides it at a hair's breadth).
+        for (int x = 20; x <= 21; x++) for (int y = 4; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.AIR);
+        h.setBlock(new BlockPos(22, 4, 20), Blocks.COAL_ORE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 19, SURFACE, 20);
         c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        bind(h, c, 3);
+        Rig r = bind(h, c, 3);
+        // He stands where he was put: his eyes are where the test aimed them, not wherever following the player has taken him by the first look.
+        c.setFollowing(false);
+        // The player is away: an order that ends beside the player ends where it stands, and this one is about the way out of a pit.
+        BlockPos away = h.absolutePos(new BlockPos(2, SURFACE, 2));
+        r.p().teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
         h.assertTrue(c.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
         boolean[] started = {false};
         h.onEachTick(() -> {

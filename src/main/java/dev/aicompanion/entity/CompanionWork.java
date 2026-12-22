@@ -374,7 +374,7 @@ public final class CompanionWork {
                         + lots.stream().map(lot -> lot.pos.toShortString() + ":" + lot.count + "/" + lot.ready + (lot.loaded ? "L" : "") + (lot.emptied ? "E" : "") + (lot.gaveUp ? "G" : "")).toList() : "");
     }
     public void pause() {
-        breaking.reset();
+        breaking.reset(); owner.placement.niche.stop();
         resetApproach();
         if (caveExit != null) caveExit.pause();
     }
@@ -743,7 +743,7 @@ public final class CompanionWork {
         if (roomEntry != null) { owner.getNavigation().stop(); roomEntry = null; }
         if (sample != null) { sample.releaseDrop(); owner.sampleCraftQuestion(0); sample = null; }
         if (rowing != null) { rowing.cancel(); rowing = null; }
-        lots.clear(); heading = null; chests.resetTarget();
+        lots.clear(); heading = null; chests.resetTarget(); owner.placement.niche.cancel();
         // A tool taken for a swing is the work's too: the hand it replaced comes back before the work ends, never into the next one.
         owner.putToolAway();
         items.putHeldStackBack();
@@ -1059,7 +1059,7 @@ public final class CompanionWork {
         if (phase != Phase.MINE || !(owner.level() instanceof ServerLevel level) || recoveryReplans++ >= 2) return;
         // A rescue can close the old one-block descent. Its previous path rejections are
         // no longer evidence about the changed terrain; try a fresh, bounded access plan.
-        stoneSearch = new CompanionStoneSearch(level, owner.blockPosition(), owner.getSearchRadius());
+        stoneSearch = new CompanionStoneSearch(level, owner.blockPosition(), owner.getSearchRadius(), CompanionQuarry.mineFloors(owner));
         stoneCandidates = null; rejected.clear(); quarrySoil.clear(); quarryTried = false; dryAnchor = null; offFoot.clear(); stoneMining.endStoneChoice();
         returnRouteBlocked = false; nextReturnCheck = 0; returnMisses = 0; resetTarget();
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "work_replanned", "entity", owner.getUUID(),
@@ -1098,7 +1098,7 @@ public final class CompanionWork {
         if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).
         if (chests.homeOnly && job == Job.STORE && result.evidence() == null) result = result.withEvidence(homeStoreEvidence());
-        owner.goals().skillCompleted(result.evidence());
+        if (job == Job.FARM) result = farming.sowing.ended(result); owner.goals().skillCompleted(result.evidence());
         boolean terrainOrder = job == Job.SURVEY || job == Job.GUIDE || job == Job.CAVE_EXIT || job == Job.ROW;
         boolean sleeping = job == Job.SLEEP && owner.isSleeping();
         boolean waitingForHabitat = activePet != null && activePet.waitingForHabitat();

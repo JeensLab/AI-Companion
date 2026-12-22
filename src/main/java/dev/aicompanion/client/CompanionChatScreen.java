@@ -154,7 +154,7 @@ public final class CompanionChatScreen extends Screen {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
                 }
-                if (!replyText.isBlank()) CompanionSpeech.speak(replyText, trace).exceptionally(speechError -> {
+                if (!replyText.isBlank()) CompanionSpeech.speak(CompanionDialogue.spokenModelReply(replyText), trace).exceptionally(speechError -> {
                     dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
                     return null;
                 });
@@ -241,10 +241,11 @@ public final class CompanionChatScreen extends Screen {
     }
 
     static void runLocalCommand(String command, String trace) {
-        runLocalCommand(command, trace, CompanionBlockOrder.COMMAND.equals(command) ? aimedBlock() : null);
+        runLocalCommand(command, trace, CompanionBlockOrder.COMMAND.equals(command) ? aimedBlock() : null, CompanionActionExecutor.askedNow());
     }
 
-    private static void runLocalCommand(String command, String trace, PlannedAction aimedBlock) {
+    /** {@code asked}: where the player stood when he asked, for a voice order not where he is once the speech is recognised. */
+    private static void runLocalCommand(String command, String trace, PlannedAction aimedBlock, dev.aicompanion.entity.CompanionAskedPoint asked) {
         if (CompanionBlockOrder.COMMAND.equals(command)) {
             CompanionDiagnostics.event(trace, "message_route", "route", CompanionBlockOrder.ACTION);
             if (!OpenRouterConfig.BREAK_TARGET.get()) {
@@ -276,6 +277,14 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
+            String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
+                    ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."
+                    : "Играть у костра выключено в настройках поведения.";
+            OpenRouterClient.recordSpokenLine(answer);
+            addVoiceReply(answer, trace, "guitar_mood_help");
+            return;
+        }
         if (command.startsWith("companion place point ")) {
             pointMarker(command.substring("companion place point ".length()), trace);
             return;
@@ -305,9 +314,11 @@ public final class CompanionChatScreen extends Screen {
                 return;
             }
         }
-        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type()))
-            addVoiceReply(CompanionDialogue.acknowledge(actions), trace, "local_acknowledgement");
-        runLocalActions(actions, trace);
+        if ("build_house".equals(actions.getFirst().type()) || "guide_death".equals(actions.getFirst().type())) {
+            String acknowledgement = CompanionDialogue.acknowledge(actions);
+            if (!acknowledgement.isBlank()) addVoiceReply(acknowledgement, trace, "local_acknowledgement");
+        }
+        runLocalActions(actions, null, trace, asked);
     }
 
     private static void pointMarker(String name, String trace) {
@@ -432,16 +443,16 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static void runLocalActions(List<PlannedAction> actions, String trace) {
-        runLocalActions(actions, null, trace);
+        runLocalActions(actions, null, trace, CompanionActionExecutor.askedNow());
     }
 
     static void runActivity(Offer offer, String trace) {
-        runLocalActions(offer.steps(), offer, trace);
+        runLocalActions(offer.steps(), offer, trace, null);
     }
 
-    private static void runLocalActions(List<PlannedAction> actions, Offer offer, String trace) {
+    private static void runLocalActions(List<PlannedAction> actions, Offer offer, String trace, dev.aicompanion.entity.CompanionAskedPoint asked) {
         long generation = CompanionActionExecutor.currentPlanGeneration();
-        var execution = offer == null ? CompanionActionExecutor.execute(actions, generation, trace)
+        var execution = offer == null ? CompanionActionExecutor.execute(actions, 1, generation, trace, asked)
                 : CompanionActionExecutor.executeActivity(offer, generation, trace);
         execution.whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
             if (generation == CompanionActionExecutor.currentPlanGeneration()) finishActions(actions, report, error, true, trace);
@@ -528,6 +539,7 @@ public final class CompanionChatScreen extends Screen {
         var heardWorld = minecraft.level;
         var sample = sampleInHand();
         var aimed = aimedBlock();
+        var askedAt = CompanionActionExecutor.askedNow();
         var craftQuestion = pendingSampleCraft();
         var heardContext = discussedDeaths;
         transcript.whenComplete((text, error) -> Minecraft.getInstance().execute(() -> {
@@ -563,7 +575,7 @@ public final class CompanionChatScreen extends Screen {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
-                sendVoiceMessage(text, trace, sample, craftQuestion, aimed, heardPlanGeneration, heardContext);
+                sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
             }
         }));
     }
@@ -638,7 +650,7 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
-                                         PlannedAction aimed, long heardPlanGeneration, DiscussedDeaths heardContext) {
+                                         PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
         // A transcript may arrive after the offer it answered was replaced or consumed.
         if (heardContext != discussedDeaths
@@ -662,7 +674,7 @@ public final class CompanionChatScreen extends Screen {
             if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
             if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration()) {
                 OpenRouterClient.recordPlayerOrder(text);
-                runLocalCommand(action, trace, aimed);
+                runLocalCommand(action, trace, aimed, askedAt);
             }
             return;
         }
@@ -672,7 +684,6 @@ public final class CompanionChatScreen extends Screen {
 
         long planGeneration = CompanionActionExecutor.currentPlanGeneration();
         float viewYaw = viewYaw();
-        var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
@@ -790,7 +801,8 @@ public final class CompanionChatScreen extends Screen {
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
         if (!voiced) return;
-        ("joke".equals(source) ? CompanionSpeech.speakJoke(text, trace) : CompanionSpeech.speak(text, trace)).exceptionally(speechError -> {
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
+        ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -1005,7 +1017,9 @@ public final class CompanionChatScreen extends Screen {
         OpenRouterClient.recordActionResult(raw);
         CompanionDiagnostics.event(trace, "execution_report", "report", raw);
         dev.aicompanion.AICompanionMod.LOGGER.debug("Companion action result: {}", raw);
-        String spoken = error == null ? CompanionDialogue.summarize(actions, raw) : "Не вышло, бля. Поручение не завершено.";
+        var catalogue = CompanionGhostPlacement.OPEN;
+        String catalogueKey = catalogue.isUnbound() ? "" : CompanionGhostPlacement.keyName(catalogue);
+        String spoken = error == null ? CompanionDialogue.summarize(actions, raw, catalogueKey) : "Не вышло, бля. Поручение не завершено.";
         // A stop heard from the tasks window or /companion stop leaves the note for the next order on the server too: it is said once.
         long now = System.currentTimeMillis();
         boolean note = spoken.contains(CompanionDialogue.BAG_NOTE);

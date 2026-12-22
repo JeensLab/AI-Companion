@@ -25,7 +25,8 @@ final class CompanionAgendaWaits {
     static boolean forGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= GAME_WAITS
                 || outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type())) || !milestone.foodShort(CompanionFacts.of(c))) return false;
-        boolean hurt = c.getHealth() < c.getMaxHealth();
+        // Under one missing health is no wound: passive healing (CompanionEating) has the same line, missing >= 1.
+        boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
         if (outcome.report().contains(NO_GAME) && !hurt) {
             // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
             if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
@@ -52,8 +53,8 @@ final class CompanionAgendaWaits {
         return true;
     }
 
-    /** The ore search came back empty for iron: none seen within its depth, or seen but not safely reachable from here. */
+    /** The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here. */
     static boolean ironBeyondReach(String report) {
-        return report.contains("«железная руда»") && (report.contains("блоков вниз.") || report.contains("не нашёл безопасного хода"));
+        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 }
