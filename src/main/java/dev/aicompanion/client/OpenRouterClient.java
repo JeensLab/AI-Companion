@@ -1119,7 +1119,7 @@ public final class OpenRouterClient {
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
         if (!key.isEmpty() && sendsKey(endpoint, key)) {
-            if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
+            if (!(keyRequired(endpoint) ? ProviderKey.valid(key) : ProviderKey.validForOwnServer(key))) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
             builder.header("Authorization", "Bearer " + key);
         }
         String withheld = withheldKeyNote(endpoint, key);

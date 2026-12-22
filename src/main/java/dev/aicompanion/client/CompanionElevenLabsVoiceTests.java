@@ -70,7 +70,8 @@ public final class CompanionElevenLabsVoiceTests {
     @GameTest(template = "empty")
     public static void aKeyWithAStrayCharacterIsRefusedWithoutNamingIt(GameTestHelper h) {
         byte[] audio = new byte[3200];
-        for (String stray : new String[]{"\u200B", "с", "…", "\n"}) {
+        // The space last: the JDK lets it through, so a broken check would reach the network only after the others have failed.
+        for (String stray : new String[]{"\u200B", "с", "…", "\n", " "}) {
             String key = "sk-or-secret" + stray + "tail";
             refused(h, "OpenRouter", () -> OpenRouterClient.post(java.net.URI.create("https://openrouter.ai/api/v1/chat/completions"),
                     new com.google.gson.JsonObject(), false, "test", false, key));
@@ -86,12 +87,13 @@ public final class CompanionElevenLabsVoiceTests {
     /** The check lets every real key through: a base64 key of Inworld, a key with a space of an own server. */
     @GameTest(template = "empty")
     public static void aGoodKeyIsSentAsItIs(GameTestHelper h) throws Exception {
-        for (String good : new String[]{"sk-or-v1-0a9f", "sk_0a9f", "QWJj+/9kZWY6eHl6==", "not needed"}) {
+        for (String good : new String[]{"sk-or-v1-0a9f", "sk_0a9f", "QWJj+/9kZWY6eHl6=="}) {
             h.assertTrue(ProviderKey.valid(good), "A good key is refused: " + good);
         }
-        for (String bad : new String[]{"", "key\u00A0", "ключ", "k\u200Bey", "key\t"}) {
+        for (String bad : new String[]{"", "key\u00A0", "ключ", "k\u200Bey", "key\t", "test part"}) {
             h.assertFalse(ProviderKey.valid(bad), "A bad key passes: " + bad);
         }
+        h.assertTrue(ProviderKey.validForOwnServer("not needed") && !ProviderKey.validForOwnServer("k\u200Bey"), "The rule of an own server");
         var sent = new java.util.concurrent.ConcurrentLinkedQueue<String>();
         var stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         stub.createContext("/", exchange -> {
