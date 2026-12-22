@@ -349,7 +349,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!autonomy.running()) return true;
         var center = autonomy.center();
         double dx = pos.getX() - center.getX(), dz = pos.getZ() - center.getZ();
-        return dx * dx + dz * dz <= (double) CompanionAutonomy.LEASH * CompanionAutonomy.LEASH;
+        return dx * dx + dz * dz <= (double) autonomy.leash() * autonomy.leash();
     }
     /** The orders of the player wait for real work, not for a deed of his own (it ends at the order). */
     public boolean busyForOrders() { return (hasActiveWorkOrder() || isGatheringTask()) && !autonomy.running() && !sleep.preparingAutomatically(); }
