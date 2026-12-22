@@ -98,8 +98,10 @@ public final class CompanionDangerAnswer {
         return since >= 0 && since <= WINDOW_TICKS && isYes(text, name) ? order : null;
     }
 
-    /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model, and a yes that asks («Да?») is no consent. */
-    public static boolean isYes(String text, String name) { return !(text != null && text.contains("?")) && YES.contains(plain(text, name)); }
+    /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model, and neither a yes that asks («Да?») nor one with a number («Да, 2») is a consent. */
+    public static boolean isYes(String text, String name) { return !asks(text) && YES.contains(plain(text, name)); }
+
+    private static boolean asks(String text) { return text != null && text.contains("?"); }
 
     /** The phrase as bare words; the companion's name is taken off the front («Олег, давай») or the back («да, Олег»). */
     private static String plain(String text, String name) {
@@ -109,13 +111,13 @@ public final class CompanionDangerAnswer {
         return said.endsWith(" " + own) ? said.substring(0, said.length() - own.length() - 1) : said;
     }
 
-    /** Lower case, «ё» as «е», anything but letters (punctuation, digits, a hyphen) as a space, the spaces single. */
+    /** Lower case, «ё» as «е», anything but letters and digits (punctuation, a hyphen) as a space, the spaces single. */
     private static String words(String text) {
-        return text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\s]", " ").trim().replaceAll("\\s+", " ");
+        return text == null ? "" : text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\p{N}\\s]", " ").trim().replaceAll("\\s+", " ");
     }
 
-    /** A word for leaving: the bare yes or one of {@link #FLEE}. */
-    static boolean isFlee(String text, String name) { return FLEE.contains(plain(text, name)); }
+    /** A word for leaving, one of {@link #FLEE}, and not a question («Уходим?»). */
+    static boolean isFlee(String text, String name) { return !asks(text) && FLEE.contains(plain(text, name)); }
 
     private static boolean saysDanger(String report) {
         for (Event event : List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH))

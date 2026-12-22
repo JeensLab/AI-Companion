@@ -66,7 +66,7 @@ public final class CompanionDangerAnswerTests {
     public static void anythingButTheYesClearsTheHeldOrder(GameTestHelper h) {
         CompanionDangerAnswer.reset();
         long tick = 1000;
-        for (String said : List.of("построй дом", "веди к месту смерти", "принеси такое", "какая погода", "да ну нафиг", "неа", "забей", "да, не бойся", "Да?", "Давай?")) {
+        for (String said : List.of("построй дом", "веди к месту смерти", "принеси такое", "какая погода", "да ну нафиг", "неа", "забей", "да, не бойся", "Да?", "Давай?", "Да, 2", "Да, 0", "2, да")) {
             CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), REPORT, tick);
             h.assertTrue(CompanionDangerAnswer.confirm(said, tick + 10, "Олег") == null, "«" + said + "» was taken for a yes");
             h.assertTrue(CompanionDangerAnswer.confirm("да", tick + 30, "Олег") == null, "The yes after «" + said + "» asked the order again");
@@ -108,6 +108,25 @@ public final class CompanionDangerAnswerTests {
         CompanionDangerAnswer.spoken(Event.FLEE_ASK.lines().get(0), 1005);
         h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm("да", 1020, "Олег")), "The yes did not end the guard");
         h.assertTrue(CompanionDangerAnswer.confirm("да", 1040, "Олег") == null, "The next yes asked the held attack");
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** A question about leaving is no consent to it: the guard stands. The same words said as an answer end it. */
+    @GameTest(template = "empty")
+    public static void aQuestionAboutLeavingLeavesTheGuardStanding(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        long tick = 1000;
+        for (String said : List.of("Уходим?", "Олег, бежим?", "Да?", "Давай уходить?!", "Уходим 5")) {
+            CompanionDangerAnswer.spoken(Event.FLEE_ASK.lines().get(0), tick);
+            h.assertTrue(CompanionDangerAnswer.confirm(said, tick + 20, "Олег") == null, "«" + said + "» ended the guard");
+            tick += 1000;
+        }
+        for (String said : List.of("Да", "Уходим!", "Олег, бежим")) {
+            CompanionDangerAnswer.spoken(Event.FLEE_ASK.lines().get(0), tick);
+            h.assertTrue("companion flee".equals(CompanionDangerAnswer.confirm(said, tick + 20, "Олег")), "«" + said + "» did not end the guard");
+            tick += 1000;
+        }
         CompanionDangerAnswer.reset();
         h.succeed();
     }
