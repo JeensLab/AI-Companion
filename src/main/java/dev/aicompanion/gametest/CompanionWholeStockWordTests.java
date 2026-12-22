@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
+import dev.aicompanion.client.CompanionWholeStockQuestion;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.gametest.framework.GameTest;
@@ -205,23 +206,107 @@ public final class CompanionWholeStockWordTests {
                 {"give_items", "отдай жменю железа", "iron_ingot:0", "пять штук", "iron_ingot:5"},
                 {"craft_item", "сделай пол стака досок", "oak_planks:0", "всё", "oak_planks:0"},
                 {"craft_item", "сделай жменю досок", "oak_planks:0", "из всех", "oak_planks:0"},
-                {"give_items", "отдай жменю железа", "iron_ingot:0", "пойдём домой", ""}};
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "пойдём домой", ""},
+                // The ordinary ways to answer.
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "Олег, 5", "iron_ingot:5"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "пять, Олег", "iron_ingot:5"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "только 5", "iron_ingot:5"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "5 хватит", "iron_ingot:5"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "давай всё", "iron_ingot:0"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "целиком", "iron_ingot:0"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "всё что есть", "iron_ingot:0"}};
         for (String[] talk : talks) {
             var reply = CompanionPlanRequirements.apply(talk[1], new CompanionReply("Ок", steps(talk[0], talk[2])));
             if (!reply.actions().isEmpty() || !reply.text().startsWith("Сколько ") || OpenRouterClient.wordsRefused(talk[1], true, reply))
                 wrong.add("«" + talk[1] + "» is not asked: " + reply);
+            CompanionWholeStockQuestion.delivered(reply.text());
             // The model answers «всё» with words alone, or with its own guess.
             var after = apply(talk[3], List.of());
             if (!talk[4].isEmpty() && !after.equals(steps(talk[0], talk[4]))) wrong.add("«" + talk[1] + "» «" + talk[3] + "» -> " + after);
             if (talk[4].isEmpty() && !after.isEmpty()) wrong.add("«" + talk[3] + "» ran " + after);
         }
         // A new topic forgets the question.
-        apply("отдай жменю железа", steps("give_items", "iron_ingot:0"));
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
         apply("пойдём домой", List.of());
         if (!apply("всё", List.of()).isEmpty()) wrong.add("a forgotten question was answered");
         var named = CompanionPlanRequirements.apply("отдай золото и всё железо", new CompanionReply("Ок", steps("give_items", "gold_ingot:0 iron_ingot:0")));
         if (!named.text().contains("Gold Ingot") || named.text().contains("minecraft:")) wrong.add("the thing is not named: " + named.text());
         apply("пойдём домой", List.of());
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** An order with two steps of one thing: the answer is said of both, the hand-over is not lost. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theAnswerKeepsTheHandOver(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        String planks = "minecraft:oak_planks", coal = "minecraft:coal", iron = "minecraft:iron_ingot";
+        String[][] talks = {{"сделай десяточек досок и отдай мне", "10"}, {"принеси из сундука 5 угля и всё железо", "всё"}};
+        List<List<PlannedAction>> plans = List.of(List.of(step("craft_item", planks, EVERY), step("give_items", planks, EVERY)),
+                List.of(step("take_items", coal, EVERY), step("take_items", iron, 5), step("give_items", coal, EVERY), step("give_items", iron, 5)));
+        for (int i = 0; i < talks.length; i++) {
+            var reply = CompanionPlanRequirements.apply(talks[i][0], new CompanionReply("Ок", plans.get(i)));
+            CompanionWholeStockQuestion.delivered(reply.text());
+            var after = apply(talks[i][1], List.of());
+            var kinds = after.stream().map(step -> step.type() + " " + step.item()).toList();
+            if (!reply.actions().isEmpty() || !kinds.equals(plans.get(i).stream().map(step -> step.type() + " " + step.item()).toList()))
+                wrong.add("«" + talks[i][0] + "» «" + talks[i][1] + "» asked " + reply.actions() + ", ran " + after);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /**
+     * An order stopped, or left in another world, is never run by a later «всё»: its question was not heard, or was answered
+     * by something else, or is old.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCancelledOrderIsNotRunByALaterAnswer(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // «Стоп» while the order was on its way: the screen drops the late reply, the question is never heard.
+        CompanionPlanRequirements.apply("отдай жменю железа", new CompanionReply("Ок", steps("give_items", "iron_ingot:0")));
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("an unheard question was answered");
+        // Another world, then the late reply.
+        OpenRouterClient.resetSession();
+        CompanionPlanRequirements.apply("отдай жменю железа", new CompanionReply("Ок", steps("give_items", "iron_ingot:0")));
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("a question of another world was answered");
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        OpenRouterClient.resetSession();
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("answered after the world changed");
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        OpenRouterClient.recordPlayerOrder("стоп");
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("answered after «стоп»");
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        OpenRouterClient.recordLocalExchange("как тебя зовут", "Олег.");
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("answered after a local reply");
+        var old = CompanionPlanRequirements.apply("отдай жменю железа", new CompanionReply("Ок", steps("give_items", "iron_ingot:0")));
+        CompanionWholeStockQuestion.delivered(old.text(), "Олег", System.nanoTime() - java.time.Duration.ofSeconds(90).toNanos());
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("an old question was answered");
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    private static void asked(String words, String type, String items) {
+        CompanionWholeStockQuestion.delivered(CompanionPlanRequirements.apply(words, new CompanionReply("Ок", steps(type, items))).text());
+    }
+
+    /** A thing not known here beside another's «всё» or number takes no whole stock; a group word is said of each. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void anUnknownThingTakesNoOthersAll(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The words, the model's «item:count», whether he asks.
+        String[][] cases = {
+                {"дай щит и всё железо", "shield:0 iron_ingot:0", "ask"}, {"дай фонарь и всё железо", "lantern:0 iron_ingot:0", "ask"},
+                {"дай 5 железа и фонарь", "iron_ingot:5 lantern:0", "ask"}, {"дай щит и всё железо", "shield:0", "ask"},
+                {"дай щит и всё железо", "shield:1 iron_ingot:0", ""}, {"дай 5 железа и фонарь", "iron_ingot:5 lantern:1", ""},
+                {"отдай всё железо и фонарь", "iron_ingot:0 lantern:0", ""}, {"отдай весь лут", "rotten_flesh:0 string:0", ""},
+                {"отдай все инструменты", "iron_pickaxe:0 iron_axe:0", ""}, {"отдай весь песок и весь гравий", "sand:0 gravel:0", ""},
+                {"отдай, пожалуйста, мне всё железо", "iron_ingot:0", ""}};
+        for (String[] c : cases) {
+            var steps = steps("give_items", c[1]);
+            var plan = apply(c[0], steps);
+            if (!plan.equals(c[2].isEmpty() ? steps : List.<PlannedAction>of())) wrong.add("«" + c[0] + "» " + c[1] + " -> " + plan);
+        }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }

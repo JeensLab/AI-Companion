@@ -52,6 +52,10 @@ final class CompanionThingAmounts {
     /** What a craft eats is no thing of the plan: «все брёвна в доски», «всё сырое железо в блоки». Logs are never made. */
     static final Pattern MATERIAL = Pattern.compile("(?U)\\b(?:все|всю|весь)(?: \\p{L}+(?:ые|ие|ое|ее|ую|юю|ый|ий|ой))?"
             + " (?:бревна|дерево|\\p{L}+(?= (?:в|на) ))");
+    /** Words that name no thing: the verbs of an order and what goes with them. */
+    private static final Pattern NO_THING = Pattern.compile("(?U)отда\\p{L}*|дай\\p{L}*|давай|передай\\p{L}*|выдай|подай|скин\\p{L}*|кинь|принес\\p{L}*|гони|верни"
+            + "|забер\\p{L}*|забирай|возьми\\p{L}*|взять|достань|достать|вытащ\\p{L}*|выгреб\\p{L}*|сделай\\p{L}*|сделать|скрафт\\p{L}*"
+            + "|мне|нам|себе|пожалуйста|тогда|сюда|быстро|олег\\p{L}*|что|есть|у|тебя|там|лежит");
     /** «Из сундука» is where, not what. */
     private static final Pattern PLACE = Pattern.compile("(?U)\\b(?:из|в|во|со?) (?:\\p{L}+ )?(?:сундук|печ|бочк)\\p{L}*");
 
@@ -78,6 +82,9 @@ final class CompanionThingAmounts {
         return -1;
     }
 
+    /** Whether the word is a thing or a variant of one known here. */
+    static boolean names(String word) { return noun(word) >= 0 || variant(word) != null; }
+
     private static String variant(String word) {
         for (String[] variant : VARIANTS) if (word.matches("(?U)(?:" + variant[1] + ")" + ENDING)) return variant[0];
         return null;
@@ -85,7 +92,7 @@ final class CompanionThingAmounts {
 
     /** One thing, amount or unknown word between two joints. */
     private record Piece(int noun, List<String> variants, int amount) {
-        static final int AMOUNT = -3, ADJECTIVE = -1, OTHER = -2;
+        static final int AMOUNT = -3, ADJECTIVE = -1, OTHER = -2, VERB = -4;
     }
 
     /** The things of {@code words} (lower case, amounts as digits). «Из всех брёвен доски» is all the planks. */
@@ -107,25 +114,26 @@ final class CompanionThingAmounts {
             else if (word.matches("все|всю|весь")) piece.add(new Piece(Piece.AMOUNT, null, ALL));
             else if (noun(word) >= 0) piece.add(new Piece(noun(word), null, NONE));
             else if (variant(word) != null) piece.add(new Piece(Piece.ADJECTIVE, List.of(variant(word)), NONE));
-            else if (!UNIT.matcher(word).matches()) piece.add(new Piece(Piece.OTHER, null, NONE));
+            else if (!UNIT.matcher(word).matches()) piece.add(new Piece(NO_THING.matcher(word).matches() ? Piece.VERB : Piece.OTHER, null, NONE));
         }
         return found;
     }
 
     private static void read(List<Piece> piece, int list, List<Mention> found) {
-        var said = piece.stream().filter(part -> part.noun != Piece.OTHER).toList();
+        var said = piece.stream().filter(part -> part.noun != Piece.OTHER && part.noun != Piece.VERB).toList();
         // «Железа 5 золото всё»: begun by a thing and ended by an amount, each amount is of the thing on its left.
         boolean behind = said.size() > 2 && said.getFirst().noun >= 0 && said.getLast().noun == Piece.AMOUNT
                 && said.stream().filter(part -> part.noun >= 0).count() > 1;
         List<String> variants = new ArrayList<>();
         int amount = NONE, first = found.size();
-        boolean other = false;
+        boolean other = false, verb = false; // «…, 5 дай мне» is an order of its own, not the number of the thing before
         for (Piece part : piece) {
             if (part.noun == Piece.AMOUNT) {
                 if (behind && found.size() > first && found.getLast().amount == NONE) found.set(found.size() - 1, found.getLast().with(part.amount));
                 else if (part.amount != ALL || amount == NONE) amount = part.amount; // «все 5» is five
             } else if (part.noun == Piece.ADJECTIVE) variants.addAll(part.variants);
             else if (part.noun == Piece.OTHER) other = true;
+            else if (part.noun == Piece.VERB) verb = true;
             else {
                 // «Все слитки железа»: the unit word gives way to the thing it counts.
                 if (amount == NONE && variants.isEmpty() && found.size() > first && NOUNS[found.getLast().noun][0].equals("_ingot$"))
@@ -143,9 +151,10 @@ final class CompanionThingAmounts {
             found.set(found.size() - 1, new Mention(last.noun, List.copyOf(variants), last.amount, list, last.behind));
         } else if (amount != NONE && named && last.amount == NONE) found.set(found.size() - 1, last.with(amount));
         // A piece of an amount alone belongs to the thing before it: «железо, 5 штук», «…, не больше 5».
-        else if (amount != NONE && !named && !other && last != null && last.list == list && (last.amount == NONE || last.amount == ALL && amount != ALL))
+        else if (amount != NONE && !named && !other && !(verb && last != null && last.amount == ALL) && last != null && last.list == list && (last.amount == NONE || last.amount == ALL && amount != ALL))
             found.set(found.size() - 1, last.with(amount));
-        else if (amount != NONE) found.add(new Mention(-2, List.of(), amount, list, false));
+        // A word not known here may be a thing: with its amount, or with none.
+        else if (amount != NONE || other && !named) found.add(new Mention(-2, List.of(), amount, list, false));
     }
 
     /** The amounts the words say of this very item: of the mentions that name it most closely; empty when none names it. */
@@ -188,13 +197,18 @@ final class CompanionThingAmounts {
                     .noneMatch(at -> mentions.get(at).fits(item) > 0 && reaches(mentions, at))) wrong.add(item);
         }
         // Things not known here are held to what is left of the words.
-        var left = mentions.stream().filter(mention -> mention.noun == -2).map(Mention::amount).toList();
         boolean elsewhere = mentions.stream().anyMatch(mention -> mention.amount == ALL && mention.noun != -2 && items.stream().noneMatch(item -> mention.fits(item) > 0));
+        var strange = java.util.stream.IntStream.range(0, mentions.size()).filter(at -> mentions.get(at).noun == -2).boxed().toList();
+        var left = strange.stream().map(at -> mentions.get(at).amount).filter(amount -> amount != NONE).toList();
+        // A whole stock of one of them: its own «всё», or one that reaches it, or no amount said anywhere to take it from.
+        boolean takesAll = strange.isEmpty() ? !elsewhere : left.contains(ALL)
+                || strange.stream().anyMatch(at -> mentions.get(at).amount == NONE && reaches(mentions, at))
+                || mentions.stream().allMatch(mention -> mention.amount == NONE);
         var counts = unnamed.stream().map(item -> steps.stream().filter(step -> step.item().equals(item)).mapToInt(PlannedAction::count).sum()).toList();
         boolean mixed = counts.stream().distinct().count() > 1 && counts.contains(PlannedAction.ALL_CARRIED);
         for (int i = 0; i < unnamed.size(); i++) {
             int count = counts.get(i);
-            boolean fits = count == PlannedAction.ALL_CARRIED ? left.contains(ALL) || !elsewhere && left.isEmpty()
+            boolean fits = count == PlannedAction.ALL_CARRIED ? takesAll
                     : count == 1 || left.stream().allMatch(amount -> amount == ALL) || left.contains(count);
             if (mixed || !fits) wrong.add(unnamed.get(i));
         }

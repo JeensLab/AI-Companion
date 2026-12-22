@@ -405,6 +405,7 @@ public final class OpenRouterClient {
         }).whenComplete((reply, error) -> {
             if (error != null) {
                 CompanionDiagnostics.failure(trace, "model_request_or_decode", error);
+                CompanionWholeStockQuestion.forget();
                 String why = CompanionPlanCodec.reason(error);
                 if (why != null) CompanionDiagnostics.event(trace, "plan_rejected", "reason", why);
                 synchronized (HISTORY) { HISTORY.removeIf(entry -> entry == userMessage); }
@@ -532,6 +533,7 @@ public final class OpenRouterClient {
     }
 
     public static void recordLocalExchange(String userText, String reply) {
+        CompanionWholeStockQuestion.forget();
         synchronized (HISTORY) {
             // A dedicated-server GameTest has no client config to build the seed prompt from: the exchange is recorded
             // without it, so the local answers can be walked where the screen cannot be loaded.

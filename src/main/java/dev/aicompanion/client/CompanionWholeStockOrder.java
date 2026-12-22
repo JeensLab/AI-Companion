@@ -86,7 +86,7 @@ final class CompanionWholeStockOrder {
     private CompanionWholeStockOrder() { }
 
     /** The request's words with the amounts as digits and the chests not counted. «Все стаки» is all of them, not «все 64». */
-    private static String amounts(String words) {
+    static String amounts(String words) {
         return CONTAINERS.matcher(digits(words.replaceAll("(?U)\\b(все|всю) (?:стаки|стопки)\\b", "$1").replaceAll("(?U)\\bшт\\.", "шт"))).replaceAll(" ");
     }
 

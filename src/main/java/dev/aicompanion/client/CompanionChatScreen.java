@@ -89,10 +89,12 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-        if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
-        if (CompanionActivityClient.answer(text, trace)) return;
-        if (trySampleOrder(text, trace, sampleInHand())) return;
-        String action = companionAction(text);
+        // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
+        boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
+        if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
+        if (!answer && CompanionActivityClient.answer(text, trace)) return;
+        if (!answer && trySampleOrder(text, trace, sampleInHand())) return;
+        String action = answer ? null : companionAction(text);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -142,6 +144,7 @@ public final class CompanionChatScreen extends Screen {
                     return;
                 }
                 String replyText = modelText(reply);
+                CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
                 CompanionMemoryFlow.companionSaid("model", replyText);
@@ -656,10 +659,11 @@ public final class CompanionChatScreen extends Screen {
         if (heardContext != discussedDeaths
                 && (answersDeathOffer(text, heardContext) || answersDeathOffer(text, discussedDeaths))) return;
         CompanionAmbientClient.playerMessage(text);
-        if (trySampleCraftReply(text, trace, craftQuestion)) return;
-        if (CompanionActivityClient.answer(text, trace)) return;
-        if (trySampleOrder(text, trace, sample)) return;
-        String action = companionAction(text);
+        boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
+        if (!answer && trySampleCraftReply(text, trace, craftQuestion)) return;
+        if (!answer && CompanionActivityClient.answer(text, trace)) return;
+        if (!answer && trySampleOrder(text, trace, sample)) return;
+        String action = answer ? null : companionAction(text);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -714,6 +718,7 @@ public final class CompanionChatScreen extends Screen {
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
+            CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty()) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
