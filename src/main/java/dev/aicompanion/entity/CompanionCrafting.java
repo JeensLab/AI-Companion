@@ -41,7 +41,7 @@ public final class CompanionCrafting {
     /** He stands at a stonecutter: its recipes are tried first (stairs one for one, not six for four). */
     private final boolean cutterNearby;
     private boolean usedCutter;
-    /** Planks the order's own recipes ask for by name (an oak fence): its sticks and bench take any other wood first. */
+    /** Planks the order's chain asks for by name (an oak fence, the boat of a chest boat): «any planks» take any other wood first. */
     private final Set<Item> named = new HashSet<>();
 
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
@@ -119,9 +119,7 @@ public final class CompanionCrafting {
         NonNullList<ItemStack> bag = copy(inventory);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
-        for (var holder : planner.craftingFor(target))
-            for (Ingredient ingredient : holder.value().getIngredients())
-                if (ingredient.getItems().length == 1 && ingredient.getItems()[0].is(ItemTags.PLANKS)) planner.named.add(ingredient.getItems()[0].getItem());
+        planner.named.addAll(planner.namedPlanks(target));
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
@@ -137,6 +135,23 @@ public final class CompanionCrafting {
         String chain = String.join("; ", merged(planner.steps));
         return new Plan(true, (planner.usedCutter ? "Нарезал на камнерезе " : "Скрафтил ") + made + " «" + target.getDescription().getString() + "»."
                 + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null, benchFirst || planner.needsTable);
+    }
+
+    static boolean namesPlanks(ServerLevel level, Item target) { return !new CompanionCrafting(level, false).namedPlanks(target).isEmpty(); }
+
+    /** The planks the item's chain names, however deep: every ingredient that takes one item only is followed. */
+    private Set<Item> namedPlanks(Item target) {
+        Set<Item> planks = new HashSet<>(), seen = new HashSet<>();
+        java.util.Deque<Item> queue = new java.util.ArrayDeque<>(List.of(target));
+        while (!queue.isEmpty())
+            for (var holder : craftingFor(queue.poll()))
+                for (Ingredient ingredient : holder.value().getIngredients()) {
+                    if (ingredient.getItems().length != 1) continue;
+                    Item only = ingredient.getItems()[0].getItem();
+                    if (ingredient.getItems()[0].is(ItemTags.PLANKS)) planks.add(only);
+                    else if (seen.add(only)) queue.add(only);
+                }
+        return planks;
     }
 
     /** A bench made and taken out of the bag before the chain: the cell it was made in is free again for what follows. */

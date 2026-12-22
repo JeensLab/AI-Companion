@@ -551,7 +551,8 @@ public final class CompanionObtain {
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
         // What any wood serves (planks, logs, slabs, sticks) is taken last: it must not eat what only one wood serves (an oak door).
-        for (var entry : List.copyOf(needed.entrySet())) {
+        // An item whose own chain names a wood (the boat of a chest boat) goes before one that takes any planks (the chest).
+        for (var entry : needed.entrySet().stream().sorted(java.util.Comparator.comparing((Map.Entry<String, Integer> e) -> !namesWood(e.getKey()))).map(Map.Entry::copyOf).toList()) {
             if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals(CompanionWoodKeys.SLABS) || entry.getKey().equals("minecraft:stick")) continue;
             if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
             needed.remove(entry.getKey());
@@ -566,6 +567,10 @@ public final class CompanionObtain {
         for (var entry : needed.entrySet()) if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
         if (large) bench = true;
         return add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);
+    }
+
+    private boolean namesWood(String key) {
+        return !key.startsWith("#") && CompanionCrafting.namesPlanks(level, BuiltInRegistries.ITEM.get(ResourceLocation.parse(key)));
     }
 
     /** Of the items an ingredient takes, the one already carried, else the one with the shortest chain; null if none can be got. */

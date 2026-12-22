@@ -89,6 +89,9 @@ public final class CompanionObtainWoodKindTests {
         // A gate is two oak planks and four sticks of any wood: the oak it holds is left for the gate, the sticks come of the birch.
         var gate = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_PLANKS, 2), new ItemStack(Items.BIRCH_PLANKS, 2)), true, "minecraft:oak_fence_gate", 1);
         h.assertTrue(gate.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:oak_fence_gate", 1))), "Gate: " + gate);
+        // The chest of a chest boat takes any planks, the boat inside the chain oak: short of planks for the chest, any logs do.
+        var boat = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_PLANKS, 5), new ItemStack(Items.SPRUCE_PLANKS, 3)), true, "minecraft:oak_chest_boat", 1);
+        h.assertTrue(boat.steps().contains(new CompanionObtain.Step("gather_wood", "", 2)), "Chest boat: " + boat);
         h.succeed();
     }
 
@@ -122,6 +125,30 @@ public final class CompanionObtainWoodKindTests {
         companion.setItem(4, new ItemStack(Items.OAK_PLANKS, 4));
         companion.setItem(5, new ItemStack(Items.BIRCH_PLANKS, 4));
         made(h, companion, "minecraft:oak_fence", Items.OAK_FENCE, 3);
+    }
+
+    /** The chest takes any planks and must not take the oak the boat is made of, whichever stack lies first: no tree is felled. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBoatOakFirst")
+    public static void anOakChestBoatWithOakFirstInTheBagFellsNoOak(GameTestHelper h) {
+        chestBoat(h, new ItemStack(Items.OAK_PLANKS, 5), new ItemStack(Items.SPRUCE_PLANKS, 8));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBoatSpruceFirst")
+    public static void anOakChestBoatWithSpruceFirstInTheBagFellsNoOak(GameTestHelper h) {
+        chestBoat(h, new ItemStack(Items.SPRUCE_PLANKS, 8), new ItemStack(Items.OAK_PLANKS, 5));
+    }
+
+    private static void chestBoat(GameTestHelper h, ItemStack first, ItemStack second) {
+        CompanionEntity companion = equipped(h);
+        trunk(h, NEAR_BIRCH, Blocks.OAK_LOG);
+        companion.setItem(4, first);
+        companion.setItem(5, second);
+        var run = obtain(h, companion, "minecraft:oak_chest_boat");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_CHEST_BOAT) == 1, "No chest boat: " + run.join().report() + " Bag=" + companion.getStoredItemsSummary());
+            h.assertTrue(trunkLeft(h, NEAR_BIRCH, Blocks.OAK_LOG) == 3, "An oak was felled with the planks in the bag");
+        });
     }
 
     /** Stone tools in the bag and a crafting table by him. */
