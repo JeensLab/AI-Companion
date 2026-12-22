@@ -89,6 +89,11 @@ public final class CompanionWorldTalkTests {
     @AfterBatch(batch = "world_talk_switch_waiting")
     public static void switchWaitingEnd(ServerLevel level) { restore(level); }
 
+    @BeforeBatch(batch = "world_talk_switch_topic")
+    public static void switchTopicRain(ServerLevel level) { remember(level); weather(level, true, false); }
+    @AfterBatch(batch = "world_talk_switch_topic")
+    public static void switchTopicEnd(ServerLevel level) { restore(level); }
+
     @BeforeBatch(batch = "world_talk_blast_interval")
     public static void intervalDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_blast_interval")
@@ -472,7 +477,6 @@ public final class CompanionWorldTalkTests {
     @GameTest(template = "empty", batch = "world_talk_switch_topic", timeoutTicks = 300, skyAccess = true)
     public static void withTheWorldWordsOffTheRainIsNoTopicForTheModel(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
-        weather(h.getLevel(), true, false);
         CompanionInstantLines.setWorldComments(c, false);
         // A topic is taken up two times in three: he is asked again till one is.
         h.onEachTick(() -> { if (c.socialSequence() == 0 && h.getTick() % 5 == 0) { look(h, c); c.tickCount = 11_998; } });
