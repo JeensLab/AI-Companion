@@ -156,18 +156,21 @@ public final class CompanionPlanRequirements {
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
     }
 
-    private static final Pattern SMELT_WORD = Pattern.compile("(сплав|переплав|расплав|пережг)");
-    private static final Pattern ZERO = Pattern.compile("(?U)\\b(0+|ноль|нуль)\\b");
+    private static final Pattern SMELT_WORD = Pattern.compile("(?U)(сплав|переплав|расплав|пережг|выплав|\\bплавь)");
+    /** Not the zero of «0,5» nor one among the numbers of coordinates. */
+    private static final Pattern ZERO = Pattern.compile("(?U)(?<![\\d.,])(?<!\\d )0+(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль)\\b");
 
     /**
      * «Сплавь 0 железа»: a step with no count means the whole stock, so a zero said with the smelting refuses the plan.
-     * A zero of another part of the request («…, потом дай 0 угля») is not the smelting's.
+     * A zero of another part of the request («…, потом дай 0 угля») or said before the smelting is not the smelting's.
      */
     private static void refuseSmeltingZero(String text, CompanionReply decoded) {
         if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items"))) return;
-        for (String part : text.replaceAll(",?\\s*пожалуйста\\s*,?", " ").split("(?U)[,.;!?]|\\b(?:и|а|потом|затем)\\b"))
-            if (SMELT_WORD.matcher(part).find() && ZERO.matcher(part).find())
+        for (String part : text.replaceAll(",?\\s*пожалуйста\\s*,?", " ").split("(?U)[;!?]|[,.](?!\\d)|\\b(?:и|а|потом|затем)\\b")) {
+            var smelt = SMELT_WORD.matcher(part);
+            if (smelt.find() && ZERO.matcher(part).find(smelt.end()))
                 throw new IllegalStateException("Ноль переплавлять не буду. Скажи, сколько переплавить, или «всё».");
+        }
     }
 
     /** «Собери урожай», «удобри огород» name no number: everything round him, not the single crop a model's default count=1 would take. */

@@ -66,6 +66,16 @@ public final class CompanionSmeltAllTests {
             try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
             h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
         }
+        for (String order : new String[] {"плавь 0 железа", "выплавь 0 железа", "сплавь 0шт железа"}) {
+            String refused = null;
+            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
+            h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
+        }
+        // A half, a zero said before the smelting verb and the zeros of coordinates are no zero of the smelting.
+        for (String order : new String[] {"сплавь 0,5 стака железа", "сплавь 0.5 стака железа", "у нас ноль слитков переплавь железо",
+                "сплавь всё железо на координатах 0 64 0"}) {
+            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { h.fail(order + " was refused: " + no.getMessage()); }
+        }
         h.assertTrue(CompanionLocalCommands.route("сплавь ноль железа", "Олег") == null, "«Ноль» became a command");
         for (String order : new String[] {"сплавь всё железо", "сплавь железо", "сплавь всё железо, потом дай 0 угля", "сплавь всё железо и дай ноль угля"}) {
             var steps = CompanionPlanRequirements.apply(order, model).actions();
