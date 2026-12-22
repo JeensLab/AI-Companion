@@ -154,10 +154,15 @@ public final class CompanionChatScreen extends Screen {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
                 }
-                if (!replyText.isBlank()) CompanionSpeech.speak(CompanionDialogue.spokenModelReply(replyText), trace).exceptionally(speechError -> {
-                    dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
-                    return null;
-                });
+                if (!replyText.isBlank()) {
+                    String spoken = CompanionDialogue.spokenModelReply(replyText);
+                    var voice = CompanionSpeech.speak(spoken, trace);
+                    CompanionSpeechBubble.said(replyText, spoken, trace, voice);
+                    voice.exceptionally(speechError -> {
+                        dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
+                        return null;
+                    });
+                }
             } else {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -800,9 +805,14 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
-        if (!voiced) return;
+        if (!voiced) {
+            CompanionSpeechBubble.said(text);
+            return;
+        }
         String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
-        ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
+        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
+        CompanionSpeechBubble.said(text, spoken, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -865,7 +875,9 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         Minecraft.getInstance().gui.getChat().addMessage(reply);
-        CompanionSpeech.speakWarning(text, trace).exceptionally(speechError -> {
+        var voice = CompanionSpeech.speakWarning(text, trace);
+        CompanionSpeechBubble.warned(text, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Warning could not be played: {}", speechError.getMessage());
             return null;
         });
