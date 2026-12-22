@@ -142,12 +142,11 @@ final class CompanionSowing {
         if (f.grassCut > 0) why.add("Траву рвал ради семян: " + f.grassCut + ".");
         if (f.reused > 0) why.add("Уже вскопанных грядок использовал: " + f.reused + ".");
         if (f.made > 0) why.add("Семян сделал сам: " + f.made + ".");
-        if (cut != null) {
-            if (f.tilled > 0 && f.w.items.carriedItems().stream().noneMatch(stack -> stack.is(ItemTags.HOES))) why.add("Мотыга сломалась.");
-            List<String> untried = left.stream().filter(next -> f.w.items.countCarried(next.seed) > 0).map(next -> next.plant).toList();
-            if (!untried.isEmpty()) why.add("Ещё не посадил " + String.join(", ", untried) + ".");
-            why.add(cut.message());
-        }
+        if (cut != null && f.tilled > 0 && f.w.items.carriedItems().stream().noneMatch(stack -> stack.is(ItemTags.HOES))) why.add("Мотыга сломалась.");
+        // Kinds never begun are left by a job cut short and by a full bag; every other end has been through them.
+        List<String> untried = left.stream().filter(next -> f.w.items.countCarried(next.seed) > 0).map(next -> next.plant).toList();
+        if (!untried.isEmpty()) why.add("Ещё не посадил " + String.join(", ", untried) + ".");
+        if (cut != null) why.add(cut.message());
         String full = text + (why.isEmpty() ? "" : " " + String.join(" ", why)) + " В сумке: " + f.w.owner.getStoredItemsSummary() + ".";
         return (cut == null ? new CompanionActionResult(ok, full) : new CompanionActionResult(false, full, cut.status()))
                 .withEvidence(new CompanionActionResult.Evidence(f.w.taskId, "farm_crops", several ? "" : kind.seedId(), planted, f.w.owner.getUUID(), null, null));

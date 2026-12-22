@@ -336,6 +336,35 @@ public final class CompanionSowAllTests {
         });
     }
 
+    /**
+     * Every cell of the bag taken and the hoe in his hand; grass grows over the free ground once two carrots are in, and the tuft his
+     * shears would cut does not fit: the report names the potatoes, never begun.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "farm")
+    public static void aFullBagStillNamesTheKindsNeverBegun(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.SHEARS), new ItemStack(Items.CARROT, 5), new ItemStack(Items.POTATO, 5));
+        for (int slot = 3; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_HOE));
+        long id = order(h, companion, "farm_crops", "all", 0);
+        boolean[] grown = {false};
+        h.onEachTick(() -> {
+            if (!grown[0] && blocks(h, GROUND + 1, Blocks.CARROTS).size() == 2) {
+                for (BlockPos pos : blocks(h, GROUND, Blocks.GRASS_BLOCK)) if (h.getBlockState(pos.above()).isAir()) h.setBlock(pos.above(), Blocks.SHORT_GRASS);
+                grown[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            String said = result.message();
+            h.assertTrue(grown[0] && !result.success() && said.contains("Посадил морковь на 2 грядках, всего 2 из 5") && said.contains("В сумке нет места"), "Report: " + said);
+            h.assertTrue(said.contains("Ещё не посадил картофель."), "The potatoes are not named: " + said);
+            h.assertTrue(blocks(h, GROUND + 1, Blocks.POTATOES).isEmpty() && count(companion, Items.CARROT) == 3 && count(companion, Items.POTATO) == 5,
+                    "Bag: " + companion.getStoredItemsSummary());
+        });
+    }
+
     /** The phrases that are these orders and those that are not; the model may send 0 for the field, and for no other work of it. */
     @GameTest(template = "empty", batch = "farm")
     public static void allOfItIsSaidInWholePhrases(GameTestHelper h) {
@@ -352,6 +381,13 @@ public final class CompanionSowAllTests {
                 {"посади всё, пожалуйста, у воды", "companion work farm_crops 0 all"},
                 {"посади пшеницу", "companion work farm_crops 8 minecraft:wheat_seeds"},
                 {"посади, пожалуйста, пшеницу", "companion work farm_crops 8 minecraft:wheat_seeds"},
+                // Only «всю», «весь», «все», «всё» are the whole bag; the other words of much are the largest numbered field, as before.
+                {"посади много пшеницы", "companion work farm_crops 16 minecraft:wheat_seeds"},
+                {"посади как можно больше пшеницы", "companion work farm_crops 16 minecraft:wheat_seeds"},
+                {"посади сколько сможешь моркови", "companion work farm_crops 16 minecraft:carrot"},
+                {"посади максимум картошки", "companion work farm_crops 16 minecraft:potato"},
+                {"посади свёклу до упора", "companion work farm_crops 16 minecraft:beetroot_seeds"},
+                {"посади всю пшеницу до упора", "companion work farm_crops 0 minecraft:wheat_seeds"},
                 {"посади 16 пшеницы", "companion work farm_crops 16 minecraft:wheat_seeds"}};
         for (String[] row : orders) h.assertValueEqual(CompanionLocalCommands.route(row[0], "Олег", List.of(), true), row[1], row[0]);
         for (String said : List.of("посади всё и иди домой", "посади всю пшеницу и собери урожай", "не сажай всё", "не надо, посади всё потом", "посади всё?", "посади семена", "посади все деревья"))
