@@ -188,7 +188,7 @@ final class CompanionWholeStockOrder {
         long asked = decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step)).count();
         var answered = CompanionWholeStockQuestion.answer(amounts(text));
         if (answered != null) return answered;
-        CompanionWholeStockQuestion.forget();
+        CompanionWholeStockQuestion.talked();
         if (asked == 0) return decoded;
         String said = WHAT_THERE_IS.matcher(LEAD.matcher(text).replaceFirst("")).replaceAll(" все что $1");
         String plain = IDIOM.matcher(said).replaceAll(" ");
@@ -234,8 +234,11 @@ final class CompanionWholeStockOrder {
                             && other.count() == PlannedAction.ALL_CARRIED).count() > 1;
                     int limit = limit(words, claimed, verb, several);
                     // A number said of this very thing is not left to the numbers of the plan's other steps.
-                    var own = CompanionThingAmounts.said(CompanionThingAmounts.mentions(amounts(words), craft), step.item());
+                    var mentions = CompanionThingAmounts.mentions(amounts(words), craft);
+                    var own = CompanionThingAmounts.said(mentions, step.item());
                     if (limit != CompanionNumbers.UNCLEAR && own.size() == 1 && own.getFirst() > 0) limit = own.getFirst();
+                    // «Отдай золото и сплавь 5 железа»: the five is not the gold's.
+                    if (limit > 0 && CompanionThingAmounts.ofAnother(mentions, step.item(), limit)) limit = CompanionNumbers.UNCLEAR;
                     if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
                         return askAbout(decoded, step.type());
                     if (limit > 0) changed = withCount(step, limit);

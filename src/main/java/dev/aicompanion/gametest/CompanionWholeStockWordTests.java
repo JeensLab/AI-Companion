@@ -214,7 +214,12 @@ public final class CompanionWholeStockWordTests {
                 {"give_items", "отдай жменю железа", "iron_ingot:0", "5 хватит", "iron_ingot:5"},
                 {"give_items", "отдай жменю железа", "iron_ingot:0", "давай всё", "iron_ingot:0"},
                 {"give_items", "отдай жменю железа", "iron_ingot:0", "целиком", "iron_ingot:0"},
-                {"give_items", "отдай жменю железа", "iron_ingot:0", "всё что есть", "iron_ingot:0"}};
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "всё что есть", "iron_ingot:0"},
+                // «Хватит» without a number calls it off; a bare «ну всё» is no answer either.
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "всё, хватит", ""},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "ну всё, хватит", ""},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "хватит, всё", ""},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "ну всё", ""}};
         for (String[] talk : talks) {
             var reply = CompanionPlanRequirements.apply(talk[1], new CompanionReply("Ок", steps(talk[0], talk[2])));
             if (!reply.actions().isEmpty() || !reply.text().startsWith("Сколько ") || OpenRouterClient.wordsRefused(talk[1], true, reply))
@@ -282,6 +287,44 @@ public final class CompanionWholeStockWordTests {
         var old = CompanionPlanRequirements.apply("отдай жменю железа", new CompanionReply("Ок", steps("give_items", "iron_ingot:0")));
         CompanionWholeStockQuestion.delivered(old.text(), "Олег", System.nanoTime() - java.time.Duration.ofSeconds(90).toNanos());
         if (!apply("всё", List.of()).isEmpty()) wrong.add("an old question was answered");
+        // The minute is counted to the answer, not to the model's reading of it.
+        var slow = CompanionPlanRequirements.apply("отдай жменю железа", new CompanionReply("Ок", steps("give_items", "iron_ingot:0")));
+        long now = System.nanoTime(), second = java.time.Duration.ofSeconds(1).toNanos();
+        CompanionWholeStockQuestion.delivered(slow.text(), "Олег", now - 61 * second);
+        CompanionWholeStockQuestion.heard("всё", "Олег", now - 41 * second);
+        if (apply("всё", List.of()).isEmpty()) wrong.add("an answer in time was lost to a slow model");
+        // A line said while the answer is with the model does not take the answer back; «стоп» always does.
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        CompanionWholeStockQuestion.heard("всё", "Олег", System.nanoTime());
+        CompanionWholeStockQuestion.heard("спасибо", "Олег", System.nanoTime());
+        OpenRouterClient.recordLocalExchange("спасибо", "Не за что.");
+        if (apply("всё", List.of()).isEmpty()) wrong.add("«спасибо» lost the answer");
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        CompanionWholeStockQuestion.heard("всё", "Олег", System.nanoTime());
+        CompanionWholeStockQuestion.heard("стоп", "Олег", System.nanoTime());
+        OpenRouterClient.recordPlayerOrder("стоп");
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("«стоп» did not take the answer back");
+        asked("отдай жменю железа", "give_items", "iron_ingot:0");
+        CompanionWholeStockQuestion.heard("спасибо", "Олег", System.nanoTime());
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("a new line did not forget the question");
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** The number said of another thing or deed is not the hand-over's: it is asked. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aNumberOfAnotherDeedIsNotTheHandOvers(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The words, the thing the model gave a zero, its count in the plan (empty: he is asked).
+        String[][] cases = {
+                {"отдай золото и сплавь 5 железа", "gold_ingot", ""}, {"отдай железо и убей 5 зомби", "iron_ingot", ""},
+                {"отдай всё золото и сплавь 5 железа", "gold_ingot", "0"}, {"отдай золото, 5 штук", "gold_ingot", "5"},
+                {"отдай 5 железяк", "iron_ingot", "5"}};
+        for (String[] c : cases) {
+            var reply = zero(c[0], "give_items", "minecraft:" + c[1]);
+            String counts = reply.actions().stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[2])) wrong.add("«" + c[0] + "» -> " + reply.actions());
+        }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }

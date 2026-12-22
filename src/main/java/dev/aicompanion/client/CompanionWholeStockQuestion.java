@@ -27,6 +27,8 @@ public final class CompanionWholeStockQuestion {
     private static Waiting proposed, waiting;
     private static String name = "";
     private static long since;
+    /** The player has answered and the model is still reading it: a later line is no longer a reason to drop the question. */
+    private static boolean answered;
 
     private CompanionWholeStockQuestion() { }
 
@@ -39,17 +41,33 @@ public final class CompanionWholeStockQuestion {
         waiting = proposed;
         proposed = null;
         since = now;
+        answered = false;
     }
 
     /** Every line of the player, before anything reads it: true for an answer to the waiting question, else it is forgotten. */
-    static synchronized boolean heard(String text, String companion) {
+    public static boolean heard(String text, String companion) { return heard(text, companion, System.nanoTime()); }
+
+    public static synchronized boolean heard(String text, String companion, long now) {
         name = companion.toLowerCase(Locale.ROOT).replace('ё', 'е');
-        boolean answer = waiting != null && resolve(waiting, CompanionWholeStockOrder.amounts(text.toLowerCase(Locale.ROOT).replace('ё', 'е'))) != null;
-        if (!answer) waiting = null;
+        boolean answer = waiting != null && now - since <= WAIT
+                && resolve(waiting, CompanionWholeStockOrder.amounts(text.toLowerCase(Locale.ROOT).replace('ё', 'е'))) != null;
+        if (answer) {
+            answered = true;
+            since = now; // the minute is for the player to answer, not for the model to read it
+        } else talked();
         return answer;
     }
 
-    static synchronized void forget() { waiting = proposed = null; }
+    /** Other talk: the question is forgotten, unless its answer is already on the way. */
+    static synchronized void talked() {
+        if (!answered) forget();
+    }
+
+    /** A stop, another world, an order obeyed, a failed request: nothing waits any more. */
+    static synchronized void forget() {
+        waiting = proposed = null;
+        answered = false;
+    }
 
     /** Whether the reply is this question, not the model's words. */
     static boolean isOne(String text) { return text.startsWith("Сколько ") && text.endsWith(END); }
@@ -61,6 +79,7 @@ public final class CompanionWholeStockQuestion {
         String names = items.stream().map(item -> "«" + CompanionDialogue.itemName(item) + "»").collect(java.util.stream.Collectors.joining(" и "));
         String question = "Сколько " + verb + ": " + names + END;
         waiting = null;
+        answered = false;
         proposed = new Waiting(List.copyOf(steps), List.copyOf(items), question);
         return new CompanionReply(question, List.of());
     }
@@ -75,7 +94,7 @@ public final class CompanionWholeStockQuestion {
         if (resolved == null) return null;
         if (!resolved.still.isEmpty()) return ask(resolved.steps, resolved.still);
         if (resolved.steps.size() > CompanionPlanCodec.MAX_STEPS) return ask(waiting.steps, waiting.items);
-        waiting = null;
+        forget();
         return new CompanionReply("Понял.", List.copyOf(resolved.steps));
     }
 
@@ -83,7 +102,6 @@ public final class CompanionWholeStockQuestion {
 
     /** The plan of {@code asked} with what the words say; null when they are no answer to it. */
     private static Resolved resolve(Waiting asked, String words) {
-        if (System.nanoTime() - since > WAIT) return null;
         var mentions = CompanionThingAmounts.mentions(words, false);
         var numbers = Pattern.compile("\\d+").matcher(words).results().map(match -> Integer.parseInt(match.group())).toList();
         boolean every = EVERY.matcher(words).find();
@@ -94,7 +112,9 @@ public final class CompanionWholeStockQuestion {
                 || said.stream().anyMatch(word -> !FILLER.matcher(word).matches() && !VERB.matcher(word).matches() && !CompanionThingAmounts.names(word))
                 || named && (said.stream().anyMatch(word -> VERB.matcher(word).matches()) || mentions.stream().filter(mention -> mention.noun() != -2)
                         .anyMatch(mention -> asked.items.stream().noneMatch(item -> mention.fits(item) > 0)));
-        if (other || !every && numbers.isEmpty()) return null;
+        // «Хватит» without a number calls it off, and a bare «ну всё» ends a talk, not answers it.
+        boolean off = numbers.isEmpty() && (said.contains("хватит") || said.contains("ну") && said.stream().allMatch(word -> word.matches("ну|все|олег\\p{L}*")));
+        if (other || off || !every && numbers.isEmpty()) return null;
         List<PlannedAction> result = new ArrayList<>();
         List<String> still = new ArrayList<>(), done = new ArrayList<>();
         for (PlannedAction step : asked.steps) {

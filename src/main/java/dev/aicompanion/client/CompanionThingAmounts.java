@@ -164,6 +164,13 @@ final class CompanionThingAmounts {
         return amounts.size() > 1 ? amounts.stream().filter(amount -> amount != NONE).toList() : amounts;
     }
 
+    /** Whether this number is said only of something else: of another known thing, or beside the item named with no amount. */
+    static boolean ofAnother(List<Mention> mentions, String item, int number) {
+        var carriers = mentions.stream().filter(mention -> mention.amount == number).toList();
+        return !carriers.isEmpty() && carriers.stream().noneMatch(mention -> mention.fits(item) > 0)
+                && (said(mentions, item).equals(List.of(NONE)) || carriers.stream().allMatch(mention -> mention.noun >= 0));
+    }
+
     /** Whether «всё» reaches a thing named with no amount: said earlier in its enumeration, or at the very end of it. */
     private static boolean reaches(List<Mention> mentions, int at) {
         int list = mentions.get(at).list;
