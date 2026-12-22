@@ -100,6 +100,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
+        if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
@@ -667,6 +668,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
+        if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && minecraft.getConnection() != null) {
@@ -983,6 +985,34 @@ public final class CompanionChatScreen extends Screen {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());
                 addVoiceReply(result.message(), trace, "local_where_going");
+            });
+        });
+        return true;
+    }
+
+    /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
+    private static boolean answerGoOn(String action, String text, String trace) {
+        if (!"companion goal resume".equals(action)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return false;
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        boolean running = CompanionActionExecutor.tasks().stream().anyMatch(task -> task.status() == CompanionTaskQueue.Status.RUNNING);
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, running);
+            client.execute(() -> {
+                if (client.level != world) return;
+                if (answer != null) {
+                    CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
+                    OpenRouterClient.recordLocalExchange(text, answer);
+                    addVoiceReply(answer, trace, "local_go_on");
+                    return;
+                }
+                CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+                OpenRouterClient.recordPlayerOrder(text);
+                runLocalCommand(action, trace);
             });
         });
         return true;
