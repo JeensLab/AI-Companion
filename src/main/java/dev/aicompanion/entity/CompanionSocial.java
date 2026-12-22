@@ -18,7 +18,7 @@ final class CompanionSocial {
     long jokeWalkUntil;
     private boolean initialized;
     private int timeBand = -1;
-    private boolean rain;
+    final CompanionWorldTalk world = new CompanionWorldTalk();
     private boolean attacked;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
@@ -164,18 +164,21 @@ final class CompanionSocial {
     }
     void tick() {
         tickUrgent();
+        world.answerBlast(owner, this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
-        int band = owner.level().isDay() ? 0 : 1;
-        if (!environmentInitialized) { timeBand = band; rain = owner.level().isRaining(); environmentInitialized = true; }
+        // By the clock, not by isDay(): a thunderstorm darkens the sky at noon and is no night.
+        long time = owner.level().getDayTime() % 24000;
+        int band = !owner.level().dimensionType().hasFixedTime() && (time < 12542 || time >= 23460) ? 0 : 1;
+        if (!environmentInitialized) { timeBand = band; environmentInitialized = true; }
+        // Ahead of the time of day: his own word on the weather is to take the slot.
+        world.look(owner, this);
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
         // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
         if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
-        if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
-        rain = owner.level().isRaining();
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
@@ -208,7 +211,7 @@ final class CompanionSocial {
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
             if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
                     + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
-            if (owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            if (world.on() && owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "
