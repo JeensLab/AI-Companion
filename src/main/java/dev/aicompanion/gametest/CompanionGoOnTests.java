@@ -325,7 +325,7 @@ public final class CompanionGoOnTests {
         });
     }
 
-    /** A long goal that an order interrupted comes back by itself: the word leaves the order. The words for the goal are not taken here at all. */
+    /** A long goal that an order interrupted comes back by itself: the word leaves the order. */
     @GameTest(template = "tall_tree", batch = "go_on_interrupted", timeoutTicks = 200)
     public static void goOnLeavesTheOrderThatInterruptedTheGoal(GameTestHelper h) {
         CompanionEntity companion = miner(h);
@@ -334,8 +334,48 @@ public final class CompanionGoOnTests {
         h.assertTrue(CompanionEvents.executeAction(player, "mine_ore", "coal", ORES).success(), "The order was refused");
         String answer = CompanionGoOn.answer(player, true);
         h.assertTrue("Я и не бросал.".equals(answer), "The order would be dropped for the goal, or the goal is named for it: " + answer);
-        for (String goal : List.of("Олег, вернись к цели", "продолжай нашу цель")) h.assertTrue(CompanionGoOn.namesGoal(goal), "Not about the goal: " + goal);
-        for (String work : List.of("продолжай", "Продолжай работу", "продолжай, цел?")) h.assertTrue(!CompanionGoOn.namesGoal(work), "About the goal: " + work);
+        for (String goal : List.of("Олег, вернись к цели", "продолжай цель", "Олег, продолжай цель, а не работу")) h.assertTrue(word(goal).item().equals("long"), "Not about the goal: " + goal);
+        for (String work : List.of("продолжай", "Продолжай работу", "продолжай работу, а не цель", "Продолжай работу, цель не трогай", "возобнови заказ, а цель потом"))
+            h.assertTrue(word(work).type().equals("goal_resume") && word(work).item().isEmpty(), "About the goal: " + work);
         h.succeed();
+    }
+
+    /** The words that name the goal take up neither the rest of a plan put aside nor its dig, with a goal or without one; the word for the work does. */
+    @GameTest(template = "tall_tree", batch = "go_on_plan", timeoutTicks = 1200)
+    public static void theWordsForTheGoalLeaveThePlanPutAside(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        pursueDragonToThePortal(h, companion);
+        companion.setItem(5, new ItemStack(Items.STICK, 4));
+        CompanionParkLink link = link(h, companion);
+        List<java.util.concurrent.CompletableFuture<?>> said = new ArrayList<>();
+        long[] at = {0, 0};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            if (at[0] == 0 && goal.state() == CompanionAgenda.State.BLOCKED) {
+                link.submit(List.of(new PlannedAction("mine_ore", 0, ORES, "coal"), new PlannedAction("craft_item", 0, 4, "minecraft:torch")), "gametest-go-on-plan", () -> false);
+                at[0] = 1;
+            } else if (at[0] == 1 && count(companion, Items.COAL) >= 1) {
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-go-on-plan-stay", () -> false);
+                at[0] = 2; at[1] = h.getTick();
+            } else if (at[0] == 2 && h.getTick() - at[1] >= 40) {
+                said.add(link.submit(List.of(word("Олег, вернись к цели")), "gametest-go-on-plan-goal", () -> false));
+                at[0] = 3;
+            } else if (at[0] == 3 && said.getLast().isDone()) {
+                h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && !companion.hasActiveWorkOrder(), "The plan was taken up for the goal: goal " + goal.state() + ", " + companion.getLastTaskResult());
+                h.assertTrue(CompanionEvents.executeAction(player, "goal_cancel", "", 1).success(), "The goal was not cancelled");
+                said.add(link.submit(List.of(word("Олег, вернись к цели")), "gametest-go-on-plan-none", () -> false));
+                at[0] = 4;
+            } else if (at[0] == 4 && said.getLast().isDone()) {
+                h.assertTrue(!companion.hasActiveWorkOrder() && String.valueOf(said.getLast().join()).contains("нет сохранённой цели"), "With no goal the words took up: " + said.getLast().join());
+                link.submit(List.of(word("Олег, продолжай работу, а не цель")), "gametest-go-on-plan-work", () -> false);
+                at[0] = 5;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(at[0] == 5 && count(companion, Items.TORCH) >= 4, "The plan is not done: stage " + at[0] + ", " + companion.getLastTaskResult());
+            link.close();
+        });
     }
 }

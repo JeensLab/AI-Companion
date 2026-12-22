@@ -10,6 +10,7 @@ import java.util.List;
  * No client classes, so the chat screen and the GameTests route a phrase the same way.
  */
 public final class CompanionLocalCommands {
+    private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
@@ -131,8 +132,9 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|кончай|заканчивай)\\s+(играть|бренчать|музыку)\\b.*") || normalized.contains("убери гитару")) {
             return "companion stop";
         }
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*"))
-            return dev.aicompanion.entity.CompanionGoOn.namesGoal(normalized) ? "companion goal resume long" : "companion goal resume";
+        // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
+        var goOn = GO_ON.matcher(normalized);
+        if (goOn.find()) return goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.

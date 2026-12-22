@@ -11,9 +11,6 @@ public final class CompanionGoOn {
 
     private CompanionGoOn() { }
 
-    /** «Вернись к цели», «продолжай цель»: the player means the goal, whatever he does now. */
-    public static boolean namesGoal(String text) { return text.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*\\bцел(ь|и|ью)\\b.*"); }
-
     /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
     public static String answer(ServerPlayer player, boolean queued) {
         CompanionEntity c = CompanionEvents.getOwnedCompanion(player);

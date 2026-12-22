@@ -1007,7 +1007,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
     private static boolean answerGoOn(String action, String text, String trace) {
-        if (!"companion goal resume".equals(action) || dev.aicompanion.entity.CompanionGoOn.namesGoal(text)) return false;
+        if (!"companion goal resume".equals(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
