@@ -42,7 +42,8 @@ final class CompanionRecovery {
     private BlockPos checkedIntent;
     private long nextRouteCheck;
     private boolean missing;
-    private static final int ASK_AFTER = 20;
+    /** Ticks he stands before a way is looked for, and before the rescue starts. */
+    private static final int ASK_AFTER = 20, DUE = 60;
     /** Cutting steps up a wall: the direction kept while it works, the step being taken, and steps that failed. */
     private boolean climbing;
     private Direction stairDirection;
@@ -116,23 +117,23 @@ final class CompanionRecovery {
     /**
      * A real route search, once a second per destination: an idle navigation alone is not a missing way. Not asked in the first
      * second he stands: the rescue needs three, and mining picks a new stone sooner than that, with no way into any of them (each
-     * was a search to the end of its budget). Until asked the way counts as missing, so the rescue comes as soon as before.
+     * was a search to the end of its budget). Until answered the way counts as missing, but never up to the start of a rescue.
      */
     private boolean routeMissing(BlockPos intent) {
-        if (stalled < ASK_AFTER) return missing = true;
+        if (stalled < ASK_AFTER) return true;
         long now = owner.level().getGameTime();
         if (!intent.equals(checkedIntent) || now >= nextRouteCheck) {
             int busy = owner.work.route.busyAnswers();
             boolean none = owner.work.route.toCells(java.util.Set.of(intent), 1) == null;
             // This tick's cells went elsewhere: not an answer, asked again next tick.
-            if (owner.work.route.busyAnswers() != busy) return missing;
+            if (owner.work.route.busyAnswers() != busy) return missing || stalled < DUE - 1;
             checkedIntent = intent.immutable(); nextRouteCheck = now + 20;
             missing = none;
         }
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= 60 && owner.canRecoverRoute() && owner.onGround();
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
