@@ -40,7 +40,7 @@ import java.util.function.BiPredicate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineAllTests {
-    private static final int SURFACE = 6; // feet level above the top layer of the buried arena
+    static final int SURFACE = 6; // feet level above the top layer of the buried arena
     private static final String NO_MORE = "Больше доступной руды «железная руда» рядом нет.";
 
     /** Twenty two iron ore in the face of a wall: all of them, past the sixteen of one order, and the end is a success. */
@@ -475,7 +475,8 @@ public final class CompanionMineAllTests {
         for (String said : new String[]{"добудь железа на всю железную броню", "накопай железа на все железные инструменты",
                 "добудь железо, чтобы сделать всю железную броню", "добудь золота на всю золотую броню", "накопай угля на все железные руды",
                 "добудь угля на всю руду в сундуке", "ты уже выкопал все? добудь еще железа", "копай железо всю ночь", "добывай уголь весь день",
-                "не надо копать всю руду, добудь железа", "копай не всю руду", "всю руду не копай, добудь железа"}) {
+                "не надо копать всю руду, добудь железа", "копай не всю руду", "всю руду не копай, добудь железа",
+                "добудь еще железа, я потратил все железо", "добудь железа, все железо кончилось"}) {
             var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4},"
                     + "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\",\"count\":4},"
                     + "{\"action\":\"mine_ore\",\"item\":\"minecraft:gold_ore\",\"count\":4}]");
@@ -486,6 +487,18 @@ public final class CompanionMineAllTests {
         if (!modelPlan("не набирай всю воду, хватит трех ведер", water).getFirst().type().equals("obtain_item")) wrong.add("forbidden water is taken");
         var carefully = modelPlan("набери всю воду, только не утони", water);
         if (!carefully.getFirst().type().equals("fill_bucket")) wrong.add("«не утони» takes «всю» from the water: " + carefully);
+        for (String said : new String[]{"Олег, наполни все вёдра", "наполни все вёдра водой", "набери воды во все вёдра", "заполни все пустые вёдра"}) {
+            String route = CompanionLocalCommands.route(said, "Олег");
+            // «Набери воды во все вёдра» stays the model's (CompanionWaterFillTests); its plan is made the order for all below.
+            if (!said.startsWith("набери") && !"companion work fill_bucket 0 minecraft:water_bucket".equals(route)) wrong.add("«" + said + "» -> " + route);
+            var filled = modelPlan(said.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'), water);
+            if (!filled.getFirst().type().equals("fill_bucket")) wrong.add("«" + said + "» by the model -> " + filled);
+        }
+        for (String said : new String[]{"наполни все 3 ведра водой", "не наполняй все ведра", "заполни все ведра лавой"}) {
+            String route = CompanionLocalCommands.route(said, "Олег");
+            if (route != null && route.contains("fill_bucket 0")) wrong.add("«" + said + "» -> " + route);
+        }
+        if (!modelPlan("не наполняй все ведра", water).getFirst().type().equals("obtain_item")) wrong.add("forbidden filling is taken");
         // The codec splits a long order for water: it is still one order for all.
         var many = modelPlan("набери, пожалуйста, всю воду", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":100}]");
         if (!many.equals(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")))) wrong.add("long order for water: " + many);
@@ -559,7 +572,7 @@ public final class CompanionMineAllTests {
         return CompanionPlanRequirements.apply(said, new CompanionReply("ок", CompanionPlanCodec.parsePlan(JsonParser.parseString(json)))).actions();
     }
 
-    private static CompanionEntity flat(GameTestHelper h) {
+    static CompanionEntity flat(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         bind(h, companion);
@@ -567,16 +580,16 @@ public final class CompanionMineAllTests {
     }
 
     /** A stone wall three high across the arena at x=20..23, facing Oleg. */
-    private static void wall(GameTestHelper h) {
+    static void wall(GameTestHelper h) {
         for (int x = 20; x <= 23; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
     }
 
     /** Iron ore in the face of the wall turned to him. */
-    private static List<BlockPos> face(GameTestHelper h, int fromY, int toY, int fromZ, int toZ) {
+    static List<BlockPos> face(GameTestHelper h, int fromY, int toY, int fromZ, int toZ) {
         return face(h, Blocks.IRON_ORE, fromY, toY, fromZ, toZ);
     }
 
-    private static List<BlockPos> face(GameTestHelper h, Block block, int fromY, int toY, int fromZ, int toZ) {
+    static List<BlockPos> face(GameTestHelper h, Block block, int fromY, int toY, int fromZ, int toZ) {
         List<BlockPos> ores = new ArrayList<>();
         for (int y = fromY; y <= toY; y++) for (int z = fromZ; z <= toZ; z++) {
             BlockPos ore = new BlockPos(20, y, z);
@@ -608,7 +621,7 @@ public final class CompanionMineAllTests {
         return companion;
     }
 
-    private static void bind(GameTestHelper h, CompanionEntity companion) {
+    static void bind(GameTestHelper h, CompanionEntity companion) {
         var owner = h.makeMockServerPlayerInLevel();
         owner.teleportTo(companion.getX() - 3, companion.getY(), companion.getZ() - 3);
         companion.setOwnerId(owner.getUUID());
@@ -625,11 +638,11 @@ public final class CompanionMineAllTests {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static PlannedAction all(String ore) {
+    static PlannedAction all(String ore) {
         return new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:" + ore + "_ore");
     }
 
-    private static CompletableFuture<CompanionPlanRunner.Outcome> plan(GameTestHelper h, CompanionEntity companion, PlannedAction... steps) {
+    static CompletableFuture<CompanionPlanRunner.Outcome> plan(GameTestHelper h, CompanionEntity companion, PlannedAction... steps) {
         return CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-all", () -> false));
     }
 
@@ -639,7 +652,7 @@ public final class CompanionMineAllTests {
     }
 
     /** A field of his current work, as it is now. */
-    private static Object work(CompanionEntity companion, String name) {
+    static Object work(CompanionEntity companion, String name) {
         try {
             var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
             var field = work.get(companion).getClass().getDeclaredField(name); field.setAccessible(true);
@@ -647,11 +660,11 @@ public final class CompanionMineAllTests {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    private static void done(GameTestHelper h, CompanionEntity companion) {
+    static void done(GameTestHelper h, CompanionEntity companion) {
         h.assertTrue(!companion.isGatheringTask() && !companion.isWorking(), "Work still active: " + companion.getLastTaskResult());
     }
 
-    private static int count(CompanionEntity companion, Item item) {
+    static int count(CompanionEntity companion, Item item) {
         int count = 0;
         for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) count += companion.getItem(slot).getCount();
         for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND})

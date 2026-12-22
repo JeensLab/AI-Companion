@@ -66,7 +66,7 @@ final class CompanionOreMining {
     /** Every ore order as it starts: the rest of an order for all put aside goes on from what that had mined. */
     void carryOn() {
         oreDrops.clear(); noRoom.clear(); noPickaxe = false; minedBefore = 0;
-        var part = w.oreWanted == ALL ? w.owner.parked.takeCarried("minecraft:" + w.ore.key() + "_ore") : null;
+        var part = w.owner.parked.takeCarried(w.oreWanted == ALL ? "minecraft:" + w.ore.key() + "_ore" : null);
         if (part == null) return;
         w.oreMined = minedBefore = part.mined();
         w.oreDropsBefore = part.dropsBefore();
@@ -82,6 +82,8 @@ final class CompanionOreMining {
         boolean goal = w.goalOre != null;
         if ((goal ? w.goalOreWanted : w.oreWanted) != ALL || (goal ? w.goalOreMined : w.oreMined) == 0) return false;
         if (goal) ironStageDone();
+        // Raw iron from the bag goes to the furnace with no goal ore aside: its stage is over too, or the end starts it again.
+        w.ironPrep = false;
         noPickaxe = w.oreDone = true;
         w.phase = CompanionWork.Phase.ORE; w.oreTunnel.clear(); w.resetTarget();
         w.deadline = Math.max(w.deadline, w.owner.level().getGameTime() + 20 * 300);
@@ -110,6 +112,7 @@ final class CompanionOreMining {
             if (!equipped.success()) { w.finish(false, equipped.message()); return; }
             // The limit is on tries in a row: a long order for all wears out more than one pickaxe.
             w.orePickaxeAttempts = 0;
+            if ((w.goalOre != null ? w.goalOreWanted : w.oreWanted) == ALL) w.woodAttempts = 0;
             w.owner.workStatus("Кирка готова, ищу «" + w.ore.oreName + "».");
             w.phase = CompanionWork.Phase.ORE; w.resetTarget();
             return;

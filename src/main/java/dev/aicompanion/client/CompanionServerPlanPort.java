@@ -168,6 +168,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
+    boolean resumedRest() { return resumedRest; }
 
     @Override public boolean parkable() { return task != null || goal; }
     @Override public void own(long batchId) { if (task != null) task.own(batchId); }

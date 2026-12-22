@@ -23,8 +23,15 @@ final class CompanionOreReport {
      * already brought ore. {@code reports}: the lines of the steps before, a null where one is still awaited.
      */
     static boolean oneKindGaveNothing(PlannedAction action, CompanionActionResult result, List<PlannedAction> later, List<String> reports) {
-        return forAll(action) && result.message().startsWith("Добыл 0 блоков «")
+        return forAll(action) && (result.message().startsWith("Добыл 0 блоков «") || noIronFor(result.message()) != null)
                 && (later.stream().anyMatch(CompanionOreReport::forAll) || reports.stream().anyMatch(CompanionOreReport::broughtOre));
+    }
+
+    /** The ore of a step that ended for want of iron for its pickaxe (CompanionOreMining.finishOre); null for any other line. */
+    private static CompanionOre.Kind noIronFor(String line) {
+        for (var kind : CompanionOre.Kind.values())
+            if (line.startsWith("Для «" + kind.oreName + "» нужна железная кирка")) return kind;
+        return null;
     }
 
     private static boolean broughtOre(String line) {
@@ -53,6 +60,8 @@ final class CompanionOreReport {
         Set<String> mined = new LinkedHashSet<>(), reasons = new LinkedHashSet<>();
         List<String> missing = new ArrayList<>();
         for (String line : report.split("\n")) {
+            var unmade = noIronFor(line);
+            if (unmade != null) { missing.add("Для " + unmade.genitive + " нужна железная кирка, а железа я не набрал."); continue; }
             var dug = DUG.matcher(line);
             if (!dug.find()) continue;
             String name = dug.group(2);

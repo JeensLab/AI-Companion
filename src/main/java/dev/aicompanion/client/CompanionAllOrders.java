@@ -30,13 +30,17 @@ final class CompanionAllOrders {
     /** A question, or «не» said of the digging or of the filling itself: «не уходи далеко», «не трогай алмазы» forbid something else. */
     private static final Pattern NEGATED = Pattern.compile("(?sU).*\\b(?:почему|зачем|сколько\\s+у\\s+тебя"
             + "|не\\s+(?:(?:надо|нужно|стоит|смей|вздумай|следует|хочу|буду|будем)\\b(?:\\s+\\p{L}+){0,3}?\\s+)?"
-            + "(?:добу|дабу|добы|накоп|выкоп|выкап|копа|копн|покоп|наковыр|накол|выруб|долб|собер|соби|собр|набер|набир|набр|начерп|зачерпн|налей))\\p{L}*\\b.*");
+            + "(?:добу|дабу|добы|накоп|выкоп|выкап|копа|копн|покоп|наковыр|накол|выруб|долб|собер|соби|собр|набер|набир|набр|наполн|заполн|начерп|зачерпн|налей))\\p{L}*\\b.*");
     /** «Всю» of what the ore is for, or «не всю»: «на всю железную броню», «чтобы сделать всю». */
     private static final Pattern PURPOSE = Pattern.compile("(?U)(?:\\b(?:на|для|чтобы|чтоб)\\b(?:\\s+\\p{L}+){0,2}|\\bне)\\s*$");
     /** «Накопай всё, что видишь»; «там руда, выкопай всё». */
     private static final Pattern EVERYTHING = Pattern.compile("(?U)\\bвсе,?\\s+что\\s+(?:" + AROUND + "\\s+)?(?:ты\\s+)?(?:" + AROUND + "\\s+)?(?:видишь|увидишь|найдешь|видно)\\b"
             + "|\\b" + MINE + "(?:-?ка)?\\s+(?:все|всю)(?:\\s+" + AROUND + ")?(?:\\s+и)?\\s*,?\\s*$");
-    private static final Pattern WATER = Pattern.compile("(?sU).*\\b(?:набер|набир|начерпа|зачерпн|налей)\\p{L}*\\b.*\\b(?:всю\\s+воду|воду\\s+всю)\\b.*");
+    private static final Pattern WATER = Pattern.compile("(?sU).*\\b(?:набер|набир|начерпа|зачерпн|налей)\\p{L}*\\b.*\\b(?:всю\\s+воду|воду\\s+всю)\\b.*"
+            // «Наполни все вёдра»: nothing but the water between the verb and «все».
+            + "|.*\\b(?:набери|набирай|наполни|заполни)(?:те)?(?:-?ка)?(?:\\s+(?:воды|воду))?(?:\\s+во?)?\\s+все(?:\\s+пустые)?\\s+(?:ведра|ведер)\\b.*");
+    /** A verb that tells of something else: the past («потратил», «кончилось»), a reflexive present, «ушел», «нет». */
+    private static final Pattern OTHER_VERB = Pattern.compile("(?U)\\b(?:\\p{L}{2,}[аяиыуе]л[аои]?(?:сь|ся)?|\\p{L}+[шс]л[аои](?:сь)?|\\p{L}+(?:ется|ится|ются|ятся)|ушел|нет)\\b");
 
     private CompanionAllOrders() { }
 
@@ -77,9 +81,17 @@ final class CompanionAllOrders {
         for (String part : PARTS.split(value)) {
             if (!MINING.matcher(part).matches() || NEGATED.matcher(part).matches()) continue;
             for (Pattern pattern : List.of(said, EVERYTHING))
-                if (pattern.matcher(part).results().anyMatch(match -> !PURPOSE.matcher(part.substring(0, match.start())).find())) return true;
+                if (pattern.matcher(part).results().anyMatch(match -> !PURPOSE.matcher(part.substring(0, match.start())).find()
+                        && ordered(part, match.start(), match.end()))) return true;
         }
         return false;
+    }
+
+    /** The clause of the match, between commas, orders the mining or at least tells of nothing else («…, всё железо кончилось»). */
+    private static boolean ordered(String part, int start, int end) {
+        int from = part.lastIndexOf(',', start) + 1, to = part.indexOf(',', end);
+        String clause = part.substring(from, to < 0 ? part.length() : to);
+        return MINING.matcher(clause).matches() || !OTHER_VERB.matcher(clause).find();
     }
 
     /** The names of the ore itself; an adjective of it names the ore only with «руда» («всю железную броню» is no ore). */

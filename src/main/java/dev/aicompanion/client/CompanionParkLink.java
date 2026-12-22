@@ -140,6 +140,14 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                         if (companion != null) companion.deferPlan(outcome.rest(), port.deferToken());
                     }));
                 }
+                // A resumed plan that ends for good takes with it what its ore step never picked up again; one cut anew keeps it.
+                else if (port.resumedRest()) {
+                    MinecraftServer server = bound.server();
+                    if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
+                        CompanionEntity companion = companion(server, bound.playerId());
+                        if (companion != null) companion.deferPlan(List.of(), port.deferToken());
+                    }));
+                }
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
                 return new CompanionTaskQueue.Result(outcome.report(), !outcome.report().contains("План остановлен:") && !outcome.report().contains(CompanionDialogue.PARTIAL_PREFIX));
             }).whenComplete((report, error) -> {

@@ -25,7 +25,8 @@ public final class CompanionWorkCommands {
      */
     public static String water(String text, String name) {
         String value = plain(text, name);
-        if (value.matches("^(?:набери|набирай)(?:-?ка)? (?:всю воду|воду всю)(?: в (?:ведро|ведра))?$"))
+        if (value.matches("^(?:набери|набирай)(?:-?ка)? (?:всю воду|воду всю)(?: в (?:ведро|ведра))?$")
+                || value.matches("^(?:наполни|заполни)(?:-?ка)? все(?: пустые)? (?:ведра|ведер)(?: (?:водой|воды))?$"))
             return "companion work fill_bucket " + PlannedAction.ALL_CARRIED + " minecraft:water_bucket";
         var said = CompanionNumbers.parse(value);
         String rest = said.rest().replaceAll("\\s+", " ").trim();

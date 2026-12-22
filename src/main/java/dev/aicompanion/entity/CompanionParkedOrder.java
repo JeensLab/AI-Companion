@@ -109,10 +109,13 @@ final class CompanionParkedOrder {
         return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action), 0, 0);
     }
 
-    /** The part of an order for all of this ore that was put aside, once; null when there is none. */
+    /**
+     * The part of an order for all of this ore that was put aside, once; null when there is none. {@code item}: null for a numbered order.
+     * Any ore order that starts ends the wait for it.
+     */
     Parked takeCarried(String item) {
         Parked part = carried == null || !carried.item().equals(item) || !carried.dimension().equals(dimension()) ? null : carried;
-        if (part != null) carried = null;
+        carried = null;
         return part;
     }
 
@@ -206,8 +209,10 @@ final class CompanionParkedOrder {
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
      * The same cancel may cut several plans (one at its furnace, one on the slot): their rests are kept one after another.
+     * An empty rest is a resumed plan that is over: a part its ore step never took is nobody's.
      */
     void deferPlan(List<PlannedAction> rest, long token) {
+        if (rest.isEmpty()) carried = null;
         if (!enabled || token != epoch || rest.isEmpty()) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
         kept.addAll(rest);
