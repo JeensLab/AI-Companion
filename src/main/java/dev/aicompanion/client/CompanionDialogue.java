@@ -481,6 +481,12 @@ public final class CompanionDialogue {
 
     /** «У меня 15 из 16 — …»: a refusal that already carries the count of the order and what the bag holds. */
     private static final Pattern COUNTED_REFUSAL = Pattern.compile("^У меня \\d+ из \\d+ — ");
+    /** «Не хватает «Уголь»: нужно ещё 4, у меня 1.»: what a craft that became «добудь» lacked and how many are still to get (CompanionPlanRunner.lackLine). */
+    private static final Pattern LACK = Pattern.compile("^Не хватает (?:брёвен|булыжника|«[^»]+»)(?:: нужно ещё \\d+(?:, у меня \\d+)?)?\\.");
+    /** The craft's own refusal inside a chain, with the item it lacked named: «Не могу сделать «Факел»: не хватает «Уголь».» */
+    private static final Pattern CRAFT_LACK = Pattern.compile("^Не могу сделать «[^»]+»: (?:для него нужен верстак, а )?не хватает «[^»]+»\\.");
+    /** The general lines that say nothing more than the lack itself does. */
+    private static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
 
     /** The count the leaf order asked for; 0 when it asked for everything carried. A long order is carried in steps of a stack, its last step the whole count. */
     private static int requestedLeaves(List<PlannedAction> actions) {
@@ -550,6 +556,9 @@ public final class CompanionDialogue {
             // The engine's own words for a reason that has no kind (a planner's refusal, «Два раза подряд ничего не прибавилось.»), if short.
             String own = dev.aicompanion.CompanionFailureMessages.primary(rest);
             if (dev.aicompanion.CompanionFailureMessages.kind(rest) == dev.aicompanion.CompanionFailureMessages.Kind.OTHER && !own.isEmpty() && own.length() <= 100) why = own;
+            // What a craft lacked is the reason as the runner wrote it.
+            var lack = LACK.matcher(rest);
+            if (lack.find()) why = lack.group();
             // Two reasons at most: four parts with three reasons ran over two hundred characters.
             if (!whys.contains(why) && whys.size() < 2) whys.add(why);
         }
@@ -618,6 +627,13 @@ public final class CompanionDialogue {
         }
         if (last.contains("План остановлен:")) {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
+            // What a craft lacked comes first, then the engine's own reason unless that is a general line or its fallback about the crafted item.
+            var lack = LACK.matcher(failure);
+            if (lack.find()) {
+                String reason = failure.substring(lack.end()).strip();
+                String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
+                return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
+            }
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
             if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
@@ -646,6 +662,8 @@ public final class CompanionDialogue {
             // A bench with no wood for a new one says the bench, not the materials its «не хватает» would name.
             if (dev.aicompanion.CompanionFailureMessages.benchWithoutWood(failure))
                 return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
+            // A craft inside a chain that names what it lacked says so; a bare «не хватает материалов» stays the general line.
+            if (CRAFT_LACK.matcher(failure).find()) return speakable(failure);
             if (failure.contains("недостаточно") || failure.contains("не хватает") || failure.contains("Не хватает")) return "На всё пока не хватает материалов.";
             if (failure.contains("дерев") || failure.contains("брёвен")) return "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
             // The farm's own words carry what is missing and why: no water, no seeds, no ripe crops.
