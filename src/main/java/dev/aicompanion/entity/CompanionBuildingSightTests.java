@@ -219,6 +219,36 @@ public final class CompanionBuildingSightTests {
         });
     }
 
+    /** Seen while the pause after another remark still runs: named when it is over, though a wall hides it by then. In play one look in four finds a village. */
+    @GameTest(template = "tall_tree", batch = "building_pause", timeoutTicks = 200)
+    public static void whatHeSawInThePauseIsNamedAfterIt(GameTestHelper h) { seenInThePause(h, 60, false); }
+
+    /** Gone from it before the pause was over, with another village by him that he does not see: no word on that one in its place. */
+    @GameTest(template = "tall_tree", batch = "building_pause_gone", timeoutTicks = 200)
+    public static void whatHeSawAndLeftIsNotNamed(GameTestHelper h) { seenInThePause(h, 60, true); }
+
+    /** Out of his sight for longer than half a minute: no news any more, though he is still near it. */
+    @GameTest(template = "tall_tree", batch = "building_pause_old", timeoutTicks = 900)
+    public static void whatHeSawLongAgoIsNotNamed(GameTestHelper h) { seenInThePause(h, 660, false); }
+
+    private static void seenInThePause(GameTestHelper h, int pause, boolean gone) {
+        boolean named = pause < 600 && !gone;
+        var c = rig(h).companion();
+        var village = build(h, BuiltinStructures.VILLAGE_PLAINS, Blocks.OAK_PLANKS, wall(24));
+        look(h, c, pause);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.socialSequence() == 0, "A word in the pause: " + c.socialObservation());
+            for (int x = 4; x < 29; x++) for (int y = 1; y <= 10; y++) h.setBlock(new BlockPos(x, y, 21), Blocks.STONE);
+            if (gone) remove(h, village);
+            var other = gone ? build(h, BuiltinStructures.VILLAGE_DESERT, Blocks.OAK_PLANKS, wall(26)) : village;
+            h.runAfterDelay(pause + 35, () -> {
+                if (!named) h.assertTrue(c.socialSequence() == 0, "A word on a village left behind: " + c.socialObservation());
+                else h.assertTrue(c.socialSequence() == 1 && c.socialObservation().contains("деревн"), "The village seen in the pause is not named: " + c.socialObservation());
+                finish(h, other);
+            });
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "building_fight", timeoutTicks = 200)
     public static void inAFightTheWordWaits(GameTestHelper h) {
         var c = rig(h).companion();
@@ -488,6 +518,10 @@ public final class CompanionBuildingSightTests {
 
     /** The structures are taken out of the chunks again: the world of the tests goes on to other tests. */
     private static void finish(GameTestHelper h, Built... built) {
+        remove(h, built);
+        h.succeed();
+    }
+    private static void remove(GameTestHelper h, Built... built) {
         var level = h.getLevel();
         for (var one : built) {
             for (var at : one.cells()) level.getChunkAt(at).getReferencesForStructure(one.structure()).remove(one.start().toLong());
@@ -496,7 +530,6 @@ public final class CompanionBuildingSightTests {
             starts.remove(one.structure());
             chunk.setAllStarts(starts);
         }
-        h.succeed();
     }
 
     /**
@@ -512,11 +545,12 @@ public final class CompanionBuildingSightTests {
     }
 
     /** The pause between remarks is over (as after a load of a save with it run out), and the next social tick is a few ticks off. */
-    private static void look(GameTestHelper h, CompanionEntity c) {
+    private static void look(GameTestHelper h, CompanionEntity c) { look(h, c, 0); }
+    private static void look(GameTestHelper h, CompanionEntity c, int pause) {
         var saved = new CompoundTag();
         c.addAdditionalSaveData(saved);
         var cadence = new CompoundTag();
-        cadence.putLong("Next", h.getLevel().getGameTime());
+        cadence.putLong("Next", h.getLevel().getGameTime() + pause);
         saved.put("SocialCadence", cadence);
         c.readAdditionalSaveData(saved);
         c.tickCount = 438;

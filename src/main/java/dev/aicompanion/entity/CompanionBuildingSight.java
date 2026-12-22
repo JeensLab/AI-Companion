@@ -48,6 +48,8 @@ public final class CompanionBuildingSight {
     private static final int SIGHT = 48;
     /** The most cells of water a sight ray may cross: a wreck under the boat is seen, one far off under the sea is not. */
     private static final int WATER = 16;
+    /** So long what he saw may wait for his turn to speak: while it stays in sight the later looks find it again. */
+    private static final int FRESH = 20 * 30;
     /** Chunks round him asked what stands there: a piece within sight lies in one of these. */
     private static final int CHUNKS = 4;
     /**
@@ -123,11 +125,14 @@ public final class CompanionBuildingSight {
     }
 
     /** One start near him, its pieces within sight. */
-    private record Site(Kind kind, String id, List<BoundingBox> pieces) { }
+    private record Site(Kind kind, String id, long start, List<BoundingBox> pieces) { }
 
     private final CompanionEntity owner;
     private final Set<Kind> seen = EnumSet.noneOf(Kind.class);
     private long nextLook;
+    /** A building his eyes have found and he has not named yet: it waits for the pause to be over while he is still by it. */
+    private Site spotted;
+    private long spottedAt;
     /** The kind of the line now on its way to the player, and the serial that line has: seen once the client says it took it. */
     private Kind pending;
     private int pendingSerial;
@@ -135,21 +140,32 @@ public final class CompanionBuildingSight {
     CompanionBuildingSight(CompanionEntity owner) { this.owner = owner; }
 
     /**
-     * From the social tick, ahead of the ordinary topics: only when a remark could be said now, at most once in five seconds, and no more
-     * once every kind of this dimension is named. A kind is spent only when its word is said: a line the client drops comes again after the
-     * ordinary pause. True when he spoke.
+     * From the social tick, ahead of the ordinary topics: at most once in five seconds, and no more once every kind of this dimension is
+     * named. The look does not wait for the pause between his remarks: one look finds a village he stands in only about one time in
+     * four, and at one look a pause the ordinary topics would take pause after pause. What he has seen waits half a minute at
+     * most for his turn to speak, and is dropped if he has gone from that very building by then. A kind is spent only when its
+     * word is said: a line the client drops comes again after the ordinary pause. True when he spoke.
      */
     boolean look(CompanionSocial social) {
         long now = owner.level().getGameTime();
-        // Not in the tick of the look round for ore.
-        if (now < nextLook || owner.tickCount % 200 == 0 || !social.remarkDue() || !(owner.level() instanceof ServerLevel level)
+        var player = owner.getOwnerPlayer();
+        if (!(owner.level() instanceof ServerLevel level) || player == null || player.level() != level
                 || owner.hasEffect(MobEffects.BLINDNESS) || owner.hasEffect(MobEffects.DARKNESS)) return false;
         var possible = level.dimension() == Level.OVERWORLD ? OVERWORLD : level.dimension() == Level.NETHER ? NETHER
                 : level.dimension() == Level.END ? END : EnumSet.allOf(Kind.class);
         if (seen.containsAll(possible)) return false;
-        nextLook = now + 100;
-        Site site = inSight(level);
-        if (site == null || !social.remark("building:" + site.kind.name(), site.kind.line)) return false;
+        // Not in the tick of the look round for ore.
+        if (now >= nextLook && owner.tickCount % 200 != 0) {
+            nextLook = now + 100;
+            Site found = inSight(level);
+            if (found != null) { spotted = found; spottedAt = now; }
+        }
+        if (spotted == null || !social.remarkDue()) return false;
+        Site site = spotted;
+        spotted = null;
+        if (now - spottedAt > FRESH
+                || sites(level, owner.getEyePosition()).stream().noneMatch(near -> near.start == site.start && near.id.equals(site.id))
+                || !social.remark("building:" + site.kind.name(), site.kind.line)) return false;
         pending = site.kind;
         pendingSerial = social.socialSequence();
         CompanionDiagnostics.event("", "instant_line", "line", "BUILDING", "building", site.id);
@@ -214,7 +230,7 @@ public final class CompanionBuildingSight {
                 var boxes = kind == Kind.IGLOO ? Stream.ofNullable(igloo(level, start.getPieces().getLast()))
                         : start.getPieces().stream().map(StructurePiece::getBoundingBox);
                 List<BoundingBox> near = boxes.filter(box -> distanceSqr(box, eye) <= SIGHT * SIGHT).toList();
-                if (!near.isEmpty()) sites.add(new Site(kind, String.valueOf(registry.getKey(structure)), near));
+                if (!near.isEmpty()) sites.add(new Site(kind, String.valueOf(registry.getKey(structure)), at, near));
             }
         });
         return sites;
@@ -261,7 +277,7 @@ public final class CompanionBuildingSight {
 
     /** An old save has no record: nothing seen yet. A body just read looks at its first chance. */
     void load(CompoundTag tag) {
-        seen.clear(); nextLook = 0; pending = null;
+        seen.clear(); nextLook = 0; pending = null; spotted = null;
         for (Tag entry : tag.getList(KEY, Tag.TAG_STRING))
             for (Kind kind : Kind.values()) if (kind.name().equals(entry.getAsString())) seen.add(kind);
     }
