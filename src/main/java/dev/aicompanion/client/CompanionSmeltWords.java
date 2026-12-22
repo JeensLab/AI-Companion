@@ -86,11 +86,14 @@ final class CompanionSmeltWords {
     /** Words that may stand between an amount and what it counts. */
     private static final Pattern FILLER = Pattern.compile("(?U)штук\\p{L}*|шт|слит\\p{L}*|кус\\p{L}*|блок\\p{L}*|сыр\\p{L}*|(?:железн|золот|медн|древн)\\p{L}*|него|них|нее|еще|всего|только|ровно|из|сво\\p{L}*|мо[йеё]\\p{L}*|наш\\p{L}*|эт\\p{L}*|xleave|пол(?:у?тора)?");
     /** What may follow a number and leave it an amount of the smelting: any other word names whose it is, «2 кирки», «10 в сундук». */
-    private static final Pattern WITH_AMOUNT = Pattern.compile("(?U)стак\\p{L}*|стопк\\p{L}*|хватит|достаточно|надо|нужно|мне|нам|себе|максимум|минимум"
+    private static final Pattern WITH_AMOUNT = Pattern.compile("(?U)стак\\p{L}*|стопк\\p{L}*|хватит|достаточно|надо|нужно|мне|нам|тебе|себе|максимум|минимум"
             + "|не|будет|будут|пока|вполне|уже|уж|точно|только|же|за|пожалуйста|давай|оставь\\p{L}*|xleave|xneg|xexcept|кажд\\p{L}*");
     /** A step that takes a number of its own: «5 слитков мне», «10 в сундук», said in a clause without a word of smelting. */
     private static final Set<String> HANDING = Set.of("give_items", "store_items", "craft_item");
     private static final Pattern HANDED = Pattern.compile("(?U)\\b(?:мне|нам|сундук|(?:от|пере)?дай|положи|сложи|убери)\\b");
+    private static final Pattern HAND_OVER = Pattern.compile("(?U)\\s+(?=(?:от|пере)?дай\\b)");
+    /** «Не больше 20», «20 хватит»: a limit of the smelting, though a step of the plan hands over as many. */
+    private static final Pattern LIMIT = Pattern.compile("(?U)\\b(?:не (?:больше|более)|максимум|только|хватит|достаточно|предел)\\b");
 
     /** Amounts beside a plain number. */
     private static final int ALL = -1, SOME = -2, UNWANTED = -3, KEEP = -4;
@@ -130,7 +133,7 @@ final class CompanionSmeltWords {
         if (smelting.isEmpty()) return null;
         text = QUESTION.matcher(text).replaceAll(" ");
         if (onlyABan(text)) return STOPPED;
-        // A number that another step of this plan carries, and that stands by no thing of the smelting, is that step's.
+        // A number that another step of this plan carries is that step's where the words speak of handing over.
         Words said = read(text, plan.stream().filter(step -> HANDING.contains(step.type())).map(PlannedAction::count)
                 .filter(count -> count > 0).collect(Collectors.toSet()));
         for (PlannedAction step : smelting) {
@@ -208,7 +211,8 @@ final class CompanionSmeltWords {
         clean = EXCEPT.matcher(clean).replaceAll(" xexcept ");
         Words said = new Words();
         boolean listing = true, verb = false, excluding = false, numbered = false, foreign = false;
-        for (String clause : CLAUSE.split(clean)) {
+        // «Сплавь железо отдай мне 5»: no comma, yet two orders.
+        for (String clause : CLAUSE.splitAsStream(clean).flatMap(part -> SMELT_WORD.matcher(part).find() ? HAND_OVER.splitAsStream(part) : Stream.of(part)).toList()) {
             boolean smelt = SMELT_WORD.matcher(clause).find(), other = !smelt && NOT_SMELTING.matcher(clause).find();
             if (smelt) {
                 if (verb) numbered = false;
@@ -231,20 +235,21 @@ final class CompanionSmeltWords {
                 said.zero |= aside.zero;
                 continue;
             }
-            int before = said.mentions.size();
+            int before = said.mentions.size(), looseBefore = said.loose.size();
             excluding = readClause(clause, said, excluding && !smelt);
-            if (!smelt && HANDED.matcher(clause).find())
-                for (Mention mention : said.mentions.subList(before, said.mentions.size())) mention.amounts.removeIf(claimed::contains);
+            if (!smelt && HANDED.matcher(clause).find() && !LIMIT.matcher(clause).find()) {
+                said.loose.subList(looseBefore, said.loose.size()).removeIf(claimed::contains);
+                for (Mention mention : said.mentions.subList(before, said.mentions.size())) {
+                    mention.amounts.removeIf(claimed::contains);
+                    mention.limits.removeIf(claimed::contains);
+                }
+            }
             for (Mention mention : said.mentions.subList(before, said.mentions.size())) {
                 mention.afterNumber = numbered;
                 numbered |= !mention.numbers().isEmpty();
             }
         }
-        said.loose.removeIf(claimed::contains);
-        for (Mention mention : said.mentions) {
-            mention.limits.removeIf(claimed::contains);
-            mention.amounts.addAll(said.each);
-        }
+        for (Mention mention : said.mentions) mention.amounts.addAll(said.each);
         return said;
     }
 

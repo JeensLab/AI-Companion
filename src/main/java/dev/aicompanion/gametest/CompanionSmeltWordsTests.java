@@ -356,6 +356,31 @@ public final class CompanionSmeltWordsTests {
         h.succeed();
     }
 
+    /** Fifth review: a limit stays a limit beside a give or a store of the same number; the number is the step's only where it is said of handing over. */
+    @GameTest(template = "empty")
+    public static void aLimitStaysBesideAHandOverOfTheSameNumber(GameTestHelper h) {
+        int all = PlannedAction.ALL_CARRIED;
+        PlannedAction iron = smelt("raw_iron", all), gold = smelt("raw_gold", all), beef = smelt("beef", all);
+        PlannedAction give = new PlannedAction("give_items", 0, 20, "minecraft:iron_ingot"), store = new PlannedAction("store_items", 0, 20, "minecraft:iron_ingot");
+        PlannedAction five = new PlannedAction("give_items", 0, 5, "minecraft:iron_ingot"), fiveGold = new PlannedAction("give_items", 0, 5, "minecraft:gold_ingot");
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String order : new String[] {"сплавь железо, не больше 20, и отдай мне", "сплавь всё железо, 20 хватит, и отдай мне", "сплавь железо, только 20, и дай мне",
+                "сплавь железо, максимум 20 мне", "сплавь железо, 20 штук, и отдай мне", "сплавь железо не больше 20 отдай мне"}) {
+            refused(order, List.of(iron, give), wrong);
+            runs(order, List.of(smelt("raw_iron", 20), give), wrong);
+        }
+        refused("сплавь железо, максимум 20, и положи в сундук", List.of(iron, store), wrong);
+        refused("пожарь мясо, 10 штук, и дай мне", List.of(beef, new PlannedAction("give_items", 0, 10, "minecraft:cooked_beef")), wrong);
+        refused("сплавь железо и золото, золота не больше 5, и отдай золото мне", List.of(iron, gold, fiveGold), wrong);
+        runs("сплавь железо и золото, золота не больше 5, и отдай золото мне", List.of(iron, smelt("raw_gold", 5), fiveGold), wrong);
+        refused("сплавь железо, но не больше 5, отдай мне 5", List.of(smelt("raw_iron", 20), five), wrong);
+        refused("сплавь железо, 20 тебе хватит", List.of(iron), wrong);
+        for (String order : new String[] {"сплавь всё железо, 5 слитков отдай мне", "сплавь всё железо и дай мне 5", "сплавь всё железо, мне 5 слитков", "сплавь железо дай 5"})
+            runs(order, List.of(iron, five), wrong);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     private static void runs(String order, List<PlannedAction> plan, List<String> wrong) {
         var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
         if (reply.actions().isEmpty()) wrong.add("«" + order + "» " + plan + " -> " + reply.text());
