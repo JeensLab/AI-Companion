@@ -680,9 +680,9 @@ public final class CompanionDialogue {
             return (got.find() ? "Готово, добыл " + got.group(1) : "С охотой закончил") + (cooked ? " и пожарил мясо." : ".");
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) return "Готово, переплавил и забрал из печи.";
-        if (actions.stream().anyMatch(CompanionOreReport::forAll)) return CompanionOreReport.ofAll(report);
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         if (ore.isPresent()) {
+            if (actions.stream().anyMatch(CompanionOreReport::forAll)) return CompanionOreReport.ofAll(report);
             // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.
             int blocks = Pattern.compile("Добыл (\\d+) блок").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();
             var kind = dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item());
