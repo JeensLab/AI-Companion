@@ -54,7 +54,17 @@ public final class CompanionInstantLines {
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
         LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
-                "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже."));
+                "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже.")),
+        /** Weather begun or ended where he sees it (CompanionWorldTalk); the same word again no sooner than in five minutes. */
+        RAIN(false, 20 * 60 * 5, null, List.of("Ну вот, на улице дождь.", "Дождик идёт, сейчас вымокнем.",
+                "Эх, льёт, промокнем до нитки.", "Вот тебе и дождь, а я только обсох.")),
+        SNOW(false, 20 * 60 * 5, null, List.of("Ого, снег идёт!", "Смотри, снежок сыплет.", "Вот и снег, красота какая.",
+                "Снег валит, прямо в лицо летит.")),
+        THUNDER(false, 20 * 60 * 5, null, List.of("Гроза идёт, как бы не шарахнуло.", "Ого, настоящая гроза!",
+                "Гроза началась, небо совсем почернело.", "Ну и погодка, гроза прямо над нами.")),
+        /** Said of rain and of snow alike. */
+        RAIN_OVER(false, 20 * 60 * 5, null, List.of("О, всё, перестало.", "Кажется, распогодилось.",
+                "Ну наконец-то, прояснилось.", "Вроде кончилось, красота."));
 
         final boolean warning;
         /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */
@@ -135,7 +145,7 @@ public final class CompanionInstantLines {
     }
 
     /** Nothing solid over his head but leaves, by the height map: no light lookup, and right in the tick the roof was built. */
-    private static boolean underSky(ServerLevel level, CompanionEntity companion) {
+    static boolean underSky(ServerLevel level, CompanionEntity companion) {
         BlockPos at = BlockPos.containing(companion.getEyePosition());
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) <= at.getY();
     }

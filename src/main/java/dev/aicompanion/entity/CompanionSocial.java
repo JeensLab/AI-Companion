@@ -18,7 +18,6 @@ final class CompanionSocial {
     long jokeWalkUntil;
     private boolean initialized;
     private int timeBand = -1;
-    private boolean rain;
     private boolean attacked;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
@@ -31,7 +30,8 @@ final class CompanionSocial {
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
     final CompanionGrumble grumble = new CompanionGrumble();
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
+    final CompanionWorldTalk world;
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); world = new CompanionWorldTalk(owner); }
 
     boolean approachForJoke() {
         if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
@@ -156,14 +156,14 @@ final class CompanionSocial {
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
         int band = owner.level().isDay() ? 0 : 1;
-        if (!environmentInitialized) { timeBand = band; rain = owner.level().isRaining(); environmentInitialized = true; }
+        if (!environmentInitialized) { timeBand = band; environmentInitialized = true; }
+        // Ahead of the time of day: a thunderstorm darkens the sky into «night», and his own word on it is to take the slot.
+        world.look(this);
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
         // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
         if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
-        if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
-        rain = owner.level().isRaining();
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
