@@ -146,7 +146,9 @@ public final class CompanionPlayerBuilds extends SavedData {
             LinkedHashSet<Long> cells = doors.remove(player);
             if (cells == null) cells = new LinkedHashSet<>();
             doors.put(player, cells);
-            cells.add(CompanionIronDoors.lower(state, pos).asLong());
+            long cell = CompanionIronDoors.lower(state, pos).asLong();
+            cells.remove(cell); // set down again: the newest, the last to be forgotten
+            cells.add(cell);
             while (cells.size() > MAX_DOORS) cells.remove(cells.iterator().next());
             while (doors.size() > MAX_OWNERS) doors.remove(doors.keySet().iterator().next());
             setDirty();

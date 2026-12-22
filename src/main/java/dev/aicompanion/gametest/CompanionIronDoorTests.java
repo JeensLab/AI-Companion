@@ -381,9 +381,7 @@ public final class CompanionIronDoorTests {
         h.onEachTick(() -> {
             if (!opened[0] && c.getMainHandItem().is(Items.IRON_PICKAXE)) {
                 opened[0] = true;
-                var leaf = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.OPEN, true);
-                h.setBlock(DOOR, leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
-                h.setBlock(DOOR.above(), leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+                leaf(h, true);
             }
             if (opened[0]) h.assertTrue(doorStands(h), "The door opened by someone else was broken");
         });
@@ -407,11 +405,9 @@ public final class CompanionIronDoorTests {
             long now = h.getLevel().getGameTime();
             if (opened[0] < 0 && c.getMainHandItem().is(Items.IRON_PICKAXE)) {
                 opened[0] = now;
-                var leaf = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.OPEN, true);
-                h.setBlock(DOOR, leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER));
-                h.setBlock(DOOR.above(), leaf.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+                leaf(h, true);
             }
-            if (opened[0] >= 0 && !shutAgain[0] && now - opened[0] >= 2) { shutAgain[0] = true; door(h); }
+            if (opened[0] >= 0 && !shutAgain[0] && now - opened[0] >= 2) { shutAgain[0] = true; leaf(h, false); }
         });
         h.succeedWhen(() -> h.assertTrue(shutAgain[0] && across(h, c), "Not across: at " + c.blockPosition().toShortString() + "; «" + c.getLastTaskResult() + "»"));
     }
@@ -550,6 +546,17 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
+    /** A door in the very cell of the world's but turned the other way (a save of before the doors were recorded) is a player's: not broken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorTurnedOtherwiseInAPrisonCellIsNeverBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        inPrisonHall(h);
+        door(h);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.onEachTick(() -> h.assertTrue(doorStands(h), "The door was broken though the world makes it turned the other way"));
+        h.runAfterDelay(400, h::succeed);
+    }
+
     private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure) {
         CompanionEntity c = arena(h, 0);
         h.setBlock(DOOR, Blocks.AIR);
@@ -564,6 +571,7 @@ public final class CompanionIronDoorTests {
         var result = owner.gameMode.useItemOn(owner, h.getLevel(), owner.getMainHandItem(), InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(floor).add(0, .5, 0), Direction.UP, floor, false));
         h.assertTrue(result.consumesAction() && h.getBlockState(DOOR).getBlock() instanceof DoorBlock, "The door was not set down: " + result);
+        h.assertTrue(turnedAsTheWorlds(h.getBlockState(DOOR)), "The door is not turned as the world's, the record is not needed: " + h.getBlockState(DOOR));
         placeOwner(h, owner, OWNER_X);
         h.onEachTick(() -> {
             h.assertTrue(doorStands(h), "The door the player set down was broken");
@@ -642,14 +650,28 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
-    /** The door stands where a prison hall of a stronghold has one of its two doors, the only iron doors of a stronghold made with no button. */
+    /**
+     * The door stands where a prison hall of a stronghold has one of its two doors, the only iron doors of a stronghold made with no button; the
+     * door already standing there is turned as the world's.
+     */
     private static void inPrisonHall(GameTestHelper h) { inPrisonHall(h, 0); }
 
     /** The same hall moved by {@code shift} blocks along the wall: the door stands in it, not in the cell of one of its doors. */
     private static void inPrisonHall(GameTestHelper h, int shift) {
-        // Turned west: its length runs along x, its doors are at (4, 1, 2) and (4, 1, 8) of it.
+        // Turned north: its length runs along z as the arena's wall does, its doors are at (4, 1, 2) and (4, 1, 8) of it, facing west.
         BlockPos at = h.absolutePos(DOOR).south(shift);
-        inStructure(h, BuiltinStructures.STRONGHOLD, new BoundingBox(at.getX() - 8, at.getY() - 1, at.getZ() - 4, at.getX() + 2, at.getY() + 3, at.getZ() + 4));
+        inStructure(h, BuiltinStructures.STRONGHOLD, new BoundingBox(at.getX() - 4, at.getY() - 1, at.getZ() - 8, at.getX() + 4, at.getY() + 3, at.getZ() + 2));
+        for (BlockPos half : new BlockPos[]{DOOR, DOOR.above()})
+            if (h.getBlockState(half).is(Blocks.IRON_DOOR)) h.setBlock(half, h.getBlockState(half).setValue(DoorBlock.FACING, Direction.WEST));
+    }
+
+    private static boolean turnedAsTheWorlds(net.minecraft.world.level.block.state.BlockState door) {
+        return door.is(Blocks.IRON_DOOR) && door.getValue(DoorBlock.FACING) == Direction.WEST && door.getValue(DoorBlock.HINGE) == DoorHingeSide.LEFT;
+    }
+
+    /** Someone opens or shuts the standing door. */
+    private static void leaf(GameTestHelper h, boolean open) {
+        for (BlockPos half : new BlockPos[]{DOOR, DOOR.above()}) h.setBlock(half, h.getBlockState(half).setValue(DoorBlock.OPEN, open));
     }
 
     private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) { inStructure(h, key, null); }
@@ -662,7 +684,7 @@ public final class CompanionIronDoorTests {
         BlockPos at = h.absolutePos(DOOR);
         var chunk = level.getChunkAt(at);
         for (BlockPos cell : new BlockPos[]{at, at.above()}) {
-            pieces.add(hall != null ? new StrongholdPieces.PrisonHall(0, RandomSource.create(1), hall, Direction.WEST) : new BuriedTreasurePieces.BuriedTreasurePiece(cell));
+            pieces.add(hall != null ? new StrongholdPieces.PrisonHall(0, RandomSource.create(1), hall, Direction.NORTH) : new BuriedTreasurePieces.BuriedTreasurePiece(cell));
             level.getChunkAt(cell).addReferenceForStructure(structure, chunk.getPos().toLong());
         }
         chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0, new PiecesContainer(pieces)));

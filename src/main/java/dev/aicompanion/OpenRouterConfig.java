@@ -317,9 +317,9 @@ public final class OpenRouterConfig {
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
             .translation("config.aicompanion.fence_gates")
             .define("fenceGates", true);
-    /** Whether a shut iron door on his route is opened by a button, lever or pressure plate beside it (or broken in a structure). On unless the player turns it off. */
+    /** Whether a shut iron door on his route is opened by a button, lever or pressure plate beside it (or, in a stronghold's prison cell, broken). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue IRON_DOORS = BUILDER
-            .comment("A shut iron door on his route is opened by a button, lever or pressure plate within two blocks of it, on his side (a lever is put back after he passes); a door inside a generated structure that nothing opens he may break with a pickaxe. A door outside structures is never broken. Off: an iron door is a wall to him, as it was.")
+            .comment("A shut iron door on his route is opened by a button, lever or pressure plate within two blocks of it, on his side (a lever is put back after he passes); a door of a stronghold's prison cell that nothing opens he may break with a pickaxe. Any other iron door is never broken. Off: an iron door is a wall to him, as it was.")
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER

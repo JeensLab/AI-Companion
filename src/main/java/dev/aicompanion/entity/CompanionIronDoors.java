@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BasePressurePlateBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LeverBlock;
@@ -71,8 +72,8 @@ public final class CompanionIronDoors {
     boolean on = true;
     /** The doors the walk gave up, until when: the search takes them for walls meanwhile. */
     private final Map<Long, Long> refused = new LinkedHashMap<>();
-    /** Whether a door cell lies in a prison hall of a stronghold, asked once per cell: the lookup reads the chunk's structure references. */
-    private final Map<Long, Boolean> structures = new LinkedHashMap<>();
+    /** The door a prison hall of a stronghold has in this cell (air: none), asked once per cell: the lookup reads the chunk's structure references. */
+    private final Map<Long, BlockState> structures = new LinkedHashMap<>();
     /** The openers that did not open their door (a lever of someone's trap), until when: not used meanwhile, so a one-off failure is forgiven; the oldest forgotten at 32. */
     private final Map<Long, Long> useless = new LinkedHashMap<>();
     private static final int USELESS_FOR = 6000;
@@ -151,7 +152,7 @@ public final class CompanionIronDoors {
         }
         if (minus != null && plus != null) return new Verdict(minus, plus, false, 0);
         float ticks = breakTicks(state);
-        return new Verdict(minus, plus, ticks >= 0 && ofPrisonCell(lower) && !site(lower), Math.max(0, ticks));
+        return new Verdict(minus, plus, ticks >= 0 && ofPrisonCell(lower, state) && !site(lower), Math.max(0, ticks));
     }
 
     /** The swings the door takes with the pickaxe of his that gives its drop; -1 if he has none, or may not use it. */
@@ -165,36 +166,42 @@ public final class CompanionIronDoors {
 
     /**
      * Whether the door is one the world made with no button: of a prison hall of a stronghold, in one of the two cells its doors are made in
-     * (the small doors of the other pieces get a button on each side). Any other iron door is the player's, however it came there.
+     * and turned as they are (the small doors of the other pieces get a button on each side). Any other iron door is the player's, however it came there.
      */
-    private boolean ofPrisonCell(BlockPos lower) {
+    private boolean ofPrisonCell(BlockPos lower, BlockState state) {
         if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return false;
-        Boolean known = structures.get(lower.asLong());
-        if (known == null) {
+        BlockState made = structures.get(lower.asLong());
+        if (made == null) {
             var start = level.structureManager().getStructureWithPieceAt(lower, holder -> holder.is(BuiltinStructures.STRONGHOLD));
-            known = start.isValid() && start.getPieces().stream().anyMatch(piece -> piece.getType() == StructurePieceType.STRONGHOLD_PRISON_HALL && madeDoor(piece, lower));
+            made = !start.isValid() ? Blocks.AIR.defaultBlockState() : start.getPieces().stream().filter(piece -> piece.getType() == StructurePieceType.STRONGHOLD_PRISON_HALL)
+                    .map(piece -> madeDoor(piece, lower)).filter(door -> !door.isAir()).findFirst().orElse(Blocks.AIR.defaultBlockState());
             if (structures.size() >= 64) structures.remove(structures.keySet().iterator().next());
-            structures.put(lower.asLong(), known);
+            structures.put(lower.asLong(), made);
         }
-        return known;
+        return !made.isAir() && state.is(made.getBlock()) && state.getValue(DoorBlock.FACING) == made.getValue(DoorBlock.FACING)
+                && state.getValue(DoorBlock.HINGE) == made.getValue(DoorBlock.HINGE);
     }
 
-    /** The lower cells of the hall's two doors: (4, 1, 2) and (4, 1, 8) of the piece (StrongholdPieces.PrisonHall.postProcess, turned as StructurePiece.getWorldPos does). */
-    private static boolean madeDoor(net.minecraft.world.level.levelgen.structure.StructurePiece piece, BlockPos lower) {
+    /**
+     * The door the hall is made with in the cell {@code lower}, air when there is none: facing west at (4, 1, 2) and (4, 1, 8) of the piece
+     * (StrongholdPieces.PrisonHall.postProcess), turned with the piece as StructurePiece.getWorldPos and placeBlock do.
+     */
+    static BlockState madeDoor(net.minecraft.world.level.levelgen.structure.StructurePiece piece, BlockPos lower) {
         var box = piece.getBoundingBox();
         Direction turned = piece.getOrientation();
-        if (turned == null || !box.isInside(lower) || lower.getY() != box.minY() + 1) return false;
+        if (turned == null || !box.isInside(lower) || lower.getY() != box.minY() + 1) return Blocks.AIR.defaultBlockState();
         boolean alongZ = turned.getAxis() == Direction.Axis.Z;
         int across = alongZ ? lower.getX() - box.minX() : lower.getZ() - box.minZ();
         int along = turned == Direction.NORTH ? box.maxZ() - lower.getZ() : turned == Direction.SOUTH ? lower.getZ() - box.minZ()
                 : turned == Direction.WEST ? box.maxX() - lower.getX() : lower.getX() - box.minX();
-        return across == 4 && (along == 2 || along == 8);
+        return across != 4 || along != 2 && along != 8 ? Blocks.AIR.defaultBlockState()
+                : Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.WEST).mirror(piece.getMirror()).rotate(piece.getRotation());
     }
 
     /**
      * Whether the door at {@code lower} is a player's: within a building of the owner's (CompanionPicking.sites), or set down by a player in place of
-     * the world's (a lone door is no building, its points stay below a home's). ponytail: one set down in the very cell before the doors were
-     * recorded is taken for the world's; upgrade: none, nothing in the save tells them apart.
+     * the world's (a lone door is no building, its points stay below a home's). ponytail: one set down in the very cell, turned as the world's,
+     * before the doors were recorded is taken for the world's; upgrade: none, nothing in the save tells them apart.
      */
     private boolean site(BlockPos lower) {
         return c.level() instanceof ServerLevel level
@@ -422,7 +429,7 @@ public final class CompanionIronDoors {
     /** The door a player's hand does not break, broken by his pickaxe in a structure: real swings, the drop picked up as any mined block's. */
     private boolean breakDoor(CompanionNavigation nav, ServerLevel level, BlockState state, long now) {
         if (c.distanceToSqr(door.getX() + .5, c.getY(), door.getZ() + .5) > 2.9) return false;
-        if (!on || c.getTarget() != null || !c.rightToolForBlock() || !ofPrisonCell(door) || site(door)) return fail(nav, level, "not_allowed", now);
+        if (!on || c.getTarget() != null || !c.rightToolForBlock() || !ofPrisonCell(door, state) || site(door)) return fail(nav, level, "not_allowed", now);
         if (!tool) { tool = true; handBefore = c.getMainHandItem().copy(); }
         c.takeToolForBlock(state);
         ItemStack pick = c.getMainHandItem();
