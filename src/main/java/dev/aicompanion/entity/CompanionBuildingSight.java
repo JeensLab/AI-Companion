@@ -159,8 +159,10 @@ final class CompanionBuildingSight {
                 BoundingBox box = site.pieces.get(random.nextInt(site.pieces.size()));
                 BlockPos pos = new BlockPos(box.minX() + random.nextInt(box.getXSpan()), box.minY() + random.nextInt(box.getYSpan()),
                         box.minZ() + random.nextInt(box.getZSpan()));
-                if (eye.distanceToSqr(pos.getCenter()) > SIGHT * SIGHT || !loaded(level, BlockPos.containing(eye), pos)) continue;
-                if (built(level.getBlockState(pos), site.kind) && CompanionOre.visible(level, eye, pos, SIGHT, rays)) return site;
+                if (eye.distanceToSqr(pos.getCenter()) > SIGHT * SIGHT) continue;
+                var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+                if (chunk != null && built(chunk.getBlockState(pos), site.kind) && loaded(level, BlockPos.containing(eye), pos)
+                        && CompanionOre.visible(level, eye, pos, SIGHT, rays)) return site;
             }
         }
         return null;
@@ -200,7 +202,7 @@ final class CompanionBuildingSight {
         return x * x + y * y + z * z;
     }
 
-    /** Every chunk between him and the cell is loaded, so neither the cell nor the ray to it loads one. */
+    /** Every chunk between him and the cell is loaded, so the ray to it loads none. */
     private static boolean loaded(ServerLevel level, BlockPos from, BlockPos to) {
         for (int x = Math.min(from.getX(), to.getX()) - 1 >> 4; x <= Math.max(from.getX(), to.getX()) + 1 >> 4; x++)
             for (int z = Math.min(from.getZ(), to.getZ()) - 1 >> 4; z <= Math.max(from.getZ(), to.getZ()) + 1 >> 4; z++)
