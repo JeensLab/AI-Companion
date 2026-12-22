@@ -477,6 +477,8 @@ public final class CompanionClimbToPlayerTests {
     private static void noStairsInTheOpen(GameTestHelper h, BlockPos spot) {
         CompanionEntity c = rig(h);
         c.setFollowing(false);
+        // The world clock runs on through a shard, so the test may fall at night: a bag of torches then lights the open ground round him, and a torch is a block laid.
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.TORCH)) c.setItem(slot, ItemStack.EMPTY);
         BlockPos at = h.absolutePos(spot);
         h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
         c.setItem(6, new ItemStack(Items.DIAMOND));

@@ -216,7 +216,9 @@ public final class CompanionPlanCodec {
                         : "give_items".equals(type) && Set.of("all", "minecraft:all").contains(step.has("item") ? step.get("item").getAsString().trim() : "") ? Integer.MAX_VALUE
                         // «Скрафти мне 128 досок»: the craft is handed over in one order of its count; the hand-over gives what he carries, cell by cell.
                         : "give_items".equals(type) ? MAX_CRAFT : 64;
-                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS : count < 1 || count > most) throw invalid();
+                // farm_crops 0 is «посади всю пшеницу»: every seed of the bag, as far as the ground by the water goes (CompanionSowing).
+                if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS
+                        : count < ("farm_crops".equals(type) ? PlannedAction.ALL_CARRIED : 1) || count > most) throw invalid();
                 // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
                 if ("smelt_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
@@ -374,11 +376,13 @@ public final class CompanionPlanCodec {
                     if (meal.equals("bone_meal")) item = "any";
                     // One of the crops, a pumpkin and a melon too (each named by its seeds), or for a harvest any of them; anything else spoils the plan.
                     var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(item);
-                    if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(item)) throw invalid();
-                    item = crop != null ? crop.seedId() : "farm_crops".equals(type) ? "minecraft:wheat_seeds" : "any";
+                    // All of it (count 0) may be several kinds: «all» (also «any», «crops») and «seeds». A number, or no item, is wheat.
+                    String every = "farm_crops".equals(type) && count == PlannedAction.ALL_CARRIED ? item.replaceFirst("^minecraft:", "") : "";
+                    if (crop == null && !dev.aicompanion.entity.CompanionCrops.anyKind(item) && !"seeds".equals(every)) throw invalid();
+                    item = crop != null ? crop.seedId() : "seeds".equals(every) ? every : !every.isEmpty() ? "all" : "farm_crops".equals(type) ? "minecraft:wheat_seeds" : "any";
                 }
                 // A larger field is the same field in consecutive steps of at most 16 tiles.
-                if ("farm_crops".equals(type)) {
+                if ("farm_crops".equals(type) && count != PlannedAction.ALL_CARRIED) {
                     for (int left = count; left > 0; left -= dev.aicompanion.entity.CompanionCrops.MAX_TILES)
                         result.add(new PlannedAction(type, 0, Math.min(dev.aicompanion.entity.CompanionCrops.MAX_TILES, left), item, slot, location));
                     if (result.size() > MAX_STEPS) throw invalid();

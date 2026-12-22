@@ -131,6 +131,23 @@ public final class CompanionGoalResumeAndPitTests {
         });
     }
 
+    /** Under one missing health is no wound (passive healing has the same line): with 19.5 of 20 the goal still stops at once and asks for food (seed 20261031, ten minutes of «рана сама не заживает»). */
+    @GameTest(template = "marathon_cave", batch = "kit_gate", timeoutTicks = HUNT_TICKS + 300)
+    public static void aScratchUnderOneHealthStopsTheGoalAtOnceAskingForFood(GameTestHelper h) {
+        ItemStack[] bag = supplies(32, 4);
+        bag[2] = ItemStack.EMPTY;
+        Rig r = rig(h, false, bag);
+        r.c().setHealth(r.c().getMaxHealth() - .5F);
+        start(h, r, 1);
+        h.onEachTick(() -> {
+            h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
+            if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
+            h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.assertTrue(r.c().getHealth() < r.c().getMaxHealth(), "The scratch healed, the test proves nothing");
+            h.succeed();
+        });
+    }
+
     /** A pit beside the entrance is no part of his mine: from it the surface kit (torches first) is still made. */
     @GameTest(template = "marathon_cave", batch = "kit_gate", timeoutTicks = 200)
     public static void aPitBesideTheEntranceIsNotTheMine(GameTestHelper h) {
