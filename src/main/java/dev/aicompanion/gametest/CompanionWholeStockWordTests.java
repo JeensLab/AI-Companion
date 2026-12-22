@@ -369,6 +369,10 @@ public final class CompanionWholeStockWordTests {
                 {"give_items", "отдай все стрелы и весь порох", two, two},
                 {"give_items", "отдай все стрелы и порох, не тяни", two, two},
                 // Not told apart: asked before anything runs.
+                {"give_items", "не отдавай порох", "gunpowder:0", ""},
+                {"give_items", "отдай стрелы, порох не трогай", "gunpowder:5", ""},
+                {"take_items", "порох из сундука не бери", "gunpowder:0", ""},
+                {"take_items", "возьми стрелы, порох из большого сундука не бери", "arrow:12 gunpowder:0", "arrow:12"},
                 {"give_items", "отдай всё, только фонарь не трогай", "arrow:0 lantern:0", ""},
                 {"give_items", "отдай всё кроме фонаря", "arrow:0 lantern:0", ""},
                 {"give_items", "отдай всю еду кроме хлеба", "food:0", ""},

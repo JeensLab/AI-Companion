@@ -230,6 +230,9 @@ final class CompanionThingAmounts {
             // «Порох не трогай», «порох себе оставь»: the thing stands before.
             int back = i - 1;
             while (SKIPPED.matcher(word(words, back)).matches()) back--;
+            // «Порох из сундука не бери»: where it lies is not what is forbidden.
+            if (word(words, back).matches("(?U)(?:сундук|печ|бочк)\\p{L}*"))
+                for (int in = back - 1; in >= back - 2; in--) if (word(words, in).matches("из|в|во|со?")) { back = in - 1; break; }
             if (!names(word(words, back))) {
                 // «Фонарь не трогай»: a thing not known here, when nothing follows the «не».
                 String left = word(words, back), right = word(words, at);

@@ -198,7 +198,7 @@ final class CompanionWholeStockOrder {
             var allowed = CompanionThingAmounts.mentions(amounts(ban.allowed()), false);
             Predicate<String> wanted = item -> allowed.stream().anyMatch(mention -> mention.fits(item) > 0);
             var kept = decoded.actions().stream().filter(step -> !named(step) || !ban.forbids(step.item()) || wanted.test(step.item())).toList();
-            // All of it forbidden («не отдавай всё железо»): the «не» of the clause below holds it.
+            // «Не отдавай всё железо» forbids all of it, not a part: the «не» of the clause below holds it.
             if (kept.stream().anyMatch(CompanionWholeStockOrder::named)) {
                 decoded = new CompanionReply(decoded.text(), kept, decoded.repeat());
                 plain = ban.allowed();
@@ -207,6 +207,10 @@ final class CompanionWholeStockOrder {
                         || ban.unknown() && !wanted.test(step.item()) || List.of("food", "logs", "stone").contains(step.item()))).toList();
                 if (!unsure.isEmpty()) return question(decoded, unsure.getFirst().type(),
                         unsure.stream().map(PlannedAction::item).toList(), plain);
+            } else if (!EVERY.matcher(plain).find()) {
+                // «Не отдавай порох», and the plan has nothing but the powder. A craft spends nothing of what he keeps.
+                var moved = decoded.actions().stream().filter(step -> named(step) && !"craft_item".equals(step.type())).findFirst();
+                if (moved.isPresent()) return askAbout(decoded, moved.get().type(), plain);
             }
         }
         List<String> orders = orders(plain);
