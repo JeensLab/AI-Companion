@@ -47,9 +47,14 @@ final class CompanionAllOrders {
     /** Where the words of one order's number may end; finer than {@link #PARTS}: «и добудь 2 угля» counts the coal. */
     private static final Pattern CLAUSES = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
     private static final String WATER_WORDS = "(?:ведр\\p{L}*|ведер|вод[аыуе]|водой)\\b";
-    private static final String PIECES = "(?:штук[уи]?|шт|кус(?:ок|ка|ков|очк\\p{L}*))";
+    private static final String PIECES = "(?:штук[уи]?|шт|кус(?:ок|ка|ков|очк\\p{L}*)|слит(?:ок|ка|ков)|единиц[уы]?)";
+    /** «5 блоков» counts the ore only where nothing else follows: not «5 блоков земли», not «10 блоков вокруг». */
+    private static final String BLOCKS = "блок(?:а|ов)?(?=\\s*(?:$|[.,!?;]|(?:хватит|достаточно|максимум|будет|мне|и|а|потом|затем|только)\\b))";
+    private static final Pattern DISTANCE = Pattern.compile("(?sU).*\\b(?:в радиусе|в пределах|на расстоянии|на глубине|дальше|за|через|каждые)\\s+");
+    /** Between two ores of one list: «железо и уголь», «весь уголь, всё железо». */
+    private static final String LISTED = "(?U)\\s*(?:,|\\bи\\b)\\s*(?:" + ALL + "\\s+)?";
     private static final String LIMIT_WORDS = "\\b(?:не больше|не более|максимум|только|хватит)";
-    private static final Pattern OTHER_ORDER = Pattern.compile("(?U)\\b(?:" + OTHER_WORK + ")");
+    private static final Pattern OTHER_ORDER = Pattern.compile("(?U)\\b(?:" + OTHER_WORK + "|постав|постро|слома)");
     private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
 
     private CompanionAllOrders() { }
@@ -75,8 +80,9 @@ final class CompanionAllOrders {
     }
 
     /**
-     * A number said wins over «всю» only when it is bound to this order (PR #472 review): «5 железа», «5 штук», «не больше 5», or
-     * a number alone in its clause; the last three are of the ore named before them. {@code kind} is null for the water.
+     * A number said wins over «всю» only when it is bound to this order (PR #472 review): «5 железа», «5 штук», «5 блоков», «не больше 5»,
+     * «до 5», or a number alone in its clause; all but the first are of the ore named before them, and of every ore of a list they
+     * follow («железо и уголь, 5 штук»). {@code kind} is null for the water.
      */
     private static boolean numbered(String value, CompanionOre.Kind kind) {
         var ores = new StringBuilder(GENERIC);
@@ -84,23 +90,34 @@ final class CompanionAllOrders {
         String named = "(?:" + ores + "|" + WATER_WORDS + ")";
         Pattern own = Pattern.compile("(?U)" + (kind == null ? WATER_WORDS : "(?:" + noun(kind) + "\\b|" + GENERIC + ")"));
         // Every amount, said in digits, words or stacks, is one «#»; after «хватит» also in the genitive.
-        String said = WORD.matcher(value).replaceAll(word -> CompanionNumbers.parse(word.group()).count() > 0 ? "#" : word.group())
-                .replaceAll("#(?:\\s+#)+", "#").replaceAll("(?U)(" + LIMIT_WORDS + ")\\s+(?:шести|семи|восьми|девяти|десяти|двадцати)\\b", "$1 #");
+        String said = WORD.matcher(value).replaceAll(word -> CompanionNumbers.parse(word.group()).count() > 0
+                        || word.group().matches("0+|ноль|нуля|нуль") ? "#" : word.group())
+                .replaceAll("#(?:\\s+#)+", "#").replaceAll("(?U)(" + LIMIT_WORDS + "|\\bдо)\\s+(?:шести|семи|восьми|девяти|десяти|двадцати)\\b", "$1 #");
         for (int at = said.indexOf('#'); at >= 0; at = said.indexOf('#', at + 1)) {
             String before = said.substring(0, at), after = said.substring(at + 1);
             String[] clause = CLAUSES.split(before, -1);
             String start = clause[clause.length - 1];
             if (OTHER_ORDER.matcher(start).find()) continue;
-            var noun = Pattern.compile("(?U)\\s*(?:" + PIECES + "\\s+)?(?:всего\\s+)?(" + named + ")").matcher(after);
+            var noun = Pattern.compile("(?U)\\s*(?:(?:" + PIECES + "|блок(?:а|ов)?)\\s+)?(?:всего\\s+)?(" + named + ")").matcher(after);
             if (noun.lookingAt()) {
                 if (own.matcher(noun.group(1)).matches()) return true;
                 continue;
             }
-            boolean bound = after.matches("(?sU)\\s*(?:" + PIECES + "|хватит|достаточно)\\b.*") || before.matches("(?sU).*(?:" + LIMIT_WORDS + "|\\bштук)\\s+")
+            boolean bound = after.matches("(?sU)\\s*(?:" + PIECES + "|хватит|достаточно)\\b.*")
+                    || !DISTANCE.matcher(before).matches() && Pattern.compile("(?U)\\s*" + BLOCKS).matcher(after).lookingAt()
+                    // «До 5» after the order itself: «дойди до 100», «до 5 утра» are no amount.
+                    || start.matches("(?sU)\\s*(?:" + MINE + "\\s+)?(?:(?:" + ALL + "\\s+)?" + named + "\\s+)?(?:только\\s+)?до\\s+")
+                    && after.matches("(?sU)\\s*(?:$|[.,!?;].*|(?:" + PIECES + "|блок(?:а|ов)?)\\b.*)") || before.matches("(?sU).*(?:" + LIMIT_WORDS + "|\\bштук)\\s+")
                     || CLAUSES.split(after + " ", 2)[0].isBlank() && start.matches("(?sU)\\s*(?:" + MINE + "\\s+)?(?:(?:" + ALL + "\\s+)?" + named + "\\s+)?(?:мне\\s+)?(?:(?:нужно|надо)\\s+)?");
             if (!bound) continue;
-            var last = Pattern.compile("(?U)\\b" + named).matcher(before).results().reduce((first, second) -> second);
-            if (last.isEmpty() || own.matcher(last.get().group()).matches()) return true;
+            var names = Pattern.compile("(?U)\\b" + named);
+            var found = names.matcher(before).results().toList();
+            if (found.isEmpty()) return true;
+            boolean apart = !names.matcher(start).find();
+            for (int i = found.size() - 1; i >= 0; i--) {
+                if (own.matcher(found.get(i).group()).matches()) return true;
+                if (!apart || i == 0 || !before.substring(found.get(i - 1).end(), found.get(i).start()).matches(LISTED)) break;
+            }
         }
         return false;
     }

@@ -463,7 +463,10 @@ public final class CompanionMineAllTests {
         // The number is still of this very order, however it is cut off from «всё».
         for (String said : new String[]{"добудь всё железо, 5 штук", "добудь всё железо. пять", "добудь всё железо, накопай только 5", "добудь всё железо и хватит 5",
                 "добудь всё железо, накопай максимум 5 кусков", "добудь всё железо, потом добудь 2 железа",
-                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару", "добудь всё железо, мне нужно 5", "добудь всё железо, 5 достаточно"}) {
+                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару", "добудь всё железо, мне нужно 5", "добудь всё железо, 5 достаточно",
+                "добудь всё железо, 5 блоков хватит", "добудь всё железо, пять блоков достаточно", "добудь всё железо, до 5 блоков",
+                "добудь всё железо до 5", "добудь всё железо, только до пяти", "добудь всё железо, 5 блоков железа", "добудь всё железо, 5 слитков",
+                "добудь всё железо, не больше 2 стаков", "добудь всё железо, ноль штук", "добудь всё железо, 5 блоков хватит, потом добудь 2 угля"}) {
             var steps = modelPlan(said, "[" + iron + "]");
             if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
         }
@@ -473,7 +476,9 @@ public final class CompanionMineAllTests {
         }
         // A number that is not bound to the ore is of something else, whatever that is.
         for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
-                "и сплавь 5", "5 сплавь", "за 5 минут", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз"}) {
+                "и сплавь 5", "5 сплавь", "за 5 минут", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз",
+                "и поставь 5 блоков", "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг",
+                "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
             var steps = modelPlan("добудь всё железо " + tail, "[" + iron + "]");
             if (steps.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("«… " + tail + "» does not take all");
         }
@@ -481,6 +486,11 @@ public final class CompanionMineAllTests {
         for (String said : new String[]{"добудь уголь, 2 штуки, потом всё железо добудь", "добудь всё железо, потом добудь уголь, 2 штуки"}) {
             var steps = modelPlan(said, "[" + iron + "," + coal + "]");
             if (steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
+        }
+        // A number after a list of ores may be of each of them: none of the list is taken whole.
+        for (String said : new String[]{"добудь всё железо и уголь, 5 штук", "добудь весь уголь и всё железо, не больше 5 блоков", "добудь всё железо, уголь, по 5 блоков"}) {
+            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
+            if (steps.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)) wrong.add("«" + said + "» -> " + steps);
         }
         for (String said : new String[]{"не больше шести", "хватит двадцати"}) {
             var steps = modelPlan("добудь всё железо, " + said, "[" + iron + "]");
