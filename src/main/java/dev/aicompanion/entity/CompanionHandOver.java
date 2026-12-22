@@ -73,7 +73,7 @@ final class CompanionHandOver {
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
         for (int index = 0; index < giftSlots() && left > 0; index++) {
             ItemStack held = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            if (!giftMatches(held)) continue;
+            if (!giftMatches(held) || keptInHand(held)) continue;
             int take = Math.min(left, held.getCount());
             if (bundled()) {
                 ItemStack template = templateOf(held);
@@ -89,6 +89,13 @@ final class CompanionHandOver {
 
     /** «Отдай всё» (issue 128): every stack of the bag; what is in his hands and on him stays his. */
     private boolean all() { return "all".equals(w.requestedItem); }
+
+    /** «Всё» of one thing (CompanionWholeStock): the tool in his hand stays his while the bag has one of the same to give. */
+    private boolean keptInHand(ItemStack stack) {
+        if (w.requestedCount != CompanionWholeStock.EVERY || !stack.isDamageableItem() || stack != w.owner.getMainHandItem() && stack != w.owner.getOffhandItem()) return false;
+        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) return true;
+        return false;
+    }
 
     private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
 
@@ -188,7 +195,7 @@ final class CompanionHandOver {
         w.owner.getNavigation().stop();
         // His own hand comes back before the throw (a pickaxe out to climb, a sword to fight on the way): what he held stays his,
         // and the tool goes into the bag and with it; so the bag is counted again, not by what it held before.
-        if (all() && !w.owner.getMainHandItem().is(handAtStart.getItem())) {
+        if ((all() || w.requestedCount == CompanionWholeStock.EVERY) && !w.owner.getMainHandItem().is(handAtStart.getItem())) {
             if (handAtStart.isEmpty()) w.owner.unequipForSupport("mainhand");
             else w.owner.equipForSupport(BuiltInRegistries.ITEM.getKey(handAtStart.getItem()).toString());
             w.owner.forgetKeptHand();
@@ -198,10 +205,11 @@ final class CompanionHandOver {
         boolean spawnRefused = false;
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
         // Give from the bag first; the tool in his own hand goes only if nothing else is left.
+        boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
         for (int index = 0; index < giftSlots() && left > 0; index++) {
             EquipmentSlot hand = index < w.owner.getContainerSize() ? null : handAt(index);
             ItemStack stack = hand == null ? w.owner.getItem(index) : w.owner.getItemBySlot(hand);
-            if (!giftMatches(stack)) continue;
+            if (!giftMatches(stack) || hand == EquipmentSlot.MAINHAND && keepMain || hand == EquipmentSlot.OFFHAND && keepOff) continue;
             ItemStack gift = stack.split(Math.min(Math.min(left, stack.getCount()), bundled() ? templateOf(stack).getCount() : Integer.MAX_VALUE));
             if (hand != null && stack.isEmpty()) w.owner.setItemSlot(hand, ItemStack.EMPTY);
             var operation = w.owner.goals().prepareGift(w.taskId, gift);

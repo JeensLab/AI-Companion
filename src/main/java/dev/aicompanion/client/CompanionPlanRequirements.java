@@ -31,6 +31,7 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        decoded = CompanionWholeStockOrder.apply(text, decoded);
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
         decoded = spokenQuantity(text, decoded);
@@ -140,7 +141,7 @@ public final class CompanionPlanRequirements {
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
     }
 
-    private static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
+    static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
             + "|несколько|половину|кусок|штук[уи]?)\\b).*";
 
     /**

@@ -469,8 +469,8 @@ public final class CompanionEvents {
                 CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
-                if (companion.cutterWalk(item, count) != null) yield companion.startWork("cutter_craft", item, count);
-                CompanionActionResult made = companion.placement.craftUnlessBenchWalk(item, count);
+                if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
+                CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
                 yield made != null ? made : companion.startWork("bench_craft", item, count);
             }
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);

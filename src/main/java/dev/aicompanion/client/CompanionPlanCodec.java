@@ -206,6 +206,9 @@ public final class CompanionPlanCodec {
                         : Set.of("take_items", "give_items").contains(type) && "food".equals(step.has("item") ? step.get("item").getAsString().trim() : "") ? 64
                         // A heading with no distance is walked until «стоп».
                         : "walk_heading".equals(type) ? 0 : 1;
+                // «Всё» of one named thing is count 0 (CompanionWholeStockOrder): checked as any count, then put back.
+                boolean whole = count == PlannedAction.ALL_CARRIED && CompanionWholeStockOrder.takes(type) && step.has("item") && !step.get("item").getAsString().isBlank();
+                if (whole) count = 1;
                 int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : 5;
                 // obtain_item may ask for a few stacks («два стака», «добудь 500 листвы»): its chain splits them into steps of a
                 // stack each, and the plan carries the order in the same steps below.
@@ -223,6 +226,7 @@ public final class CompanionPlanCodec {
                 if ("compost_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Порыбачь» names no number: until he is stopped (CompanionFishing).
                 if ("fish".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
+                if (whole) count = PlannedAction.ALL_CARRIED;
                 if (("build_house".equals(type) || "sort_chests".equals(type) || "set_home".equals(type) || "build_portal".equals(type) || "open_end_portal".equals(type) || "build_cobble_gen".equals(type) || "build_golem".equals(type) || "campfire_song".equals(type) || "break_block".equals(type)) && count != 1) throw invalid();
                 if ("wait".equals(type) && (seconds < 1 || seconds > 30)) throw invalid();
                 String item = step.has("item") ? step.get("item").getAsString().trim() : "";
