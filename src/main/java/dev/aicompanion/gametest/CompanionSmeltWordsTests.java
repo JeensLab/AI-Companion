@@ -171,7 +171,8 @@ public final class CompanionSmeltWordsTests {
         kept("сплавь железо, топи деревом", List.of(iron), wrong);
         kept("сплавь всё железо за 5 минут", List.of(iron), wrong);
         refused("сплавь 5 обломков", List.of(smelt("ancient_debris", PlannedAction.ALL_CARRIED)), wrong);
-        refused("10", List.of(fiveIron), wrong);
+        kept("10", List.of(fiveIron), wrong);
+        refused("10", List.of(iron), wrong);
         kept("сплавь железа два стака", List.of(smelt("raw_iron", 128)), wrong);
         kept("сплавь полтора стака железа", List.of(smelt("raw_iron", 96)), wrong);
         kept("сплавь золота двадцать пять", List.of(smelt("raw_gold", 25)), wrong);
@@ -218,6 +219,72 @@ public final class CompanionSmeltWordsTests {
         for (String order : new String[] {"больше не плавь", "перестань плавить", "не плавь железо", "хватит плавить", "не надо больше плавить"})
             refused(order, List.of(iron), wrong);
         kept("сплавь всё золото, железо не плавь", List.of(gold), wrong);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /**
+     * Third review: a ban of one thing is no ban of the order, a number standing by nothing else is a limit however it is said,
+     * and a thing listed with another work may be smelted. Half of each list are phrases nobody named: the rule, not the list.
+     */
+    @GameTest(template = "empty")
+    public static void theRulesHoldForPhrasesNobodyListed(GameTestHelper h) {
+        int all = PlannedAction.ALL_CARRIED;
+        PlannedAction iron = smelt("raw_iron", all), gold = smelt("raw_gold", all), copper = smelt("raw_copper", all);
+        List<String> wrong = new java.util.ArrayList<>();
+        // A ban beside anything else is read word by word, the rest of the order runs.
+        for (String order : new String[] {"не плавь золото, только железо", "перестань плавить золото и займись железом",
+                "золото не плавь, а железо давай", "хватит переплавлять золото, сплавь железо", "золото больше не плавь, железо можно"}) {
+            kept(order, List.of(iron), wrong);
+            refused(order, List.of(gold, iron), wrong);
+        }
+        kept("прекрати плавить медь, лучше пожарь мясо", List.of(smelt("beef", all)), wrong);
+        kept("не жарь рыбу, пожарь свинину", List.of(smelt("porkchop", all)), wrong);
+        for (String order : new String[] {"не плавь больше 5 железа", "не плавь всё, только 5 железа", "не надо плавить больше 5 железа",
+                "не переплавляй всё, хватит 5 железа"}) {
+            kept(order, List.of(smelt("raw_iron", 5)), wrong);
+            refused(order, List.of(iron), wrong);
+        }
+        kept("не плавь железо, накопай угля и сделай факелы",
+                List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"), new PlannedAction("craft_item", 0, 4, "minecraft:torch")), wrong);
+        for (String[] banned : new String[][] {{"сплавь железо, но золото больше не плавь", "raw_iron", "raw_gold"},
+                {"переплавь медь, но мясо больше не жарь", "raw_copper", "beef"}}) {
+            kept(banned[0], List.of(smelt(banned[1], all)), wrong);
+            refused(banned[0], List.of(smelt(banned[1], all), smelt(banned[2], all)), wrong);
+        }
+        // Nothing but the ban: he says he starts no smelting, and how to end the one that goes.
+        for (String order : new String[] {"больше не плавь", "хватит плавить, пожалуйста", "ничего не плавь", "всё, перестань жарить"}) {
+            var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", List.of(iron)));
+            if (!reply.actions().isEmpty() || !reply.text().contains("не начинаю") || !reply.text().contains("«стоп»")
+                    || OpenRouterClient.wordsRefused(order, true, reply)) wrong.add("«" + order + "» -> " + reply);
+        }
+        // A number by itself: never the whole stock, any plan up to it, and it is the number he offers back.
+        for (String said : new String[] {"не больше чем 20", "20 максимум", "достаточно 20", "только 20", "20 штук", "больше 20 не надо",
+                "20 и хватит", "20 нам хватит", "где-то 20", "ну штук 20", "не выше 20", "20 за глаза"}) {
+            String order = "сплавь всё железо, " + said;
+            kept(order, List.of(smelt("raw_iron", 20)), wrong);
+            kept(order, List.of(smelt("raw_iron", 12)), wrong);
+            refused(order, List.of(smelt("raw_iron", 21)), wrong);
+            var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", List.of(iron)));
+            if (!reply.actions().isEmpty() || !reply.text().contains("20 железа")) wrong.add("«" + order + "» -> " + reply.actions() + " " + reply.text());
+        }
+        kept("сплавь железо, только 20", List.of(smelt("raw_iron", 20)), wrong);
+        refused("сплавь железо, только 20", List.of(iron), wrong);
+        for (String order : new String[] {"сплавь пол стака железа", "сплавь пол стопки железа", "железа пол стака сплавь"}) {
+            kept(order, List.of(smelt("raw_iron", 32)), wrong);
+            var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", List.of(iron)));
+            if (!reply.actions().isEmpty() || !reply.text().contains("32 железа")) wrong.add("«" + order + "» -> " + reply.actions() + " " + reply.text());
+        }
+        // A number of coal or of time says nothing of the iron.
+        for (String said : new String[] {"не больше 10 угля", "угля 5 хватит", "минут 10 хватит", "уголь 3", "секунд 30 на это", "за пять минут"})
+            kept("сплавь всё железо, " + said, List.of(iron), wrong);
+        // A thing of another work's list that the plan smelts is no contradiction.
+        kept("сделай печку, железо и медь переплавь", List.of(iron, copper), wrong);
+        kept("возьми уголь, железо и золото переплавь", List.of(iron, gold), wrong);
+        kept("скрафти сундук, золото и медь сплавь", List.of(gold, copper), wrong);
+        kept("принеси угля, свинину и говядину пожарь", List.of(smelt("porkchop", all), smelt("beef", all)), wrong);
+        kept("выкопай песок, булыжник и железо переплавь", List.of(smelt("cobblestone", all), iron), wrong);
+        kept("накопай дров, мясо и картошку приготовь", List.of(smelt("beef", all), smelt("potato", all)), wrong);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }

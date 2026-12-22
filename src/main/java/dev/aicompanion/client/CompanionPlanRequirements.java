@@ -152,7 +152,7 @@ public final class CompanionPlanRequirements {
     static CompanionReply smeltEverything(String text, CompanionReply decoded) {
         // Any number in the request («5 железа», «и сложи 10 камня») leaves the model's counts alone.
         if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items")) || text.matches(NUMBER)
-                || CompanionNumbers.parse(text).count() > 0) return decoded;
+                || CompanionNumbers.parse(text).count() > 0 || text.matches("(?sU).*\\b(стак|стопк).*")) return decoded;
         List<PlannedAction> result = decoded.actions().stream().map(step -> step.type().equals("smelt_items") && step.count() != PlannedAction.ALL_CARRIED
                 ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()) : step).toList();
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
