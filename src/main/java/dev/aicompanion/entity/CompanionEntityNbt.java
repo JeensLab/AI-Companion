@@ -56,6 +56,7 @@ final class CompanionEntityNbt {
         tag.putBoolean("OtherContainers", c.otherContainers());
         tag.putBoolean("BoatClutch", c.boatClutch());
         tag.putBoolean("PlaysByTheFire", c.playsByTheFire());
+        c.attention.save(tag);
         tag.putBoolean("Replant", c.replantSaplings());
         tag.putBoolean("RightTool", c.rightToolForBlock());
         tag.putInt("DeathRecoveryAttempts", c.deathRecoveryAttempts());
@@ -105,6 +106,7 @@ final class CompanionEntityNbt {
         c.setOtherContainers(!tag.contains("OtherContainers") || tag.getBoolean("OtherContainers"));
         c.setBoatClutch(!tag.contains("BoatClutch") || tag.getBoolean("BoatClutch"));
         c.setPlaysByTheFire(!tag.contains("PlaysByTheFire") || tag.getBoolean("PlaysByTheFire"));
+        c.attention.load(tag);
         c.setReplantSaplings(!tag.contains("Replant") || tag.getBoolean("Replant"));
         c.setRightToolForBlock(!tag.contains("RightTool") || tag.getBoolean("RightTool"));
         c.setDeathRecoveryLimits(tag.contains("DeathRecoveryAttempts") ? tag.getInt("DeathRecoveryAttempts") : 5,
@@ -166,7 +168,7 @@ final class CompanionEntityNbt {
     CompoundTag memory() {
         CompoundTag full = new CompoundTag(), memory = new CompoundTag();
         c.addAdditionalSaveData(full);
-        for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionWorldTalk.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
+        for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionWorldTalk.KEY, CompanionAttention.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
                 "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
@@ -176,6 +178,7 @@ final class CompanionEntityNbt {
         if (memory.contains("SearchRadius")) c.setSearchRadius(memory.getInt("SearchRadius"));
         c.chunkLoading = !memory.contains("ChunkLoading") || memory.getBoolean("ChunkLoading");
         c.autonomousSpeech = !memory.contains("AutonomousSpeech") || memory.getBoolean("AutonomousSpeech");
+        c.attention.load(memory);
         c.deeds.load(memory); c.places.load(memory); c.traders().load(memory); c.refreshTraders(); c.work.load(memory); c.batches().load(memory); c.autonomy.load(memory); c.refreshPlaces();
         c.landmarks().load(memory);
         c.goals.load(memory);

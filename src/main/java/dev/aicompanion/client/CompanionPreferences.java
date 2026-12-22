@@ -102,12 +102,14 @@ public final class CompanionPreferences {
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
+                dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());
                 CompanionEvents.setLandscapeUnderstanding(companion, OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
                 CompanionEvents.setSleep(companion, OpenRouterConfig.SLEEP.get(), OpenRouterConfig.SLEEP_WITH_PLAYER.get());
                 companion.setFenceGates(OpenRouterConfig.FENCE_GATES.get());
                 CompanionEvents.setRoomEntry(companion, OpenRouterConfig.ROOM_ENTRY.get());
+                dev.aicompanion.entity.CompanionMakeRoom.setOn(companion, OpenRouterConfig.MAKE_ROOM.get());
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());

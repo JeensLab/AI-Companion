@@ -75,6 +75,10 @@ public final class OpenRouterConfig {
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
     public static final ModConfigSpec.BooleanValue SLEEP = BUILDER.define("companionSleep", true);
     public static final ModConfigSpec.BooleanValue SLEEP_WITH_PLAYER = BUILDER.define("sleepWithPlayer", true);
+    public static final ModConfigSpec.BooleanValue LIVELY_HABITS = BUILDER
+            .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
+            .translation("config.aicompanion.lively_habits")
+            .define("livelyHabits", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -355,6 +359,12 @@ public final class OpenRouterConfig {
             .comment("A wall of earth, sand or stone on his way to the player or to work: if the way round is at least twice as long, he digs through it (stone with a pickaxe he has), never what was built by hand and never near a door, bed or glass. Off: he only walks round, as before.")
             .translation("config.aicompanion.dig_through")
             .define("digThrough", true);
+
+    /** Whether he steps out of the cell his owner puts a block in. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MAKE_ROOM = BUILDER
+            .comment("You put a block where the free companion stands: he steps to a cell beside it, over safe floor only, and the block goes in. Off: he stays where he is.")
+            .translation("config.aicompanion.make_room")
+            .define("makeRoom", true);
 
     /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
     public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER

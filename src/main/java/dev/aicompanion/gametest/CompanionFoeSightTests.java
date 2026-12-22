@@ -167,6 +167,8 @@ public final class CompanionFoeSightTests {
         var c = rig(h).companion();
         CompanionInstantLines.setFoeCalls(c, false, 60);
         var zombie = zombie(h, c, 0, 10);
+        // Its groan would turn him by the sound (CompanionAttention), which is not this switch: a zombie without a voice.
+        zombie.setSilent(true);
         boolean[] glanced = {false};
         h.onEachTick(() -> glanced[0] |= c.getLookControl().isLookingAtTarget() && looksAt(c.getLookControl(), zombie));
         h.runAfterDelay(80, () -> {
