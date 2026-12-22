@@ -156,7 +156,15 @@ public final class CompanionAbilities {
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled,
+                boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, foundationEnabled, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled, boolean chopHelpEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
                 .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))
                 .filter(ability -> siteChestEnabled || !ability.phrase().equals(SITE_CHEST_PHRASE))
