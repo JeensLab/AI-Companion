@@ -209,6 +209,8 @@ public final class CompanionWholeStockTests {
                 {"отдай всё железо, оставь себе немного"}, {"отдай всё железо, но придержи десяток"},
                 {"отдай всё железо за вычетом 5"}, {"дай мне 5 железа, всё остальное себе"},
                 {"отдай немного железа"}, {"дай горсть железа"}, {"отдай треть железа"}, {"отдай четверть железа"},
+                {"отдай всё железо, но стак не отдавай"}, {"отдай всё железо, стак сохрани"}, {"отдай всё железо, 5 слитков не трогай"},
+                {"отдай всё железо, стак пусть у тебя будет"}, {"отдай всё железо, хватит десяти"}, {"отдай всё железо, не больше чем 5", "5"},
                 {"отдай 50% железа"}, {"отдай 0,5 стака железа"}, {"отдай 0 железа"}, {"отдай ноль железа"}, {"отдай нуль железа"}};
         for (String[] order : orders) {
             var reply = zero(order[0], "give_items", "minecraft:iron_ingot");
@@ -218,7 +220,13 @@ public final class CompanionWholeStockTests {
             if (order.length == 1 && OpenRouterClient.wordsRefused(order[0], true, reply)) wrong.add("«" + order[0] + "»: the question is lost");
         }
         // More than one step carries goes in several, as a number of the model does.
-        Object[][] split = {{"сделай 128 досок", "craft_item", "minecraft:oak_planks", "64 64"},
+        Object[][] split = {{"сделай из всех брёвен доски и убей 2 зомби", "craft_item", "minecraft:oak_planks", "0"},
+                {"сделай из всех брёвен доски за 5 минут", "craft_item", "minecraft:oak_planks", "0"},
+                {"сделай ноль досок из всех брёвен", "craft_item", "minecraft:oak_planks", ""},
+                {"сделай из всех досок палки, мне нужно 20", "craft_item", "minecraft:stick", "20"},
+                {"из всех брёвен сделай 4 доски", "craft_item", "minecraft:oak_planks", "4"},
+                {"сделай из всех брёвен доски, 5 брёвен не трогай", "craft_item", "minecraft:oak_planks", ""},
+                {"сделай 128 досок", "craft_item", "minecraft:oak_planks", "64 64"},
                 {"забери 200 железа из сундука", "take_items", "minecraft:iron_ingot", "64 64 64 8"}};
         for (Object[] c : split) {
             var steps = zero((String) c[0], (String) c[1], (String) c[2]).actions();
@@ -235,6 +243,18 @@ public final class CompanionWholeStockTests {
             var steps = List.of(step((String) c[1], (String) c[2], (int) c[3]), step((String) c[4], (String) c[5], (int) c[6]));
             var plan = apply((String) c[0], steps);
             if (!plan.equals(steps)) wrong.add("«" + c[0] + "» -> " + plan);
+        }
+        // A zero after another step: its own words decide it, not the number the model gave the other one.
+        Object[][] zeros = {
+                {"забери 5 угля из сундука и отдай мне 5 железа", "take_items", "minecraft:coal", 5, "give_items", "minecraft:iron_ingot", "5 5"},
+                {"сделай кирку и отдай одно железо", "craft_item", "minecraft:iron_pickaxe", 1, "give_items", "minecraft:iron_ingot", "1 1"},
+                {"дай 3 кирки и 3 железа", "give_items", "minecraft:iron_pickaxe", 3, "give_items", "minecraft:iron_ingot", "3 3"},
+                {"забери всё железо из сундука, 5 дай мне", "take_items", "minecraft:iron_ingot", 0, "give_items", "minecraft:iron_ingot", "0 5"},
+                {"дай кирку и одно железо", "give_items", "minecraft:iron_pickaxe", 1, "give_items", "minecraft:iron_ingot", ""}};
+        for (Object[] c : zeros) {
+            var plan = apply((String) c[0], List.of(step((String) c[1], (String) c[2], (int) c[3]), step((String) c[4], (String) c[5], EVERY)));
+            String counts = plan.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[6])) wrong.add("«" + c[0] + "» -> " + plan);
         }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();

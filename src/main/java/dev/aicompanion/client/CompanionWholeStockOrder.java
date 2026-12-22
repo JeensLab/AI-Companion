@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -47,22 +48,25 @@ final class CompanionWholeStockOrder {
     private static final Pattern NOT = Pattern.compile("(?U)\\bне\\b");
 
     private static final String AMOUNT = "(?:\\d+|половин\\p{L}*|немного|чуть\\p{L}*|несколько|часть)";
+    private static final String KEEPS = "(?:(?:остав(?!а|ш)|придерж|сохран)\\p{L}*|не (?:отда|трога|бер|забир|трат|расход)\\p{L}*)";
     /** He clearly keeps a part: how much is left for the step, no rule here can tell. Read after {@link #digits}. */
     private static final Pattern KEPT = Pattern.compile("(?U)\\b(?:кроме|половин\\p{L}*|часть|почти (?:все|всю|весь)|не (?:все|всю|весь)|без \\d+|за исключением|за вычетом|минус)\\b"
             + "|\\bсебе (?:остальн\\p{L}*|" + AMOUNT + ")\\b|\\b(?:остальное|" + AMOUNT + ") себе\\b"
             // «Стак оставь», «оставь себе пару»: not «оставайся», «оставшееся», «что я оставил».
-            + "|\\b(?<!\\bя )(?:остав(?!а|ш)|придерж)\\p{L}*(?:\\s+\\p{L}+){0,2}\\s+" + AMOUNT + "\\b|\\b" + AMOUNT + "(?:\\s+\\p{L}+){0,2}\\s+(?:остав(?!а|ш)|придерж)\\p{L}*"
+            + "|\\b(?<!\\bя )" + KEEPS + "(?:\\s+\\p{L}+){0,2}\\s+" + AMOUNT + "\\b|\\b" + AMOUNT + "(?:\\s+\\p{L}+){0,2}\\s+(?:" + KEEPS + "|пусть)\\b"
             + "|\\b(?:чтоб\\p{L}*|пусть)\\b[^,]*(?:\\b" + AMOUNT + "\\b[^,]*\\bоста[лн]|\\bоста[лн]\\p{L}*[^,]*\\b" + AMOUNT + "\\b)");
     /** «А себе возьми немного»: said as an order of its own, still a limit on what he hands over. */
     private static final Pattern FOR_HIMSELF = Pattern.compile("(?U)\\b(?:себе (?:возьми|бери|забери)|(?:возьми|бери|забери) себе) " + AMOUNT + "\\b");
     /** A number bound to the order; a craft's also stands between its verb and «из всех». */
     private static final Pattern BOUND = Pattern.compile("(?U)\\b(?<!до )(\\d+)\\s*(?:штук[уи]?|шт|куск\\p{L}*|хватит)\\b"
-            + "|\\b(?:штук|не больше|не более|максимум|только|хватит|все|всю|весь) (\\d+)\\b|(?:^|,)\\s*(\\d+)\\s*(?=,|$)");
-    private static final Pattern BETWEEN = Pattern.compile("(?U)\\b(?:" + CRAFT_WORDS + ")\\b[^,]*?\\b(\\d+)\\b[^,]*?\\bиз (?:всех|всего|всей)\\b");
+            + "|\\b(?:штук|не больше|не более|максимум|только|хватит|все|всю|весь) (?:чем )?(\\d+)\\b|(?:^|,)\\s*(?:(?:мне )?(?:нужно|надо) )?(\\d+)\\s*(?:достаточно\\s*)?(?=,|$)");
+    private static final Pattern BETWEEN = Pattern.compile("(?U)\\b(?:" + CRAFT_WORDS + ")\\b[^,]*?\\b(\\d+)\\b[^,]*?\\bиз (?:всех|всего|всей)\\b"
+            + "|\\bиз (?:всех|всего|всей) \\p{L}+ (?:(?:" + CRAFT_WORDS + ") )?(\\d+)\\b");
     /** A limit with no number {@link CompanionNumbers} reads. */
     private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:несколько|немного|чуть\\p{L}*|горсть|малость|треть|четверть|кус(?:ок|ка|очек)|штук\\p{L}*"
             + "|шести|семи|восьми|девяти|десяти|двадцати|тридцати|сорока|пятидесяти|двумя|тремя"
             + "|семьдесят|восемьдесят|девяносто|двести|триста|тысяч\\p{L}*)\\b");
+    private static final Pattern BOUND_VAGUE = Pattern.compile("(?U)\\b(?:не больше|не более|максимум|только|хватит) (?:чем )?" + VAGUE.pattern().substring(4));
     /** A zero, a fraction or a share: never the whole stock without «всё». Coordinates hold a zero among numbers. */
     private static final Pattern NOT_A_COUNT = Pattern.compile("(?U)(?<![\\d.,])(?<!\\d )0(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль)\\b|\\d[.,]\\d|\\d\\s*%");
     /** «Из 2 сундуков» counts the chests, not the thing. */
@@ -114,19 +118,28 @@ final class CompanionWholeStockOrder {
 
     /**
      * The limit the player put on a step the model gave a zero: the number bound to the order, {@link CompanionNumbers#UNCLEAR} when
-     * it is not clear how much, 0 when there is no limit. {@code claimed}: the numbers of the other steps of the plan.
+     * it is not clear how much, 0 when there is no limit. {@code claimed}: the numbers of the plan's
+     * other steps with the same {@code verb}.
      */
-    private static int limit(String words, List<Integer> claimed, boolean craft, boolean several) {
+    private static int limit(String words, List<Integer> claimed, Pattern verb, boolean several) {
         // «Все стаки» is all of them, not «все 64».
         String value = CONTAINERS.matcher(digits(words.replaceAll("(?U)\\b(все|всю) (?:стаки|стопки)\\b", "$1"))).replaceAll(" ");
-        for (int count : claimed) value = value.replaceFirst("(?U)\\b" + count + "\\b", " ");
-        boolean every = EVERY_WORD.matcher(value).find();
-        if (KEPT.matcher(value).find() || !every && NOT_A_COUNT.matcher(value).find()) return CompanionNumbers.UNCLEAR;
+        boolean every = EVERY.matcher(value).find();
+        for (int count : claimed) {
+            // One is also what the model gives a thing with no number: «дай кирку и одно железо» does not say whose the one is.
+            if (count == 1 && !every && DIGITS.matcher(value).results().filter(match -> match.group().equals("1")).count() == 1) return CompanionNumbers.UNCLEAR;
+            value = value.replaceFirst("(?U)\\b" + count + "\\b", " ");
+        }
+        if (KEPT.matcher(value).find() || BOUND_VAGUE.matcher(value).find() || NOT_A_COUNT.matcher(EVERY.split(value, 2)[0]).find()) return CompanionNumbers.UNCLEAR;
         List<String> bound = new ArrayList<>(BOUND.matcher(value).results()
                 .map(match -> match.group(1) != null ? match.group(1) : match.group(2) != null ? match.group(2) : match.group(3)).toList());
-        if (craft) BETWEEN.matcher(value).results().forEach(match -> bound.add(match.group(1)));
+        // «Забери всё железо, 5 дай мне»: the number is of the verb beside it.
+        Arrays.stream(value.split(",")).map(part -> verb.matcher(part.strip())).filter(Matcher::find)
+                .map(found -> found.replaceFirst("").strip().split("\\s+(?=(?:мне|нам)$)")[0]).filter(rest -> rest.matches("\\d+")).forEach(bound::add);
+        // The hand-over of what is crafted has the number of its craft, unless one of its own was said.
+        if (verb == CRAFT || bound.isEmpty()) BETWEEN.matcher(value).results().forEach(match -> bound.add(match.group(1) != null ? match.group(1) : match.group(2)));
         // Several zeros: whose a number is cannot be told, unless it stands in a part with its own «всё».
-        if (several) return !bound.isEmpty() || Arrays.stream(value.split(",")).anyMatch(part -> !EVERY_WORD.matcher(part).find()
+        if (several) return !bound.isEmpty() || Arrays.stream(value.split(",")).anyMatch(part -> !EVERY.matcher(part).find()
                 && (DIGITS.matcher(part).find() || VAGUE.matcher(part).find())) ? CompanionNumbers.UNCLEAR : 0;
         // Beside «всё» any other number is of something else: distances, minutes, chests, a name.
         List<String> said = !bound.isEmpty() || every ? bound : DIGITS.matcher(value).results().map(MatchResult::group).toList();
@@ -199,11 +212,12 @@ final class CompanionWholeStockOrder {
                 if (!negated && !follows) {
                     var mine = orders.stream().filter(order -> verb.matcher(order).find()).toList();
                     String words = String.join(", ", mine.isEmpty() ? orders : mine);
-                    var claimed = decoded.actions().stream().filter(other -> named(other) && other.count() > 0 && !other.item().equals(step.item()))
+                    var claimed = decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())
+                                    && other.count() > 0 && !other.item().equals(step.item()))
                             .map(PlannedAction::count).toList();
                     boolean several = decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())
                             && other.count() == PlannedAction.ALL_CARRIED).count() > 1;
-                    int limit = limit(words, claimed, craft, several);
+                    int limit = limit(words, claimed, verb, several);
                     if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
                         return new CompanionReply(ASK, List.of());
                     if (limit > 0) changed = withCount(step, limit);
