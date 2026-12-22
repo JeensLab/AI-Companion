@@ -43,7 +43,6 @@ public final class CompanionWorldTalkTests {
     private record Rig(CompanionEntity companion, ServerPlayer player) { }
 
     private static boolean rainBefore, thunderBefore;
-    private static long dayBefore;
 
     @BeforeBatch(batch = "world_talk_came_out")
     public static void cameOutDry(ServerLevel level) { remember(level); weather(level, false, false); }
@@ -81,19 +80,24 @@ public final class CompanionWorldTalkTests {
     public static void foundIndoorsEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_switch")
-    public static void switchDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    public static void switchDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_switch")
-    public static void switchEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
+    public static void switchEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_switch_waiting")
-    public static void switchWaitingDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    public static void switchWaitingDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_switch_waiting")
-    public static void switchWaitingEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
+    public static void switchWaitingEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_blast_interval")
-    public static void intervalDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    public static void intervalDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_blast_interval")
-    public static void intervalEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
+    public static void intervalEnd(ServerLevel level) { restore(level); }
+
+    @BeforeBatch(batch = "world_talk_time")
+    public static void timeDry(ServerLevel level) { remember(level); weather(level, false, false); }
+    @AfterBatch(batch = "world_talk_time")
+    public static void timeEnd(ServerLevel level) { restore(level); }
 
     @GameTest(template = "empty", batch = "world_talk_came_out", timeoutTicks = 200, skyAccess = true)
     public static void rainFoundOnComingOutOfCoverIsSaidOnceInASpell(GameTestHelper h) {
@@ -399,6 +403,32 @@ public final class CompanionWorldTalkTests {
                 .thenSucceed();
     }
 
+    /**
+     * A thunderstorm darkens the sky as a night does, and is none: nothing on the time of day, with the switch on or off (a roof
+     * keeps the weather words out of the way). The word on a change is left to chance, so both are tried many times over.
+     */
+    @GameTest(template = "empty", batch = "world_talk_time", timeoutTicks = 800, skyAccess = true)
+    public static void aStormAtNoonIsNoNightAndNightfallStillIs(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var level = h.getLevel();
+        roof(h, Blocks.STONE);
+        var sequence = h.startSequence().thenExecute(() -> look(h, c)).thenIdle(5);
+        for (int turn = 0; turn < 16; turn++) {
+            boolean on = turn >= 8, storm = turn % 2 == 0;
+            sequence = sequence.thenExecute(() -> { CompanionInstantLines.setWorldComments(c, on); weather(level, storm, storm); }).thenIdle(2)
+                    .thenExecute(() -> look(h, c)).thenIdle(5)
+                    .thenExecute(() -> silent(h, c, 0, "Took a storm at noon for a change of the time of day"));
+        }
+        boolean[] told = new boolean[1];
+        for (int turn = 0; turn < 16; turn++) {
+            long time = turn % 2 == 0 ? 18000 : 6000;
+            sequence = sequence.thenExecute(() -> level.setDayTime(time)).thenIdle(2)
+                    .thenExecute(() -> look(h, c)).thenIdle(5)
+                    .thenExecute(() -> told[0] |= c.socialObservation().contains("наступает ночь"));
+        }
+        sequence.thenExecute(() -> h.assertTrue(told[0], "No word on a real nightfall: " + c.socialObservation())).thenSucceed();
+    }
+
     /** A blast that breaks nothing, at an offset from him. */
     private static void blast(GameTestHelper h, CompanionEntity c, double dx, double dy, double dz) {
         Vec3 at = c.position().add(dx, dy, dz);
@@ -441,9 +471,6 @@ public final class CompanionWorldTalkTests {
     }
 
     private static void remember(ServerLevel level) { rainBefore = level.isRaining(); thunderBefore = level.isThundering(); }
-
-    /** A long scene must not cross dusk: his own word on the night would be counted too. */
-    private static void noon(ServerLevel level) { dayBefore = level.getDayTime(); level.setDayTime(6000); }
 
     private static void restore(ServerLevel level) { weather(level, rainBefore, thunderBefore); CompanionFixtureCleanup.afterAtomicTests(level); }
 
