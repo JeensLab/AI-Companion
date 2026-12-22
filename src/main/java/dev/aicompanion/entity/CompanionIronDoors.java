@@ -34,11 +34,12 @@ import java.util.Map;
  * so a base with an iron door and a button was shut to him. He uses a button, a lever or a pressure plate within two blocks of the door
  * on his side that powers it itself (it or the block it is fixed to touches the door; one wired to it by dust or repeaters is not known), as a player does: presses the button and walks through while it holds, pulls the lever and puts it back afterwards,
  * steps on the plate; a button or a lever is pressed only when he sees it, as a player does. A passage he could not open again from the
- * other side is a one-way one: the search does not take it. With nothing to open it by on his side, a door of a stronghold's prison cells (the
+ * other side is a one-way one: the search does not take it. A door of a stronghold's prison cells that nothing powers (the
  * stronghold's doors made with no button; a small door of its other pieces gets one on each side, though the outer one is lost where the
  * piece ends on a chunk's edge, and that door is a one-way passage to him) that is neither within a building of the
  * player's, nor by a chest of his, nor set down by a player may be broken by him honestly, with a pickaxe of his own and in real time, as the search weighs the detour round it against the swings; any other door is the player's, never
- * broken, a wall when nothing opens it; nor is a cell's door with redstone by it that is none of these. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
+ * broken, a wall when nothing opens it. The world puts nothing that powers a cell's door, so one that anything powers is a player's and never
+ * broken: an opener wired to it on either side, redstone by it or under it. An opener that did not open the door is not used again for five minutes. Levers farther than two blocks
  * (pistons, traps) are never touched. The search asks {@link #verdict} for each door cell once (CompanionNodeEvaluator): the walk, {@link #tick}, is called by the
  * navigation each tick, and begins only when the next nodes of the path hold a shut iron door.
  */
@@ -59,7 +60,7 @@ public final class CompanionIronDoors {
 
     /**
      * What the search and the walk know of a door: the nearest opener on each side of it (one in the door's own plane counts for both),
-     * whether he may break it, and what passing it costs in ticks beyond the walk.
+     * whether he may break it (never a door that anything powers), and what passing it costs in ticks beyond the walk.
      */
     record Verdict(Opener minus, Opener plus, boolean breakable, float breakTicks) {
         boolean passable() { return minus != null && plus != null || breakable; }
@@ -109,6 +110,9 @@ public final class CompanionIronDoors {
     /** How many levers he left as he pulled them, as he could not reach them to put them back. */
     public static int leversLeft(CompanionEntity companion) { return companion.gateGoal.iron.leversLeft; }
 
+    /** The swings he has landed on the door he is breaking, 0 when on none (the tests'). */
+    public static int swings(CompanionEntity companion) { return companion.gateGoal.iron.breaking.swings(); }
+
     // ---- what the search asks ----
 
     /** A shut iron door's cell (either half). */
@@ -132,7 +136,7 @@ public final class CompanionIronDoors {
 
     /**
      * The door at {@code lower} as the search sees it (the shut door's state read from {@code level}): the openers around it, within two
-     * blocks, wired to it and on each side, and, with an opener missing on one side, whether he may break it. O(75) block reads, once per door cell
+     * blocks, wired to it and on each side, and, with nothing at all that powers it, whether he may break it. O(150) block reads, once per door cell
      * per search (the evaluator keeps the answer); the structure is looked up only when the door is found to be a wall otherwise and he carries a pickaxe for it.
      */
     Verdict verdict(BlockGetter level, BlockPos lower) {
@@ -143,20 +147,23 @@ public final class CompanionIronDoors {
         int dMinus = Integer.MAX_VALUE, dPlus = Integer.MAX_VALUE;
         var at = new BlockPos.MutableBlockPos();
         long now = c.level().getGameTime();
-        boolean wired = false;
-        for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) for (int dy = 0; dy <= AROUND; dy++) {
+        // Anything that powers it, or may: a wired opener he does not use too (under the floor, over the door, given up), and any other signal source.
+        boolean fed = state.getValue(DoorBlock.POWERED);
+        for (int dx = -AROUND; dx <= AROUND; dx++) for (int dz = -AROUND; dz <= AROUND; dz++) for (int dy = -AROUND; dy <= AROUND + 1; dy++) {
             at.set(lower.getX() + dx, lower.getY() + dy, lower.getZ() + dz);
             BlockState near = level.getBlockState(at);
             Kind kind = kind(near);
-            if (kind == null) { wired |= near.isSignalSource(); continue; }
-            if (!opens(level, at, near, kind, lower) || !useless.isEmpty() && useless.getOrDefault(at.asLong(), 0L) > now) continue;
+            if (kind == null) { fed |= near.isSignalSource(); continue; }
+            if (!opens(level, at, near, kind, lower)) continue;
+            fed = true;
+            if (dy < 0 || dy > AROUND || !useless.isEmpty() && useless.getOrDefault(at.asLong(), 0L) > now) continue;
             int along = Integer.signum(xAxis ? dx : dz), d = dx * dx + dy * dy + dz * dz;
             if (along <= 0 && d < dMinus) { dMinus = d; minus = new Opener(kind, at.immutable()); }
             if (along >= 0 && d < dPlus) { dPlus = d; plus = new Opener(kind, at.immutable()); }
         }
         if (minus != null && plus != null) return new Verdict(minus, plus, false, 0);
         float ticks = breakTicks(state);
-        return new Verdict(minus, plus, ticks >= 0 && !wired && ofPrisonCell(lower, state) && !site(lower), Math.max(0, ticks));
+        return new Verdict(minus, plus, ticks >= 0 && !fed && ofPrisonCell(lower, state) && !site(lower), Math.max(0, ticks));
     }
 
     /**
@@ -333,7 +340,7 @@ public final class CompanionIronDoors {
         boolean xAxis = state.getValue(DoorBlock.FACING).getAxis() == Direction.Axis.X;
         double from = (xAxis ? c.getX() - (door.getX() + .5) : c.getZ() - (door.getZ() + .5));
         side = from < 0 ? -1 : 1;
-        // An opener on his side is used, the door broken only when there is none: a button beside him is no reason to swing a pickaxe.
+        // Passable either by an opener on each side or, a cell's door that nothing powers, by the pickaxe: none is on his side then.
         use = mine(verdict);
         stage = use == null ? Stage.BREAK : Stage.USE;
         return true;
@@ -471,11 +478,15 @@ public final class CompanionIronDoors {
         // Only his own pickaxe: not one he carries for the player or is handing over (as the digger's walk).
         if (!pick.isCorrectToolForDrops(state) || pick.isDamageableItem() && !CompanionDigging.his(c, pick)) return fail(nav, level, "no_pickaxe", now);
         boolean done = breaking.tick(level, door);
-        // A button set by the door meanwhile, or redstone run to it: looked for every few ticks of the swings and before the door comes down.
-        if (done || (now - since) % 4 == 0) {
+        // Something set to power the door meanwhile: looked for every few swings and before the door comes down. With an opener on each side
+        // now he goes by the one on his; otherwise it is someone's door and he only stops.
+        if (done || breaking.swings() % 4 == 0) {
             Verdict again = verdict(level, door);
-            if (mine(again) != null) { putAway(); use = mine(again); stage = Stage.USE; since = now; return true; }
-            if (!again.breakable) return fail(nav, level, "not_allowed", now);
+            if (!again.breakable) {
+                if (!again.passable()) return fail(nav, level, "not_allowed", now);
+                putAway(); use = mine(again); stage = Stage.USE; since = now;
+                return true;
+            }
         }
         if (done) {
             var drops = CompanionTools.drops(state, level, door, null, c, pick);

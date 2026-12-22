@@ -74,13 +74,13 @@ public final class CompanionIronDoorTests {
         return c;
     }
 
-    private static void placeOwner(GameTestHelper h, ServerPlayer owner, int x) {
+    static void placeOwner(GameTestHelper h, ServerPlayer owner, int x) {
         BlockPos stand = h.absolutePos(new BlockPos(x, 6, DOOR_Z));
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         owner.setOnGround(true);
     }
 
-    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
+    static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
         return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
     }
 
@@ -112,7 +112,7 @@ public final class CompanionIronDoorTests {
     }
 
     /** A lever on the frame of the door's west side, one above its bottom, at {@code z}: the wall face beside the door, left or right of it. */
-    private static BlockPos frameLever(GameTestHelper h, int z) {
+    static BlockPos frameLever(GameTestHelper h, int z) {
         BlockPos at = new BlockPos(WALL - 1, 7, z);
         h.setBlock(at, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST));
         return at;
@@ -397,7 +397,6 @@ public final class CompanionIronDoorTests {
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aDoorOpenedAndShutAgainWhileHeBreaksItDoesNotCrashHim(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
-        button(h, true);
         door(h);
         inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
@@ -487,20 +486,20 @@ public final class CompanionIronDoorTests {
         });
     }
 
-    /** A stronghold's door with a button on his side only: the button is pressed and he is through, the pickaxe stays in the bag, the door stands. */
-    @GameTest(template = "tall_tree", timeoutTicks = 900)
-    public static void aStructureDoorWithAButtonOnHisSideIsPressedNotBroken(GameTestHelper h) {
+    /** A cell door with a button on his side only is someone's and no way back: not pressed, not broken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aCellDoorWithAButtonOnHisSideOnlyIsNeitherPressedNorBroken(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         BlockPos west = button(h, false);
         door(h);
         inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
-        boolean[] pressed = {false};
         h.onEachTick(() -> {
-            pressed[0] |= powered(h, west);
-            h.assertTrue(doorStands(h), "The door was broken with a button beside him");
+            h.assertFalse(powered(h, west), "He pressed a button with no way back");
+            h.assertTrue(doorStands(h), "The door with a button was broken");
+            h.assertTrue(along(h, c) < -.4, "He went through the door: " + c.blockPosition().toShortString());
         });
-        h.succeedWhen(() -> h.assertTrue(pressed[0] && across(h, c), "Not across by the button: pressed " + pressed[0] + ", at " + c.blockPosition().toShortString()));
+        h.runAfterDelay(400, h::succeed);
     }
 
     /** A stronghold's door within a building of the player's is his: not broken, a wall. A chest of his by it is enough, under rock too, as in any stronghold. */
