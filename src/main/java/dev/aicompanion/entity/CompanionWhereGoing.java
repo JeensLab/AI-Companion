@@ -15,17 +15,23 @@ public final class CompanionWhereGoing {
     public static final String ACTION = "where_going";
     /** The item of «companion where_going now»: «что ты делаешь?», answered by {@link #now}. */
     public static final String NOW = "now";
+    /** The item of «companion where_going here»: «где ты?», answered by CompanionWhereabouts. */
+    public static final String HERE = "here";
     /** A far walk whose goal is closer than this is no walk: it is only not reset yet. */
     private static final double ARRIVED = 4;
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
-    private static final double NEAR = 8;
+    static final double NEAR = 8;
     private static final String NOT_LOADED = "Компаньон не загружен рядом с тобой.";
 
     private CompanionWhereGoing() { }
 
     /** The answer of the server to the question; he is not created or revived for it, and nothing of his work is touched. */
     static CompanionActionResult reply(CompanionEntity c, ServerPlayer player, String item) {
-        if (c == null) return CompanionActionResult.failed(NOT_LOADED);
+        // Dead and not back yet is not «not loaded»: the server knows he returns.
+        if (c == null) return CompanionActionResult.failed(HERE.equals(item) && CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID())
+                ? "Я погиб, скоро вернусь к тебе." : NOT_LOADED);
+        // Before the check of the world: «где ты?» is exactly the question to answer from another one.
+        if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
         if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(NOT_LOADED);
         return CompanionActionResult.ok(NOW.equals(item) ? now(c, player) : answer(c, player));
     }

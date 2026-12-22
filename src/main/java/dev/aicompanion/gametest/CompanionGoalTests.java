@@ -162,6 +162,7 @@ public final class CompanionGoalTests {
         f.start();h.succeedWhen(()->{
             h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED,"Full bag goal still active: "+f.c.goals().status());
             h.assertTrue(f.c.goals().reason().contains("места") && f.c.goals().attempts()==1 && f.c.goals().countPicks()==0 && f.ground()==0,"Full bag refused without factual reason");
+            h.assertTrue(dev.aicompanion.entity.CompanionTaskBoard.read(f.p).needs().equals("кирки — "+f.c.goals().reason()),"«Нужно» of a blocked pickaxe order: "+dev.aicompanion.entity.CompanionTaskBoard.read(f.p).needs());
             f.reload(); h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED && f.c.goals().attempts()==1,"Blocked state reset");
         });
     }
