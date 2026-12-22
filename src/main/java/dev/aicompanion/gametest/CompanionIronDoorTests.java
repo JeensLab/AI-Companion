@@ -237,6 +237,31 @@ public final class CompanionIronDoorTests {
     }
 
     /**
+     * The plane lever's notch closed from inside: it powers the door but is in sight from the west only, so for him there is no way back and no
+     * way in. Review of 4ee574c3: it counted for both sides, he went in and was shut in.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void aPlaneLeverSeenFromOneSideOnlyIsNoWayIn(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        button(h, false);
+        BlockPos lever = planeLever(h);
+        h.setBlock(lever.east(), Blocks.STONE_BRICKS);
+        door(h);
+        h.onEachTick(() -> h.assertFalse(isOpen(h), "He opened a door he cannot open again from inside: at " + c.blockPosition().toShortString()));
+        h.runAfterDelay(400, h::succeed);
+    }
+
+    /** The same with the notch open: the lever is in sight from the east too, and he is through and back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aPlaneLeverSeenFromBothSidesIsAWayThereAndBack(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        button(h, false);
+        planeLever(h);
+        door(h);
+        thereAndBack(h, c, () -> {});
+    }
+
+    /**
      * The way turns right after the door (a second wall at x 17 leaves a corridor along z): he is through the door at a block and not
      * further along its axis, and the lever he pulled is put back all the same, the door shut (it stood open and the lever on for ever).
      */

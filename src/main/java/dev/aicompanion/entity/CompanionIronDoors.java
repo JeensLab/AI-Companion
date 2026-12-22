@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -59,7 +60,7 @@ public final class CompanionIronDoors {
     record Opener(Kind kind, BlockPos pos) { }
 
     /**
-     * What the search and the walk know of a door: the nearest opener on each side of it (one in the door's own plane counts for both),
+     * What the search and the walk know of a door: the nearest opener he can use on each side of it (one in the door's own plane counts for both, if he can use it from both),
      * whether he may break it (never a door that anything powers), and what passing it costs in ticks beyond the walk.
      */
     record Verdict(Opener minus, Opener plus, boolean breakable, float breakTicks) {
@@ -158,12 +159,34 @@ public final class CompanionIronDoors {
             fed = true;
             if (dy < 0 || dy > AROUND || !useless.isEmpty() && useless.getOrDefault(at.asLong(), 0L) > now) continue;
             int along = Integer.signum(xAxis ? dx : dz), d = dx * dx + dy * dy + dz * dz;
-            if (along <= 0 && d < dMinus) { dMinus = d; minus = new Opener(kind, at.immutable()); }
-            if (along >= 0 && d < dPlus) { dPlus = d; plus = new Opener(kind, at.immutable()); }
+            if (along <= 0 && d < dMinus && usableFrom(level, lower, xAxis, -1, kind, at)) { dMinus = d; minus = new Opener(kind, at.immutable()); }
+            if (along >= 0 && d < dPlus && usableFrom(level, lower, xAxis, 1, kind, at)) { dPlus = d; plus = new Opener(kind, at.immutable()); }
         }
         if (minus != null && plus != null) return new Verdict(minus, plus, false, 0);
         float ticks = breakTicks(state);
         return new Verdict(minus, plus, ticks >= 0 && !fed && ofPrisonCell(lower, state) && !site(lower), Math.max(0, ticks));
+    }
+
+    /**
+     * Whether he can use the button or lever from that side of the shut door, asked before he goes in, or it shuts him in: somewhere on the
+     * walk {@link #use} takes from the cell before the door toward it, not nearer the door's plane than that cell, it is in reach and in sight.
+     * A plate is walked onto, not looked at. ponytail: five points of a straight walk on the door's level (what he can step over ignored);
+     * an opener reached only round a corner is no way through; upgrade: a path from the cell before the door.
+     */
+    private boolean usableFrom(BlockGetter level, BlockPos lower, boolean xAxis, int side, Kind kind, BlockPos pos) {
+        if (kind == Kind.PLATE) return true;
+        Vec3 from = Vec3.atBottomCenterOf(lower.relative(xAxis ? Direction.Axis.X : Direction.Axis.Z, side));
+        double x = pos.getX() + .5 - from.x, z = pos.getZ() + .5 - from.z;
+        if (xAxis && x * side < 0) x = 0;
+        if (!xAxis && z * side < 0) z = 0;
+        var body = c.getDimensions(Pose.STANDING);
+        for (int i = 0; i <= 4; i++) {
+            Vec3 at = from.add(x * i / 4, 0, z * i / 4);
+            AABB box = body.makeBoundingBox(at);
+            if (!c.level().noCollision(c, box.setMinY(box.minY + c.maxUpStep()))) return false;
+            if (atHand(level, at.add(0, body.eyeHeight(), 0), pos)) return true;
+        }
+        return false;
     }
 
     /**
@@ -360,8 +383,7 @@ public final class CompanionIronDoors {
             stage = Stage.CHECK; since = now;
             return true;
         }
-        double dx = pos.getX() + .5 - c.getX(), dy = pos.getY() + .5 - c.getEyeY(), dz = pos.getZ() + .5 - c.getZ();
-        if (dx * dx + dy * dy + dz * dz > REACH_SQR || !sees(level, pos)) return walkTo(pos);
+        if (!atHand(level, c.getEyePosition(), pos)) return walkTo(pos);
         c.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         c.swing(InteractionHand.MAIN_HAND);
         if (state.getBlock() instanceof ButtonBlock button) button.press(state, level, pos, null);
@@ -375,19 +397,22 @@ public final class CompanionIronDoors {
         return true;
     }
 
+    /** Whether he may press or pull the block with his eyes at {@code eye}: within a player's reach and in sight. */
+    private boolean atHand(BlockGetter level, Vec3 eye, BlockPos pos) { return eye.distanceToSqr(Vec3.atCenterOf(pos)) <= REACH_SQR && sees(level, eye, pos); }
+
     /**
-     * Whether he sees the block from his eyes, as a player must to press it: a sight line to its middle, or to a point a third of a block
+     * Whether he sees the block from {@code eye}, as a player must to press it: a sight line to its middle, or to a point a third of a block
      * off it either way (a lever on the frame is seen past the frame's corner, not through it), ends on the block itself, nothing stands in it.
      */
-    private boolean sees(ServerLevel level, BlockPos pos) {
-        Vec3 eye = c.getEyePosition(), mid = Vec3.atCenterOf(pos);
+    private boolean sees(BlockGetter level, Vec3 eye, BlockPos pos) {
+        Vec3 mid = Vec3.atCenterOf(pos);
         if (clear(level, eye, mid, pos)) return true;
         for (double off : new double[]{.3, -.3})
             if (clear(level, eye, mid.add(off, 0, 0), pos) || clear(level, eye, mid.add(0, 0, off), pos)) return true;
         return false;
     }
 
-    private boolean clear(ServerLevel level, Vec3 eye, Vec3 to, BlockPos pos) {
+    private boolean clear(BlockGetter level, Vec3 eye, Vec3 to, BlockPos pos) {
         var hit = level.clip(new ClipContext(eye, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, c));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
@@ -533,7 +558,7 @@ public final class CompanionIronDoors {
             }
             // Anything alive where the shut leaf would stand, he himself included: the door is not shut on anyone.
             if (!leaving && !leafFree(level, r.door)) return false;
-            if (!sees(level, r.lever)) {
+            if (!sees(level, c.getEyePosition(), r.lever)) {
                 if (leaving) leverLeft(r, "no_sight", true);
                 return leaving;
             }
