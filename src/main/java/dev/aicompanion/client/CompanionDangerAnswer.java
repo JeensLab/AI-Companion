@@ -101,7 +101,7 @@ public final class CompanionDangerAnswer {
     /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model, and neither a yes that asks («Да?») nor one with a number («Да, 2») is a consent. */
     public static boolean isYes(String text, String name) { return !asks(text) && YES.contains(plain(text, name)); }
 
-    private static boolean asks(String text) { return text != null && text.contains("?"); }
+    private static boolean asks(String text) { return text != null && text.chars().anyMatch(c -> "?？❓❔".indexOf(c) >= 0); }
 
     /** The phrase as bare words; the companion's name is taken off the front («Олег, давай») or the back («да, Олег»). */
     private static String plain(String text, String name) {

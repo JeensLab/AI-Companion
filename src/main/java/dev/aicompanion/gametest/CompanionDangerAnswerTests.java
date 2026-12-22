@@ -117,7 +117,7 @@ public final class CompanionDangerAnswerTests {
     public static void aQuestionAboutLeavingLeavesTheGuardStanding(GameTestHelper h) {
         CompanionDangerAnswer.reset();
         long tick = 1000;
-        for (String said : List.of("Уходим?", "Олег, бежим?", "Да?", "Давай уходить?!", "Уходим 5")) {
+        for (String said : List.of("Уходим?", "Олег, бежим?", "Да?", "Давай уходить?!", "Уходим❓", "Уходим 5")) {
             CompanionDangerAnswer.spoken(Event.FLEE_ASK.lines().get(0), tick);
             h.assertTrue(CompanionDangerAnswer.confirm(said, tick + 20, "Олег") == null, "«" + said + "» ended the guard");
             tick += 1000;
