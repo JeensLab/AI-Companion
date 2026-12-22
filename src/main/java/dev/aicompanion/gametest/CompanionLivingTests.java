@@ -99,6 +99,21 @@ public final class CompanionLivingTests {
         helper.assertTrue(count(companion, Items.WHITE_BED) == 0 && count(companion, Items.OAK_DOOR) == 0, "Not spent from the bag");
         helper.succeed();
     }
+    /** Tall grass is two cells of one plant: its upper half goes as the lower one is built over, and must not take the door with it. */
+    @GameTest(template = "tall_tree")
+    public static void aDoorSetInTallGrassStandsWhole(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); companion.setNoAi(true);
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) if (x != 16 || z != 16) {
+            helper.setBlock(new BlockPos(x, 0, z), Blocks.GRASS_BLOCK);
+            net.minecraft.world.level.block.DoublePlantBlock.placeAt(helper.getLevel(), Blocks.TALL_GRASS.defaultBlockState(), helper.absolutePos(new BlockPos(x, 1, z)), 2);
+        }
+        companion.setItem(0, new ItemStack(Items.OAK_DOOR));
+        var placed = companion.placeBlockResult("minecraft:oak_door");
+        var door = found(helper, Blocks.OAK_DOOR);
+        helper.assertTrue(placed.success() && door.size() == 2 && door.get(1).equals(door.get(0).above()), "Halves of the door: " + door + ", " + placed.message());
+        helper.assertItemEntityNotPresent(Items.OAK_DOOR, new BlockPos(16, 1, 16), 6);
+        helper.succeed();
+    }
     @GameTest(template = "tall_tree")
     public static void noRoomForTheSecondHalfSpendsNothing(GameTestHelper helper) {
         CompanionEntity companion = setup(helper); companion.setNoAi(true);

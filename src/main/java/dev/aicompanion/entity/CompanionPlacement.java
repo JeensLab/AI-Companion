@@ -158,9 +158,13 @@ final class CompanionPlacement {
         ItemStack item = findBlockItem(block);
         if (item == null) return recordActionResult(CompanionActionResult.failed("У меня в сумке нет блока " + blockId + "."));
         BlockPos position = findPlacementPosition(serverLevel, block, origin, allowed);
-        BlockState state = position == null ? null : stateAt(serverLevel, block, position, allowed, CompanionMiningNavigation.provenReturnHeight(c));
+        boolean twoHigh = block.defaultBlockState().hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF), twoCells = twoHigh || block.defaultBlockState().hasProperty(BedBlock.PART);
+        // The way up is searched for again only for the second cell.
+        BlockState state = position == null ? null : !twoCells ? block.defaultBlockState() : stateAt(serverLevel, block, position, allowed, CompanionMiningNavigation.provenReturnHeight(c));
         // As a player's own placing does (BlockItem.place): the block and its block entity take the data the item carries.
         if (state != null) state = item.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).apply(state);
+        // As DoubleHighBlockItem does: the upper half of tall grass would go by itself and break the lower half of the door with it.
+        if (state != null && twoHigh) serverLevel.setBlock(position.above(), Blocks.AIR.defaultBlockState(), 27);
         if (state == null || !serverLevel.setBlock(position, state, 3)) {
             return recordActionResult(CompanionActionResult.failed("Не нашёл безопасное место для " + blockId + " рядом со мной."));
         }
@@ -168,7 +172,7 @@ final class CompanionPlacement {
         var blockEntity = serverLevel.getBlockEntity(position);
         if (blockEntity != null) { blockEntity.applyComponentsFromItemStack(item); blockEntity.setChanged(); }
         // The head of a bed and the upper half of a door or a tall plant are set by the block itself.
-        if (state.hasProperty(BedBlock.PART) || state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) block.setPlacedBy(serverLevel, position, state, c, item);
+        if (twoCells) block.setPlacedBy(serverLevel, position, state, c, item);
         c.animateAction(1, position, item);
         c.lastPlacedPosition = position.immutable();
         c.lastPlacedTick = serverLevel.getGameTime();
