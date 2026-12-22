@@ -156,19 +156,31 @@ public final class CompanionPlanRequirements {
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
     }
 
-    private static final Pattern SMELT_WORD = Pattern.compile("(?U)(сплав|переплав|расплав|пережг|выплав|\\bплавь)");
+    private static final String SMELTING = "(?:сплав|переплав|расплав|пережг|выплав|\\bплавь|\\b(?:по|за|под)?жарь|\\bзапеки)";
+    private static final Pattern SMELT_WORD = Pattern.compile("(?U)" + SMELTING);
     /** Not the zero of «0,5» nor one among the numbers of coordinates. */
-    private static final Pattern ZERO = Pattern.compile("(?U)(?<![\\d.,])(?<!\\d )0+(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль)\\b");
+    private static final String NOUGHT = "(?:(?<![\\d.,])(?<!\\d )0+(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль|нуля)\\b)";
+    private static final Pattern ZERO = Pattern.compile("(?U)" + NOUGHT);
+    /** «0 железа сплавь»: the zero opens the order. */
+    private static final Pattern ZERO_FIRST = Pattern.compile("(?U)^\\s*" + NOUGHT + "\\s+(?:\\p{L}+\\s+){0,2}?" + SMELTING);
+    /** Where the listing of what to smelt ends: another work, or a word of what someone has. */
+    private static final Pattern NOT_SMELTING = Pattern.compile("(?U)\\b(?:(?:от|пере)?дай|забер|забир|возьми|сделай|скрафт|добуд|накопай|выкопай|копай|постав|построй"
+            + "|сложи|убери|положи|принеси|иди\\b|пойди|сходи|убей|собери|набери|выброс|выкин|сруби|наруби|посади|полей|удобри|следуй|приходи|жди|скажи"
+            + "|у (?:меня|нас|тебя)\\b)");
 
     /**
      * «Сплавь 0 железа»: a step with no count means the whole stock, so a zero said with the smelting refuses the plan.
-     * A zero of another part of the request («…, потом дай 0 угля») or said before the smelting is not the smelting's.
+     * The verb is shared by what is listed after it («сплавь 5 золота и 0 железа», PR #468 review). A zero of another work
+     * («…, потом дай 0 угля») or said in passing before the smelting is not the smelting's.
      */
     private static void refuseSmeltingZero(String text, CompanionReply decoded) {
         if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items"))) return;
+        boolean listing = false;
         for (String part : text.replaceAll(",?\\s*пожалуйста\\s*,?", " ").split("(?U)[;!?]|[,.](?!\\d)|\\b(?:и|а|потом|затем)\\b")) {
             var smelt = SMELT_WORD.matcher(part);
-            if (smelt.find() && ZERO.matcher(part).find(smelt.end()))
+            boolean said = smelt.find();
+            listing = said || listing && !NOT_SMELTING.matcher(part).find();
+            if (listing && ZERO.matcher(part).find(said ? smelt.end() : 0) || ZERO_FIRST.matcher(part).find())
                 throw new IllegalStateException("Ноль переплавлять не буду. Скажи, сколько переплавить, или «всё».");
         }
     }

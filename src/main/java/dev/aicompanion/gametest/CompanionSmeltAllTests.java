@@ -87,6 +87,28 @@ public final class CompanionSmeltAllTests {
         h.succeed();
     }
 
+    /** PR #468 review: the smelting verb is shared by what is listed after it, until another work begins. */
+    @GameTest(template = "empty")
+    public static void aZeroInAListOfTheSmeltingRefusesThePlan(GameTestHelper h) {
+        var model = new CompanionReply("ок", List.of(new PlannedAction("smelt_items", 0, 5, "minecraft:raw_gold"),
+                new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")));
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String order : new String[] {"сплавь 5 золота и 0 железа", "сплавь 5 золота, 0 железа", "сплавь 5 золота и ноль железа",
+                "сплавь золото и железо 0", "сплавь 0 железа и 5 золота", "сплавь пять золота, железа ноль", "сплавь 5 золота, а железа 0",
+                "сплавь 5 золота, медь и 0 железа", "сплавь 5 слитков золота, потом 0 железа", "переплавь 5 золота, и ещё 0 штук железа",
+                "сплавь 5 золота и нуля железа", "0 железа сплавь", "ноль железа переплавь и 5 золота", "сплавь 5 золота и дай угля, потом сплавь 0 железа",
+                "пожарь 5 говядины и 0 свинины", "сплавь 5 золота в печи и 0 железа"}) {
+            try { CompanionPlanRequirements.apply(order, model); wrong.add("«" + order + "» runs"); } catch (IllegalStateException no) { }
+        }
+        for (String order : new String[] {"сплавь 5 золота и дай 0 угля", "сплавь 5 золота, отдай мне 0 угля", "сплавь железо и добудь 0 угля",
+                "сплавь 5 золота, потом поставь 0 факелов", "сплавь всё железо, у меня 0 угля", "сплавь всё железо и иди на 0 64 0",
+                "сплавь всё железо, а угля у нас ноль", "сплавь всё железо и сделай 0 палок", "сплавь всё железо и принеси 0 досок"}) {
+            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { wrong.add("«" + order + "» is refused"); }
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theWordsOfSmeltingEverything(GameTestHelper h) {
         for (String[] order : new String[][] {{"Олег, сплавь всё железо", "minecraft:raw_iron"}, {"сплавь всю медь, пожалуйста", "minecraft:raw_copper"}}) {
