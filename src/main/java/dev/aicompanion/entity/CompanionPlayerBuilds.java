@@ -239,6 +239,21 @@ public final class CompanionPlayerBuilds extends SavedData {
         }
     }
 
+    /** Whether this cell of a standing support is pinned against history eviction. */
+    public boolean isPinned(UUID player, ServerLevel level, BlockPos pos) {
+        LinkedHashSet<Long> cells = pinned.get(new Placed(player, level.dimension().location().toString()));
+        return cells != null && cells.contains(pos.asLong());
+    }
+
+    /** Keep only the really saved supports of this owner and dimension in the pin table. */
+    void reconcilePinned(UUID player, ServerLevel level, java.util.Set<Long> active) {
+        Placed key = new Placed(player, level.dimension().location().toString());
+        LinkedHashSet<Long> cells = pinned.get(key);
+        if (cells == null) return;
+        if (cells.retainAll(active)) setDirty();
+        if (cells.isEmpty()) pinned.remove(key);
+    }
+
     /** His buildings in this dimension (sites that reach a home), as a test of a cell: what lies there is his (CompanionObsidian leaves it). Taken once for many cells. */
     java.util.function.Predicate<BlockPos> sites(UUID player, ServerLevel level) {
         // A few cobblestones set by a lava flow are no building: they hid the lava from him (second review 08.11).

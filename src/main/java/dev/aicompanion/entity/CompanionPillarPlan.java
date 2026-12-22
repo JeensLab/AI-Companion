@@ -515,6 +515,14 @@ public final class CompanionPillarPlan {
             CompanionPlayerBuilds.get(level.getServer()).pinSupport(pillar.owner.getOwnerId(), level, support.pos());
     }
 
+    /** Release pins left by columns the saved pillar no longer carries. */
+    static void reconcilePinned(CompanionPillar pillar) {
+        if (pillar.owner.getOwnerId() == null || !(pillar.owner.level() instanceof ServerLevel level)) return;
+        var active = new java.util.HashSet<Long>();
+        for (CompanionPillar.Support support : pillar.supports) active.add(support.pos().asLong());
+        CompanionPlayerBuilds.get(level.getServer()).reconcilePinned(pillar.owner.getOwnerId(), level, active);
+    }
+
     /** Whatever natural block or stone the player has actually set at this cell: a support found so on load is his. */
     static boolean laidByPlayer(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
         if (pillar.owner.getOwnerId() == null) return false;

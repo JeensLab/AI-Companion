@@ -833,6 +833,38 @@ public final class CompanionPillarTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void loadingColumnReleasesPinsOfForgottenColumns(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        BlockPos first = new BlockPos(3, 2, 3);
+        BlockPos second = new BlockPos(4, 2, 3);
+        helper.setBlock(first, Blocks.DIRT);
+        helper.setBlock(second, Blocks.DIRT);
+        BlockPos absoluteFirst = helper.absolutePos(first);
+        BlockPos absoluteSecond = helper.absolutePos(second);
+        CompanionPillarPlan.rememberSupport(companion.temporaryPillar(), helper.getLevel(), absoluteFirst);
+        CompanionPillarPlan.rememberSupport(companion.temporaryPillar(), helper.getLevel(), absoluteSecond);
+        var builds = CompanionPlayerBuilds.get(helper.getLevel().getServer());
+        helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "First support was not pinned");
+        helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Second support was not pinned");
+        CompoundTag saved = new CompoundTag();
+        saved.putLong("PillarBase", absoluteSecond.asLong());
+        saved.putString("PillarDimension", "minecraft:overworld");
+        ListTag supports = new ListTag();
+        CompoundTag entry = new CompoundTag();
+        entry.putLong("Pos", absoluteSecond.asLong());
+        entry.putString("Block", "minecraft:dirt");
+        supports.add(entry);
+        saved.put("PillarSupports", supports);
+        CompanionPillar restored = new CompanionPillar(companion);
+        restored.load(saved);
+        helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "Forgotten column kept its pinned cell");
+        helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Saved support lost its pinned cell");
+        restored.abandon();
+        helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Abandoned column kept its pinned cell");
+        helper.succeed();
+    }
+
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {
         return setup(helper, TREE_HEIGHT, giveSoil ? SOIL_SUPPLY : 0);
     }
