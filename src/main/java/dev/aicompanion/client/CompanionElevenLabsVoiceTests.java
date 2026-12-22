@@ -66,6 +66,72 @@ public final class CompanionElevenLabsVoiceTests {
         h.succeed();
     }
 
+    /** The JDK puts a refused header value into its exception, so a key with one stray character reached the chat and latest.log. */
+    @GameTest(template = "empty")
+    public static void aKeyWithAStrayCharacterIsRefusedWithoutNamingIt(GameTestHelper h) {
+        byte[] audio = new byte[3200];
+        // The space last: the JDK lets it through, so a broken check would reach the network only after the others have failed.
+        for (String stray : new String[]{"\u200B", "с", "…", "\n", " "}) {
+            String key = "sk-or-secret" + stray + "tail";
+            refused(h, "OpenRouter", () -> OpenRouterClient.post(java.net.URI.create("https://openrouter.ai/api/v1/chat/completions"),
+                    new com.google.gson.JsonObject(), false, "test", false, key));
+            refused(h, "OpenRouter", () -> CompanionSpeech.transcribe(audio, SpeechListener.OPENROUTER, key));
+            refused(h, "Inworld", () -> CompanionSpeech.transcribe(audio, SpeechListener.INWORLD, key));
+            refused(h, "Inworld", () -> InworldTtsClient.synthesize("Привет", key, "", "test"));
+            refused(h, "ElevenLabs", () -> CompanionSpeech.transcribe(audio, SpeechListener.ELEVENLABS, key));
+            refused(h, "ElevenLabs", () -> ElevenLabsVoiceClient.synthesize("Привет", key, "voice123", "test"));
+        }
+        h.succeed();
+    }
+
+    /** The check lets every real key through: a base64 key of Inworld, a key with a space of an own server. */
+    @GameTest(template = "empty")
+    public static void aGoodKeyIsSentAsItIs(GameTestHelper h) throws Exception {
+        for (String good : new String[]{"sk-or-v1-0a9f", "sk_0a9f", "QWJj+/9kZWY6eHl6=="}) {
+            h.assertTrue(ProviderKey.valid(good), "A good key is refused: " + good);
+        }
+        for (String bad : new String[]{"", "key\u00A0", "ключ", "k\u200Bey", "key\t", "test part"}) {
+            h.assertFalse(ProviderKey.valid(bad), "A bad key passes: " + bad);
+        }
+        h.assertTrue(ProviderKey.validForOwnServer("not needed") && !ProviderKey.validForOwnServer("k\u200Bey"), "The rule of an own server");
+        var sent = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        var stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/", exchange -> {
+            sent.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+            byte[] reply = "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, reply.length);
+            exchange.getResponseBody().write(reply);
+            exchange.close();
+        });
+        stub.start();
+        try {
+            var own = java.net.URI.create("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1/chat/completions");
+            // The last one is an OpenRouter key: an own server never gets it, so its stray character must not stop the request.
+            for (String key : new String[]{"my own key", "sk-or-secret\u200B"}) {
+                OpenRouterClient.post(own, new com.google.gson.JsonObject(), false, "test", false, key)
+                        .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+        } finally { stub.stop(0); }
+        h.assertTrue(java.util.List.copyOf(sent).equals(java.util.List.of("Bearer my own key", "null")), "Sent to the own server: " + sent);
+        h.succeed();
+    }
+
+    private static void refused(GameTestHelper h, String service, java.util.function.Supplier<CompletableFuture<?>> call) {
+        Throwable error;
+        try {
+            var answer = call.get();
+            // Refused before sending: a request on its way would still be open here.
+            h.assertTrue(answer.isCompletedExceptionally(), service + ": the bad key was sent");
+            error = answer.handle((value, failure) -> failure).join();
+        } catch (IllegalArgumentException thrown) {
+            throw new net.minecraft.gametest.framework.GameTestAssertException(service + ": thrown at the caller: " + thrown.getMessage());
+        }
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            h.assertFalse(String.valueOf(cause.getMessage()).contains("secret"), service + ": the key is in the message");
+        }
+        h.assertTrue(error.getMessage().contains("Проверь ключ " + service), service + ": the message does not say which key to check: " + error);
+    }
+
     private static String body(HttpRequest request) {
         var result = new CompletableFuture<String>();
         var bytes = new ByteArrayOutputStream();
