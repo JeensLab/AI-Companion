@@ -21,9 +21,13 @@ public final class CompanionWorkCommands {
      * «Принеси воды», «набери мне ведро воды», «набери воды» (FWR29, decided 07.11): "companion work obtain_item N minecraft:water_bucket",
      * with " give" when the water is for the player («принеси», «дай», «сходи за водой», «мне», «…и отдай»). Null for anything else,
      * which is the model's: «во все вёдра» (only the server knows his buckets), «сколько сможешь», more than {@link #MAX_WATER}.
+     * «Набери всю воду» is "companion work fill_bucket 0": as many as his empty buckets, counted by the server.
      */
     public static String water(String text, String name) {
-        var said = CompanionNumbers.parse(plain(text, name));
+        String value = plain(text, name);
+        if (value.matches("^(?:набери|набирай)(?:-?ка)? (?:всю воду|воду всю)(?: в (?:ведро|ведра))?$"))
+            return "companion work fill_bucket " + PlannedAction.ALL_CARRIED + " minecraft:water_bucket";
+        var said = CompanionNumbers.parse(value);
         String rest = said.rest().replaceAll("\\s+", " ").trim();
         // «Наполни вёдра» with no number (ё is е here) means all his buckets, as «во все вёдра»; «0 вёдер» is no order of one.
         if (said.count() == 0 && rest.matches("(?U).*\\b(?:ведра|ведер)\\b.*")) return null;
@@ -466,13 +470,19 @@ public final class CompanionWorkCommands {
             int count = amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
-        var ore = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
-                + "|алмазов|алмазы|алмаз|изумрудов|изумруды|изумруд|лазурита|лазурит|редстоуна|редстоун)(?:\\s+(?:руды|руда|руду))?(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
+        var oreOrder = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
+                + "|алмазов|алмазы|алмаз|изумрудов|изумруды|изумруд|лазурита|лазурит|редстоуна|редстоун)(?:\\s+(?:руды|руда|руду))?(?:\\s+(?:рядом|поблизости))?$");
+        // The same order with «всю», «всё» and «что видишь» taken out: whether they were said of the ore is CompanionAllOrders' to tell.
+        var ore = oreOrder.matcher(bare.replaceAll("(?U)\\b(?:всю|все|весь)\\b|,?\\s*что\\s+(?:ты\\s+)?(?:видишь|увидишь|найдешь)$", " ").replaceAll("\\s+", " ").trim());
         if (ore.matches()) {
             String word = ore.group(1);
             String kind = word.startsWith("угл") || word.equals("уголь") ? "coal" : word.startsWith("желез") ? "iron" : word.startsWith("мед") ? "copper"
                     : word.startsWith("золот") ? "gold" : word.startsWith("алмаз") ? "diamond" : word.startsWith("изумруд") ? "emerald"
                     : word.startsWith("лазурит") ? "lapis" : "redstone";
+            if (CompanionAllOrders.allOf(value, dev.aicompanion.entity.CompanionOre.Kind.of("minecraft:" + kind + "_ore")))
+                return new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:" + kind + "_ore");
+            // «Весь», «что видишь» said but not of the ore («добудь железо все равно»): the model reads it, as before.
+            if (!oreOrder.matcher(bare).matches()) return null;
             int max = dev.aicompanion.entity.CompanionWork.MAX_ORE;
             int count = amount(said.count(), CompanionPlanRequirements.DEFAULT_ORE, max, 8);
             // More than one order holds goes to the model, which splits it into several steps.

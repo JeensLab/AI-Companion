@@ -16,7 +16,10 @@ import net.minecraft.nbt.CompoundTag;
  */
 final class CompanionParkedOrder {
     /** {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig. */
-    record Parked(String action, String item, int remaining, String location, String dimension, int picked) { }
+    record Parked(String action, String item, int remaining, String location, String dimension, int picked) {
+        /** An order for all the ore stays one: no number is left of it. */
+        boolean all() { return remaining == PlannedAction.ALL_CARRIED; }
+    }
 
     private static final Set<String> ACTIONS = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_wood", "mine_ore");
     private static final int MAX_REMAINING = 64;
@@ -74,7 +77,13 @@ final class CompanionParkedOrder {
             // A broken block is not resumed after a reload: the player asks again for the block he means.
             case BREAK, FOUNDATION -> null;
             case STONE -> rest("gather_stone", "", work.wantedStone - (owner.collectedStone() - work.stoneCollectedBefore), location);
-            case ORE -> rest("mine_ore", work.requestedItem, work.oreWanted - work.oreMined, location);
+            case ORE -> {
+                // While iron is got for its pickaxe the order's own ore and number wait in goalOre.
+                var ore = work.goalOre != null ? work.goalOre : work.ore;
+                yield (work.goalOre != null ? work.goalOreWanted : work.oreWanted) == CompanionOreMining.ALL
+                        ? new Parked("mine_ore", "minecraft:" + ore.key() + "_ore", PlannedAction.ALL_CARRIED, location, dimension(), owner.planProgress("mine_ore"))
+                        : rest("mine_ore", work.requestedItem, work.oreWanted - work.oreMined, location);
+            }
             case WOOD -> rest("gather_wood", work.requestedItem, digging ? owner.logsRemaining : 0, location);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
                     digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location);
@@ -127,7 +136,7 @@ final class CompanionParkedOrder {
         Parked rest = parked;
         parked = null;
         int left = leftOf(rest);
-        if (left < 1) {
+        if (left < 1 && !rest.all()) {
             String line = "Отложенную " + name(rest, false) + " уже не нужно: остаток подобрал по дороге.";
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
@@ -138,7 +147,7 @@ final class CompanionParkedOrder {
             return result;
         }
         resumedTask = owner.activeWorkId();
-        String line = "Возвращаюсь к " + name(rest, true) + ", осталось " + left + ".";
+        String line = "Возвращаюсь к " + name(rest, true) + (rest.all() ? "." : ", осталось " + left + ".");
         owner.autonomySay(line, false);
         return CompanionActionResult.accepted(line);
     }
@@ -199,7 +208,7 @@ final class CompanionParkedOrder {
             PlannedAction first = at < steps.size() ? steps.get(at) : null;
             if (first != null) {
                 int left = leftOf(parked);
-                if (left < 1) steps.remove(at);
+                if (left < 1 && !parked.all()) steps.remove(at);
                 else steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
             }
             parked = null;
@@ -256,7 +265,7 @@ final class CompanionParkedOrder {
         // A dig put aside with a plan goes with the plan, which is not saved: after a reload it must not come back on its own.
         if (parked == null || forPlan) return;
         int left = Math.min(leftOf(parked), MAX_REMAINING);
-        if (left < 1) return;
+        if (left < 1 && !parked.all()) return;
         tag.putString("ParkedAction", parked.action());
         tag.putString("ParkedItem", parked.item());
         tag.putInt("ParkedCount", left);
@@ -272,7 +281,8 @@ final class CompanionParkedOrder {
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");
-        boolean known = ACTIONS.contains(action) && count >= 1 && count <= MAX_REMAINING
+        boolean all = count == PlannedAction.ALL_CARRIED && tag.contains("ParkedCount") && action.equals("mine_ore");
+        boolean known = ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING)
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();

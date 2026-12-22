@@ -217,7 +217,7 @@ public final class CompanionDialogue {
             case "gather_stone" -> "добыть камень (" + action.count() + " шт.)";
             case "mine_ore" -> {
                 var kind = dev.aicompanion.entity.CompanionOre.Kind.of(action.item());
-                yield "добыть " + (kind == null ? "руду" : kind.word) + " (" + action.count() + " бл. руды)";
+                yield "добыть " + (kind == null ? "руду" : kind.word) + (action.count() == PlannedAction.ALL_CARRIED ? " (всё, что вижу)" : " (" + action.count() + " бл. руды)");
             }
             case "hunt_animals" -> {
                 var game = dev.aicompanion.entity.CompanionGame.Kind.of(action.item());
@@ -247,7 +247,7 @@ public final class CompanionDialogue {
                     : "положить в компостер: " + switch (action.item()) { case "saplings" -> "саженцы"; case "seeds" -> "семена"; case "leaves" -> "листву"; default -> "«" + itemName(action.item()) + "»"; }
                     + (action.count() > 0 ? " (" + action.count() + " шт.)" : ", всё");
             case "verify_item" -> "проверить, что «" + itemName(action.item()) + "» у меня";
-            case "fill_bucket" -> "набрать воды в ведро (" + action.count() + " шт.)";
+            case "fill_bucket" -> action.count() == PlannedAction.ALL_CARRIED ? "набрать воды во все пустые вёдра" : "набрать воды в ведро (" + action.count() + " шт.)";
             case "mine_obsidian" -> "добыть обсидиан (" + action.count() + " шт.)";
             case "gather_block" -> "собрать «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
             case "compost_meal" -> "сделать костную муку в компостере (" + action.count() + " шт.)";
@@ -753,9 +753,10 @@ public final class CompanionDialogue {
                     ? "Не добыл " + looseGenitive(loose.get()) + " — не нашёл открытого безопасного участка рядом."
                     : "Накопал только " + found.group(1) + " из " + found.group(2) + " " + looseGenitive(loose.get()) + " — больше безопасного участка рядом не нашёл.";
         }
-        var counts = Pattern.compile("Добыл (\\d+) из (\\d+)").matcher(last);
+        // An order for all has no «из»: it fails short of the whole only with nothing mined.
+        var counts = Pattern.compile("Добыл (?:(\\d+) из (\\d+)|0 (?=блоков «))").matcher(last);
         if (!counts.find()) return null;
-        String got = counts.group(1), wanted = counts.group(2).replaceAll("\\D+$", "");
+        String got = counts.group(1) == null ? "0" : counts.group(1), wanted = counts.group(2);
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         // obtain_item expands on the server. The original request may only mention armour, while its failed step mined ore.
         if (last.contains("руд")) {

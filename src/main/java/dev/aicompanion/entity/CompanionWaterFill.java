@@ -87,7 +87,8 @@ final class CompanionWaterFill {
     CompanionActionResult begin(int count, boolean goal) {
         String refusal = refusal(c.level());
         if (refusal != null) return CompanionActionResult.failed(refusal);
-        wanted = count; filled = 0; why = goal ? "goal" : "order"; sawWater = false; orderAnchor = null;
+        // «All the water» is every empty bucket of his; with none, one, so that the order says there is none.
+        wanted = count == CompanionWork.ALL_CARRIED ? Math.max(1, emptyBuckets()) : count; filled = 0; why = goal ? "goal" : "order"; sawWater = false; orderAnchor = null;
         reset();
         return null;
     }
@@ -300,6 +301,12 @@ final class CompanionWaterFill {
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "water_bucket_filled", "at", c.blockPosition().toShortString(),
                 "water", cell.toShortString(), "why", why);
         return true;
+    }
+
+    private int emptyBuckets() {
+        int empty = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BUCKET)) empty += c.getItem(slot).getCount();
+        return empty;
     }
 
     private boolean carries(Item item) {

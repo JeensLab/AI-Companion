@@ -35,6 +35,7 @@ public final class CompanionPlanRequirements {
         decoded = cookAfterHunt(text, decoded);
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
+        decoded = CompanionAllOrders.apply(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
                 || !text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
                 && !(text.matches("(?sU).*\\b(можешь|пожалуйста|прошу|нужно|надо|давай)\\b.*")
