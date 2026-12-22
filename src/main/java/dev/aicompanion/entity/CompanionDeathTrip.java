@@ -91,8 +91,6 @@ public final class CompanionDeathTrip {
     private long giveUpAt;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
-    /** The places in other dimensions he has told the player of: once each. */
-    private final Set<UUID> told = new HashSet<>();
     /** The game clock before which a walk the player's order put off is not started again. */
     private long heldUntil;
     /** The place's number in the settings list, as he said it when he set out. */
@@ -150,8 +148,10 @@ public final class CompanionDeathTrip {
     public boolean begin() {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         var server = level.getServer();
-        if (server == null || level.getGameTime() < heldUntil) return false;
+        // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
+        if (server == null || level.getGameTime() < heldUntil || c.errand.away()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
+        CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
         // that leaves the list takes its number with it, so the ranking is read again after every drop and the number
         // of the next place is its position in the list the player will see, not the one it had before the drop.
@@ -187,9 +187,7 @@ public final class CompanionDeathTrip {
                     continue;
                 }
                 // He does not go through a portal alone: the player is told, and the place waits until they are both there.
-                var player = c.getOwnerPlayer();
-                if (player != null && player.level() == level && told.add(place.id()))
-                    say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(place.dimension(), place.pos())) + ", пойдём — заберу.");
+                if (elsewhere == null && c.getOwnerPlayer() != null && !data.told(place.id())) elsewhere = place;
                 index++;
                 continue;
             }
@@ -200,6 +198,11 @@ public final class CompanionDeathTrip {
         }
         // A drop is said once, at the end of the pass, whether or not another place was found.
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
+        // One line at a time: the client shows only the last of a tick, so this one waits for a pass with nothing else to say.
+        else if (elsewhere != null) {
+            data.tell(elsewhere.id());
+            say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(elsewhere.dimension(), elsewhere.pos())) + ", пойдём — заберу.");
+        }
         return false;
     }
 
@@ -285,8 +288,12 @@ public final class CompanionDeathTrip {
         // The player turned the feature off: the walk ends here, as he asked, without a word about it.
         if (!c.deathRecovery()) { stop(); return false; }
         ticks++;
-        // Moved out of the dimension by something else: the place waits.
-        if (!level.dimension().equals(spot.dimension())) { stop(); return false; }
+        // Moved out of the dimension by something else: the place waits, and the try was none of its own.
+        if (!level.dimension().equals(spot.dimension())) {
+            CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            stop();
+            return false;
+        }
         if (ticks > MOST_TICKS || level.getGameTime() > giveUpAt) {
             finish(level);
             return false;

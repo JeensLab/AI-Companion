@@ -595,9 +595,34 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** In the Nether without the player: the place in the Overworld is kept, and the line waits until the player can hear it. */
+    /** With things here too he goes for those first; the line about the others waits its turn, and a new body does not repeat it. */
+    @GameTest(template = "empty")
+    public static void theLineAboutAnotherDimensionIsNotLostNorRepeated(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        yard(h, c, 8);
+        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        UUID far = UUID.randomUUID();
+        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        BlockPos place = c.blockPosition().offset(6, 0, 0);
+        UUID here = place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        h.assertTrue(c.deathTrip.begin() && c.deathTrip.lastLine().equals("Иду за вещами №2."), "He did not go for the things here: " + c.deathTrip.lastLine());
+        h.assertTrue(!store.told(far), "The line about the Nether was spent under another one");
+        store.taken(c.getOwnerId(), here);
+        // What he is after a death, a portal or an unload: a new entity of the same owner.
+        for (String line : new String[] {"Мои вещи остались в Незере, пойдём — заберу.", ""}) {
+            var again = new CompanionEntity(AICompanionMod.COMPANION.get(), h.getLevel());
+            again.moveTo(c.getX(), c.getY(), c.getZ(), 0, 0);
+            again.setOwnerId(c.getOwnerId());
+            h.assertTrue(!again.deathTrip.begin() && again.deathTrip.lastLine().equals(line), "«" + line + "» expected: " + again.deathTrip.lastLine());
+        }
+        h.succeed();
+    }
+
+    /** In the Nether without the player: the place in the Overworld is kept, and the line is not spent on nobody. */
     @GameTest(template = "empty", timeoutTicks = 400)
-    public static void theLineWaitsForThePlayerInTheSameWorld(GameTestHelper h) {
+    public static void withoutThePlayerHeSaysNothing(GameTestHelper h) {
         CompanionEntity c = spawn(h);
         settle(c);
         yard(h, c, 8);
@@ -614,10 +639,10 @@ public final class CompanionDeathRecoveryTests {
         nether.addFreshEntity(inNether);
         h.assertTrue(!inNether.deathTrip.begin() && inNether.deathTrip.lastLine().isEmpty(),
                 "He set out or spoke to nobody: " + inNether.deathTrip.lastLine());
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) != null,
-                "An Overworld place was forgotten because he stood in the Nether");
-        inNether.discard();
-        h.assertTrue(setOut(h, c), "Back in the world of his things he did not go for them");
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        h.assertTrue(store.byId(c.getOwnerId(), spotId) != null && !store.told(spotId),
+                "An Overworld place was forgotten, or counted as told of, because he stood in the Nether");
+        h.assertTrue(setOut(h, c), "In the world of his things he did not go for them");
         h.succeed();
     }
 

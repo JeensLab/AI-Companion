@@ -19,8 +19,10 @@ import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -49,6 +51,12 @@ public final class CompanionDeathSpots extends SavedData {
     }
 
     private final Map<UUID, List<Spot>> spots = new HashMap<>();
+    /** Places in another dimension the player has been told of since the world was opened (not saved): he himself is a new entity after every portal and death. */
+    private final Set<UUID> told = new HashSet<>();
+
+    public boolean told(UUID spotId) { return told.contains(spotId); }
+
+    void tell(UUID spotId) { told.add(spotId); }
 
     public static CompanionDeathSpots get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_death_spots");
