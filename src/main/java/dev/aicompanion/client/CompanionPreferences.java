@@ -114,6 +114,7 @@ public final class CompanionPreferences {
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
+                dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());

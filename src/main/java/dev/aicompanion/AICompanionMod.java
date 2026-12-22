@@ -90,6 +90,7 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::heard);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::exploded);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::struck);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::blown);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionTntFlee::joined);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> {
             dev.aicompanion.entity.CompanionChunks.stop();
