@@ -480,7 +480,7 @@ public final class CompanionWorkCommands {
             String kind = word.startsWith("угл") || word.equals("уголь") ? "coal" : word.startsWith("желез") ? "iron" : word.startsWith("мед") ? "copper"
                     : word.startsWith("золот") ? "gold" : word.startsWith("алмаз") ? "diamond" : word.startsWith("изумруд") ? "emerald"
                     : word.startsWith("лазурит") ? "lapis" : "redstone";
-            if (CompanionAllOrders.allOf(value, dev.aicompanion.entity.CompanionOre.Kind.of("minecraft:" + kind + "_ore")))
+            if (CompanionAllOrders.wholeOf(value, dev.aicompanion.entity.CompanionOre.Kind.of("minecraft:" + kind + "_ore")))
                 return new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:" + kind + "_ore");
             // «Весь», «что видишь» said but not of the ore («добудь железо все равно»): the model reads it, as before.
             if (!oreOrder.matcher(bare).matches()) return null;

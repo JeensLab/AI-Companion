@@ -460,46 +460,59 @@ public final class CompanionMineAllTests {
             var steps = modelPlan(said, "[" + water + "," + coal + "]");
             if (steps.size() != 2 || !steps.getFirst().type().equals("fill_bucket") || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
         }
-        // The number is still of this very order, however it is cut off from «всё».
-        for (String said : new String[]{"добудь всё железо, 5 штук", "добудь всё железо. пять", "добудь всё железо, накопай только 5", "добудь всё железо и хватит 5",
-                "добудь всё железо, накопай максимум 5 кусков", "добудь всё железо, потом добудь 2 железа",
-                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару", "добудь всё железо, мне нужно 5", "добудь всё железо, 5 достаточно",
-                "добудь всё железо, 5 блоков хватит", "добудь всё железо, пять блоков достаточно", "добудь всё железо, до 5 блоков",
-                "добудь всё железо до 5", "добудь всё железо, только до пяти", "добудь всё железо, 5 блоков железа", "добудь всё железо, 5 слитков",
-                "добудь всё железо, не больше 2 стаков", "добудь всё железо, ноль штук", "добудь всё железо, 5 блоков хватит, потом добудь 2 угля"}) {
-            var steps = modelPlan(said, "[" + iron + "]");
-            if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
+        // A number of the model's that he said himself stays exactly, however he put the words around it.
+        for (String said : new String[]{"5 штук", "пять", "накопай только 5", "5 блоков руды хватит", "5 блока железной руды", "пять блоков мне хватит",
+                "5 блоков нам хватит", "5 блоков вполне хватит", "5 блоков пока хватит", "5 блоков будет достаточно", "5 мне хватит", "мне хватит 5 блоков",
+                "но не больше 5 блоков", "где-то до 5 блоков", "штук 5", "блоков пять хватит", "не больше, чем 5", "5 максимум", "5 блоков не больше",
+                "5 блоков и хватит", "5 блоков - достаточно", "5 блоков нужно", "больше 5 не надо", "достаточно 5", "достаточно пяти", "лимит 5",
+                "лимит 5 блоков", "остановись на 5", "остановись на 5 блоках", "в пределах 5 блоков", "пока не будет 5 блоков", "5 блочков", "5 руд хватит",
+                "хватит и 5", "мне надо 5 блоков", "накопай пару|2", "десяти блоков хватит|10", "до десяти блоков|10", "шести хватит|6",
+                "не больше пятнадцати|15", "хватит двадцати|20", "не больше восьми|8", "не больше двадцати пяти|25", "не больше стака|48", "два стака хватит|48"}) {
+            String[] c = said.split("\\|");
+            exact("добудь всё железо, " + c[0], c.length > 1 ? Integer.parseInt(c[1]) : 5, c.length > 1 ? Integer.parseInt(c[1]) : 5, wrong);
+        }
+        for (String said : new String[]{"добудь всё железо (5 блоков)", "добудь 5 блоков, всё железо", "добудь всё железо 5 блоков",
+                "добудь всё железо, 5 блоков хватит, а потом добудь 2 угля"}) exact(said, 5, 5, wrong);
+        // A number of the model's that he did not say takes nothing from «всё»: distances, heights and other things' numbers.
+        for (String tail : new String[]{"в радиусе 20 блоков", "в 20 блоках", "не дальше 20 блоков", "но не дальше чем на 20 блоков",
+                "не отходи больше чем на 20 блоков", "отходи максимум на 20 блоков", "глубина 20 блоков", "радиусом 20 блоков", "пройди 20 блоков",
+                "отойди на 20 блоков", "спустись до 20", "копай до 20", "на высоте до 20", "на 20 блоков вниз", "и поставь 5 блоков", "за 5 минут"}) {
+            exact("добудь всё железо, " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
         }
         for (String said : new String[]{"набери всю воду в 3 ведра", "набери всю воду, в 3 ведра", "набери всю воду и хватит 3"}) {
-            var steps = modelPlan(said, "[" + water + "]");
-            if (!steps.getFirst().type().equals("obtain_item")) wrong.add("«" + said + "» -> " + steps);
+            var steps = modelPlan(said, "[" + water.replace("\"count\":1", "\"count\":3") + "]");
+            if (!steps.getFirst().type().equals("obtain_item") || steps.getFirst().count() != 3) wrong.add("«" + said + "» -> " + steps);
         }
-        // A number that is not bound to the ore is of something else, whatever that is.
+        // A number that is not the model's is of something else, whatever that is.
         for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
-                "и сплавь 5", "5 сплавь", "за 5 минут", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз",
-                "и поставь 5 блоков", "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг",
-                "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
-            var steps = modelPlan("добудь всё железо " + tail, "[" + iron + "]");
-            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("«… " + tail + "» does not take all");
+                "и сплавь 5", "5 сплавь", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз",
+                "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг", "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
+            exact("добудь всё железо " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
         }
         // «2 штуки» is of the ore named before it.
         for (String said : new String[]{"добудь уголь, 2 штуки, потом всё железо добудь", "добудь всё железо, потом добудь уголь, 2 штуки"}) {
             var steps = modelPlan(said, "[" + iron + "," + coal + "]");
             if (steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
         }
-        // A number after a list of ores may be of each of them: none of the list is taken whole.
         for (String said : new String[]{"добудь всё железо и уголь, 5 штук", "добудь весь уголь и всё железо, не больше 5 блоков", "добудь всё железо, уголь, по 5 блоков"}) {
-            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
-            if (steps.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)) wrong.add("«" + said + "» -> " + steps);
+            var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + coal.replace(":2}", ":5}") + "]");
+            if (steps.size() != 2 || steps.stream().anyMatch(step -> step.count() != 5)) wrong.add("«" + said + "» -> " + steps);
         }
-        for (String said : new String[]{"не больше шести", "хватит двадцати"}) {
-            var steps = modelPlan("добудь всё железо, " + said, "[" + iron + "]");
-            if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
+        for (String said : new String[]{"добудь всё золото и 5 железа", "добудь 5 железа и всё золото"}) {
+            var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + iron.replace("iron_ore", "gold_ore") + "]");
+            if (steps.size() != 2 || steps.getFirst().count() != 5 || steps.getLast().count() != PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» -> " + steps);
         }
         var buckets = modelPlan("наполни все вёдра и отдай мне 2 ведра", "[" + water + "]");
         if (!buckets.getFirst().type().equals("fill_bucket")) wrong.add("the buckets handed over -> " + buckets);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
+    }
+
+    /** One iron step of the model's with {@code count}: what the words leave of it, a long one summed over its pieces. */
+    private static void exact(String said, int count, int expected, List<String> wrong) {
+        var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":" + count + "}]");
+        int left = steps.stream().mapToInt(PlannedAction::count).sum();
+        if (left != expected || expected == PlannedAction.ALL_CARRIED && steps.size() != 1) wrong.add("«" + said + "» " + count + " -> " + steps);
     }
 
     /** The words: «всю», «всё» make the ore step one order for all of it, by a direct command or the model's plan; nothing else does. */
