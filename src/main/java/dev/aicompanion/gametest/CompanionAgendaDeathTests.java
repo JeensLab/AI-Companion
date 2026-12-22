@@ -32,6 +32,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_sunk") public static void afterSunk(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -176,6 +177,64 @@ public final class CompanionAgendaDeathTests {
             h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped on the surface: " + (goal == null ? null : goal.reason()));
             h.assertTrue(lowest[0] <= stand.getY() - 6, "He did not go down: lowest " + lowest[0] + ", started at " + stand.getY());
         });
+    }
+
+    /**
+     * He died in flooded ground with no way to what fell out of him (issue 194): stack after stack got its own tries and the goal stood
+     * for minutes. The pickup gives the rest up after two minutes with nothing taken; what lies in reach is still taken, what is left lies
+     * on, is not gone for again after a reload, and goes into the bag if it comes within reach.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_sunk", timeoutTicks = 3600)
+    public static void thingsWithNoWayToThemAreGivenUp(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = new CompanionEntity[] {body(h, player)};
+        c[0].setHealth(c[0].getMaxHealth());
+        for (int x = 3; x <= 9; x++) for (int z = 3; z <= 9; z++) for (int y = 1; y <= 4; y++)
+            h.setBlock(new BlockPos(x, y, z), x == 3 || x == 9 || z == 3 || z == 9 || y == 4 ? Blocks.BEDROCK : Blocks.WATER);
+        var lost = new net.minecraft.world.item.Item[] {Items.IRON_INGOT, Items.GOLD_INGOT, Items.COAL, Items.STICK, Items.BONE, Items.STRING,
+                Items.FLINT, Items.LEATHER, Items.PAPER, Items.BOOK, Items.BRICK, Items.FEATHER, Items.SUGAR, Items.WHEAT, Items.EGG,
+                Items.CLAY_BALL, Items.GUNPOWDER, Items.ARROW, Items.BOWL, Items.APPLE, Items.EMERALD, Items.QUARTZ, Items.SLIME_BALL,
+                Items.INK_SAC, Items.REDSTONE, Items.GLOWSTONE_DUST, Items.CHARCOAL};
+        ItemEntity[] sunk = new ItemEntity[lost.length];
+        for (int i = 0; i < lost.length; i++) sunk[i] = lie(h, player, new BlockPos(4 + i % 5, 1 + i / 25, 4 + i / 5 % 5), lost[i]);
+        lie(h, player, new BlockPos(11, 1, 6), Items.DIAMOND);
+        BlockPos place = h.absolutePos(new BlockPos(7, 1, 6));
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        boolean[] set = {false};
+        long[] given = {-1};
+        h.onEachTick(() -> {
+            set[0] |= c[0].isCollectingDrops();
+            if (given[0] < 0 && set[0] && !c[0].isCollectingDrops()) {
+                given[0] = h.getTick();
+                // The world is loaded again: the same body from its saved form.
+                var saved = c[0].saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                c[0].discard();
+                var again = AICompanionMod.COMPANION.get().create(h.getLevel());
+                again.load(saved);
+                h.getLevel().addFreshEntity(again);
+                c[0] = again;
+            }
+            if (given[0] >= 0 && h.getTick() == given[0] + 100) sunk[0].teleportTo(c[0].getX(), c[0].getY() + .2, c[0].getZ());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(set[0], "He did not set out for his things");
+            h.assertTrue(given[0] >= 0, "Still after things with no way to them at tick " + h.getTick() + ": " + c[0].getLastTaskResult());
+            h.assertTrue(h.getTick() >= given[0] + 160, "Watching what follows");
+            h.assertTrue(c[0].getStoredItemsSummary().contains("Diamond"), "The thing in reach was not taken: " + c[0].getStoredItemsSummary());
+            h.assertTrue(!c[0].isCollectingDrops(), "Went for the given up things again");
+            h.assertTrue(!sunk[0].isAlive(), "The given up thing brought within reach was not taken");
+            for (int i = 1; i < sunk.length; i++) h.assertTrue(sunk[i].isAlive() && sunk[i].getItem().getCount() == 1, "A stack left behind is gone: " + lost[i]);
+        });
+    }
+
+    private static ItemEntity lie(GameTestHelper h, ServerPlayer player, BlockPos at, net.minecraft.world.item.Item kind) {
+        BlockPos pos = h.absolutePos(at);
+        ItemEntity item = new ItemEntity(h.getLevel(), pos.getX() + .5, pos.getY() + .2, pos.getZ() + .5, new ItemStack(kind));
+        item.setDeltaMovement(0, 0, 0);
+        item.getPersistentData().putUUID("aicompanion:belongings", player.getUUID());
+        h.getLevel().addFreshEntity(item);
+        return item;
     }
 
     private static void start(GameTestHelper h, ServerPlayer player) {
