@@ -82,7 +82,7 @@ public final class CompanionWholeStockTests {
         // «Всё» that is not about this step.
         for (String words : List.of("всё, сделай мне кирку", "Олег, всё. Сделай мне кирку", "сделай кирку и всё", "сделай кирку, это всё",
                 "всё равно сделай кирку", "сделай мне всё что нужно для кирки", "сделай мне всё, что надо для кирки", "сделай всё-таки кирку",
-                "сделай кирку для всех", "весь день прошу: сделай кирку", "всё, теперь сделай кирку", "мы все ждём, сделай кирку"))
+                "сделай кирку для всех", "весь день прошу: сделай кирку", "всё, теперь сделай кирку", "мы все ждём, сделай кирку", "сделай кирку, сделай всё сам"))
             expect(h, words, "craft_item", "minecraft:stone_pickaxe", 1, 1);
         expect(h, "отдай 5 железа, и всё", "give_items", "minecraft:iron_ingot", 5, 5);
         expect(h, "не отдавай всё железо", "give_items", "minecraft:iron_ingot", 1, 1);
@@ -293,6 +293,25 @@ public final class CompanionWholeStockTests {
             String said = CompanionDialogue.summarize(steps, report);
             h.assertTrue(!report.contains("План остановлен") && said.contains("Забрал 64") && said.contains("136") && !said.contains("272"),
                     "What stayed is not said: " + said + " / " + report);
+        });
+    }
+
+    /** «Всё» is not all there is while a chest with more of it stays shut: it is named with its reason. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "wholestock_take_shut")
+    public static void theShutChestIsSaid(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        BlockPos open = new BlockPos(10, 1, 8), shut = new BlockPos(10, 1, 11);
+        h.setBlock(open, Blocks.CHEST);
+        h.setBlock(shut, Blocks.CHEST);
+        h.setBlock(shut.above(), Blocks.STONE);
+        ((Container) h.getBlockEntity(open)).setItem(0, new ItemStack(Items.IRON_INGOT, 12));
+        ((Container) h.getBlockEntity(shut)).setItem(0, new ItemStack(Items.IRON_INGOT, 30));
+        var run = run(h, companion, List.of(step("take_items", "minecraft:iron_ingot", EVERY)), "take-shut");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 12 && report.contains("Забрал 12") && report.contains("сверху блок"),
+                    "The shut chest is not said: " + companion.getStoredItemsSummary() + " / " + report);
         });
     }
 

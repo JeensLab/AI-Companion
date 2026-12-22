@@ -273,7 +273,7 @@ final class CompanionChests {
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
             int left = every && w.transferred > 0 ? leftBehind(level) : 0;
-            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -302,7 +302,7 @@ final class CompanionChests {
             w.closeChest();
             if (w.sample != null) w.sample.completeSearch(level);
             else if (w.requestedCount == CompanionWholeStock.EVERY && w.transferred > 0)
-                w.finish(true, "Забрал " + w.transferred + " предметов. " + notFitting(leftBehind(level)) + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте.");
             return;
         }
@@ -312,14 +312,14 @@ final class CompanionChests {
 
     private static String notFitting(int left) { return "Ещё " + left + " не влезло в сумку, они остались на месте."; }
 
-    /** What of the thing he asked all of still lies in the chests he opened and the ones he may open. */
+    /** What of the thing he asked all of has no room in the bag, in the chests he opened and the ones he may open. */
     private int leftBehind(ServerLevel level) {
         java.util.Set<ItemStack> stacks = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()); // a double chest is seen from both halves
         List<BlockPos> chests = new ArrayList<>(w.triedChests); chests.addAll(usableChests(level).keySet());
         for (BlockPos pos : chests) {
             Container chest = containerAt(level, pos);
             if (chest != null) for (int slot = 0; slot < chest.getContainerSize(); slot++)
-                if (eligible(chest.getItem(slot)) && takeable(chest, slot)) stacks.add(chest.getItem(slot));
+                if (eligible(chest.getItem(slot)) && takeable(chest, slot) && !w.items.canStore(List.of(chest.getItem(slot).copyWithCount(1)))) stacks.add(chest.getItem(slot));
         }
         return stacks.stream().mapToInt(ItemStack::getCount).sum();
     }
