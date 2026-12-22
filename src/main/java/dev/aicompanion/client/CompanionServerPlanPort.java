@@ -134,7 +134,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A dig in a plan of several steps is put aside with the plan: it waits for «продолжай», not for «за мной».
             if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork(plan.size() > 1 || resumedRest))) {
                 // Only the player's own cancel ends the dig that was put aside; another order on the way («иди за мной») leaves it for later.
-                // The cancel releases the order's smelt too: a further round of «всё» this work was loading has just become a batch.
+                // The cancel releases the order's smelt too: a round of «всё» this work was loading has just become a batch.
                 // A collection asked for by name goes back to him as his own batch, so its chain ends first.
                 if (byPlayer && !urgent) { companion.batches().endChain(); companion.stopGatheringForPlayer(); companion.releaseBatch(ownedWorkId); }
                 else companion.stopGathering();
@@ -446,12 +446,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** Smelting waits for the recipe time on top of the preparation: ten seconds an item, so the server ends it first. */
     public static int limitSeconds(PlannedAction action) {
+        // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
+        if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
         if ("build_house".equals(action.type())) return 0;
-        // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
-        if ("smelt_items".equals(action.type())) return action.count() == PlannedAction.ALL_CARRIED ? 0 : WORK_LIMIT_SECONDS + 10 * action.count() + 120;
+        int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
+        if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
         if ("dig_for_diamonds".equals(action.type())) return WORK_LIMIT_SECONDS + DIG_RETREAT_SECONDS;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.

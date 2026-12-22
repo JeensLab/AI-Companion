@@ -174,9 +174,13 @@ final class CompanionParkedOrder {
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
      * The same cancel may cut several plans (one at its furnace, one on the slot): their rests are kept one after another.
+     * A rest that is one «всё» smelt whose chain goes on in a batch of his is not kept: the batch is that order now, he collects it
+     * and goes on, and «продолжай» sends him for it as for any batch of his.
      */
     void deferPlan(List<PlannedAction> rest, long token) {
         if (!enabled || token != epoch || rest.isEmpty()) return;
+        String raw = rest.size() == 1 ? everythingOf(rest.getFirst()) : null;
+        if (raw != null && owner.batches().chainOf(raw) != null) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
         kept.addAll(rest);
         plan = List.copyOf(kept);
@@ -186,9 +190,10 @@ final class CompanionParkedOrder {
 
     /**
      * «Продолжай»: the rest of the plan put aside, once; empty when none. The dig he was in goes on with what is left of it (nothing left:
-     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here. A «всё» smelt with no
-     * such batch left (cut in a further round) is smelt anew from what the bag holds, also on a second cut, when the step already names
-     * the product. A «всё» smelt that leads the rest with nothing in the bag collects the round it was loading, or is done.
+     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here. A «всё» collection, or
+     * a «всё» smelt that leads the rest, is first of all the batch that carries its chain on, which takes the bag too; with none, what
+     * the bag holds is smelt, also on a second cut, when the step already names the product; with an empty bag a smelt that leads the
+     * rest collects what is left of it in a furnace, or is done.
      */
     List<PlannedAction> takePlan() {
         if (plan == null) return List.of();
@@ -210,24 +215,30 @@ final class CompanionParkedOrder {
         var batches = owner.batches().summaries();
         for (int i = steps.size() - 1; i >= 0; i--) {
             PlannedAction step = steps.get(i);
-            // Only the step that leads the rest goes by the bag as it is now: a later one may get its raw material from those before.
-            if (i == 0 && "smelt_items".equals(step.type()) && step.count() == PlannedAction.ALL_CARRIED && !carriesRaw(step.item())) {
-                String raw = step.item(), output = orphanOutput(batches, batch -> raw.equals(batch.input()) || raw.equals(batch.output())
-                        || CompanionGame.ANY_MEAT.equals(raw) && CompanionGame.Kind.of(batch.input()) != null);
-                if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, PlannedAction.ALL_CARRIED, output, raw));
-                else steps.remove(i);
-            }
-            if (!"collect_smelt".equals(step.type())) continue;
-            // A «всё» step names its raw material in the slot; a batch number is not yet turned into its product.
-            boolean numbered = step.item().matches("\\d+"), all = step.count() == PlannedAction.ALL_CARRIED && !"auto".equals(step.slot());
-            if (!numbered && !all) continue;
-            String output = orphanOutput(batches, batch -> (numbered ? String.valueOf(batch.id()) : batch.output()).equals(step.item()));
-            if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, step.slot()));
-            else if (all && carriesRaw(step.slot())) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, step.slot()));
-            else steps.remove(i);
+            String raw = everythingOf(step);
+            boolean smelt = "smelt_items".equals(step.type()), numbered = "collect_smelt".equals(step.type()) && step.item().matches("\\d+");
+            // Only the smelt that leads the rest goes by the furnaces and the bag as they are now: a later one may get its raw material from those before.
+            if (smelt ? raw == null || i > 0 : raw == null && !numbered) continue;
+            String output = raw == null ? null : owner.batches().chainOf(raw);
+            // A batch number is not yet turned into its product.
+            if (output == null && !smelt)
+                output = orphanOutput(batches, batch -> (numbered ? String.valueOf(batch.id()) : batch.output()).equals(step.item()));
+            boolean bag = output == null && raw != null && carriesRaw(raw);
+            if (output == null && smelt && !bag) output = orphanOutput(batches, batch -> raw.equals(batch.input()) || raw.equals(batch.output())
+                    || CompanionGame.ANY_MEAT.equals(raw) && CompanionGame.Kind.of(batch.input()) != null);
+            if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, raw != null ? raw : step.slot()));
+            else if (!bag) steps.remove(i);
+            else if (!smelt) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, raw));
         }
         if (!steps.isEmpty()) owner.autonomySay("Продолжаю: " + CompanionDialogue.describeAll(steps) + ".", false);
         return List.copyOf(steps);
+    }
+
+    /** The raw material of a «всё» smelt step, or of the collection that stands for one (in its slot); null for any other step. */
+    private static String everythingOf(PlannedAction step) {
+        if (step.count() != PlannedAction.ALL_CARRIED) return null;
+        if ("smelt_items".equals(step.type())) return step.item();
+        return "collect_smelt".equals(step.type()) && !"auto".equals(step.slot()) ? step.slot() : null;
     }
 
     /** The product of his first orphan batch that {@code wanted} accepts; null when none does. */

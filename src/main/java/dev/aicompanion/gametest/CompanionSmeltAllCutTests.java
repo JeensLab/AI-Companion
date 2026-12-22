@@ -53,13 +53,84 @@ public final class CompanionSmeltAllCutTests {
         cutAndResume(h, 88, (companion, link) -> count(companion, Items.IRON_INGOT) == 64 && count(companion, Items.RAW_IRON) == 8);
     }
 
+    /**
+     * One order with no step after it, cut while round one cooks parked and the bag holds more: the batch is the order now. Nothing is
+     * put aside, «продолжай» goes for that batch, and no further furnace is set down for what is in the bag.
+     */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cut_one_step_parked", timeoutTicks = 6000)
+    public static void aOneStepSmeltCutWhileItCooksIsItsBatch(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 6));
+        companion.setItem(2, new ItemStack(Items.COAL, 12)); companion.setItem(3, new ItemStack(Items.FURNACE));
+        cutOneStepAndResume(h, companion, 70, link -> !link.tasks().isEmpty() && link.tasks().getFirst().status() == CompanionTaskQueue.Status.WAITING, false);
+    }
+
+    /** The same with round one loaded and not parked, two pieces cook too quickly for that: «иди сюда», then «продолжай» collects them. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cut_first", timeoutTicks = 2400)
+    public static void aFirstRoundCutAtItsFurnaceIsCollectedOnContinue(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        companion.setItem(2, new ItemStack(Items.FURNACE));
+        cutOneStepAndResume(h, companion, 2, link -> count(companion, Items.RAW_IRON) == 0 && inFurnaces(h, Items.RAW_IRON) == 2, true);
+    }
+
+    private static void cutOneStepAndResume(GameTestHelper h, CompanionEntity companion, int raw,
+            java.util.function.Predicate<CompanionParkLink> now, boolean come) {
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-one", () -> false);
+        List<String> lines = CompanionStopResumeTests.spoken(h, companion);
+        int[] since = {-1};
+        h.onEachTick(() -> {
+            h.assertTrue(!String.valueOf(lines).contains("Отложил:"), "Put aside as well as parked: " + lines);
+            h.assertTrue(count(companion, Items.FURNACE) == 1, "A second smelt beside the loaded one: " + companion.getLastTaskResult());
+            if (since[0] < 0) {
+                if (!now.test(link)) return;
+                link.markUrgent();
+                link.cancelAll(false, false, true);
+                if (come) h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "come", "", 1).success(), "The call was refused");
+                since[0] = 0;
+            } else if (++since[0] == 40) {
+                h.assertTrue(!companion.batches().summaries().isEmpty(), "No batch to collect: " + companion.getStoredItemsSummary());
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-smelt-all-one-resume", () -> false);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(since[0] > 40 && !companion.isWorking() && companion.batches().summaries().isEmpty() && count(companion, Items.IRON_INGOT) == raw
+                    && count(companion, Items.RAW_IRON) == 0, "Left behind: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** Two of the four furnaces of round one loaded, a step after it: «продолжай» collects those two and smelts the rest, one chain. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cut_first_half", timeoutTicks = 6000)
+    public static void aCutWhileTheFirstRoundIsLoadedIsTakenUpAgain(GameTestHelper h) {
+        cutAndResume(h, 30, (companion, link) -> count(companion, Items.RAW_IRON) == 14);
+    }
+
+    /** A batch of a named number is another order: it does not stand for «всё», which smelts what the bag holds. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_numbered_batch", timeoutTicks = 2400)
+    public static void aNamedNumbersBatchIsNotTheRestOfEverything(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 14)); companion.setItem(1, new ItemStack(Items.COAL, 3));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", 8).success(), "Smelt order not accepted");
+        long work = companion.activeWorkId();
+        companion.markDeedParkable(work);
+        var all = List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"));
+        h.succeedWhen(() -> {
+            h.assertTrue(companion.batchState(work) != null && !companion.isWorking(), "Not parked yet: " + companion.getLastTaskResult());
+            companion.deferPlan(all, companion.planDeferToken());
+            var steps = companion.takeDeferredPlan();
+            h.assertTrue(steps.equals(all), "Rest: " + steps);
+        });
+    }
+
     /** «Сплавь всё железо» of {@code raw} pieces with a check of all the ingots after it, cut at {@code now}, then «продолжай». */
     private static void cutAndResume(GameTestHelper h, int raw, java.util.function.BiPredicate<CompanionEntity, CompanionParkLink> now) {
         cutAndResume(h, raw, true, now);
     }
     private static void cutAndResume(GameTestHelper h, int raw, boolean checked, java.util.function.BiPredicate<CompanionEntity, CompanionParkLink> now) {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
-        companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, raw - 64));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, Math.min(raw, 64))); companion.setItem(1, new ItemStack(Items.RAW_IRON, Math.max(raw - 64, 0)));
         companion.setItem(2, new ItemStack(Items.COAL, 12));
         CompanionParkLink link = link(h, companion);
         var all = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron");

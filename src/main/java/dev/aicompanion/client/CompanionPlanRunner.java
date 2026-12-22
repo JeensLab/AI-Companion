@@ -339,7 +339,8 @@ public final class CompanionPlanRunner {
      * What a cancel leaves of a plan of several steps, once (the first cancel point that sees it wins): the steps from {@code from} on; an
      * obtain_item still running is put back whole, planned again from the bag on resume; a smelt still in the furnace ({@code batch}) is
      * collected first, by its batch number, which the companion turns into its product or drops when it is gone. A «всё» smelt is kept
-     * also as the only step: cut between two rounds it has no furnace to name, and the bag holds the rest.
+     * also as the only step: cut with nothing in the furnaces it has no batch, and the bag holds the rest. With a batch, the companion
+     * keeps no rest of it (CompanionEntity.deferPlan).
      * {@code smelt}: the step that loaded that batch, or was collecting it.
      */
     private static void keepRest(Run run, int from, long batch, PlannedAction smelt) {

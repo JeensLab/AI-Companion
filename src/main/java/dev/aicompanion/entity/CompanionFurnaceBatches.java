@@ -276,6 +276,21 @@ public final class CompanionFurnaceBatches {
     }
 
     /**
+     * The product of a batch of his here whose «всё» chain still takes {@code raw} (its raw material, its product, or any meat for a
+     * meat chain): that batch is what is left of such a smelt, it takes what is in the bag too. Null when none. The round being
+     * loaded or collected counts, a drop of that work gives it back; orphan or not, as at a cut the queue may flag it a moment later.
+     */
+    String chainOf(String raw) {
+        List<Batch> all = new ArrayList<>(batches.values());
+        Batch held = held();
+        if (held != null) all.add(held);
+        return all.stream().filter(batch -> batch.smeltAll && !batch.lastRound && batch.dimension == owner.level().dimension() && batch.failures < MAX_COLLECT_FAILURES
+                        && (batch.mixedMeat && CompanionGame.ANY_MEAT.equals(raw) || BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString().equals(raw)
+                        || BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString().equals(raw)))
+                .map(batch -> BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString()).findFirst().orElse(null);
+    }
+
+    /**
      * His own batch still cooking here whose raw material or product is {@code item}: a new smelt of it would only set down another furnace
      * beside the loaded one. -1 when there is none.
      */
@@ -390,7 +405,7 @@ public final class CompanionFurnaceBatches {
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
      * or interrupted. A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
      * until the queue settles it: the player's cancel releases it, any other end orphans it (a reload or his death orphans it anyway).
-     * A further round a finished work leaves half loaded means that work failed: it is kept, to be collected.
+     * A round of «всё» a finished work leaves half loaded means that work failed: it is kept, to be collected.
      */
     void reclaim(boolean finished) {
         Batch round = loadingRound(finished), batch = round != null ? round : inFlight;
@@ -408,14 +423,14 @@ public final class CompanionFurnaceBatches {
     }
 
     /**
-     * A further round of «всё» still in the work's hands: nothing else names its furnaces, so they are a batch, nobody's until a queue
-     * task takes it back (adopt). It goes under the number of the batch being collected, which that task already owns, so the task's end
-     * settles it as it would that one. Of a work that {@code failed} it goes under the work's own number, which no task owns, and ends
-     * the chain. Null when the work holds no such round: the first round is an order, not a batch, and a parked round is one already.
+     * A round of «всё» still in the work's hands, the first one too: nothing else names its furnaces, so they are a batch, nobody's
+     * until a queue task takes it back (adopt). It goes under the number of the batch being collected, which that task already owns, so
+     * the task's end settles it as it would that one; with no batch being collected, or of a work that {@code failed}, under the work's
+     * own number, and a failure ends the chain. Null when the work holds no such round: a parked round is a batch already.
      */
     private Batch loadingRound(boolean failed) {
         CompanionWork w = owner.work;
-        if (w.job != CompanionWork.Job.SMELT || !w.smeltAll || w.mixedCooked + w.tookEarlier + w.goneEarlier == 0 || w.lots.stream().noneMatch(CompanionWork.Lot::open)
+        if (w.job != CompanionWork.Job.SMELT || !w.smeltAll || w.lots.stream().noneMatch(CompanionWork.Lot::open)
                 || inFlight != null && inFlight.lots.stream().anyMatch(CompanionWork.Lot::open) || batches.containsKey(w.taskId)) return null;
         Batch batch = new Batch(inFlight != null && !failed ? inFlight.id : w.taskId, inFlight != null ? inFlight.dimension : owner.level().dimension(), w,
                 new ArrayList<>(w.lots.stream().filter(lot -> lot.loaded).toList()));
@@ -446,9 +461,15 @@ public final class CompanionFurnaceBatches {
     void save(CompoundTag tag) {
         ListTag list = new ListTag();
         batches.values().forEach(batch -> list.add(CompanionFurnaceBatchNbt.save(batch)));
-        Batch round = loadingRound(false), held = round != null ? round : inFlight;
-        if (held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open)) list.add(CompanionFurnaceBatchNbt.save(held));
+        Batch held = held();
+        if (held != null) list.add(CompanionFurnaceBatchNbt.save(held));
         if (!list.isEmpty()) tag.put(CompanionFurnaceBatchNbt.KEY, list);
+    }
+
+    /** What the work in hand holds with something still in its furnaces: a round it is loading, else the batch it collects; null when neither. */
+    private Batch held() {
+        Batch round = loadingRound(false), held = round != null ? round : inFlight;
+        return held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open) ? held : null;
     }
 
     /** Every batch read is an orphan; one whose recipe the world lost is told to the player instead. An older save has no batches. */
