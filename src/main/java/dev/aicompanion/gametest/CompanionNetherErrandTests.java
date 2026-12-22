@@ -690,6 +690,10 @@ public final class CompanionNetherErrandTests {
     static void noPortalsNear(ServerLevel nether, int[] cell) {
         for (BlockPos pos : BlockPos.betweenClosed(cell[0] - 70, 140, cell[1] - 70, cell[0] + 70, 165, cell[1] + 70))
             if (nether.hasChunkAt(pos) && nether.getBlockState(pos).is(Blocks.NETHER_PORTAL)) nether.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        // He finds a portal at any height, as another scene leaves one lower down.
+        nether.getPoiManager().getInRange(type -> type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.NETHER_PORTAL), new BlockPos(cell[0], 151, cell[1]), 100,
+                net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).map(net.minecraft.world.entity.ai.village.poi.PoiRecord::getPos).toList()
+                .forEach(pos -> { if (nether.hasChunkAt(pos)) nether.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()); });
     }
 
     static int[] arenaCell(GameTestHelper h) {
