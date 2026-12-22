@@ -58,8 +58,8 @@ final class CompanionWholeStockOrder {
     /** «А себе возьми немного»: said as an order of its own, still a limit on what he hands over. */
     private static final Pattern FOR_HIMSELF = Pattern.compile("(?U)\\b(?:себе (?:возьми|бери|забери)|(?:возьми|бери|забери) себе) " + AMOUNT + "\\b");
     /** A number bound to the order; a craft's also stands between its verb and «из всех». */
-    private static final Pattern BOUND = Pattern.compile("(?U)\\b(?<!до )(\\d+)\\s*(?:штук[уи]?|шт|куск\\p{L}*|хватит)\\b"
-            + "|\\b(?:штук|не больше|не более|максимум|только|хватит|все|всю|весь) (?:чем )?(\\d+)\\b|(?:^|,)\\s*(?:(?:мне )?(?:нужно|надо) )?(\\d+)\\s*(?:достаточно\\s*)?(?=,|$)");
+    private static final Pattern BOUND = Pattern.compile("(?U)\\b(?<!до )(\\d+)\\s*(?:штук[уи]?|шт|куск\\p{L}*|(?:(?:нам|мне) )?хватит|максимум)\\b"
+            + "|\\b(?:штук|не больше|не более|максимум|только|хватит|достаточно|все|всю|весь) (?:чем )?(\\d+)\\b|(?:^|,)\\s*(?:(?:мне )?(?:нужно|надо) )?(\\d+)\\s*(?:достаточно\\s*)?(?=,|$)");
     private static final Pattern BETWEEN = Pattern.compile("(?U)\\b(?:" + CRAFT_WORDS + ")\\b[^,]*?\\b(\\d+)\\b[^,]*?\\bиз (?:всех|всего|всей)\\b"
             + "|\\bиз (?:всех|всего|всей) \\p{L}+ (?:(?:" + CRAFT_WORDS + ") )?(\\d+)\\b");
     /** A limit with no number {@link CompanionNumbers} reads. */
@@ -248,11 +248,11 @@ final class CompanionWholeStockOrder {
         List<String> every = Arrays.stream(plain.split(CLAUSE)).map(CompanionWholeStockOrder::withoutPurpose)
                 .filter(clause -> EVERY.matcher(clause).find()).toList();
         boolean exact = text.matches(CompanionPlanRequirements.NUMBER) || PARTIAL.matcher(text).find();
-        // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
         for (String type : List.of("craft_item", "give_items", "take_items")) {
-            if (reordered(plain, decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList()))
+            if (reordered(plain, decoded, decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList()))
                 return new CompanionReply(ASK, List.of());
         }
+        // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
         boolean asMany = CompanionNumbers.parse(EVERY_WORD.matcher(text).replaceAll(" ")).count() == CompanionNumbers.AS_MANY;
         Set<String> all = new HashSet<>();
         List<PlannedAction> result = new ArrayList<>();
@@ -339,10 +339,10 @@ final class CompanionWholeStockOrder {
      * Things the words cannot be matched to (no name here, or another form of it) are held by their order alone: the same «всё» and
      * numbers as the plan's counts, but said in another order («5 стрел и весь порох» answered with 0 and 5).
      */
-    private static boolean reordered(String plain, List<PlannedAction> steps) {
+    private static boolean reordered(String plain, CompanionReply decoded, List<PlannedAction> steps) {
         if (steps.size() < 2) return false;
         String words = wordsOf(plain, steps.getFirst().type());
-        if (!EVERY.matcher(words).find() || steps.stream().allMatch(step -> nameOf(step.item()) != null
+        if (!EVERY.matcher(words).find() || steps.stream().allMatch(step -> nameOf(step.item()) != null && !sharedName(decoded, step)
                 && Pattern.compile("(?U)\\b(?:" + nameOf(step.item()) + ")\\b").matcher(words).find())) return false;
         var said = Pattern.compile("(?U)\\b(?:\\d+|все|всю|весь)\\b").matcher(words).results()
                 .map(match -> match.group().startsWith("в") ? ALL_OF_IT : Integer.parseInt(match.group())).toList();
