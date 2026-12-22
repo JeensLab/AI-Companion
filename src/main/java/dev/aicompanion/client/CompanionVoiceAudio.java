@@ -49,6 +49,11 @@ public final class CompanionVoiceAudio {
         if (!on) return;
         cut("voice_hushed");
     }
+    /** He is saying something now, a warning out of turn included. Client thread. */
+    static boolean speaking() {
+        for (Voice voice : ACTIVE) if (!voice.done.isDone()) return true;
+        return false;
+    }
     /** Stops whatever he is saying now, for push-to-talk or a warning that cannot wait. */
     static void cut(String event) {
         var client = Minecraft.getInstance();

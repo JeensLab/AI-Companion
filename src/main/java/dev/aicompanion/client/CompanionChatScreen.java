@@ -100,6 +100,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
+        if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
@@ -672,6 +673,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
         if (answerWhereGoing(action, text, trace)) return;
+        if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && minecraft.getConnection() != null) {
@@ -1003,12 +1005,41 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
+    /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
+    private static boolean answerGoOn(String action, String text, String trace) {
+        if (!"companion goal resume".equals(action) || dev.aicompanion.entity.CompanionGoOn.namesGoal(text)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return false;
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        boolean queued = CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
+        var asked = CompanionActionExecutor.goOnMark();
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
+            client.execute(() -> {
+                if (client.level != world) return;
+                asked.answered(CompanionActionExecutor.goOnMark(), trace, answer, said -> {
+                    CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
+                    OpenRouterClient.recordLocalExchange(text, said);
+                    addVoiceReply(said, trace, "local_go_on");
+                }, () -> {
+                    CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+                    OpenRouterClient.recordPlayerOrder(text);
+                    runLocalCommand(action, trace);
+                });
+            });
+        });
+        return true;
+    }
+
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
-                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get());
+                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(), OpenRouterConfig.CHOP_HELP.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
