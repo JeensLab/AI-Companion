@@ -33,6 +33,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_sunk") public static void afterSunk(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_turn") public static void afterTurn(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_reload") public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_gone") public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_dig") public static void afterDig(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -221,6 +222,21 @@ public final class CompanionAgendaDeathTests {
             h.assertTrue(!c[0].isCollectingDrops(), "Went for the given up things again");
             h.assertTrue(!sunk[0].isAlive(), "The given up thing brought within reach was not taken");
             for (int i = 1; i < sunk.length; i++) h.assertTrue(sunk[i].isAlive() && sunk[i].getItem().getCount() == 1, "A stack left behind is gone: " + sunk[i].getItem());
+        });
+    }
+
+    /** A thing on the open floor farther off than the tank: its turn had not come when the wait ran out. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_turn", timeoutTicks = 6000)
+    public static void aThingInReachWaitingItsTurnIsTaken(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        dieOverAFloodedHoard(h, player, c);
+        lie(h, player, new BlockPos(14, 1, 1), Items.NETHER_STAR);
+        boolean[] set = {false};
+        h.onEachTick(() -> set[0] |= c.isCollectingDrops());
+        h.succeedWhen(() -> {
+            h.assertTrue(set[0] && !c.isCollectingDrops(), "Still at the pickup at tick " + h.getTick());
+            h.assertTrue(c.getStoredItemsSummary().contains("Nether Star"), "The thing on the open floor was left: " + c.getStoredItemsSummary());
         });
     }
 

@@ -77,9 +77,12 @@ final class CompanionRecovery {
         if (top - player.getY() >= 8) playerFell = true;
         else if (player.getY() >= owner.getY() - 1.25) playerFell = false;
     }
+    private static boolean near(java.util.Collection<BlockPos> cells, BlockPos at) { return at != null && cells.stream().anyMatch(cell -> cell.distSqr(at) <= 2); }
     /** Ends a rescue whose way led to one of these cells (give or take a drift), not one towards the player or elsewhere. */
     void cancelTowards(java.util.Collection<BlockPos> cells) {
-        if (active && !exitingToPlayer && destination != null && cells.stream().anyMatch(cell -> cell.distSqr(destination) <= 2)) cancel();
+        // Nor is such a thing still meant: the watch would start digging towards it again.
+        if (near(cells, owner.movementIntent)) owner.movementIntent(null);
+        if (active && !exitingToPlayer && near(cells, destination)) cancel();
     }
     void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); }
     void load(CompoundTag tag) { playerFell = tag.getBoolean("PlayerFell"); } // absent in older saves: false

@@ -29,15 +29,7 @@ final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
-    /** How long the work waits for drops with nothing taken and no way made to them before he gives them up (issue 194). */
-    static final int BARREN_LIMIT = 20 * 120;
-    int barren;
-    /**
-     * The nearest he has been to the nearest waited drop since the last one taken, and the cells broken on the way: each can be bettered
-     * only so often. One record for all of them, not one a drop: shuffling about a pile is then no nearer.
-     */
-    private double closest = Double.MAX_VALUE;
-    private final Set<BlockPos> broken = new HashSet<>();
+    final CompanionLootPatience patience = new CompanionLootPatience();
     /** How near a hostile he is fighting must be for the pickup to wait, and how near any hostile in sight is on him. */
     private static final double FOE_NEAR = 7, CONTACT = 3;
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
@@ -111,7 +103,7 @@ final class CompanionLoot {
             item.getPersistentData().putUUID(HARVESTER, owner.getUUID());
             item.getPersistentData().remove(CompanionPickUp.LEFT); // an order for it ends «leave it lying»
             item.getPersistentData().remove(GIVEN_UP);
-            barren = 0; closest = Double.MAX_VALUE;
+            patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
@@ -141,12 +133,12 @@ final class CompanionLoot {
         UUID id = drop.getUUID();
         pending.add(id);
         born.put(id, owner.level().getGameTime());
-        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id); patience.forget(id);
     }
 
     void releaseSampleDrop(UUID id) {
         pending.remove(id); born.remove(id);
-        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id); patience.forget(id);
         if (target != null && target.getUUID().equals(id)) pause();
     }
 
@@ -198,24 +190,22 @@ final class CompanionLoot {
     /**
      * Each drop has its own tries, and they start over after a few blocks' walk or a rescue: with a pile of them out of reach the work
      * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A way being made does not count against it
-     * (nearer to a drop than ever before, or another cell broken), nor does a fight or a guided way out.
+     * (nearer to a drop than ever before, or another cell broken), nor does a time the pickup is forbidden. A drop whose turn has not
+     * come outlasts one wait, never two.
      */
     void giveUpIfBarren(ServerLevel level) {
         boolean waits = hasPending();
-        if (pending.isEmpty()) { barren = 0; closest = Double.MAX_VALUE; broken.clear(); return; }
+        if (pending.isEmpty()) { patience.clear(); return; }
         // Kept while nothing is waited for: a drop given up from here and tried again four blocks on does not start the count over.
-        if (!waits || owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || foeOnHim() || owner.combat.waitsForDrops()) return;
+        if (!waits || barred()) return;
         double near = Double.MAX_VALUE;
         for (UUID id : pending) if (level.getEntity(id) instanceof ItemEntity item && waited(level, id)) near = Math.min(near, owner.distanceTo(item));
-        boolean nearer = closest != Double.MAX_VALUE && near < closest - 1;
-        if (nearer || closest == Double.MAX_VALUE) closest = near;
-        if (nearer) barren = 0;
-        if (nearer || (barren += 20) < BARREN_LIMIT) return;
-        barren = 0; closest = Double.MAX_VALUE; broken.clear();
+        if (!patience.runsOut(near)) return;
         Set<BlockPos> given = new HashSet<>();
-        // What waits for later (behind the plug, left to a creeper) stays on the list.
+        // What waits for later (left to a creeper, behind the plug, on a trip too) stays on the list.
         for (UUID id : Set.copyOf(pending)) {
-            if (!(level.getEntity(id) instanceof ItemEntity item) || !unreachable.contains(id) && !waited(level, id)) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !unreachable.contains(id) && !waited(level, id)
+                    || underPlug(item) || !patience.givesUp(id, unreachable.contains(id))) continue;
             // A plain thing lying there from now on: not chased or waited for, still taken if it comes within reach.
             item.getPersistentData().remove(HARVESTER);
             item.getPersistentData().putBoolean(GIVEN_UP, true);
@@ -229,10 +219,8 @@ final class CompanionLoot {
         owner.autonomy().report("Не получается достать часть вещей, оставляю их лежать.");
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "pickup_given_up", "entity", owner.getUUID());
     }
-    /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf): the same cell broken again is no progress. */
-    void broke(BlockPos cell) { if (!pending.isEmpty() && broken.add(cell.immutable())) barren = 0; }
-    void save(CompoundTag tag) { tag.putInt("LootBarren", barren); }
-    void load(CompoundTag tag) { barren = tag.getInt("LootBarren"); } // absent in older saves: 0
+    /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf). */
+    void broke(BlockPos cell) { if (!pending.isEmpty()) patience.broke(cell); }
 
     /**
      * Anything lying within reach goes into the bag as he passes, like a player's pickup: loot of a kill, what a creeper
@@ -272,7 +260,7 @@ final class CompanionLoot {
                 "dropEntity", item.getUUID(), "item", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem().getItem()),
                 "count", moved, "position", item.position(), "loose", loose);
         owner.take(item, moved);
-        barren = 0; closest = Double.MAX_VALUE;
+        patience.took();
         if (owner.work.rowing != null) owner.work.rowing.pickedUp(item);
         if (owner.level() instanceof ServerLevel level) {
             level.playSound(null, owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .2F, 1.1F);
@@ -330,7 +318,7 @@ final class CompanionLoot {
     /** Where he stood when a drop was found out of reach: from four blocks away it gets another try. */
     private final Map<UUID, BlockPos> unreachableFrom = new HashMap<>();
     private void giveUpFromHere(ServerLevel level, UUID id) {
-        unreachable.add(id); unreachableFrom.put(id, owner.blockPosition());
+        unreachable.add(id); unreachableFrom.put(id, owner.blockPosition()); patience.tried(id);
         // The drop is no destination any more: a self-rescue must not dig towards it.
         owner.movementIntent(null);
     }
@@ -361,17 +349,21 @@ final class CompanionLoot {
         }
     }
     boolean canChase() {
+        if (!hasPending() || !owner.canCollectItems() || barred()) return false;
+        if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;
+        return false;
+    }
+    /** Something forbids the chase for now, whatever lies there. */
+    private boolean barred() {
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
-        if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
-        if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
-                || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+        if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || owner.isRecoveringSupports()
+                || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
+                || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)) return true;
         // On a trip at the cave's very low health the turn is the trip's: its danger check sends him up (a blast's drop held it ~30 ticks while a
         // skeleton came, ticket 138), or he eats and the drop waits; a chase would walk him off. Nor while the retreat is on its way up, mended by
         // a meal on it or not: the chase walked him back to the drop. Only in the trip's own phase: a trip ended in packing up its bench waits on it.
         CompanionWork w = owner.work;
-        if (w.phase == CompanionWork.Phase.EXPEDITION && (w.expedition.fleeing() || w.expedition.active() && owner.getHealth() <= CompanionCaveSense.HEALTH_VERY)) return false;
-        if (owner.level() instanceof ServerLevel level) for (UUID id : pending) if (chaseable(level, id)) return true;
-        return false;
+        return w.phase == CompanionWork.Phase.EXPEDITION && (w.expedition.fleeing() || w.expedition.active() && owner.getHealth() <= CompanionCaveSense.HEALTH_VERY);
     }
     /** The pickup shares the melee goal's priority: once it runs it keeps him walking after a drop while the foe he is fighting strikes. */
     private boolean foeOnHim() {
@@ -389,7 +381,8 @@ final class CompanionLoot {
         if (!(owner.level() instanceof ServerLevel level)) return;
         if (target == null || !target.isAlive() || !pending.contains(target.getUUID()) || unreachable.contains(target.getUUID())) {
             target = pending.stream().filter(id -> chaseable(level, id)).map(level::getEntity).filter(e -> e instanceof ItemEntity).map(e -> (ItemEntity)e)
-                    .min(java.util.Comparator.comparingDouble(owner::distanceToSqr)).orElse(null);
+                    // Those not tried yet go first: the retries of a near pile would keep the rest waiting past the whole wait.
+                    .min(java.util.Comparator.<ItemEntity, Boolean>comparing(item -> patience.wasTried(item.getUUID())).thenComparingDouble(owner::distanceToSqr)).orElse(null);
             chaseFrom = target == null ? null : target.position();
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
@@ -408,9 +401,10 @@ final class CompanionLoot {
         if (farRoute && path != null && level.getGameTime() < farUntil && (farMoved == null || owner.position().distanceToSqr(farMoved) > .7 * .7)) { farMoved = owner.position(); lastProgress = level.getGameTime(); }
         // A drop floating on the water rises to the surface and drifts with the current: while it is moving, the chase is
         // keeping up with it, not stuck, and it gets the patience of a routed drop instead of sixteen ticks.
-        int patience = path == null && !target.isInWater() ? 16 : 45;
-        if (level.getGameTime() - lastProgress > patience) {
+        int limit = path == null && !target.isInWater() ? 16 : 45;
+        if (level.getGameTime() - lastProgress > limit) {
             UUID id = target.getUUID();
+            patience.tried(id);
             if (attempts.merge(id, 1, Integer::sum) >= 3) giveUpFromHere(level, id);
             retryAt.put(id, level.getGameTime() + 20);
             target = null; owner.work.route.stop(); return;
@@ -702,7 +696,11 @@ final class CompanionLoot {
      * the player's things he dropped) is his to fetch all the same.
      */
     private boolean behindThePlug(ItemEntity item) {
-        if (owner.work.expedition.active() || !CompanionExpeditionRetreat.shutOut(owner, item.blockPosition())) return false;
+        return !owner.work.expedition.active() && underPlug(item);
+    }
+    /** Below the standing plug and none of a death's things, whether or not he is on a trip. */
+    private boolean underPlug(ItemEntity item) {
+        if (!CompanionExpeditionRetreat.shutOut(owner, item.blockPosition())) return false;
         CompoundTag data = item.getPersistentData();
         return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
     }
@@ -742,5 +740,5 @@ final class CompanionLoot {
     void shun(UUID id, long until) { shunned.put(id, until); }
     void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
     void resumeCollection() { collecting = true; }
-    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; barren = 0; closest = Double.MAX_VALUE; broken.clear(); pause(); }
+    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; patience.clear(); pause(); }
 }
