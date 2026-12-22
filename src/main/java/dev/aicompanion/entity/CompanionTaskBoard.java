@@ -46,7 +46,7 @@ public final class CompanionTaskBoard {
             case "cancel_work" -> {
                 if (shown.work() <= 0 || c.activeWorkId() != shown.work()) return;
                 if (c.goals().ownsWork(shown.work())) c.goals().cancel();
-                else if (c.autonomy().running()) c.autonomy().setEnabled(false);
+                else if (c.autonomy().running()) c.autonomy().cancelDeed();
                 else c.stopGatheringForPlayer();
             }
             case "cancel_autonomy" -> { if (shown.autonomous()) c.autonomy().setEnabled(false); }

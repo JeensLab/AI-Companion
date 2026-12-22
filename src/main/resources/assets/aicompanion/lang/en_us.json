@@ -46,6 +46,7 @@
   "config.aicompanion.make_room": "Steps out of the way",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.chop_help": "Help with chopping",
   "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
   "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
