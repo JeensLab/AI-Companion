@@ -91,6 +91,9 @@ final class CompanionSmeltWords {
     private static final Pattern REST = Pattern.compile("(?U)\\b(?:остальн|друг|проч)\\p{L}*");
     /** «Не больше 5 железа», «железа 5 максимум»: an upper limit, not the number to smelt. */
     private static final Pattern CAP = Pattern.compile("(?U)\\b(?:не (?:больше|более|выше)|максимум|самое большее|до(?=\\s+\\d))\\b");
+    /** «Железо и золото не больше 5» is of both, as with a comma; «железо и золота не больше 5» is of the gold alone. */
+    private static final Pattern SHARED_CAP = Pattern.compile("(?U)\\b(?!\\p{L}*[^аыи\\s]\\s+и\\s+\\p{L}*[аыи]\\s)(?:" + String.join("|", KINDS.stream().map(Kind::words).toList())
+            + ")\\s+и\\s+(?:" + String.join("|", KINDS.stream().map(Kind::words).toList()) + ")(?=\\s+" + CAP.pattern().substring(4) + ")");
     /** «Всего 5 штук», «5 в сумме»: of all the steps together. «Всего 5 железа» is only that much iron. */
     private static final Pattern TOTAL = Pattern.compile("(?U)\\b(?:в сумме|суммарно|итого|вместе|в общей сложности|всего(?!(?:\\s+\\S+)?\\s+(?:"
             + String.join("|", KINDS.stream().map(Kind::words).toList()) + ")\\b))\\b");
@@ -256,7 +259,7 @@ final class CompanionSmeltWords {
         clean = REMAINDER.matcher(LEAVE.matcher(clean).replaceAll(" xneg xleave ")).replaceAll("$1 xleave ");
         clean = NOT_AN_AMOUNT.matcher(clean).replaceAll(" ");
         if (!clean.contains("xleave")) clean = AT_LEAST.matcher(clean).replaceAll(" ");
-        clean = addUp(clean);
+        clean = SHARED_CAP.matcher(addUp(clean)).replaceAll("$0,");
         clean = BAN.matcher(NOT_ALL.matcher(clean).replaceAll(" xneg все ")).replaceAll(" xneg ");
         clean = EXCEPT.matcher(clean).replaceAll(" xexcept ");
         Words said = new Words();

@@ -410,7 +410,7 @@ public final class CompanionSmeltWordsTests {
         // One number of several steps is their sum, unless it is «по».
         for (String order : new String[] {"сплавь 5 руды", "сплавь железо и золото, всего 5 штук", "сплавь железо и золото всего 5",
                 "сплавь железо и золото, в сумме 5", "сплавь железо и золото, 5 в сумме", "сплавь железо и золото, вместе не больше 5",
-                "сплавь железо и золото, не больше 5", "переплавь железо и золото, 5 штук", "сплавь руды не больше 5",
+                "сплавь железо и золото, не больше 5", "сплавь железо и золото не больше 5", "сплавь железо и золото максимум 5", "переплавь железо и золото, 5 штук", "сплавь руды не больше 5",
                 "сплавь 5 железа и золота в сумме", "сплавь всего 5 руды"}) {
             refused(order, List.of(iron5, gold5), wrong);
             refused(order, List.of(iron, gold5), wrong);
@@ -434,6 +434,8 @@ public final class CompanionSmeltWordsTests {
             refused(order, List.of(iron), wrong);
         }
         kept("сплавь 5 железа и ещё 3 золота", List.of(iron5, gold3), wrong);
+        kept("сплавь железо и золота не больше 5", List.of(iron, gold5), wrong);
+        kept("сплавь железо, золота не больше 5", List.of(iron, gold5), wrong);
         // An upper limit is no exact number.
         for (String order : new String[] {"сплавь не больше 5 железа", "сплавь максимум 5 железа", "сплавь 5 железа максимум",
                 "сплавь до 5 железа", "переплавь не более пяти железа", "сплавь железа не выше 5"}) {
