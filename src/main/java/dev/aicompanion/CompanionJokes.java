@@ -30,6 +30,10 @@ public final class CompanionJokes {
         return minimum + Math.floorMod((long) jitter, minimum + 1);
     }
     public boolean due(long now, int minutes) { return now >= lastJoke + gap(minutes, delayJitter); }
+    /** Check without taking a joke or starting the next interval. The player's local bank may be empty. */
+    public boolean available(long now, int minutes) {
+        return due(now, minutes) && bank.stream().anyMatch(joke -> eligible(joke, now));
+    }
     public static int weight(Joke joke, Set<Theme> surroundings, Set<Theme> recent) {
         if (joke.themes().stream().anyMatch(recent::contains)) return 5;
         return joke.themes().stream().anyMatch(surroundings::contains) ? 3 : 1;

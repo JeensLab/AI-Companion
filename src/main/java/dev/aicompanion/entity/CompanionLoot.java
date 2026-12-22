@@ -556,6 +556,16 @@ final class CompanionLoot {
     /** Picked up of one ground, loose or soil. */
     int collected(CompanionGround ground) { return ground == CompanionGround.SOIL ? collectedSoil : collectedLoose[ground.ordinal()]; }
     int collectedLoose() { int total = 0; for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose()) total += collectedLoose[ground.ordinal()]; return total; }
+    /** What a gather order counts as its progress; -1 for an order with no measurable stock. */
+    int collected(String action) {
+        return switch (action) {
+            case "gather_wood" -> collectedLogs();
+            case "gather_stone" -> collectedStone();
+            case "gather_dirt" -> collectedSoil();
+            case "gather_loose" -> collectedLoose();
+            default -> -1;
+        };
+    }
     int incoming(CompanionGround ground) { return incoming(ground::counts); }
     int incoming(java.util.function.Predicate<ItemStack> matches) {
         if (!(owner.level() instanceof ServerLevel level)) return 0;
@@ -611,12 +621,24 @@ final class CompanionLoot {
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
                 && (owner.work.job != CompanionWork.Job.GIVE || owner.distanceToSqr(item) < GIVE_REACH * GIVE_REACH)
-                && !rubbleFarBelow(item)
+                && !rubbleFarBelow(item) && !behindThePlug(item)
                 && owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)));
     }
     /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
     private boolean rubbleFarBelow(ItemEntity item) {
         return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());
+    }
+    /**
+     * The trip ended by a retreat and the plug of it still stands over his stairs: a drop of his below the plug is left lying, whatever it is. The way to it
+     * is down his stairs past the mobs the plug shut out (run h2b-s7/descent, ticket 159: eighteen health again, he went down for his diorite and died).
+     * The next trip takes the plug out and takes the drops up with the rest. Only in the Overworld and only what lies in the mine's own column below the
+     * plug ({@link CompanionMineSite#belowPlug}): a drop elsewhere on lower ground is none of the plug's business. What he lost at death (his own things,
+     * the player's things he dropped) is his to fetch all the same.
+     */
+    private boolean behindThePlug(ItemEntity item) {
+        if (owner.work.expedition.active() || !CompanionExpeditionRetreat.shutOut(owner, item.blockPosition())) return false;
+        CompoundTag data = item.getPersistentData();
+        return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
     }
     private static boolean rubble(ItemStack stack) { return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || CompanionExpeditionDig.spare(stack) && !stack.is(Items.RAW_COPPER) || stack.is(Items.CARROT) || stack.is(Items.POTATO); }
     private static final int RUBBLE_DEPTH = 3;
