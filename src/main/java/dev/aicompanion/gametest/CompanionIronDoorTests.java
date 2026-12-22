@@ -526,15 +526,35 @@ public final class CompanionIronDoorTests {
 
     /**
      * A lone iron door the player sets down himself in a stronghold (the real placing from his hand, no chest or bed by it: a door alone
-     * does not make a building) is his: not broken, a wall. Review of 6dea7cb5: it was broken on the 49th tick. Set inside a prison hall with no building by it, it
-     * would be broken: the price of telling the hall's doors by the piece alone.
+     * does not make a building) is his: not broken, a wall. Review of 6dea7cb5: it was broken on the 49th tick.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void anIronDoorThePlayerSetDownInAStrongholdIsNeverBroken(GameTestHelper h) {
+        theDoorSetDownByThePlayerStands(h, () -> inStructure(h, BuiltinStructures.STRONGHOLD));
+    }
+
+    /** The same in a prison hall, in place of the door the world made there. Review of 6c12025c: it was broken on the 49th tick. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorThePlayerSetDownInPlaceOfAPrisonCellsIsNeverBroken(GameTestHelper h) {
+        theDoorSetDownByThePlayerStands(h, () -> inPrisonHall(h));
+    }
+
+    /** A door in a prison hall, but not where the world makes one, is a player's whoever set it down and whenever: nothing recorded, not broken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorElsewhereInAPrisonHallIsNeverBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inPrisonHall(h, 1);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        h.onEachTick(() -> h.assertTrue(doorStands(h), "The door was broken though the world makes none in that cell"));
+        h.runAfterDelay(400, h::succeed);
+    }
+
+    private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure) {
         CompanionEntity c = arena(h, 0);
         h.setBlock(DOOR, Blocks.AIR);
         h.setBlock(DOOR.above(), Blocks.AIR);
-        inStructure(h, BuiltinStructures.STRONGHOLD);
+        structure.run();
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         ServerPlayer owner = owner(h, c);
         placeOwner(h, owner, WALL + 2);
@@ -622,21 +642,27 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
-    /** The door's two cells lie in a prison hall of a stronghold, the one piece of a stronghold with iron doors made with no button. */
-    private static void inPrisonHall(GameTestHelper h) { inStructure(h, BuiltinStructures.STRONGHOLD, true); }
+    /** The door stands where a prison hall of a stronghold has one of its two doors, the only iron doors of a stronghold made with no button. */
+    private static void inPrisonHall(GameTestHelper h) { inPrisonHall(h, 0); }
 
-    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) { inStructure(h, key, false); }
+    /** The same hall moved by {@code shift} blocks along the wall: the door stands in it, not in the cell of one of its doors. */
+    private static void inPrisonHall(GameTestHelper h, int shift) {
+        // Turned west: its length runs along x, its doors are at (4, 1, 2) and (4, 1, 8) of it.
+        BlockPos at = h.absolutePos(DOOR).south(shift);
+        inStructure(h, BuiltinStructures.STRONGHOLD, new BoundingBox(at.getX() - 8, at.getY() - 1, at.getZ() - 4, at.getX() + 2, at.getY() + 3, at.getZ() + 4));
+    }
 
-    /** The door's two cells are pieces of a structure of the world (one block each, as the world's generation would have them): {@code prison} ones of a prison hall. */
-    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key, boolean prison) {
+    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key) { inStructure(h, key, null); }
+
+    /** The door's two cells are pieces of a structure of the world (one block each, as the world's generation would have them): {@code hall}, the box of a prison hall, instead. */
+    private static void inStructure(GameTestHelper h, ResourceKey<Structure> key, BoundingBox hall) {
         var level = h.getLevel();
         var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(key);
         var pieces = new java.util.ArrayList<net.minecraft.world.level.levelgen.structure.StructurePiece>();
         BlockPos at = h.absolutePos(DOOR);
         var chunk = level.getChunkAt(at);
         for (BlockPos cell : new BlockPos[]{at, at.above()}) {
-            pieces.add(prison ? new StrongholdPieces.PrisonHall(0, RandomSource.create(1), new BoundingBox(cell), Direction.WEST)
-                    : new BuriedTreasurePieces.BuriedTreasurePiece(cell));
+            pieces.add(hall != null ? new StrongholdPieces.PrisonHall(0, RandomSource.create(1), hall, Direction.WEST) : new BuriedTreasurePieces.BuriedTreasurePiece(cell));
             level.getChunkAt(cell).addReferenceForStructure(structure, chunk.getPos().toLong());
         }
         chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0, new PiecesContainer(pieces)));
