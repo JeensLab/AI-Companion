@@ -9,11 +9,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -64,7 +67,10 @@ public final class CompanionInstantLines {
                 "Гроза началась, небо совсем почернело.", "Ну и погодка, гроза прямо над нами.")),
         /** Said of rain and of snow alike. */
         RAIN_OVER(false, 20 * 60 * 5, null, List.of("О, всё, перестало.", "Кажется, распогодилось.",
-                "Ну наконец-то, прояснилось.", "Вроде кончилось, красота."));
+                "Ну наконец-то, прояснилось.", "Вроде кончилось, красота.")),
+        /** A blast near him that hurt neither him nor the player; its pause is kept by CompanionWorldTalk, for say() keeps none. */
+        BLAST(true, 20 * 60 * 2, null, List.of("Ого, где-то рвануло!", "Ничего себе бахнуло!",
+                "Что-то там здорово грохнуло!", "Ух, аж уши заложило!"));
 
         final boolean warning;
         /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */
@@ -156,5 +162,17 @@ public final class CompanionInstantLines {
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, bolt.getBoundingBox().inflate(SIGHT),
                 companion -> companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
             companion.social.line(Event.LIGHTNING);
+    }
+
+    /** A blast nearby, not a gust of a wind charge: every companion within thirty-two blocks may have a word once it is over. */
+    public static void blown(ExplosionEvent.Detonate event) {
+        var blast = event.getExplosion();
+        // ponytail: every end crystal's blast is taken for the fight's own, one a player set down too; telling them apart is by its base.
+        if (!(event.getLevel() instanceof ServerLevel level) || blast.getBlockInteraction() == Explosion.BlockInteraction.TRIGGER_BLOCK
+                || blast.getDirectSourceEntity() instanceof EndCrystal) return;
+        var at = blast.center();
+        for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(SIGHT),
+                companion -> companion.position().distanceToSqr(at) <= SIGHT * SIGHT))
+            companion.social.world.heardBlast();
     }
 }

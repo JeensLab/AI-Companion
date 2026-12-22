@@ -16,15 +16,24 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.TntBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * His ready words on the weather, with no model request. The weather is the world's, one for all, so every scene of it has a
- * batch of its own and puts the weather back after it.
+ * His ready words on the weather and on a blast, with no model request. The weather is the world's, one for all, so every scene
+ * of it has a batch of its own and puts the weather back after it. A blast is heard by every companion within thirty-two blocks,
+ * the neighbour arena's too: each blast scene is alone in its batch, and the blasts that are to be heard by nobody go off over
+ * his head, not towards a neighbour.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -142,6 +151,107 @@ public final class CompanionWorldTalkTests {
                     said(h, c, 1, Event.SNOW);
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_blast", timeoutTicks = 100, skyAccess = true)
+    public static void aBlastNearbyGetsOneReadyWordInAWhile(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> blast(h, c, 0, 24, 0)).thenIdle(3)
+                .thenExecute(() -> {
+                    String line = c.socialObservation();
+                    h.assertTrue(c.socialSequence() == 1 && CompanionConversation.isWarning(line), "No word on a blast: " + line);
+                    h.assertTrue(Event.BLAST.lines().contains(CompanionConversation.stripLine(line)), "Not a blast line: " + line);
+                    blast(h, c, 0, 24, 0);
+                }).thenIdle(3)
+                .thenExecute(() -> silent(h, c, 1, "A second blast got a second word at once"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_blast_hurt_player", timeoutTicks = 200, skyAccess = true)
+    public static void aBlastThatHurtThePlayerIsNoMatterForARemark(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        p.setGameMode(GameType.SURVIVAL);
+        // A player just joined cannot be hurt for three seconds.
+        h.startSequence().thenIdle(70)
+                .thenExecute(() -> blast(h, c, p.getX() - c.getX() - 1, 0, p.getZ() - c.getZ())).thenIdle(3)
+                .thenExecute(() -> {
+                    h.assertTrue(p.getHealth() < p.getMaxHealth(), "The blast did not hurt the player");
+                    silent(h, c, 0, "Joked at a blast that hurt the player");
+                    // The pause was not spent on the silence.
+                    p.hurtTime = 0;
+                    blast(h, c, 0, 24, 0);
+                }).thenIdle(3)
+                .thenExecute(() -> said(h, c, 1, Event.BLAST))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_blast_hurt_him", timeoutTicks = 100, skyAccess = true)
+    public static void aBlastThatHurtHimIsNoMatterForARemark(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> blast(h, c, 1.2, 0, 0)).thenIdle(3)
+                .thenExecute(() -> {
+                    h.assertTrue(c.getHealth() < c.getMaxHealth(), "The blast did not hurt him");
+                    h.assertFalse(Event.BLAST.lines().contains(CompanionConversation.stripLine(c.socialObservation())),
+                            "Joked at a blast that hurt him: " + c.socialObservation());
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_blast_quiet", timeoutTicks = 100, skyAccess = true)
+    public static void noWordOnAFarBlastAGustACrystalOrWithSpeechOff(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        var level = h.getLevel();
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> blast(h, c, 0, 40, 0)).thenIdle(3)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Heard a blast forty blocks away");
+                    var at = c.position().add(0, 24, 0);
+                    // A wind charge's gust is no blast.
+                    level.explode(null, at.x, at.y, at.z, 1F, Level.ExplosionInteraction.TRIGGER);
+                }).thenIdle(3)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Took a gust for a blast");
+                    // A crystal of the dragon's fight, shot by his own arrows.
+                    var at = c.position().add(0, 24, 0);
+                    var crystal = EntityType.END_CRYSTAL.create(level);
+                    crystal.moveTo(at.x, at.y, at.z);
+                    level.explode(crystal, at.x, at.y, at.z, 1F, Level.ExplosionInteraction.NONE);
+                }).thenIdle(3)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Spoke of a crystal of the fight");
+                    c.setLifestyle(false, false);
+                    blast(h, c, 0, 24, 0);
+                }).thenIdle(3)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Spoke with talking on his own off");
+                    c.setLifestyle(false, true);
+                    blast(h, c, 0, 24, 0);
+                }).thenIdle(3)
+                .thenExecute(() -> said(h, c, 1, Event.BLAST))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_blast_warned", timeoutTicks = 100, skyAccess = true)
+    public static void aBlastWhileAFuseWarningIsStillHeardGetsNoWord(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        BlockPos tnt = h.absolutePos(new BlockPos(19, 1, 16));
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> {
+                    TntBlock.explode(h.getLevel(), tnt);
+                    h.getLevel().getEntitiesOfClass(PrimedTnt.class, new AABB(tnt).inflate(2)).forEach(PrimedTnt::discard);
+                    h.assertTrue(c.socialSequence() == 1, "No TNT warning: " + c.socialObservation());
+                    blast(h, c, 0, 24, 0);
+                }).thenIdle(3)
+                .thenExecute(() -> silent(h, c, 1, "Spoke over a warning still being heard"))
+                .thenSucceed();
+    }
+
+    /** A blast that breaks nothing, at an offset from him. */
+    private static void blast(GameTestHelper h, CompanionEntity c, double dx, double dy, double dz) {
+        Vec3 at = c.position().add(dx, dy, dz);
+        h.getLevel().explode(null, at.x, at.y, at.z, 1F, Level.ExplosionInteraction.NONE);
     }
 
     /** His next look at the world, with the pause between two remarks run out and no topic seen. */

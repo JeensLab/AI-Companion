@@ -152,6 +152,7 @@ final class CompanionSocial {
     }
     void tick() {
         tickUrgent();
+        world.answerBlast(this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
