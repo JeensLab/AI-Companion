@@ -51,19 +51,20 @@ public final class CompanionFillerLines {
      * request that is known to fail, not four. A synthesis that fails to even start, as a key Inworld cannot put in a header does, is
      * a failure like any other and never reaches the player's message. Only the class names of errors are reported, never their text,
      * which may hold the key. A line still being made when the settings change is kept if it comes, but it neither goes on with the
-     * lines of the former settings nor touches the pause of the new ones.
+     * lines of the former settings nor touches the pause of the new ones. {@code settingsNow} is asked before each further line: null
+     * (the filler or the voice is off) or other settings order nothing, even when the player wrote nothing since he changed them.
      */
-    public synchronized void prepare(String voice, String settings, Function<String, CompletableFuture<byte[]>> synthesize) {
+    public synchronized void prepare(String voice, String settings, Supplier<String> settingsNow, Function<String, CompletableFuture<byte[]>> synthesize) {
         this.settings = settings;
         if (failedSettings != null) {
             if (failedSettings.equals(settings) && clock.getAsLong() - failedAt < RETRY_MS) return;
             failedSettings = null;
         }
-        order(voice, settings, synthesize);
+        order(voice, settings, settingsNow, synthesize);
     }
 
     /** The next line of {@code voice} that has no audio, unless one of them is being made. */
-    private void order(String voice, String settings, Function<String, CompletableFuture<byte[]>> synthesize) {
+    private void order(String voice, String settings, Supplier<String> settingsNow, Function<String, CompletableFuture<byte[]>> synthesize) {
         for (String line : LINES) if (audio.containsKey(voice + line) && !audio.get(voice + line).isDone()) return;
         for (String line : LINES) {
             if (audio.containsKey(voice + line)) continue;
@@ -74,7 +75,7 @@ public final class CompanionFillerLines {
             made.whenComplete((wav, error) -> {
                 synchronized (this) {
                     if (error != null) { if (audio.remove(voice + line, made)) failed(settings, "synthesis_failed", error); }
-                    else if (settings.equals(this.settings) && failedSettings == null) order(voice, settings, synthesize);
+                    else if (settings.equals(this.settings) && failedSettings == null && settings.equals(settingsNow.get())) order(voice, settings, settingsNow, synthesize);
                 }
             });
             return;

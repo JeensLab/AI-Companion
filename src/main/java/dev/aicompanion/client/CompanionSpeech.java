@@ -88,10 +88,16 @@ public final class CompanionSpeech {
         String key = OpenRouterConfig.speechKey(provider).get().trim();
         SpeechEngine engine = engine(provider, key);
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
-        // A failure is not retried before this changes: the voice, the provider or the key. Only its hash, never the key itself.
-        String settings = Integer.toHexString((provider + "|" + voice + key).hashCode());
-        FILLERS.prepare(voice, settings, line -> synthesize(engine, line, key, voiceId, ""));
+        FILLERS.prepare(voice, fillerSettingsNow(), CompanionSpeech::fillerSettingsNow, line -> synthesize(engine, line, key, voiceId, ""));
         return voice;
+    }
+
+    /** A failure is not retried before this changes: the voice, the provider or the key. Only its hash, never the key itself; null when the filler is off. */
+    private static String fillerSettingsNow() {
+        String voice = fillerVoiceNow();
+        if (voice == null || !OpenRouterConfig.THINKING_SOUND.get()) return null;
+        SpeechProvider provider = OpenRouterConfig.SPEECH_PROVIDER.get();
+        return Integer.toHexString((provider + "|" + voice + OpenRouterConfig.speechKey(provider).get().trim()).hashCode());
     }
 
     /** The voice he would speak with now, as the filler keys it; null when speech is off or has no voice. */

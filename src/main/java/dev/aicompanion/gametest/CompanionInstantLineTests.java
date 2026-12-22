@@ -333,14 +333,14 @@ public final class CompanionInstantLineTests {
         var moment = new Moment();
         moment.voice = "inworld|Ashley|";
         try {
-            fillers.prepare("inworld|Ashley|", "k1", line -> { throw new IllegalArgumentException("Illegal header value: ключ-тест"); });
+            fillers.prepare("inworld|Ashley|", "k1", () -> "k1", line -> { throw new IllegalArgumentException("Illegal header value: ключ-тест"); });
         } catch (RuntimeException error) { h.fail("The synthesis error got out of the preparation: " + error); return; }
         h.assertTrue(reports.equals(java.util.List.of("synthesis_not_started:IllegalArgumentException")), "Not the class name only: " + reports);
         h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> {
             h.fail("A line that never started was played"); return null;
         }) == null, "A line was said with no audio");
         var asked = new java.util.ArrayList<String>();
-        fillers.prepare("inworld|Ashley|", "k2", line -> { asked.add(line); return java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}); });
+        fillers.prepare("inworld|Ashley|", "k2", () -> "k2", line -> { asked.add(line); return java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}); });
         h.assertTrue(asked.size() == 4, "The lines were not tried again with another key: " + asked);
         h.assertTrue(fillers.say("inworld|Ashley|", moment.wanted(), new java.util.Random(1), (line, wav, mayStart) -> java.util.concurrent.CompletableFuture.completedFuture(null)) != null,
                 "No line was said after the second try");
@@ -351,7 +351,7 @@ public final class CompanionInstantLineTests {
     private static int ordered(dev.aicompanion.client.CompanionFillerLines fillers, String settings,
             java.util.function.Function<String, java.util.concurrent.CompletableFuture<byte[]>> made) {
         var asked = new int[1];
-        fillers.prepare("inworld|Ashley|", settings, line -> { asked[0]++; return made.apply(line); });
+        fillers.prepare("inworld|Ashley|", settings, () -> settings, line -> { asked[0]++; return made.apply(line); });
         return asked[0];
     }
 
@@ -416,8 +416,8 @@ public final class CompanionInstantLineTests {
             var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> 0, (reason, error) -> { });
             var late = new java.util.concurrent.CompletableFuture<byte[]>();
             int[] a = {0}, b = {0};
-            Runnable toA = () -> fillers.prepare("A|", "a", line -> a[0]++ == 0 ? late : java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
-            Runnable toB = () -> fillers.prepare("B|", "b", line -> { b[0]++; return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()); });
+            Runnable toA = () -> fillers.prepare("A|", "a", () -> "a", line -> a[0]++ == 0 ? late : java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+            Runnable toB = () -> fillers.prepare("B|", "b", () -> "b", line -> { b[0]++; return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()); });
             toA.run(); toB.run(); toB.run();
             h.assertTrue(a[0] == 1 && b[0] == 1, "Before the late line: A " + a[0] + ", B " + b[0]);
             if (ready) late.complete(new byte[] {1}); else late.completeExceptionally(new IllegalStateException());
@@ -426,6 +426,25 @@ public final class CompanionInstantLineTests {
             h.assertTrue(b[0] == 1, "The late line of the former voice ended the pause of the new one: " + b[0]);
             toA.run();
             h.assertTrue(a[0] == (ready ? 4 : 5), "Back at the former voice its lines are not made: " + a[0]);
+        }
+        h.succeed();
+    }
+
+    /**
+     * #453 review: the player changed the voice or the key, or turned «Хм.» off, while a line was being made and wrote nothing since:
+     * the finished line orders no more with the former settings.
+     */
+    @GameTest(template = "empty")
+    public static void aLineReadyAfterTheSettingsChangedOrdersNoMore(GameTestHelper h) {
+        for (String now : new String[] {"b", null, "a"}) {
+            var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> 0, (reason, error) -> { });
+            var late = new java.util.concurrent.CompletableFuture<byte[]>();
+            int[] orders = {0};
+            String[] settings = {"a"};
+            fillers.prepare("A|", "a", () -> settings[0], line -> orders[0]++ == 0 ? late : java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+            settings[0] = now;
+            late.complete(new byte[] {1});
+            h.assertTrue(orders[0] == ("a".equals(now) ? 4 : 1), "With the settings " + now + " now the line of \"a\" ordered " + orders[0] + " lines in all");
         }
         h.succeed();
     }
@@ -475,7 +494,7 @@ public final class CompanionInstantLineTests {
     /** The first try of {@code fillers} in a moment: the start check it hands to the player, null when it plays nothing. */
     private static java.util.function.BooleanSupplier handedStartCheck(Moment moment) {
         var fillers = new dev.aicompanion.client.CompanionFillerLines();
-        fillers.prepare("windows|ru|", "k", line -> java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+        fillers.prepare("windows|ru|", "k", () -> "k", line -> java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
         var check = new java.util.function.BooleanSupplier[1];
         fillers.say("windows|ru|", moment.wanted(), new java.util.Random(2), (line, wav, mayStart) -> { check[0] = mayStart; return java.util.concurrent.CompletableFuture.completedFuture(null); });
         return check[0];
