@@ -126,7 +126,7 @@ final class CompanionRecovery {
             int busy = owner.work.route.busyAnswers();
             boolean none = owner.work.route.toCells(java.util.Set.of(intent), 1) == null;
             // This tick's cells went elsewhere: not an answer, asked again next tick.
-            if (owner.work.route.busyAnswers() != busy) return missing || stalled < DUE - 1;
+            if (owner.work.route.busyAnswers() != busy) return missing && intent.equals(checkedIntent) || stalled < DUE - 1;
             checkedIntent = intent.immutable(); nextRouteCheck = now + 20;
             missing = none;
         }

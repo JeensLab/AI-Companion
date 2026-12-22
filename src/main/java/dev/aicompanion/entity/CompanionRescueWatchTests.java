@@ -46,17 +46,27 @@ public final class CompanionRescueWatchTests {
     /** A goal he can walk to, however long he stands: the count begins anew at every answer, no rescue. */
     @GameTest(template = "tall_tree", timeoutTicks = 260)
     public static void aLongStandWithAWayToTheGoalIsNoTrap(GameTestHelper h) {
-        neverDue(h, false, tick -> new BlockPos(24, 6, 16));
+        neverDue(h, Integer.MAX_VALUE, tick -> new BlockPos(24, 6, 16));
     }
 
     /** A goal in the air that shifts every tick (a player flying by) while other searches take the tick's cells: no search of it ends, and no answer is not "no way". */
     @GameTest(template = "tall_tree", timeoutTicks = 260)
     public static void aGoalThatShiftsBeforeAnyAnswerIsNoTrap(GameTestHelper h) {
-        neverDue(h, true, tick -> new BlockPos(tick % 30 + 1, 14 + tick / 30, 24));
+        neverDue(h, 0, tick -> new BlockPos(tick % 30 + 1, 14 + tick / 30, 24));
     }
 
-    /** {@code crowded}: another search each tick leaves too few of its cells for the watch to finish one. */
-    private static void neverDue(GameTestHelper h, boolean crowded, java.util.function.IntFunction<BlockPos> goal) {
+    /** "No way" was the answer for a stone he has left: the next goal, never searched to the end, does not inherit it (review of #473). */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void noWayToOneGoalIsNoAnswerForTheNext(GameTestHelper h) {
+        for (int x = 18; x <= 20; x++) for (int z = 15; z <= 17; z++) for (int y = 6; y <= 8; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        neverDue(h, LEFT + 16, tick -> tick < LEFT ? new BlockPos(19, 7, 16) : tick < LEFT + 16 ? new BlockPos(16, 6, 26) : new BlockPos(tick % 30 + 1, 14 + tick / 30, 24));
+    }
+
+    /** The tick he steps a block aside, and his stand is counted anew: after the first answer, before the rescue is due. */
+    private static final int LEFT = 40;
+
+    /** From tick {@code crowdedFrom} on another search each tick leaves too few of its cells for the watch to finish one. */
+    private static void neverDue(GameTestHelper h, int crowdedFrom, java.util.function.IntFunction<BlockPos> goal) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= 5; y++)
             h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : Blocks.STONE);
         CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 6, 16);
@@ -69,8 +79,9 @@ public final class CompanionRescueWatchTests {
                 oleg.setNoAi(true); oleg.gatheringDirt = true;
                 before[0] = CompanionNavigation.meterOf(oleg).nodes();
             }
+            if (stood[0] == LEFT) oleg.setPos(oleg.position().add(0, 0, 1));
             oleg.movementIntent(h.absolutePos(goal.apply(stood[0])));
-            if (crowded) {
+            if (stood[0] >= crowdedFrom) {
                 oleg.work.route.toCells(java.util.Set.of(h.absolutePos(new BlockPos(stood[0] % 30 + 1, 22 + stood[0] / 30, 4))), 1);
                 // A block changed near him: what that search walked through is no answer for the next one.
                 h.setBlock(new BlockPos(12, 6, 12), stood[0] % 2 == 0 ? Blocks.STONE : Blocks.AIR);
@@ -81,7 +92,7 @@ public final class CompanionRescueWatchTests {
             h.assertTrue(!oleg.recovery.canStart(), "The rescue is due after " + stood[0] + " ticks with no answer that there is no way");
             if (stood[0] == 150) {
                 h.assertTrue(CompanionNavigation.meterOf(oleg).nodes() > before[0], "No way was ever looked for");
-                h.assertTrue(crowded == busy[0] > 50, "Unanswered searches: " + busy[0]);
+                h.assertTrue(crowdedFrom < 150 == busy[0] > 50, "Unanswered searches: " + busy[0]);
                 h.succeed();
             }
         });
