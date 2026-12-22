@@ -3,15 +3,17 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionOre;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * «Выкопай всю руду», «добудь всё железо, что видишь», «набери всю воду» (ticket 52): the ore step takes no number and the water every
  * empty bucket (PlannedAction.ALL_CARRIED). Only «всю», «всё», «весь» said of the ore itself count: «сколько сможешь» and «много» stay
- * one order's worth, the model's own number stays when the player said it, and «всё» of something else («переплавь всё железо», «ну всё») takes nothing.
+ * one order's worth, a number he put on the ore limits it, and «всё» of something else («переплавь всё железо», «ну всё») takes nothing.
  */
 final class CompanionAllOrders {
     private static final String ALL = "(?:всю|все|весь)";
@@ -45,73 +47,147 @@ final class CompanionAllOrders {
     /** A verb that tells of something else: the past («потратил», «кончилось»), a reflexive present, «ушел», «нет». */
     private static final Pattern OTHER_VERB = Pattern.compile("(?U)\\b(?:\\p{L}{2,}[аяиыуе]л[аои]?(?:сь|ся)?|\\p{L}+[шс]л[аои](?:сь)?|\\p{L}+(?:ется|ится|ются|ятся)|ушел|нет)\\b");
 
+    /*
+     * The numbers in the player's words (PR #472 reviews). «Всё» stands only when every one of them is surely of something else:
+     * a distance or a time, another thing, another work. One said of this thing is its limit; one that cannot be placed is asked.
+     */
+    private static final String UNIT = "(?:штук\\p{L}*|шт|блок\\p{L}*|блочк\\p{L}*|кус\\p{L}*|слит\\p{L}*)";
+    private static final String ADJECTIVE = "\\p{L}+(?:ых|их|ые|ие|ую|юю|ый|ий|ой|ей|ого|его)";
+    private static final String BUCKETS = "(?:ведр\\p{L}*|ведер|вод[ыу])";
+    /** Things that are counted beside the ore; the other ores are added to them. */
+    private static final String THINGS = "факел\\p{L}*|кирк\\p{L}*|кирок|топор\\p{L}*|меч\\p{L}*|лопат\\p{L}*|зомби|скелет\\p{L}*|крипер\\p{L}*"
+            + "|листв\\p{L}*|земл\\p{L}*|камн\\p{L}*|камен\\p{L}*|булыжник\\p{L}*|песк\\p{L}*|грави\\p{L}*|дерев\\p{L}*|бревн\\p{L}*|бревен|доск\\p{L}*|досок"
+            + "|палк\\p{L}*|палок|мяс\\p{L}*|хлеб\\p{L}*|сундук\\p{L}*|печ\\p{L}*";
+    private static final Pattern DISTANCE_BEFORE = Pattern.compile("(?U)\\b(?:радиус\\p{L}*|дальше(?:,?\\s+чем)?|расстоян\\p{L}*|глубин\\p{L}*"
+            + "|высот\\p{L}*|уровн\\p{L}*|отход\\p{L}*|отойд\\p{L}*|отойти|пройд\\p{L}*|пройти|спуст\\p{L}*|спуска\\p{L}*|подним\\p{L}*)(?:\\s+\\p{L}+){0,3}\\s+$");
+    /** «Копай до 20»: a height. «До 20 блоков» is an amount. */
+    private static final Pattern DOWN_TO = Pattern.compile("(?U)\\bкопай(?:те)?\\s+до\\s+$");
+    private static final Pattern DISTANCE_AFTER = Pattern.compile("(?U)^\\s*(?:(?:минут|секунд|час|утра|вечера|ночи|дня|дней|метр)\\p{L}*"
+            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?(?:вниз|вверх|вокруг|отсюда|от)\\b)");
+    /** «В 20 блоках», «за 10 блоков». */
+    private static final Pattern IN_BEFORE = Pattern.compile("(?U)\\b(?:в|за)\\s+$");
+    private static final Pattern BLOCKS_AFTER = Pattern.compile("(?U)^\\s*блок\\p{L}*");
+    private static final String NOT_MINING = OTHER_WORK + "|убей|убить|иди|идти|дойди|сходи|сломай|поставь|поставить|построй";
+    private static final Pattern OTHER_BEFORE = Pattern.compile("(?U)\\b(?:" + NOT_MINING + ")(?:(?!\\b" + MINE + ")[^,.;!?])*$");
+    private static final Pattern OTHER_AFTER = Pattern.compile("(?U)^\\s*(?:" + NOT_MINING + ")");
+    private static final Pattern KEPT_BEFORE = Pattern.compile("(?U)\\b(?:кроме|без|минус|остав(?:ь|ьте|ить))(?:\\s+себе)?\\s+$");
+    private static final Pattern LIMIT_BEFORE = Pattern.compile("(?U)\\b(?:не больше|не более|максимум|только|хватит|достаточно|лимит),?(?:\\s+чем)?\\s+$");
+    private static final Pattern LIMIT_AFTER = Pattern.compile("(?U)^\\s*(?:$|[-—,.;:!?()]|(?:" + UNIT
+            + "|руд\\p{L}*|хватит|достаточно|максимум|нам|мне|не|и|а|будет|нужно|надо|вполне|пока)\\b)");
+    /** A limit with no number {@link CompanionNumbers} reads. */
+    private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:несколько|немного|чуть[- ]чуть|горсть|малость|половин\\p{L}*|треть|четверть|пол стак\\p{L}*"
+            + "|десятка|сотни|дюжины|сорока|пятидесяти|шестидесяти)\\b");
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
+    private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
+    /** No limit on it, and a limit that cannot be told. */
+    private static final int NONE = 0, UNCLEAR = -1;
+    /** The answer it asks for is a whole order: a direct one, run without the model and without a second question. */
+    static final String ASK = "Не понял, сколько брать, — пока ничего не трогаю. Повтори одной фразой: «добудь 5 железа» или «добудь всё железо».";
+
     private CompanionAllOrders() { }
 
     /**
-     * The model's plan by the player's words ({@code text} in lower case, ё as е): its ore steps and its water made orders for all.
-     * {@code model}: the plan before the player's amount was written into it. A number of the model's that he said himself («5 блоков
-     * нам хватит», «лимит 5») stays as the model gave it, wherever he put the words (PR #472 reviews).
+     * The model's plan by the player's words ({@code text} in lower case, ё as е): its ore steps and its water made orders for all,
+     * or held to the limit he put on them, whatever number the model gave. No actions and {@link #ASK} when the limit cannot be told.
      */
-    static CompanionReply apply(String text, CompanionReply model, CompanionReply decoded) {
-        boolean water = PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches())
-                && !saidOfIt(text, model, "obtain_item", "minecraft:water_bucket");
+    static CompanionReply apply(String text, CompanionReply decoded) {
+        String value = digits(text);
+        boolean water = PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches());
         Set<String> taken = new HashSet<>();
-        boolean filling = false;
         List<PlannedAction> result = new ArrayList<>();
         for (PlannedAction step : decoded.actions()) {
             var kind = step.type().equals("mine_ore") ? CompanionOre.Kind.of(step.item()) : null;
-            if (kind != null && allOf(text, kind)) {
-                // The pieces of a long order of one kind are one order: for all of it, or the model's own.
-                if (!taken.add(step.item())) continue;
-                if (saidOfIt(text, model, step.type(), step.item())) result.addAll(of(model, step.type(), step.item()));
-                else result.add(new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()));
-            } else if (water && step.type().equals("obtain_item") && step.item().equals("minecraft:water_bucket")) {
-                // So are those of the water: the codec splits a long one, and the second would find no bucket left.
-                if (!filling) result.add(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, step.item()));
-                filling = true;
-            } else result.add(step);
+            boolean ore = kind != null && allOf(text, kind);
+            if (!ore && !(water && step.type().equals("obtain_item") && step.item().equals("minecraft:water_bucket"))) {
+                result.add(step);
+                continue;
+            }
+            // The pieces of a long order of one thing are one order (the codec splits a long one).
+            if (!taken.add(step.item())) continue;
+            int limit = limit(value, kind, decoded.actions().stream().filter(other -> !other.item().equals(step.item()))
+                    .map(PlannedAction::count).collect(Collectors.toSet()));
+            if (limit == UNCLEAR) return new CompanionReply(ASK, List.of());
+            if (limit == NONE) result.add(ore ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location())
+                    : new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, step.item()));
+            else {
+                int chunk = ore ? dev.aicompanion.entity.CompanionWork.MAX_ORE : limit;
+                for (int left = limit; left > 0; left -= chunk)
+                    result.add(new PlannedAction(step.type(), step.seconds(), Math.min(chunk, left), step.item(), step.slot(), step.location()));
+            }
         }
+        if (result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 
     /**
-     * Whether the model's number for this is one the player said. Where another step has the very same number (the model's default
-     * beside «…и 4 алмаза»), a number standing right before the name of another thing is that thing's.
+     * The limit on this ore ({@code kind} null: on the water) by the words with numbers as digits. {@code claimed}: the counts of
+     * the plan's other steps, which explain a number said of a thing not known here.
      */
-    private static boolean saidOfIt(String text, CompanionReply model, String type, String item) {
-        int own = total(model, type, item);
-        if (model.actions().stream().noneMatch(step -> !step.item().equals(item) && total(model, step.type(), step.item()) == own))
-            return numbers(text).contains(own);
-        String name = item.endsWith("water_bucket") ? "ведр\\p{L}*|ведер|вод[ыу]" : noun(CompanionOre.Kind.of(item)) + "|руд\\p{L}*";
-        Pattern before = Pattern.compile("(?U)\\b(?:\\d+|\\p{L}+)\\b(?=\\s+(?!(?:штук\\p{L}*|шт|блок\\p{L}*|кус\\p{L}*|слит\\p{L}*"
-                + "|хватит|достаточно|максимум|нам|мне|и|а|" + name + ")\\b)\\p{L})");
-        return numbers(before.matcher(text).replaceAll(word -> CompanionNumbers.parse(word.group()).count() == own ? "" : word.group())).contains(own);
-    }
-
-    private static int total(CompanionReply reply, String type, String item) {
-        return of(reply, type, item).stream().mapToInt(PlannedAction::count).sum();
-    }
-
-    private static List<PlannedAction> of(CompanionReply reply, String type, String item) {
-        return reply.actions().stream().filter(step -> step.type().equals(type) && step.item().equals(item)).toList();
-    }
-
-    /** Every amount said, by one word or two («два стака», «двадцать пять»), also in the genitive («не больше десяти»). */
-    private static Set<Integer> numbers(String text) {
-        String[] words = text.replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь").split("(?U)[^\\p{L}\\d]+");
-        Set<Integer> numbers = new HashSet<>();
-        for (int at = 0; at < words.length; at++)
-            for (String said : new String[]{words[at], at + 1 < words.length ? words[at] + " " + words[at + 1] : words[at]}) {
-                int count = CompanionNumbers.parse(said).count();
-                // «Стак»: the model may give no more than one order for ore holds.
-                if (count > 0) numbers.addAll(List.of(count, Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE)));
+    private static int limit(String value, CompanionOre.Kind kind, Set<Integer> claimed) {
+        Pattern own = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + (kind == null ? BUCKETS : noun(kind) + "|руд\\p{L}*") + ")\\b");
+        StringBuilder things = new StringBuilder(THINGS);
+        for (var other : CompanionOre.Kind.values()) if (other != kind) things.append('|').append(noun(other));
+        if (kind != null) things.append('|').append(BUCKETS);
+        Pattern another = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + things + ")\\b");
+        if (PARTS.splitAsStream(value).anyMatch(part -> VAGUE.matcher(part).find() && mineOf(part, kind))) return UNCLEAR;
+        Set<Integer> limits = new HashSet<>();
+        var number = NUMBER.matcher(value);
+        while (number.find()) {
+            String before = value.substring(0, number.start()), after = value.substring(number.end());
+            // Coordinates: numbers side by side.
+            if (before.matches("(?sU).*\\d[\\s-]+") || after.matches("(?sU)^\\s+-?\\d.*")) continue;
+            if (DISTANCE_BEFORE.matcher(before).find() || DOWN_TO.matcher(before).find() && !BLOCKS_AFTER.matcher(after).find()
+                    || DISTANCE_AFTER.matcher(after).find() || IN_BEFORE.matcher(before).find() && BLOCKS_AFTER.matcher(after).find()) continue;
+            if (OTHER_BEFORE.matcher(before).find() || another.matcher(after).find()) continue;
+            boolean kept = KEPT_BEFORE.matcher(before).find(), named = own.matcher(after).find(), said = LIMIT_BEFORE.matcher(before).find();
+            if (!kept && !named && !said && OTHER_AFTER.matcher(after).find()) continue;
+            // A bare number is of what was last named before it.
+            if (!named && !mineOf(before, kind)) continue;
+            long count = Long.parseLong(number.group().length() > 6 ? "999999" : number.group());
+            if (!kept && !named && !said && !LIMIT_AFTER.matcher(after).find()) {
+                if (claimed.contains((int) count)) continue;
+                return UNCLEAR;
             }
-        return numbers;
+            if (kept) return UNCLEAR;
+            // «Стак»: no more than the model may give for ore.
+            if (count > 0) limits.add((int) Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE));
+        }
+        return limits.isEmpty() ? NONE : limits.size() > 1 ? UNCLEAR : limits.iterator().next();
+    }
+
+    /** Whether the last part of {@code words} that names any ore (or water) names this one; true when none does. */
+    private static boolean mineOf(String words, CompanionOre.Kind kind) {
+        String[] parts = PARTS.split(words);
+        for (int at = parts.length - 1; at >= 0; at--) {
+            String part = parts[at];
+            boolean mine = Pattern.compile("(?U)\\b(?:" + (kind == null ? BUCKETS : noun(kind) + "|" + GENERIC) + ")\\b").matcher(part).find();
+            if (mine) return true;
+            if (Arrays.stream(CompanionOre.Kind.values()).anyMatch(other -> Pattern.compile("(?U)\\b" + noun(other) + "\\b").matcher(part).find())) return false;
+        }
+        return true;
+    }
+
+    /** The amounts said in words written as digits, also in the genitive: «двадцати пяти» is 25, «два стака» 128. */
+    private static String digits(String text) {
+        String words = text.replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь");
+        var found = WORD.matcher(words).results().filter(word -> word.group().startsWith("пол") && word.group().endsWith("тора")
+                || CompanionNumbers.parse(word.group()).count() > 0).toList();
+        StringBuilder result = new StringBuilder();
+        int copied = 0;
+        for (int first = 0, next = 1; first < found.size(); first = next++) {
+            while (next < found.size() && found.get(next).start() == found.get(next - 1).end() + 1 && words.charAt(found.get(next - 1).end()) == ' ') next++;
+            int start = found.get(first).start(), end = found.get(next - 1).end();
+            int count = CompanionNumbers.parse(words.substring(start, end)).count();
+            result.append(words, copied, start).append(count > 0 ? String.valueOf(count) : found.subList(first, next).stream()
+                    .map(word -> String.valueOf(CompanionNumbers.parse(word.group()).count())).collect(Collectors.joining(" ")));
+            copied = end;
+        }
+        return result.append(words.substring(copied)).toString();
     }
 
     /** Whether {@code text} (lower case, ё as е) asks to dig all of this ore and names no amount: an order that needs no model. */
     static boolean wholeOf(String text, CompanionOre.Kind kind) {
-        return numbers(text).isEmpty() && allOf(text, kind);
+        return !NUMBER.matcher(digits(text)).find() && allOf(text, kind);
     }
 
     private static boolean allOf(String text, CompanionOre.Kind kind) {

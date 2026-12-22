@@ -485,7 +485,7 @@ public final class CompanionMineAllTests {
         }
         // A number that is not the model's is of something else, whatever that is.
         for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
-                "и сплавь 5", "5 сплавь", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз",
+                "и сплавь 5", "5 сплавь", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "и один алмаз",
                 "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг", "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
             exact("добудь всё железо " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
         }
@@ -528,7 +528,7 @@ public final class CompanionMineAllTests {
     }
 
     /** One iron step of the model's with {@code count}: what the words leave of it, a long one summed over its pieces. */
-    private static void exact(String said, int count, int expected, List<String> wrong) {
+    static void exact(String said, int count, int expected, List<String> wrong) {
         var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":" + count + "}]");
         int left = steps.stream().mapToInt(PlannedAction::count).sum();
         if (left != expected || expected == PlannedAction.ALL_CARRIED && steps.size() != 1) wrong.add("«" + said + "» " + count + " -> " + steps);
@@ -658,7 +658,7 @@ public final class CompanionMineAllTests {
         });
     }
 
-    private static List<PlannedAction> modelPlan(String said, String json) {
+    static List<PlannedAction> modelPlan(String said, String json) {
         return CompanionPlanRequirements.apply(said, new CompanionReply("ок", CompanionPlanCodec.parsePlan(JsonParser.parseString(json)))).actions();
     }
 
