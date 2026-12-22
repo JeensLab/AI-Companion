@@ -634,6 +634,44 @@ public final class CompanionWholeStockTests {
         }
     }
 
+    /** PR #471 review: beside «всё» of one thing the number said of another is bound to its own thing, or he is asked. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aNumberIsOfTheThingItIsSaidOf(GameTestHelper h) {
+        String iron = "minecraft:iron_ingot", gold = "minecraft:gold_ingot", flint = "minecraft:flint";
+        List<String> wrong = new java.util.ArrayList<>();
+        // The words, the model's counts of iron and gold, what is left of the plan in that order (none: he is asked).
+        Object[][] both = {
+                {"отдай 5 железа и всё золото", 0, 5, ""}, {"отдай 5 железа и всё золото", 0, 1, ""}, {"отдай всё золото и 5 железа", 0, 5, ""},
+                {"отдай пять слитков железа и всё золото", 0, 5, ""}, {"отдай железо, 5 штук, и всё золото", 0, 5, ""},
+                {"отдай железа не больше 5 и всё золото", 0, 5, ""}, {"отдай всё золото, а железа только 5", 0, 5, ""},
+                {"отдай 5 железа, потом отдай всё золото", 0, 5, ""}, {"отдай стак железа и всё золото", 0, 64, ""},
+                {"отдай 5 железа и всё золото", 3, 0, ""}, {"забери 5 железа и всё золото из сундука", 0, 5, ""},
+                {"отдай 5 железа и золота", 5, 0, ""}, {"отдай всё золото и железо, но не больше 5", 0, 0, ""},
+                {"отдай 5 железа и всё золото", 5, 0, "5 0"}, {"отдай всё золото и 5 железа", 5, 0, "5 0"},
+                {"отдай железо, 5 штук, и всё золото", 5, 0, "5 0"}, {"отдай всё железо и золото", 0, 0, "0 0"}};
+        for (Object[] c : both) {
+            String type = ((String) c[0]).startsWith("забери") ? "take_items" : "give_items";
+            var plan = apply((String) c[0], List.of(step(type, iron, (int) c[1]), step(type, gold, (int) c[2])));
+            String counts = plan.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[3])) wrong.add("«" + c[0] + "» " + c[1] + "," + c[2] + " -> " + plan);
+        }
+        // The model forgot the other step: the one left keeps its own amount.
+        Object[][] alone = {
+                {"отдай 5 железа и всё золото", iron, 5}, {"отдай всё золото и 5 железа", iron, 5}, {"отдай 5 железа и всё золото", gold, EVERY},
+                {"отдай всё золото и до 5 железа", iron, 5}, {"отдай всё золото и железа 5", iron, 5}, {"отдай всё железо за 5 минут", iron, EVERY}};
+        for (Object[] c : alone) {
+            var reply = zero((String) c[0], "give_items", (String) c[1]);
+            if (reply.actions().size() != 1 || reply.actions().getFirst().count() != (int) c[2]) wrong.add("«" + c[0] + "» -> " + reply.actions());
+        }
+        // A thing with no known name beside a swapped number: still asked.
+        var swapped = apply("отдай 5 кремня и всё золото", List.of(step("give_items", flint, EVERY), step("give_items", gold, 5)));
+        if (!swapped.isEmpty()) wrong.add("flint and gold swapped -> " + swapped);
+        var right = apply("отдай всё кремень и 5 золота", List.of(step("give_items", flint, EVERY), step("give_items", gold, 5)));
+        if (right.size() != 2) wrong.add("flint and gold -> " + right);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     private static PlannedAction step(String type, String item, int count) { return new PlannedAction(type, 0, count, item); }
 
     private static List<PlannedAction> apply(String words, List<PlannedAction> steps) {
