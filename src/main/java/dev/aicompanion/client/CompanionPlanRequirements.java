@@ -33,6 +33,7 @@ public final class CompanionPlanRequirements {
         decoded = harvestEverything(text, decoded);
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
+        refuseSmeltingZero(text, decoded);
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
@@ -153,6 +154,20 @@ public final class CompanionPlanRequirements {
         List<PlannedAction> result = decoded.actions().stream().map(step -> step.type().equals("smelt_items") && step.count() != PlannedAction.ALL_CARRIED
                 ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()) : step).toList();
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
+    }
+
+    private static final Pattern SMELT_WORD = Pattern.compile("(сплав|переплав|расплав|пережг)");
+    private static final Pattern ZERO = Pattern.compile("(?U)\\b(0+|ноль|нуль)\\b");
+
+    /**
+     * «Сплавь 0 железа»: a step with no count means the whole stock, so a zero said with the smelting refuses the plan.
+     * A zero of another part of the request («…, потом дай 0 угля») is not the smelting's.
+     */
+    private static void refuseSmeltingZero(String text, CompanionReply decoded) {
+        if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items"))) return;
+        for (String part : text.replaceAll(",?\\s*пожалуйста\\s*,?", " ").split("(?U)[,.;!?]|\\b(?:и|а|потом|затем)\\b"))
+            if (SMELT_WORD.matcher(part).find() && ZERO.matcher(part).find())
+                throw new IllegalStateException("Ноль переплавлять не буду. Скажи, сколько переплавить, или «всё».");
     }
 
     /** «Собери урожай», «удобри огород» name no number: everything round him, not the single crop a model's default count=1 would take. */
