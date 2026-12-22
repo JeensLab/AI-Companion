@@ -524,6 +524,12 @@ public final class CompanionAgenda {
         c.autonomySay("Цель «" + goal.book().title() + "» пока ждёт: " + why + ".");
     }
 
+    /** Taken up by «продолжай», the goal would not stop again at once: its next unmet milestone is one he can do, or none is left. */
+    static boolean waitsForResume(Goal goal, CompanionEntity c) {
+        Milestone next = next(goal, CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek));
+        return next == null || next.supported();
+    }
+
     private static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all) if (!milestone.satisfied(facts, goal.fallback, all)) return milestone;

@@ -28,14 +28,18 @@ public final class CompanionGoOn {
 
     /**
      * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), a long goal or
-     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it.
+     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it. Nor is one that cannot
+     * go on: taken up, it would stop again at once.
      */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
         if (c.autonomy().halted() || c.parked.hasRest()) return true;
         if (c.goals().outstanding()) return c.goals().waitsForResume();
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         CompanionAgendaData.Goal goal = data.active(player.getUUID());
-        if (goal == null || !goal.state().outstanding()) return data.deferred(player.getUUID()) != null;
-        return !goal.state().suppressesDeeds();
+        if (goal == null || !goal.state().outstanding()) {
+            CompanionAgendaData.Goal put = data.deferred(player.getUUID());
+            return put != null && CompanionAgenda.waitsForResume(put, c);
+        }
+        return !goal.state().suppressesDeeds() && CompanionAgenda.waitsForResume(goal, c);
     }
 }
