@@ -119,6 +119,10 @@ public final class CompanionSmeltAllTests {
                 "сплавь всё железо и 5 золота и отнеси на 100, 64, 0", "сплавь 5 золота и всё железо"}) {
             kept(order, List.of(gold, iron), wrong);
         }
+        // A number the player did not say beside the whole stock: the zero is taken as the other thing's.
+        PlannedAction one = new PlannedAction("smelt_items", 0, 1, "minecraft:raw_iron");
+        for (String order : new String[] {"сплавь 5 золота и 0 железа", "сплавь 5 золота, а железа ноль"}) refused(order, List.of(gold, one), wrong);
+        kept("сплавь пять золота и три железа, угля 0", List.of(gold, some), wrong);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }

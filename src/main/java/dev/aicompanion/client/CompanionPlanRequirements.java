@@ -178,8 +178,10 @@ public final class CompanionPlanRequirements {
     private static void refuseSmeltingZero(String text, CompanionReply decoded) {
         var smelting = decoded.actions().stream().filter(step -> step.type().equals("smelt_items")).toList();
         if (smelting.isEmpty()) return;
+        // A plan of several things is doubted when one is taken whole or by a number the player did not say.
+        var numbers = java.util.Arrays.stream(text.split("(?U)[^\\p{L}\\d]+")).map(word -> CompanionNumbers.parse(word).count()).toList();
         boolean several = smelting.stream().map(PlannedAction::item).distinct().count() > 1
-                && smelting.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED);
+                && smelting.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED || !numbers.contains(step.count()));
         boolean listing = several, verb = false;
         String words = COORDINATES.matcher(text.replaceAll(",?\\s*пожалуйста\\s*,?", " ")).replaceAll(" ");
         for (String part : words.split("(?U)[;!?]|[,.](?!\\d)|\\b(?:и|а|потом|затем)\\b")) {
