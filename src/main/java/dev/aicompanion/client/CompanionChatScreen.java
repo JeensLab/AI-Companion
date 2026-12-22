@@ -1014,21 +1014,21 @@ public final class CompanionChatScreen extends Screen {
         var playerId = client.player.getUUID();
         var world = client.level;
         boolean queued = CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
+        var asked = CompanionActionExecutor.goOnMark();
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
-                if (answer != null) {
+                asked.answered(CompanionActionExecutor.goOnMark(), answer, said -> {
                     CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
-                    OpenRouterClient.recordLocalExchange(text, answer);
-                    addVoiceReply(answer, trace, "local_go_on");
-                    return;
-                }
-                // ponytail: an order sent in the tick the server took to answer is dropped too; hold the queue for the question if that is ever seen.
-                CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
-                OpenRouterClient.recordPlayerOrder(text);
-                runLocalCommand(action, trace);
+                    OpenRouterClient.recordLocalExchange(text, said);
+                    addVoiceReply(said, trace, "local_go_on");
+                }, () -> {
+                    CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+                    OpenRouterClient.recordPlayerOrder(text);
+                    runLocalCommand(action, trace);
+                });
             });
         });
         return true;

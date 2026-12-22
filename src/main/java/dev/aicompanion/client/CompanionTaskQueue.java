@@ -304,6 +304,8 @@ public final class CompanionTaskQueue {
         if (!notes.isEmpty()) synchronized (this) { task.report += notes; }
     }
     private void remember(Task task) { history.addFirst(task); while (history.size() > 12) history.removeLast(); }
+    /** The id of the last request ever submitted; 0 before the first. */
+    public synchronized long newest() { return sequence; }
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
     public boolean cancel(long id) { return cancel(id, true, false); }

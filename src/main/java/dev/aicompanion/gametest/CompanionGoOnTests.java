@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionGoOnMark;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
@@ -86,6 +87,35 @@ public final class CompanionGoOnTests {
             String answer = CompanionGoOn.answer(owner(h, rig.companion()), rig.link().tasks().stream().anyMatch(CompanionTaskQueue.View::open));
             h.assertTrue("Я и не бросал.".equals(answer), "The plan at the furnace is dropped: " + answer);
             rig.link().close();
+        });
+    }
+
+    /**
+     * The answer to «продолжай» said to an idle one comes late, an order queued meanwhile: the answer leaves it alone, and so it does after
+     * a «стой» that queued nothing. With the queue as it was, the word resumes as ever.
+     */
+    @GameTest(template = "tall_tree", batch = "go_on_late", timeoutTicks = 1200)
+    public static void aLateAnswerLeavesTheNewerOrder(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        CompanionParkLink link = link(h, companion);
+        var asked = new CompanionGoOnMark(0, link.newest());
+        String answer = CompanionGoOn.answer(player, false);
+        h.assertTrue(answer == null, "Idle, he said he had not stopped");
+        var report = link.submit(List.of(new PlannedAction("mine_ore", 0, ORES, "coal")), "gametest-go-on-late", () -> false);
+        int[] resumed = {0};
+        Runnable resume = () -> { resumed[0]++; link.cancelAll(false); };
+        asked.answered(new CompanionGoOnMark(0, link.newest()), answer, said -> { }, resume);
+        h.assertTrue(resumed[0] == 0, "The late answer dropped the newer order");
+        var now = new CompanionGoOnMark(0, link.newest());
+        now.answered(new CompanionGoOnMark(1, link.newest()), answer, said -> { }, resume);
+        now.answered(new CompanionGoOnMark(1, link.newest()), "Я и не бросал.", said -> resumed[0]++, resume);
+        h.assertTrue(resumed[0] == 0, "An answer from before «стой» was acted on");
+        now.answered(new CompanionGoOnMark(0, link.newest()), answer, said -> { }, () -> resumed[0]++);
+        h.assertTrue(resumed[0] == 1, "With the queue unchanged the word did not resume");
+        h.succeedWhen(() -> {
+            h.assertTrue(report.isDone() && count(companion, Items.COAL) >= ORES, "Not mined: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            link.close();
         });
     }
 

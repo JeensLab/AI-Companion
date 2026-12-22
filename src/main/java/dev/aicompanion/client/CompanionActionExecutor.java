@@ -17,6 +17,7 @@ public final class CompanionActionExecutor {
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
+    static CompanionGoOnMark goOnMark() { return new CompanionGoOnMark(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
     public static boolean cancelTask(long id) {
         var task = tasks().stream().filter(t -> t.id() == id).findFirst().orElse(null);

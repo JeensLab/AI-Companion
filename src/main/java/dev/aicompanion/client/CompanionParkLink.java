@@ -76,6 +76,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     }
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
+    public long newest() { return queue.newest(); }
     public boolean cancel(long id) { return queue.cancel(id); }
     void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
