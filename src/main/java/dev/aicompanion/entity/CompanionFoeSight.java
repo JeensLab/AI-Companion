@@ -99,6 +99,9 @@ final class CompanionFoeSight {
     /** A monster he has just warned of (called out behind the player, a creeper heard hissing): seen, no second word on it while it stays in view. */
     void seen(Monster monster) { if (on) seen.add(monster.getUUID()); }
 
+    /** Whether that half second still runs: no habit takes his eyes off a monster he has just named (CompanionAttention). */
+    boolean glancing() { return glanceLeft > 0; }
+
     /** Every tick: his eyes on the monster he called out, for half a second. */
     void glance() {
         if (glanceLeft <= 0) return;
