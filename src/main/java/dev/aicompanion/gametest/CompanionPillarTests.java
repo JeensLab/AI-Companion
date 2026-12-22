@@ -3,6 +3,8 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionPillar;
+import dev.aicompanion.entity.CompanionPillarPlan;
+import dev.aicompanion.entity.CompanionPicking;
 import dev.aicompanion.entity.CompanionPlayerBuilds;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -776,6 +778,25 @@ public final class CompanionPillarTests {
             helper.assertTrue(count(companion, Items.DIRT) == 64, "The soil was not all returned: " + count(companion, Items.DIRT));
             helper.succeed();
         });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void supportInTheNetherKeepsOverworldGraniteMarked(GameTestHelper helper) {
+        CompanionEntity companion = flat(helper);
+        BlockPos first = new BlockPos(3, 2, 3);
+        BlockPos second = new BlockPos(4, 2, 3);
+        placedByPlayer(helper, companion, first, Blocks.GRANITE.defaultBlockState());
+        placedByPlayer(helper, companion, second, Blocks.GRANITE.defaultBlockState());
+        BlockPos absoluteFirst = helper.absolutePos(first);
+        BlockPos absoluteSecond = helper.absolutePos(second);
+        helper.assertTrue(CompanionPicking.kept(companion, helper.getLevel()).test(absoluteFirst), "Player granite was not protected");
+        helper.assertTrue(CompanionPicking.kept(companion, helper.getLevel()).test(absoluteSecond), "Player granite neighbor was not protected");
+        var nether = helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        helper.assertTrue(nether != null, "No Nether");
+        CompanionPillarPlan.rememberSupport(companion.temporaryPillar(), nether, absoluteFirst);
+        helper.assertTrue(CompanionPicking.kept(companion, helper.getLevel()).test(absoluteFirst), "Nether support removed the overworld granite mark");
+        helper.assertTrue(CompanionPicking.kept(companion, helper.getLevel()).test(absoluteSecond), "The neighboring granite lost its mark");
+        helper.succeed();
     }
 
     private static CompanionEntity setup(GameTestHelper helper, boolean giveSoil) {

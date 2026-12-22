@@ -205,8 +205,10 @@ public final class CompanionPlayerBuilds extends SavedData {
     void forgetSupport(UUID player, ServerLevel level, BlockPos pos) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         if (cells != null && cells.remove(pos.asLong())) setDirty();
-        LinkedHashSet<Long> stone = stones.get(player);
-        if (stone != null && stone.remove(pos.asLong())) setDirty();
+        if (level.dimension() == Level.OVERWORLD) {
+            LinkedHashSet<Long> stone = stones.get(player);
+            if (stone != null && stone.remove(pos.asLong())) setDirty();
+        }
     }
 
     /** His buildings in this dimension (sites that reach a home), as a test of a cell: what lies there is his (CompanionObsidian leaves it). Taken once for many cells. */

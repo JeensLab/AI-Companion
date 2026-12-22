@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
  * The planning of a column: the feet it may stand at, the steps it asks, the cells it must be clear through, the soil it takes.
  * Split from the climb itself so both stay within the size budget; the climb calls it and keeps the state it moves.
  */
-final class CompanionPillarPlan {
+public final class CompanionPillarPlan {
     private CompanionPillarPlan() { }
 
     /**
@@ -481,7 +481,7 @@ final class CompanionPillarPlan {
     }
 
     /** Remember a support the companion has just placed as his own, clearing any older player block mark in that cell. */
-    static void rememberSupport(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+    public static void rememberSupport(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
         pillar.owner.rememberPlaced(pos);
         if (pillar.owner.getOwnerId() != null) CompanionPlayerBuilds.get(level.getServer()).forgetSupport(pillar.owner.getOwnerId(), level, pos);
     }
