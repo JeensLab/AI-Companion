@@ -101,9 +101,9 @@ public final class CompanionAbilitiesTests {
     public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
         String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
         var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true)));
+                true, true, true, true, true, true, true, true, true, true, true, true, true)));
         var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, false)));
+                true, true, true, true, true, true, true, true, true, true, true, true, false)));
         var gone = new HashSet<>(enabled);
         gone.removeAll(disabled);
         h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
@@ -400,6 +400,22 @@ public final class CompanionAbilitiesTests {
             if (!item.isEmpty()) items.add(item);
         }
         return items;
+    }
+
+    /** «Помогает рубить» off: the help with chopping leaves the list and its count; felling and giving on a command stay. */
+    @GameTest(template = "empty")
+    public static void theChopHelpIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, false, true);
+        List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(help)).toList();
+        h.assertTrue(items(enabled).contains(help) && enabled.contains("из " + CompanionAbilities.size()), "Enabled help is missing: " + enabled);
+        h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
+                "Switched off, only the help must go: " + disabled);
+        h.assertTrue(disabled.contains("из " + expected.size()), "The count includes the switched-off help: " + disabled);
+        h.succeed();
     }
 
     @GameTest(template = "empty")

@@ -57,6 +57,7 @@ public final class CompanionAbilities {
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
+            new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
@@ -157,14 +158,15 @@ public final class CompanionAbilities {
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
-        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled,
-                activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, foundationEnabled, true);
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled,
+                boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, foundationEnabled, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
-                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled, boolean ironDoorsEnabled) {
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled, boolean chopHelpEnabled, boolean ironDoorsEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
                 .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))

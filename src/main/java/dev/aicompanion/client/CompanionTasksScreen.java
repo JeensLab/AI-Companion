@@ -34,7 +34,7 @@ public final class CompanionTasksScreen extends Screen {
     public CompanionTasksScreen() { super(Component.literal("Задачи компаньона")); }
     @Override protected void init() {
         panelWidth = Math.min(740, width - 24); left = (width - panelWidth) / 2;
-        split = left + panelWidth * 43 / 100; listTop = height < 290 ? 109 : 135; bottom = height - 38;
+        split = left + panelWidth * 43 / 100; bottom = height - 38;
         rebuild();
         for (int i = 0; i < rows.size(); i++) if (rows.get(i).key().equals(selected)) {
             if (i < listOffset || i >= listOffset + capacity()) { listOffset = i; rebuild(); }
@@ -197,6 +197,8 @@ public final class CompanionTasksScreen extends Screen {
     private int capacity() { return Math.max(1, (bottom - listTop - 6) / 36); }
     private void rebuild() {
         if (font == null) return;
+        // A low window gives «Нужно» its line only while there is one.
+        listTop = height >= 290 ? 135 : snapshot != null && !snapshot.needs().isEmpty() ? 119 : 109;
         rows = collectRows();
         if (selection() == null && !rows.isEmpty()) { selected = rows.getFirst().key(); detailOffset = 0; fullReport = false; }
         listOffset = Math.clamp(listOffset, 0, Math.max(0, rows.size() - capacity()));
@@ -255,11 +257,22 @@ public final class CompanionTasksScreen extends Screen {
         // Issue #32: on stream the player opened this screen to see why he was silent, and nothing here said so.
         if (CompanionThinking.waiting()) g.drawString(font, "· думает над твоей просьбой…" + CompanionThinking.seconds(), left + 12 + font.width("СЕЙЧАС"), 57, 0xE3C26A, false);
         int activityWidth = panelWidth - 138;
-        g.enableScissor(left + 8, 72, left + 8 + activityWidth, listTop - 17);
-        g.drawWordWrap(font, Component.literal(snapshot == null ? notice.isEmpty() ? "Ожидаю данные компаньона…" : notice : snapshot.activity()), left + 8, 72, activityWidth, 0xF1F5FA);
-        g.disableScissor();
+        boolean tall = height >= 290;
+        // Under what he does stands «Где», so it keeps two lines in a tall window and one in a low one, the rest of it in the tooltip.
+        if (!tall && snapshot != null) clipped(g, snapshot.activity(), 72, activityWidth, 0xF1F5FA, mouseX, mouseY);
+        else {
+            g.enableScissor(left + 8, 72, left + 8 + activityWidth, snapshot == null ? listTop - 17 : 90);
+            g.drawWordWrap(font, Component.literal(snapshot == null ? notice.isEmpty() ? "Ожидаю данные компаньона…" : notice : snapshot.activity()), left + 8, 72, activityWidth, 0xF1F5FA);
+            g.disableScissor();
+        }
         String detail = snapshot == null ? notice : CompanionDialogue.names(snapshot.detail());
-        if (height >= 290) g.drawString(font, font.plainSubstrByWidth(detail.replace('\n', ' '), panelWidth - 16), left + 8, 103, 0xA6B4C6, false);
+        if (tall && (snapshot == null || snapshot.needs().isEmpty())) g.drawString(font, font.plainSubstrByWidth(detail.replace('\n', ' '), panelWidth - 16), left + 8, 103, 0xA6B4C6, false);
+        if (snapshot != null) {
+            // Both stand under the stop button, so they have the whole width.
+            clipped(g, "Где: " + snapshot.where(), tall ? 92 : 85, panelWidth - 16, 0xA6B4C6, mouseX, mouseY);
+            if (!snapshot.needs().isEmpty())
+                clipped(g, "Нужно: " + CompanionDialogue.names(snapshot.needs()), tall ? 103 : 95, panelWidth - 16, 0xE6C77C, mouseX, mouseY);
+        }
         g.drawString(font, "ПОРУЧЕНИЯ · " + rows.size() + (rows.size() > capacity() ? " ↕" : ""), left + 8, listTop - 14, 0xC6CFDC, false);
         g.drawString(font, "ПЛАН И РЕЗУЛЬТАТ", split + 10, listTop - 14, 0xC6CFDC, false);
         g.fill(split, listTop - 16, split + 1, bottom, 0xFF39465B);
@@ -288,6 +301,13 @@ public final class CompanionTasksScreen extends Screen {
             if (lines.size() > visible) g.drawString(font, "↕ колёсико: подробности", split + 10, bottom - 59, 0x8595AC, false);
         }
         super.render(g, mouseX, mouseY, partialTick);
+    }
+    /** One line cut to the width; the whole of it is the tooltip. */
+    private void clipped(GuiGraphics g, String text, int y, int width, int color, int mouseX, int mouseY) {
+        String line = font.plainSubstrByWidth(text.replace('\n', ' '), width);
+        g.drawString(font, line, left + 8, y, color, false);
+        if (mouseX >= left + 8 && mouseX < left + 8 + font.width(line) && mouseY >= y && mouseY < y + font.lineHeight)
+            setTooltipForNextRenderPass(font.split(Component.literal(text), Math.min(300, this.width - 24)));
     }
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
         if (x < split) { listOffset += dy > 0 ? -1 : 1; rebuild(); }

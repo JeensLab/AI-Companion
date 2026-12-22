@@ -10,7 +10,10 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     /** But for a cloud he is caught by already: a way out of it, through it, is a way (CompanionDragonBreath walks him out). */
     void keepOffBreath(java.util.List<net.minecraft.world.entity.AreaEffectCloud> clouds) {
         breath = clouds.stream().filter(cloud -> !CompanionDragonBreath.near(cloud, mob.getX(), mob.getY(), mob.getZ(), CompanionDragonBreath.MARGIN)).toList();
+        ram = mob instanceof CompanionEntity c && c.dragonBreath.ram.on() && !c.dragonBreath.ram.hits(0) ? c.dragonBreath.ram : null;
     }
+    /** The ground by the dragon at the portal, walls likewise while he is out of it; null: none. */
+    private CompanionDragonRam ram;
     /**
      * A lit Nether portal is a wall for his own ways, but for the cells he stands in (a way out of the portal he came through). Strolling
      * by the player he stepped into the one he had just built and was in the Nether (in game 08.11). He goes in only after the player
@@ -55,6 +58,7 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     /** The mob's malus for the cell's type; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
+        if (ram != null && ram.hits(x + .5, y, z + .5, CompanionDragonRam.WALL)) return -1;
         float malus = mob.getPathfindingMalus(type);
         // An iron door passed by a button or the pickaxe costs what that takes, in the ticks a walked block costs (CompanionMoves.cost).
         if (type == net.minecraft.world.level.pathfinder.PathType.WALKABLE_DOOR && !ironDoors.isEmpty()) {

@@ -74,6 +74,7 @@ public final class CompanionPreferences {
                 companion.setConversationAvailable(conversationAvailable);
                 dev.aicompanion.entity.CompanionJokeContext.requestApproach(companion, jokeSpeaker);
                 companion.autonomy().configureFishing(leisureFishing);
+                companion.autonomy().setChopHelp(OpenRouterConfig.CHOP_HELP.get());
                 companion.setDeathRecovery(OpenRouterConfig.DEATH_RECOVERY.get());
                 companion.setBoatRide(OpenRouterConfig.BOAT_RIDE.get());
                 companion.setBoatCrossing(OpenRouterConfig.BOAT_CROSSING.get());
@@ -102,6 +103,7 @@ public final class CompanionPreferences {
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
+                dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());
                 CompanionEvents.setLandscapeUnderstanding(companion, OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
@@ -109,9 +111,11 @@ public final class CompanionPreferences {
                 companion.setFenceGates(OpenRouterConfig.FENCE_GATES.get());
                 dev.aicompanion.entity.CompanionIronDoors.setOn(companion, OpenRouterConfig.IRON_DOORS.get());
                 CompanionEvents.setRoomEntry(companion, OpenRouterConfig.ROOM_ENTRY.get());
+                dev.aicompanion.entity.CompanionMakeRoom.setOn(companion, OpenRouterConfig.MAKE_ROOM.get());
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
+                dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());
