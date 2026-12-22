@@ -38,13 +38,68 @@ final class CompanionWholeStockOrder {
             + "(?:\\s+(?:мне|нам|себе|тогда|пожалуйста|быстро|сразу))*\\s+(?:все|всю|весь)\\b");
     /** An infinitive, but not the nouns and numbers that end like one. */
     private static final Pattern INFINITIVE = Pattern.compile("(?U)\\b(?!(?:шерсть|шерсти|кость|кости|горсть|горсти|часть|части|нить|сеть|кисть|медь|путь|пути"
-            + "|печь|ночь|дочь|мелочь|почти|опять|есть|пять|шесть|девять|десять)\\b)\\p{L}+(?:ть|ти|чь)\\b");
+            + "|печь|ночь|дочь|мелочь|почти|опять|есть|пять|шесть|девять|десять|двадцать|тридцать|одиннадцать|двенадцать|тринадцать"
+            + "|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать)\\b)\\p{L}+(?:ть|ти|чь)\\b");
     /** A part of it was said: the model's number stands. */
     private static final Pattern PARTIAL = Pattern.compile("(?U)\\b(?:стак\\p{L}*|стопк\\p{L}*|кроме|остав\\p{L}*|почти)\\b");
     private static final Pattern EVERY_WORD = Pattern.compile("(?U)\\b(?:все|всю|весь)\\b");
     private static final Pattern NOT = Pattern.compile("(?U)\\bне\\b");
 
+    /** Something stays with him or is left out: how much, no rule here can tell. */
+    private static final Pattern REMAINDER = Pattern.compile("(?U)\\b(?:кроме|остав(?!а)\\p{L}*|почти|половин\\p{L}*|часть|не (?:все|всю|весь))\\b"
+            + "|\\bчтоб\\p{L}*\\b.*\\bостал\\p{L}*|\\bпусть\\b.*\\bостан\\p{L}*");
+    /** «А себе возьми немного»: said as an order of its own, still a limit on what he hands over. */
+    private static final Pattern FOR_HIMSELF = Pattern.compile("(?U)\\bсебе\\s+(?:возьми|бери|забери)\\b|\\b(?:возьми|бери|забери)\\s+себе\\b");
+    /** A limit with no number {@link CompanionNumbers} reads. */
+    private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:стак|стака|стаку|стаком|стопку|стопка|стопкой|несколько|немного|чуть\\p{L}*|кус(?:ок|ка|очек)|штук\\p{L}*"
+            + "|шести|семи|восьми|девяти|десяти|двадцати|тридцати|сорока|пятидесяти|двумя|тремя"
+            + "|семьдесят|восемьдесят|девяносто|двести|триста|тысяч\\p{L}*)\\b");
+    /** «Из 2 сундуков» counts the chests, not the thing. */
+    private static final Pattern CONTAINERS = Pattern.compile("(?U)\\b(?:\\d+|двух|трех|обоих)\\s+(?:сундук|печ|бочк)\\p{L}*");
+    private static final Pattern FROM = Pattern.compile("(?U)\\bиз\\s+(?:всех\\s+)?(\\d+|\\p{L}+)");
+    private static final Pattern EVERY_BEFORE = Pattern.compile("(?U)\\b(?:все|всю|весь)\\s+(?=(\\d+|\\p{L}+))");
+    /** Where one order of a compound request may end and another begin. */
+    private static final Pattern SEPARATOR = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
+    private static final Pattern ANY_ORDER = verbs(CRAFT_WORDS + "|" + GIVE.pattern().substring(4) + "|" + TAKE.pattern().substring(4)
+            + "|(?:до|да)буд\\p{L}*|накопай\\p{L}*|выкопай\\p{L}*|копай\\p{L}*|сруби\\p{L}*|наруби\\p{L}*|переплав\\p{L}*|пожарь|сложи\\p{L}*|убери|положи|собери|набери");
+    /** «И отдай мне»: a verb with no thing of its own goes with the order before it. */
+    private static final Pattern BARE = Pattern.compile("(?U)(?:\\s+(?:мне|нам|их|его|ее|это|тогда|пожалуйста))*\\s*$");
+    private static final String ASK = "Сколько именно? Скажи числом, сколько сделать, отдать или забрать, — пока ничего не трогаю.";
+
     private CompanionWholeStockOrder() { }
+
+    /** The request cut into orders; words with no order of their own stay with their neighbour. */
+    private static List<String> orders(String text) {
+        List<String> orders = new ArrayList<>();
+        String lead = "";
+        for (String piece : SEPARATOR.split(text)) {
+            var verb = ANY_ORDER.matcher(piece);
+            if (verb.find() && !BARE.matcher(piece.substring(verb.end())).matches()) {
+                orders.add(lead + piece);
+                lead = "";
+            } else if (orders.isEmpty()) lead += piece + ", ";
+            else orders.set(orders.size() - 1, orders.getLast() + ", " + piece);
+        }
+        if (orders.isEmpty()) orders.add(lead);
+        return orders;
+    }
+
+    /**
+     * The limit the player put on a step the model gave a zero: the number he said, {@link CompanionNumbers#UNCLEAR} when he limits
+     * it some other way or the number may be of something else, 0 when there is no limit.
+     */
+    private static int limit(String words, boolean only) {
+        String value = CONTAINERS.matcher(words).replaceAll(" ");
+        String head = withoutPurpose(value.split("(?U)\\b(?:на|для|под|чтобы?)\\b", 2)[0]);
+        int count = CompanionNumbers.parse(head).count();
+        if (count <= 0 && count != CompanionNumbers.UNCLEAR)
+            return VAGUE.matcher(value).find() || CompanionNumbers.parse(value).count() > 0 ? CompanionNumbers.UNCLEAR : 0;
+        // Several steps to one number, the number of the ingredient, or a number beside «всё»: not the amount for certain.
+        if (!only || FROM.matcher(head).results().anyMatch(match -> CompanionNumbers.parse(match.group(1)).count() > 0)) return CompanionNumbers.UNCLEAR;
+        String rest = EVERY_BEFORE.matcher(head.replaceAll("(?U)\\bиз (?:всех|всего|всей)\\b", " ")).replaceAll(
+                match -> CompanionNumbers.parse(match.group(1)).count() > 0 ? "" : match.group());
+        return EVERY_WORD.matcher(rest).find() ? CompanionNumbers.UNCLEAR : count;
+    }
 
     private static Pattern verbs(String words) { return Pattern.compile("(?U)\\b(?:" + words + ")\\b"); }
 
@@ -76,7 +131,9 @@ final class CompanionWholeStockOrder {
         long asked = decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step)).count();
         if (asked == 0) return decoded;
         String said = WHAT_THERE_IS.matcher(LEAD.matcher(text).replaceFirst("")).replaceAll(" все что $1");
-        List<String> every = Arrays.stream(IDIOM.matcher(said).replaceAll(" ").split(CLAUSE)).map(CompanionWholeStockOrder::withoutPurpose)
+        String plain = IDIOM.matcher(said).replaceAll(" ");
+        List<String> orders = orders(plain);
+        List<String> every = Arrays.stream(plain.split(CLAUSE)).map(CompanionWholeStockOrder::withoutPurpose)
                 .filter(clause -> EVERY.matcher(clause).find()).toList();
         boolean exact = text.matches(CompanionPlanRequirements.NUMBER) || PARTIAL.matcher(text).find();
         // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
@@ -100,6 +157,15 @@ final class CompanionWholeStockOrder {
                 boolean keep = follows || (craft ? meant || asMany || asked > 1 && !every.isEmpty()
                         : !negated && (!food || asMany || meant));
                 if (!keep) changed = withCount(step, food ? 64 : 1);
+                // The zero never outweighs the player's own limit (PR #471 review).
+                if (!negated && !follows) {
+                    var mine = orders.stream().filter(order -> verb.matcher(order).find()).toList();
+                    String words = String.join(", ", mine.isEmpty() ? orders : mine);
+                    if (REMAINDER.matcher(words).find() || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(plain).find()) return new CompanionReply(ASK, List.of());
+                    int limit = limit(words, decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())).count() == 1);
+                    if (limit > 0) changed = withCount(step, limit);
+                    else if (limit == CompanionNumbers.UNCLEAR && keep) return new CompanionReply(ASK, List.of());
+                }
             } else if (follows || !exact && asked == 1 && meant) {
                 // The model's number for a «всё»: only when there is one step it can be about, and its own verb is in that clause.
                 changed = withCount(step, PlannedAction.ALL_CARRIED);

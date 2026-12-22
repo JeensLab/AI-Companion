@@ -140,6 +140,62 @@ public final class CompanionWholeStockTests {
         h.succeed();
     }
 
+    /** PR #471 review: the model's own zero must not turn an order with a number or a remainder into the whole stock. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theModelsZeroKeepsThePlayersLimit(GameTestHelper h) {
+        String iron = "minecraft:iron_ingot", planks = "minecraft:oak_planks";
+        List<String> wrong = new java.util.ArrayList<>();
+        Object[][] counted = {
+                {"отдай 5 железа", "give_items", iron, 5}, {"Отдай Пять железа", "give_items", iron, 5}, {"дай пару железа", "give_items", iron, 2},
+                {"отдай стак железа", "give_items", iron, 64}, {"отдай двадцать железа", "give_items", iron, 20}, {"отдай все 5 железа", "give_items", iron, 5},
+                {"отдай железо, 5 штук", "give_items", iron, 5}, {"отдай 5 железа, и всё", "give_items", iron, 5}, {"отдай 5 еды", "give_items", "food", 5},
+                {"Забери 3 железа из сундука", "take_items", iron, 3}, {"Сделай 4 доски из всех брёвен", "craft_item", planks, 4},
+                {"сделай 4 доски", "craft_item", planks, 4}, {"добудь 7 угля, а потом отдай всё железо", "give_items", iron, EVERY},
+                {"отдай всё железо и добудь 7 угля", "give_items", iron, EVERY},
+                {"отдай пятнадцать железа", "give_items", iron, 15}, {"отдай два стака железа", "give_items", iron, 128},
+                {"отдай все стаки железа", "give_items", iron, EVERY}, {"отдай всё железо и сделай 2 кирки", "give_items", iron, EVERY},
+                // The whole stock stays the whole stock.
+                {"отдай всё железо", "give_items", iron, EVERY}, {"забери всё железо из сундука", "take_items", iron, EVERY},
+                {"забери всё железо из 2 сундуков", "take_items", iron, EVERY}, {"из всех брёвен сделай доски", "craft_item", planks, EVERY},
+                {"отдай железо и оставайся тут", "give_items", iron, EVERY}, {"отдай всё, что осталось, из железа", "give_items", iron, EVERY}};
+        for (Object[] c : counted) {
+            var reply = zero((String) c[0], (String) c[1], (String) c[2]);
+            if (reply.actions().size() != 1 || reply.actions().getFirst().count() != (int) c[3]) wrong.add("«" + c[0] + "» -> " + reply.actions() + " " + reply.text());
+        }
+        String[][] unclear = {
+                {"отдай всё железо, но стак оставь себе", "give_items", iron}, {"Сделай из всех брёвен доски, но оставь себе стак", "craft_item", planks},
+                {"отдай все железо кроме стака", "give_items", iron}, {"отдай всё железо кроме 5", "give_items", iron},
+                {"отдай почти всё железо", "give_items", iron}, {"отдай половину железа", "give_items", iron},
+                {"отдай несколько железа", "give_items", iron}, {"отдай семьдесят железа", "give_items", iron},
+                {"отдай всё железо, а 5 себе", "give_items", iron}, {"отдай всё железо. оставь себе пару", "give_items", iron},
+                {"отдай всё железо, потом оставь себе стак", "give_items", iron}, {"отдай всё железо, чтобы у тебя остался стак", "give_items", iron},
+                {"отдай железо на 3 кирки", "give_items", iron}, {"переработай все брёвна в доски, из 5 хватит", "craft_item", planks},
+                {"забери всё железо из сундука, стак оставь", "take_items", iron},
+                {"отдай железо, но не всё", "give_items", iron}, {"отдай всё железо без стака", "give_items", iron},
+                {"отдай всё железо и себе возьми немного", "give_items", iron}, {"отдай всё железо, 5 мне оставь", "give_items", iron}, {"отдай всё железо кроме стака и поставь сундук", "give_items", iron}};
+        for (String[] c : unclear) {
+            var reply = zero(c[0], c[1], c[2]);
+            if (!reply.actions().isEmpty() || !reply.text().contains("Сколько")) wrong.add("«" + c[0] + "» is not asked: " + reply.actions());
+        }
+        // Two things in one order: the number of one is never given to the other, and nothing turns into everything.
+        for (String said : List.of("отдай 5 железа и всё золото", "отдай 5 железа, потом отдай всё золото", "отдай всё железо и 5 золота")) {
+            var reply = CompanionPlanRequirements.apply(said, new CompanionReply("Ок",
+                    List.of(step("give_items", iron, EVERY), step("give_items", "minecraft:gold_ingot", EVERY))));
+            if (!reply.actions().isEmpty()) wrong.add("«" + said + "» -> " + reply.actions());
+        }
+        var two = apply("забери 3 железа из сундука и отдай мне", List.of(step("take_items", iron, EVERY), step("give_items", iron, EVERY)));
+        if (!two.stream().allMatch(action -> action.count() == 3) || two.size() != 2) wrong.add("take and hand over: " + two);
+        var made = apply("сделай 4 доски из всех брёвен и отдай мне", List.of(step("craft_item", planks, EVERY), step("give_items", planks, EVERY)));
+        if (!made.stream().allMatch(action -> action.count() == 4) || made.size() != 2) wrong.add("craft and hand over: " + made);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** The model's answer with a zero, read by the codec, then held against the player's words. */
+    private static CompanionReply zero(String words, String type, String item) {
+        return CompanionPlanRequirements.apply(words, new CompanionReply("Ок", decode(type, item, EVERY)));
+    }
+
     /** «Из всех досок палки»: when the planks run out the logs stay logs. */
     @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_sticks_planks")
     public static void theLogsAreNotEatenWhenThePlanksRunOut(GameTestHelper h) {
