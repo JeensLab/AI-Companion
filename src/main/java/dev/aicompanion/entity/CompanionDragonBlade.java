@@ -37,7 +37,8 @@ import net.minecraft.world.phys.Vec3;
  * that already lie about (a fireball's lasts half a minute) he keeps off as the breath's reflex does: no stand, way or place to wait is near one. The ring round the
  * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
  * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
- * weapon, the switch off, or after much taken off it. The last blow is whoever's.
+ * weapon, the switch off, or after much taken off it. That last holds for the landing that filled the count: one left over from an earlier
+ * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). The last blow is whoever's.
  */
 public final class CompanionDragonBlade {
     private static final ResourceKey<DamageType> BLADE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_blade"));
@@ -46,8 +47,8 @@ public final class CompanionDragonBlade {
     /** The breath of its sitting after which he stays out of it (it flies off after the fourth). */
     static final int LEAVES_AT_FLAME = 3;
     /**
-     * It flies off once what it took sitting passes a quarter of its health (EnderDragon.hurt; the count is kept across landings), and its
-     * turn to the way out sweeps the wings over all round it: he does not deal the blow that sends it, so he stops when the count and his
+     * It flies off once what it took sitting passes a quarter of its health (EnderDragon.hurt), and its turn to the way out sweeps the
+     * wings over all round it: he does not deal the blow that sends it in the landing that filled the count, so he stops when the count and his
      * next blow (what {@link #strike} would take off, by the part it is at) and this much to spare pass the quarter. The spare is for
      * rounding of the health, not for the others: a player's blow in the same sitting may still send it off while he is at it, and then
      * he is out at the take-off as at any.
@@ -132,8 +133,10 @@ public final class CompanionDragonBlade {
         dragon = on ? c.dragonBreath.ram.sitting() : null;
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
+        // Off its seat: the next landing's part is looked for anew, a head's of the last one says nothing of the room left.
+        if (dragon == null) reach = null;
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
-                : dragon.sittingDamageReceived + nextBlow(level) + BLOW_SPARE > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
+                : holdsBack(level, nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
         // Out of the fight for good (the third breath, the dragon's count): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
@@ -417,11 +420,22 @@ public final class CompanionDragonBlade {
         return taken(part, blowDamage(level, part));
     }
 
-    /** One blow at the pace of his weapon (CompanionCombat.swingReady), but not the one that would send the dragon off (the hand may hold another weapon than when it was asked). */
+    /**
+     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, and this landing filled the count. The game
+     * keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with no room even
+     * for the least of his blows: waiting that out, he would not strike again all fight. Then he strikes, it takes off as at the player's
+     * own blow, and the count starts anew.
+     */
+    private boolean holdsBack(ServerLevel level, float blow) {
+        float most = .25f * dragon.getMaxHealth() - BLOW_SPARE;
+        return dragon.sittingDamageReceived + blow > most && c.dragonBreath.ram.carried() + taken(neck(), blowDamage(level, neck())) <= most;
+    }
+
+    /** One blow at the pace of his weapon (CompanionCombat.swingReady), unless he holds it back (the hand may hold another weapon than when it was asked). */
     private void strike(EnderDragonPart part) {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
         float damage = blowDamage(level, part);
-        if (dragon.sittingDamageReceived + taken(part, damage) + BLOW_SPARE > .25f * dragon.getMaxHealth()) return;
+        if (holdsBack(level, taken(part, damage))) return;
         c.combat.swung();
         c.swing(InteractionHand.MAIN_HAND);
         ItemStack weapon = c.getMainHandItem();

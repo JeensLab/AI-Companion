@@ -58,6 +58,8 @@ final class CompanionDragonRam {
     /** The breaths of this landing (counted as each begins; a landing starts over), and whether one is on now. */
     private int flames;
     private boolean flaming, leaving;
+    /** The dragon's count of what it took sitting as last seen off its seat: what this landing began with (0: not seen). */
+    private float carried;
 
     CompanionDragonRam(CompanionEntity c) { this.c = c; }
 
@@ -72,7 +74,7 @@ final class CompanionDragonRam {
             lookedAt = c.tickCount;
             EnderDragon near = null;
             for (EnderDragon one : ((ServerLevel) c.level()).getDragons()) if (one.isAlive() && c.distanceToSqr(one) <= 4 * ABOUT * ABOUT) near = one;
-            if (near != dragon) { dragon = near; on = sat = told = flaming = false; flames = 0; }
+            if (near != dragon) { dragon = near; on = sat = told = flaming = false; flames = 0; carried = 0; }
         }
         if (dragon == null) return;
         if (!dragon.isAlive() || dragon.level() != c.level()) { dragon = null; on = sat = false; return; }
@@ -81,6 +83,8 @@ final class CompanionDragonRam {
         if (phase.getPhase() == EnderDragonPhase.LANDING) flames = 0;
         else if (flame && !flaming) flames++;
         flaming = flame;
+        // The game changes the count only while it sits, so any look at it off its seat tells what the next landing begins with.
+        if (!sits) carried = dragon.sittingDamageReceived;
         if (sits || phase.getPhase() == EnderDragonPhase.LANDING) {
             if (!on) { portal = c.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, EndPodiumFeature.getLocation(dragon.getFightOrigin())); on = true; }
             sat = sits;
@@ -101,6 +105,7 @@ final class CompanionDragonRam {
     /** The breaths of this landing so far, and whether one is on. */
     int flames() { return flames; }
     boolean flaming() { return flaming; }
+    float carried() { return carried; }
 
     private double middleX() { return portal.getX() + .5; }
     private double middleZ() { return portal.getZ() + .5; }

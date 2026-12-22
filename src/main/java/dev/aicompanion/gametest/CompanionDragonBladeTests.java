@@ -68,6 +68,7 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_far") public static void afterFar(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_gone") public static void afterGone(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_cloud") public static void afterCloud(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_landings") public static void afterLandings(ServerLevel level) { clean(level); }
 
     /**
      * On the ground beside it: its health drops, he is never in reach of its bite, never hurt, and says so once. One blow of an iron sword (6)
@@ -233,6 +234,72 @@ public final class CompanionDragonBladeTests {
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 600, "Not yet");
             h.assertTrue(dealt[0] >= 3.4F, "From 30 he was to deal a blow: it has " + dragon.getHealth() + " of " + dragon.getMaxHealth());
+        });
+    }
+
+    /**
+     * Three landings in a row. At the first he deals up to the quarter and holds back. The game keeps that count, with no room in it for a blow
+     * of his at the second: he strikes all the same, it takes off as at any player's blow, and the count starts anew. At the third he deals up
+     * to the quarter again, and holds back.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings")
+    public static void atEachLandingHeHitsItAgain(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        EnderDragon dragon = sitting(h);
+        Vec3 seat = dragon.position();
+        // Where he stood at it as the count filled: he starts the next landings there.
+        Vec3[] stood = {null};
+        // The landing, the tick it left the seat at (-1: it sits) and the tick the count filled at (-1: it has not).
+        int[] landing = {1}, off = {-1}, full = {-1};
+        boolean[] done = {false};
+        float[] from = {dragon.getHealth()};
+        h.onEachTick(() -> {
+            int t = (int) h.getTick();
+            if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + t + ", landing " + landing[0] + ", at " + c.position() + ", the dragon at " + dragon.position());
+            if (off[0] < 0 && !dragon.getPhaseManager().getCurrentPhase().isSitting()) {
+                if (landing[0] != 2) h.fail("His blow sent it off at landing " + landing[0] + ", tick " + t + ": it has " + dragon.getHealth() + ", was " + from[0]);
+                // Sent off by his blow, not by itself: health taken off, and the count started anew.
+                if (dragon.getHealth() >= from[0] || dragon.sittingDamageReceived != 0) h.fail("Left the seat at landing 2 not by his blow: it has " + dragon.getHealth() + ", was " + from[0] + ", the count " + dragon.sittingDamageReceived);
+                off[0] = t;
+            } else if (off[0] < 0) {
+                // The game's own scanning would take off after a hundred ticks with nobody near (keepSitting).
+                if (t % 60 == 0) {
+                    dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_ATTACKING);
+                    dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
+                }
+                // Full: no room for another blow at the head (6); at the neck he deals on up to 47.5.
+                if (landing[0] != 2 && dragon.sittingDamageReceived > 43F) {
+                    if (full[0] < 0) {
+                        full[0] = t;
+                        stood[0] = c.position();
+                    }
+                    else if (t > full[0] + 100 && landing[0] == 3) done[0] = true;
+                    else if (t > full[0] + 100) {
+                        off[0] = t;
+                        dragon.getPhaseManager().setPhase(EnderDragonPhase.TAKEOFF);
+                    }
+                }
+            } else if (t == off[0] + 100) {
+                // Up out of the way, and down on its seat again a while later.
+                dragon.moveTo(seat.x, seat.y + 30, seat.z, 180, 0);
+                dragon.getPhaseManager().setPhase(EnderDragonPhase.HOVERING);
+            } else if (t == off[0] + 200) {
+                // Back to his place: the take-off may leave him off the arena, and the walk back is not what is looked at.
+                c.getNavigation().stop();
+                c.moveTo(stood[0].x, stood[0].y, stood[0].z);
+                dragon.moveTo(seat.x, seat.y, seat.z, 180, 0);
+                // The turn rate of its flight here is noise (it hovered in place); he reads it as the head turning.
+                dragon.yRotA = 0;
+                dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
+                landing[0]++;
+                off[0] = full[0] = -1;
+                from[0] = dragon.getHealth();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(done[0], "Landing " + landing[0] + ": the dragon has " + dragon.getHealth() + " (" + from[0] + " as it sat down), the count " + dragon.sittingDamageReceived + ", " + away(h, c) + " from the portal");
+            h.assertTrue(dragon.getHealth() <= from[0] - 40, "Little taken at the third landing: " + from[0] + " to " + dragon.getHealth());
         });
     }
 
