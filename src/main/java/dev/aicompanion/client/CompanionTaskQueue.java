@@ -24,7 +24,10 @@ import java.util.stream.Stream;
  */
 public final class CompanionTaskQueue {
     public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, BLOCKED, CANCELLED, WAITING }
-    public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) { }
+    public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
+        /** Still to be done: running, at its furnace or in line. */
+        public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
+    }
     public record Result(String report, boolean success) { }
     /**
      * What happens to a parked batch when its owning task ends. Called outside the queue lock. A batch is settled at most
@@ -301,6 +304,8 @@ public final class CompanionTaskQueue {
         if (!notes.isEmpty()) synchronized (this) { task.report += notes; }
     }
     private void remember(Task task) { history.addFirst(task); while (history.size() > 12) history.removeLast(); }
+    /** The id of the last request ever submitted; 0 before the first. */
+    public synchronized long newest() { return sequence; }
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
     public boolean cancel(long id) { return cancel(id, true, false); }
