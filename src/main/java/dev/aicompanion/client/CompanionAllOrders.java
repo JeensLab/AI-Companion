@@ -23,9 +23,11 @@ final class CompanionAllOrders {
             + "|(?:вы|на)капыва(?:й(?:те)?|ть|ем)|копни(?:те)?|наковыря(?:й(?:те)?|ть)|наколи(?:те)?|наколоть|выруби(?:те)?|вырубить|вырубай(?:те)?"
             + "|(?:по)?долби(?:те|ть|м)?|собери(?:те)?|собирай(?:те)?|собрать|соберем|набери(?:те)?|набирай(?:те)?|набрать|наберем)\\b";
     private static final String AROUND = "(?:тут|здесь|рядом|поблизости)";
+    /** Where another work begins. */
+    private static final String OTHER_WORK = "переплав|расплав|пережг|сплав|пожар|отдай|дай|сложи|положи|убери|сделай|скрафти|принеси|выброс|выкин";
     /** A sentence, or the part of one where another work or another order to mine begins: «всё» and «не» there are not this one's. */
     private static final Pattern PARTS = Pattern.compile("(?U)[.!?;]|\\bпотом\\b|\\bзатем\\b|,(?=\\s*(?:а\\s+)?" + MINE + ")"
-            + "|(?=\\b(?:переплав|расплав|пережг|сплав|пожар|отдай|дай|сложи|положи|убери|сделай|скрафти|принеси|выброс|выкин))");
+            + "|(?=\\b(?:" + OTHER_WORK + "))");
     private static final Pattern MINING = Pattern.compile("(?sU).*\\b" + MINE + ".*");
     /** A question, or «не» said of the digging or of the filling itself: «не уходи далеко», «не трогай алмазы» forbid something else. */
     private static final Pattern NEGATED = Pattern.compile("(?sU).*\\b(?:почему|зачем|сколько\\s+у\\s+тебя"
@@ -44,13 +46,11 @@ final class CompanionAllOrders {
 
     /** Where the words of one order's number may end; finer than {@link #PARTS}: «и добудь 2 угля» counts the coal. */
     private static final Pattern CLAUSES = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
-    /** What a number counts instead of the order for all: another thing, or a work that digs nothing. */
-    private static final String OTHER = "\\b(?:(?:камн|булыжник|дерев|бревен|бревн|дров|песк|гравий|гравия|земл|глин)\\p{L}*"
-            + "|(?:сделай|скрафти|построй|поставь|переплавь|пожарь|отдай|принеси|сложи|убери|положи|сруби|наруби)(?:те)?\\b)";
-    private static final String WATER_WORDS = "\\b(?:ведр\\p{L}*|ведер|вод[аыуе]|водой)\\b";
-
-    /** «Не больше стака»: a limit with no number before the word. */
-    private static final Pattern STACK = Pattern.compile("(?U)\\b(?:стак|стака|стопку|стопка|стопки)\\b");
+    private static final String WATER_WORDS = "(?:ведр\\p{L}*|ведер|вод[аыуе]|водой)\\b";
+    private static final String PIECES = "(?:штук[уи]?|шт|кус(?:ок|ка|ков|очк\\p{L}*))";
+    private static final String LIMIT_WORDS = "\\b(?:не больше|не более|максимум|только|хватит)";
+    private static final Pattern OTHER_ORDER = Pattern.compile("(?U)\\b(?:" + OTHER_WORK + ")");
+    private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
 
     private CompanionAllOrders() { }
 
@@ -75,19 +75,34 @@ final class CompanionAllOrders {
     }
 
     /**
-     * A number said wins over «всю» — of its own order only (PR #472 review): a clause that names another thing keeps its number to
-     * itself, any other one («добудь всё железо, 5 штук») limits this order. {@code kind} is null for the water.
+     * A number said wins over «всю» only when it is bound to this order (PR #472 review): «5 железа», «5 штук», «не больше 5», or
+     * a number alone in its clause; the last three are of the ore named before them. {@code kind} is null for the water.
      */
     private static boolean numbered(String value, CompanionOre.Kind kind) {
-        String own = kind == null ? WATER_WORDS : "\\b(?:" + noun(kind) + "|" + GENERIC + ")\\b";
-        var others = new StringBuilder(OTHER);
-        if (kind != null) others.append('|').append(WATER_WORDS);
-        for (var other : CompanionOre.Kind.values()) if (other != kind) others.append("|\\b").append(noun(other)).append("\\b");
-        Pattern mine = Pattern.compile("(?U)" + own), elsewhere = Pattern.compile("(?U)" + others);
-        return CLAUSES.splitAsStream(value).anyMatch(clause -> {
-            int count = CompanionNumbers.parse(clause).count();
-            return (count > 0 || count == CompanionNumbers.UNCLEAR || STACK.matcher(clause).find()) && (mine.matcher(clause).find() || !elsewhere.matcher(clause).find());
-        });
+        var ores = new StringBuilder(GENERIC);
+        for (var other : CompanionOre.Kind.values()) ores.append('|').append(noun(other)).append("\\b");
+        String named = "(?:" + ores + "|" + WATER_WORDS + ")";
+        Pattern own = Pattern.compile("(?U)" + (kind == null ? WATER_WORDS : "(?:" + noun(kind) + "\\b|" + GENERIC + ")"));
+        // Every amount, said in digits, words or stacks, is one «#»; after «хватит» also in the genitive.
+        String said = WORD.matcher(value).replaceAll(word -> CompanionNumbers.parse(word.group()).count() > 0 ? "#" : word.group())
+                .replaceAll("#(?:\\s+#)+", "#").replaceAll("(?U)(" + LIMIT_WORDS + ")\\s+(?:шести|семи|восьми|девяти|десяти|двадцати)\\b", "$1 #");
+        for (int at = said.indexOf('#'); at >= 0; at = said.indexOf('#', at + 1)) {
+            String before = said.substring(0, at), after = said.substring(at + 1);
+            String[] clause = CLAUSES.split(before, -1);
+            String start = clause[clause.length - 1];
+            if (OTHER_ORDER.matcher(start).find()) continue;
+            var noun = Pattern.compile("(?U)\\s*(?:" + PIECES + "\\s+)?(?:всего\\s+)?(" + named + ")").matcher(after);
+            if (noun.lookingAt()) {
+                if (own.matcher(noun.group(1)).matches()) return true;
+                continue;
+            }
+            boolean bound = after.matches("(?sU)\\s*(?:" + PIECES + "|хватит)\\b.*") || before.matches("(?sU).*(?:" + LIMIT_WORDS + "|\\bштук)\\s+")
+                    || CLAUSES.split(after + " ", 2)[0].isBlank() && start.matches("(?sU)\\s*(?:" + MINE + "\\s+)?(?:(?:" + ALL + "\\s+)?" + named + "\\s+)?(?:мне\\s+)?");
+            if (!bound) continue;
+            var last = Pattern.compile("(?U)\\b" + named).matcher(before).results().reduce((first, second) -> second);
+            if (last.isEmpty() || own.matcher(last.get().group()).matches()) return true;
+        }
+        return false;
     }
 
     /** Whether {@code text} (lower case, ё as е) asks to dig all of this ore. */

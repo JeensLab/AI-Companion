@@ -471,6 +471,23 @@ public final class CompanionMineAllTests {
             var steps = modelPlan(said, "[" + water + "]");
             if (!steps.getFirst().type().equals("obtain_item")) wrong.add("«" + said + "» -> " + steps);
         }
+        // A number that is not bound to the ore is of something else, whatever that is.
+        for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
+                "и сплавь 5", "5 сплавь", "за 5 минут", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "кроме 5", "и один алмаз"}) {
+            var steps = modelPlan("добудь всё железо " + tail, "[" + iron + "]");
+            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("«… " + tail + "» does not take all");
+        }
+        // «2 штуки» is of the ore named before it.
+        for (String said : new String[]{"добудь уголь, 2 штуки, потом всё железо добудь", "добудь всё железо, потом добудь уголь, 2 штуки"}) {
+            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
+            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
+        }
+        for (String said : new String[]{"не больше шести", "хватит двадцати"}) {
+            var steps = modelPlan("добудь всё железо, " + said, "[" + iron + "]");
+            if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
+        }
+        var buckets = modelPlan("наполни все вёдра и отдай мне 2 ведра", "[" + water + "]");
+        if (!buckets.getFirst().type().equals("fill_bucket")) wrong.add("the buckets handed over -> " + buckets);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }
