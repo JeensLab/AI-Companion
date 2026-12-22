@@ -70,7 +70,7 @@ public final class CompanionElevenLabsVoiceTests {
     @GameTest(template = "empty")
     public static void aKeyWithAStrayCharacterIsRefusedWithoutNamingIt(GameTestHelper h) {
         byte[] audio = new byte[3200];
-        for (String stray : new String[]{"\u200B", "с", "…", "\n", "\u00A0", " "}) {
+        for (String stray : new String[]{"\u200B", "с", "…", "\n"}) {
             String key = "sk-or-secret" + stray + "tail";
             refused(h, "OpenRouter", () -> OpenRouterClient.post(java.net.URI.create("https://openrouter.ai/api/v1/chat/completions"),
                     new com.google.gson.JsonObject(), false, "test", false, key));
@@ -80,6 +80,37 @@ public final class CompanionElevenLabsVoiceTests {
             refused(h, "ElevenLabs", () -> CompanionSpeech.transcribe(audio, SpeechListener.ELEVENLABS, key));
             refused(h, "ElevenLabs", () -> ElevenLabsVoiceClient.synthesize("Привет", key, "voice123", "test"));
         }
+        h.succeed();
+    }
+
+    /** The check lets every real key through: a base64 key of Inworld, a key with a space of an own server. */
+    @GameTest(template = "empty")
+    public static void aGoodKeyIsSentAsItIs(GameTestHelper h) throws Exception {
+        for (String good : new String[]{"sk-or-v1-0a9f", "sk_0a9f", "QWJj+/9kZWY6eHl6==", "not needed"}) {
+            h.assertTrue(ProviderKey.valid(good), "A good key is refused: " + good);
+        }
+        for (String bad : new String[]{"", "key\u00A0", "ключ", "k\u200Bey", "key\t"}) {
+            h.assertFalse(ProviderKey.valid(bad), "A bad key passes: " + bad);
+        }
+        var sent = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        var stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/", exchange -> {
+            sent.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+            byte[] reply = "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, reply.length);
+            exchange.getResponseBody().write(reply);
+            exchange.close();
+        });
+        stub.start();
+        try {
+            var own = java.net.URI.create("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1/chat/completions");
+            // The last one is an OpenRouter key: an own server never gets it, so its stray character must not stop the request.
+            for (String key : new String[]{"my own key", "sk-or-secret\u200B"}) {
+                OpenRouterClient.post(own, new com.google.gson.JsonObject(), false, "test", false, key)
+                        .orTimeout(10, java.util.concurrent.TimeUnit.SECONDS).join();
+            }
+        } finally { stub.stop(0); }
+        h.assertTrue(java.util.List.copyOf(sent).equals(java.util.List.of("Bearer my own key", "null")), "Sent to the own server: " + sent);
         h.succeed();
     }
 

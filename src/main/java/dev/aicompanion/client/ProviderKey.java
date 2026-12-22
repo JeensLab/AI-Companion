@@ -8,13 +8,14 @@ package dev.aicompanion.client;
 final class ProviderKey {
     private ProviderKey() { }
 
+    /** A space inside is let through: an own server may be started with such a key. */
     static boolean valid(String key) {
-        return !key.isEmpty() && key.chars().allMatch(character -> character >= 33 && character <= 126);
+        return !key.isEmpty() && key.chars().allMatch(character -> character >= 32 && character <= 126);
     }
 
     /** Names the service only, never the key. */
     static IllegalStateException refused(String service) {
         return new IllegalStateException("Проверь ключ " + service
-                + " в настройках мода: он пустой или в нём лишний символ — пробел, русская буква, перенос строки.");
+                + " в настройках мода: он пустой или в нём лишний символ, например русская буква или невидимый знак.");
     }
 }
