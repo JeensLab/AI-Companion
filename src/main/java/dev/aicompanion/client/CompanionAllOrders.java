@@ -42,11 +42,21 @@ final class CompanionAllOrders {
     /** A verb that tells of something else: the past («потратил», «кончилось»), a reflexive present, «ушел», «нет». */
     private static final Pattern OTHER_VERB = Pattern.compile("(?U)\\b(?:\\p{L}{2,}[аяиыуе]л[аои]?(?:сь|ся)?|\\p{L}+[шс]л[аои](?:сь)?|\\p{L}+(?:ется|ится|ются|ятся)|ушел|нет)\\b");
 
+    /** Where the words of one order's number may end; finer than {@link #PARTS}: «и добудь 2 угля» counts the coal. */
+    private static final Pattern CLAUSES = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
+    /** What a number counts instead of the order for all: another thing, or a work that digs nothing. */
+    private static final String OTHER = "\\b(?:(?:камн|булыжник|дерев|бревен|бревн|дров|песк|гравий|гравия|земл|глин)\\p{L}*"
+            + "|(?:сделай|скрафти|построй|поставь|переплавь|пожарь|отдай|принеси|сложи|убери|положи|сруби|наруби)(?:те)?\\b)";
+    private static final String WATER_WORDS = "\\b(?:ведр\\p{L}*|ведер|вод[аыуе]|водой)\\b";
+
+    /** «Не больше стака»: a limit with no number before the word. */
+    private static final Pattern STACK = Pattern.compile("(?U)\\b(?:стак|стака|стопку|стопка|стопки)\\b");
+
     private CompanionAllOrders() { }
 
     /** The model's plan by the player's words ({@code text} in lower case, ё as е): its ore steps and its water made orders for all. */
     static CompanionReply apply(String text, CompanionReply decoded) {
-        boolean water = !numbered(text) && PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches());
+        boolean water = !numbered(text, null) && PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches());
         var taken = EnumSet.noneOf(CompanionOre.Kind.class);
         boolean filling = false;
         List<PlannedAction> result = new ArrayList<>();
@@ -64,16 +74,26 @@ final class CompanionAllOrders {
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 
-    /** A number said wins over «всю». */
-    private static boolean numbered(String value) {
-        int count = CompanionNumbers.parse(value).count();
-        return count > 0 || count == CompanionNumbers.UNCLEAR;
+    /**
+     * A number said wins over «всю» — of its own order only (PR #472 review): a clause that names another thing keeps its number to
+     * itself, any other one («добудь всё железо, 5 штук») limits this order. {@code kind} is null for the water.
+     */
+    private static boolean numbered(String value, CompanionOre.Kind kind) {
+        String own = kind == null ? WATER_WORDS : "\\b(?:" + noun(kind) + "|" + GENERIC + ")\\b";
+        var others = new StringBuilder(OTHER);
+        if (kind != null) others.append('|').append(WATER_WORDS);
+        for (var other : CompanionOre.Kind.values()) if (other != kind) others.append("|\\b").append(noun(other)).append("\\b");
+        Pattern mine = Pattern.compile("(?U)" + own), elsewhere = Pattern.compile("(?U)" + others);
+        return CLAUSES.splitAsStream(value).anyMatch(clause -> {
+            int count = CompanionNumbers.parse(clause).count();
+            return (count > 0 || count == CompanionNumbers.UNCLEAR || STACK.matcher(clause).find()) && (mine.matcher(clause).find() || !elsewhere.matcher(clause).find());
+        });
     }
 
     /** Whether {@code text} (lower case, ё as е) asks to dig all of this ore. */
     static boolean allOf(String text, CompanionOre.Kind kind) {
         String value = text.replaceAll("(?U),?\\s*\\bпожалуйста\\b", "");
-        if (numbered(value)) return false;
+        if (numbered(value, kind)) return false;
         String ore = "(?:" + noun(kind) + "|" + GENERIC + ")";
         Pattern said = Pattern.compile("(?U)\\b" + ALL + "\\s+(?:" + FILLER + "\\s+){0,2}" + ore + "\\b"
                 // «Железо всё»: at the end of its part only, not «железа все равно».

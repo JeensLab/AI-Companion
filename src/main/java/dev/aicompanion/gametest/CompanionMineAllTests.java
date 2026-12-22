@@ -444,6 +444,37 @@ public final class CompanionMineAllTests {
         });
     }
 
+    /** PR #472 review: a number said of another part of a compound order leaves «всё» of this one alone. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aNumberOfAnotherPartLeavesAllAlone(GameTestHelper h) {
+        String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
+        String coal = "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\",\"count\":2}";
+        String water = "{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}";
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String said : new String[]{"добудь всё железо, потом добудь 2 угля", "Добудь ВСЁ железо, затем добудь два угля", "добудь всё железо и добудь пару угля",
+                "добудь всё железо, добудь 2 угля", "добудь 2 угля, потом добудь всё железо", "добудь всё железо и 2 угля", "добудь всё железо. добудь стак угля"}) {
+            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
+            if (steps.size() != 2 || steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
+        }
+        for (String said : new String[]{"наполни все вёдра, потом добудь 2 угля", "наполни все ведра и добудь 2 угля", "добудь 2 угля, потом набери всю воду"}) {
+            var steps = modelPlan(said, "[" + water + "," + coal + "]");
+            if (steps.size() != 2 || !steps.getFirst().type().equals("fill_bucket") || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
+        }
+        // The number is still of this very order, however it is cut off from «всё».
+        for (String said : new String[]{"добудь всё железо, 5 штук", "добудь всё железо. пять", "добудь всё железо, накопай только 5", "добудь всё железо и хватит 5",
+                "добудь всё железо, накопай максимум 5 кусков", "добудь всё железо, потом добудь 2 железа",
+                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару"}) {
+            var steps = modelPlan(said, "[" + iron + "]");
+            if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
+        }
+        for (String said : new String[]{"набери всю воду в 3 ведра", "набери всю воду, в 3 ведра", "набери всю воду и хватит 3"}) {
+            var steps = modelPlan(said, "[" + water + "]");
+            if (!steps.getFirst().type().equals("obtain_item")) wrong.add("«" + said + "» -> " + steps);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     /** The words: «всю», «всё» make the ore step one order for all of it, by a direct command or the model's plan; nothing else does. */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void onlyTheWordAllTakesTheCountOffAnOreOrder(GameTestHelper h) {
