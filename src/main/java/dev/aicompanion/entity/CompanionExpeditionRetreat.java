@@ -67,6 +67,7 @@ final class CompanionExpeditionRetreat {
     void begin(String why, boolean hounded, boolean crowd) {
         reset();
         this.crowd = crowd;
+        if (crowd && w.expedition.underground()) owner.combat.danger.fledFrom();
         reason = why;
         owner.getNavigation().stop();
         if (!w.mine.exists() || shelter(hounded)) return;

@@ -233,4 +233,67 @@ public final class CompanionDangerCaveTests {
             h.assertTrue(h.getTick() - woke[0] <= CLIMB_TICKS, "He is not up his stairs in " + CLIMB_TICKS + " ticks" + trace);
         });
     }
+
+    /**
+     * The second trip after a crowd sent him up, the crowd still where he saw it: he does not go down to it again, the stairs are cut back and led aside
+     * (review of PR #457: the goal ran the step again half a minute later, down the same stairs, his plug taken out, to the same alarm).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theSecondTripDoesNotGoDownToTheCrowdThatSentHimUp(GameTestHelper h) { secondTrip(h, true); }
+
+    /** The same with the crowd gone by the second trip: down his old stairs to their foot. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theSecondTripTakesTheOldStairsWhenTheCrowdIsGone(GameTestHelper h) { secondTrip(h, false); }
+
+    private static void secondTrip(GameTestHelper h, boolean stays) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos foot = CompanionMineFightTests.chamber(h, stairs);
+        // The chamber takes the last steps with it: they stand again, of solid rock, for there to be stairs to go up by.
+        for (BlockPos stand : stairs) for (BlockPos cell = stand.below(); cell.getY() >= foot.getY() && cell.getY() < foot.getY() + STEPS_CUT; cell = cell.below()) {
+            h.getLevel().setBlock(cell, Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        // One block, for the plug of the retreat, and none for a column (CompanionHighGround): the trip goes up.
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem && !c.getItem(slot).is(net.minecraft.world.item.Items.TORCH)) c.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        c.setItem(c.getContainerSize() - 1, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
+        BlockPos entrance = stairs.get(0);
+        CompanionMineFightTests.place(c, foot);
+        CompanionDanger.configure(c, true);
+        List<Zombie> zombies = new ArrayList<>();
+        boolean[] retreated = {false}, second = {false};
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            String trace = " | second " + second[0] + ", stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", foot " + rel(h, c.mineSite().foot()).toShortString() + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (zombies.isEmpty() && !stage.isEmpty() && !stage.equals("LOCATE")) {
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, foot.offset(6, 0, k - 3));
+                    zombie.goalSelector.removeAllGoals(goal -> true);
+                    zombie.targetSelector.removeAllGoals(goal -> true);
+                    zombies.add(zombie);
+                }
+            }
+            // Set on him while the first trip is under way; after it they stand where they were and go for nobody.
+            if (!second[0]) zombies.forEach(zombie -> zombie.setTarget(retreated[0] ? null : c));
+            retreated[0] |= "RETREAT".equals(stage);
+            if (!second[0]) {
+                if (!retreated[0] || !stage.isEmpty()) return;
+                h.assertTrue(c.getY() >= entrance.getY() - 2, "SETUP: the first retreat did not take him up" + trace);
+                if (!stays) zombies.forEach(Zombie::discard);
+                second[0] = true;
+                start(h, c, 1);
+                return;
+            }
+            h.assertTrue(!"RETREAT".equals(stage), "Down to the same crowd and up again" + trace);
+            if (!stays) {
+                h.assertTrue(c.mineSite().firstShunned() == -1, "The stairs were cut back with nobody there" + trace);
+                if (c.blockPosition().distManhattan(foot) <= 1) h.succeed();
+                return;
+            }
+            // Led aside: digging again, off the old way, well clear of the alarm.
+            if (("DESCEND".equals(stage) || "BRANCH".equals(stage)) && !stairs.contains(c.mineSite().foot())) h.succeed();
+        });
+    }
 }
