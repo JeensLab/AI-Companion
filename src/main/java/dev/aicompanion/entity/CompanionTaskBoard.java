@@ -21,6 +21,7 @@ public final class CompanionTaskBoard {
                 CompanionWhereabouts.line(c, player), CompanionWhereabouts.needs(c, agenda));
     }
     public static void control(ServerPlayer player, Snapshot shown, String command) {
+        dev.aicompanion.client.CompanionGoOnMark.heard();
         var c = CompanionEvents.getOwnedCompanion(player);
         if (c == null || shown == null || !c.getUUID().equals(shown.companion())) return;
         switch (command) {

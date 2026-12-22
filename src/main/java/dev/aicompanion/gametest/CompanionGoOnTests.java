@@ -2,12 +2,14 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionGoOnMark;
+import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionGoOn;
+import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static dev.aicompanion.gametest.CompanionMultitaskSupport.*;
@@ -99,24 +102,48 @@ public final class CompanionGoOnTests {
         CompanionEntity companion = miner(h);
         var player = owner(h, companion);
         CompanionParkLink link = link(h, companion);
-        var asked = new CompanionGoOnMark(0, link.newest());
+        var asked = CompanionGoOnMark.of(0, link.newest());
         String answer = CompanionGoOn.answer(player, false);
         h.assertTrue(answer == null, "Idle, he said he had not stopped");
         var report = link.submit(List.of(new PlannedAction("mine_ore", 0, ORES, "coal")), "gametest-go-on-late", () -> false);
         int[] resumed = {0};
         Runnable resume = () -> { resumed[0]++; link.cancelAll(false); };
-        asked.answered(new CompanionGoOnMark(0, link.newest()), answer, said -> { }, resume);
+        asked.answered(CompanionGoOnMark.of(0, link.newest()), "", answer, said -> { }, resume);
         h.assertTrue(resumed[0] == 0, "The late answer dropped the newer order");
-        var now = new CompanionGoOnMark(0, link.newest());
-        now.answered(new CompanionGoOnMark(1, link.newest()), answer, said -> { }, resume);
-        now.answered(new CompanionGoOnMark(1, link.newest()), "Я и не бросал.", said -> resumed[0]++, resume);
+        var now = CompanionGoOnMark.of(0, link.newest());
+        now.answered(CompanionGoOnMark.of(1, link.newest()), "", answer, said -> { }, resume);
+        now.answered(CompanionGoOnMark.of(1, link.newest()), "", "Я и не бросал.", said -> resumed[0]++, resume);
         h.assertTrue(resumed[0] == 0, "An answer from before «стой» was acted on");
-        now.answered(new CompanionGoOnMark(0, link.newest()), answer, said -> { }, () -> resumed[0]++);
+        now.answered(CompanionGoOnMark.of(0, link.newest()), "", answer, said -> { }, () -> resumed[0]++);
         h.assertTrue(resumed[0] == 1, "With the queue unchanged the word did not resume");
         h.succeedWhen(() -> {
             h.assertTrue(report.isDone() && count(companion, Items.COAL) >= ORES, "Not mined: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
             link.close();
         });
+    }
+
+    /**
+     * What leaves the queue as it was and is newer all the same: an order still on its way to the model, «/companion stop» and a button of
+     * the tasks window, which act on the server alone. A late answer acts on none of them.
+     */
+    @GameTest(template = "tall_tree", batch = "go_on_newer", timeoutTicks = 100)
+    public static void aLateAnswerLeavesANewerWordCommandOrButton(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var player = owner(h, companion);
+        var server = player.getServer();
+        List<Runnable> newer = List.of(
+                () -> CompanionMemoryFlow.playerSaid("Накопай угля", null),
+                () -> server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "companion stop"),
+                () -> CompanionTaskBoard.control(player, null, "resume_goal"));
+        List<String> acted = new ArrayList<>();
+        for (int i = 0; i < newer.size(); i++) {
+            var asked = CompanionGoOnMark.of(0, 0);
+            newer.get(i).run();
+            String what = List.of("an order to the model", "/companion stop", "a button").get(i);
+            asked.answered(CompanionGoOnMark.of(0, 0), "", null, said -> { }, () -> acted.add(what));
+        }
+        h.assertTrue(acted.isEmpty(), "The late answer resumed over " + acted);
+        h.succeed();
     }
 
     /** «Стой», «продолжай», «продолжай» while the smelt of the plan cooks: the first takes the rest up, the second leaves it alone. */

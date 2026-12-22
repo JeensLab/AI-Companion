@@ -1020,7 +1020,7 @@ public final class CompanionChatScreen extends Screen {
             String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
-                asked.answered(CompanionActionExecutor.goOnMark(), answer, said -> {
+                asked.answered(CompanionActionExecutor.goOnMark(), trace, answer, said -> {
                     CompanionDiagnostics.event(trace, "message_route", "route", "local_go_on");
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");
