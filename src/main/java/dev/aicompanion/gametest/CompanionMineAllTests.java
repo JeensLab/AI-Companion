@@ -242,6 +242,24 @@ public final class CompanionMineAllTests {
         });
     }
 
+    /** The iron pickaxe of an order for all the gold breaks and there is no iron for another: the gold mined is kept. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aWornPickaxeWithNoIronForAnotherKeepsTheGold(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        face(h, Blocks.GOLD_ORE, 2, 2, 14, 19);
+        ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+        worn.setDamageValue(worn.getMaxDamage() - 2);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, worn);
+        h.assertTrue(companion.startWork("mine_ore", "gold", PlannedAction.ALL_CARRIED).success(), "Order for all the gold not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(companion.didLastTaskSucceed() && said.startsWith("Добыл 2 блока «золотая руда»") && said.contains("Кирки не осталось"), "Result: " + said);
+            h.assertTrue(count(companion, Items.RAW_GOLD) == 2, "Bag: " + companion.getStoredItemsSummary());
+        });
+    }
+
     /** «Выкопай всю руду» is an order for each kind: one that is not in sight does not stop the others, first or last. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void aKindNotInSightDoesNotStopTheNextOne(GameTestHelper h) {
