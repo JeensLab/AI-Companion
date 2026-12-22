@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -58,7 +59,7 @@ final class CompanionWholeStock {
         if (!plan.success() || others) {
             if (size > 1) { stack = size / 2; w.cooldown = PACE; }
             else if (made == 0) w.finish(false, plan.message());
-            else end(others ? " — остальное в сумке не трогал." : plan.shortage() ? " — из сумки больше не выходит." : ". " + plan.message());
+            else end(others ? " — остальное в сумке не трогал." : plan.shortage() ? ranOut() : ". " + plan.message());
             return;
         }
         Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(w.requestedItem));
@@ -112,6 +113,13 @@ final class CompanionWholeStock {
 
     private static int count(List<ItemStack> bag, Item item) {
         return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /** What a craft that ran out says: planks of one step are of one wood, so the logs still carried are of others. */
+    private String ranOut() {
+        int logs = BuiltInRegistries.ITEM.get(ResourceLocation.parse(w.requestedItem)).getDefaultInstance().is(ItemTags.PLANKS)
+                ? w.owner.companionInventory.stream().filter(stack -> stack.is(ItemTags.LOGS)).mapToInt(ItemStack::getCount).sum() : 0;
+        return logs > 0 ? " — брёвна других пород не трогал: " + logs + "." : " — из сумки больше не выходит.";
     }
 
     private void end(String tail) {

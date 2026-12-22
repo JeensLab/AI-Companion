@@ -404,6 +404,38 @@ public final class CompanionWholeStockTests {
         });
     }
 
+    /** PR #471 check: one step is one wood; the logs left are counted where he hears it. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_one_wood")
+    public static void theLogsOfAnotherWoodAreNamed(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 10));
+        companion.setItem(1, new ItemStack(Items.BIRCH_LOG, 10));
+        var steps = apply("из всех брёвен сделай доски", List.of(step("craft_item", "minecraft:oak_planks", 1)));
+        var run = run(h, companion, steps, "one-wood");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report(), said = CompanionDialogue.summarize(steps, report);
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 40 && count(companion, Items.BIRCH_LOG) == 10,
+                    "Not the oak alone: " + companion.getStoredItemsSummary() + " / " + report);
+            h.assertTrue(said.contains("других пород не трогал: 10"), "The logs left are not said: " + said + " / " + report);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_each_wood")
+    public static void aStepForEachWoodMakesPlanksOfBoth(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 10));
+        companion.setItem(1, new ItemStack(Items.BIRCH_LOG, 10));
+        var steps = apply("из всех брёвен сделай доски", List.of(step("craft_item", "minecraft:oak_planks", EVERY),
+                step("craft_item", "minecraft:birch_planks", EVERY)));
+        var run = run(h, companion, steps, "each-wood");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 40 && count(companion, Items.BIRCH_PLANKS) == 40,
+                    "Not both woods: " + companion.getStoredItemsSummary() + " / " + run.join().report());
+        });
+    }
+
     /**
      * Ten stacks are the most, and they are not planned in one tick: at most a stack appears in a tick, a few ticks apart.
      * The worst tick of the craft is written to the log.
