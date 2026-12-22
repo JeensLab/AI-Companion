@@ -264,7 +264,11 @@ public final class CompanionCrafting {
                     java.util.Arrays.fill(grid, ItemStack.EMPTY);
                     Item lackSoFar = missingItem;
                     missingItem = null;
-                    if (allocate(recipe, ingredients, 0, grid, trial) && count(trial, target) > before) {
+                    // Cells the bag already serves are filled first: the sticks of an oak fence must not be sawn of its own oak planks.
+                    int[] order = java.util.stream.IntStream.range(0, grid.length).boxed()
+                            .sorted(Comparator.comparing(cell -> trial.stream().noneMatch(stack -> !stack.isEmpty() && ingredients.get(cell).test(stack))))
+                            .mapToInt(Integer::intValue).toArray();
+                    if (allocate(recipe, ingredients, order, 0, grid, trial) && count(trial, target) > before) {
                         replace(bag, trial);
                         needsTable |= !recipe.canCraftInDimensions(2, 2);
                         missingItem = lackSoFar;
@@ -292,10 +296,10 @@ public final class CompanionCrafting {
         }
     }
 
-    private boolean allocate(CraftingRecipe recipe, List<Ingredient> ingredients, int index,
+    private boolean allocate(CraftingRecipe recipe, List<Ingredient> ingredients, int[] order, int step,
                              ItemStack[] grid, NonNullList<ItemStack> bag) {
         if (++searches > MAX_SEARCH) return false;
-        if (index == ingredients.size()) {
+        if (step == ingredients.size()) {
             int width = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : ingredients.size();
             int height = recipe instanceof ShapedRecipe shaped ? shaped.getHeight() : 1;
             if (width > 3 && !(recipe instanceof ShapedRecipe)) { width = 3; height = (ingredients.size() + 2) / 3; }
@@ -312,8 +316,9 @@ public final class CompanionCrafting {
             steps.add(output.getCount() + " " + output.getHoverName().getString());
             return true;
         }
+        int index = order[step];
         Ingredient ingredient = ingredients.get(index);
-        if (ingredient.isEmpty()) return allocate(recipe, ingredients, index + 1, grid, bag);
+        if (ingredient.isEmpty()) return allocate(recipe, ingredients, order, step + 1, grid, bag);
 
         // Preserve components of actual inventory stacks; prefer existing materials over crafting replacements.
         List<ItemStack> choices = new ArrayList<>();
@@ -336,7 +341,7 @@ public final class CompanionCrafting {
                 ItemStack actual = takeMatching(trial, ingredient, choice.getItem());
                 if (!actual.isEmpty()) {
                     grid[index] = actual;
-                    if (allocate(recipe, ingredients, index + 1, grid, trial)) {
+                    if (allocate(recipe, ingredients, order, step + 1, grid, trial)) {
                         replace(bag, trial);
                         return true;
                     }

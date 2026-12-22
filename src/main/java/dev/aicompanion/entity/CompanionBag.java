@@ -195,12 +195,18 @@ final class CompanionBag {
         return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                         : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
+                        // A log: whether its tree stands within his wood search, to choose among slabs of several woods.
+                        : new ItemStack(wanted).is(net.minecraft.tags.ItemTags.LOGS) ? logStands(serverLevel, wanted)
                         : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
                         || CompanionPicking.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted)) || CompanionFarming.reapableNear(c, serverLevel, wanted)
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
                 stack -> !c.carriedForPlayer(stack),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted));
+    }
+    private boolean logStands(ServerLevel level, net.minecraft.world.item.Item log) {
+        var kind = CompanionWoodKind.of(BuiltInRegistries.ITEM.getKey(log).toString());
+        return kind != null && !CompanionLogSearch.find(level, c.blockPosition(), CompanionLogSearch.radius(c), kind.blocks).isEmpty();
     }
     /** The end of obtain_item: success only by the bag, never by the plan. */
     public CompanionActionResult carriedCheck(String item, int count) {

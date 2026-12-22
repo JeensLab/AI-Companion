@@ -66,6 +66,15 @@ final class CompanionWoodKeys {
         return count - left;
     }
 
+    /** For a choice among wooden slabs: 0 — his wood (or no slab of a wood at all), 1 — its log stands near, 2 — neither. */
+    static int rank(String option, Map<String, Integer> bag, java.util.function.Predicate<Item> near) {
+        if (!option.endsWith("_slab")) return 0;
+        String wood = option.substring(0, option.length() - "_slab".length());
+        ResourceLocation log = log(wood);
+        if (log == null || have(bag, PLANKS + "/" + wood) > 0 || have(bag, LOGS + "/" + wood) > 0) return 0;
+        return near.test(BuiltInRegistries.ITEM.get(log)) ? 1 : 2;
+    }
+
     /** What an ingredient takes, by key: one that takes planks (or logs) of several woods takes any wood. */
     static List<String> options(ItemStack[] items, java.util.function.Function<Item, String> key) {
         List<String> options = new ArrayList<>();

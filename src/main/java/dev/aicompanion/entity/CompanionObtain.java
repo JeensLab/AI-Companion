@@ -579,7 +579,9 @@ public final class CompanionObtain {
         String best = null;
         int bestCost = Integer.MAX_VALUE;
         // Only six are tried, so what a skill takes straight from the world goes first: white wool among the sixteen a dyeing takes.
-        List<String> ordered = options.stream().sorted(java.util.Comparator.comparing((String option) -> !direct(option))).toList();
+        // Among slabs of several woods, all as long to get, the wood he carries goes first, then the one standing near.
+        List<String> ordered = options.stream().sorted(java.util.Comparator.comparing((String option) -> !direct(option))
+                .thenComparingInt(option -> CompanionWoodKeys.rank(option, bag, this::about))).toList();
         for (String option : ordered.subList(0, Math.min(ordered.size(), 6))) {
             var saved = save();
             int before = cost();

@@ -91,6 +91,55 @@ public final class CompanionObtainWoodKindTests {
         h.succeed();
     }
 
+    /** A barrel takes slabs of any wood: a birch forest and an empty bag are enough for it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBarrelForest")
+    public static void aBarrelIsMadeInABirchForest(GameTestHelper h) {
+        CompanionEntity companion = equipped(h);
+        trunk(h, NEAR_BIRCH, Blocks.BIRCH_LOG); trunk(h, FAR_OAK, Blocks.BIRCH_LOG);
+        made(h, companion, "minecraft:barrel", Items.BARREL, 1);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBarrelBag")
+    public static void aBarrelIsMadeOfTheBirchPlanksInTheBag(GameTestHelper h) {
+        CompanionEntity companion = equipped(h);
+        companion.setItem(4, new ItemStack(Items.BIRCH_PLANKS, 9));
+        made(h, companion, "minecraft:barrel", Items.BARREL, 1);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBarrelShort")
+    public static void aBarrelShortOfPlanksTakesABirchLog(GameTestHelper h) {
+        CompanionEntity companion = equipped(h);
+        trunk(h, NEAR_BIRCH, Blocks.BIRCH_LOG);
+        companion.setItem(4, new ItemStack(Items.BIRCH_PLANKS, 7));
+        made(h, companion, "minecraft:barrel", Items.BARREL, 1);
+    }
+
+    /** The fence takes four oak planks and two sticks, and the sticks are made of the birch. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindFence")
+    public static void anOakFenceTakesItsSticksFromTheBirch(GameTestHelper h) {
+        CompanionEntity companion = equipped(h);
+        companion.setItem(4, new ItemStack(Items.OAK_PLANKS, 4));
+        companion.setItem(5, new ItemStack(Items.BIRCH_PLANKS, 4));
+        made(h, companion, "minecraft:oak_fence", Items.OAK_FENCE, 3);
+    }
+
+    /** Stone tools in the bag and a crafting table by him. */
+    private static CompanionEntity equipped(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.STONE_AXE));
+        companion.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(2, new ItemStack(Items.STONE_SHOVEL));
+        h.setBlock(new BlockPos(16, 1, 18), Blocks.CRAFTING_TABLE);
+        return companion;
+    }
+    private static void made(GameTestHelper h, CompanionEntity companion, String item, Item result, int least) {
+        var run = obtain(h, companion, item);
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, result) >= least, "Not made: " + run.join().report() + " Bag=" + companion.getStoredItemsSummary());
+        });
+    }
+
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> obtain(GameTestHelper h, CompanionEntity companion, String item) {
         var port = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-wood-kind", () -> false);
         return CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"" + item + "\",\"count\":1}]")), port);
