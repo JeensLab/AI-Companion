@@ -324,9 +324,9 @@ public final class CompanionEvents {
         if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
-    /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
+    /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on), then the pickaxe order, then the dig that an urgent order put aside. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion) {
-        CompanionActionResult resumed = CompanionAgenda.resume(player, companion);
+        CompanionActionResult resumed = companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
         CompanionActionResult back = companion.goals().outstanding() ? null : companion.parked.resume();
         return back != null ? back : companion.goals().resume();

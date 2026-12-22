@@ -116,6 +116,17 @@ public final class CompanionGoOnTests {
             long work = companion.activeWorkId();
             String answer = CompanionGoOn.answer(player, true);
             h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for a goal stopped at «" + goal.reason() + "»: " + answer);
+            // A meal eaten and blocks laid on the way: the supplies are short again, but the goal would stop where it stopped.
+            companion.setItem(1, new ItemStack(Items.COOKED_BEEF, 15));
+            companion.setItem(2, new ItemStack(Items.COBBLESTONE, 60));
+            answer = CompanionGoOn.answer(player, true);
+            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for one meal eaten: " + answer);
+            // «Стой» puts the dig aside: the word takes it up, not the goal that cannot go on.
+            CompanionEvents.executeAction(player, "wait", "", 1);
+            h.assertTrue(companion.activeWorkId() == 0, "«Стой» left him at work");
+            var resumed = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(resumed.success() && companion.hasActiveWorkOrder(), "The dig put aside is not taken up: " + resumed.message() + ", goal " + goal.state());
+            work = companion.activeWorkId();
             CompanionPortalBuildTests.putOut(h);
             answer = CompanionGoOn.answer(player, true);
             h.assertTrue(answer == null, "A blocked goal with a step to take was not offered the word: " + answer);

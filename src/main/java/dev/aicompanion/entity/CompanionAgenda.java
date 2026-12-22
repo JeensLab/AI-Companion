@@ -524,10 +524,22 @@ public final class CompanionAgenda {
         c.autonomySay("Цель «" + goal.book().title() + "» пока ждёт: " + why + ".");
     }
 
-    /** Taken up by «продолжай», the goal would not stop again at once: its next unmet milestone is one he can do, or none is left. */
+    /**
+     * Taken up by «продолжай», the goal would not stop again at once: its next unmet milestone is one he can do, or none is left. Food and
+     * supplies do not count: a meal eaten on the way is no step on, he would fetch one more and stop where he stopped.
+     */
     static boolean waitsForResume(Goal goal, CompanionEntity c) {
-        Milestone next = next(goal, CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek));
-        return next == null || next.supported();
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        List<Milestone> all = goal.book().milestones();
+        for (Milestone milestone : all)
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)) return milestone.supported();
+        return true;
+    }
+
+    /** The player's goal is blocked and would be again: what else waits for «продолжай» goes first. */
+    static boolean stuck(ServerPlayer player, CompanionEntity c) {
+        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        return goal != null && goal.state == State.BLOCKED && !waitsForResume(goal, c);
     }
 
     private static Milestone next(Goal goal, CompanionFacts facts) {
