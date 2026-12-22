@@ -32,8 +32,8 @@ public final class CompanionPlanRequirements {
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
         decoded = smeltAfterOre(text, decoded);
-        decoded = cookAfterHunt(text, decoded);
         var model = decoded;
+        decoded = cookAfterHunt(text, decoded);
         decoded = spokenQuantity(text, decoded);
         decoded = CompanionAllOrders.apply(text, model, decoded); // after the count: «всю» takes it off the ore step
         decoded = freshVillagerConsent(text, decoded);

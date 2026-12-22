@@ -502,6 +502,25 @@ public final class CompanionMineAllTests {
             var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + iron.replace("iron_ore", "gold_ore") + "]");
             if (steps.size() != 2 || steps.getFirst().count() != 5 || steps.getLast().count() != PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» -> " + steps);
         }
+        // Another thing has the very number of the model's default: the number is of that thing, not of the ore.
+        String four = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
+        String torches = "{\"action\":\"craft_item\",\"item\":\"minecraft:torch\",\"count\":4}";
+        String pickaxe = "{\"action\":\"craft_item\",\"item\":\"minecraft:iron_pickaxe\",\"count\":1}";
+        String[][] equal = {
+                {"добудь всё железо, потом добудь 4 угля", four + "," + coal.replace(":2}", ":4}"), "0 4"},
+                {"добудь всё железо и 4 алмаза", four + "," + four.replace("iron_ore", "diamond_ore"), "0 4"},
+                {"сделай 4 факела и добудь всё железо", torches + "," + four, "4 0"},
+                {"добудь 4 железа и весь уголь", four + "," + coal.replace(":2}", ":4}"), "4 0"},
+                {"наполни все вёдра и сделай одну кирку", water + "," + pickaxe, "0 1"},
+                {"добудь всё железо и один алмаз", four.replace(":4}", ":1}") + "," + four.replace("iron_ore", "diamond_ore").replace(":4}", ":1}"), "0 1"},
+                {"добудь всё железо, 4 штуки, и сделай 4 факела", four + "," + torches, "4 4"},
+                {"добудь всё железо, 4 блоков хватит, и 4 факела сделай", four + "," + torches, "4 4"},
+                {"добудь всё железо, не больше 4, и сделай 4 факела", four + "," + torches, "4 4"}};
+        for (String[] c : equal) {
+            var steps = modelPlan(c[0], "[" + c[1] + "]");
+            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[2])) wrong.add("«" + c[0] + "» -> " + steps);
+        }
         var buckets = modelPlan("наполни все вёдра и отдай мне 2 ведра", "[" + water + "]");
         if (!buckets.getFirst().type().equals("fill_bucket")) wrong.add("the buckets handed over -> " + buckets);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));

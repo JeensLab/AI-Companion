@@ -44,6 +44,7 @@ final class CompanionAllOrders {
             + "|.*\\b(?:набери|набирай|наполни|заполни)(?:те)?(?:-?ка)?(?:\\s+(?:воды|воду))?(?:\\s+во?)?\\s+все(?:\\s+пустые)?\\s+(?:ведра|ведер)\\b.*");
     /** A verb that tells of something else: the past («потратил», «кончилось»), a reflexive present, «ушел», «нет». */
     private static final Pattern OTHER_VERB = Pattern.compile("(?U)\\b(?:\\p{L}{2,}[аяиыуе]л[аои]?(?:сь|ся)?|\\p{L}+[шс]л[аои](?:сь)?|\\p{L}+(?:ется|ится|ются|ятся)|ушел|нет)\\b");
+
     private CompanionAllOrders() { }
 
     /**
@@ -52,9 +53,8 @@ final class CompanionAllOrders {
      * нам хватит», «лимит 5») stays as the model gave it, wherever he put the words (PR #472 reviews).
      */
     static CompanionReply apply(String text, CompanionReply model, CompanionReply decoded) {
-        Set<Integer> numbers = numbers(text);
         boolean water = PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches())
-                && !numbers.contains(of(model, "obtain_item", "minecraft:water_bucket").stream().mapToInt(PlannedAction::count).sum());
+                && !saidOfIt(text, model, "obtain_item", "minecraft:water_bucket");
         Set<String> taken = new HashSet<>();
         boolean filling = false;
         List<PlannedAction> result = new ArrayList<>();
@@ -63,8 +63,7 @@ final class CompanionAllOrders {
             if (kind != null && allOf(text, kind)) {
                 // The pieces of a long order of one kind are one order: for all of it, or the model's own.
                 if (!taken.add(step.item())) continue;
-                var own = of(model, step.type(), step.item());
-                if (numbers.contains(own.stream().mapToInt(PlannedAction::count).sum())) result.addAll(own);
+                if (saidOfIt(text, model, step.type(), step.item())) result.addAll(of(model, step.type(), step.item()));
                 else result.add(new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()));
             } else if (water && step.type().equals("obtain_item") && step.item().equals("minecraft:water_bucket")) {
                 // So are those of the water: the codec splits a long one, and the second would find no bucket left.
@@ -73,6 +72,24 @@ final class CompanionAllOrders {
             } else result.add(step);
         }
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
+    }
+
+    /**
+     * Whether the model's number for this is one the player said. Where another step has the very same number (the model's default
+     * beside «…и 4 алмаза»), a number standing right before the name of another thing is that thing's.
+     */
+    private static boolean saidOfIt(String text, CompanionReply model, String type, String item) {
+        int own = total(model, type, item);
+        if (model.actions().stream().noneMatch(step -> !step.item().equals(item) && total(model, step.type(), step.item()) == own))
+            return numbers(text).contains(own);
+        String name = item.endsWith("water_bucket") ? "ведр\\p{L}*|ведер|вод[ыу]" : noun(CompanionOre.Kind.of(item)) + "|руд\\p{L}*";
+        Pattern before = Pattern.compile("(?U)\\b(?:\\d+|\\p{L}+)\\b(?=\\s+(?!(?:штук\\p{L}*|шт|блок\\p{L}*|кус\\p{L}*|слит\\p{L}*"
+                + "|хватит|достаточно|максимум|нам|мне|и|а|" + name + ")\\b)\\p{L})");
+        return numbers(before.matcher(text).replaceAll(word -> CompanionNumbers.parse(word.group()).count() == own ? "" : word.group())).contains(own);
+    }
+
+    private static int total(CompanionReply reply, String type, String item) {
+        return of(reply, type, item).stream().mapToInt(PlannedAction::count).sum();
     }
 
     private static List<PlannedAction> of(CompanionReply reply, String type, String item) {
@@ -84,8 +101,7 @@ final class CompanionAllOrders {
         String[] words = text.replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь").split("(?U)[^\\p{L}\\d]+");
         Set<Integer> numbers = new HashSet<>();
         for (int at = 0; at < words.length; at++)
-            for (String said : new String[]{words[at], at + 1 < words.length ? words[at] + " " + words[at + 1] : words[at]})
-            {
+            for (String said : new String[]{words[at], at + 1 < words.length ? words[at] + " " + words[at + 1] : words[at]}) {
                 int count = CompanionNumbers.parse(said).count();
                 // «Стак»: the model may give no more than one order for ore holds.
                 if (count > 0) numbers.addAll(List.of(count, Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE)));
