@@ -28,15 +28,15 @@ public final class CompanionAgendaDeathTests {
 
     private CompanionAgendaDeathTests() { }
 
-    @AfterBatch(batch = "agenda_recover_hurt") public static void afterHurt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
-    @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
-    @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
-    @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_sunk") public static void afterSunk(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_turn") public static void afterTurn(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_reload") public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_gone") public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_dig") public static void afterDig(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_hurt") public static void afterHurt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -98,88 +98,6 @@ public final class CompanionAgendaDeathTests {
                     "He set out into the cave for his things: " + c.autonomy().said());
             // Issue 61: the reason is said aloud without the place.
             h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("пещер") && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
-        });
-    }
-
-    /** A zombie stands by his things and he has no weapon: going there is a second death, so the try is spent and the reason is said. */
-    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_bare", timeoutTicks = 600)
-    public static void withoutAWeaponHeDoesNotGoForThingsGuardedByAZombie(GameTestHelper h) {
-        var player = survivalPlayer(h);
-        var c = body(h, player);
-        c.setHealth(c.getMaxHealth());
-        BlockPos place = lieAt(h, player);
-        guardWithAZombie(h);
-        start(h, player);
-        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
-        h.succeedWhen(() -> {
-            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
-            h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("Иду за своими вещами")),
-                    "He set out for his things with no weapon: " + c.autonomy().said());
-            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("мобы") && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
-        });
-    }
-
-    /** The same zombie and a sword in the bag: he goes, the sword is what the fight is done with. */
-    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_armed", timeoutTicks = 600)
-    public static void withASwordHeGoesForThingsGuardedByAZombie(GameTestHelper h) {
-        var player = survivalPlayer(h);
-        var c = body(h, player);
-        c.setItem(0, new ItemStack(Items.IRON_SWORD));
-        c.setHealth(c.getMaxHealth());
-        BlockPos place = lieAt(h, player);
-        guardWithAZombie(h);
-        start(h, player);
-        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
-        h.succeedWhen(() -> {
-            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
-            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("Иду за своими вещами")), "He did not set out: " + c.autonomy().said());
-        });
-    }
-
-    /** No bench in the bag and no tree in reach: the mine goal stops at the first search that finds no tree and says so (about 600 ticks here; one more search for each part and each step took about 1700). */
-    @GameTest(template = "tall_tree", batch = "agenda_no_wood", timeoutTicks = 1200)
-    public static void aGoalWithNoBenchAndNoTreeStopsWithTheReason(GameTestHelper h) {
-        var player = survivalPlayer(h);
-        var c = body(h, player);
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 40; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        c.setHealth(c.getMaxHealth());
-        // The only tree is walled up in bedrock: he sees it and has no way to it.
-        for (int x = 22; x <= 26; x++) for (int z = 22; z <= 26; z++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
-        for (int y = 2; y <= 4; y++) { h.setBlock(new BlockPos(24, y, 24), Blocks.OAK_LOG); h.setBlock(new BlockPos(24, y, 23), Blocks.AIR); }
-        h.setBlock(new BlockPos(24, 5, 24), Blocks.OAK_LEAVES);
-        var result = CompanionEvents.executeAction(player, "pursue_goal", "find_diamonds", 1);
-        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
-        h.succeedWhen(() -> {
-            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.BLOCKED, "The goal did not stop by tick " + h.getTick() + ": " + (goal == null ? null : goal.state()));
-            h.assertTrue(goal.reason().contains("дерев"), "Stopped for another reason: " + goal.reason());
-        });
-    }
-
-    /** The iron lies deep in the rock, out of his sight, and the iron pickaxe is gone (a death): no iron seen means the way is down his mine, so he digs down with the stone pickaxe and looks again, instead of standing and stopping the goal. */
-    @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 6000)
-    public static void ironOutOfSightIsSoughtByDiggingDown(GameTestHelper h) {
-        var player = survivalPlayer(h);
-        var c = body(h, player);
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 14; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        for (int x = 15; x <= 17; x++) for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.IRON_ORE);
-        BlockPos stand = h.absolutePos(new BlockPos(16, 15, 16));
-        c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
-        c.setHealth(c.getMaxHealth());
-        c.setItem(0, new ItemStack(Items.STONE_PICKAXE, 2)); c.setItem(1, new ItemStack(Items.COBBLESTONE, 40)); c.setItem(2, new ItemStack(Items.TORCH, 24));
-        c.setItem(3, new ItemStack(Items.STONE_SWORD)); c.setItem(4, new ItemStack(Items.CRAFTING_TABLE)); c.setItem(5, new ItemStack(Items.STICK, 8));
-        c.setItem(6, new ItemStack(Items.BREAD, 8)); c.setItem(7, new ItemStack(Items.COAL, 8));
-        var result = CompanionEvents.executeAction(player, "pursue_goal", "find_diamonds", 1);
-        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
-        double[] lowest = {c.getY()};
-        h.onEachTick(() -> lowest[0] = Math.min(lowest[0], c.getY()));
-        h.succeedWhen(() -> {
-            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped on the surface: " + (goal == null ? null : goal.reason()));
-            h.assertTrue(lowest[0] <= stand.getY() - 6, "He did not go down: lowest " + lowest[0] + ", started at " + stand.getY());
         });
     }
 
@@ -348,9 +266,92 @@ public final class CompanionAgendaDeathTests {
         BlockPos pos = h.absolutePos(at);
         ItemEntity item = new ItemEntity(h.getLevel(), pos.getX() + .5, pos.getY() + .2, pos.getZ() + .5, new ItemStack(kind));
         item.setDeltaMovement(0, 0, 0);
+        item.setUnlimitedLifetime(); // as the things of a death are
         item.getPersistentData().putUUID("aicompanion:belongings", player.getUUID());
         h.getLevel().addFreshEntity(item);
         return item;
+    }
+
+    /** A zombie stands by his things and he has no weapon: going there is a second death, so the try is spent and the reason is said. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_bare", timeoutTicks = 600)
+    public static void withoutAWeaponHeDoesNotGoForThingsGuardedByAZombie(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = lieAt(h, player);
+        guardWithAZombie(h);
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("Иду за своими вещами")),
+                    "He set out for his things with no weapon: " + c.autonomy().said());
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("мобы") && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
+        });
+    }
+
+    /** The same zombie and a sword in the bag: he goes, the sword is what the fight is done with. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_foe_armed", timeoutTicks = 600)
+    public static void withASwordHeGoesForThingsGuardedByAZombie(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = lieAt(h, player);
+        guardWithAZombie(h);
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("Иду за своими вещами")), "He did not set out: " + c.autonomy().said());
+        });
+    }
+
+    /** No bench in the bag and no tree in reach: the mine goal stops at the first search that finds no tree and says so (about 600 ticks here; one more search for each part and each step took about 1700). */
+    @GameTest(template = "tall_tree", batch = "agenda_no_wood", timeoutTicks = 1200)
+    public static void aGoalWithNoBenchAndNoTreeStopsWithTheReason(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 40; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        c.setHealth(c.getMaxHealth());
+        // The only tree is walled up in bedrock: he sees it and has no way to it.
+        for (int x = 22; x <= 26; x++) for (int z = 22; z <= 26; z++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        for (int y = 2; y <= 4; y++) { h.setBlock(new BlockPos(24, y, 24), Blocks.OAK_LOG); h.setBlock(new BlockPos(24, y, 23), Blocks.AIR); }
+        h.setBlock(new BlockPos(24, 5, 24), Blocks.OAK_LEAVES);
+        var result = CompanionEvents.executeAction(player, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.BLOCKED, "The goal did not stop by tick " + h.getTick() + ": " + (goal == null ? null : goal.state()));
+            h.assertTrue(goal.reason().contains("дерев"), "Stopped for another reason: " + goal.reason());
+        });
+    }
+
+    /** The iron lies deep in the rock, out of his sight, and the iron pickaxe is gone (a death): no iron seen means the way is down his mine, so he digs down with the stone pickaxe and looks again, instead of standing and stopping the goal. */
+    @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 6000)
+    public static void ironOutOfSightIsSoughtByDiggingDown(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 14; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int x = 15; x <= 17; x++) for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.IRON_ORE);
+        BlockPos stand = h.absolutePos(new BlockPos(16, 15, 16));
+        c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setHealth(c.getMaxHealth());
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE, 2)); c.setItem(1, new ItemStack(Items.COBBLESTONE, 40)); c.setItem(2, new ItemStack(Items.TORCH, 24));
+        c.setItem(3, new ItemStack(Items.STONE_SWORD)); c.setItem(4, new ItemStack(Items.CRAFTING_TABLE)); c.setItem(5, new ItemStack(Items.STICK, 8));
+        c.setItem(6, new ItemStack(Items.BREAD, 8)); c.setItem(7, new ItemStack(Items.COAL, 8));
+        var result = CompanionEvents.executeAction(player, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        double[] lowest = {c.getY()};
+        h.onEachTick(() -> lowest[0] = Math.min(lowest[0], c.getY()));
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped on the surface: " + (goal == null ? null : goal.reason()));
+            h.assertTrue(lowest[0] <= stand.getY() - 6, "He did not go down: lowest " + lowest[0] + ", started at " + stand.getY());
+        });
     }
 
     private static void start(GameTestHelper h, ServerPlayer player) {
