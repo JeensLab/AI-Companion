@@ -686,11 +686,34 @@ public final class CompanionPillarTests {
         replacementSurvivesReload(helper, true, Blocks.COBBLED_DEEPSLATE);
     }
 
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void playerReplacementAtHistoryBoundarySurvivesReload(GameTestHelper helper) {
+        replacementSurvivesReload(helper, true, Blocks.DIRT, 4095);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void playerReplacementPastHistoryBoundarySurvivesReload(GameTestHelper helper) {
+        replacementSurvivesReload(helper, true, Blocks.DIRT, 4096);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void untouchedSupportsReturnAfterHistoryBoundary(GameTestHelper helper) {
+        replacementSurvivesReload(helper, false, false, Blocks.DIRT, 4096);
+    }
+
     private static void replacementSurvivesReload(GameTestHelper helper, boolean replaceWhileUnloaded) {
-        replacementSurvivesReload(helper, replaceWhileUnloaded, Blocks.DIRT);
+        replacementSurvivesReload(helper, replaceWhileUnloaded, true, Blocks.DIRT, 0);
     }
 
     private static void replacementSurvivesReload(GameTestHelper helper, boolean replaceWhileUnloaded, Block supportBlock) {
+        replacementSurvivesReload(helper, replaceWhileUnloaded, true, supportBlock, 0);
+    }
+
+    private static void replacementSurvivesReload(GameTestHelper helper, boolean replaceWhileUnloaded, Block supportBlock, int extraRecords) {
+        replacementSurvivesReload(helper, replaceWhileUnloaded, true, supportBlock, extraRecords);
+    }
+
+    private static void replacementSurvivesReload(GameTestHelper helper, boolean replaceWhileUnloaded, boolean replace, Block supportBlock, int extraRecords) {
         CompanionEntity original = flat(helper);
         if (supportBlock != Blocks.DIRT) {
             original.setItem(0, new ItemStack(supportBlock.asItem(), 64));
@@ -710,19 +733,25 @@ public final class CompanionPillarTests {
                 if (active[0].getTemporarySupportCount() >= 3) {
                     support[0] = lowestSupport(helper, supportBlock);
                     helper.assertTrue(support[0] != null, "Three supports did not match the placed blocks: " + diagnostic(active[0]));
-                    if (!replaceWhileUnloaded) placedByPlayer(helper, active[0], support[0], supportBlock.defaultBlockState());
+                    if (!replaceWhileUnloaded && replace) placedByPlayer(helper, active[0], support[0], supportBlock.defaultBlockState());
                     CompanionEntity old = active[0];
                     CompoundTag saved = new CompoundTag();
                     old.saveWithoutId(saved);
                     old.discard();
                     helper.runAfterDelay(1, () -> {
-                        if (replaceWhileUnloaded) {
+                        if (replaceWhileUnloaded && replace) {
                             helper.assertTrue(helper.getLevel().getEntity(old.getUUID()) == null, "Old companion was still loaded after a tick");
                             helper.setBlock(support[0], Blocks.AIR);
                             placedByPlayer(helper, old, support[0], supportBlock.defaultBlockState());
                             helper.assertTrue(CompanionPlayerBuilds.get(helper.getLevel().getServer())
                                             .placedNatural(old.getOwnerId(), helper.getLevel()).test(helper.absolutePos(support[0])),
                                     "The owner's replacement while the companion was unloaded was not registered");
+                        }
+                        if (extraRecords > 0) {
+                            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(helper.getLevel().getServer());
+                            BlockPos base = helper.absolutePos(support[0]);
+                            for (int i = 0; i < extraRecords; i++)
+                                builds.record(old.getOwnerId(), helper.getLevel(), base.offset(128 + i % 64, 0, 128 + i / 64), Blocks.DIRT.defaultBlockState());
                         }
                         CompanionEntity replacement = AICompanionMod.COMPANION.get().create(helper.getLevel());
                         helper.assertTrue(replacement != null, "Could not restore companion");
@@ -737,8 +766,13 @@ public final class CompanionPillarTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(reloaded[0] && support[0] != null, "The column was not reloaded: " + diagnostic(active[0]));
             helper.assertTrue(!active[0].isRecoveringSupports() && active[0].getTemporarySupportCount() == 0, "Reloaded cleanup did not finish: " + diagnostic(active[0]));
-            helper.assertTrue(helper.getBlockState(support[0]).is(supportBlock), "Reloaded cleanup destroyed the player's block");
-            helper.assertTrue(count(active[0], supportBlock.asItem()) == 63, "Reloaded cleanup lost or refunded soil: " + count(active[0], supportBlock.asItem()));
+            if (replace) {
+                helper.assertTrue(helper.getBlockState(support[0]).is(supportBlock), "Reloaded cleanup destroyed the player's block");
+                helper.assertTrue(count(active[0], supportBlock.asItem()) == 63, "Reloaded cleanup lost or refunded soil: " + count(active[0], supportBlock.asItem()));
+            } else {
+                helper.assertTrue(helper.getBlockState(support[0]).is(Blocks.AIR), "Own support was left in the world: " + diagnostic(active[0]));
+                helper.assertTrue(count(active[0], supportBlock.asItem()) == 64, "Untouched supports were not all returned: " + count(active[0], supportBlock.asItem()));
+            }
         });
     }
 

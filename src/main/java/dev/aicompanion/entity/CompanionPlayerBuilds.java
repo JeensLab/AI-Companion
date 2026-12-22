@@ -107,13 +107,15 @@ public final class CompanionPlayerBuilds extends SavedData {
     /** The natural blocks he set down, by player and dimension, as BlockPos longs. */
     private record Placed(UUID player, String dimension) { }
     private final Map<Placed, LinkedHashSet<Long>> placed = new LinkedHashMap<>();
+    /** Cells of a standing pillar support: the player's mark there is kept until the support is cleaned up. */
+    private final Map<Placed, LinkedHashSet<Long>> pinned = new LinkedHashMap<>();
 
     public static CompanionPlayerBuilds get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_player_builds");
     }
 
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
-    void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
+    public void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
         if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);
@@ -122,8 +124,18 @@ public final class CompanionPlayerBuilds extends SavedData {
             cells.remove(pos.asLong());
             cells.add(pos.asLong());
             // ponytail: the oldest cells are forgotten past MAX_PLACED, so a wall of his older than 4096 later blocks may be dug. Upgrade: drop the cells where his block is gone first, as the stones.
-            while (cells.size() > MAX_PLACED) cells.remove(cells.iterator().next());
-            while (placed.size() > MAX_OWNERS * 3) placed.remove(placed.keySet().iterator().next());
+            while (cells.size() > MAX_PLACED) {
+                LinkedHashSet<Long> hold = pinned.get(key);
+                Long victim = null;
+                for (Long cell : cells) if (hold == null || !hold.contains(cell)) { victim = cell; break; }
+                if (victim == null) break;
+                cells.remove(victim);
+            }
+            while (placed.size() > MAX_OWNERS * 3) {
+                Placed victim = placed.keySet().stream().filter(other -> !pinned.containsKey(other)).findFirst().orElse(null);
+                if (victim == null) break;
+                placed.remove(victim);
+            }
             setDirty();
         }
         if (level.dimension() == Level.OVERWORLD && CompanionPickable.stone(state.getBlock())) {
@@ -211,6 +223,22 @@ public final class CompanionPlayerBuilds extends SavedData {
         }
     }
 
+    /** Keep the player's mark on this standing support cell from being evicted before cleanup ends. */
+    public void pinSupport(UUID player, ServerLevel level, BlockPos pos) {
+        pinned.computeIfAbsent(new Placed(player, level.dimension().location().toString()), key -> new LinkedHashSet<>()).add(pos.asLong());
+        setDirty();
+    }
+
+    /** The support is gone: its cell is ordinary player build history again. */
+    public void unpinSupport(UUID player, ServerLevel level, BlockPos pos) {
+        Placed key = new Placed(player, level.dimension().location().toString());
+        LinkedHashSet<Long> cells = pinned.get(key);
+        if (cells != null && cells.remove(pos.asLong())) {
+            if (cells.isEmpty()) pinned.remove(key);
+            setDirty();
+        }
+    }
+
     /** His buildings in this dimension (sites that reach a home), as a test of a cell: what lies there is his (CompanionObsidian leaves it). Taken once for many cells. */
     java.util.function.Predicate<BlockPos> sites(UUID player, ServerLevel level) {
         // A few cobblestones set by a lava flow are no building: they hid the lava from him (second review 08.11).
@@ -262,6 +290,15 @@ public final class CompanionPlayerBuilds extends SavedData {
             for (int j = Math.max(0, blocks.length - MAX_PLACED); j < blocks.length; j++) cells.add(blocks[j]);
             data.placed.put(new Placed(entry.getUUID("Id"), entry.getString("Dimension")), cells);
         }
+        ListTag pinned = tag.getList("Pinned", Tag.TAG_COMPOUND);
+        for (int i = 0; i < Math.min(MAX_OWNERS * 3, pinned.size()); i++) {
+            CompoundTag entry = pinned.getCompound(i);
+            if (!entry.hasUUID("Id")) continue;
+            LinkedHashSet<Long> cells = new LinkedHashSet<>();
+            long[] blocks = entry.getLongArray("Cells");
+            for (int j = Math.max(0, blocks.length - MAX_PLACED); j < blocks.length; j++) cells.add(blocks[j]);
+            data.pinned.put(new Placed(entry.getUUID("Id"), entry.getString("Dimension")), cells);
+        }
         return data;
     }
 
@@ -293,6 +330,15 @@ public final class CompanionPlayerBuilds extends SavedData {
             natural.add(entry);
         });
         tag.put("Placed", natural);
+        ListTag pinned = new ListTag();
+        this.pinned.forEach((key, cells) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Id", key.player());
+            entry.putString("Dimension", key.dimension());
+            entry.put("Cells", new LongArrayTag(cells.stream().mapToLong(Long::longValue).toArray()));
+            pinned.add(entry);
+        });
+        tag.put("Pinned", pinned);
         return tag;
     }
 }
