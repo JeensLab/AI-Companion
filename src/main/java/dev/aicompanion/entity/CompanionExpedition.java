@@ -324,7 +324,7 @@ final class CompanionExpedition {
             return;
         }
         if (mine.exists()) {
-            mine.verify(level, here); mine.shun(owner.combat.danger.stillThere(mine.stands())); // a crowd that sent him up and is still there: cut back and led aside as from a cave
+            mine.verify(level, here); mine.shun(owner.combat.danger.fledPlaces(mine.stands())); // a crowd that sent him up: cut back and led aside as from a cave
             int shunned = mine.firstShunned();
             if (shunned >= 0) { sealCell = mine.stands().get(shunned).above(); mine.forbid(sealCell); mine.truncate(shunned); }
             route = new ArrayList<>();

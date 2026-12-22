@@ -93,8 +93,8 @@ public final class CompanionDanger {
     /** The tick of the blow a look was forced for ({@link #fights}): one forced look for each blow; and how many searches for foes were made (for the tests). */
     private int lookedForBlow = Integer.MIN_VALUE / 2, looks;
     private Mob shotBy;
-    /** The crowd of the last retreat from under the ground ({@link #fledFrom}) and where he saw it and stood; not saved. */
-    private List<Mob> fled = List.of();
+    /** The weight of the crowd of the last retreat from under the ground ({@link #fledFrom}) and where he saw it and stood; not saved. */
+    private double fled;
     private List<BlockPos> fledAt = List.of();
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
@@ -203,23 +203,21 @@ public final class CompanionDanger {
         return false;
     }
 
-    /** A trip goes up from this crowd: who they are, where he sees them and where he stands, for the next way down. */
+    /** A trip goes up from this crowd: how strong it is, where he sees it and where he stands, for the next way down. */
     void fledFrom() {
-        fled = List.copyOf(foes);
+        fled = weight;
         fledAt = java.util.stream.Stream.concat(foes.stream().map(Mob::blockPosition), java.util.stream.Stream.of(c.blockPosition())).toList();
     }
 
     /**
-     * Asked once, before the next way down: while those left of the crowd are still twice his gear, the places of that fight and the {@code stands} of his
-     * stairs near enough to them to raise the alarm again ({@link #START}), else none. He does not see them from up there; dead or gone for good, or
-     * out-geared, they are no crowd ({@link #overcome}'s rule).
+     * Asked once, before the next way down: unless he has out-geared the crowd he went up from since, the places of that fight and the {@code stands} of
+     * his stairs near enough to them to raise the alarm again ({@link #START}), else none. He goes by what he saw: from up there he cannot know whether it
+     * is gone, so he is led aside from an empty place too, as from a cave he fled.
      */
-    List<BlockPos> stillThere(List<BlockPos> stands) {
-        double left = 0;
-        for (Mob foe : fled) if (foe.isAlive()) left += weight(foe);
-        List<BlockPos> places = on && !fled.isEmpty() && left >= OVERWHELMING * gear() ? java.util.stream.Stream.concat(fledAt.stream(),
+    List<BlockPos> fledPlaces(List<BlockPos> stands) {
+        List<BlockPos> places = on && fled > 0 && fled >= OVERWHELMING * gear() ? java.util.stream.Stream.concat(fledAt.stream(),
                 stands.stream().filter(stand -> fledAt.stream().anyMatch(seen -> seen.distSqr(stand) < START * START))).toList() : List.of();
-        fled = List.of();
+        fled = 0;
         fledAt = List.of();
         return places;
     }

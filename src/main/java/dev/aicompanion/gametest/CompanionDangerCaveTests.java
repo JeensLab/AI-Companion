@@ -239,13 +239,17 @@ public final class CompanionDangerCaveTests {
      * (review of PR #457: the goal ran the step again half a minute later, down the same stairs, his plug taken out, to the same alarm).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void theSecondTripDoesNotGoDownToTheCrowdThatSentHimUp(GameTestHelper h) { secondTrip(h, true); }
+    public static void theSecondTripDoesNotGoDownToTheCrowdThatSentHimUp(GameTestHelper h) { secondTrip(h, true, false); }
 
-    /** The same with the crowd gone by the second trip: down his old stairs to their foot. */
+    /** The same with the crowd gone by the second trip: from the top he cannot know it, so he is led aside all the same. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void theSecondTripTakesTheOldStairsWhenTheCrowdIsGone(GameTestHelper h) { secondTrip(h, false); }
+    public static void theSecondTripDoesNotKnowFromTheTopThatTheCrowdIsGone(GameTestHelper h) { secondTrip(h, false, false); }
 
-    private static void secondTrip(GameTestHelper h, boolean stays) {
+    /** Armed since so that such a crowd is no longer twice his gear: down his old stairs to their foot. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theSecondTripTakesTheOldStairsOnceHeIsBetterArmed(GameTestHelper h) { secondTrip(h, false, true); }
+
+    private static void secondTrip(GameTestHelper h, boolean stays, boolean armed) {
         mountain(h, false);
         CompanionEntity c = CompanionMineFightTests.armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
@@ -282,13 +286,14 @@ public final class CompanionDangerCaveTests {
                 if (!retreated[0] || !stage.isEmpty()) return;
                 h.assertTrue(c.getY() >= entrance.getY() - 2, "SETUP: the first retreat did not take him up" + trace);
                 if (!stays) zombies.forEach(Zombie::discard);
+                if (armed) c.setItem(6, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_SWORD));
                 second[0] = true;
                 start(h, c, 1);
                 return;
             }
             h.assertTrue(!"RETREAT".equals(stage), "Down to the same crowd and up again" + trace);
-            if (!stays) {
-                h.assertTrue(c.mineSite().firstShunned() == -1, "The stairs were cut back with nobody there" + trace);
+            if (armed) {
+                h.assertTrue(c.mineSite().firstShunned() == -1, "The stairs were cut back though he out-gears that crowd" + trace);
                 if (c.blockPosition().distManhattan(foot) <= 1) h.succeed();
                 return;
             }
