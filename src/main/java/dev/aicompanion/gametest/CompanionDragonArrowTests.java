@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionDragonArrows;
+import dev.aicompanion.entity.CompanionDragonBlade;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -42,6 +43,8 @@ public final class CompanionDragonArrowTests {
         for (Entity entity : level.getAllEntities()) if (entity instanceof EndCrystal) crystals.add(entity);
         crystals.forEach(Entity::discard);
     }
+    @AfterBatch(batch = "dragon_arrows_only") public static void afterArrowsOnly(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "dragon_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_sits") public static void afterSits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "dragon_shot") public static void afterShot(ServerLevel level) { clean(level); }
@@ -95,6 +98,34 @@ public final class CompanionDragonArrowTests {
             h.assertTrue(arrows(companion) < ARROWS, "Hurt with no arrow of his spent");
             h.assertTrue(CompanionEndCrystals.said(companion).equals(java.util.List.of("Стреляю по дракону.")), "Said " + CompanionEndCrystals.said(companion));
         });
+    }
+
+    /** The sword's switch off, the arrows' on: the flying dragon gets his arrows all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "dragon_arrows_only")
+    public static void withTheSwordOffHeStillShootsTheDragon(GameTestHelper h) {
+        CompanionEntity companion = archer(h, true);
+        CompanionDragonBlade.setOn(companion, false);
+        EnderDragon dragon = dragon(h);
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() < dragon.getMaxHealth() - 5 && arrows(companion) < ARROWS, "The dragon has " + dragon.getHealth() + ", arrows left " + arrows(companion)));
+    }
+
+    /** Both switches off: the crystal is still his to shoot, the dragon after it is left alone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800, batch = "dragon_neither")
+    public static void withBothSwitchesOffHeShootsOnlyTheCrystal(GameTestHelper h) {
+        CompanionEntity companion = archer(h, false);
+        CompanionDragonBlade.setOn(companion, false);
+        EndCrystal crystal = crystal(h);
+        EnderDragon dragon = dragon(h);
+        int[] left = {-1, 0};
+        h.onEachTick(() -> {
+            if (CompanionEndCrystals.said(companion).contains("Стреляю по дракону.")) h.fail("He shot the dragon with both switches off");
+            if (!crystal.isRemoved()) return;
+            // The crystal's blast may scratch it, so the dragon's health is not looked at: no arrow of his leaves the bag after the crystal.
+            if (left[0] < 0) left[0] = arrows(companion);
+            else if (arrows(companion) < left[0]) h.fail("Arrows at the dragon after the crystal: " + (left[0] - arrows(companion)) + ", it has " + dragon.getHealth());
+            left[1]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(left[1] > 150, "Not yet: crystal " + (crystal.isRemoved() ? "broken" : "stands") + ", said " + CompanionEndCrystals.said(companion)));
     }
 
     /** Sitting on the portal it shrugs arrows off: none is spent on it. */

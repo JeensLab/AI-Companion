@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionDragonArrows;
+import dev.aicompanion.entity.CompanionDragonBlade;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -52,6 +53,10 @@ public final class CompanionDragonBladeTests {
         CompanionFixtureCleanup.afterAtomicTests(level);
         for (EnderDragon dragon : level.getDragons()) dragon.discard();
     }
+    @AfterBatch(batch = "blade_both") public static void afterBoth(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_sword_only") public static void afterSwordOnly(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_arrows_only") public static void afterArrowsOnly(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_neither") public static void afterNeither(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_hits") public static void afterHits(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_takeoff") public static void afterTakeoff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_flames") public static void afterFlames(ServerLevel level) { clean(level); }
@@ -154,7 +159,7 @@ public final class CompanionDragonBladeTests {
         });
     }
 
-    /** No blade, then a blade and too few hearts, then a blade, hearts and the switch off: he stays where he is. Then all is as it should be, and he goes. */
+    /** No blade, then a blade and too few hearts, then a blade, hearts and the sword's switch off: he stays where he is. Then all is as it should be, and he goes. */
     @GameTest(template = "tall_tree", timeoutTicks = 1300, batch = "blade_gear")
     public static void withoutABladeHealthOrTheSwitchHeKeepsAway(GameTestHelper h) {
         arena(h);
@@ -162,11 +167,10 @@ public final class CompanionDragonBladeTests {
         EnderDragon dragon = sitting(h);
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
         c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
-        CompanionDragonArrows.setOn(c, true);
         Runnable[] steps = {
                 () -> { c.setItem(0, new ItemStack(Items.IRON_SWORD)); c.setHealth(8); },
-                () -> { c.setHealth(c.getMaxHealth()); CompanionDragonArrows.setOn(c, false); },
-                () -> CompanionDragonArrows.setOn(c, true)};
+                () -> { c.setHealth(c.getMaxHealth()); CompanionDragonBlade.setOn(c, false); },
+                () -> CompanionDragonBlade.setOn(c, true)};
         for (int i = 0; i < steps.length; i++) {
             int one = i;
             h.runAtTickTime(200 * (i + 1), () -> {
@@ -325,12 +329,71 @@ public final class CompanionDragonBladeTests {
         CompanionEvents.getOwnedCompanion(owner);
         EnderDragon dragon = sitting(h);
         keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
-        // Not a step toward it: a walk in and out again (leftBehind, twenty from the player) stops short of the bite, but is the to and fro.
+        // Not a step toward it: a walk in and out again (the arrows' lead, twenty from the player) stops short of the bite, but is the to and fro.
         double from = away(h, c);
         h.onEachTick(() -> {
             if (dragon.getHealth() < dragon.getMaxHealth() || away(h, c) < from - 2) h.fail("Went to the dragon at tick " + h.getTick() + ": " + away(h, c) + " from the portal, was " + from + ", the player " + owner.position().subtract(h.absoluteVec(new Vec3(PORTAL + .5, FLOOR, PORTAL + .5))).horizontalDistance() + " from it");
         });
         h.succeedWhen(() -> h.assertTrue(h.getTick() > 400, "Not yet"));
+    }
+
+    /** Both switches on, bow, arrows and sword with him: at the sitting dragon it is the sword, and no arrow is spent. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_both")
+    public static void withBothSwitchesOnTheSittingDragonGetsTheSword(GameTestHelper h) { swordAtIt(h, true); }
+
+    /** The arrows' switch off, the sword's on: he still comes to the sitting dragon. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_sword_only")
+    public static void withTheArrowsOffHeStillComesWithTheSword(GameTestHelper h) { swordAtIt(h, false); }
+
+    /** The sword's switch off, the arrows' on: he does not leave for the portal, the sitting dragon is the player's to finish. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "blade_arrows_only")
+    public static void withTheSwordOffHeDoesNotGoToThePortal(GameTestHelper h) { keepsOff(h, true); }
+
+    /** Both off: the sitting dragon is left alone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "blade_neither")
+    public static void withBothSwitchesOffHeDoesNotGoToThePortal(GameTestHelper h) { keepsOff(h, false); }
+
+    private static void swordAtIt(GameTestHelper h, boolean arrows) {
+        arena(h);
+        CompanionEntity c = archer(h, arrows, true);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        h.succeedWhen(() -> {
+            h.assertTrue(dragon.getHealth() <= dragon.getMaxHealth() - 6, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal, said " + CompanionEndCrystals.said(c));
+            h.assertTrue(arrowsLeft(c) == 16, "Arrows at a sitting dragon: " + (16 - arrowsLeft(c)));
+        });
+    }
+
+    private static void keepsOff(GameTestHelper h, boolean arrows) {
+        arena(h);
+        CompanionEntity c = archer(h, arrows, false);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        double from = away(h, c);
+        h.onEachTick(() -> {
+            if (dragon.getHealth() < dragon.getMaxHealth() || away(h, c) < from - 2)
+                h.fail("Went to the dragon at tick " + h.getTick() + ": " + away(h, c) + " from the portal, was " + from + ", it has " + dragon.getHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 400, "Not yet");
+            h.assertTrue(arrowsLeft(c) == 16 && !CompanionEndCrystals.said(c).contains(GOING_IN), "Arrows left " + arrowsLeft(c) + ", said " + CompanionEndCrystals.said(c));
+        });
+    }
+
+    /** Oleg with a sword, a bow and 16 arrows, the two switches set. */
+    private static CompanionEntity archer(GameTestHelper h, boolean arrows, boolean sword) {
+        CompanionEntity c = oleg(h, true);
+        c.setItem(1, new ItemStack(Items.BOW));
+        c.setItem(2, new ItemStack(Items.ARROW, 16));
+        CompanionDragonArrows.setOn(c, arrows);
+        CompanionDragonBlade.setOn(c, sword);
+        return c;
+    }
+
+    private static int arrowsLeft(CompanionEntity c) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.ARROW)) count += c.getItem(slot).getCount();
+        return count;
     }
 
     /** How far he is from the nearest dragon's breath's edge (negative: in it); a thousand with none about. */

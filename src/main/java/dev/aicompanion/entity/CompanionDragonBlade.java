@@ -24,7 +24,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it and under the switch of his arrows. He stands on the
+ * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it, under a switch of its own. He stands on the
  * ground beside it, as a player does, and hits what part of it his blow reaches from there: mostly the neck or the body, seldom the head. The
  * head takes the whole damage, any other part a quarter of it and one (EnderDragon.hurt: 2.5 for an iron sword), and what he is to deal is
  * counted of the part he reaches. The game lets nobody but a player hurt it: his blow is the damage his weapon does by itself
@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
  * weapon, the switch off, or after much taken off it. The last blow is whoever's.
  */
-final class CompanionDragonBlade {
+public final class CompanionDragonBlade {
     private static final ResourceKey<DamageType> BLADE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_blade"));
     /** He does not go in at this health or less, and does again once above the second: a bite is 10, a wing 5. */
     static final float MIN_HEALTH = 10, RESUME_HEALTH = 14;
@@ -98,6 +98,7 @@ final class CompanionDragonBlade {
     static final String GOING_IN = "Сел — бью сбоку!";
 
     private final CompanionEntity c;
+    private boolean on = true;
     private EnderDragon dragon;
     /** The part his next blow reaches, where he stands or at the stand he goes to (null: not known yet). */
     private EnderDragonPart reach;
@@ -115,6 +116,9 @@ final class CompanionDragonBlade {
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
+    /** The player's switch «Добивать Дракона Края мечом» (not saved). Off, he does not go to the sitting dragon: the ring keeps him out. */
+    public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.blade.on = on; }
+
     /** A new fight: told about again from the start. */
     void newFight() { told = leaving = engaged = false; coolUntil = 0; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
 
@@ -125,10 +129,10 @@ final class CompanionDragonBlade {
     boolean wanted(ServerLevel level) {
         if (askedAt == c.tickCount) return engaged || leaving;
         askedAt = c.tickCount;
-        dragon = c.endCrystals.dragon.enabled() ? c.dragonBreath.ram.sitting() : null;
+        dragon = on ? c.dragonBreath.ram.sitting() : null;
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
-        String why = dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
+        String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
                 : dragon.sittingDamageReceived + nextBlow(level) + BLOW_SPARE > .25f * dragon.getMaxHealth() ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;

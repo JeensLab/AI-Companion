@@ -127,7 +127,7 @@ public final class CompanionEndCrystalTests {
                 "Neither broken nor three arrows shot; arrows left " + count(companion, Items.ARROW)));
     }
 
-    /** The dragon struck him: it is not his target, and with «Бить Дракона Края» off no arrow goes to it. */
+    /** The dragon struck him: it is not his target, and with «Стрелять в Дракона Края» off no arrow goes to it. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_dragon")
     public static void theDragonThatStrikesHimIsNoTargetOfHis(GameTestHelper h) {
         arena(h);
