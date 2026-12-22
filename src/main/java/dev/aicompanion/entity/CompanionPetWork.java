@@ -636,11 +636,12 @@ final class CompanionPetWork {
         }
         owner.getLookControl().setLookAt(animal, 30, 30);
         if (owner.distanceToSqr(animal) > 2 * 2) {
-            // The bird can land short of the hand. Meet it on a reachable cell with a clear line of sight.
-            if (kind == CompanionPet.PARROT && lure.needsHelp(level.getGameTime())) walkTowardStray(level, animal, 1.5);
+            // The bird can land short of the hand, a wolf or a cat can be stuck. Meet it on a reachable cell with a clear line of sight.
+            if (lure.needsHelp(level.getGameTime())) walkTowardStray(level, animal, 1.5);
             else owner.getNavigation().stop();
             return;
         }
+        lure.atHand(level.getGameTime());
         owner.getNavigation().stop();
         if (level.getGameTime() < nextFeed) return;
         ItemStack held = owner.getItemInHand(hand);
@@ -757,6 +758,9 @@ final class CompanionPetWork {
             setFlags(kind == CompanionPet.PARROT ? EnumSet.of(Flag.MOVE) : EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
+        /** It is by his hand: a step away after this is no stall, neither of the animal nor of his way to it. */
+        void atHand(long now) { closest = animal.distanceTo(owner); lastProgress = now; work.resetApproach(); }
+
         boolean needsHelp(long now) {
             if (closingGap) return true;
             double distance = animal.distanceTo(owner);
@@ -764,10 +768,7 @@ final class CompanionPetWork {
                 closest = distance;
                 lastProgress = now;
             }
-            if (now - lastProgress >= 20 * 4) {
-                closingGap = true;
-                work.resetTarget();
-            }
+            if (now - lastProgress >= 20 * 4) { closingGap = true; work.resetTarget(); }
             return closingGap;
         }
 

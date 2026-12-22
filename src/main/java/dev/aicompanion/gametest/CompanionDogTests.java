@@ -55,6 +55,43 @@ public final class CompanionDogTests {
         h.succeed();
     }
 
+    /** A seed whose first roll of three is not a zero: the wolf is not tamed. */
+    private static final long UNTAMED_SEED = 3;
+
+    /** A wolf that sees the bone and cannot come for it (in a boat, in a pit): he does not stand with the bone in his hand until the time is out, he walks up to it. */
+    @GameTest(template = "large_search", timeoutTicks = 700)
+    public static void aWolfThatCannotComeIsFedWhereItStands(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        h.succeedWhen(() -> h.assertTrue(bonesCarried(companion) < 12, "Stands with the bone " + companion.distanceTo(wolf) + " from the wolf: " + companion.getLastTaskResult()));
+    }
+
+    /** The wolf he feeds steps back twice, five bones between: he steps after it and gives all twelve bones, he does not give it up. */
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aFedWolfThatStepsBackIsNotGivenUp(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        int[] steps = {0};
+        h.onEachTick(() -> {
+            // Never tamed: the first roll of three of this seed is not a zero.
+            wolf.getRandom().setSeed(UNTAMED_SEED);
+            if (steps[0] == 2 || bonesCarried(companion) > 7 - 5 * steps[0]) return;
+            var away = wolf.position().subtract(companion.position()).multiply(1, 0, 1).normalize().scale(2.4);
+            wolf.setPos(companion.getX() + away.x, wolf.getY(), companion.getZ() + away.z);
+            steps[0]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(steps[0] == 2 && companion.getLastTaskResult().contains("Угощение принял"),
+                "Steps back " + steps[0] + ", bones left " + bonesCarried(companion) + ": " + companion.getLastTaskResult()));
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 900, attempts = 2)
     public static void dogFollowsOlegDefendsHimAndCanStayHome(GameTestHelper h) {
         var companion = CompanionPetSearchTests.fixture(h, false, false);
@@ -248,7 +285,8 @@ public final class CompanionDogTests {
                             companion.awaitsPetSearchPermission());
                     CompanionEvents.answerPetQuestion(player, companion.getUUID(), CompanionPet.DOG,
                             companion.petQuestion(CompanionPet.DOG), reply);
-                }).thenWaitUntil(() -> h.assertTrue(wolf.isTame() && !companion.hasActiveWorkOrder(), companion.getLastTaskResult()))
+                }).thenWaitUntil(() -> h.assertTrue(wolf.isTame() && !companion.hasActiveWorkOrder(),
+                        companion.getLastTaskResult() + " Wolf " + companion.distanceTo(wolf) + " away at " + h.relativePos(wolf.blockPosition()) + ", bones " + bonesCarried(companion)))
                 .thenExecute(() -> h.assertTrue(unrelated.getItem(0).getCount() == 12 && companion.getItem(0).getCount() == 4,
                         "Took bones from an unrelated chest or spent bone meal"))
                 .thenSucceed();

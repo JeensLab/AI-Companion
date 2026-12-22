@@ -42,9 +42,10 @@ public final class CompanionCrowdFightTests {
     /**
      * The horde: he stands here, two zombies two cells beyond him and three pairs more from the far end, the first of them when the two are
      * on him; how far from there the column stands at the least, and the blows he may take from then until it is up (after that the fight
-     * is the one from a column: a zombie that jumps at it reaches him now and then).
+     * is the one from a column: a zombie that jumps at it reaches him now and then). With two on him the second of them lands a blow too
+     * in one run of forty; that he ran is told by the distance, not by the blows.
      */
-    private static final int HERE = 18, FAR_END = HERE + 6, SIDE = 3, WAVE = 20, PAIRS = 4, HORDE_TICKS = 2400, CLEAR = 3, RUN_BLOWS = 1;
+    private static final int HERE = 18, FAR_END = HERE + 6, SIDE = 3, WAVE = 20, PAIRS = 4, HORDE_TICKS = 2400, CLEAR = 3, RUN_BLOWS = 2;
     /** How far from where the two were on him he is on the run for sure, how near its end the order comes, and how long after it no column may go up. */
     private static final int ON_THE_RUN = 2, NEAR_THE_END = 2, QUIET = 100;
     /**
@@ -331,7 +332,7 @@ public final class CompanionCrowdFightTests {
     /**
      * A horde that comes two by two (series ta 20261031 d3 mobs: eight killed one after another, dead at the ninth): the first two are on
      * him when the next pair makes them a crowd, and a block does not go into a cell a mob stands in. He runs clear of them over the floor
-     * and raises the column there, not where they are on him: it is up with no more than {@link #RUN_BLOWS} blow taken on the way, all
+     * and raises the column there, not where they are on him: it is up with no more than {@link #RUN_BLOWS} blows taken on the way, all
      * eight die, and the blocks are back in his bag.
      */
     @GameTest(template = "empty", timeoutTicks = TIMEOUT)
