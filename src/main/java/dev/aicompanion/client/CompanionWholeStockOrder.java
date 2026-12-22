@@ -81,18 +81,6 @@ final class CompanionWholeStockOrder {
     private static final Pattern BARE = Pattern.compile("(?U)(?:\\s+(?:мне|нам|их|его|ее|это|тогда|пожалуйста))*\\s*$");
     static final String ASK = "Сколько именно? Скажи числом, сколько сделать, отдать или забрать, — пока ничего не трогаю.";
 
-    /**
-     * The words that name a thing, by the end of its id: enough to tell whose a number is, not a dictionary. A tool is read before
-     * its material («железную кирку» is no iron).
-     */
-    private static final String[][] NAMES = {
-            {"_pickaxe", "кирк[ауи]|кирок"}, {"_axe", "топор(?:а|ы|ов)?"}, {"_sword", "меч(?:а|и|ей)?"}, {"_shovel", "лопат[ауы]?"},
-            {"_planks", "доск[ауи]|досок"}, {"_log", "бревн[оа]|бревен"}, {":stick", "палк[ауи]|палок|палоч\\p{L}+"}, {":torch", "факел\\p{L}*"},
-            {":(?:iron_ingot|raw_iron|iron_ore)", "желез(?:о|а|у|ом)"}, {":(?:gold_ingot|raw_gold|gold_ore)", "золот(?:о|а|у|ом)"},
-            {":(?:copper_ingot|raw_copper|copper_ore)", "мед(?:ь|и|ью)"}, {"coal", "уг(?:оль|ля|лей|лю)"},
-            {":diamond", "алмаз(?:а|ы|ов)?"}, {":emerald", "изумруд(?:а|ы|ов)?"}, {":lapis_lazuli", "лазурит(?:а|ы|ов)?"},
-            {":redstone", "редстоун(?:а|у)?"}, {":quartz", "кварц(?:а|у)?"}, {":cobblestone", "булыжник(?:а|ов)?"}, {":bread", "хлеб(?:а|ов)?"},
-            {"food", "ед[ауы]"}};
     private static final String UNITS = "(?:штук[уи]?|шт|куск\\p{L}*|слит(?:ок|ка|ков|ки)|блок(?:а|ов)?)";
     private static final String LIMITS = "(?:только|не больше|не более|максимум|до)";
     private static final String ADJECTIVE = "\\p{L}+(?:ых|их|ые|ие|ую|юю|ый|ий|ое|ее|ого|его|ой|ей)";
@@ -104,17 +92,12 @@ final class CompanionWholeStockOrder {
 
     private CompanionWholeStockOrder() { }
 
-    private static String nameOf(String item) {
-        for (String[] name : NAMES) if (Pattern.compile(name[0] + "$").matcher(item).find()) return name[1];
-        return null;
-    }
-
     /**
      * The amount said at this very thing (PR #471 review): a number bound to its name or {@link #ALL_OF_IT}; {@link #NOT_SAID} when
      * the words do not name it, say no amount or say two. Only this speaks against the model: an amount said elsewhere is not its.
      */
     private static int said(String words, String item) {
-        String name = nameOf(item);
+        String name = CompanionThingAmounts.nameOf(item);
         if (name == null) return NOT_SAID;
         Pattern own = Pattern.compile("(?U)\\b(?:" + name + ")\\b");
         Pattern bound = Pattern.compile("(?U)(?<!\\bиз )\\b(\\d+)\\s+(?:" + UNITS + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + name + ")\\b"
@@ -128,7 +111,7 @@ final class CompanionWholeStockOrder {
                 mine = true;
                 all |= whole.matcher(piece).find();
                 bound.matcher(piece).results().forEach(match -> numbers.add(Long.parseLong(match.group(1) != null ? match.group(1) : match.group(2))));
-            } else if (Arrays.stream(NAMES).anyMatch(other -> Pattern.compile("(?U)\\b(?:" + other[1] + ")\\b").matcher(piece).find())) {
+            } else if (CompanionThingAmounts.namesAThing(piece)) {
                 others = true;
                 mine = false;
             } else {
@@ -248,10 +231,6 @@ final class CompanionWholeStockOrder {
         List<String> every = Arrays.stream(plain.split(CLAUSE)).map(CompanionWholeStockOrder::withoutPurpose)
                 .filter(clause -> EVERY.matcher(clause).find()).toList();
         boolean exact = text.matches(CompanionPlanRequirements.NUMBER) || PARTIAL.matcher(text).find();
-        for (String type : List.of("craft_item", "give_items", "take_items")) {
-            if (reordered(plain, decoded, decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList()))
-                return new CompanionReply(ASK, List.of());
-        }
         // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
         boolean asMany = CompanionNumbers.parse(EVERY_WORD.matcher(text).replaceAll(" ")).count() == CompanionNumbers.AS_MANY;
         Set<String> all = new HashSet<>();
@@ -301,6 +280,11 @@ final class CompanionWholeStockOrder {
             if ("give_items".equals(changed.type())) result.add(changed);
             else CompanionPlanCodec.addStacks(result, changed);
         }
+        // The closed default (PR #471): a whole stock runs only where the words say «всё» of that very thing.
+        for (String type : List.of("craft_item", "give_items", "take_items")) {
+            var steps = result.stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList();
+            if (!steps.isEmpty() && !CompanionThingAmounts.bornOut(wordsOf(plain, type), steps)) return new CompanionReply(ASK, List.of());
+        }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
@@ -311,15 +295,15 @@ final class CompanionWholeStockOrder {
 
     /** Two things of one noun («берёзовые доски», «дубовые»): the noun does not say whose an amount is. */
     private static boolean sharedName(CompanionReply decoded, PlannedAction step) {
-        String name = nameOf(step.item());
+        String name = CompanionThingAmounts.nameOf(step.item());
         return name != null && decoded.actions().stream().anyMatch(other -> named(other) && other.type().equals(step.type())
-                && !other.item().equals(step.item()) && name.equals(nameOf(other.item())));
+                && !other.item().equals(step.item()) && name.equals(CompanionThingAmounts.nameOf(other.item())));
     }
 
     /** The words of the orders with this verb, amounts as digits. */
     private static String wordsOf(String plain, String type) {
         Pattern verb = "craft_item".equals(type) ? CRAFT : "give_items".equals(type) ? GIVE : TAKE;
-        List<String> orders = orders(plain);
+        List<String> orders = orders(plain.replaceAll("(?U)\\bшт\\.", "шт")); // its full stop ends no order
         var mine = orders.stream().filter(order -> verb.matcher(order).find()).toList();
         return amounts(String.join(", ", mine.isEmpty() ? orders : mine));
     }
@@ -333,21 +317,6 @@ final class CompanionWholeStockOrder {
         int count = decoded.actions().stream().filter(other -> other.type().equals(step.type()) && other.item().equals(step.item()))
                 .mapToInt(PlannedAction::count).sum();
         return own == ALL_OF_IT || own > 0 && own != count;
-    }
-
-    /**
-     * Things the words cannot be matched to (no name here, or another form of it) are held by their order alone: the same «всё» and
-     * numbers as the plan's counts, but said in another order («5 стрел и весь порох» answered with 0 and 5).
-     */
-    private static boolean reordered(String plain, CompanionReply decoded, List<PlannedAction> steps) {
-        if (steps.size() < 2) return false;
-        String words = wordsOf(plain, steps.getFirst().type());
-        if (!EVERY.matcher(words).find() || steps.stream().allMatch(step -> nameOf(step.item()) != null && !sharedName(decoded, step)
-                && Pattern.compile("(?U)\\b(?:" + nameOf(step.item()) + ")\\b").matcher(words).find())) return false;
-        var said = Pattern.compile("(?U)\\b(?:\\d+|все|всю|весь)\\b").matcher(words).results()
-                .map(match -> match.group().startsWith("в") ? ALL_OF_IT : Integer.parseInt(match.group())).toList();
-        var counts = steps.stream().map(PlannedAction::count).toList();
-        return !said.equals(counts) && said.stream().sorted().toList().equals(counts.stream().sorted().toList());
     }
 
     /**
@@ -368,6 +337,32 @@ final class CompanionWholeStockOrder {
             told.append(listing ? line.substring(0, ranOut + 1) : line);
         }
         return told.toString();
+    }
+
+    private static final Pattern GIVEN = Pattern.compile("Бросил тебе (\\d+ «[^»]*»)( — подбери у ног\\.)(.*)");
+    private static final Pattern TAKEN = Pattern.compile("Забрал (\\d+) предметов\\.(.*?)(?: В сумке:.*)?");
+
+    /**
+     * Several hand-overs or takes of «всё» as one phrase that names each; empty when there are not several. A take's line has no
+     * name, so it is the step's, in the same order.
+     */
+    static String told(List<PlannedAction> actions, String report, java.util.function.UnaryOperator<String> name) {
+        String type = actions.stream().filter(step -> takes(step.type()) && step.count() == PlannedAction.ALL_CARRIED)
+                .map(PlannedAction::type).findFirst().orElse("");
+        if (type.isEmpty() || "craft_item".equals(type)) return "";
+        boolean give = "give_items".equals(type);
+        var lines = report.lines().map((give ? GIVEN : TAKEN)::matcher).filter(Matcher::matches).toList();
+        var steps = actions.stream().filter(step -> step.type().equals(type)).toList();
+        if (lines.size() < 2 || !give && lines.size() != steps.size()) return "";
+        List<String> things = new ArrayList<>();
+        var notes = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            things.add(give ? line.group(1) : line.group(1) + " «" + name.apply(steps.get(i).item()) + "»");
+            String note = line.group(give ? 3 : 2);
+            if (give || note.contains("не влезло") || note.contains("Ещё есть")) notes.append(note);
+        }
+        return (give ? "Бросил тебе " : "Забрал ") + String.join(", ", things) + (give ? " — подбери у ног." : ".") + notes;
     }
 
     private static PlannedAction withCount(PlannedAction step, int count) {

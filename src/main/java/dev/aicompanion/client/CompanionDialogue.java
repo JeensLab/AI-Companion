@@ -712,7 +712,9 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
         if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, last);
-        // «Всё» of one thing is told with its number and what stayed.
+        // «Всё» of one thing is told with its number and what stayed, several things each by name.
+        String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
+        if (!several.isEmpty()) return speakable(several);
         if (actions.stream().anyMatch(action -> "take_items".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED)) return speakable(last);
         if (actions.stream().anyMatch(action -> "take_items".equals(action.type()))) return "Забрал вещи, они у меня в сумке.";
         if (actions.stream().anyMatch(action -> "place_block".equals(action.type()) && "minecraft:chest".equals(action.item()))) {
