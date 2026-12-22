@@ -171,6 +171,7 @@ public final class CompanionAutonomy {
         }
         idleTicks = 0;
         boolean dropped = deed != null;
+        owner.batches().endOwnChains();
         if (dropped) drop("autonomy_disabled");
         event("autonomy_disabled");
         return CompanionActionResult.ok(dropped ? "Понял, бросаю своё дело и просто буду рядом." : "Понял, просто буду рядом.");
@@ -455,7 +456,7 @@ public final class CompanionAutonomy {
         event("autonomy_deed_started", "deed", next.action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
         if (!result.success() || id == 0) { if (next != Deed.COLLECT) finished(next, result); return; }
         deed = next; deedWorkId = id;
-        if (next == Deed.COOK || next == Deed.SMELT_IRON) owner.markDeedParkable(id);
+        if (next == Deed.COOK || next == Deed.SMELT_IRON) { owner.markDeedParkable(id); owner.work.ownChain = true; }
     }
 
     /** Observe this workId. Distance to the owner never cancels work. */

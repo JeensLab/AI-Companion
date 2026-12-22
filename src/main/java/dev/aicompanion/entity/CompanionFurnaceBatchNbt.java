@@ -41,6 +41,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putInt("GoneEarlier", batch.goneEarlier);
         tag.putInt("BurntEarlier", batch.burntEarlier);
         tag.putBoolean("LastRound", batch.lastRound);
+        tag.putBoolean("OwnChain", batch.ownChain);
         ListTag mixed = new ListTag();
         for (Item item : batch.mixedInputs) mixed.add(StringTag.valueOf(id(item)));
         tag.put("MixedInputs", mixed);
@@ -73,7 +74,7 @@ final class CompanionFurnaceBatchNbt {
                 count(tag, "MixedCooked"), count(tag, "MixedKinds"), count(tag, "TookEarlier"),
                 count(tag, "GoneEarlier"), count(tag, "BurntEarlier"), mixed, lots);
         try { batch.status = CompanionFurnaceBatches.Status.valueOf(tag.getString("Status")); } catch (IllegalArgumentException ignored) { /* WAITING until the first read says otherwise */ }
-        batch.orphan = true; batch.lastRound = tag.getBoolean("LastRound");
+        batch.orphan = true; batch.lastRound = tag.getBoolean("LastRound"); batch.ownChain = tag.getBoolean("OwnChain");
         batch.failures = Math.clamp(tag.getInt("Failures"), 0, 100);
         return batch;
     }

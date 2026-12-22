@@ -54,6 +54,8 @@ public final class CompanionFurnaceBatches {
         final Set<Item> mixedInputs;
         /** The «всё» chain is over (a stop, a cancel, a failure): what is in the furnaces is collected, nothing more is loaded. */
         boolean lastRound;
+        /** He began this smelt on his own; a batch of the player's order is an orphan too once that order is cut, but not his to drop. */
+        boolean ownChain;
         final List<CompanionWork.Lot> lots;
         final Set<CompanionWork.Lot> settled = new HashSet<>();
         Status status = Status.WAITING;
@@ -67,7 +69,7 @@ public final class CompanionFurnaceBatches {
         Batch(long id, ResourceKey<Level> dimension, CompanionWork w, List<CompanionWork.Lot> lots) {
             this.id = id; this.dimension = dimension; this.recipe = w.smelt; this.lots = lots;
             // The loaded lots are the batch: what is still in the bag of a round half loaded is a later load, not part of it.
-            requestedCount = w.requestedCount; smeltCount = lots.stream().mapToInt(lot -> lot.count).sum(); smeltAll = w.smeltAll; mixedMeat = w.mixedMeat; lastRound = w.lastRound;
+            requestedCount = w.requestedCount; smeltCount = lots.stream().mapToInt(lot -> lot.count).sum(); smeltAll = w.smeltAll; mixedMeat = w.mixedMeat; lastRound = w.lastRound; ownChain = w.ownChain;
             furnacesShort = w.furnacesShort; mixedCooked = w.mixedCooked; mixedKinds = w.mixedKinds; tookEarlier = w.tookEarlier; mixedInputs = new HashSet<>(w.mixedInputs);
             goneEarlier = w.goneEarlier; burntEarlier = w.burntEarlier;
         }
@@ -445,6 +447,12 @@ public final class CompanionFurnaceBatches {
         owner.work.lastRound = true;
     }
 
+    /** His own activity is switched off: a «всё» he began himself only collects what is in the furnaces. The player's goes on. */
+    void endOwnChains() {
+        batches.values().forEach(batch -> batch.lastRound |= batch.ownChain);
+        if (owner.work.ownChain) endChain();
+    }
+
     /** «Стоп» and «отмена» end every «всё» chain, parked ones too. */
     void endChains() {
         batches.values().forEach(batch -> batch.lastRound = true);
@@ -535,7 +543,7 @@ public final class CompanionFurnaceBatches {
         w.smelt = batch.recipe; w.smeltCount = batch.smeltCount; w.requestedCount = batch.requestedCount;
         w.smeltAll = batch.smeltAll; w.mixedMeat = batch.mixedMeat; w.mixedCooked = batch.mixedCooked; w.mixedKinds = batch.mixedKinds; w.tookEarlier = batch.tookEarlier; w.goneEarlier = batch.goneEarlier; w.burntEarlier = batch.burntEarlier;
         w.mixedInputs.clear(); w.mixedInputs.addAll(batch.mixedInputs);
-        w.furnacesShort = batch.furnacesShort; w.lastRound = batch.lastRound;
+        w.furnacesShort = batch.furnacesShort; w.lastRound = batch.lastRound; w.ownChain = batch.ownChain;
         w.requestedItem = BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString();
         w.deadline = collectDeadline(batch, level, w.deadline);
         w.lots.addAll(batch.lots);

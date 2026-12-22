@@ -4,8 +4,10 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionFurnaceBatches;
 import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -176,6 +178,65 @@ public final class CompanionSmeltAllCutTests {
                     "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.RAW_IRON) == 6 && inFurnaces(h, Items.RAW_IRON) == 0, "He went on after «стоп»: " + companion.getStoredItemsSummary());
             h.assertTrue(companion.getLastTaskResult().contains("Переплавил 64 «"), companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** «Хватит, просто будь рядом» while his own smelt of all the iron cooks its first round: he collects that round, the rest stays raw. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_own_off_parked", timeoutTicks = 4800)
+    public static void switchingHisDeedsOffEndsHisParkedChain(GameTestHelper h) { ownSmeltSwitchedOff(h, true); }
+
+    /** The same said while he still loads that round. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_own_off_loading", timeoutTicks = 4800)
+    public static void switchingHisDeedsOffEndsTheChainHeLoads(GameTestHelper h) { ownSmeltSwitchedOff(h, false); }
+
+    private static void ownSmeltSwitchedOff(GameTestHelper h, boolean parked) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        // Wood, stone and a pickaxe enough: of his own deeds only the smelting is left.
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, CompanionAutonomy.WOOD_STOCK)); companion.setItem(1, new ItemStack(Items.COBBLESTONE, CompanionAutonomy.STONE_STOCK));
+        companion.setItem(2, new ItemStack(Items.STONE_PICKAXE)); companion.setItem(3, new ItemStack(Items.COAL, 16));
+        companion.setItem(4, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(5, new ItemStack(Items.RAW_IRON, 6));
+        companion.autonomy().setEnabled(true);
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0] || inFurnaces(h, Items.RAW_IRON) == 0) return;
+            boolean waiting = companion.batches().summaries().stream().anyMatch(CompanionFurnaceBatches.Summary::orphan);
+            if (waiting != parked) return;
+            off[0] = true;
+            h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "autonomy", "off", 1).success(), "Not switched off");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(off[0] && !companion.isWorking() && companion.batches().summaries().isEmpty() && inFurnaces(h, Items.RAW_IRON) == 0,
+                    "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            int ingots = count(companion, Items.IRON_INGOT), raw = count(companion, Items.RAW_IRON);
+            h.assertTrue(ingots > 0 && raw >= 6 && ingots + raw == 70, "He went on after the switch: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** The player's own «сплавь всё железо» goes on after «просто будь рядом», while the queue waits for it. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_order_off", timeoutTicks = 6000)
+    public static void switchingHisDeedsOffLeavesThePlayersChain(GameTestHelper h) { orderedSmeltSwitchedOff(h, false); }
+
+    /** Nor does it end one cut by an urgent order, which nobody waits for any more. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_order_cut_off", timeoutTicks = 6000)
+    public static void switchingHisDeedsOffLeavesThePlayersCutChain(GameTestHelper h) { orderedSmeltSwitchedOff(h, true); }
+
+    private static void orderedSmeltSwitchedOff(GameTestHelper h, boolean cut) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 6)); companion.setItem(2, new ItemStack(Items.COAL, 9));
+        companion.autonomy().setEnabled(true);
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-order-off", () -> false);
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0] || link.tasks().isEmpty() || link.tasks().getFirst().status() != CompanionTaskQueue.Status.WAITING) return;
+            off[0] = true;
+            if (cut) { link.markUrgent(); link.cancelAll(false, false, true); }
+            h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "autonomy", "off", 1).success(), "Not switched off");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(off[0] && !companion.isWorking() && companion.batches().summaries().isEmpty() && count(companion, Items.IRON_INGOT) == 70,
+                    "The order was not finished: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
             link.close();
         });
     }
