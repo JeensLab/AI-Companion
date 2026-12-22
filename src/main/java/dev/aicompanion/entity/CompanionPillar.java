@@ -510,7 +510,7 @@ public final class CompanionPillar {
             ItemStack hand = owner.getMainHandItem();
             BlockState state = ((BlockItem) hand.getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) return fail("Не удалось поставить опору");
-            owner.rememberPlaced(jumpCell);
+            CompanionPillarPlan.rememberSupport(this, level, jumpCell);
             supports.add(new Support(jumpCell.immutable(), state, false));
             owner.animateAction(1, jumpCell, hand);
             hand.shrink(1);

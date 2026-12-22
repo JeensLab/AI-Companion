@@ -480,6 +480,12 @@ final class CompanionPillarPlan {
                 && CompanionPlayerBuilds.get(level.getServer()).placedNatural(pillar.owner.getOwnerId(), level).test(pos);
     }
 
+    /** Remember a support the companion has just placed as his own, clearing any older player block mark in that cell. */
+    static void rememberSupport(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        pillar.owner.rememberPlaced(pos);
+        if (pillar.owner.getOwnerId() != null) CompanionPlayerBuilds.get(level.getServer()).forgetSupport(pillar.owner.getOwnerId(), level, pos);
+    }
+
     /** Whatever natural block or stone the player has actually set at this cell: a support found so on load is his. */
     static boolean laidByPlayer(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
         if (pillar.owner.getOwnerId() == null) return false;

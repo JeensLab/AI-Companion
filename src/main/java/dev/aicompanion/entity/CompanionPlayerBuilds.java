@@ -114,7 +114,7 @@ public final class CompanionPlayerBuilds extends SavedData {
 
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
     void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
-        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS)) {
+        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);
             if (cells == null) cells = new LinkedHashSet<>();
@@ -199,6 +199,14 @@ public final class CompanionPlayerBuilds extends SavedData {
     public java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
+    }
+
+    /** A support the companion set here itself replaces the player's earlier block at this cell. */
+    void forgetSupport(UUID player, ServerLevel level, BlockPos pos) {
+        LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
+        if (cells != null && cells.remove(pos.asLong())) setDirty();
+        LinkedHashSet<Long> stone = stones.get(player);
+        if (stone != null && stone.remove(pos.asLong())) setDirty();
     }
 
     /** His buildings in this dimension (sites that reach a home), as a test of a cell: what lies there is his (CompanionObsidian leaves it). Taken once for many cells. */
