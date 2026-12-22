@@ -59,7 +59,7 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     private static final int SAFE_TICKS = 100, LEASE_TICKS = 100;
     /** A fight or a fire that does not let go for this long stops the goal: waiting longer would not change anything. */
-    private static final int PAUSE_LIMIT_TICKS = 20 * 60;
+    private static final int PAUSE_LIMIT_TICKS = 20 * 60, FOE_MEMORY_TICKS = 20 * 15;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
     /**
@@ -386,10 +386,13 @@ public final class CompanionAgenda {
         if (goal.companion == null) { goal.companion = c.getUUID(); data.setDirty(); }
         // The same companion loaded again (a reload, a chunk): the run waits on the work of an entity that is gone.
         if (run != null && run.entity != c.getId()) { cancelRun(owner, null); run = null; }
-        // A crowd cut down one by one is not a danger that never passes: with the foe he fought gone the minute starts over.
-        if (goal.foe != 0 && !(c.level().getEntity(goal.foe) instanceof LivingEntity foe && foe.isAlive())) { goal.foe = 0; goal.pausedTicks = 0; }
+        // A crowd cut down one by one is not a danger that never passes: with a foe he fought of late gone the minute starts over,
+        // whether he has turned to the next one or not. Turning between living ones starts nothing over.
+        long now = c.level().getGameTime();
+        if (goal.foes.keySet().removeIf(id -> !(c.level().getEntity(id) instanceof LivingEntity foe && foe.isAlive()))) goal.pausedTicks = 0;
+        goal.foes.values().removeIf(seen -> now - seen > FOE_MEMORY_TICKS);
         if (danger(c, player) && !ownsExpedition(run, c)) {
-            if (c.getTarget() instanceof Enemy && c.getTarget().isAlive()) goal.foe = c.getTarget().getId();
+            if (c.getTarget() instanceof Enemy && c.getTarget().isAlive()) goal.foes.put(c.getTarget().getId(), now);
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
