@@ -671,7 +671,7 @@ final class CompanionPetWork {
         owner.movementIntent(lastSeen);
         long now = level.getGameTime();
         if (!canWalk() || now < nextTry || work.approachPet(level, animal, reach) || tryAnotherStray(level)) return;
-        if (noWayUntil == 0) noWayUntil = now + 20 * 10; // No way and no other: closed off for a moment? Ask each second for ten.
+        if (noWayUntil == 0 || now - nextTry > 100) noWayUntil = now + 20 * 10; // No way and no other: closed off for a moment? Ask each second for ten.
         if (now < noWayUntil) { nextTry = now + 20; skippedStrays.remove(target); }
         else finish(false, "Не нашёл, к кому могу подойти. " + keptBait());
     }

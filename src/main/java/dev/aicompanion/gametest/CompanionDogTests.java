@@ -129,14 +129,41 @@ public final class CompanionDogTests {
         wall(h, Blocks.STONE);
         var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
         wolf.setNoAi(true);
-        wolf.getRandom().setSeed(TAMED_SEED);
+        h.onEachTick(() -> wolf.getRandom().setSeed(TAMED_SEED));
         companion.setItem(0, new ItemStack(Items.BONE, 12));
         order(h, player, "приручи собаку");
         h.startSequence().thenIdle(100).thenExecute(() -> {
             h.assertTrue(companion.hasActiveWorkOrder(), "Gave up: " + companion.getLastTaskResult());
-            wolf.getRandom().setSeed(TAMED_SEED);
             wall(h, Blocks.AIR);
         }).thenWaitUntil(() -> h.assertTrue(wolf.isTame(), "Not fed: " + companion.getLastTaskResult())).thenSucceed();
+    }
+
+    /** A way was found and the wolf is walled off again much later: the ten seconds are counted anew. */
+    @GameTest(template = "large_search", timeoutTicks = 700)
+    public static void aWolfWalledOffAgainLaterGetsItsTenSecondsAnew(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        wall(h, Blocks.STONE);
+        var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        var walled = wolf.position();
+        var middle = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(6, 3, 8)));
+        boolean[] leads = {false};
+        // It keeps four cells ahead of him, to and fro over the middle: a way to it, and never at his hand.
+        h.onEachTick(() -> {
+            if (leads[0]) wolf.setPos(companion.getX() + (companion.getX() < middle.x ? 4 : -4), walled.y, middle.z);
+        });
+        h.startSequence().thenIdle(60).thenExecute(() -> {
+            wall(h, Blocks.AIR);
+            leads[0] = true;
+        }).thenIdle(240).thenExecute(() -> {
+            leads[0] = false;
+            wolf.setPos(walled);
+            wall(h, Blocks.STONE);
+        }).thenIdle(100).thenExecute(() -> h.assertTrue(companion.hasActiveWorkOrder() && bonesCarried(companion) == 12,
+                "Gave up at once: " + companion.getLastTaskResult() + ", bones " + bonesCarried(companion))).thenSucceed();
     }
 
     /** Walled off for good: after about ten seconds of asking again he says so and drops the order. */
