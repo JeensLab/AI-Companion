@@ -29,9 +29,15 @@ final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
-    /** How long the work waits for drops with not one taken before he gives up all of them (issue 194). */
-    private static final int BARREN_LIMIT = 20 * 120;
-    private int barren;
+    /** How long the work waits for drops with nothing taken and no way made to them before he gives them up (issue 194). */
+    static final int BARREN_LIMIT = 20 * 120;
+    int barren;
+    /**
+     * The nearest he has been to the nearest waited drop since the last one taken, and the cells broken on the way: each can be bettered
+     * only so often. One record for all of them, not one a drop: shuffling about a pile is then no nearer.
+     */
+    private double closest = Double.MAX_VALUE;
+    private final Set<BlockPos> broken = new HashSet<>();
     /** How near a hostile he is fighting must be for the pickup to wait, and how near any hostile in sight is on him. */
     private static final double FOE_NEAR = 7, CONTACT = 3;
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
@@ -105,7 +111,7 @@ final class CompanionLoot {
             item.getPersistentData().putUUID(HARVESTER, owner.getUUID());
             item.getPersistentData().remove(CompanionPickUp.LEFT); // an order for it ends «leave it lying»
             item.getPersistentData().remove(GIVEN_UP);
-            barren = 0;
+            barren = 0; closest = Double.MAX_VALUE;
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
@@ -191,13 +197,22 @@ final class CompanionLoot {
 
     /**
      * Each drop has its own tries, and they start over after a few blocks' walk or a rescue: with a pile of them out of reach the work
-     * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A fight or a guided way out does not count.
+     * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A way being made does not count against it
+     * (nearer to a drop than ever before, or another cell broken), nor does a fight or a guided way out.
      */
-    private void giveUpIfBarren(ServerLevel level) {
-        if (!hasPending()) { barren = 0; return; }
-        if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || foeOnHim() || owner.combat.waitsForDrops()) return;
-        if ((barren += 20) < BARREN_LIMIT) return;
-        barren = 0;
+    void giveUpIfBarren(ServerLevel level) {
+        boolean waits = hasPending();
+        if (pending.isEmpty()) { barren = 0; closest = Double.MAX_VALUE; broken.clear(); return; }
+        // Kept while nothing is waited for: a drop given up from here and tried again four blocks on does not start the count over.
+        if (!waits || owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null || foeOnHim() || owner.combat.waitsForDrops()) return;
+        double near = Double.MAX_VALUE;
+        for (UUID id : pending) if (level.getEntity(id) instanceof ItemEntity item && waited(level, id)) near = Math.min(near, owner.distanceTo(item));
+        boolean nearer = closest != Double.MAX_VALUE && near < closest - 1;
+        if (nearer || closest == Double.MAX_VALUE) closest = near;
+        if (nearer) barren = 0;
+        if (nearer || (barren += 20) < BARREN_LIMIT) return;
+        barren = 0; closest = Double.MAX_VALUE; broken.clear();
+        Set<BlockPos> given = new HashSet<>();
         // What waits for later (behind the plug, left to a creeper) stays on the list.
         for (UUID id : Set.copyOf(pending)) {
             if (!(level.getEntity(id) instanceof ItemEntity item) || !unreachable.contains(id) && !waited(level, id)) continue;
@@ -205,13 +220,17 @@ final class CompanionLoot {
             item.getPersistentData().remove(HARVESTER);
             item.getPersistentData().putBoolean(GIVEN_UP, true);
             pending.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+            given.add(item.blockPosition());
         }
+        if (given.isEmpty()) return;
         pause();
-        owner.movementIntent(null);
-        if (owner.recovery.active()) owner.recovery.cancel();
+        // Only the way to these things is dropped: a rescue towards the player or a work goes on.
+        owner.recovery.cancelTowards(given);
         owner.autonomy().report("Не получается достать часть вещей, оставляю их лежать.");
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "pickup_given_up", "entity", owner.getUUID());
     }
+    /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf): the same cell broken again is no progress. */
+    void broke(BlockPos cell) { if (!pending.isEmpty() && broken.add(cell.immutable())) barren = 0; }
     void save(CompoundTag tag) { tag.putInt("LootBarren", barren); }
     void load(CompoundTag tag) { barren = tag.getInt("LootBarren"); } // absent in older saves: 0
 
@@ -253,7 +272,7 @@ final class CompanionLoot {
                 "dropEntity", item.getUUID(), "item", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem().getItem()),
                 "count", moved, "position", item.position(), "loose", loose);
         owner.take(item, moved);
-        barren = 0;
+        barren = 0; closest = Double.MAX_VALUE;
         if (owner.work.rowing != null) owner.work.rowing.pickedUp(item);
         if (owner.level() instanceof ServerLevel level) {
             level.playSound(null, owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .2F, 1.1F);
@@ -575,6 +594,7 @@ final class CompanionLoot {
         var tool = owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, leaf, null, owner, tool);
         if (level.destroyBlock(leaf, false, owner, 512)) {
+            broke(leaf);
             CompanionTools.wearOnBreak(tool, level, state, leaf, owner);
             owner.dropHarvest(leaf, drops);
         }
@@ -722,5 +742,5 @@ final class CompanionLoot {
     void shun(UUID id, long until) { shunned.put(id, until); }
     void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
     void resumeCollection() { collecting = true; }
-    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; barren = 0; pause(); }
+    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; barren = 0; closest = Double.MAX_VALUE; broken.clear(); pause(); }
 }

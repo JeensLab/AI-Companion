@@ -33,6 +33,9 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_sunk") public static void afterSunk(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_reload") public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_gone") public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_dig") public static void afterDig(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -181,14 +184,99 @@ public final class CompanionAgendaDeathTests {
 
     /**
      * He died in flooded ground with no way to what fell out of him (issue 194): stack after stack got its own tries and the goal stood
-     * for minutes. The pickup gives the rest up after two minutes with nothing taken; what lies in reach is still taken, what is left lies
-     * on, is not gone for again after a reload, and goes into the bag if it comes within reach.
+     * for minutes. The pickup gives the rest up after two minutes; what lies in reach is still taken, what is left lies on, is not gone
+     * for again by the loaded body (which does pick its harvest up), and goes into the bag if it comes within reach.
      */
     @GameTest(template = "tall_tree", batch = "agenda_recover_sunk", timeoutTicks = 3600)
     public static void thingsWithNoWayToThemAreGivenUp(GameTestHelper h) {
         var player = survivalPlayer(h);
         var c = new CompanionEntity[] {body(h, player)};
-        c[0].setHealth(c[0].getMaxHealth());
+        ItemEntity[] sunk = dieOverAFloodedHoard(h, player, c[0]);
+        boolean[] set = {false};
+        long[] given = {-1};
+        ItemEntity[] harvest = {null};
+        boolean[] went = {false};
+        h.onEachTick(() -> {
+            set[0] |= c[0].isCollectingDrops();
+            if (given[0] < 0 && set[0] && !c[0].isCollectingDrops()) {
+                given[0] = h.getTick();
+                c[0] = loadedAgain(h, c[0]);
+            }
+            if (given[0] < 0) return;
+            // A fresh drop of his own harvest: the loaded body's pickup is on, so leaving the rest is not for want of looking.
+            if (h.getTick() == given[0] + 20) {
+                harvest[0] = lie(h, player, new BlockPos(13, 1, 12), Items.NETHER_STAR);
+                harvest[0].getPersistentData().remove("aicompanion:belongings");
+                harvest[0].getPersistentData().putUUID("aicompanion:harvester", c[0].getUUID());
+            }
+            if (harvest[0] != null) went[0] |= harvest[0].isAlive() && c[0].isCollectingDrops();
+            if (h.getTick() == given[0] + 300) sunk[0].teleportTo(c[0].getX(), c[0].getY() + .2, c[0].getZ());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(set[0], "He did not set out for his things");
+            h.assertTrue(given[0] >= 0, "Still after things with no way to them at tick " + h.getTick() + ": " + c[0].getLastTaskResult());
+            h.assertTrue(h.getTick() >= given[0] + 360, "Watching what follows");
+            h.assertTrue(went[0] && !harvest[0].isAlive(), "The loaded body does not pick its harvest up: the check after the reload proves nothing");
+            h.assertTrue(c[0].getStoredItemsSummary().contains("Diamond"), "The thing in reach was not taken: " + c[0].getStoredItemsSummary());
+            h.assertTrue(!c[0].isCollectingDrops(), "Went for the given up things again");
+            h.assertTrue(!sunk[0].isAlive(), "The given up thing brought within reach was not taken");
+            for (int i = 1; i < sunk.length; i++) h.assertTrue(sunk[i].isAlive() && sunk[i].getItem().getCount() == 1, "A stack left behind is gone: " + sunk[i].getItem());
+        });
+    }
+
+    /** A world loaded in the middle of the two minutes: the loaded body takes the pickup up again and the count goes on, not anew. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_reload", timeoutTicks = 3600)
+    public static void aReloadInTheWaitDoesNotStartItOver(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = new CompanionEntity[] {body(h, player)};
+        ItemEntity[] sunk = dieOverAFloodedHoard(h, player, c[0]);
+        long[] given = {-1};
+        boolean[] resumed = {false};
+        int[] waited = {-1};
+        h.onEachTick(() -> {
+            if (h.getTick() == 1400) {
+                h.assertTrue(c[0].isCollectingDrops(), "Not after his things any more at the reload");
+                waited[0] = waitedFor(c[0]);
+                c[0] = loadedAgain(h, c[0]);
+            }
+            if (h.getTick() == 1410) h.assertTrue(waited[0] > 600 && waitedFor(c[0]) >= waited[0], "The wait started over with the reload: " + waited[0] + " then " + waitedFor(c[0]));
+            if (h.getTick() > 1400 && given[0] < 0) {
+                if (c[0].isCollectingDrops()) resumed[0] = true;
+                else if (resumed[0]) given[0] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(resumed[0], "The loaded body did not take the pickup up again");
+            h.assertTrue(given[0] >= 0, "Still after the things at tick " + h.getTick());
+            // Neither the reload nor shuffling about the tank starts the two minutes over.
+            h.assertTrue(given[0] <= 3100, "The wait started over: given up at " + given[0]);
+            for (ItemEntity item : sunk) h.assertTrue(item.isAlive(), "A stack left behind is gone: " + item.getItem());
+        });
+    }
+
+    /** What he waited for is gone (burnt, despawned, its chunk let go): the pickup ends at once, with nothing said about leaving it. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_gone", timeoutTicks = 600)
+    public static void thingsThatAreGoneHoldNothing(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        ItemEntity[] sunk = dieOverAFloodedHoard(h, player, c);
+        long[] removed = {-1};
+        h.onEachTick(() -> {
+            if (removed[0] < 0 && c.isCollectingDrops() && h.getTick() > 60) {
+                for (ItemEntity item : sunk) item.discard();
+                removed[0] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(removed[0] >= 0 && h.getTick() >= removed[0] + 20, "Waiting");
+            h.assertTrue(!c.isCollectingDrops(), "Gone things still hold the pickup at tick " + h.getTick());
+            h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("оставляю их лежать")), "Said it left things: " + c.autonomy().said());
+        });
+    }
+
+    /** A flooded tank of bedrock with 27 stacks of his in it and no way in, a diamond of his beside it; the death is told to the goal. */
+    private static ItemEntity[] dieOverAFloodedHoard(GameTestHelper h, ServerPlayer player, CompanionEntity c) {
+        c.setHealth(c.getMaxHealth());
         for (int x = 3; x <= 9; x++) for (int z = 3; z <= 9; z++) for (int y = 1; y <= 4; y++)
             h.setBlock(new BlockPos(x, y, z), x == 3 || x == 9 || z == 3 || z == 9 || y == 4 ? Blocks.BEDROCK : Blocks.WATER);
         var lost = new net.minecraft.world.item.Item[] {Items.IRON_INGOT, Items.GOLD_INGOT, Items.COAL, Items.STICK, Items.BONE, Items.STRING,
@@ -201,31 +289,43 @@ public final class CompanionAgendaDeathTests {
         BlockPos place = h.absolutePos(new BlockPos(7, 1, 6));
         start(h, player);
         CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
-        boolean[] set = {false};
-        long[] given = {-1};
-        h.onEachTick(() -> {
-            set[0] |= c[0].isCollectingDrops();
-            if (given[0] < 0 && set[0] && !c[0].isCollectingDrops()) {
-                given[0] = h.getTick();
-                // The world is loaded again: the same body from its saved form.
-                var saved = c[0].saveWithoutId(new net.minecraft.nbt.CompoundTag());
-                c[0].discard();
-                var again = AICompanionMod.COMPANION.get().create(h.getLevel());
-                again.load(saved);
-                h.getLevel().addFreshEntity(again);
-                c[0] = again;
-            }
-            if (given[0] >= 0 && h.getTick() == given[0] + 100) sunk[0].teleportTo(c[0].getX(), c[0].getY() + .2, c[0].getZ());
-        });
-        h.succeedWhen(() -> {
-            h.assertTrue(set[0], "He did not set out for his things");
-            h.assertTrue(given[0] >= 0, "Still after things with no way to them at tick " + h.getTick() + ": " + c[0].getLastTaskResult());
-            h.assertTrue(h.getTick() >= given[0] + 160, "Watching what follows");
-            h.assertTrue(c[0].getStoredItemsSummary().contains("Diamond"), "The thing in reach was not taken: " + c[0].getStoredItemsSummary());
-            h.assertTrue(!c[0].isCollectingDrops(), "Went for the given up things again");
-            h.assertTrue(!sunk[0].isAlive(), "The given up thing brought within reach was not taken");
-            for (int i = 1; i < sunk.length; i++) h.assertTrue(sunk[i].isAlive() && sunk[i].getItem().getCount() == 1, "A stack left behind is gone: " + lost[i]);
-        });
+        return sunk;
+    }
+
+    private static int waitedFor(CompanionEntity c) { return c.saveWithoutId(new net.minecraft.nbt.CompoundTag()).getInt("LootBarren"); }
+
+    /** The world is loaded again: the same body from its saved form. */
+    private static CompanionEntity loadedAgain(GameTestHelper h, CompanionEntity old) {
+        var saved = old.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        old.discard();
+        var again = AICompanionMod.COMPANION.get().create(h.getLevel());
+        again.load(saved);
+        h.getLevel().addFreshEntity(again);
+        return again;
+    }
+
+    /**
+     * He comes back naked and his things lie high over him in the rock: the way up is cut by hand, well over two minutes with nothing
+     * taken. That is a way being made, not a wait for drops out of reach: he gets there and takes them.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_dig", timeoutTicks = 12000)
+    public static void aNakedBodyDigsItsWayToItsThingsByHand(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        for (int x = 4; x <= 18; x++) for (int z = 4; z <= 18; z++) for (int y = 1; y <= 9; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(9, y, 11), Blocks.AIR);
+        for (int x = 14; x <= 15; x++) for (int z = 11; z <= 13; z++) h.setBlock(new BlockPos(x, 9, z), Blocks.WATER);
+        BlockPos stand = h.absolutePos(new BlockPos(9, 1, 11));
+        c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        player.teleportTo(stand.getX() + .5, stand.getY() + 9, stand.getZ() - 3.5);
+        var lost = new net.minecraft.world.item.Item[] {Items.IRON_PICKAXE, Items.DIAMOND, Items.IRON_INGOT, Items.GOLD_INGOT, Items.COAL, Items.STICK};
+        for (int i = 0; i < lost.length; i++) lie(h, player, new BlockPos(14 + i % 2, 9, 11 + i / 2), lost[i]);
+        BlockPos place = h.absolutePos(new BlockPos(14, 9, 12));
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> h.assertTrue(c.getStoredItemsSummary().contains("Diamond") && c.getStoredItemsSummary().contains("Pickaxe"),
+                "His things are not taken by tick " + h.getTick() + ": " + c.getLastTaskResult()));
     }
 
     private static ItemEntity lie(GameTestHelper h, ServerPlayer player, BlockPos at, net.minecraft.world.item.Item kind) {
