@@ -113,6 +113,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
+                dev.aicompanion.entity.CompanionBuildingSight.configure(companion, OpenRouterConfig.BUILDING_CALL.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());
                 companion.setDigThrough(OpenRouterConfig.DIG_THROUGH.get());
                 companion.setDeathRecoveryLimits(OpenRouterConfig.DEATH_RECOVERY_ATTEMPTS.get(), OpenRouterConfig.DEATH_RECOVERY_DEATHS.get());

@@ -442,6 +442,104 @@ public final class CompanionBuildingSightTests {
         });
     }
 
+    /**
+     * The player's switch, with talking on his own left on. Off, he does not look at all: nothing found meanwhile is waiting when the
+     * switch is on again, and the village is still ahead of him. The save and load of each look keeps the switch.
+     */
+    @GameTest(template = "tall_tree", batch = "building_switch", timeoutTicks = 200)
+    public static void withTheSwitchOffHeLooksForNoBuildingAndSpendsNone(GameTestHelper h) {
+        var c = rig(h).companion();
+        var village = build(h, BuiltinStructures.VILLAGE_PLAINS, Blocks.OAK_PLANKS, wall(24));
+        CompanionBuildingSight.configure(c, false);
+        look(h, c);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.talksOnOwn() && c.socialSequence() == 0, "A word with the switch off: " + c.socialObservation());
+            h.assertTrue(!spent(c, "VILLAGE"), "Spent with the switch off");
+            CompanionBuildingSight.configure(c, true);
+            look(h, c);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(c.socialSequence() == 1 && c.socialObservation().contains("деревн"), "Switched on, no word: " + c.socialObservation());
+                heard(c);
+                h.assertTrue(spent(c, "VILLAGE"), "Said and not spent");
+                CompanionBuildingSight.configure(c, false);
+                CompanionBuildingSight.configure(c, true);
+                look(h, c);
+                h.runAfterDelay(5, () -> {
+                    h.assertTrue(c.socialSequence() == 1, "A known village named again: " + c.socialObservation());
+                    finish(h, village);
+                });
+            });
+        });
+    }
+
+    /** What he saw before the switch went off, or would have seen while it was off, is not named later from behind a wall. */
+    @GameTest(template = "tall_tree", batch = "building_switch_pause", timeoutTicks = 300)
+    public static void nothingSeenBeforeOrWhileTheSwitchIsOffWaits(GameTestHelper h) {
+        var c = rig(h).companion();
+        var village = build(h, BuiltinStructures.VILLAGE_PLAINS, Blocks.OAK_PLANKS, wall(24));
+        // Found in the pause and held for after it.
+        look(h, c, 60);
+        h.runAfterDelay(5, () -> {
+            CompanionBuildingSight.configure(c, false);
+            h.runAfterDelay(110, () -> {
+                h.assertTrue(c.socialSequence() == 0, "A word with the switch off: " + c.socialObservation());
+                for (int x = 4; x < 29; x++) for (int y = 1; y <= 10; y++) h.setBlock(new BlockPos(x, y, 21), Blocks.STONE);
+                CompanionBuildingSight.configure(c, true);
+                c.tickCount = 438;
+                h.runAfterDelay(5, () -> {
+                    h.assertTrue(c.socialSequence() == 0, "A village from before the switch went off: " + c.socialObservation());
+                    finish(h, village);
+                });
+            });
+        });
+    }
+
+    /** The switch goes through a death; a save without it reads as on. */
+    @GameTest(template = "tall_tree", batch = "building_switch_death", timeoutTicks = 200)
+    public static void theBuildingSwitchGoesThroughADeathAndAnOldSaveHasItOn(GameTestHelper h) {
+        var rig = rig(h); var dead = rig.companion(); var p = rig.player();
+        var village = build(h, BuiltinStructures.VILLAGE_PLAINS, Blocks.OAK_PLANKS, wall(24));
+        CompanionBuildingSight.configure(dead, false);
+        dead.die(h.getLevel().damageSources().generic());
+        CompoundTag memory = CompanionMemorial.get(h.getLevel().getServer()).returned(p.getUUID());
+        dead.discard();
+        var back = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        back.setOwnerId(p.getUUID());
+        back.inheritMemory(memory);
+        back.setFollowing(false); back.setLifestyle(false, true);
+        look(h, back);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(back.socialSequence() == 0, "The new body lost the switch: " + back.socialObservation());
+            var old = new CompoundTag();
+            back.addAdditionalSaveData(old);
+            old.remove(CompanionBuildingSight.SETTING);
+            back.readAdditionalSaveData(old);
+            look(h, back);
+            h.runAfterDelay(5, () -> {
+                h.assertTrue(back.socialSequence() == 1 && back.socialObservation().contains("деревн"), "A save without the switch is not on: " + back.socialObservation());
+                finish(h, village);
+            });
+        });
+    }
+
+    /** The limit of the rays of a look is strict: a block with several faces turned to the eye casts no ray past it. */
+    @GameTest(template = "tall_tree", batch = "building_rays", timeoutTicks = 100)
+    public static void aLookCastsNoRayPastItsLimit(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos block = new BlockPos(16, 2, 20);
+        h.setBlock(block, Blocks.OAK_PLANKS);
+        for (int x = 8; x <= 24; x++) for (int y = 1; y <= 10; y++) h.setBlock(new BlockPos(x, y, 16), Blocks.STONE);
+        // Up and aside of the block and behind a wall: three faces turned to the eye, every ray stopped.
+        var eye = h.absolutePos(new BlockPos(12, 6, 12)).getCenter();
+        int[] rays = new int[1];
+        h.assertTrue(!CompanionOre.visible(level, eye, h.absolutePos(block), 48, 16, open -> true, rays, 64) && rays[0] > 1,
+                "The scene casts no second ray: " + rays[0]);
+        rays[0] = 0;
+        CompanionOre.visible(level, eye, h.absolutePos(block), 48, 16, open -> true, rays, 1);
+        h.assertTrue(rays[0] == 1, "Rays past the limit: " + rays[0]);
+        h.succeed();
+    }
+
     /** Every structure of the game is either one kind with its word or left unnamed; villages and the like by their tags. */
     @GameTest(template = "empty")
     public static void theKindOfEachStructureOfTheGame(GameTestHelper h) {

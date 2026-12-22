@@ -136,8 +136,20 @@ public final class CompanionBuildingSight {
     /** The kind of the line now on its way to the player, and the serial that line has: seen once the client says it took it. */
     private Kind pending;
     private int pendingSerial;
+    private boolean on = true;
 
     CompanionBuildingSight(CompanionEntity owner) { this.owner = owner; }
+
+    /** Saved with him and kept over a death (CompanionEntityNbt), so a new body keeps to it before the client's next sync. */
+    static final String SETTING = "BuildingCall";
+
+    /** The player's setting. Switched off, what he has seen and not yet named is forgotten; a line already on its way still counts. */
+    public static void configure(CompanionEntity companion, boolean on) { companion.social.buildingSight.set(on); }
+
+    private void set(boolean on) {
+        this.on = on;
+        if (!on) spotted = null;
+    }
 
     /**
      * From the social tick, ahead of the ordinary topics: at most once in five seconds, and no more once every kind of this dimension is
@@ -149,7 +161,7 @@ public final class CompanionBuildingSight {
     boolean look(CompanionSocial social) {
         long now = owner.level().getGameTime();
         var player = owner.getOwnerPlayer();
-        if (!(owner.level() instanceof ServerLevel level) || player == null || player.level() != level
+        if (!on || !(owner.level() instanceof ServerLevel level) || player == null || player.level() != level
                 || owner.hasEffect(MobEffects.BLINDNESS) || owner.hasEffect(MobEffects.DARKNESS)) return false;
         var possible = level.dimension() == Level.OVERWORLD ? OVERWORLD : level.dimension() == Level.NETHER ? NETHER
                 : level.dimension() == Level.END ? END : EnumSet.allOf(Kind.class);
@@ -201,7 +213,7 @@ public final class CompanionBuildingSight {
                 if (eye.distanceToSqr(pos.getCenter()) > SIGHT * SIGHT) continue;
                 var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
                 if (chunk != null && built(chunk.getBlockState(pos), site.kind) && loaded(level, BlockPos.containing(eye), pos)
-                        && CompanionOre.visible(level, eye, pos, SIGHT, WATER, open -> lit(level, eye, open), rays)) return site;
+                        && CompanionOre.visible(level, eye, pos, SIGHT, WATER, open -> lit(level, eye, open), rays, share)) return site;
             }
         }
         return null;
@@ -273,11 +285,13 @@ public final class CompanionBuildingSight {
         ListTag kinds = new ListTag();
         for (Kind kind : seen) kinds.add(StringTag.valueOf(kind.name()));
         tag.put(KEY, kinds);
+        tag.putBoolean(SETTING, on);
     }
 
-    /** An old save has no record: nothing seen yet. A body just read looks at its first chance. */
+    /** An old save has no record: nothing seen yet, and on. A body just read looks at its first chance. */
     void load(CompoundTag tag) {
         seen.clear(); nextLook = 0; pending = null; spotted = null;
+        set(!tag.contains(SETTING) || tag.getBoolean(SETTING));
         for (Tag entry : tag.getList(KEY, Tag.TAG_STRING))
             for (Kind kind : Kind.values()) if (kind.name().equals(entry.getAsString())) seen.add(kind);
     }
