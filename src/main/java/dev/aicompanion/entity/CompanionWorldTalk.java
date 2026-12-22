@@ -7,20 +7,24 @@ import net.minecraft.world.level.biome.Biome;
  * His ready words on the weather and on a blast (CompanionInstantLines), no model request. The weather is looked at once in forty
  * ticks: what has begun or ended where he sees it, under the open sky in a biome where something falls. A spell of rain or snow
  * gets one word, its thunder one more; a word his pacing refuses waits for a later look. A blast is heard by its event and
- * answered on his next tick, when it is known whom it hurt. Nothing is saved: after a load what is already on is no news.
+ * answered on his next tick, when it is known whom it hurt. Nothing is saved: after a load, or a long while with talking off,
+ * what is already on or over is no news.
  */
 final class CompanionWorldTalk {
     /** How long after the rain stops the word on it may still wait. */
     private static final int ENDED_FRESH = 20 * 60 * 2;
-    private boolean looked, raining, rainSpoken, thunderSpoken;
-    private long endedUntil, blastAt = -1, nextBlast;
+    /** A look comes every forty ticks; after a longer break than this what he saw before it says nothing. */
+    private static final int LOOK_BROKEN = 200;
+    private boolean raining, rainSpoken, thunderSpoken;
+    private long lookedAt = -1, endedUntil, blastAt = -1, nextBlast;
 
     void look(CompanionEntity owner, CompanionSocial social) {
         var level = owner.level();
         long now = level.getGameTime();
         var falls = falls(owner);
         boolean seen = falls != Biome.Precipitation.NONE, rain = level.isRaining(), thunder = level.isThundering();
-        if (!looked) { looked = true; raining = rain; rainSpoken = rain && seen; thunderSpoken = thunder && seen; }
+        if (lookedAt < 0 || now - lookedAt > LOOK_BROKEN) { raining = rain; rainSpoken = rain && seen; thunderSpoken = thunder && seen; endedUntil = 0; }
+        lookedAt = now;
         if (rain) endedUntil = 0;
         else if (raining) endedUntil = now + ENDED_FRESH;
         raining = rain;

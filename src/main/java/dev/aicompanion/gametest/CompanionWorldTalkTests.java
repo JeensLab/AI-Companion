@@ -57,6 +57,11 @@ public final class CompanionWorldTalkTests {
     @AfterBatch(batch = "world_talk_ended_indoors")
     public static void indoorsEnd(ServerLevel level) { restore(level); }
 
+    @BeforeBatch(batch = "world_talk_speech_off")
+    public static void speechOffRain(ServerLevel level) { remember(level); weather(level, true, false); }
+    @AfterBatch(batch = "world_talk_speech_off")
+    public static void speechOffEnd(ServerLevel level) { restore(level); }
+
     @BeforeBatch(batch = "world_talk_desert")
     public static void desertRain(ServerLevel level) { remember(level); weather(level, true, false); }
     @AfterBatch(batch = "world_talk_desert")
@@ -116,6 +121,25 @@ public final class CompanionWorldTalkTests {
                 }).thenIdle(5)
                 .thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
                 .thenExecute(() -> silent(h, c, 0, "Spoke of an end he did not see"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "world_talk_speech_off", timeoutTicks = 400, skyAccess = true)
+    public static void withTalkingOffHeIsSilentAndAnEndMissedMeanwhileIsNoNews(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        roof(h, Blocks.STONE);
+        h.startSequence()
+                .thenExecute(() -> look(h, c)).thenIdle(5)
+                .thenExecute(() -> { c.setLifestyle(false, false); roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> silent(h, c, 0, "Spoke of rain with talking on his own off"))
+                // The rain ends while he keeps quiet; switched on again long after, it is nothing to tell.
+                .thenExecute(() -> weather(h.getLevel(), false, false)).thenIdle(220)
+                .thenExecute(() -> { c.setLifestyle(false, true); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Spoke of an end long past");
+                    weather(h.getLevel(), true, false); look(h, c);
+                }).thenIdle(5)
+                .thenExecute(() -> said(h, c, 1, Event.RAIN))
                 .thenSucceed();
     }
 
