@@ -164,7 +164,7 @@ final class CompanionWholeStockOrder {
 
     private static boolean named(PlannedAction step) { return takes(step.type()) && !step.item().isEmpty() && !"all".equals(step.item()); }
 
-    private static boolean order(String word) { return CRAFT.matcher(word).matches() || GIVE.matcher(word).matches() || TAKE.matcher(word).matches(); }
+    static boolean order(String word) { return CRAFT.matcher(word).matches() || GIVE.matcher(word).matches() || TAKE.matcher(word).matches(); }
 
     /** «Дай кирку выкопать весь камень»: what follows an infinitive after the order's verb is what the thing is for. */
     private static String withoutPurpose(String clause) {
@@ -192,6 +192,23 @@ final class CompanionWholeStockOrder {
         if (asked == 0) return decoded;
         String said = WHAT_THERE_IS.matcher(LEAD.matcher(text).replaceFirst("")).replaceAll(" все что $1");
         String plain = IDIOM.matcher(said).replaceAll(" ");
+        // A thing he forbade is taken out, and its step with it, before any «всё» is spread.
+        var ban = CompanionThingAmounts.ban(plain);
+        if (!ban.nothing()) {
+            var allowed = CompanionThingAmounts.mentions(amounts(ban.allowed()), false);
+            Predicate<String> wanted = item -> allowed.stream().anyMatch(mention -> mention.fits(item) > 0);
+            var kept = decoded.actions().stream().filter(step -> !named(step) || !ban.forbids(step.item()) || wanted.test(step.item())).toList();
+            // All of it forbidden («не отдавай всё железо»): the «не» of the clause below holds it.
+            if (kept.stream().anyMatch(CompanionWholeStockOrder::named)) {
+                decoded = new CompanionReply(decoded.text(), kept, decoded.repeat());
+                plain = ban.allowed();
+                // Not told apart from what he wants: forbidden and wanted, an unknown word, or a whole group.
+                var unsure = kept.stream().filter(step -> named(step) && (ban.forbids(step.item()) || ban.doubts(step.item())
+                        || ban.unknown() && !wanted.test(step.item()) || List.of("food", "logs", "stone").contains(step.item()))).toList();
+                if (!unsure.isEmpty()) return question(decoded, unsure.getFirst().type(),
+                        unsure.stream().map(PlannedAction::item).toList(), plain);
+            }
+        }
         List<String> orders = orders(plain);
         List<String> every = Arrays.stream(plain.split(CLAUSE)).map(CompanionWholeStockOrder::withoutPurpose)
                 .filter(clause -> EVERY.matcher(clause).find()).toList();
@@ -221,7 +238,7 @@ final class CompanionWholeStockOrder {
                 // Of several steps which one «всё» is of is left to the model.
                 boolean keep = follows || (craft ? material || meant || asMany || asked > 1 && !every.isEmpty()
                         : !negated && (!food || asMany || meant));
-                if (hazy) return askAbout(decoded, step.type());
+                if (hazy && ownAmount(plain, step) != PlannedAction.ALL_CARRIED) return askAbout(decoded, step.type(), plain);
                 if (!keep) changed = withCount(step, food ? 64 : 1);
                 // The zero never outweighs the player's own limit (PR #471 review).
                 if (!negated && !follows) {
@@ -240,11 +257,11 @@ final class CompanionWholeStockOrder {
                     // «Отдай золото и сплавь 5 железа»: the five is not the gold's.
                     if (limit > 0 && CompanionThingAmounts.ofAnother(mentions, step.item(), limit)) limit = CompanionNumbers.UNCLEAR;
                     if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
-                        return askAbout(decoded, step.type());
+                        return askAbout(decoded, step.type(), plain);
                     if (limit > 0) changed = withCount(step, limit);
                 }
             } else if (!follows && twoThings(decoded, step.type()) && swapped(plain, decoded, step)) {
-                return askAbout(decoded, step.type());
+                return askAbout(decoded, step.type(), plain);
             } else if (follows || !exact && asked == 1 && meant) {
                 // The model's number for a «всё»: only when there is one step it can be about, and its own verb is in that clause.
                 changed = withCount(step, PlannedAction.ALL_CARRIED);
@@ -258,16 +275,73 @@ final class CompanionWholeStockOrder {
         for (String type : List.of("craft_item", "give_items", "take_items")) {
             var steps = result.stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList();
             var wrong = steps.isEmpty() ? List.<String>of() : CompanionThingAmounts.disputed(wordsOf(plain, type), steps);
-            if (!wrong.isEmpty()) return CompanionWholeStockQuestion.ask(decoded.actions(), wrong);
+            if (!wrong.isEmpty()) return question(decoded, type, wrong, plain);
         }
-        if (result.size() > CompanionPlanCodec.MAX_STEPS) return askAbout(decoded, decoded.actions().getFirst().type());
+        if (result.size() > CompanionPlanCodec.MAX_STEPS) return askAbout(decoded, decoded.actions().getFirst().type(), plain);
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 
     /** A question about every named thing of this verb; the answer says how much of each. */
-    private static CompanionReply askAbout(CompanionReply decoded, String type) {
+    private static CompanionReply askAbout(CompanionReply decoded, String type, String plain) {
         var items = decoded.actions().stream().filter(step -> named(step) && step.type().equals(type)).map(PlannedAction::item).distinct().toList();
-        return CompanionWholeStockQuestion.ask(decoded.actions(), items);
+        return question(decoded, type, items, plain);
+    }
+
+    /**
+     * Asks about {@code items} of the operation {@code type}. The answer is said of its steps, and of a hand-over, craft or
+     * take of the same thing that has no amount of its own; any other step is settled here by its own words.
+     */
+    private static CompanionReply question(CompanionReply decoded, String type, List<String> items, String plain) {
+        var steps = new ArrayList<>(decoded.actions());
+        Set<Integer> open = new HashSet<>();
+        for (int at = 0; at < steps.size(); at++) {
+            PlannedAction step = steps.get(at);
+            if (!named(step)) continue;
+            boolean asked = items.contains(step.item());
+            if (asked && step.type().equals(type)) { open.add(at); continue; }
+            int own = ownAmount(plain, step);
+            if (asked && own == CompanionThingAmounts.NONE && "give_items".equals(step.type()) != "give_items".equals(type)) open.add(at);
+            else if (step.count() == PlannedAction.ALL_CARRIED && own != PlannedAction.ALL_CARRIED) {
+                // The model's zero is not left to run against his number, nor a craft without any word.
+                if (own > 0) steps.set(at, withCount(step, own));
+                else if (own == CompanionNumbers.UNCLEAR || "craft_item".equals(step.type()) || "food".equals(step.item()))
+                    steps.set(at, withCount(step, "food".equals(step.item()) ? 64 : 1));
+            }
+        }
+        return CompanionWholeStockQuestion.ask(steps, open, type);
+    }
+
+    /**
+     * The amount said with the verb of this step: a number, {@link PlannedAction#ALL_CARRIED} for «всё», UNCLEAR for a word no rule
+     * counts, {@link CompanionThingAmounts#NONE} when none is said.
+     */
+    private static int ownAmount(String plain, PlannedAction step) {
+        Pattern verb = "craft_item".equals(step.type()) ? CRAFT : "give_items".equals(step.type()) ? GIVE : TAKE;
+        StringBuilder mine = new StringBuilder(), lead = new StringBuilder();
+        boolean ours = false, any = false;
+        for (String piece : SEPARATOR.split(plain.replaceAll("(?U)\\bшт\\.", "шт"))) {
+            if (verb.matcher(piece).find()) {
+                mine.append(lead).append(piece).append(", ");
+                lead.setLength(0);
+                ours = any = true;
+            } else if (ANY_ORDER.matcher(piece).find()) {
+                lead.setLength(0);
+                ours = false;
+                any = true;
+            } else if (ours) mine.append(piece).append(", ");
+            else if (!any) lead.append(piece).append(", ");
+        }
+        // «Жменя» and the like read as a number elsewhere; it is not one he counted.
+        if (HAZY.matcher(mine).find()) return CompanionNumbers.UNCLEAR;
+        String value = amounts(mine.toString());
+        var numbers = DIGITS.matcher(value).results().map(MatchResult::group).distinct().toList();
+        if (numbers.size() == 1) return (int) Math.max(1, Math.min(Long.parseLong(numbers.getFirst()), CompanionPlanCodec.MAX_CRAFT));
+        if (numbers.size() > 1) {
+            var said = CompanionThingAmounts.said(CompanionThingAmounts.mentions(value, "craft_item".equals(step.type())), step.item());
+            return said.size() == 1 && said.getFirst() > 0 ? said.getFirst() : CompanionNumbers.UNCLEAR;
+        }
+        if (EVERY.matcher(value).find()) return PlannedAction.ALL_CARRIED;
+        return VAGUE.matcher(value).find() ? CompanionNumbers.UNCLEAR : CompanionThingAmounts.NONE;
     }
 
     private static boolean twoThings(CompanionReply decoded, String type) {

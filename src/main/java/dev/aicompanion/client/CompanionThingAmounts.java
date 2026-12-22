@@ -1,6 +1,8 @@
 package dev.aicompanion.client;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -35,6 +37,8 @@ final class CompanionThingAmounts {
             {"_(?:helmet|chestplate|leggings|boots)$", "брон[яюи]"}, {"_ingot$", "слит(?:ок|ка|ков|ки)"},
             {"_ore$|:raw_(?:iron|gold|copper)$", "руд[ауые]?"}, {"_block$", "блок(?:а|и|ов)?"}};
     private static final int FIRST_GROUP = NOUNS.length - 6;
+    private static final Pattern[] ITEMS = Arrays.stream(NOUNS).map(noun -> Pattern.compile(noun[0])).toArray(Pattern[]::new);
+    private static final Pattern[] WORDS = Arrays.stream(NOUNS).map(noun -> Pattern.compile("(?U)" + noun[1])).toArray(Pattern[]::new);
     private static final String ENDING = "(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ых|их|ую|юю|ей|ого|его|ому|ым|им|ыми|ими|ом)";
     /** The adjective that tells two things of one noun apart, and the part of the id it stands for. */
     private static final String[][] VARIANTS = {
@@ -75,10 +79,10 @@ final class CompanionThingAmounts {
 
     private CompanionThingAmounts() { }
 
-    private static boolean is(String item, int noun) { return Pattern.compile(NOUNS[noun][0]).matcher(item).find(); }
+    private static boolean is(String item, int noun) { return ITEMS[noun].matcher(item).find(); }
 
     private static int noun(String word) {
-        for (int noun = 0; noun < NOUNS.length; noun++) if (word.matches("(?U)" + NOUNS[noun][1])) return noun;
+        for (int noun = 0; noun < NOUNS.length; noun++) if (WORDS[noun].matcher(word).matches()) return noun;
         return -1;
     }
 
@@ -169,6 +173,111 @@ final class CompanionThingAmounts {
         var carriers = mentions.stream().filter(mention -> mention.amount == number).toList();
         return !carriers.isEmpty() && carriers.stream().noneMatch(mention -> mention.fits(item) > 0)
                 && (said(mentions, item).equals(List.of(NONE)) || carriers.stream().allMatch(mention -> mention.noun >= 0));
+    }
+
+    /** «Не трогай порох», «кроме пороха», «порох не надо»: what is forbidden, and the words without it. */
+    record Ban(List<Mention> things, List<Mention> doubtful, boolean unknown, String allowed) {
+        boolean nothing() { return things.isEmpty() && !unknown; }
+
+        boolean forbids(String item) { return things.stream().anyMatch(mention -> mention.fits(item) > 0); }
+
+        boolean doubts(String item) { return doubtful.stream().anyMatch(mention -> mention.fits(item) > 0); }
+    }
+
+    private static final Pattern EXCEPT = Pattern.compile("кроме|без|минус|исключением");
+    private static final Pattern KEEP = Pattern.compile("(?U)остав(?:ь|ляй|ить)|придержи|сохрани");
+    /** What «не» forbids; «не забудь порох» and «не только порох» forbid nothing. */
+    private static final Pattern FORBIDDEN = Pattern.compile("(?U)(?:трога|тронь|отда|дава|бер|забир|передав|выдав|скидыв|кидай|неси|принос"
+            + "|дела|крафт|трат|расход|достава|надо|нужн|смей|вздумай)\\p{L}*");
+    private static final Pattern SKIPPED = Pattern.compile("(?U)себе|мне|нам|пока|только|пожалуйста|весь|все|всю|всех|всего|всей|их|его|даже|у|тебя");
+    /** A part is kept, not the thing: the limit rules of the order take it. */
+    private static final Pattern PART = Pattern.compile("(?U)\\d+|стак\\p{L}*|стопк\\p{L}*|половин\\p{L}*|немного|чуть\\p{L}*|несколько|часть|пар[уа]");
+    private static final Pattern NOT_A_THING = Pattern.compile("(?U)ничего|нечего|остальное|это|то|так|и|а|но|потом|затем|[,.;:!?]");
+
+    static Ban ban(String text) {
+        var tokens = TOKEN.matcher(text).results().toList();
+        List<String> words = tokens.stream().map(java.util.regex.MatchResult::group).toList();
+        BitSet banned = new BitSet(), doubtful = new BitSet(), cut = new BitSet();
+        boolean unknown = false;
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i), next = word(words, i + 1);
+            boolean except = EXCEPT.matcher(word).matches(), keep = KEEP.matcher(word).matches(), no = word.equals("нет");
+            int from = i + 1;
+            if (word.equals("не") || word.equals("нельзя")) {
+                if (FORBIDDEN.matcher(next).matches()) from++;
+                else if (!names(next) && !word.equals("нельзя") && !next.matches("|[,.;:!?]")) continue;
+            } else if (!except && !keep && !no) continue;
+            int at = from;
+            while (SKIPPED.matcher(word(words, at)).matches() || !except && FORBIDDEN.matcher(word(words, at)).matches()) at++;
+            if (PART.matcher(word(words, at)).matches()) continue;
+            if (!no && names(word(words, at))) {
+                int start = at;
+                while (true) {
+                    int end = group(words, at);
+                    banned.set(at, end);
+                    at = end;
+                    if (!word(words, at).matches("и|,") || !names(word(words, at + 1))) break;
+                    // «Не трогай порох, стрелы отдай»: what has a verb or a «всё» of its own after it is wanted.
+                    String after = word(words, group(words, at + 1));
+                    if (!except && (CompanionWholeStockOrder.order(after) || after.matches("все|всю|весь|не"))) break;
+                    at++;
+                }
+                cut.set(word.matches("не|нельзя") || keep || except ? i : start, at);
+                continue;
+            }
+            if (!except && !no && !word(words, at).isEmpty() && !NOT_A_THING.matcher(word(words, at)).matches() && !CompanionWholeStockOrder.order(word(words, at))) unknown = true;
+            if (except) { unknown |= !word(words, at).isEmpty(); continue; }
+            // «Порох не трогай», «порох себе оставь»: the thing stands before.
+            int back = i - 1;
+            while (SKIPPED.matcher(word(words, back)).matches()) back--;
+            if (!names(word(words, back))) {
+                // «Фонарь не трогай»: a thing not known here, when nothing follows the «не».
+                String left = word(words, back), right = word(words, at);
+                unknown |= (right.isEmpty() || right.matches("и|а|но|[,.;:!?]")) && !left.isEmpty()
+                        && !NOT_A_THING.matcher(left).matches() && !CompanionWholeStockOrder.order(left);
+                continue;
+            }
+            List<int[]> groups = new ArrayList<>();
+            while (names(word(words, back))) {
+                int end = back + 1;
+                while (names(word(words, back - 1))) back--;
+                groups.add(new int[] {back, end});
+                if (!word(words, back - 1).matches("и|,") || !names(word(words, back - 2))) break;
+                back -= 2;
+            }
+            int head = groups.getLast()[0] - 1;
+            while (SKIPPED.matcher(word(words, head)).matches()) head--;
+            if (PART.matcher(word(words, head)).matches()) continue;
+            // «Отдай стрелы и порох не трогай»: after a verb only the last of them is forbidden for sure.
+            boolean ordered = CompanionWholeStockOrder.order(word(words, head));
+            for (int group = 0; group < groups.size(); group++) {
+                int[] at2 = groups.get(group);
+                if (group == 0 || !ordered) {
+                    banned.set(at2[0], at2[1]);
+                    cut.set(at2[0], i + 1);
+                } else if (group < groups.size() - 1) doubtful.set(at2[0], at2[1]);
+            }
+        }
+        var allowed = new StringBuilder(text);
+        for (int i = cut.previousSetBit(words.size()); i >= 0; i = cut.previousSetBit(i - 1))
+            allowed.replace(tokens.get(i).start(), tokens.get(i).end(), words.get(i).matches("[,.;:!?]") ? words.get(i) : "");
+        return new Ban(of(words, banned), of(words, doubtful), unknown, allowed.toString());
+    }
+
+    private static String word(List<String> words, int at) { return at < 0 || at >= words.size() ? "" : words.get(at); }
+
+    /** The end of the thing that starts at {@code at}, with its adjectives. */
+    private static int group(List<String> words, int at) {
+        while (names(word(words, at))) at++;
+        return at;
+    }
+
+    private static List<Mention> of(List<String> words, BitSet chosen) {
+        var said = new StringBuilder();
+        // With «все» an adjective alone, «берёзовые не трогай», is a mention too.
+        for (int i = chosen.nextSetBit(0); i >= 0; i = chosen.nextSetBit(i + 1))
+            said.append(i > 0 && chosen.get(i - 1) ? "" : "все ").append(words.get(i)).append(chosen.get(i + 1) ? " " : " и ");
+        return mentions(said.toString(), false);
     }
 
     /** Whether «всё» reaches a thing named with no amount: said earlier in its enumeration, or at the very end of it. */

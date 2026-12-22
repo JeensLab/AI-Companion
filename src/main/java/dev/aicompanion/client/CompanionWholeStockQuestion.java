@@ -1,8 +1,10 @@
 package dev.aicompanion.client;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
@@ -22,7 +24,8 @@ public final class CompanionWholeStockQuestion {
     private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
     private static final long WAIT = java.time.Duration.ofMinutes(1).toNanos();
 
-    private record Waiting(List<PlannedAction> steps, List<String> items, String question) { }
+    /** {@code open}: the places in {@code steps} the answer is said of; every other step keeps its own amount. */
+    private record Waiting(List<PlannedAction> steps, Set<Integer> open, List<String> items, String question) { }
     /** {@code proposed}: asked in a reply not yet shown; a reply dropped as cancelled or late leaves it unheard. */
     private static Waiting proposed, waiting;
     private static String name = "";
@@ -72,15 +75,18 @@ public final class CompanionWholeStockQuestion {
     /** Whether the reply is this question, not the model's words. */
     static boolean isOne(String text) { return text.startsWith("Сколько ") && text.endsWith(END); }
 
-    /** Asks about {@code items} of the plan; the plan is kept for the answer once the question is {@link #delivered}. */
-    static synchronized CompanionReply ask(List<PlannedAction> steps, List<String> items) {
-        String type = steps.stream().filter(step -> items.contains(step.item())).map(PlannedAction::type).findFirst().orElse("");
+    /**
+     * Asks about the {@code open} steps of the plan, the operation {@code type} of them; the plan is kept for the answer once
+     * the question is {@link #delivered}.
+     */
+    static synchronized CompanionReply ask(List<PlannedAction> steps, Set<Integer> open, String type) {
+        var items = open.stream().sorted().map(at -> steps.get(at).item()).distinct().toList();
         String verb = "craft_item".equals(type) ? "сделать" : "take_items".equals(type) ? "забрать" : "отдать";
         String names = items.stream().map(item -> "«" + CompanionDialogue.itemName(item) + "»").collect(java.util.stream.Collectors.joining(" и "));
         String question = "Сколько " + verb + ": " + names + END;
         waiting = null;
         answered = false;
-        proposed = new Waiting(List.copyOf(steps), List.copyOf(items), question);
+        proposed = new Waiting(List.copyOf(steps), Set.copyOf(open), items, question);
         return new CompanionReply(question, List.of());
     }
 
@@ -92,13 +98,15 @@ public final class CompanionWholeStockQuestion {
         if (waiting == null || System.nanoTime() - since > WAIT) return null;
         Resolved resolved = resolve(waiting, words);
         if (resolved == null) return null;
-        if (!resolved.still.isEmpty()) return ask(resolved.steps, resolved.still);
-        if (resolved.steps.size() > CompanionPlanCodec.MAX_STEPS) return ask(waiting.steps, waiting.items);
+        if (!resolved.still.isEmpty()) return ask(resolved.steps, resolved.still, resolved.steps.get(java.util.Collections.min(resolved.still)).type());
+        if (resolved.steps.size() > CompanionPlanCodec.MAX_STEPS)
+            return ask(waiting.steps, waiting.open, waiting.steps.get(java.util.Collections.min(waiting.open)).type());
         forget();
         return new CompanionReply("Понял.", List.copyOf(resolved.steps));
     }
 
-    private record Resolved(List<PlannedAction> steps, List<String> still) { }
+    /** {@code still}: the places in {@code steps} still in doubt. */
+    private record Resolved(List<PlannedAction> steps, Set<Integer> still) { }
 
     /** The plan of {@code asked} with what the words say; null when they are no answer to it. */
     private static Resolved resolve(Waiting asked, String words) {
@@ -116,15 +124,17 @@ public final class CompanionWholeStockQuestion {
         boolean off = numbers.isEmpty() && (said.contains("хватит") || said.contains("ну") && said.stream().allMatch(word -> word.matches("ну|все|олег\\p{L}*")));
         if (other || off || !every && numbers.isEmpty()) return null;
         List<PlannedAction> result = new ArrayList<>();
-        List<String> still = new ArrayList<>(), done = new ArrayList<>();
-        for (PlannedAction step : asked.steps) {
-            if (!asked.items.contains(step.item())) { result.add(step); continue; }
+        Set<Integer> still = new HashSet<>();
+        List<String> done = new ArrayList<>();
+        for (int at = 0; at < asked.steps.size(); at++) {
+            PlannedAction step = asked.steps.get(at);
+            if (!asked.open.contains(at)) { result.add(step); continue; }
             var own = named ? CompanionThingAmounts.said(mentions, step.item()) : List.<Integer>of();
             Integer amount = own.size() == 1 && own.getFirst() != CompanionThingAmounts.NONE ? own.getFirst()
                     : named ? null : numbers.isEmpty() ? Integer.valueOf(CompanionThingAmounts.ALL)
                     : numbers.size() == 1 && asked.items.size() == 1 ? Integer.valueOf(Math.max(1, Math.min(numbers.getFirst(), CompanionPlanCodec.MAX_CRAFT))) : null;
             if (amount == null) {
-                if (!still.contains(step.item())) still.add(step.item());
+                still.add(result.size());
                 result.add(step);
             } else if (!done.contains(step.type() + step.item())) { // the stacks of one order are one answer, its hand-over another
                 done.add(step.type() + step.item());

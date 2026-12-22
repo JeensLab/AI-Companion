@@ -311,6 +311,77 @@ public final class CompanionWholeStockWordTests {
         h.succeed();
     }
 
+    /** The answer changes only the steps asked about: an amount said of the other operation stays. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theAnswerKeepsTheOtherOperationsAmount(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The order, the model's two steps and their counts, the answer, the counts that run.
+        String[][] talks = {
+                {"забери из сундука жменю железа и отдай мне 2 железа", "take_items give_items", "0 2", "всё", "0 2"},
+                {"забери из сундука жменю железа и отдай мне 2 железа", "take_items give_items", "0 0", "10", "10 2"},
+                {"сделай десяточек железных слитков и отдай мне 2", "craft_item give_items", "0 2", "10", "10 2"},
+                {"сделай жменю железных слитков и отдай мне всё железо", "craft_item give_items", "0 0", "10", "10 0"},
+                {"сделай жменю железных слитков и отдай мне", "craft_item give_items", "0 1", "10", "10 10"},
+                {"забери всё железо из сундука и отдай мне жменю", "take_items give_items", "0 0", "5", "0 5"},
+                {"отдай мне 2 железа, а из сундука забери жменю", "give_items take_items", "2 0", "7", "2 7"}};
+        for (String[] talk : talks) {
+            var types = talk[1].split(" ");
+            var counts = talk[2].split(" ");
+            var question = CompanionPlanRequirements.apply(talk[0], new CompanionReply("Ок", List.of(
+                    step(types[0], "minecraft:iron_ingot", Integer.parseInt(counts[0])), step(types[1], "minecraft:iron_ingot", Integer.parseInt(counts[1])))));
+            CompanionWholeStockQuestion.delivered(question.text());
+            var after = apply(talk[3], List.of()).stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!question.actions().isEmpty() || !after.equals(talk[4])) wrong.add("«" + talk[0] + "» «" + talk[3] + "» asked " + question.actions() + ", ran " + after);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** A forbidden thing is not run, in any order of words; what cannot be told apart is asked about. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aForbiddenThingIsNotRun(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The operation, the words, the model's «item:count», the steps left (empty: he is asked).
+        String two = "arrow:0 gunpowder:0", three = "arrow:0 gunpowder:0 flint:0";
+        String[][] cases = {
+                {"give_items", "отдай все стрелы и не трогай порох", two, "arrow:0"},
+                {"give_items", "отдай все стрелы, порох не трогай", two, "arrow:0"},
+                {"give_items", "отдай все стрелы, а порох не надо", two, "arrow:0"},
+                {"give_items", "порох не надо, отдай все стрелы", two, "arrow:0"},
+                {"give_items", "не надо пороха, отдай все стрелы", two, "arrow:0"},
+                {"give_items", "отдай все стрелы без пороха", two, "arrow:0"},
+                {"give_items", "отдай всё кроме пороха", two, "arrow:0"},
+                {"give_items", "отдай все стрелы, но не порох", two, "arrow:0"},
+                {"give_items", "отдай все стрелы а порох нет", two, "arrow:0"},
+                {"give_items", "отдай стрелы все а порох оставь", two, "arrow:0"},
+                {"give_items", "оставь порох себе, а стрелы все отдай", two, "arrow:0"},
+                {"give_items", "отдай все стрелы, пороха не давай", two, "arrow:0"},
+                {"give_items", "все стрелы отдай, порох придержи", two, "arrow:0"},
+                {"give_items", "не отдавай порох, отдай все стрелы", two, "arrow:0"},
+                {"give_items", "отдай все стрелы и порох не отдавай", two, "arrow:0"},
+                {"give_items", "отдай все стрелы и ни в коем случае не трогай порох", two, "arrow:0"},
+                {"give_items", "не трогай порох и кремень, а стрелы все отдай", three, "arrow:0"},
+                {"give_items", "отдай всё кроме пороха и кремня", three, "arrow:0"},
+                {"take_items", "забери все стрелы из сундука, порох не бери", two, "arrow:0"},
+                {"craft_item", "сделай все доски, а палки не делай", "oak_planks:0 stick:0", "oak_planks:0"},
+                {"give_items", "отдай все дубовые доски, берёзовые не трогай", "oak_planks:0 birch_planks:0", "oak_planks:0"},
+                // Nothing forbidden.
+                {"give_items", "отдай все стрелы и весь порох", two, two},
+                {"give_items", "отдай все стрелы и порох, не тяни", two, two},
+                // Not told apart: asked before anything runs.
+                {"give_items", "отдай всё, только фонарь не трогай", "arrow:0 lantern:0", ""},
+                {"give_items", "отдай всё кроме фонаря", "arrow:0 lantern:0", ""},
+                {"give_items", "отдай всю еду кроме хлеба", "food:0", ""},
+                {"give_items", "отдай все стрелы, порох и кремень не трогай", three, ""}};
+        for (String[] c : cases) {
+            var plan = apply(c[1], steps(c[0], c[2]));
+            var left = c[3].isEmpty() ? List.<PlannedAction>of() : steps(c[0], c[3]);
+            if (!plan.equals(left)) wrong.add("«" + c[1] + "» " + c[2] + " -> " + plan);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     /** The number said of another thing or deed is not the hand-over's: it is asked. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void aNumberOfAnotherDeedIsNotTheHandOvers(GameTestHelper h) {

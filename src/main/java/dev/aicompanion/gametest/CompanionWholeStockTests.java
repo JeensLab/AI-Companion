@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.CompanionWholeStockQuestion;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -636,6 +637,41 @@ public final class CompanionWholeStockTests {
             String report = run.join().report();
             h.assertTrue(count(companion, Items.IRON_INGOT) == 12 && report.contains("Забрал 12") && report.contains("сверху блок"),
                     "The shut chest is not said: " + companion.getStoredItemsSummary() + " / " + report);
+        });
+    }
+
+    /** PR #471 third review: the answer about the take is not the hand-over's, which has a number of its own. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "wholestock_take_then_two")
+    public static void theAnswerKeepsTheHandOversOwnNumber(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        BlockPos at = new BlockPos(10, 1, 8);
+        h.setBlock(at, Blocks.CHEST);
+        ((Container) h.getBlockEntity(at)).setItem(0, new ItemStack(Items.IRON_INGOT, 20));
+        var question = CompanionPlanRequirements.apply("забери из сундука жменю железа и отдай мне 2 железа", new CompanionReply("Ок",
+                List.of(step("take_items", "minecraft:iron_ingot", EVERY), step("give_items", "minecraft:iron_ingot", 2))));
+        CompanionWholeStockQuestion.delivered(question.text());
+        var plan = apply("10", List.of());
+        var run = run(h, companion, plan, "take-then-two");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(received(h, companion, Items.IRON_INGOT) == 2 && count(companion, Items.IRON_INGOT) == 8,
+                    "Not 2 handed over and 8 kept: " + plan + " / " + companion.getStoredItemsSummary() + " / " + received(h, companion, Items.IRON_INGOT));
+        });
+    }
+
+    /** PR #471 third review: «не трогай порох» holds before «все» is spread to the next thing. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "wholestock_forbidden")
+    public static void aForbiddenThingIsNotHandedOver(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(1, new ItemStack(Items.ARROW, 12));
+        companion.setItem(2, new ItemStack(Items.GUNPOWDER, 17));
+        var plan = apply("отдай все стрелы и не трогай порох",
+                List.of(step("give_items", "minecraft:arrow", EVERY), step("give_items", "minecraft:gunpowder", EVERY)));
+        var run = run(h, companion, plan, "forbidden");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.ARROW) == 0 && count(companion, Items.GUNPOWDER) == 17 && received(h, companion, Items.GUNPOWDER) == 0,
+                    "The forbidden gunpowder left the bag: " + plan + " / " + companion.getStoredItemsSummary());
         });
     }
 
