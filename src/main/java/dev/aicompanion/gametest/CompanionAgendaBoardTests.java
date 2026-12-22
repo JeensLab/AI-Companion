@@ -65,6 +65,7 @@ public final class CompanionAgendaBoardTests {
             var stopped = CompanionTaskBoard.read(f.p).agenda();
             h.assertTrue(marks(stopped, Mark.OBSTACLE) == 1 && marks(stopped, Mark.CURRENT) == 0 && stopped.obstacle().contains("попытки исчерпаны")
                     && stopped.canResume(), "Stopped tree: " + stopped.lines() + " " + stopped.obstacle());
+            h.assertTrue(CompanionTaskBoard.read(f.p).needs().equals(stopped.obstacle()), "«Нужно» of a stopped goal: " + CompanionTaskBoard.read(f.p).needs());
         });
     }
 
