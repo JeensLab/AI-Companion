@@ -163,8 +163,7 @@ public final class CompanionBuildingSightTests {
         for (var at : corners) level.getChunkAt(at).addReferenceForStructure(structure, chunk.toLong());
         level.getChunk(chunk.x, chunk.z).setStartForStructure(structure, loaded);
         var igloo = new Built(structure, chunk, corners);
-        look(h, c);
-        h.runAfterDelay(5, () -> {
+        lookUntilSaid(h, c, 8, () -> {
             h.assertTrue(c.socialSequence() == 1 && c.socialObservation().contains("иглу"), "No word for the igloo: " + c.socialObservation());
             finish(h, igloo);
         });
@@ -498,6 +497,18 @@ public final class CompanionBuildingSightTests {
             chunk.setAllStarts(starts);
         }
         h.succeed();
+    }
+
+    /**
+     * One look casts a dozen rays at one start, and much of a round building is hidden behind its own near side: now and then a look misses
+     * it, and in play the next one is five seconds later.
+     */
+    private static void lookUntilSaid(GameTestHelper h, CompanionEntity c, int looks, Runnable then) {
+        look(h, c);
+        h.runAfterDelay(5, () -> {
+            if (c.socialSequence() == 0 && looks > 1) lookUntilSaid(h, c, looks - 1, then);
+            else then.run();
+        });
     }
 
     /** The pause between remarks is over (as after a load of a save with it run out), and the next social tick is a few ticks off. */
