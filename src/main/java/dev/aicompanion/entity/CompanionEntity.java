@@ -26,7 +26,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.level.block.Blocks;
@@ -518,17 +517,16 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition();
                 var owner = getOwnerPlayer();
-                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64 ? position : null;
+                // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
+                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
+                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
             }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-        // Review 22.10, В1: vanilla «hit back whoever hurt me» also hit back the player after a stray blow.
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this) {
-            @Override public boolean canUse() { return super.canUse() && fairTarget(getLastHurtByMob(), true) && !combat.leavesAlone(getLastHurtByMob()); }
-        });
+        this.targetSelector.addGoal(1, new CompanionCombat.HitBackGoal(this));
         this.targetSelector.addGoal(1, new CompanionCombat.OwnerDefenseGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, net.minecraft.world.entity.Mob.class, 10,
-                true, false, target -> protecting ? (!guardByPlayer || work.isHunting()) && combat.isThreateningOwner(target) : combat.comesForOwner(target)));
+                true, false, target -> (protecting ? (!guardByPlayer || work.isHunting()) && combat.isThreateningOwner(target) : combat.comesForOwner(target)) && !combat.shutOutBelow(target)));
         this.targetSelector.addGoal(2, combat.guardWatch);
         // Who flies is out of the blade's reach: only with a bow (ghasts, phantoms).
         this.targetSelector.addGoal(2, new CompanionArchery.FlierTargetGoal(this));
