@@ -37,6 +37,7 @@ final class CompanionEntityNbt {
         c.temporaryPillar.save(tag);
         c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
+        c.loot.patience.save(tag);
         c.work.save(tag);
         c.work.mine.save(tag);
         c.parked.save(tag);
@@ -97,6 +98,7 @@ final class CompanionEntityNbt {
         ContainerHelper.loadAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.load(tag);
         c.recovery.load(tag);
+        c.loot.patience.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
         c.setBoatCrossing(!tag.contains("BoatCrossing") || tag.getBoolean("BoatCrossing"));
