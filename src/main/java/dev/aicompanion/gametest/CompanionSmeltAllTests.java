@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFailureMessages;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -40,6 +41,20 @@ import java.util.concurrent.CompletableFuture;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionSmeltAllTests {
+    /** «0» is no order of smelting at all, though the count of «всё» is 0 too: the phrase is left to the model. */
+    @GameTest(template = "empty")
+    public static void anExplicitZeroSmeltsNothing(GameTestHelper h) {
+        for (String order : new String[] {"сплавь 0 железа", "сплавь 0 золота", "переплавь 0 песка", "сплавь всё 0 железа"}) {
+            String routed = CompanionLocalCommands.route(order, "Олег");
+            h.assertTrue(routed == null, order + ": " + routed);
+        }
+        for (String[] order : new String[][] {{"сплавь всё железо", "0"}, {"сплавь железо", "0"}, {"сплавь  железо", "0"}, {"сплавь 5 железа", "5"}}) {
+            String routed = CompanionLocalCommands.route(order[0], "Олег");
+            h.assertTrue(("companion work smelt_items " + order[1] + " minecraft:raw_iron").equals(routed), order[0] + ": " + routed);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theWordsOfSmeltingEverything(GameTestHelper h) {
         for (String[] order : new String[][] {{"Олег, сплавь всё железо", "minecraft:raw_iron"}, {"сплавь всю медь, пожалуйста", "minecraft:raw_copper"}}) {

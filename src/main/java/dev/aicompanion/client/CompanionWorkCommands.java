@@ -496,6 +496,8 @@ public final class CompanionWorkCommands {
                 case "песок", "песка" -> "minecraft:sand";
                 default -> "minecraft:cobblestone";
             };
+            // «0 железа» is the model's, as «0 рыб» is: the count of «всё» is 0 too, so a said zero must not fall into it.
+            if (said.count() == 0 && value.matches(".*\\d.*")) return null;
             if (said.count() <= 0) return new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, raw);
             return said.count() <= 64 ? new PlannedAction("smelt_items", 0, said.count(), raw) : null;
         }
