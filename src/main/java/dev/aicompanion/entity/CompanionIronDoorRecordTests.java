@@ -29,10 +29,28 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
-/** The iron doors players set down, as the world's save keeps them (CompanionPlayerBuilds): such a door is never broken (CompanionIronDoors). */
+/**
+ * The iron doors players set down, as the world's save keeps them (CompanionPlayerBuilds): such a door is never broken (CompanionIronDoors).
+ * And what of the walk a test can reach only from inside: a lever to put back whose chunk is gone.
+ */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionIronDoorRecordTests {
+    /** A lever he pulled lies in a chunk that is not loaded when the wait to put it back ends: left as it is, counted and said, not dropped silently. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void aLeverLeftInAnUnloadedChunkIsCountedAndSaid(GameTestHelper h) {
+        var level = h.getLevel();
+        h.setBlock(new BlockPos(1, 1, 1), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 1, 2, 1);
+        BlockPos far = h.absolutePos(new BlockPos(1, 1, 1)).east(100_000);
+        h.assertFalse(level.isLoaded(far), "The far chunk is loaded");
+        c.gateGoal.iron.restores.add(new CompanionIronDoors.Restore(far, false, far, level.getGameTime() - 1));
+        h.succeedWhen(() -> {
+            h.assertTrue(CompanionIronDoors.leversLeft(c) == 1, "Levers noted as left: " + CompanionIronDoors.leversLeft(c));
+            h.assertTrue(c.autonomyLine().startsWith("Рычаг у двери не вернул"), "He said nothing of it: «" + c.autonomyLine() + "»");
+        });
+    }
+
     /** A door set down by any player is known by its lower cell after the world is loaded again; a wooden one is not recorded, a save without doors loads. */
     @GameTest(template = "empty")
     public static void anIronDoorSetDownIsKnownAfterTheWorldIsLoaded(GameTestHelper h) {

@@ -234,6 +234,14 @@ public final class CompanionPlayerBuilds extends SavedData {
         return pos -> here.stream().anyMatch(site -> site.takesIn(pos));
     }
 
+    /**
+     * Whether {@code pos} lies in a building of his or by a chest of his in this dimension: the test for an iron door (CompanionIronDoors). Under
+     * rock, as in any stronghold, his chests are stashes and never make a home, so one is enough here; a few plain blocks with no chest are not.
+     */
+    boolean homeOrChest(UUID player, ServerLevel level, BlockPos pos) {
+        return here(player, level).stream().anyMatch(site -> site.takesIn(pos) && (site.score() >= HOME_SCORE || !site.stashes.isEmpty()));
+    }
+
     private List<Site> here(UUID player, ServerLevel level) {
         List<Site> sites = owners.get(player);
         if (sites == null) return List.of();

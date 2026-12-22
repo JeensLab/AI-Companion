@@ -51,11 +51,11 @@ import java.util.HashMap;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionIronDoorTests {
-    private static final int WALL = 15, DOOR_Z = 10, OWNER_X = 24, OLEG_X = 8;
-    private static final BlockPos DOOR = new BlockPos(WALL, 6, DOOR_Z);
+    static final int WALL = 15, DOOR_Z = 10, OWNER_X = 24, OLEG_X = 8;
+    static final BlockPos DOOR = new BlockPos(WALL, 6, DOOR_Z);
 
     /** The wall's arena: stone under it, edges, the wall with a gap at {@code gapZ} (none: 0) and the shut iron door; the openers are the caller's. */
-    private static CompanionEntity arena(GameTestHelper h, int gapZ) {
+    static CompanionEntity arena(GameTestHelper h, int gapZ) {
         clearStructures(h);
         box(h, 0, 0, 0, 31, 14, 31, Blocks.AIR);
         box(h, 0, 0, 0, 31, 1, 31, Blocks.BEDROCK);
@@ -85,7 +85,7 @@ public final class CompanionIronDoorTests {
     }
 
     /** The shut iron door, both halves, facing east: the leaf lies across the way along the arena's x. Placed after the openers. */
-    private static void door(GameTestHelper h) { door(h, DoorHingeSide.LEFT); }
+    static void door(GameTestHelper h) { door(h, DoorHingeSide.LEFT); }
 
     /** The hinge decides which side of the doorway the open leaf covers: a frame lever behind the open leaf is not in sight from the doorway. */
     private static void door(GameTestHelper h, DoorHingeSide hinge) {
@@ -95,7 +95,7 @@ public final class CompanionIronDoorTests {
     }
 
     /** A button on the door frame's face on the west side ({@code east}: false) or the east one, at the frame block z 9. */
-    private static BlockPos button(GameTestHelper h, boolean east) {
+    static BlockPos button(GameTestHelper h, boolean east) {
         BlockPos at = new BlockPos(east ? WALL + 1 : WALL - 1, 6, DOOR_Z - 1);
         h.setBlock(at, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.WALL).setValue(ButtonBlock.FACING, east ? Direction.EAST : Direction.WEST));
         return at;
@@ -118,7 +118,7 @@ public final class CompanionIronDoorTests {
         return at;
     }
 
-    private static BlockPos lever(GameTestHelper h, boolean east, int z) {
+    static BlockPos lever(GameTestHelper h, boolean east, int z) {
         BlockPos at = new BlockPos(east ? WALL + 1 : WALL - 1, 6, z);
         h.setBlock(at, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, east ? Direction.EAST : Direction.WEST));
         return at;
@@ -132,23 +132,23 @@ public final class CompanionIronDoorTests {
     }
 
     /** How far along the arena's x he is from the door's centre (positive: the player's side), whichever way the test is turned in the world. */
-    private static double along(GameTestHelper h, CompanionEntity c) {
+    static double along(GameTestHelper h, CompanionEntity c) {
         BlockPos wall = h.absolutePos(DOOR), next = h.absolutePos(DOOR.east());
         return (c.getX() - wall.getX() - .5) * (next.getX() - wall.getX()) + (c.getZ() - wall.getZ() - .5) * (next.getZ() - wall.getZ());
     }
 
-    private static boolean across(GameTestHelper h, CompanionEntity c) { return along(h, c) > 1.0 && c.distanceToSqr(owner(h, c)) <= 64; }
+    static boolean across(GameTestHelper h, CompanionEntity c) { return along(h, c) > 1.0 && c.distanceToSqr(owner(h, c)) <= 64; }
 
     private static boolean back(GameTestHelper h, CompanionEntity c) { return along(h, c) < -1.5 && c.distanceToSqr(owner(h, c)) <= 64; }
 
     private static boolean isOpen(GameTestHelper h) { return h.getBlockState(DOOR).getValue(DoorBlock.OPEN); }
 
-    private static boolean powered(GameTestHelper h, BlockPos opener) {
+    static boolean powered(GameTestHelper h, BlockPos opener) {
         BlockState state = h.getBlockState(opener);
         return state.hasProperty(ButtonBlock.POWERED) && state.getValue(ButtonBlock.POWERED);
     }
 
-    private static boolean doorStands(GameTestHelper h) {
+    static boolean doorStands(GameTestHelper h) {
         return h.getBlockState(DOOR).is(Blocks.IRON_DOOR) && h.getBlockState(DOOR.above()).is(Blocks.IRON_DOOR);
     }
 
@@ -503,23 +503,31 @@ public final class CompanionIronDoorTests {
         h.succeedWhen(() -> h.assertTrue(pressed[0] && across(h, c), "Not across by the button: pressed " + pressed[0] + ", at " + c.blockPosition().toShortString()));
     }
 
-    /** A stronghold's door within a building of the player's (a chest of his by it) is his: not broken, a wall. */
+    /** A stronghold's door within a building of the player's is his: not broken, a wall. A chest of his by it is enough, under rock too, as in any stronghold. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aStrongholdDoorInAPlayersBuildingIsNeverBroken(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
         door(h);
         inPrisonHall(h);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
-        BlockPos chest = new BlockPos(12, 6, 14);
-        h.setBlock(chest, Blocks.CHEST);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
-                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(chest)),
-                Blocks.STONE.defaultBlockState(), owner(h, c)));
+        box(h, 12, 7, 14, 12, 9, 14, Blocks.STONE);
+        setDown(h, c, new BlockPos(12, 6, 14), Blocks.CHEST);
         h.onEachTick(() -> {
             h.assertTrue(doorStands(h), "The door in the player's building was broken");
             h.assertTrue(along(h, c) < -.4, "He went through the player's door: " + c.blockPosition().toShortString());
         });
         h.runAfterDelay(400, h::succeed);
+    }
+
+    /** A few cobblestones he set down near it, with no chest, are no building: the cell door is broken all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aStrongholdDoorByAFewCobblestonesOfThePlayersIsBroken(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        door(h);
+        inPrisonHall(h);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        for (int x = 4; x < 12; x++) setDown(h, c, new BlockPos(x, 6, 16), Blocks.COBBLESTONE);
+        h.succeedWhen(() -> h.assertTrue(!doorStands(h) && across(h, c), "Not across: at " + c.blockPosition().toShortString() + ", the door stands " + doorStands(h)));
     }
 
     /**
@@ -573,6 +581,13 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
+    /** The owner sets {@code block} down at {@code at}, as the game tells of it. */
+    private static void setDown(GameTestHelper h, CompanionEntity c, BlockPos at, Block block) {
+        h.setBlock(at, block);
+        CompanionEvents.onBlockPlaced(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(at)),
+                Blocks.STONE.defaultBlockState(), owner(h, c)));
+    }
+
     private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure) { theDoorSetDownByThePlayerStands(h, structure, owner -> {}); }
 
     private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure, java.util.function.Consumer<ServerPlayer> then) {
@@ -600,15 +615,17 @@ public final class CompanionIronDoorTests {
     }
 
     /**
-     * A lever within two blocks that does not open the door (it drives something else): pulled once, put back, and not pulled again after the
+     * A lever wired to the door that does not open it (the door already counts itself powered): pulled once, put back, and not pulled again after the
      * door's wait is over (there was a second pull every twenty seconds).
      */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aLeverThatDidNotOpenTheDoorIsNotPulledAgain(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
-        BlockPos stray = lever(h, false, DOOR_Z - 2);
+        BlockPos stray = frameLever(h, DOOR_Z - 1);
         button(h, true);
         door(h);
+        for (BlockPos half : new BlockPos[]{DOOR, DOOR.above()})
+            h.getLevel().setBlock(h.absolutePos(half), h.getBlockState(half).setValue(DoorBlock.POWERED, true), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         int[] pulls = {0};
         boolean[] was = {false};
         h.onEachTick(() -> {
@@ -673,7 +690,7 @@ public final class CompanionIronDoorTests {
      * The door stands where a prison hall of a stronghold has one of its two doors, the only iron doors of a stronghold made with no button; the
      * door already standing there is turned as the world's.
      */
-    private static void inPrisonHall(GameTestHelper h) { inPrisonHall(h, 0); }
+    static void inPrisonHall(GameTestHelper h) { inPrisonHall(h, 0); }
 
     /** The same hall moved by {@code shift} blocks along the wall: the door stands in it, not in the cell of one of its doors. */
     private static void inPrisonHall(GameTestHelper h, int shift) {
