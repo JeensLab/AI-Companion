@@ -97,6 +97,166 @@ public final class CompanionWholeStockTests {
         h.succeed();
     }
 
+    /** «Всё» of a purpose, of a part, of another verb: none of them is the amount; «сколько сможешь» is one. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aPurposeOrAPartIsNotEverything(GameTestHelper h) {
+        String chest = "minecraft:chest", iron = "minecraft:iron_ingot", planks = "minecraft:oak_planks";
+        for (String words : List.of("сделай сундук чтобы сложить все вещи", "сделай сундук под все вещи", "сделай сундук, чтобы все вещи убрать",
+                "сделай сундук на все вещи", "сделай сундук и сложи туда все вещи")) {
+            expect(h, words, "craft_item", chest, 1, 1);
+            expect(h, words, "craft_item", chest, EVERY, 1);
+        }
+        for (String words : List.of("сделай кирку чтобы добыть все железо", "сделай кирку добыть все железо"))
+            expect(h, words, "craft_item", "minecraft:stone_pickaxe", EVERY, 1);
+        expect(h, "сделай печку переплавить все железо", "craft_item", "minecraft:furnace", 1, 1);
+        expect(h, "дай кирку выкопать весь камень", "give_items", "minecraft:stone_pickaxe", 1, 1);
+        expect(h, "возьми из сундука лопату выкопать весь песок", "take_items", "minecraft:iron_shovel", 1, 1);
+        expect(h, "дай еды на весь путь", "give_items", "food", 64, 64);
+        expect(h, "дай еды на весь путь", "give_items", "food", EVERY, 64);
+        // The infinitive that is the order itself, and a noun that looks like one.
+        expect(h, "можешь отдать все железо", "give_items", iron, 1, EVERY);
+        expect(h, "отдай шерсть всю", "give_items", "minecraft:white_wool", 1, EVERY);
+        expect(h, "сделай мне все доски", "craft_item", planks, 1, EVERY);
+        // A part of it: the model's number stands.
+        expect(h, "отдай все железо, но стак оставь себе", "give_items", iron, 32, 32);
+        expect(h, "отдай все железо кроме стака", "give_items", iron, 10, 10);
+        expect(h, "отдай почти все железо", "give_items", iron, 60, 60);
+        expect(h, "забери все железо из сундука, стак оставь", "take_items", iron, 5, 5);
+        // The model's zero is right without the word.
+        expect(h, "сделай досок сколько сможешь", "craft_item", planks, EVERY, EVERY);
+        expect(h, "сделай максимум досок", "craft_item", planks, EVERY, EVERY);
+        expect(h, "отдай железо полностью", "give_items", iron, EVERY, EVERY);
+        expect(h, "забери железо сколько влезет", "take_items", iron, EVERY, EVERY);
+        expect(h, "да", "give_items", iron, EVERY, EVERY);
+        // And wrong when the word is negated or of another step.
+        expect(h, "не отдавай все железо", "give_items", iron, EVERY, 1);
+        var other = apply("забери все из сундука и сделай кирку", List.of(step("take_items", "all", 1), step("craft_item", "minecraft:stone_pickaxe", EVERY)));
+        h.assertTrue(other.get(1).count() == 1, "The take's «всё» made the craft's zero everything: " + other);
+        // A craft and the hand-over of what it makes are one thing.
+        var made = apply("сделай мне из всех брёвен доски", List.of(step("craft_item", planks, 1), step("give_items", planks, 1)));
+        h.assertTrue(made.size() == 2 && made.stream().allMatch(action -> action.count() == EVERY), "Not all made and given: " + made);
+        var zeros = apply("сделай все доски и отдай мне", List.of(step("craft_item", planks, EVERY), step("give_items", planks, EVERY)));
+        h.assertTrue(zeros.stream().allMatch(action -> action.count() == EVERY), "The zeros were lost: " + zeros);
+        h.succeed();
+    }
+
+    /** «Из всех досок палки»: when the planks run out the logs stay logs. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_sticks_planks")
+    public static void theLogsAreNotEatenWhenThePlanksRunOut(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 10));
+        companion.setItem(1, new ItemStack(Items.OAK_LOG, 64));
+        var run = run(h, companion, List.of(step("craft_item", "minecraft:stick", EVERY)), "sticks-planks");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.STICK) == 20 && count(companion, Items.OAK_LOG) == 64 && count(companion, Items.OAK_PLANKS) == 0,
+                    "Not the planks alone: " + companion.getStoredItemsSummary() + " / " + run.join().report());
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_sticks_logs")
+    public static void logsAloneStillBecomeSticks(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 4));
+        var run = run(h, companion, List.of(step("craft_item", "minecraft:stick", EVERY)), "sticks-logs");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.STICK) == 32 && count(companion, Items.OAK_LOG) == 0,
+                    "Not 32 sticks of 4 logs: " + companion.getStoredItemsSummary() + " / " + run.join().report());
+        });
+    }
+
+    /** «Стоп» between two stacks: what is made stays, nothing more is made, nothing is lost. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_cancel")
+    public static void stopEndsTheCraftBetweenStacks(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        for (int slot = 0; slot < 3; slot++) companion.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "craft_item", "minecraft:oak_planks", EVERY).success(), "Not accepted");
+        int[] stopped = {0};
+        long[] at = {0};
+        h.succeedWhen(() -> {
+            if (stopped[0] == 0) {
+                h.assertTrue(count(companion, Items.OAK_PLANKS) >= 64, "No stack yet");
+                CompanionEvents.executeAction(owner, "stop", "", 1);
+                stopped[0] = count(companion, Items.OAK_PLANKS);
+                at[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() - at[0] >= 40, "Waiting after the stop");
+            h.assertTrue(stopped[0] < 640 && count(companion, Items.OAK_PLANKS) == stopped[0]
+                    && count(companion, Items.OAK_LOG) * 4 + stopped[0] == 768, "Went on after the stop: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** One free cell: a stack is made, and the full bag is said. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_craft_full")
+    public static void aFullBagEndsTheCraft(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        for (int slot = 1; slot < companion.getContainerSize() - 1; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        var run = run(h, companion, List.of(step("craft_item", "minecraft:oak_planks", EVERY)), "craft-full");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 64 && count(companion, Items.OAK_LOG) == 48
+                    && report.contains("Скрафтил всего 64") && report.contains("нет места"), "Not one stack and why: " + companion.getStoredItemsSummary() + " / " + report);
+        });
+    }
+
+    /** A craft and the hand-over of it, both «всё»: all that was made reaches the player. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "wholestock_craft_give")
+    public static void everythingMadeIsHandedOver(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 20));
+        var run = run(h, companion, List.of(step("craft_item", "minecraft:oak_planks", EVERY), step("give_items", "minecraft:oak_planks", EVERY)), "craft-give");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 0 && received(h, companion, Items.OAK_PLANKS) == 80,
+                    "Not 80 planks at the player: " + received(h, companion, Items.OAK_PLANKS) + " / " + run.join().report());
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "wholestock_take_two")
+    public static void everyIngotIsTakenFromBothChests(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        BlockPos first = new BlockPos(10, 1, 8), second = new BlockPos(10, 1, 11);
+        h.setBlock(first, Blocks.CHEST);
+        h.setBlock(second, Blocks.CHEST);
+        ((Container) h.getBlockEntity(first)).setItem(0, new ItemStack(Items.IRON_INGOT, 12));
+        ((Container) h.getBlockEntity(second)).setItem(0, new ItemStack(Items.IRON_INGOT, 30));
+        var run = run(h, companion, List.of(step("take_items", "minecraft:iron_ingot", EVERY)), "take-two");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 42 && run.join().report().contains("Забрал 42"),
+                    "Not both chests: " + companion.getStoredItemsSummary() + " / " + run.join().report());
+        });
+    }
+
+    /** The hand changed on the way for another pickaxe: the very one he held is his again before the throw, not its namesake. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "wholestock_hand")
+    public static void theSameToolComesBackToHand(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos stand = h.absolutePos(new BlockPos(1, 1, 8));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        ItemStack held = new ItemStack(Items.IRON_PICKAXE), spare = new ItemStack(Items.IRON_PICKAXE);
+        held.setDamageValue(5);
+        companion.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        companion.setItem(1, spare.copy());
+        companion.setItemSlot(EquipmentSlot.MAINHAND, held.copy());
+        var run = run(h, companion, List.of(step("give_items", "minecraft:iron_ingot", EVERY)), "same-hand");
+        h.runAtTickTime(8, () -> {
+            h.assertTrue(!run.isDone(), "Given before the hand could change");
+            companion.setItem(1, held.copy());
+            companion.setItemSlot(EquipmentSlot.MAINHAND, spare.copy());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
+            h.assertTrue(companion.getMainHandItem().getDamageValue() == 5 && companion.getMainHandItem().is(Items.IRON_PICKAXE),
+                    "Another pickaxe stayed in the hand: " + companion.getMainHandItem().getDamageValue() + " / " + run.join().report());
+        });
+    }
+
     /** «Из всех брёвен сделай доски»: every log of the bag, the model's one piece notwithstanding, and not one new log. */
     @GameTest(template = "empty", timeoutTicks = 600, batch = "wholestock_planks")
     public static void everyLogInTheBagBecomesPlanks(GameTestHelper h) {
@@ -203,7 +363,7 @@ public final class CompanionWholeStockTests {
         var run = run(h, companion, List.of(step("craft_item", "minecraft:iron_sword", EVERY)), "swords");
         h.succeedWhen(() -> {
             h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
-            h.assertTrue(carried(companion, Items.IRON_SWORD) == 2 && count(companion, Items.IRON_INGOT) == 1,
+            h.assertTrue(count(companion, Items.IRON_SWORD) == 2 && companion.getMainHandItem().isEmpty() && count(companion, Items.IRON_INGOT) == 1,
                     "Not two swords of five ingots: " + companion.getStoredItemsSummary() + " / " + run.join().report());
         });
     }
@@ -242,6 +402,7 @@ public final class CompanionWholeStockTests {
             if (second.isEmpty()) {
                 h.assertTrue(count(companion, Items.IRON_PICKAXE) == 0 && companion.getMainHandItem().is(Items.IRON_PICKAXE),
                         "The hand's pickaxe was given, or the bag's kept: " + companion.getStoredItemsSummary() + " / " + first.join().report());
+                h.assertTrue(first.join().report().contains("В руке оставил себе одну"), "The one kept is not said: " + first.join().report());
                 // With none left in the bag the order is of the one in hand, as «отдай кирку» is.
                 second.add(run(h, companion, List.of(step("give_items", "minecraft:iron_pickaxe", EVERY)), "give-last-pick"));
             }
@@ -384,11 +545,6 @@ public final class CompanionWholeStockTests {
         int total = 0;
         for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) total += companion.getItem(slot).getCount();
         return total;
-    }
-
-    /** The bag and the hands: a tool just made is taken into the hand. */
-    private static int carried(CompanionEntity companion, Item item) {
-        return count(companion, item) + (companion.getMainHandItem().is(item) ? 1 : 0) + (companion.getOffhandItem().is(item) ? 1 : 0);
     }
 
     private static CompanionEntity spawn(GameTestHelper h) {

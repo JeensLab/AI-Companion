@@ -4,7 +4,14 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * «Всё» of one named thing (issue 52). A craft of it uses the bag only and never goes to gather: a stack at a time, a few
@@ -21,6 +28,8 @@ final class CompanionWholeStock {
     /** The order the two numbers below belong to. */
     private long task = -1;
     private int made, stack;
+    /** The planks carried make sticks and the like: when they run out, nothing else is turned into them (logs stay logs). */
+    private boolean carriedOnly;
 
     CompanionWholeStock(CompanionWork w) { this.w = w; }
 
@@ -36,14 +45,20 @@ final class CompanionWholeStock {
 
     void craft() {
         if (!(w.owner.level() instanceof ServerLevel level)) return;
-        if (task != w.taskId) { task = w.taskId; made = 0; stack = 64; }
+        boolean fresh = task != w.taskId;
+        if (fresh) {
+            task = w.taskId; made = 0; stack = 64;
+            Set<Item> direct = onlyMaterial(level);
+            CompanionCrafting.Plan one = plan(level, 1);
+            carriedOnly = direct != null && one.success() && !spends(one, direct);
+        }
         int size = Math.min(stack, MOST - made);
-        CompanionCrafting.Plan plan = CompanionCrafting.plan(level, w.owner.companionInventory, w.requestedItem, size,
-                w.owner.hasCraftingTableNearby(), w.owner.placement.inReach(Blocks.STONECUTTER) != null);
-        if (!plan.success()) {
+        CompanionCrafting.Plan plan = plan(level, size);
+        boolean others = carriedOnly && plan.success() && spends(plan, onlyMaterial(level));
+        if (!plan.success() || others) {
             if (size > 1) { stack = size / 2; w.cooldown = PACE; }
             else if (made == 0) w.finish(false, plan.message());
-            else end(plan.shortage() ? " — из сумки больше не выходит." : ". " + plan.message());
+            else end(others ? " — остальное в сумке не трогал." : plan.shortage() ? " — из сумки больше не выходит." : ". " + plan.message());
             return;
         }
         Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(w.requestedItem));
@@ -59,9 +74,48 @@ final class CompanionWholeStock {
         else w.cooldown = PACE;
     }
 
+    private CompanionCrafting.Plan plan(ServerLevel level, int size) {
+        return CompanionCrafting.plan(level, w.owner.companionInventory, w.requestedItem, size,
+                w.owner.hasCraftingTableNearby(), w.owner.placement.inReach(Blocks.STONECUTTER) != null);
+    }
+
+    /**
+     * What the item is made of, when every recipe at the grid fills it with one material (planks, sticks, chests); null for a
+     * thing of several (a sword), whose second material is made as it runs out.
+     */
+    private Set<Item> onlyMaterial(ServerLevel level) {
+        Item target = BuiltInRegistries.ITEM.get(ResourceLocation.parse(w.requestedItem));
+        Set<Item> direct = new HashSet<>();
+        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
+            if (!holder.value().getResultItem(level.registryAccess()).is(target)) continue;
+            Set<Item> first = null;
+            for (Ingredient ingredient : holder.value().getIngredients()) {
+                if (ingredient.isEmpty()) continue;
+                Set<Item> options = new HashSet<>();
+                for (ItemStack option : ingredient.getItems()) options.add(option.getItem());
+                if (first != null && !first.equals(options)) return null;
+                first = options;
+                direct.addAll(options);
+            }
+        }
+        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.STONECUTTING))
+            if (holder.value().getResultItem(level.registryAccess()).is(target))
+                for (ItemStack option : holder.value().getIngredients().getFirst().getItems()) direct.add(option.getItem());
+        return direct;
+    }
+
+    /** Whether the plan takes from the bag anything but {@code direct}. */
+    private boolean spends(CompanionCrafting.Plan plan, Set<Item> direct) {
+        return w.owner.companionInventory.stream().filter(stack -> !stack.isEmpty() && !direct.contains(stack.getItem()))
+                .anyMatch(stack -> count(plan.inventory(), stack.getItem()) < count(w.owner.companionInventory, stack.getItem()));
+    }
+
+    private static int count(List<ItemStack> bag, Item item) {
+        return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
     private void end(String tail) {
         String report = "Скрафтил всего " + made + " «" + CompanionWork.itemName(w.requestedItem) + "»" + tail;
-        if (w.requestedItem.matches(".*_(pickaxe|axe|shovel|hoe|sword)")) report += " " + w.owner.equipForWork(w.requestedItem).message();
         w.finish(CompanionActionResult.ok(report + " В сумке: " + w.owner.getStoredItemsSummary() + ".")
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "craft_item", w.requestedItem, made, w.owner.getUUID(), null, null)));
     }
