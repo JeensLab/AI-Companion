@@ -131,6 +131,8 @@ public final class CompanionMineAllTests {
             String said = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && said.contains("Добыл 2 блока ") && said.contains("В сумке больше нет места, остальную руду оставил."),
                     "Result: " + said);
+            String heard = CompanionDialogue.summarize(List.of(new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:iron_ore")), said);
+            h.assertTrue("Готово, накопал железа: 2 блока руды. Сумка забита, остальную оставил.".equals(heard), "Heard: " + heard);
             h.assertTrue(count(companion, Items.RAW_IRON) == 64 && ores.stream().filter(ore -> h.getBlockState(ore).is(Blocks.IRON_ORE)).count() == 5,
                     "Bag: " + companion.getStoredItemsSummary());
         });

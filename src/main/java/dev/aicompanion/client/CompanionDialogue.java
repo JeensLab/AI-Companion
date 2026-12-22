@@ -687,6 +687,8 @@ public final class CompanionDialogue {
             var kind = dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item());
             String what = kind == null ? "руды" : kind.genitive;
             String still = report.contains("Наверх пока не выбрался") ? " Я пока внизу, в своём ходе." : "";
+            // An order for all of it that the bag cut short: «готово» alone would mean there is no more.
+            if (report.contains("остальную руду оставил")) still = " Сумка забита, остальную оставил." + still;
             if (blocks <= 0) return "С рудой закончил." + still;
             return (blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + blocks(blocks) + " руды.") + still;
         }
