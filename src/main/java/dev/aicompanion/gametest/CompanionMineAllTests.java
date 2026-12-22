@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
@@ -21,6 +22,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -28,6 +30,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
 
 /**
  * «Выкопай всю руду», «набери всю воду» (ticket 52): «всё» is no number but the end of what there is — the reachable ore of the kind in
@@ -53,6 +57,8 @@ public final class CompanionMineAllTests {
             CompanionActionResult result = companion.workResult(id);
             h.assertTrue(result != null && result.success() && result.message().startsWith("Добыл 22 блока ") && result.message().contains(NO_MORE),
                     "Not all of it: " + result);
+            String heard = heard(result.message());
+            h.assertTrue("Готово, накопал железа: 22 блока руды. Больше доступной рядом нет.".equals(heard), "Heard: " + heard);
             h.assertTrue(count(companion, Items.RAW_IRON) == 22, "Raw iron: " + companion.getStoredItemsSummary());
             for (BlockPos ore : ores) h.assertTrue(h.getBlockState(ore).isAir(), "Ore left at " + ore);
         });
@@ -112,6 +118,8 @@ public final class CompanionMineAllTests {
             String said = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && said.contains("Добыл 1 блок ") && said.contains(NO_MORE)
                     && said.contains("К 1 не нашёл безопасного хода"), "Result: " + said);
+            String heard = heard(said);
+            h.assertTrue("Готово, накопал железа — один блок руды. До остальной руды («железная руда») не докопаться безопасно.".equals(heard), "Heard: " + heard);
             h.assertTrue(h.getBlockState(high).is(Blocks.IRON_ORE) && h.getBlockState(near).isAir(), "Wrong ore taken");
         });
     }
@@ -174,6 +182,217 @@ public final class CompanionMineAllTests {
         });
     }
 
+    /** The stone over an ore at his feet does not fit the bag: that ore is left, the open ones are still taken while their drop fits. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aFullBagForTheStoneInTheWayLeavesOnlyThatOre(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos low = new BlockPos(20, 1, 16);
+        h.setBlock(low, Blocks.IRON_ORE);
+        List<BlockPos> open = face(h, 2, 2, 12, 13);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 10));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(companion.didLastTaskSucceed() && said.contains("Добыл 2 блока ") && said.contains("В сумке больше нет места, остальную руду оставил."),
+                    "Result: " + said);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 12 && h.getBlockState(low).is(Blocks.IRON_ORE)
+                    && open.stream().allMatch(ore -> h.getBlockState(ore).isAir()), "Bag: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** A vein that runs out of the zone of the order: followed to its edge and no further. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void anOrderForAllFollowsAVeinNoFurtherThanItsZone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        companion.setSearchRadius(8);
+        // Four blocks to the side and at most six along: z = 22 is the last one within eight of where the order starts.
+        for (int z = 19; z <= 25; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        List<BlockPos> vein = face(h, 2, 2, 19, 25);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(companion.didLastTaskSucceed() && said.contains("Добыл 4 блока "), "Result: " + said);
+            for (BlockPos ore : vein) h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) == ore.getZ() > 22, "Wrong at " + ore);
+        });
+    }
+
+    /** The pickaxe breaks and there is no wood for another: what was mined is kept in the end of the order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aPickaxeWornOutKeepsWhatAnOrderForAllMined(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        companion.setSearchRadius(8);
+        face(h, 2, 2, 14, 19);
+        ItemStack worn = new ItemStack(Items.STONE_PICKAXE);
+        worn.setDamageValue(worn.getMaxDamage() - 2);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, worn);
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            String said = companion.getLastTaskResult();
+            h.assertTrue(companion.didLastTaskSucceed() && said.startsWith("Добыл 2 блока ") && said.contains("Кирки не осталось"), "Result: " + said);
+            String heard = heard(said);
+            h.assertTrue("Готово, накопал железа: 2 блока руды. Кирки не осталось, новую сделать не получилось.".equals(heard), "Heard: " + heard);
+        });
+    }
+
+    /** «Выкопай всю руду» is an order for each kind: one that is not in sight does not stop the others, first or last. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aKindNotInSightDoesNotStopTheNextOne(GameTestHelper h) {
+        oneKindMissing(h, all("iron"), all("coal"));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLastKindNotInSightIsNoFailureOfThePlan(GameTestHelper h) {
+        oneKindMissing(h, all("coal"), all("iron"));
+    }
+
+    private static void oneKindMissing(GameTestHelper h, PlannedAction first, PlannedAction second) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        List<BlockPos> coal = face(h, Blocks.COAL_ORE, 2, 2, 14, 16);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var plan = plan(h, companion, first, second);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = plan.join().report();
+            h.assertTrue(!report.contains("План остановлен") && report.contains("Добыл 3 блока «угольная руда»")
+                    && report.contains("Добыл 0 блоков «железная руда»"), "Report: " + report);
+            h.assertTrue(coal.stream().allMatch(ore -> h.getBlockState(ore).isAir()), "Coal left");
+            String heard = CompanionDialogue.summarize(List.of(first, second), report);
+            h.assertTrue("Готово, накопал угля: 3 блока руды. Больше доступной рядом нет. Железа не нашёл.".equals(heard), "Heard: " + heard);
+        });
+    }
+
+    /** No kind at all in sight: still the refusal, and the report names each. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void noKindInSightIsStillARefusal(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var plan = plan(h, companion, all("iron"), all("coal"));
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = plan.join().report();
+            h.assertTrue(report.contains("План остановлен: Добыл 0 блоков «угольная руда»") && report.contains("«железная руда»"), "Report: " + report);
+        });
+    }
+
+    /** «Ко мне», «продолжай» in a plan: the ore step goes on as all of it, and the plan after it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void anOrderForAllInAPlanPutAsideResumesAsAll(GameTestHelper h) {
+        putAsideInAPlan(h, (companion, iron) -> count(companion, Items.RAW_IRON) >= 1 && iron.stream().anyMatch(ore -> !h.getBlockState(ore).isAir()));
+    }
+
+    /** Called away with the last ore just broken: the resumed step finds nothing more and is done with what it had mined. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void putAsideWithItsOreAllTakenTheStepIsDoneNotFailed(GameTestHelper h) {
+        putAsideInAPlan(h, (companion, iron) -> companion.isWorking() && "IRON".equals(String.valueOf(work(companion, "ore")))
+                && iron.stream().allMatch(ore -> h.getBlockState(ore).isAir()));
+    }
+
+    private static void putAsideInAPlan(GameTestHelper h, BiPredicate<CompanionEntity, List<BlockPos>> callAway) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        List<BlockPos> iron = face(h, 2, 2, 12, 15), coal = face(h, Blocks.COAL_ORE, 2, 2, 18, 20);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(all("iron"), all("coal")), "gametest-mine-all-park", () -> false);
+        List<CompletableFuture<String>> orders = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (orders.isEmpty()) {
+                if (!callAway.test(companion, iron)) return;
+                link.cancelAll(false, false, true);
+                orders.add(link.submit(List.of(new PlannedAction("come", 0, 1)), "gametest-mine-all-come", () -> false));
+            } else if (orders.size() == 1 && orders.getFirst().isDone())
+                orders.add(link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-mine-all-resume", () -> false));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(orders.size() == 2 && orders.getLast().isDone(), "Not resumed yet: " + companion.getLastTaskResult());
+            String report = orders.getLast().join();
+            h.assertTrue(!report.contains("План остановлен") && report.contains("Добыл 4 блока «железная руда»")
+                    && report.contains("Добыл 3 блока «угольная руда»"), "Report: " + report);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 4 && count(companion, Items.COAL) >= 3, "Bag: " + companion.getStoredItemsSummary());
+            for (List<BlockPos> ores : List.of(iron, coal)) for (BlockPos ore : ores) h.assertTrue(h.getBlockState(ore).isAir(), "Ore left at " + ore);
+        });
+    }
+
+    /** Nothing left to dig for the order (the bag is full): a call away does not put it aside, and a plan goes on without its step. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aDoneOrderForAllIsNotPutAside(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        face(h, 2, 2, 13, 19);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        // A one-time check: its failure is kept and asserted on every tick after.
+        String[] wrong = {null};
+        boolean[] checked = {false};
+        h.onEachTick(() -> {
+            if (checked[0] || !companion.isWorking() || !Boolean.TRUE.equals(work(companion, "oreDone"))) return;
+            checked[0] = true;
+            if (companion.parkWork(false)) { wrong[0] = "A finished order was put aside"; return; }
+            if (!companion.parkWork(true)) { wrong[0] = "The step of a plan was not noted"; return; }
+            PlannedAction next = new PlannedAction("follow", 0, 1);
+            companion.deferPlan(List.of(all("iron"), next), companion.planDeferToken());
+            List<PlannedAction> rest = companion.takeDeferredPlan();
+            if (!rest.equals(List.of(next))) wrong[0] = "The finished step stays in the plan: " + rest;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(checked[0], "The order is not done yet");
+            h.assertTrue(wrong[0] == null, wrong[0]);
+        });
+    }
+
+    /** «Ко мне» while he is getting iron for the pickaxe of the gold: what is put aside is all of the gold. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aGoldOrderForAllPutAsideInItsIronStageStaysGoldAndAll(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 2, 15), Blocks.GOLD_ORE);
+        h.setBlock(new BlockPos(20, 2, 18), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "gold", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        String[] saved = {null};
+        h.onEachTick(() -> {
+            if (saved[0] != null || work(companion, "goalOre") == null) return;
+            boolean parked = companion.parkWork(false);
+            CompoundTag data = new CompoundTag();
+            companion.saveWithoutId(data);
+            saved[0] = parked + " " + data.getString("ParkedAction") + " " + data.getString("ParkedItem") + " " + data.getInt("ParkedCount");
+        });
+        h.succeedWhen(() -> h.assertTrue(("true mine_ore minecraft:gold_ore " + PlannedAction.ALL_CARRIED).equals(saved[0]), "Put aside: " + saved[0]));
+    }
+
+    /** The water of his fall still stands: it goes back into a bucket of his first, and «all» is what is empty after that. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, skyAccess = true)
+    public static void allTheWaterWithHisOwnPoolStandingIsNoFailure(GameTestHelper h) {
+        CompanionEntity companion = shore(h);
+        companion.setItem(0, new ItemStack(Items.WATER_BUCKET));
+        companion.setItem(1, new ItemStack(Items.BUCKET, 2));
+        companion.moveTo(h.absoluteVec(new net.minecraft.world.phys.Vec3(16.5, 13, 16.5)));
+        boolean[] ordered = {false};
+        h.onEachTick(() -> {
+            if (ordered[0] || count(companion, Items.BUCKET) != 3) return;
+            ordered[0] = companion.startWork("fill_bucket", "minecraft:water_bucket", PlannedAction.ALL_CARRIED).success();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ordered[0], "Not poured yet");
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.WATER_BUCKET) == 3,
+                    companion.getStoredItemsSummary() + " · " + companion.getLastTaskResult());
+        });
+    }
+
     /** The words: «всю», «всё» make the ore step one order for all of it, by a direct command or the model's plan; nothing else does. */
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void onlyTheWordAllTakesTheCountOffAnOreOrder(GameTestHelper h) {
@@ -182,12 +401,11 @@ public final class CompanionMineAllTests {
                 {"добудь всё железо, что видишь", "mine_ore", 0}, {"Олег, выкопай весь уголь", "mine_ore", 0}, {"накопай всю медь рядом", "mine_ore", 0},
                 {"добудь железо всё", "mine_ore", 0}, {"добудь все алмазы рядом", "mine_ore", 0},
                 {"добудь железо", "mine_ore", 4}, {"добудь 5 железа", "mine_ore", 5}, {"добудь железо сколько сможешь", "mine_ore", 16},
-                {"добудь все алмазы", "pursue_goal", 64}};
+                {"добудь все алмазы", "pursue_goal", 16}};
         for (Object[] phrase : direct) {
             String route = CompanionLocalCommands.route((String) phrase[0], "Олег");
             PlannedAction step = route == null ? null : CompanionLocalCommands.actions(route).getFirst();
-            boolean goal = "pursue_goal".equals(phrase[1]);
-            if (step == null || !step.type().equals(phrase[1]) || !goal && step.count() != (int) phrase[2]) wrong.add("«" + phrase[0] + "» -> " + route);
+            if (step == null || !step.type().equals(phrase[1]) || step.count() != (int) phrase[2]) wrong.add("«" + phrase[0] + "» -> " + route);
         }
         String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\"}", coal = "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\"}";
         for (String said : new String[]{"выкопай всю руду", "Выкопай, пожалуйста, всю руду", "добудь всё железо и уголь всё", "там руда, выкопай всё",
@@ -195,6 +413,31 @@ public final class CompanionMineAllTests {
             var steps = modelPlan(said, "[" + iron + "," + coal + "]");
             if (!steps.stream().allMatch(step -> step.count() == PlannedAction.ALL_CARRIED) || steps.size() != 2) wrong.add("«" + said + "» -> " + steps);
         }
+        // A clause that forbids something else does not take «всё» from the ore.
+        for (String said : new String[]{"выкопай всё железо, только не уходи далеко", "выкопай всё железо, только не трогай алмазы",
+                "выкопай всю руду, не трогай алмазы", "не копай уголь, добудь всё железо", "не уходи далеко, выкопай всё железо",
+                "нужно всю железную руду выкопать", "давай выкопаем всё железо", "добудь-ка всё железо"}) {
+            var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}]");
+            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» -> " + steps);
+        }
+        // «Всю» of what is made of it, of a time, of a purpose, a remark on the past, a forbidding: no order for all.
+        for (String said : new String[]{"добудь железа на всю железную броню", "накопай железа на все железные инструменты",
+                "добудь железо, чтобы сделать всю железную броню", "добудь золота на всю золотую броню", "накопай угля на все железные руды",
+                "добудь угля на всю руду в сундуке", "ты уже выкопал все? добудь еще железа", "копай железо всю ночь", "добывай уголь весь день",
+                "не надо копать всю руду, добудь железа", "копай не всю руду", "всю руду не копай, добудь железа"}) {
+            var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4},"
+                    + "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\",\"count\":4},"
+                    + "{\"action\":\"mine_ore\",\"item\":\"minecraft:gold_ore\",\"count\":4}]");
+            if (steps.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)) wrong.add("«" + said + "» takes all: " + steps);
+        }
+        String water = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":3}]";
+        if (!modelPlan("набери всю воду в 3 ведра", water).getFirst().type().equals("obtain_item")) wrong.add("a number of buckets is not said over «всю»");
+        if (!modelPlan("не набирай всю воду, хватит трех ведер", water).getFirst().type().equals("obtain_item")) wrong.add("forbidden water is taken");
+        var carefully = modelPlan("набери всю воду, только не утони", water);
+        if (!carefully.getFirst().type().equals("fill_bucket")) wrong.add("«не утони» takes «всю» from the water: " + carefully);
+        // The codec splits a long order for water: it is still one order for all.
+        var many = modelPlan("набери, пожалуйста, всю воду", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":100}]");
+        if (!many.equals(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")))) wrong.add("long order for water: " + many);
         // A long list of one kind is one order for all of it.
         var long40 = modelPlan("добудь всё железо", "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":40}]");
         if (long40.size() != 1 || long40.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("one kind is not one order: " + long40);
@@ -279,10 +522,14 @@ public final class CompanionMineAllTests {
 
     /** Iron ore in the face of the wall turned to him. */
     private static List<BlockPos> face(GameTestHelper h, int fromY, int toY, int fromZ, int toZ) {
+        return face(h, Blocks.IRON_ORE, fromY, toY, fromZ, toZ);
+    }
+
+    private static List<BlockPos> face(GameTestHelper h, Block block, int fromY, int toY, int fromZ, int toZ) {
         List<BlockPos> ores = new ArrayList<>();
         for (int y = fromY; y <= toY; y++) for (int z = fromZ; z <= toZ; z++) {
             BlockPos ore = new BlockPos(20, y, z);
-            h.setBlock(ore, Blocks.IRON_ORE);
+            h.setBlock(ore, block);
             ores.add(ore);
         }
         return ores;
@@ -324,6 +571,28 @@ public final class CompanionMineAllTests {
             var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
             var deadline = work.get(companion).getClass().getDeclaredField("deadline"); deadline.setAccessible(true);
             deadline.setLong(work.get(companion), h.getLevel().getGameTime() + ticks);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    private static PlannedAction all(String ore) {
+        return new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:" + ore + "_ore");
+    }
+
+    private static CompletableFuture<CompanionPlanRunner.Outcome> plan(GameTestHelper h, CompanionEntity companion, PlannedAction... steps) {
+        return CompanionPlanRunner.run(List.of(steps), new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-all", () -> false));
+    }
+
+    /** What the player hears at the end of a plan of one order for all the iron. */
+    private static String heard(String report) {
+        return CompanionDialogue.summarize(List.of(all("iron")), report);
+    }
+
+    /** A field of his current work, as it is now. */
+    private static Object work(CompanionEntity companion, String name) {
+        try {
+            var work = CompanionEntity.class.getDeclaredField("work"); work.setAccessible(true);
+            var field = work.get(companion).getClass().getDeclaredField(name); field.setAccessible(true);
+            return field.get(work.get(companion));
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
