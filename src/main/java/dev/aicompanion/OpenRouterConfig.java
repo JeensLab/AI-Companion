@@ -98,7 +98,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.murmur_interval_percent")
             .defineInRange("murmurIntervalPercent", 100, 25, 400);
     public static final ModConfigSpec.BooleanValue WORLD_COMMENTS = BUILDER
-            .comment("A ready word on rain, snow, a thunderstorm, its end and a blast nearby, with no model request. Off: none of these; the fuse warnings stay.")
+            .comment("A ready word on rain, snow, a thunderstorm, lightning, its end and a blast nearby, with no model request. Off: none of these, nor the rain as a topic for the model; the fuse warnings stay.")
             .translation("config.aicompanion.world_comments")
             .define("worldComments", true);
     public static final ModConfigSpec.BooleanValue FOE_CALL = BUILDER

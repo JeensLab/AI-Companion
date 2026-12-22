@@ -197,7 +197,7 @@ final class CompanionSocial {
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
             if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
                     + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
-            if (owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            if (world.on() && owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "

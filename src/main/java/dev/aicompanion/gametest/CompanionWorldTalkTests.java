@@ -352,7 +352,8 @@ public final class CompanionWorldTalkTests {
                     CompanionInstantLines.setWorldComments(c, false);
                     weather(h.getLevel(), true, true); look(h, c);
                 }).thenIdle(5)
-                .thenExecute(() -> { silent(h, c, 0, "Spoke of the storm with the switch off"); blast(h, c, 0, 24, 0); }).thenIdle(3)
+                .thenExecute(() -> { silent(h, c, 0, "Spoke of the storm with the switch off"); bolt(h); }).thenIdle(3)
+                .thenExecute(() -> { silent(h, c, 0, "Spoke of a lightning with the switch off"); blast(h, c, 0, 24, 0); }).thenIdle(3)
                 .thenExecute(() -> {
                     silent(h, c, 0, "Spoke of a blast with the switch off");
                     // The rest of his speech is not the switch's.
@@ -457,6 +458,28 @@ public final class CompanionWorldTalkTests {
         String line = c.socialObservation();
         h.assertTrue(c.socialSequence() == sequence && CompanionConversation.isLine(line)
                 && event.lines().contains(CompanionConversation.stripLine(line)), "No " + event + " line: " + c.socialSequence() + " " + line);
+    }
+
+    /** A lightning strikes near him; it neither burns nor hurts. */
+    private static void bolt(GameTestHelper h) {
+        var bolt = net.minecraft.world.entity.EntityType.LIGHTNING_BOLT.create(h.getLevel());
+        bolt.moveTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(24, 1, 16))));
+        bolt.setVisualOnly(true);
+        h.getLevel().addFreshEntity(bolt);
+    }
+
+    /** The same rain, his pause over and the player beside him: a topic for the model with the switch on, none with it off. */
+    @GameTest(template = "empty", batch = "world_talk_switch_topic", timeoutTicks = 300, skyAccess = true)
+    public static void withTheWorldWordsOffTheRainIsNoTopicForTheModel(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        weather(h.getLevel(), true, false);
+        CompanionInstantLines.setWorldComments(c, false);
+        // A topic is taken up two times in three: he is asked again till one is.
+        h.onEachTick(() -> { if (c.socialSequence() == 0 && h.getTick() % 5 == 0) { look(h, c); c.tickCount = 11_998; } });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.socialSequence() > 0, "No topic at all");
+            if (c.socialObservation().contains("дождь")) h.fail("The rain is a topic with the switch off: " + c.socialObservation());
+        });
     }
 
     private static void roof(GameTestHelper h, net.minecraft.world.level.block.Block block) {

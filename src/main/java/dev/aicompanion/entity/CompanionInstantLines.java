@@ -163,7 +163,7 @@ public final class CompanionInstantLines {
     public static void struck(EntityJoinLevelEvent event) {
         if (!(event.getEntity() instanceof LightningBolt bolt) || event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel level)) return;
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, bolt.getBoundingBox().inflate(SIGHT),
-                companion -> companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
+                companion -> companion.social.world.on() && companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
             companion.social.line(Event.LIGHTNING);
     }
 

@@ -28,6 +28,9 @@ final class CompanionWorldTalk {
         if (!on) { lookedAt = -1; blastAt = -1; }
     }
 
+    /** Whether he speaks of the weather and of blasts at all: the word on a lightning and the model's topic of the rain ask it too. */
+    boolean on() { return on; }
+
     void save(net.minecraft.nbt.CompoundTag tag) { tag.putBoolean(KEY, on); }
 
     /** An old save has no record: on. */
