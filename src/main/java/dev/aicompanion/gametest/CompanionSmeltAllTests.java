@@ -85,7 +85,7 @@ public final class CompanionSmeltAllTests {
         var earlier = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", false));
         var further = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", true));
         for (PlannedAction free : new PlannedAction[] {new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
-                new PlannedAction("give_items", 0, 1, "all"), new PlannedAction("store_items", 0, 1, "resources")})
+                new PlannedAction("give_items", 0, 1, "all"), new PlannedAction("store_items", 0, 1, "resources"), new PlannedAction("store_items", 0, 1, "")})
             h.assertTrue(CompanionParkHold.held(List.of(free), earlier) && !CompanionParkHold.held(List.of(free), further), "Waits for the whole chain: " + free);
         for (String[] gathered : new String[][] {{"hunt_animals", "cow", "minecraft:beef"}, {"gather_stone", "", "minecraft:cobblestone"},
                 {"gather_wood", "logs", "minecraft:oak_log"}, {"gather_loose", "minecraft:sand", "minecraft:sand"}})
@@ -371,6 +371,12 @@ public final class CompanionSmeltAllTests {
         cutAndResume(h, 70, (companion, link) -> companion.getLastTaskResult().contains("закладываю остальное"));
     }
 
+    /** One order with no step after it, cut between its rounds (a wood trip is the long case of it): «продолжай» smelts the rest all the same. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cut_one_step", timeoutTicks = 6000)
+    public static void aOneStepSmeltCutBetweenRoundsKeepsItsRest(GameTestHelper h) {
+        cutAndResume(h, 70, false, (companion, link) -> companion.getLastTaskResult().contains("закладываю остальное"));
+    }
+
     /** The same with two furnaces of the second round loaded and one to go: they are a batch, and «продолжай» takes it up. */
     @GameTest(template = "tall_tree", batch = "smelt_all_cut_half", timeoutTicks = 7200)
     public static void aCutWhileTheSecondRoundIsLoadedIsTakenUpAgain(GameTestHelper h) {
@@ -379,12 +385,16 @@ public final class CompanionSmeltAllTests {
 
     /** «Сплавь всё железо» of {@code raw} pieces with a check of all the ingots after it, cut at {@code now}, then «продолжай». */
     private static void cutAndResume(GameTestHelper h, int raw, java.util.function.BiPredicate<CompanionEntity, CompanionParkLink> now) {
+        cutAndResume(h, raw, true, now);
+    }
+    private static void cutAndResume(GameTestHelper h, int raw, boolean checked, java.util.function.BiPredicate<CompanionEntity, CompanionParkLink> now) {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, raw - 64));
         companion.setItem(2, new ItemStack(Items.COAL, 12));
         CompanionParkLink link = link(h, companion);
-        var smelt = link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"),
-                new PlannedAction("verify_item", 0, raw, "minecraft:iron_ingot")), "gametest-smelt-all-cut", () -> false);
+        var all = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron");
+        var smelt = link.submit(checked ? List.of(all, new PlannedAction("verify_item", 0, raw, "minecraft:iron_ingot")) : List.of(all),
+                "gametest-smelt-all-cut", () -> false);
         List<CompletableFuture<String>> resumed = new ArrayList<>();
         int[] since = {-1};
         h.onEachTick(() -> {
@@ -612,6 +622,152 @@ public final class CompanionSmeltAllTests {
             String report = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.OAK_LOG) == 0, report + " " + companion.getStoredItemsSummary());
             h.assertTrue(report.contains("Переплавил 80 «" + name(Items.OAK_LOG) + "»") && report.contains("48 ушло на растопку."), report);
+        });
+    }
+
+    /** «Прервать дело» on other work while a queued «всё» cooks: that work alone is cancelled, the chain smelts the whole stock. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_other_cancel", timeoutTicks = 4800)
+    public static void theCancelOfOtherWorkLeavesTheQueuedChain(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 70)); companion.setItem(1, new ItemStack(Items.COAL, 9));
+        CompanionParkLink link = link(h, companion);
+        var smelt = link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-other", () -> false);
+        boolean[] cancelled = {false};
+        h.onEachTick(() -> {
+            if (cancelled[0] || companion.isWorking() || link.tasks().getFirst().status() != CompanionTaskQueue.Status.WAITING) return;
+            h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "come", "", 1).success() && companion.activeWorkId() > 0, "No other work");
+            CompanionTaskBoard.control(owner(h, companion), CompanionTaskBoard.read(owner(h, companion)), "cancel_work");
+            h.assertTrue(!companion.isWorking(), "Not cancelled");
+            cancelled[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cancelled[0] && smelt.isDone(), "Smelt still running: " + link.tasks() + " " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 70 && smelt.join().contains("Переплавил 70 «"), "The chain ended early: " + smelt.join());
+            link.close();
+        });
+    }
+
+    /** «Отменить» in the tasks window on «забери своё железо»: the chain of that batch ends, what is in the furnaces is only collected. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cancel_collect", timeoutTicks = 4800)
+    public static void aPlayersCancelOfACollectionByNameEndsItsChain(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 70)); companion.setItem(1, new ItemStack(Items.COAL, 9));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        long first = companion.activeWorkId();
+        companion.markParkable(first);
+        CompanionParkLink link = link(h, companion);
+        boolean[] asked = {false}, cancelled = {false};
+        h.onEachTick(() -> {
+            if (!asked[0]) {
+                if (!ready(companion, first)) return;
+                companion.batches().orphan(first);
+                link.submit(List.of(new PlannedAction("collect_smelt", 0, 1, "minecraft:iron_ingot")), "gametest-smelt-all-collect", () -> false);
+                asked[0] = true;
+            } else if (!cancelled[0] && companion.isWorking()) cancelled[0] = link.cancel(link.tasks().getFirst().id());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cancelled[0] && !companion.isWorking() && companion.batches().summaries().isEmpty() && count(companion, Items.IRON_INGOT) == 64,
+                    "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.RAW_IRON) == 6 && inFurnaces(h, Items.RAW_IRON) == 0, "He went on after the cancel: " + companion.getStoredItemsSummary());
+            link.close();
+        });
+    }
+
+    /** Coal for one round and a half and not a tree around: the three furnaces loaded before the fuel ran out are collected all the same. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_dry_loaded", timeoutTicks = 4800)
+    public static void aRoundHalfLoadedWhenTheFuelRunsOutIsCollected(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 64));
+        companion.setItem(2, new ItemStack(Items.COAL, 11));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        long work = companion.activeWorkId();
+        // The order's own end: his walk for the furnaces later takes its place as the last result.
+        CompanionActionResult[] ended = {null};
+        h.onEachTick(() -> { if (ended[0] == null) ended[0] = companion.workResult(work); });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(ended[0] != null && !ended[0].success() && ended[0].message().contains(" из 128 "), "Report: " + ended[0]);
+            h.assertTrue(companion.batches().summaries().isEmpty() && count(companion, Items.IRON_INGOT) == 88 && count(companion, Items.RAW_IRON) == 40
+                    && inFurnaces(h, Items.RAW_IRON) == 0 && inFurnaces(h, Items.IRON_INGOT) == 0,
+                    "Left in the furnaces: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+        });
+    }
+
+    /** A further round of one kind of meat: the pieces of the round before are in the bag, so a request for them does not wait. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_meat_in_bag", timeoutTicks = 4800)
+    public static void aFurtherRoundOfOneMeatHasItsProductInTheBag(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.SMOKER);
+        companion.setItem(0, new ItemStack(Items.BEEF, 64)); companion.setItem(1, new ItemStack(Items.BEEF, 6)); companion.setItem(2, new ItemStack(Items.COAL, 10));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:meat", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        long first = companion.activeWorkId();
+        companion.markParkable(first);
+        long[] second = {0};
+        h.succeedWhen(() -> {
+            if (second[0] == 0) {
+                h.assertTrue(ready(companion, first), "First round not ready: " + companion.batchState(first));
+                second[0] = collect(h, companion, first);
+                companion.markParkable(second[0]);
+            }
+            var batches = companion.batches().summaries();
+            h.assertTrue(batches.size() == 1 && batches.getFirst().id() == second[0] && count(companion, Items.COOKED_BEEF) == 64, "Second round not parked: " + batches);
+            h.assertTrue(batches.getFirst().further() && batches.getFirst().productInBag(), "The cooked beef in the bag is waited for: " + batches);
+        });
+    }
+
+    /** A further round the smelt's own work was loading when he was called away: «продолжай» collects it instead of smelting an empty bag. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_cut_own", timeoutTicks = 1200)
+    public static void aCutRoundOfTheSmeltsOwnWorkIsCollectedOnContinue(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.SMOKER);
+        companion.setItem(0, new ItemStack(Items.PORKCHOP, 2)); companion.setItem(1, new ItemStack(Items.BEEF, 2)); companion.setItem(2, new ItemStack(Items.COAL, 4));
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:meat"),
+                new PlannedAction("verify_item", 0, 2, "minecraft:cooked_beef")), "gametest-smelt-all-own", () -> false);
+        List<CompletableFuture<String>> resumed = new ArrayList<>();
+        int[] since = {-1};
+        h.onEachTick(() -> {
+            if (since[0] < 0) {
+                if (count(companion, Items.COOKED_PORKCHOP) != 2 || count(companion, Items.BEEF) != 0) return;
+                link.markUrgent();
+                link.cancelAll(false, false, true);
+                since[0] = 0;
+            } else if (++since[0] == 40) resumed.add(link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-smelt-all-own-resume", () -> false));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!resumed.isEmpty() && resumed.getFirst().isDone(), "Not resumed yet: " + link.tasks() + " " + companion.getLastTaskResult());
+            String report = resumed.getFirst().join();
+            h.assertTrue(!report.contains("План остановлен:") && count(companion, Items.COOKED_BEEF) == 2 && companion.batches().summaries().isEmpty(),
+                    "Left behind: " + companion.getStoredItemsSummary() + " " + report);
+            link.close();
+        });
+    }
+
+    /** The meat of the next kind leaves the bag before he loads it: it was never cooked, so it is not counted. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_kind_gone", timeoutTicks = 2400)
+    public static void aKindOfMeatNeverLoadedIsNotCounted(GameTestHelper h) {
+        meatGoneBetweenRounds(h, 10, 3, Items.PORKCHOP, "Пожарил и забрал 10 порций мяса (видов: 1)");
+    }
+
+    /** The rest of a kind already cooked leaves the bag: that kind is counted all the same. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_rest_gone", timeoutTicks = 4800)
+    public static void aKindCookedInAnEarlierRoundIsCounted(GameTestHelper h) {
+        meatGoneBetweenRounds(h, 70, 0, Items.BEEF, "Пожарил и забрал 64 порций мяса (видов: 1)");
+    }
+
+    /** «Пожарь мясо», and {@code gone} is taken from the bag as soon as he starts on the next round. */
+    private static void meatGoneBetweenRounds(GameTestHelper h, int beef, int pork, Item gone, String said) {
+        CompanionEntity companion = setup(h, Blocks.SMOKER);
+        companion.setItem(0, new ItemStack(Items.BEEF, Math.min(beef, 64))); companion.setItem(1, new ItemStack(Items.BEEF, Math.max(0, beef - 64)));
+        companion.setItem(2, new ItemStack(Items.PORKCHOP, pork)); companion.setItem(3, new ItemStack(Items.COAL, 10));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:meat", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        boolean[] taken = {false};
+        h.onEachTick(() -> {
+            if (taken[0] || !companion.getLastTaskResult().contains("Пожарил одну часть") || count(companion, gone) == 0) return;
+            for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(gone)) companion.setItem(slot, ItemStack.EMPTY);
+            taken[0] = true;
+        });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(taken[0] && companion.didLastTaskSucceed() && companion.getLastTaskResult().contains(said), companion.getLastTaskResult());
         });
     }
 

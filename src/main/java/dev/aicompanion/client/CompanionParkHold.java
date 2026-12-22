@@ -86,6 +86,8 @@ public final class CompanionParkHold {
     private static boolean touches(String item, Parked batch) { return named(item, id(batch.input())) || named(item, id(batch.output())); }
 
     private static boolean named(String item, String product) {
+        // A further round may name no product: a step without an item matches none.
+        if (product.isEmpty()) return false;
         if (item.equals(product)) return true;
         return switch (item) {
             case "logs" -> LOG_SUFFIXES.stream().anyMatch(product::endsWith);

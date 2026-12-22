@@ -271,7 +271,7 @@ public final class CompanionWork {
     int smeltCount;
     boolean smeltAll;
     boolean mixedMeat;
-    int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier; boolean lastRound; // of earlier rounds: product (tookEarlier) and raw material (goneEarlier) someone else took out, raw burnt as fuel; lastRound: «стоп» ended the chain
+    int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier; boolean lastRound; // of earlier rounds: product (tookEarlier) and raw material (goneEarlier) someone else took out, raw burnt as fuel; lastRound: the chain is over
     final Set<net.minecraft.world.item.Item> mixedInputs = new HashSet<>();
     final List<Lot> lots = new ArrayList<>();
     final Set<BlockPos> triedFurnaces = new HashSet<>();

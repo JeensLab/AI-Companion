@@ -323,6 +323,8 @@ final class CompanionFurnaces {
         if (fuel != null) addFuel(lot, oven, fuel);
         oven.setChanged();
         lot.loaded = true; lot.progressTick = level.getGameTime();
+        // A kind of meat counts from its first load: what leaves the bag before that was never cooked.
+        if (w.mixedMeat && w.mixedInputs.add(w.smelt.input())) w.mixedKinds++;
         // The recipe's own cooking time: ten seconds an item for ordinary smelting.
         w.deadline = Math.max(w.deadline, level.getGameTime() + (long) lot.count * w.smelt.cookTicks() + SERVICE_ALLOWANCE_TICKS);
         if (!lot.placed) w.owner.rememberObserved(lot.pos);
@@ -459,8 +461,8 @@ final class CompanionFurnaces {
         if (sound && w.smeltAll) {
             CompanionSmelting.Recipe next = !w.lastRound && CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
             if (next == null && w.mixedMeat) {
-                w.mixedKinds++;
-                w.mixedInputs.add(w.smelt.input());
+                // Counted at its first load; this counts a batch saved before that was so.
+                if (w.mixedInputs.add(w.smelt.input()) && !used.isEmpty()) w.mixedKinds++;
                 if (!w.lastRound) next = CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT,
                         w.items.carriedItems().stream().filter(stack -> !w.mixedInputs.contains(stack.getItem())).toList());
             }

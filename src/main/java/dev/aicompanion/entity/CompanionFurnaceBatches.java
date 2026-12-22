@@ -30,7 +30,7 @@ public final class CompanionFurnaceBatches {
     public record State(Status status, int ready, int total, BlockPos nearest, boolean orphan, boolean here) { }
     /**
      * A batch as the queue sees it: item ids and the note that names where the leftovers are. {@code further}: a later round of a «всё»
-     * smelt. {@code productInBag}: of one raw material, so the product of an earlier round is in his bag already.
+     * smelt. {@code productInBag}: the product of an earlier round is in his bag already.
      */
     public record Summary(long id, String input, String output, String note, boolean orphan, boolean further, boolean productInBag) { }
 
@@ -52,7 +52,7 @@ public final class CompanionFurnaceBatches {
         final boolean smeltAll, mixedMeat, furnacesShort;
         final int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier;
         final Set<Item> mixedInputs;
-        /** «Стоп» or «отмена» ended the «всё» chain: what is in the furnaces is collected, nothing more is loaded. */
+        /** The «всё» chain is over (a stop, a cancel, a failure): what is in the furnaces is collected, nothing more is loaded. */
         boolean lastRound;
         final List<CompanionWork.Lot> lots;
         final Set<CompanionWork.Lot> settled = new HashSet<>();
@@ -79,8 +79,6 @@ public final class CompanionFurnaceBatches {
             this.goneEarlier = goneEarlier; this.burntEarlier = burntEarlier;
         }
         boolean further() { return mixedCooked + tookEarlier + goneEarlier > 0; }
-        /** A later kind of «пожарь мясо» has no product of its own yet: only a round of one raw material counts. */
-        boolean productInBag() { return !mixedMeat && mixedCooked > 0; }
         Status evaluate() {
             List<CompanionWork.Lot> live = lots.stream().filter(lot -> lot.loaded && !lot.emptied).toList();
             if (live.stream().allMatch(lot -> lot.gaveUp)) return Status.LOST;
@@ -291,10 +289,16 @@ public final class CompanionFurnaceBatches {
         return -1;
     }
 
+    /** An earlier round left its product in his bag; of meat only what he carries counts: a later kind has none there yet. */
+    private boolean productInBag(Batch batch) {
+        return batch.mixedCooked > 0 && (!batch.mixedMeat
+                || CompanionSmelting.count(owner.work.items.carriedItems(), batch.recipe.result().getItem()) > 0);
+    }
+
     /** What his own batches still cooking here will give: a long goal does not make that item itself meanwhile. */
     public List<Item> cookingOutputs(ServerLevel level) {
         // Not a further round: that product is in the bag already, and a goal does not wait for the rest of the whole stock.
-        return batches.values().stream().filter(batch -> batch.orphan && !batch.productInBag() && batch.status == Status.WAITING && canProgress(batch, level))
+        return batches.values().stream().filter(batch -> batch.orphan && !productInBag(batch) && batch.status == Status.WAITING && canProgress(batch, level))
                 .map(batch -> batch.recipe.result().getItem()).toList();
     }
 
@@ -323,7 +327,7 @@ public final class CompanionFurnaceBatches {
     public List<Summary> summaries() {
         return batches.values().stream().map(batch -> new Summary(batch.id, BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString(),
                 BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString(), CompanionFurnaceReader.note(batch.lots), batch.orphan,
-                batch.further(), batch.productInBag())).toList();
+                batch.further(), productInBag(batch))).toList();
     }
 
     /** One short line for the model's snapshot: what each batch holds, where it stands and how much is ready; empty when no batch is left. */
@@ -386,15 +390,16 @@ public final class CompanionFurnaceBatches {
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
      * or interrupted. A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
      * until the queue settles it: the player's cancel releases it, any other end orphans it (a reload or his death orphans it anyway).
+     * A further round a finished work leaves half loaded means that work failed: it is kept, to be collected.
      */
     void reclaim(boolean finished) {
-        Batch round = finished ? null : loadingRound(), batch = round != null ? round : inFlight;
+        Batch round = loadingRound(finished), batch = round != null ? round : inFlight;
         inFlight = null;
         if (batch == null || batch.lots.stream().noneMatch(CompanionWork.Lot::open)) return;
         if (batch.ownCollect) {
             batch.orphan = true;
             batch.failures++;
-        } else if (finished) {
+        } else if (finished && round == null) {
             CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_batch_released", "entity", owner.getUUID(), "batch", batch.id, "reason", "collection_finished");
             return;
         }
@@ -405,23 +410,30 @@ public final class CompanionFurnaceBatches {
     /**
      * A further round of «всё» still in the work's hands: nothing else names its furnaces, so they are a batch, nobody's until a queue
      * task takes it back (adopt). It goes under the number of the batch being collected, which that task already owns, so the task's end
-     * settles it as it would that one. Null when the work holds no such round: the first round is an order, not a batch.
+     * settles it as it would that one. Of a work that {@code failed} it goes under the work's own number, which no task owns, and ends
+     * the chain. Null when the work holds no such round: the first round is an order, not a batch, and a parked round is one already.
      */
-    private Batch loadingRound() {
+    private Batch loadingRound(boolean failed) {
         CompanionWork w = owner.work;
         if (w.job != CompanionWork.Job.SMELT || !w.smeltAll || w.mixedCooked + w.tookEarlier + w.goneEarlier == 0 || w.lots.stream().noneMatch(CompanionWork.Lot::open)
-                || inFlight != null && inFlight.lots.stream().anyMatch(CompanionWork.Lot::open)) return null;
-        Batch batch = new Batch(inFlight != null ? inFlight.id : w.taskId, inFlight != null ? inFlight.dimension : owner.level().dimension(), w,
+                || inFlight != null && inFlight.lots.stream().anyMatch(CompanionWork.Lot::open) || batches.containsKey(w.taskId)) return null;
+        Batch batch = new Batch(inFlight != null && !failed ? inFlight.id : w.taskId, inFlight != null ? inFlight.dimension : owner.level().dimension(), w,
                 new ArrayList<>(w.lots.stream().filter(lot -> lot.loaded).toList()));
         batch.orphan = true;
+        batch.lastRound |= failed;
         return batch;
     }
 
-    /** «Стоп» and «отмена» end every «всё» chain, parked, being collected or being loaded. */
-    void endChains() {
-        batches.values().forEach(batch -> batch.lastRound = true);
+    /** The player's cancel of the work in hand ends its own «всё» chain, the round it loads and the batch it collects: parked ones go on. */
+    public void endChain() {
         if (inFlight != null) inFlight.lastRound = true;
         owner.work.lastRound = true;
+    }
+
+    /** «Стоп» and «отмена» end every «всё» chain, parked ones too. */
+    void endChains() {
+        batches.values().forEach(batch -> batch.lastRound = true);
+        endChain();
     }
 
     /** The collection was refused at the start (it said why): a batch that keeps being refused is given up, not retried every second. */
@@ -434,7 +446,7 @@ public final class CompanionFurnaceBatches {
     void save(CompoundTag tag) {
         ListTag list = new ListTag();
         batches.values().forEach(batch -> list.add(CompanionFurnaceBatchNbt.save(batch)));
-        Batch round = loadingRound(), held = round != null ? round : inFlight;
+        Batch round = loadingRound(false), held = round != null ? round : inFlight;
         if (held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open)) list.add(CompanionFurnaceBatchNbt.save(held));
         if (!list.isEmpty()) tag.put(CompanionFurnaceBatchNbt.KEY, list);
     }
