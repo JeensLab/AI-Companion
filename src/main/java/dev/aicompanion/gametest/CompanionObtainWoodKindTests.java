@@ -1,0 +1,121 @@
+package dev.aicompanion.gametest;
+
+import com.google.gson.JsonParser;
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionObtain;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+
+/** Task 153: a recipe that takes planks of one wood is served by that wood only; one that takes any planks takes any. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionObtainWoodKindTests {
+    private static final BlockPos NEAR_BIRCH = new BlockPos(18, 1, 16), FAR_OAK = new BlockPos(6, 1, 16);
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindDoor")
+    public static void anOakDoorWithBirchPlanksInTheBagIsMadeOfOak(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_BIRCH, Blocks.BIRCH_LOG); trunk(h, FAR_OAK, Blocks.OAK_LOG);
+        companion.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 4));
+        var run = obtain(h, companion, "minecraft:oak_door");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_DOOR) >= 1, "No oak door: " + run.join().report() + " Bag=" + companion.getStoredItemsSummary());
+            h.assertTrue(trunkLeft(h, NEAR_BIRCH, Blocks.BIRCH_LOG) == 3, "A birch was felled for an oak door");
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindNone")
+    public static void anOakDoorWithNoOakAboutSaysSo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_BIRCH, Blocks.BIRCH_LOG);
+        companion.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 4));
+        var run = obtain(h, companion, "minecraft:oak_door");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = run.join().report();
+            h.assertTrue(report.contains("Дуба рядом не нашёл") && count(companion, Items.OAK_DOOR) == 0, report);
+            h.assertTrue(trunkLeft(h, NEAR_BIRCH, Blocks.BIRCH_LOG) == 3 && count(companion, Items.BIRCH_PLANKS) == 4, "Birch was used: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** Plan only: any planks, mixed, make a table, sticks and a chest, and no wood is named for them. */
+    @GameTest(template = "empty", batch = "woodKindAny")
+    public static void recipesThatTakeAnyPlanksStillTakeAny(GameTestHelper h) {
+        var mixed = List.of(new ItemStack(Items.BIRCH_PLANKS, 5), new ItemStack(Items.OAK_PLANKS, 3));
+        for (String item : List.of("minecraft:crafting_table", "minecraft:stick", "minecraft:chest")) {
+            var plan = CompanionObtain.plan(h.getLevel(), mixed, true, item, 1);
+            h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("craft_item", item, 1))), item + ": " + plan);
+        }
+        var bare = CompanionObtain.plan(h.getLevel(), List.of(), true, "minecraft:chest", 1);
+        h.assertTrue(bare.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "", 2), new CompanionObtain.Step("craft_item", "minecraft:chest", 1))), "Chest: " + bare);
+        h.succeed();
+    }
+
+    /** Plan only: planks asked for by name, nether stems, bamboo, stripped logs, and a gate whose sticks must not eat the oak. */
+    @GameTest(template = "empty", batch = "woodKindPlans")
+    public static void aNamedWoodIsCountedByItsOwnPlanksAndLogs(GameTestHelper h) {
+        var planks = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.BIRCH_PLANKS, 40)), true, "minecraft:oak_planks", 4);
+        h.assertTrue(planks.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "minecraft:oak_log", 1), new CompanionObtain.Step("craft_item", "minecraft:oak_planks", 4))), "Planks: " + planks);
+        var crimson = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_LOG, 8)), true, "minecraft:crimson_door", 1);
+        h.assertTrue(crimson.steps().contains(new CompanionObtain.Step("gather_wood", "minecraft:crimson_stem", 2)), "Crimson: " + crimson);
+        for (Item log : List.of(Items.STRIPPED_OAK_LOG, Items.OAK_WOOD)) {
+            var door = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(log, 2)), true, "minecraft:oak_door", 1);
+            h.assertTrue(door.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:oak_door", 1))), log + ": " + door);
+        }
+        for (Item block : List.of(Items.BAMBOO_BLOCK, Items.STRIPPED_BAMBOO_BLOCK)) {
+            var door = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(block, 3)), true, "minecraft:bamboo_door", 1);
+            h.assertTrue(door.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:bamboo_door", 1))), block + ": " + door);
+        }
+        var noBamboo = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_PLANKS, 40)), true, "minecraft:bamboo_door", 1);
+        h.assertTrue(noBamboo.refused() || noBamboo.steps().stream().noneMatch(step -> step.type().equals("gather_wood")), "Logs cut for bamboo: " + noBamboo);
+        // A gate is two oak planks and four sticks of any wood: the oak it holds is left for the gate, the sticks come of the birch.
+        var gate = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_PLANKS, 2), new ItemStack(Items.BIRCH_PLANKS, 2)), true, "minecraft:oak_fence_gate", 1);
+        h.assertTrue(gate.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:oak_fence_gate", 1))), "Gate: " + gate);
+        h.succeed();
+    }
+
+    private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> obtain(GameTestHelper h, CompanionEntity companion, String item) {
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-wood-kind", () -> false);
+        return CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"" + item + "\",\"count\":1}]")), port);
+    }
+    private static CompanionEntity setup(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(companion.getX() - 5, companion.getY(), companion.getZ() - 5);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        companion.setSearchRadius(16);
+        return companion;
+    }
+    private static void trunk(GameTestHelper h, BlockPos base, Block log) {
+        for (int y = 0; y < 3; y++) h.setBlock(base.above(y), log);
+    }
+    private static int trunkLeft(GameTestHelper h, BlockPos base, Block log) {
+        int left = 0; for (int y = 0; y < 3; y++) if (h.getBlockState(base.above(y)).is(log)) left++; return left;
+    }
+    private static int count(CompanionEntity companion, Item item) {
+        int count = 0;
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) count += companion.getItem(slot).getCount();
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) if (companion.getItemBySlot(slot).is(item)) count += companion.getItemBySlot(slot).getCount();
+        return count;
+    }
+}

@@ -60,7 +60,7 @@ public final class CompanionObtain {
     private static final int MAX_DEPTH = 6;
     private static final String FLINT = "minecraft:flint";
     private static final int FLINT_STEP = 8;
-    private static final String LOGS = "#logs", PLANKS = "#planks", STONE = "#stone";
+    private static final String LOGS = CompanionWoodKeys.LOGS, PLANKS = CompanionWoodKeys.PLANKS, STONE = "#stone";
 
     private final ServerLevel level;
     private final List<ItemStack> carried;
@@ -175,11 +175,11 @@ public final class CompanionObtain {
         // Stone is a family inside a chain only: asked for by name, digging promises cobblestone and nothing else.
         if (target.equals(STONE) && item != Items.COBBLESTONE)
             return new Plan(List.of(), carried(carried, item) >= count ? null : "Камень копаю какой попадётся: именно «" + name(item) + "» добыть не умею.");
-        if (planner.bag.getOrDefault(target, 0) >= count) return new Plan(List.of(), null);
+        if (CompanionWoodKeys.have(planner.bag, target) >= count) return new Plan(List.of(), null);
         // The wood families are named by the exact item at the top: «доски» means real planks in the bag at the end. The craft
         // makes what the bag lacks of them, a stack a step: the second stack of «скрафти 128 досок» short of logs is «get 128»
         // over 64 carried, and a craft of all 128 was refused as more than a stack and made twice what was missing (#105 UELYJ).
-        boolean ok = target.equals(PLANKS) || target.equals("minecraft:stick")
+        boolean ok = target.startsWith(PLANKS) || target.equals("minecraft:stick")
                 ? planner.need(target, count, 1) && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64)
                 : planner.need(target, count, 0);
         if (!ok && planner.errandRefusal != null) return new Plan(List.of(), planner.errandRefusal);
@@ -262,16 +262,32 @@ public final class CompanionObtain {
 
     /** Takes {@code count} of the key from the bag, getting what is missing first. */
     private boolean need(String key, int count, int depth) {
-        int have = bag.getOrDefault(key, 0);
-        if (have >= count) { bag.put(key, have - count); return true; }
-        bag.put(key, 0);
-        int missing = count - have;
+        int missing = count - CompanionWoodKeys.take(bag, key, count);
+        if (missing == 0) return true;
         if (depth > MAX_DEPTH || !active.add(key)) return refuse("Цепочка для «" + label(key) + "» слишком запутанная.");
         try { return produce(key, missing, depth); } finally { active.remove(key); }
     }
 
+    /** Planks of one wood, of its own logs (a block of bamboo makes two); what is over the count stays in the bag. */
+    private boolean sawn(String key, String wood, int count, int depth) {
+        ResourceLocation log = CompanionWoodKeys.log(wood);
+        boolean bamboo = log.getPath().equals("bamboo_block");
+        int each = bamboo ? 2 : 4, blocks = ceil(count, each);
+        int short_ = bamboo ? blocks - CompanionWoodKeys.take(bag, "minecraft:stripped_bamboo_block", blocks) : blocks;
+        if (short_ > 0 && !need(bamboo ? log.toString() : LOGS + "/" + wood, short_, depth + 1)) return false;
+        bag.merge(key, blocks * each - count, Integer::sum);
+        return true;
+    }
+
     /** Gets {@code count} of the key into the bag and takes it straight out again (it is used by the caller). */
     private boolean produce(String key, int count, int depth) {
+        String ofPlanks = CompanionWoodKeys.of(key, PLANKS), ofLogs = CompanionWoodKeys.of(key, LOGS);
+        if (ofPlanks != null) return sawn(key, ofPlanks, count, depth);
+        if (ofLogs != null) {
+            // Chopping takes a wood by name only where it is a species he knows; any tree instead would not make the recipe.
+            ResourceLocation log = CompanionWoodKeys.log(ofLogs);
+            return CompanionWoodKind.of(log.toString()) == null ? refuse("Не знаю, где взять «" + label(key) + "».") : addSplit("gather_wood", log.toString(), count, 64);
+        }
         switch (key) {
             case LOGS -> { return addSplit("gather_wood", "", count, 64); }
             case STONE -> { return addSplit("gather_stone", "", count, 64); }
@@ -534,8 +550,14 @@ public final class CompanionObtain {
         // recipe's own — no tree is cut for a bench the bag makes (BEDCR: planks and wool for a bed, and he went for wood).
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
+        // What any wood serves (planks, logs, sticks) is taken last: it must not eat what only one wood serves (an oak door, a birch slab).
+        for (var entry : List.copyOf(needed.entrySet())) {
+            if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals("minecraft:stick")) continue;
+            if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
+            needed.remove(entry.getKey());
+        }
         if (large && !bench) {
-            boolean planks = bag.getOrDefault(PLANKS, 0) >= needed.getOrDefault(PLANKS, 0) + 4;
+            boolean planks = CompanionWoodKeys.have(bag, PLANKS) >= needed.getOrDefault(PLANKS, 0) + 4;
             needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
         }
         for (var entry : needed.entrySet()) if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
@@ -550,12 +572,10 @@ public final class CompanionObtain {
         // cobbled deepslate (polished deepslate): that stone, not any.
         ItemStack[] named = ingredient.getItems();
         if (named.length == 1 && (CompanionChores.unstripped(named[0].getItem()) != null || CompanionPickable.stone(level, named[0].getItem()))) return cheapest(List.of(BuiltInRegistries.ITEM.getKey(named[0].getItem()).toString()), count, depth);
-        List<String> options = new ArrayList<>();
-        for (ItemStack option : ingredient.getItems()) { String key = key(option.getItem()); if (!options.contains(key)) options.add(key); }
-        return cheapest(options, count, depth);
+        return cheapest(CompanionWoodKeys.options(named, CompanionObtain::key), count, depth);
     }
     private String cheapest(List<String> options, int count, int depth) {
-        for (String option : options) if (bag.getOrDefault(option, 0) >= count) return option;
+        for (String option : options) if (CompanionWoodKeys.have(bag, option) >= count) return option;
         String best = null;
         int bestCost = Integer.MAX_VALUE;
         // Only six are tried, so what a skill takes straight from the world goes first: white wool among the sixteen a dyeing takes.
@@ -575,7 +595,7 @@ public final class CompanionObtain {
         for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING)) {
             var recipe = holder.value();
             if (!recipe.getResultItem(level.registryAccess()).is(item)) continue;
-            for (ItemStack option : recipe.getIngredients().getFirst().getItems()) { String key = key(option.getItem()); if (!options.contains(key)) options.add(key); }
+            for (String key : CompanionWoodKeys.options(recipe.getIngredients().getFirst().getItems(), CompanionObtain::key)) if (!options.contains(key)) options.add(key);
         }
         // What he carries first, then raw materials before blocks (the ore block itself is not what a pickaxe gives).
         options.sort(java.util.Comparator.comparing((String key) -> !key.contains("raw_")));
@@ -742,15 +762,18 @@ public final class CompanionObtain {
     /** A log as it grows: stripped logs and wood blocks are crafted or made with an axe, chopping does not give them. */
     private static boolean plainLog(String path) { return !path.startsWith("stripped_") && (path.endsWith("_log") || path.endsWith("_stem")); }
 
-    /** Wood and crafting stone are families: any log, any planks, any cobblestone-like block serve the same recipes. */
+    /** Crafting stone is a family, any cobblestone-like block serves; wood is counted by its kind (CompanionWoodKeys). */
     private static String key(Item item) {
         ItemStack stack = new ItemStack(item);
-        if (stack.is(ItemTags.LOGS_THAT_BURN) || stack.is(ItemTags.LOGS)) return LOGS;
-        if (stack.is(ItemTags.PLANKS)) return PLANKS;
+        if (stack.is(ItemTags.LOGS_THAT_BURN) || stack.is(ItemTags.LOGS)) return CompanionWoodKeys.logs(item);
+        if (stack.is(ItemTags.PLANKS)) return CompanionWoodKeys.planks(item);
         if (stack.is(ItemTags.STONE_CRAFTING_MATERIALS) || stack.is(ItemTags.STONE_TOOL_MATERIALS)) return STONE;
         return BuiltInRegistries.ITEM.getKey(item).toString();
     }
     private static String label(String key) {
+        String planks = CompanionWoodKeys.of(key, PLANKS), logs = CompanionWoodKeys.of(key, LOGS);
+        if (planks != null) key = planks + "_planks";
+        if (logs != null) key = CompanionWoodKeys.log(logs).toString();
         return switch (key) { case LOGS -> "брёвна"; case PLANKS -> "доски"; case STONE -> "булыжник"; default -> name(BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))); };
     }
     private static String name(Item item) { return new ItemStack(item).getHoverName().getString(); }
