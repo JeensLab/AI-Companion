@@ -716,7 +716,7 @@ public final class CompanionEvents {
         var data = owner.getPersistentData();
         if (data.hasUUID(CANONICAL_COMPANION) && data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) data.remove(CANONICAL_COMPANION);
         owner.sendSystemMessage(Component.literal(companion.getName().getString() + " погиб на " + where
-                + (dropped ? ". Все его вещи выпали там и не пропадут — их можно забрать." : ".")
+                + CompanionDeathTrip.fellNote(companion.level(), companion.blockPosition(), dropped)
                 + " Через " + RETURN_TICKS / 20 + " секунд он вернётся к тебе."));
     }
 
@@ -782,7 +782,7 @@ public final class CompanionEvents {
         CompanionEntity companion = spawnFor(player, player.serverLevel());
         if (companion != null && returning) {
             companion.inheritMemory(memorial.returned(player.getUUID()));
-            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой. Вещи, что были у него, лежат там, где он погиб."));
+            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой."));
         }
         return companion;
     }
