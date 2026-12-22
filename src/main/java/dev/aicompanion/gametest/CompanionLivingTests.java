@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.*;
 import dev.aicompanion.entity.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.world.Container;
@@ -12,9 +13,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.neoforged.neoforge.gametest.*;
 
@@ -129,6 +134,31 @@ public final class CompanionLivingTests {
         helper.assertTrue(count(companion, Items.WHITE_BED) == 1 && count(companion, Items.OAK_DOOR) == 1
                 && helper.getBlockState(new BlockPos(17, 1, 16)).isAir(), "Something was spent or left standing");
         helper.assertTrue(companion.placeBlockResult("minecraft:cobblestone").success(), "The one free cell is not usable at all");
+        helper.succeed();
+    }
+    /** A bed or a door whose item names a side or a half of its own: the other half goes where the room is, the player's block beside it stays. */
+    @GameTest(template = "tall_tree")
+    public static void theItemsOwnStateDoesNotMoveTheSecondHalf(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); companion.setNoAi(true);
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) for (int y = 1; y <= 4; y++)
+            if (!(x == 16 && z == 16 && y <= 2) && !(x >= 17 && x <= 18 && z == 16 && y == 1)) helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int x = 17; x <= 18; x++) helper.setBlock(new BlockPos(x, 2, 16), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        BlockPos players = new BlockPos(17, 1, 15), foot = new BlockPos(17, 1, 16), head = new BlockPos(18, 1, 16);
+        helper.setBlock(players, Blocks.DIAMOND_BLOCK);
+        ItemStack bed = new ItemStack(Items.WHITE_BED);
+        bed.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(BedBlock.FACING, Direction.NORTH).with(BedBlock.PART, BedPart.HEAD));
+        companion.setItem(0, bed);
+        var placed = companion.placeBlockResult("minecraft:white_bed");
+        helper.assertTrue(helper.getBlockState(players).is(Blocks.DIAMOND_BLOCK), "The player's block is gone: " + helper.getBlockState(players));
+        helper.assertTrue(placed.success() && helper.getBlockState(foot).is(Blocks.WHITE_BED) && helper.getBlockState(foot).getValue(BedBlock.PART) == BedPart.FOOT
+                && helper.getBlockState(head).is(Blocks.WHITE_BED) && helper.getBlockState(head).getValue(BedBlock.PART) == BedPart.HEAD, placed.message());
+        helper.setBlock(foot, Blocks.AIR); helper.setBlock(head, Blocks.STONE); helper.setBlock(foot.above(), Blocks.AIR);
+        ItemStack door = new ItemStack(Items.OAK_DOOR);
+        door.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        companion.setItem(0, door);
+        var stands = companion.placeBlockResult("minecraft:oak_door");
+        helper.assertTrue(stands.success() && helper.getBlockState(foot).is(Blocks.OAK_DOOR) && helper.getBlockState(foot.above()).is(Blocks.OAK_DOOR)
+                && helper.getBlockState(foot).getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER, stands.message() + " " + helper.getBlockState(foot));
         helper.succeed();
     }
     @GameTest(template = "tall_tree")

@@ -15,7 +15,9 @@ import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -159,10 +161,10 @@ final class CompanionPlacement {
         if (item == null) return recordActionResult(CompanionActionResult.failed("У меня в сумке нет блока " + blockId + "."));
         BlockPos position = findPlacementPosition(serverLevel, block, origin, allowed);
         boolean twoHigh = block.defaultBlockState().hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF), twoCells = twoHigh || block.defaultBlockState().hasProperty(BedBlock.PART);
-        // The way up is searched for again only for the second cell.
-        BlockState state = position == null ? null : !twoCells ? block.defaultBlockState() : stateAt(serverLevel, block, position, allowed, CompanionMiningNavigation.provenReturnHeight(c));
         // As a player's own placing does (BlockItem.place): the block and its block entity take the data the item carries.
-        if (state != null) state = item.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).apply(state);
+        BlockState carried = item.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).apply(block.defaultBlockState());
+        // The way up is searched for again only for the second cell.
+        BlockState state = position == null ? null : !twoCells ? carried : stateAt(serverLevel, carried, position, allowed, CompanionMiningNavigation.provenReturnHeight(c));
         // As DoubleHighBlockItem does: the upper half of tall grass would go by itself and break the lower half of the door with it.
         if (state != null && twoHigh) serverLevel.setBlock(position.above(), Blocks.AIR.defaultBlockState(), 27);
         if (state == null || !serverLevel.setBlock(position, state, 3)) {
@@ -331,7 +333,7 @@ final class CompanionPlacement {
                     for (Direction direction : Direction.Plane.HORIZONTAL) if (serverLevel.getBlockState(pos.relative(direction)).getBlock() instanceof net.minecraft.world.level.block.ChestBlock) adjacentChest = true;
                     if (adjacentChest) continue;
                 }
-                if (!unoccupied(serverLevel, pos) || stateAt(serverLevel, block, pos, allowed, returnHeight) == null) continue;
+                if (!unoccupied(serverLevel, pos) || stateAt(serverLevel, block.defaultBlockState(), pos, allowed, returnHeight) == null) continue;
                 if (!CompanionMiningNavigation.preservesReturnOnPlacement(c, pos, returnHeight)) {
                     if (takenUpAtOnce && shutting == null) shutting = pos.immutable();
                     continue;
@@ -362,15 +364,18 @@ final class CompanionPlacement {
         return !c.getBoundingBox().intersects(new AABB(pos)) && level.getEntities(c, new AABB(pos), entity -> net.minecraft.world.entity.EntitySelector.NO_SPECTATORS.test(entity) && !(inMine && entity instanceof ItemEntity)).isEmpty();
     }
 
-    /** The state to set at this cell, or null when the other cell of a bed, a door or a tall plant has no room. */
-    private BlockState stateAt(ServerLevel level, Block block, BlockPos pos, java.util.function.Predicate<BlockPos> allowed, int returnHeight) {
-        BlockState state = block.defaultBlockState();
-        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) return takesPart(level, pos.above(), allowed, returnHeight) ? state : null;
+    /**
+     * The state to set at this cell, or null when the other cell of a bed, a door or a tall plant has no room. Which half stands here and
+     * where the other goes is decided here, whatever the item's own data says: the other half is set where the room was checked.
+     */
+    private BlockState stateAt(ServerLevel level, BlockState state, BlockPos pos, java.util.function.Predicate<BlockPos> allowed, int returnHeight) {
+        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF))
+            return takesPart(level, pos.above(), allowed, returnHeight) ? state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER) : null;
         if (!state.hasProperty(BedBlock.PART)) return state;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos head = pos.relative(side);
             if (takesPart(level, head, allowed, returnHeight) && level.getBlockState(head.below()).isFaceSturdy(level, head.below(), Direction.UP))
-                return state.setValue(BedBlock.FACING, side);
+                return state.setValue(BedBlock.PART, BedPart.FOOT).setValue(BedBlock.FACING, side);
         }
         return null;
     }
