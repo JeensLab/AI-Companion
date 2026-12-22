@@ -60,17 +60,17 @@ public final class CompanionInstantLines {
                 "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже.")),
         /** Weather begun or ended where he sees it (CompanionWorldTalk); the same word again no sooner than in five minutes. */
         RAIN(false, 20 * 60 * 5, null, List.of("Ну вот, на улице дождь.", "Дождик идёт, сейчас вымокнем.",
-                "Эх, льёт, промокнем до нитки.", "Вот тебе и дождь, а я только обсох.")),
+                "Эх, льёт, промокнем до нитки.", "Вот тебе и дождь.")),
         SNOW(false, 20 * 60 * 5, null, List.of("Ого, снег идёт!", "Смотри, снежок сыплет.", "Вот и снег, красота какая.",
                 "Снег валит, прямо в лицо летит.")),
         THUNDER(false, 20 * 60 * 5, null, List.of("Гроза идёт, как бы не шарахнуло.", "Ого, настоящая гроза!",
-                "Гроза началась, небо совсем почернело.", "Ну и погодка, гроза прямо над нами.")),
+                "Гроза, небо совсем почернело.", "Ну и погодка, гроза прямо над нами.")),
         /** Said of rain and of snow alike. */
         RAIN_OVER(false, 20 * 60 * 5, null, List.of("О, всё, перестало.", "Кажется, распогодилось.",
                 "Ну наконец-то, прояснилось.", "Вроде кончилось, красота.")),
         /** A blast near him that hurt neither him nor the player; its pause is kept by CompanionWorldTalk, for say() keeps none. */
-        BLAST(true, 20 * 60 * 2, null, List.of("Ого, где-то рвануло!", "Ничего себе бахнуло!",
-                "Что-то там здорово грохнуло!", "Ух, аж уши заложило!"));
+        BLAST(true, 20 * 60 * 2, null, List.of("Ого, вот это рвануло!", "Ничего себе бахнуло!",
+                "Здорово грохнуло!", "Ух, аж уши заложило!"));
 
         final boolean warning;
         /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */

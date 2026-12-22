@@ -64,6 +64,11 @@ public final class CompanionSpeech {
 
     /** A warning does not wait its turn: it cuts what he is saying, and audio that comes too late for the fuse is dropped. */
     static synchronized CompletableFuture<Void> speakWarning(String text, String trace) {
+        // Asked before the synthesis, so no voice is paid for a remark that will not be heard.
+        if (CompanionWarningTurns.yields(text, isSpeaking())) {
+            CompanionDiagnostics.event(trace, "speech_skipped", "reason", "remark_while_speaking");
+            return CompletableFuture.completedFuture(null);
+        }
         return speak(text, trace, false, true);
     }
 
@@ -118,6 +123,11 @@ public final class CompanionSpeech {
                     if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return pcm;
                 }, speakerId, world, () -> {
+                    // A reply that came while a remark was being synthesized is not cut either.
+                    if (CompanionWarningTurns.yields(text, isSpeaking())) {
+                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "remark_while_speaking");
+                        return false;
+                    }
                     if (!WARNINGS.startsNow(mine)) {
                         CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
                         return false;

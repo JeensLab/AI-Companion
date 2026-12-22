@@ -23,7 +23,7 @@ final class CompanionWorldTalk {
         long now = level.getGameTime();
         var falls = falls(owner);
         boolean seen = falls != Biome.Precipitation.NONE, rain = level.isRaining(), thunder = level.isThundering();
-        if (lookedAt < 0 || now - lookedAt > LOOK_BROKEN) { raining = rain; rainSpoken = rain && seen; thunderSpoken = thunder && seen; endedUntil = 0; }
+        if (lookedAt < 0 || now - lookedAt > LOOK_BROKEN) { raining = rain; rainSpoken = rain; thunderSpoken = thunder; endedUntil = 0; }
         lookedAt = now;
         if (rain) endedUntil = 0;
         else if (raining) endedUntil = now + ENDED_FRESH;

@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionConversation;
+import dev.aicompanion.client.CompanionWarningTurns;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
@@ -43,7 +44,7 @@ public final class CompanionWorldTalkTests {
     private static boolean rainBefore, thunderBefore;
 
     @BeforeBatch(batch = "world_talk_came_out")
-    public static void cameOutRain(ServerLevel level) { remember(level); weather(level, true, false); }
+    public static void cameOutDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_came_out")
     public static void cameOutEnd(ServerLevel level) { restore(level); }
 
@@ -58,34 +59,51 @@ public final class CompanionWorldTalkTests {
     public static void indoorsEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_speech_off")
-    public static void speechOffRain(ServerLevel level) { remember(level); weather(level, true, false); }
+    public static void speechOffDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_speech_off")
     public static void speechOffEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_desert")
-    public static void desertRain(ServerLevel level) { remember(level); weather(level, true, false); }
+    public static void desertDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_desert")
     public static void desertEnd(ServerLevel level) { restore(level); }
 
     @BeforeBatch(batch = "world_talk_snow")
-    public static void snowRain(ServerLevel level) { remember(level); weather(level, true, true); }
+    public static void snowDry(ServerLevel level) { remember(level); weather(level, false, false); }
     @AfterBatch(batch = "world_talk_snow")
     public static void snowEnd(ServerLevel level) { restore(level); }
 
-    @GameTest(template = "empty", batch = "world_talk_came_out", timeoutTicks = 100, skyAccess = true)
+    @BeforeBatch(batch = "world_talk_found_indoors")
+    public static void foundIndoorsRain(ServerLevel level) { remember(level); weather(level, true, true); }
+    @AfterBatch(batch = "world_talk_found_indoors")
+    public static void foundIndoorsEnd(ServerLevel level) { restore(level); }
+
+    @GameTest(template = "empty", batch = "world_talk_came_out", timeoutTicks = 200, skyAccess = true)
     public static void rainFoundOnComingOutOfCoverIsSaidOnceInASpell(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        roof(h, Blocks.STONE);
+        var sequence = h.startSequence();
+        // Rain that begins six times over his roof: not a word, ready or paid (the old paid one was left to chance).
+        for (int spell = 0; spell < 6; spell++) sequence
+                .thenExecute(() -> { weather(h.getLevel(), false, false); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { weather(h.getLevel(), true, false); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> silent(h, c, 0, "Spoke of rain under a roof"));
+        sequence.thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { said(h, c, 1, Event.RAIN); roof(h, Blocks.STONE); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> silent(h, c, 1, "The same rain was spoken of again"))
+                .thenSucceed();
+    }
+
+    /** As after a load or a return from death: a new body whose first look is from under a roof. */
+    @GameTest(template = "empty", batch = "world_talk_found_indoors", timeoutTicks = 100, skyAccess = true)
+    public static void weatherAlreadyOnAsHeComesIntoTheWorldUnderARoofIsNoNews(GameTestHelper h) {
         var rig = rig(h); var c = rig.companion();
         roof(h, Blocks.STONE);
         h.startSequence()
                 .thenExecute(() -> look(h, c)).thenIdle(5)
-                .thenExecute(() -> { silent(h, c, 0, "Spoke of rain under a roof"); look(h, c); }).thenIdle(5)
-                .thenExecute(() -> {
-                    silent(h, c, 0, "Spoke of rain under a roof");
-                    roof(h, Blocks.AIR); look(h, c);
-                }).thenIdle(5)
-                .thenExecute(() -> { said(h, c, 1, Event.RAIN); roof(h, Blocks.STONE); look(h, c); }).thenIdle(5)
                 .thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
-                .thenExecute(() -> silent(h, c, 1, "The same rain was spoken of again"))
+                .thenExecute(() -> silent(h, c, 0, "Spoke of a storm that was on before him"))
                 .thenSucceed();
     }
 
@@ -130,7 +148,7 @@ public final class CompanionWorldTalkTests {
         roof(h, Blocks.STONE);
         h.startSequence()
                 .thenExecute(() -> look(h, c)).thenIdle(5)
-                .thenExecute(() -> { c.setLifestyle(false, false); roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { weather(h.getLevel(), true, false); c.setLifestyle(false, false); roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
                 .thenExecute(() -> silent(h, c, 0, "Spoke of rain with talking on his own off"))
                 // The rain ends while he keeps quiet; switched on again long after, it is nothing to tell.
                 .thenExecute(() -> weather(h.getLevel(), false, false)).thenIdle(220)
@@ -150,7 +168,7 @@ public final class CompanionWorldTalkTests {
         roof(h, Blocks.STONE);
         h.startSequence()
                 .thenExecute(() -> look(h, c)).thenIdle(5)
-                .thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { weather(h.getLevel(), true, false); roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
                 .thenExecute(() -> {
                     int spoken = c.socialSequence();
                     paint(h, Biomes.PLAINS);
@@ -169,7 +187,7 @@ public final class CompanionWorldTalkTests {
         roof(h, Blocks.STONE);
         h.startSequence()
                 .thenExecute(() -> look(h, c)).thenIdle(5)
-                .thenExecute(() -> { roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { weather(h.getLevel(), true, true); roof(h, Blocks.AIR); look(h, c); }).thenIdle(5)
                 .thenExecute(() -> {
                     paint(h, Biomes.PLAINS);
                     said(h, c, 1, Event.SNOW);
@@ -270,6 +288,37 @@ public final class CompanionWorldTalkTests {
                 }).thenIdle(3)
                 .thenExecute(() -> silent(h, c, 1, "Spoke over a warning still being heard"))
                 .thenSucceed();
+    }
+
+    /** The blast of a fuse he warned of comes when the warning is long over: the word on it must not pretend not to know. */
+    @GameTest(template = "empty", batch = "world_talk_blast_own_fuse", timeoutTicks = 200, skyAccess = true)
+    public static void theBlastOfAFuseHeWarnedOfIsNotWonderedAt(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> {
+                    TntBlock.explode(h.getLevel(), h.absolutePos(new BlockPos(28, 1, 16)));
+                    h.assertTrue(c.socialSequence() == 1, "No TNT warning: " + c.socialObservation());
+                }).thenIdle(90)
+                .thenExecute(() -> {
+                    String line = c.socialObservation();
+                    h.assertTrue(c.socialSequence() == 2 && Event.BLAST.lines().contains(CompanionConversation.stripLine(line)),
+                            "No word on the blast: " + c.socialSequence() + " " + line);
+                    h.assertTrue(Event.BLAST.lines().stream().noneMatch(one -> one.contains("где-то") || one.contains("Что-то")),
+                            "A word on a blast that does not know what blew up: " + Event.BLAST.lines());
+                })
+                .thenSucceed();
+    }
+
+    /** The client's choice for a line that comes the way a warning does: a word on a blast is not worth cutting his voice. */
+    @GameTest(template = "empty", batch = "world_talk_blast_voice")
+    public static void aWordOnABlastDoesNotCutWhatHeIsSaying(GameTestHelper h) {
+        for (String line : Event.BLAST.lines()) {
+            h.assertTrue(CompanionWarningTurns.yields(line, true), "A word on a blast cuts his voice: " + line);
+            h.assertFalse(CompanionWarningTurns.yields(line, false), "A word on a blast is lost in silence: " + line);
+        }
+        for (Event event : new Event[]{Event.CREEPER, Event.TNT, Event.BEHIND, Event.HIT})
+            for (String line : event.lines()) h.assertFalse(CompanionWarningTurns.yields(line, true), "A warning waits: " + line);
+        h.succeed();
     }
 
     /** A blast that breaks nothing, at an offset from him. */
