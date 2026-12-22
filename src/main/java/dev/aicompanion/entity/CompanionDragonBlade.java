@@ -116,7 +116,7 @@ public final class CompanionDragonBlade {
 
     CompanionDragonBlade(CompanionEntity c) { this.c = c; }
 
-    /** The player's switch «Добивать Дракона Края мечом» (not saved). Off, he does not go to the sitting dragon: the ring keeps him out. */
+    /** The player's switch «Бить Дракона Края мечом» (not saved). Off, he does not go to the sitting dragon: the ring keeps him out. */
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.blade.on = on; }
 
     /** A new fight: told about again from the start. */
