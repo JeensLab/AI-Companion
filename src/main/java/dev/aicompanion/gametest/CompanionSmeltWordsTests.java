@@ -381,6 +381,71 @@ public final class CompanionSmeltWordsTests {
         h.succeed();
     }
 
+    /** Sixth review: a part to leave, a ban of the whole stock, a number shared by several steps, and «и ещё», «не больше». */
+    @GameTest(template = "empty")
+    public static void theRemainderTheBanAndTheSumHold(GameTestHelper h) {
+        int all = PlannedAction.ALL_CARRIED;
+        PlannedAction iron = smelt("raw_iron", all), gold = smelt("raw_gold", all), copper = smelt("raw_copper", all), beef = smelt("beef", all);
+        PlannedAction iron5 = smelt("raw_iron", 5), gold5 = smelt("raw_gold", 5), iron3 = smelt("raw_iron", 3), gold3 = smelt("raw_gold", 3);
+        List<String> wrong = new java.util.ArrayList<>();
+        // A part he is to leave, however small it is said to be: never the whole stock.
+        for (String said : new String[] {"но оставь хотя бы 5", "оставь минимум 5 штук", "оставь не менее 5", "но хотя бы 5 оставь",
+                "чтобы осталось не меньше 5", "пусть останется хотя бы 5", "должно остаться минимум 5", "а 10 придержи",
+                "оставляй себе не меньше 3", "не трогай хотя бы 5"}) {
+            refused("сплавь всё железо, " + said, List.of(iron), wrong);
+            kept("сплавь всё железо, " + said, List.of(smelt("raw_iron", 59)), wrong);
+        }
+        // No number at all: every step is taken as «всё», so the only safe answer is the question.
+        refused("сплавь всё железо, но хоть немного оставь", List.of(iron), wrong);
+        refused("пожарь мясо, но хотя бы 5 стейков оставь", List.of(beef), wrong);
+        kept("сплавь железо, ничего не оставляй", List.of(iron), wrong);
+        // A ban of the whole stock stays one.
+        for (String order : new String[] {"не плавь всё железо", "всё железо не плавь", "сплавь железо, но не всё", "сплавь не всё железо",
+                "не надо переплавлять все железо", "только не плавь всё железо"}) refused(order, List.of(iron), wrong);
+        refused("не надо переплавлять всю медь", List.of(copper), wrong);
+        refused("не жарь всё мясо", List.of(beef), wrong);
+        kept("не плавь всё, только золото", List.of(gold), wrong);
+        kept("сплавь железо, а всё остальное не плавь", List.of(iron), wrong);
+        kept("не плавь всё, только 5 железа", List.of(iron5), wrong);
+        // One number of several steps is their sum, unless it is «по».
+        for (String order : new String[] {"сплавь 5 руды", "сплавь железо и золото, всего 5 штук", "сплавь железо и золото всего 5",
+                "сплавь железо и золото, в сумме 5", "сплавь железо и золото, 5 в сумме", "сплавь железо и золото, вместе не больше 5",
+                "сплавь железо и золото, не больше 5", "переплавь железо и золото, 5 штук", "сплавь руды не больше 5",
+                "сплавь 5 железа и золота в сумме", "сплавь всего 5 руды"}) {
+            refused(order, List.of(iron5, gold5), wrong);
+            refused(order, List.of(iron, gold5), wrong);
+            kept(order, List.of(smelt("raw_iron", 2), gold3), wrong);
+        }
+        refused("пожарь 5 мяса", List.of(smelt("beef", 5), smelt("porkchop", 5)), wrong);
+        for (String order : new String[] {"сплавь по 5 железа и золота", "сплавь по 5 руды", "сплавь железо и золото по 5"}) {
+            kept(order, List.of(iron5, gold5), wrong);
+            refused(order, List.of(iron, gold5), wrong);
+        }
+        kept("пожарь по 3 мяса", List.of(smelt("beef", 3), smelt("porkchop", 3)), wrong);
+        refused("сплавь по 5", List.of(iron), wrong);
+        kept("сплавь всего 5 железа и 3 золота", List.of(iron5, gold3), wrong);
+        kept("сплавь 5 железа и 3 золота, всего 8", List.of(iron5, gold3), wrong);
+        // «И ещё» adds up.
+        for (String order : new String[] {"сплавь 5 железа и ещё 3 железа", "сплавь 5 железа и ещё 3", "сплавь 5 и ещё 3 железа",
+                "сплавь железа 5 плюс 3", "сплавь пять железа, а потом ещё три", "сплавь 5 железа, ещё железа 3"}) {
+            kept(order, List.of(smelt("raw_iron", 8)), wrong);
+            refused(order, List.of(iron3), wrong);
+            refused(order, List.of(iron5), wrong);
+            refused(order, List.of(iron), wrong);
+        }
+        kept("сплавь 5 железа и ещё 3 золота", List.of(iron5, gold3), wrong);
+        // An upper limit is no exact number.
+        for (String order : new String[] {"сплавь не больше 5 железа", "сплавь максимум 5 железа", "сплавь 5 железа максимум",
+                "сплавь до 5 железа", "переплавь не более пяти железа", "сплавь железа не выше 5"}) {
+            kept(order, List.of(iron3), wrong);
+            kept(order, List.of(iron5), wrong);
+            refused(order, List.of(smelt("raw_iron", 6)), wrong);
+            refused(order, List.of(iron), wrong);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     private static void runs(String order, List<PlannedAction> plan, List<String> wrong) {
         var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
         if (reply.actions().isEmpty()) wrong.add("«" + order + "» " + plan + " -> " + reply.text());
