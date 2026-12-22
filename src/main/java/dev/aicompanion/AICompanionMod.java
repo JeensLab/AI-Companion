@@ -68,6 +68,7 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDragonArrows::onImpact);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockPlaced);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockBroken);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionChopHelp::onBlockBroken);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBoatCrossing::reserveBoatDrop);
         // A player took a stack of a fall: the place's manifest loses it before any walk sets out for it.
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDeathSpots::onPlayerPickup);
@@ -87,7 +88,10 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionHappeningEvents::onServerTick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionHappeningEvents::onServerStopped);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::heard);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::heard);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::exploded);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::struck);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::blown);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionTntFlee::joined);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> {
             dev.aicompanion.entity.CompanionChunks.stop();

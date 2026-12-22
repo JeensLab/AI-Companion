@@ -155,10 +155,15 @@ public final class CompanionChatScreen extends Screen {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
                 }
-                if (!replyText.isBlank()) CompanionSpeech.speak(CompanionDialogue.spokenModelReply(replyText), trace).exceptionally(speechError -> {
-                    dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
-                    return null;
-                });
+                if (!replyText.isBlank()) {
+                    String spoken = CompanionDialogue.spokenModelReply(replyText);
+                    var voice = CompanionSpeech.speak(spoken, trace);
+                    CompanionSpeechBubble.said(replyText, spoken, trace, voice);
+                    voice.exceptionally(speechError -> {
+                        dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
+                        return null;
+                    });
+                }
             } else {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -815,9 +820,14 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
-        if (!voiced) return;
+        if (!voiced) {
+            CompanionSpeechBubble.said(text);
+            return;
+        }
         String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
-        ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
+        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
+        CompanionSpeechBubble.said(text, spoken, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -880,7 +890,9 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         Minecraft.getInstance().gui.getChat().addMessage(reply);
-        CompanionSpeech.speakWarning(text, trace).exceptionally(speechError -> {
+        var voice = CompanionSpeech.speakWarning(text, trace);
+        CompanionSpeechBubble.warned(text, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Warning could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -982,7 +994,8 @@ public final class CompanionChatScreen extends Screen {
     private static boolean answerWhereGoing(String action, String text, String trace) {
         String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
         // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
-        if (action == null || !action.equals(asked) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
+        String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
+        if (action == null || !action.equals(asked) && !action.equals(here) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
         String item = action.substring(asked.length()).strip();
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -997,7 +1010,9 @@ public final class CompanionChatScreen extends Screen {
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, "local_where_going");
+                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
+                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
+                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
             });
         });
         return true;
@@ -1008,7 +1023,7 @@ public final class CompanionChatScreen extends Screen {
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
-                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get());
+                OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(), OpenRouterConfig.CHOP_HELP.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;

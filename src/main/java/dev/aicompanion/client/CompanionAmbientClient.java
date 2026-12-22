@@ -302,7 +302,8 @@ public final class CompanionAmbientClient {
         } else if (!fresh || !conversation.takeObservation(current, now() - speaker.socialTime(), now(), safe, busy(), jitter())) {
             return;
         }
-        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), shortMurmurs); return; }
+        // A kept urgent line is not the line of this serial: it confirms nothing.
+        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), urgent ? 0 : current, shortMurmurs); return; }
         pending = true;
         Object capturedWorld = world; UUID capturedCompanion = companion;
         long activity = conversation.revision(); boolean wasUrgent = urgent;
@@ -342,7 +343,7 @@ public final class CompanionAmbientClient {
         CompanionChatScreen.warning(text, trace);
     }
     /** His ready remark, taken like any remark on an event, said as it is: no model request. */
-    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, boolean shortMurmurs) {
+    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, int serial, boolean shortMurmurs) {
         var client = Minecraft.getInstance();
         String trace = dev.aicompanion.CompanionDiagnostics.newTrace();
         String rejection = conversation.rejection(conversation.revision(), text, true, false, false);
@@ -351,6 +352,16 @@ public final class CompanionAmbientClient {
         String murmur = delivery == Delivery.DROP ? null : CompanionConversation.fitMurmur(text, shortMurmurs);
         if (murmur == null) { discarded(trace, delivery == Delivery.DROP ? "not_heard" : "too_long", text, false); return; }
         CompanionChatScreen.instantLine(murmur, trace, delivery == Delivery.VOICE);
+        // A line the server counts as said only from here (a building first seen).
+        var server = client.getSingleplayerServer();
+        if (server == null) return;
+        var dimension = speaker.level().dimension();
+        UUID id = speaker.getUUID();
+        server.execute(() -> {
+            var level = server.getLevel(dimension);
+            if (level != null && level.getEntity(id) instanceof dev.aicompanion.entity.CompanionEntity there)
+                dev.aicompanion.entity.CompanionBuildingSight.heard(there, serial);
+        });
     }
     /** A dropped urgent remark waits for its one retry; an ordinary one is simply lost. */
     private static void discarded(String trace, String reason, String text, boolean urgent) {

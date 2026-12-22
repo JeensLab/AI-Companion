@@ -108,6 +108,9 @@ public final class CompanionAgendaData extends SavedData {
         /** Tests move the clock of the hand-over on instead of waiting for it. */
         public void spendHandOverTime(long ticks) { handOverSpent += ticks; }
 
+        /** Tests leave a step's report on the goal, with a wait for food or without one, instead of working for it. */
+        public void leaveReason(String why, long waitTo) { reason = why; waitUntil = waitTo; }
+
         /** How the diamonds reached the player (CompanionAgendaDiamonds.HAND, CHEST, MEETING); a record from before the other two ways is a hand-over. */
         public String delivery() {
             return results.stream().filter(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone"))).map(result -> result.getString("Way"))

@@ -162,7 +162,8 @@ final class CompanionGatherGoals {
             boolean spareWood = currentTreeLogs.size() >= AXE_WOOD && logs() - inventoryTarget >= AXE_WOOD;
             if (!c.temporaryPillar.isActive() && (c.logsRemaining > 0 ? axeSense.tick() : spareWood && axeSense.tickWooden())) { c.woodBreaking.reset(); return; }
             if (c.logsRemaining > 0 && !c.temporaryPillar.isActive()) CompanionTools.equip(c, ItemTags.AXES, Blocks.OAK_LOG.defaultBlockState());
-            if (target == null || !c.level().getBlockState(target).is(logBlocks())) {
+            // The player started on the tree he is at: it is left to him.
+            if (target == null || !c.level().getBlockState(target).is(logBlocks()) || c.autonomy.chopHelp.players(target)) {
                 c.woodBreaking.reset();
                 if (target != null) currentTreeLogs.remove(target);
                 target = selectNextLog();
@@ -315,7 +316,7 @@ final class CompanionGatherGoals {
         /** A crown log over the pillar is chopped from where Oleg already stands, instead of abandoning the crown. */
         private boolean switchToBranch() {
             BlockPos branch = c.temporaryPillar.takeBranch();
-            if (branch == null || unreachableLogs.contains(branch)) return false;
+            if (branch == null || unreachableLogs.contains(branch) || c.autonomy.chopHelp.players(branch)) return false;
             c.woodBreaking.reset();
             currentTreeLogs.add(branch);
             target = branch;
@@ -390,7 +391,7 @@ final class CompanionGatherGoals {
             letGoOfHeld();
             if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
             List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
-                    && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))
+                    && !c.autonomy.chopHelp.players(candidate) && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))
                     .sorted(Comparator.comparingDouble(candidate -> candidate.distSqr(c.blockPosition()) + Math.max(0, candidate.getY() - c.getY()) * 4))
                     .limit(64).toList();
             // Marathon 23.10, «берег»: the trees were looked for once, from the mainland; on the island the two farther ones were beyond
@@ -426,7 +427,7 @@ final class CompanionGatherGoals {
         }
         /** Keep working on the connected tree after the requested minimum is reached. */
         private BlockPos selectNextLog() {
-            currentTreeLogs.removeIf(pos -> unreachableLogs.contains(pos) || !c.level().hasChunkAt(pos)
+            currentTreeLogs.removeIf(pos -> unreachableLogs.contains(pos) || c.autonomy.chopHelp.players(pos) || !c.level().hasChunkAt(pos)
                     || !c.level().getBlockState(pos).is(logBlocks()));
             treeSearching = false;
             if (treeRefusedNoRoute && !currentTreeLogs.isEmpty()) {
@@ -458,6 +459,7 @@ final class CompanionGatherGoals {
                 }
                 if (currentTreeLogs.isEmpty()) return null;
                 c.replant.felling(currentTreeLogs);
+                c.autonomy.chopHelp.treeTaken();
             }
             BlockPos best = null;
             double bestScore = Double.MAX_VALUE;

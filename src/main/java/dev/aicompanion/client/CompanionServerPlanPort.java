@@ -415,6 +415,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? null : dev.aicompanion.entity.CompanionCrafting.lack(companion, requested, count, lacked -> CompanionPlanRunner.haul(chain, lacked));
+        });
+    }
+
     /** Pauses count server ticks: they stop while singleplayer is paused and follow the GameTest tick rate. */
     @Override public CompletableFuture<Void> pause(int seconds) {
         lease();
@@ -453,6 +460,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
         if ("build_house".equals(action.type())) return 0;
+        // A field of all the seeds in the bag is the same: every planted tile renews the server's deadline.
+        if ("farm_crops".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
