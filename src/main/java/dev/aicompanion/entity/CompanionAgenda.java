@@ -536,11 +536,15 @@ public final class CompanionAgenda {
         return true;
     }
 
-    /** The player's goal is blocked and would be again: what else waits for «продолжай» goes first. */
-    static boolean stuck(ServerPlayer player, CompanionEntity c) {
-        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
-        return goal != null && goal.state == State.BLOCKED && !waitsForResume(goal, c);
+    /** The standing goal that {@link #resume} would take up, the active one or else the one put aside; null for none or one at work. */
+    static Goal standing(ServerPlayer player) {
+        CompanionAgendaData data = CompanionAgendaData.get(player.server);
+        Goal goal = data.active(player.getUUID());
+        if (goal == null || !goal.state.outstanding()) return data.deferred(player.getUUID());
+        return goal.state.suppressesDeeds() ? null : goal;
     }
+    /** The goal «продолжай» would take up would stop again at once: what else waits for the word goes first. */
+    static boolean stuck(ServerPlayer player, CompanionEntity c) { Goal goal = standing(player); return goal != null && !waitsForResume(goal, c); }
 
     private static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();

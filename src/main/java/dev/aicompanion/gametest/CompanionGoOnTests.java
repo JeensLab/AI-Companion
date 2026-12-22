@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionGoOnMark;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
@@ -88,15 +89,7 @@ public final class CompanionGoOnTests {
     public static void goOnLeavesTheOrderForAGoalThatCannotGoOn(GameTestHelper h) {
         CompanionEntity companion = miner(h);
         var player = owner(h, companion);
-        Item[] bag = {Items.DIAMOND_SWORD, Items.COOKED_BEEF, Items.COBBLESTONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET};
-        for (int i = 0; i < bag.length; i++) companion.setItem(i, new ItemStack(bag[i], Math.min(64, new ItemStack(bag[i]).getMaxStackSize())));
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
-        companion.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
-        companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        companion.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
-        companion.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
-        CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
-        h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
+        pursueDragonToThePortal(h, companion);
         String[] why = {null};
         boolean[] done = {false};
         h.onEachTick(() -> {
@@ -138,6 +131,71 @@ public final class CompanionGoOnTests {
             CompanionPortalBuildTests.putOut(h);
             h.succeed();
         });
+    }
+
+    /**
+     * The dig put aside goes before the stuck goal only for a bare «продолжай», also when the goal was put aside by «отложи цель»; words that
+     * name the goal take the goal up. A goal with a step to take is taken up as before.
+     */
+    @GameTest(template = "tall_tree", batch = "go_on_named", timeoutTicks = 600)
+    public static void theDigGoesBeforeAStuckGoalUnlessTheGoalIsNamed(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        pursueDragonToThePortal(h, companion);
+        CompanionParkLink link = link(h, companion);
+        List<String> named = new ArrayList<>(List.of("Олег, вернись к цели", "продолжай цель"));
+        List<java.util.concurrent.CompletableFuture<?>> said = new ArrayList<>();
+        int[] stage = {0};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            if (stage[0] == 0 && goal.state() == CompanionAgenda.State.BLOCKED) {
+                digAndStop(h, companion);
+                said.add(link.submit(List.of(word(named.remove(0))), "gametest-go-on-named-" + named.size(), () -> false));
+                stage[0] = 1;
+            } else if (stage[0] == 1 && said.getLast().isDone()) {
+                h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && !companion.hasActiveWorkOrder(),
+                        "The words for the goal took up the dig: goal " + goal.state() + ", " + companion.getLastTaskResult());
+                stage[0] = named.isEmpty() ? 2 : 0;
+            } else if (stage[0] == 2 && goal.state() == CompanionAgenda.State.BLOCKED) {
+                h.assertTrue(CompanionEvents.executeAction(player, "goal_defer", "", 1).success(), "The goal was not put aside");
+                digAndStop(h, companion);
+                said.add(link.submit(List.of(word("Олег, продолжай")), "gametest-go-on-deferred", () -> false));
+                stage[0] = 3;
+            } else if (stage[0] == 3 && companion.hasActiveWorkOrder()) {
+                CompanionEvents.executeAction(player, "wait", "", 1);
+                CompanionPortalBuildTests.putOut(h);
+                var resumed = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                var back = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+                h.assertTrue(resumed.success() && !companion.hasActiveWorkOrder() && back != null && back.state() == CompanionAgenda.State.ACTIVE,
+                        "A goal with a step to take was not taken up: " + resumed.message());
+                link.close();
+                stage[0] = 4;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(stage[0] == 4, "Stopped at stage " + stage[0] + ": " + companion.getLastTaskResult()));
+    }
+
+    private static PlannedAction word(String said) { return CompanionLocalCommands.action(CompanionLocalCommands.route(said, "Олег")); }
+
+    /** A dig of coal, put aside by «стой». */
+    private static void digAndStop(GameTestHelper h, CompanionEntity companion) {
+        var order = CompanionEvents.executeAction(owner(h, companion), "mine_ore", "coal", ORES);
+        h.assertTrue(order.success() && companion.hasActiveWorkOrder(), "He does not work: " + order.message());
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(!companion.hasActiveWorkOrder(), "«Стой» left him at work");
+    }
+
+    /** The dragon goal with all supplied and the portal lit: its next step is one he cannot do yet. */
+    private static void pursueDragonToThePortal(GameTestHelper h, CompanionEntity companion) {
+        Item[] bag = {Items.DIAMOND_SWORD, Items.COOKED_BEEF, Items.COBBLESTONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET};
+        for (int i = 0; i < bag.length; i++) companion.setItem(i, new ItemStack(bag[i], Math.min(64, new ItemStack(bag[i]).getMaxStackSize())));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        companion.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        companion.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        companion.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+        CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
     }
 
     /**

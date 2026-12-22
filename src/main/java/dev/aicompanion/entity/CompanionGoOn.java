@@ -34,12 +34,7 @@ public final class CompanionGoOn {
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
         if (c.autonomy().halted() || c.parked.hasRest()) return true;
         if (c.goals().outstanding()) return c.goals().waitsForResume();
-        CompanionAgendaData data = CompanionAgendaData.get(player.server);
-        CompanionAgendaData.Goal goal = data.active(player.getUUID());
-        if (goal == null || !goal.state().outstanding()) {
-            CompanionAgendaData.Goal put = data.deferred(player.getUUID());
-            return put != null && CompanionAgenda.waitsForResume(put, c);
-        }
-        return !goal.state().suppressesDeeds() && CompanionAgenda.waitsForResume(goal, c);
+        CompanionAgendaData.Goal goal = CompanionAgenda.standing(player);
+        return goal != null && CompanionAgenda.waitsForResume(goal, c);
     }
 }
