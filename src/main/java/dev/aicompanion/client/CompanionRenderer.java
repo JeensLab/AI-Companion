@@ -217,7 +217,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         buffers.endBatch();
     }
 
-    private static float distanceFactor(CompanionEntity entity) {
+    static float distanceFactor(CompanionEntity entity) {
         var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         return (float) Math.min(Math.max(Math.sqrt(camera.distanceToSqr(entity.getX(), entity.getY(), entity.getZ())) / 6.0D, 0.55D), 3.0D);
     }
