@@ -22,6 +22,7 @@ import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -57,6 +58,8 @@ public final class CompanionDogTests {
 
     /** A seed whose first roll of three is not a zero: the wolf is not tamed. */
     private static final long UNTAMED_SEED = 3;
+    /** A seed whose first roll of three is a zero: the first bone tames. */
+    private static final long TAMED_SEED = 0;
 
     /** A wolf that sees the bone and cannot come for it (in a boat, in a pit): he does not stand with the bone in his hand until the time is out, he walks up to it. */
     @GameTest(template = "large_search", timeoutTicks = 700)
@@ -90,6 +93,71 @@ public final class CompanionDogTests {
         });
         h.succeedWhen(() -> h.assertTrue(steps[0] == 2 && companion.getLastTaskResult().contains("Угощение принял"),
                 "Steps back " + steps[0] + ", bones left " + bonesCarried(companion) + ": " + companion.getLastTaskResult()));
+    }
+
+    /** A bone given, the wolf is four cells off again: he waits the whole four seconds anew before he walks up to it. */
+    @GameTest(template = "large_search", timeoutTicks = 700)
+    public static void afterABoneHeWaitsAgainBeforeWalkingUp(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        long[] fedAt = {-1};
+        Vec3[] stood = {null};
+        h.onEachTick(() -> {
+            wolf.getRandom().setSeed(UNTAMED_SEED);
+            if (fedAt[0] < 0) {
+                if (bonesCarried(companion) == 12) return;
+                fedAt[0] = h.getTick();
+                stood[0] = companion.position();
+                wolf.setPos(companion.getX() + 4, wolf.getY(), companion.getZ());
+            } else if (h.getTick() - fedAt[0] <= 75) {
+                h.assertTrue(bonesCarried(companion) == 11 && companion.position().distanceTo(stood[0]) < .3, "Walked up "
+                        + (h.getTick() - fedAt[0]) + " ticks after the bone, " + bonesCarried(companion) + " bones left");
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(fedAt[0] >= 0 && bonesCarried(companion) <= 10, "No second bone: " + bonesCarried(companion)));
+    }
+
+    /** The only wolf is walled off for five seconds: he does not give the order up at once, and feeds it when the wall is gone. */
+    @GameTest(template = "large_search", timeoutTicks = 700)
+    public static void aWolfWalledOffForAMomentIsNotGivenUp(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        wall(h, Blocks.STONE);
+        var wolf = h.spawn(EntityType.WOLF, 12, 3, 8);
+        wolf.setNoAi(true);
+        wolf.getRandom().setSeed(TAMED_SEED);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        h.startSequence().thenIdle(100).thenExecute(() -> {
+            h.assertTrue(companion.hasActiveWorkOrder(), "Gave up: " + companion.getLastTaskResult());
+            wolf.getRandom().setSeed(TAMED_SEED);
+            wall(h, Blocks.AIR);
+        }).thenWaitUntil(() -> h.assertTrue(wolf.isTame(), "Not fed: " + companion.getLastTaskResult())).thenSucceed();
+    }
+
+    /** Walled off for good: after about ten seconds of asking again he says so and drops the order. */
+    @GameTest(template = "large_search", timeoutTicks = 500)
+    public static void aWolfWalledOffForGoodIsGivenUpAfterTenSeconds(GameTestHelper h) {
+        var companion = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, companion);
+        wall(h, Blocks.STONE);
+        h.spawn(EntityType.WOLF, 12, 3, 8).setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BONE, 12));
+        order(h, player, "приручи собаку");
+        h.startSequence().thenIdle(150).thenExecute(() -> h.assertTrue(companion.hasActiveWorkOrder(), "Gave up: " + companion.getLastTaskResult()))
+                .thenWaitUntil(() -> h.assertTrue(!companion.hasActiveWorkOrder(), "Still asking for a way"))
+                .thenExecute(() -> h.assertTrue(companion.getLastTaskResult().contains("Не нашёл, к кому могу подойти"), companion.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    /** A box of one cell round the wolf's place, with a roof. */
+    private static void wall(GameTestHelper h, Block block) {
+        for (int x = 11; x <= 13; x++) for (int z = 7; z <= 9; z++) for (int y = 3; y <= 5; y++)
+            if (x != 12 || z != 8 || y == 5) h.setBlock(new BlockPos(x, y, z), block);
     }
 
     @GameTest(template = "large_search", timeoutTicks = 900, attempts = 2)
@@ -260,6 +328,8 @@ public final class CompanionDogTests {
         ownChest.setItem(0, new ItemStack(Items.BONE, 12));
         companion.rememberPlaced(h.absolutePos(pos));
         order(h, player, "приручи собаку");
+        // The roll of three is not what this test is about: the first bone tames.
+        h.onEachTick(() -> wolf.getRandom().setSeed(TAMED_SEED));
         h.startSequence().thenWaitUntil(() -> h.assertTrue(companion.petQuestion(CompanionPet.DOG) > 0, "Did not ask for bones"))
                 .thenExecute(() -> {
                     long question = companion.petQuestion(CompanionPet.DOG);
@@ -289,6 +359,8 @@ public final class CompanionDogTests {
                         companion.getLastTaskResult() + " Wolf " + companion.distanceTo(wolf) + " away at " + h.relativePos(wolf.blockPosition()) + ", bones " + bonesCarried(companion)))
                 .thenExecute(() -> h.assertTrue(unrelated.getItem(0).getCount() == 12 && companion.getItem(0).getCount() == 4,
                         "Took bones from an unrelated chest or spent bone meal"))
+                .thenExecute(() -> h.assertTrue(ownChest.getItem(0).getCount() + bonesCarried(companion) == 11,
+                        "Not one bone spent: " + ownChest.getItem(0).getCount() + " in his chest, " + bonesCarried(companion) + " carried"))
                 .thenSucceed();
     }
 

@@ -60,7 +60,7 @@ final class CompanionPetWork {
     private String habitatCourse;
     private BlockPos searchOrigin, lastSeen, home;
     private Lure lure;
-    private long stageUntil, nextFeed, nextBaitScan, nextHabitatScan;
+    private long stageUntil, nextFeed, nextBaitScan, nextHabitatScan, nextTry, noWayUntil;
     private int fed, wrongBaitBefore, praiseLine, emptyLine;
     private boolean enabled = true;
     private boolean canFindOwnBait;
@@ -279,7 +279,7 @@ final class CompanionPetWork {
 
     private void remember(TamableAnimal animal) {
         target = animal.getUUID();
-        lastSeen = animal.blockPosition();
+        lastSeen = animal.blockPosition(); noWayUntil = 0;
     }
 
     private void enter(ServerLevel level, Stage next, int seconds) {
@@ -667,13 +667,13 @@ final class CompanionPetWork {
     }
 
     private void walkTowardStray(ServerLevel level, TamableAnimal animal, double reach) {
-        if (work.target == null || work.target.distSqr(lastSeen) >= 4) {
-            work.resetApproach();
-            work.target = lastSeen;
-        }
+        if (work.target == null || work.target.distSqr(lastSeen) >= 4) { work.resetApproach(); work.target = lastSeen; }
         owner.movementIntent(lastSeen);
-        if (canWalk() && !work.approachPet(level, animal, reach) && !tryAnotherStray(level))
-            finish(false, "Не нашёл, к кому могу подойти. " + keptBait());
+        long now = level.getGameTime();
+        if (!canWalk() || now < nextTry || work.approachPet(level, animal, reach) || tryAnotherStray(level)) return;
+        if (noWayUntil == 0) noWayUntil = now + 20 * 10; // No way and no other: closed off for a moment? Ask each second for ten.
+        if (now < noWayUntil) { nextTry = now + 20; skippedStrays.remove(target); }
+        else finish(false, "Не нашёл, к кому могу подойти. " + keptBait());
     }
 
     private boolean walkToLastSeen(ServerLevel level) {
@@ -759,7 +759,7 @@ final class CompanionPetWork {
         }
 
         /** It is by his hand: a step away after this is no stall, neither of the animal nor of his way to it. */
-        void atHand(long now) { closest = animal.distanceTo(owner); lastProgress = now; work.resetApproach(); }
+        void atHand(long now) { closest = animal.distanceTo(owner); lastProgress = now; closingGap = false; noWayUntil = 0; work.resetApproach(); }
 
         boolean needsHelp(long now) {
             if (closingGap) return true;
