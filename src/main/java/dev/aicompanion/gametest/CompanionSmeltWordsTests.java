@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
+import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -36,20 +37,15 @@ public final class CompanionSmeltWordsTests {
     public static void aModelPlanDoesNotSmeltAfterASaidZero(GameTestHelper h) {
         var model = new CompanionReply("ок", CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(
                 "[{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\"}]")));
-        for (String order : new String[] {"Сплавь 0 железа", "сплавь ноль железа", "сплавь железо 0", "переплавь, пожалуйста, нуль железа"}) {
-            String refused = null;
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
-            h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
-        }
-        for (String order : new String[] {"плавь 0 железа", "выплавь 0 железа", "сплавь 0шт железа"}) {
-            String refused = null;
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
-            h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
+        for (String order : new String[] {"Сплавь 0 железа", "сплавь ноль железа", "сплавь железо 0", "переплавь, пожалуйста, нуль железа",
+                "плавь 0 железа", "выплавь 0 железа", "сплавь 0шт железа"}) {
+            var reply = CompanionPlanRequirements.apply(order, model);
+            h.assertTrue(reply.actions().isEmpty() && reply.text().contains("ноль"), order + " was not asked about: " + reply);
         }
         // A half, a zero said before the smelting verb and the zeros of coordinates are no zero of the smelting.
         for (String order : new String[] {"у нас ноль слитков переплавь железо",
                 "сплавь всё железо на координатах 0 64 0"}) {
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { h.fail(order + " was refused: " + no.getMessage()); }
+            h.assertTrue(!CompanionPlanRequirements.apply(order, model).actions().isEmpty(), order + " was asked about");
         }
         h.assertTrue(CompanionLocalCommands.route("сплавь ноль железа", "Олег") == null, "«Ноль» became a command");
         for (String order : new String[] {"сплавь всё железо", "сплавь железо", "сплавь всё железо, потом дай 0 угля", "сплавь всё железо и дай ноль угля"}) {
@@ -104,15 +100,16 @@ public final class CompanionSmeltWordsTests {
         h.succeed();
     }
 
+    /** Not run: a question of his that reaches the player as a reply, not as a failure of the model. */
     private static void refused(String order, List<PlannedAction> plan, List<String> wrong) {
-        try { CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)); wrong.add("«" + order + "» runs"); } catch (IllegalStateException no) { }
+        var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
+        if (!reply.actions().isEmpty()) wrong.add("«" + order + "» runs " + plan);
+        else if (OpenRouterClient.wordsRefused(order, true, reply)) wrong.add("«" + order + "»: the question is lost");
     }
 
     private static void kept(String order, List<PlannedAction> plan, List<String> wrong) {
-        try {
-            var steps = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)).actions();
-            if (!steps.equals(plan)) wrong.add("«" + order + "» -> " + steps);
-        } catch (IllegalStateException no) { wrong.add("«" + order + "» is refused"); }
+        var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
+        if (!reply.actions().equals(plan)) wrong.add("«" + order + "» " + plan + " -> " + reply.actions() + " " + reply.text());
     }
 
     /**
@@ -178,6 +175,78 @@ public final class CompanionSmeltWordsTests {
         kept("сплавь железа два стака", List.of(smelt("raw_iron", 128)), wrong);
         kept("сплавь полтора стака железа", List.of(smelt("raw_iron", 96)), wrong);
         kept("сплавь золота двадцать пять", List.of(smelt("raw_gold", 25)), wrong);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /**
+     * Second review of the word check: what is listed with another work is not a list to smelt, a limit is the player's, a common
+     * noun's number is shared, and «больше не плавь» is answered.
+     */
+    @GameTest(template = "empty")
+    public static void onlyAProvableContradictionIsAskedAbout(GameTestHelper h) {
+        int all = PlannedAction.ALL_CARRIED;
+        PlannedAction iron = smelt("raw_iron", all), gold = smelt("raw_gold", all), copper = smelt("raw_copper", all);
+        List<String> wrong = new java.util.ArrayList<>();
+        for (List<PlannedAction> plan : List.of(List.of(iron, gold), List.of(smelt("raw_iron", 4), smelt("raw_gold", 4)))) {
+            for (String order : new String[] {"добудь железо и золото и переплавь", "накопай железа, золота и переплавь",
+                    "возьми железо и золото и сплавь", "накопай 10 железа и 5 золота, переплавь и отдай мне"}) {
+                // Without a number the counts of a plan are «всё» to smeltEverything: only the question matters here.
+                if (CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)).actions().isEmpty()) wrong.add("«" + order + "» is asked about");
+            }
+        }
+        kept("накопай железа, меди и переплавь", List.of(iron, copper), wrong);
+        kept("добудь 10 железа и 5 угля и сплавь", List.of(iron), wrong);
+        kept("принеси мясо и рыбу и пожарь", List.of(smelt("beef", all), smelt("cod", all)), wrong);
+        refused("возьми 5 золота и 0 железа и сплавь", List.of(smelt("raw_gold", 5), iron), wrong);
+        // A limit of the player's and a part to leave him: any plan within it, never the whole stock.
+        for (String order : new String[] {"сплавь всё железо, не больше 20", "сплавь всё железо, 20 хватит", "сплавь всё железо, максимум 20 штук",
+                "сплавь железо, не более двадцати штук, 20 хватит", "сплавь не больше 20 железа", "сплавь всё железо, хватит 20"}) {
+            kept(order, List.of(smelt("raw_iron", 20)), wrong);
+            refused(order, List.of(iron), wrong);
+            refused(order, List.of(smelt("raw_iron", 21)), wrong);
+        }
+        for (String order : new String[] {"сплавь всё железо, 5 оставь", "сплавь всё железо кроме 5", "сплавь железо, 5 штук оставь мне",
+                "сплавь железо, оставь себе 5", "сплавь всё, 5 железа оставь"}) {
+            kept(order, List.of(smelt("raw_iron", 59)), wrong);
+            refused(order, List.of(iron), wrong);
+        }
+        kept("сплавь всё золото, 5 железа оставь", List.of(gold, smelt("raw_iron", 7)), wrong);
+        kept("сплавь 10 руды", List.of(smelt("raw_iron", 5), smelt("raw_gold", 5)), wrong);
+        kept("пожарь 5 мяса", List.of(smelt("beef", 3), smelt("porkchop", 2)), wrong);
+        refused("пожарь 5 мяса", List.of(smelt("beef", 3), smelt("porkchop", 3)), wrong);
+        for (String order : new String[] {"больше не плавь", "перестань плавить", "не плавь железо", "хватит плавить", "не надо больше плавить"})
+            refused(order, List.of(iron), wrong);
+        kept("сплавь всё золото, железо не плавь", List.of(gold), wrong);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** The phrases his question offers run when said back, and the question itself is no failure of the model. */
+    @GameTest(template = "empty")
+    public static void theAnswerHeSuggestsRuns(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        PlannedAction iron = smelt("raw_iron", PlannedAction.ALL_CARRIED), gold = smelt("raw_gold", PlannedAction.ALL_CARRIED);
+        record Case(String order, List<PlannedAction> plan, List<PlannedAction> all, List<PlannedAction> some) { }
+        for (Case test : List.of(
+                new Case("сплавь 0 железа", List.of(iron), List.of(iron), List.of(smelt("raw_iron", 5))),
+                new Case("сплавь 5 золота и железо", List.of(smelt("raw_gold", 5), iron), List.of(gold, iron),
+                        List.of(smelt("raw_gold", 5), smelt("raw_iron", 5))),
+                new Case("сплавь 7 золота", List.of(iron), List.of(gold), List.of(smelt("raw_gold", 7))),
+                new Case("сплавь всё кроме железа", List.of(iron), List.of(gold), List.of(smelt("raw_gold", 5))),
+                new Case("сплавь всё брёвна, не больше 3", List.of(smelt("oak_log", PlannedAction.ALL_CARRIED)),
+                        List.of(smelt("oak_log", PlannedAction.ALL_CARRIED)), List.of(smelt("oak_log", 3))),
+                new Case("сплавь 0 обломков", List.of(smelt("ancient_debris", PlannedAction.ALL_CARRIED)),
+                        List.of(iron), List.of(smelt("raw_iron", 5))))) {
+            var reply = CompanionPlanRequirements.apply(test.order(), new CompanionReply("ок", test.plan()));
+            var offered = java.util.regex.Pattern.compile("«(сплавь [^»]+)»").matcher(reply.text()).results().map(found -> found.group(1)).toList();
+            if (!reply.actions().isEmpty() || offered.size() != 2 || OpenRouterClient.wordsRefused(test.order(), true, reply)) {
+                wrong.add("«" + test.order() + "»: no question, " + reply);
+                continue;
+            }
+            kept(offered.get(0), test.all(), wrong);
+            kept(offered.get(1), test.some(), wrong);
+        }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }

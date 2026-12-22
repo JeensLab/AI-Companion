@@ -33,7 +33,8 @@ public final class CompanionPlanRequirements {
         decoded = harvestEverything(text, decoded);
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
-        CompanionSmeltWords.check(text, decoded.actions());
+        String question = CompanionSmeltWords.check(text, decoded.actions());
+        if (question != null) return new CompanionReply(question, List.of());
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")

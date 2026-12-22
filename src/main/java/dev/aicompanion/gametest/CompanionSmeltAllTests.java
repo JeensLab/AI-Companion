@@ -394,6 +394,43 @@ public final class CompanionSmeltAllTests {
             h.assertTrue(smelt.isDone() && ended.size() == asked.length, "Still running: " + link.tasks() + " " + ended);
             h.assertTrue(ended.get(0).startsWith("64: ") && ended.get(1).startsWith("10: ") && ended.get(2).startsWith("100: ")
                     && count(companion, Items.IRON_INGOT) == 200 - 64 - 10 - 100, "Handed: " + ended + " " + companion.getStoredItemsSummary());
+            // The two that waited for the rounds are said to wait, once each.
+            h.assertTrue(companion.autonomy().said().stream().filter(line -> line.contains("доплавлю")).count() == 2, "Said: " + companion.autonomy().said());
+            link.close();
+        });
+    }
+
+    /** Furnaces left behind in another dimension hold no «дай»: the wait would have no end. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_away", timeoutTicks = 3000)
+    public static void aHandOverDoesNotWaitForFurnacesInAnotherDimension(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        for (int slot = 0; slot < 4; slot++) companion.setItem(slot, new ItemStack(Items.RAW_IRON, slot < 3 ? 64 : 8));
+        companion.setItem(4, new ItemStack(Items.COAL, 25));
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-away", () -> false);
+        var player = owner(h, companion);
+        var nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        long[] first = {0};
+        CompletableFuture<?>[] give = {null};
+        h.onEachTick(() -> {
+            if (give[0] != null) return;
+            for (var batch : companion.batches().summaries()) {
+                if (first[0] == 0) first[0] = batch.id();
+                if (batch.id() == first[0]) continue;
+                // Both go to the Nether while the second round cooks.
+                var room = companion.blockPosition().atY(64);
+                for (BlockPos pos : BlockPos.betweenClosed(room.offset(-4, -1, -4), room.offset(4, 3, 4)))
+                    nether.setBlockAndUpdate(pos, pos.getY() < room.getY() ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState());
+                player.teleportTo(nether, room.getX() - 2.5, room.getY(), room.getZ() + .5, 0, 0);
+                companion.changeDimension(new net.minecraft.world.level.portal.DimensionTransition(nether, room.getBottomCenter(),
+                        net.minecraft.world.phys.Vec3.ZERO, 0, 0, net.minecraft.world.level.portal.DimensionTransition.DO_NOTHING));
+                give[0] = link.submit(List.of(new PlannedAction("give_items", 0, 100, "minecraft:iron_ingot")), "gametest-smelt-all-away-give", () -> false);
+                return;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(give[0] != null, "No second round yet: " + link.tasks());
+            h.assertTrue(link.tasks().stream().noneMatch(task -> task.status() == CompanionTaskQueue.Status.QUEUED), "The hand-over waits: " + link.tasks());
             link.close();
         });
     }

@@ -30,9 +30,9 @@ public final class CompanionFurnaceBatches {
     public record State(Status status, int ready, int total, BlockPos nearest, boolean orphan, boolean here) { }
     /**
      * A batch as the queue sees it: item ids and the note that names where the leftovers are. {@code further}: a later round of a «всё»
-     * smelt. {@code inBag}: how many of the product he carries.
+     * smelt. {@code inBag}: how many of the product he carries. {@code here}: its furnaces are in his dimension.
      */
-    public record Summary(long id, String input, String output, String note, boolean orphan, boolean further, int inBag) { }
+    public record Summary(long id, String input, String output, String note, boolean orphan, boolean further, int inBag, boolean here) { }
 
     /** The snapshot names this many batches (and furnaces per batch); the rest is only counted. */
     private static final int AI_MAX_LISTED = 3;
@@ -344,8 +344,12 @@ public final class CompanionFurnaceBatches {
     public List<Summary> summaries() {
         return batches.values().stream().map(batch -> new Summary(batch.id, BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString(),
                 BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString(), CompanionFurnaceReader.note(batch.lots), batch.orphan,
-                batch.further(), CompanionSmelting.count(owner.work.items.carriedItems(), batch.recipe.result().getItem()))).toList();
+                batch.further(), CompanionSmelting.count(owner.work.items.carriedItems(), batch.recipe.result().getItem()),
+                owner.level().dimension() == batch.dimension)).toList();
     }
+
+    /** A word of his about a request that waits for these furnaces. */
+    public void tell(String line) { owner.autonomy().report(line); }
 
     /** One short line for the model's snapshot: what each batch holds, where it stands and how much is ready; empty when no batch is left. */
     public String forAi() {
