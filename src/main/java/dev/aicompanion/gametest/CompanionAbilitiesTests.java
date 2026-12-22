@@ -157,6 +157,24 @@ public final class CompanionAbilitiesTests {
         h.succeed();
     }
 
+    /** «Бить Дракона Края мечом» off: only the sword at the sitting dragon leaves the list. */
+    @GameTest(template = "empty")
+    public static void theSwordAtTheDragonIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        Set<String> enabled, disabled;
+        try {
+            enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+            CompanionAbilities.swordAtDragon(false);
+            disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+        } finally {
+            CompanionAbilities.swordAtDragon(true);
+        }
+        h.assertTrue(enabled.remove("рублю севшего на портал дракона, когда все кристаллы разбиты") && enabled.equals(disabled),
+                "The switch must hide only the sword at the dragon: " + disabled);
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void theFeaturesOfTheReleasesAreNamedToo(GameTestHelper h) {
         // Features a player asks for by name that shipped before 0.0.5: the snow golem beside the iron one (PR #193),
