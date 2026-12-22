@@ -45,6 +45,7 @@ public final class CompanionAbilities {
     private static final String SITE_CHEST_PHRASE = "беру материалы из сундуков на стройке и рядом с ней";
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
+    private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы отхожу, а в шахте поднимаюсь";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
@@ -92,6 +93,7 @@ public final class CompanionAbilities {
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
+            new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
@@ -163,6 +165,14 @@ public final class CompanionAbilities {
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled, boolean chopHelpEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled,
+                activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled, boolean chopHelpEnabled,
+                         boolean dangerSenseEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
@@ -175,7 +185,8 @@ public final class CompanionAbilities {
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
-                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat")).toList();
+                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
+                .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");

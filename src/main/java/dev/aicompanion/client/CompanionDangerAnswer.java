@@ -103,14 +103,16 @@ public final class CompanionDangerAnswer {
 
     /**
      * The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null.
-     * A phrase spoken before his line (voice recognised after it) is no answer: it neither takes the offer away nor counts as said between.
+     * A phrase spoken before his line (voice recognised after it) is no answer: it neither takes the offer away nor counts as said between, the
+     * line still waiting for its plan's report included.
      */
     public static synchronized String confirm(String text, long tick, String name) {
         // Called for every reply of the player (CompanionChatScreen, before any other taker of it); the server learns that something was said (CompanionDanger.holds).
         boolean before = held != null && tick < heldAt;
-        if (!before) CompanionDanger.playerSaid(tick);
-        // A refusal not yet heard is no proposal to answer: whatever he says now is about something else.
-        refused = refusedTrace = null; refusedAt = NONE;
+        boolean unheard = refused != null && tick < refusedAt;
+        if (!before && !unheard) CompanionDanger.playerSaid(tick);
+        // A refusal not yet heard is no proposal to answer: whatever he says after it is about something else.
+        if (!unheard) { refused = refusedTrace = null; refusedAt = NONE; }
         if (fleeAt != NONE && tick >= fleeAt) {
             boolean fresh = tick - fleeAt <= WINDOW_TICKS, flee = fresh && (isYes(text, name) || isFlee(text, name));
             fleeAt = NONE;

@@ -422,4 +422,16 @@ public final class CompanionAbilitiesTests {
                 "The switch must remove only the offer of errands");
         h.succeed();
     }
+
+    /** «Оценивать опасность» off: only the weighing of his strength leaves the list. */
+    @GameTest(template = "empty")
+    public static void theDangerSenseIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove("перед боем оцениваю силы: от толпы отхожу, а в шахте поднимаюсь") && enabled.equals(disabled),
+                "The switch must hide only the weighing of strength: " + disabled);
+        h.succeed();
+    }
 }

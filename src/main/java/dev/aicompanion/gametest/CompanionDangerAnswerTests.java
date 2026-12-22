@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionDangerAnswer;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionActionResult.Status;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEvents;
@@ -219,6 +220,47 @@ public final class CompanionDangerAnswerTests {
             String report = plan.get().join().report();
             h.assertTrue(Event.DANGER_ARMOUR.lines().stream().anyMatch(report::contains) || Event.DANGER.lines().stream().anyMatch(report::contains), "The step was not refused with his line: " + report);
             CompanionDangerAnswer.reset();
+        });
+    }
+
+    /** A phrase spoken before his line but recognised while the refusal still waits for its report (review of PR #457) leaves it waiting and counts as nothing said; a real reply then takes it. */
+    @GameTest(template = "empty", batch = "danger_answer_late_voice", timeoutTicks = 300)
+    public static void aPhraseSpokenBeforeHisLineDoesNotTakeTheRefusalStillUnheard(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        var rig = CompanionDangerTests.rig(h, true);
+        CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
+        h.runAfterDelay(5, () -> {
+            var step = new PlannedAction("hunt_mobs", 0, 1);
+            String order = "companion work hunt_mobs 1 resources";
+            long line = h.getLevel().getGameTime();
+            try {
+                for (boolean late : new boolean[] {false, true}) {
+                    CompanionDanger.forgetSaid();
+                    CompanionDanger.playerSaid(line - 30);
+                    CompanionActionResult refusal = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+                    if (!late) h.assertTrue(held(refusal), "The order was not held");
+                    CompanionDangerAnswer.refused(step, REPORT, line, "plan");
+                    if (late) CompanionDangerAnswer.reported("plan");
+                    CompanionDangerAnswer.confirm("какая погода", line - 20, "Олег");
+                    CompanionDangerAnswer.reported("plan");
+                    String command = CompanionDangerAnswer.confirm("да", line + 20, "Олег");
+                    h.assertTrue(order.equals(command), "The old phrase, delivered " + (late ? "after" : "before") + " the report, took the yes away: " + command);
+                    if (!late) {
+                        CompanionDanger.sentAt(line + 20);
+                        h.assertTrue(!held(CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1)), "The old phrase counted as said between his line and the yes");
+                        CompanionDanger.sentAt(-1);
+                        CompanionEvents.executeAction(rig.player(), "stop", "", 1);
+                    }
+                }
+                CompanionDangerAnswer.refused(step, REPORT, line, "plan");
+                CompanionDangerAnswer.confirm("какая погода", line + 1, "Олег");
+                CompanionDangerAnswer.reported("plan");
+                h.assertTrue(CompanionDangerAnswer.confirm("да", line + 20, "Олег") == null, "A reply spoken after his line did not take the refusal away");
+            } finally {
+                CompanionDanger.sentAt(-1);
+                CompanionDangerAnswer.reset();
+            }
+            h.succeed();
         });
     }
 
