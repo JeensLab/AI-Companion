@@ -53,10 +53,17 @@ final class CompanionAllOrders {
      */
     private static final String UNIT = "(?:штук\\p{L}*|шт|блок\\p{L}*|блочк\\p{L}*|кус\\p{L}*|слит\\p{L}*|руд)";
     private static final String BUCKETS = "(?:ведр\\p{L}*|ведер)";
-    private static final Pattern SIGN = Pattern.compile("(?U)\\b(?:хватит|достаточно|не больше|не более|максимум|только|лимит|нужно|надо|остановись|до \\d+)\\b");
+    private static final Pattern SIGN = Pattern.compile("(?U)\\b(?:хватит|достаточно|не больше|не более|максимум|только|лимит|нужно|надо|остановись|когда будет|пока не будет|до \\d+)\\b");
+    /** What may follow an amount and leave it this thing's: «5 мне хватит», «2 кирки» is of the picks. */
+    private static final String WITH_AMOUNT = "(?:хватит|достаточно|надо|нужно|мне|нам|максимум|не|будет|пока|вполне|уже|уж|точно|только|же|и|пожалуйста)\\b";
+    /** «Больше 5 не бери»: with «не» it is a limit, and nothing is kept back by it. */
+    private static final Pattern MORE_THAN = Pattern.compile("(?U)\\bбольше\\s+(?:чем\\s+)?$");
+    private static final Pattern NOT = Pattern.compile("(?U)\\bне\\b");
+    /** «Не уходи далеко, максимум 20 блоков»: the number goes on about the way. */
+    private static final Pattern FAR = Pattern.compile("(?U)\\bдалеко\\b[^.,;!?]*,\\s*$");
     private static final Pattern LOWER_BOUND = Pattern.compile("(?U)\\b(?:минимум|хотя бы|не меньше|не менее)\\b");
     /** «Там 5 блоков», «у меня 5 железа»: told, not ordered. */
-    private static final Pattern TOLD = Pattern.compile("(?U)\\b(?:там|у (?:меня|нас|тебя)|есть|лежит|лежат)\\b");
+    private static final Pattern TOLD = Pattern.compile("(?U)\\b(?:там|у (?:меня|нас|тебя)|есть|лежит|лежат|осталось|остался|остались)\\b");
     /** Where one amount stops: a comma, «и», «а», «но». */
     private static final Pattern PIECES = Pattern.compile("(?U)[.!?;:,()—]|\\s-\\s|\\b(?:и|а|но|потом|затем)\\b");
     private static final Pattern DISTANCE_BEFORE = Pattern.compile("(?U)\\b(?:радиус\\p{L}*|дальше(?:\\s+чем)?|расстоян\\p{L}*|глубин\\p{L}*|высот\\p{L}*"
@@ -64,8 +71,9 @@ final class CompanionAllOrders {
             + "|спуст\\p{L}*|спуска\\p{L}*|подним\\p{L}*)(?:\\s+\\p{L}+){0,3}\\s+-?$");
     /** «Копай до 20»: a height. «До 20 блоков» is an amount. */
     private static final Pattern DOWN_TO = Pattern.compile("(?U)\\bкопай(?:те)?\\s+до\\s+$");
-    private static final Pattern DISTANCE_AFTER = Pattern.compile("(?U)^\\s*(?:(?:мин|сек|час|утра|вечера|ночи|дня|дней|метр|раз|этаж)\\p{L}*"
-            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?(?:вниз|вверх|вокруг|отсюда|от|выше|ниже|дальше|глубже)\\b)");
+    private static final Pattern DISTANCE_AFTER = Pattern.compile("(?U)^\\s*(?:(?:мин|сек|час|утра|вечера|ночи|дня|дней|метр|раз|этаж|сло[йея]|уровн|высот)\\p{L}*"
+            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?(?:вниз|вверх|вокруг|отсюда|от|выше|ниже|дальше|глубже)\\b"
+            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?не\\s+(?:отход|отойд|уход|уйд))");
     /** «В 20 блоках», «за 10 блоков». */
     private static final Pattern IN_BEFORE = Pattern.compile("(?U)\\b(?:в|за)\\s+$");
     private static final Pattern BLOCKS_AFTER = Pattern.compile("(?U)^\\s*блок\\p{L}*");
@@ -141,11 +149,16 @@ final class CompanionAllOrders {
                         || IN_BEFORE.matcher(before).find() && BLOCKS_AFTER.matcher(after).find()
                         || DOWN_TO.matcher(before).find() && !BLOCKS_AFTER.matcher(after).find()
                         || OTHER_BEFORE.matcher(before).find() || LOWER_BOUND.matcher(piece).find()) continue;
-                if (KEPT_BEFORE.matcher(before).find() || KEPT_AFTER.matcher(after).find()) return UNCLEAR;
-                boolean alone = before.matches("(?U)\\s*(?:(?:" + MINE + "|мне|нам|где-то|примерно|" + own + ")\\s+)*")
+                boolean most = MORE_THAN.matcher(before).find() && NOT.matcher(piece).find();
+                if (KEPT_BEFORE.matcher(before).find() || !most && KEPT_AFTER.matcher(after).find()) return UNCLEAR;
+                boolean owned = after.matches("(?U)(?:\\s+" + unit + ")?\\s+" + own + "\\b.*");
+                // A word of something else after the number: it is not this thing's («на 2 кирки», «2 факела»).
+                if (!owned && !after.matches("(?U)(?:\\s+" + unit + "(?:\\s+(?:на|для)\\b.*)?)?(?:\\s*|\\s+" + WITH_AMOUNT + ".*)")) continue;
+                if (!named.matcher(after).find() && FAR.matcher(head).find()) continue;
+                boolean alone = before.matches("(?U)\\s*(?:(?:" + MINE + "|мне|нам|где-то|примерно|приблизительно|около|ну|" + own + ")\\s+)*")
                         && after.matches("(?U)(?:\\s+" + unit + ")?(?:\\s+" + own + ")?\\s*");
-                boolean sign = SIGN.matcher(piece).find() || before.matches("(?sU).*\\b(?:штук|шт|блоков)\\s+");
-                if (!alone && !sign && (TOLD.matcher(piece).find() || !after.matches("(?U)\\s*" + unit + "\\b.*"))) continue;
+                boolean sign = most || SIGN.matcher(piece).find() || before.matches("(?sU).*\\b(?:штук|шт|блоков)\\s+");
+                if (!alone && !sign && (TOLD.matcher(piece).find() || !owned && !after.matches("(?U)\\s*" + unit + "\\b.*"))) continue;
                 if (!NUMBER.matcher(amount.group()).matches()) return UNCLEAR;
                 long count = Long.parseLong(amount.group().length() > 6 ? "999999" : amount.group());
                 // «Стак»: no more than the model may give for ore.
@@ -177,7 +190,7 @@ final class CompanionAllOrders {
     private static String digits(String text) {
         // «Ни одного не оставляй» counts nothing, and coordinates are no amount.
         String words = text.replaceAll("(?U)\\bни одн\\p{L}+", "ни").replaceAll("-?\\d+\\s*,\\s*-?\\d+\\s*,\\s*-?\\d+", "")
-                .replaceAll("(?U),\\s*чем\\b", " чем").replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь");
+                .replaceAll("(?U),\\s*чем\\b", " чем").replaceAll("(?U)\\bпары\\b", "2").replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь");
         var found = WORD.matcher(words).results().filter(word -> word.group().startsWith("пол") && word.group().endsWith("тора")
                 || CompanionNumbers.parse(word.group()).count() > 0).toList();
         StringBuilder result = new StringBuilder();
