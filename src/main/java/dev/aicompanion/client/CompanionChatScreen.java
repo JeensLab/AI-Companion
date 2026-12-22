@@ -967,7 +967,8 @@ public final class CompanionChatScreen extends Screen {
     private static boolean answerWhereGoing(String action, String text, String trace) {
         String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
         // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
-        if (action == null || !action.equals(asked) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
+        String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
+        if (action == null || !action.equals(asked) && !action.equals(here) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
         String item = action.substring(asked.length()).strip();
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -982,7 +983,9 @@ public final class CompanionChatScreen extends Screen {
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, "local_where_going");
+                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
+                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
+                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
             });
         });
         return true;
