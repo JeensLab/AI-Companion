@@ -6,6 +6,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
+import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,7 +34,7 @@ public final class CompanionWholeStockWordTests {
                 {"отдай железа не больше 5 и всё золото", 0, 5, ""}, {"отдай всё золото, а железа только 5", 0, 5, ""},
                 {"отдай 5 железа, потом отдай всё золото", 0, 5, ""}, {"отдай стак железа и всё золото", 0, 64, ""},
                 {"отдай 5 железа и всё золото", 3, 0, ""}, {"забери 5 железа и всё золото из сундука", 0, 5, ""},
-                {"отдай 5 железа и золота", 5, 0, "5 0"}, {"отдай всё золото и железо, но не больше 5", 0, 0, ""},
+                {"отдай 5 железа и золота", 5, 0, ""}, {"отдай всё золото и железо, но не больше 5", 0, 0, ""},
                 {"отдай 5 железа и всё золото", 5, 0, "5 0"}, {"отдай всё золото и 5 железа", 5, 0, "5 0"},
                 {"отдай железо, 5 штук, и всё золото", 5, 0, "5 0"}, {"отдай всё железо и золото", 0, 0, "0 0"}};
         for (Object[] c : both) {
@@ -70,7 +71,7 @@ public final class CompanionWholeStockWordTests {
                 {"дай 5 сырого железа и всё золото", "raw_iron:5 gold_ingot:0"}, {"дай 5 шт. железа и всё золото", "iron_ingot:5 gold_ingot:0"},
                 {"дай железа штук 5 и всё золото", "iron_ingot:5 gold_ingot:0"}, {"дай железа примерно 5 и всё золото", "iron_ingot:5 gold_ingot:0"},
                 {"дай всё железо и золото и 5 угля", "iron_ingot:0 gold_ingot:0 coal:5"},
-                {"дай 5 угля, железо и всё золото", "coal:5 iron_ingot:0 gold_ingot:0"}, {"отдай 5 железа и золото", "iron_ingot:5 gold_ingot:0"}, {"дай 5 угля, всё золото и меч", "coal:5 gold_ingot:0 iron_sword:1"},
+                {"дай 5 угля, железо и всё золото", "coal:5 iron_ingot:1 gold_ingot:0"}, {"дай 5 угля, всё золото и меч", "coal:5 gold_ingot:0 iron_sword:1"},
                 {"дай 5 хлеба, топор и всё золото", "bread:5 iron_axe:1 gold_ingot:0"}, {"дай 5 хлеба топор и всё золото", "bread:5 iron_axe:1 gold_ingot:0"},
                 {"сделай из всех брёвен доски и одну деревянную кирку", "oak_planks:0 wooden_pickaxe:1"},
                 {"дай 5 берёзовых досок и все дубовые", "birch_planks:5 oak_planks:0"}, {"дай все дубовые доски и 5 берёзовых досок", "oak_planks:0 birch_planks:5"},
@@ -82,7 +83,7 @@ public final class CompanionWholeStockWordTests {
                 {"отдай 5 стрел и весь порох", "arrow:0 gunpowder:5"}, {"отдай 5 камня и всю землю", "cobblestone:0 dirt:5"},
                 {"отдай все стрелы и 5 пороха", "arrow:5 gunpowder:0"}, {"отдай пять железных слитков и все золотые", "iron_ingot:0 gold_ingot:5"},
                 {"отдай 5 слитков железа и все слитки золота", "iron_ingot:0 gold_ingot:5"}, {"отдай 5 дубовых досок и все берёзовые доски", "oak_planks:0 birch_planks:5"},
-                {"отдай 5 железной руды и всё железо", "iron_ore:0 iron_ingot:5"}};
+                {"отдай 5 железной руды и всё железо", "iron_ore:0 iron_ingot:5"}, {"отдай 5 железа и золото", "iron_ingot:5 gold_ingot:0"}};
         for (String[][] table : new String[][][] {right, swapped}) {
             for (String[] c : table) {
                 String type = c[0].startsWith("сделай") ? "craft_item" : "give_items";
@@ -107,10 +108,10 @@ public final class CompanionWholeStockWordTests {
                 {"отдай 5 дубовых досок и все берёзовые", "birch_planks:0 oak_planks:0", ""},
                 {"отдай 5 еловых досок и все вишнёвые", "cherry_planks:5 spruce_planks:0", ""},
                 {"отдай 5 огненных стержней и весь порох", "gunpowder:5 blaze_rod:0", ""},
-                {"отдай 5 огненных стержней и весь порох", "blaze_rod:5 gunpowder:0", ""},
+                {"отдай 5 огненных стержней и весь порох", "blaze_rod:5 gunpowder:0", "5 0"},
                 {"отдай 0 стрел и весь порох", "arrow:0 gunpowder:0", ""},
                 {"отдай золото и всё железо", "gold_ingot:0", ""}, {"отдай всё железо", "netherite_scrap:0", ""},
-                {"отдай 5 перьев и всю шерсть", "feather:0", ""}, {"отдай 5 стрел и весь порох", "arrow:0", "5"},
+                {"отдай 5 перьев и всю шерсть", "feather:0", "5"}, {"отдай 5 стрел и весь порох", "arrow:0", "5"},
                 {"отдай 5 стрел и весь порох", "gunpowder:0", "0"}, {"отдай все дубовые доски и все берёзовые", "birch_planks:0 oak_planks:0", "0 0"},
                 {"отдай весь порох и все стрелы", "arrow:0 gunpowder:0", "0 0"}, {"отдай всё железо", "iron_ingot:0", "0"},
                 {"отдай шерсть всю", "white_wool:0", "0"}, {"отдай все берёзовые доски", "birch_planks:0", "0"}, {"отдай 5 шт. стрел и весь порох", "arrow:5 gunpowder:0", "5 0"}};
@@ -135,6 +136,98 @@ public final class CompanionWholeStockWordTests {
         h.assertTrue(given.equals("Бросил тебе 40 «A», 8 «B» — подбери у ног."), "Not both given said: " + given);
         h.assertTrue(taken.contains("40 «Oak Planks», 8 «Birch Planks»") && taken.contains("не влезло"), "Not both taken said: " + taken);
         h.succeed();
+    }
+
+    /** PR #471 fourth review: only a provable contradiction is asked back; a whole stock that reads two ways is. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void onlyAContradictionIsAsked(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The words, the model's «item:count», whether he asks; a plan not asked about runs unchanged.
+        String[][] cases = {
+                // Things by what is left of the words.
+                {"отдай весь песок и весь гравий", "sand:0 gravel:0", ""}, {"дай лук и все стрелы", "bow:1 arrow:0", ""},
+                {"отдай всё железо и мясо", "iron_ingot:0 beef:0", ""}, {"отдай всё железо и мясо", "iron_ingot:0 beef:1", ""},
+                {"дай ведро и всё железо", "bucket:1 iron_ingot:0", ""}, {"отдай всё железо и фонарь", "iron_ingot:0 lantern:1", ""},
+                {"отдай весь фонарь и всю наковальню", "lantern:0 anvil:0", ""}, {"отдай 5 фонарей и всю наковальню", "lantern:0 anvil:5", "ask"},
+                {"отдай всю еду", "bread:0 apple:0", ""}, {"отдай всю броню", "iron_helmet:0 iron_boots:0", ""},
+                {"отдай все слитки", "iron_ingot:0 gold_ingot:0", ""}, {"отдай всю руду", "raw_iron:0 raw_gold:0", ""},
+                // A thing named with no amount.
+                {"отдай всё железо и золото", "iron_ingot:0 gold_ingot:0", ""}, {"отдай железо и золото всё", "iron_ingot:0 gold_ingot:0", ""},
+                {"отдай золото и всё железо", "gold_ingot:0 iron_ingot:0", "ask"}, {"отдай золото и всё железо", "gold_ingot:1 iron_ingot:0", ""},
+                {"дай алмаз и всё железо", "diamond:0 iron_ingot:0", "ask"}, {"дай кирку и всё железо", "iron_pickaxe:0 iron_ingot:0", "ask"},
+                {"дай 3 железа и алмаз", "iron_ingot:3 diamond:0", "ask"}, {"дай 3 железа и алмаз", "iron_ingot:3 diamond:1", ""},
+                {"отдай 5 железа и золота", "iron_ingot:5 gold_ingot:0", "ask"}, {"дай железа и весь уголь", "iron_ingot:10 coal:0", ""},
+                {"дай досок и всё железо", "oak_planks:16 iron_ingot:0", ""}, {"отдай мясо и всё железо", "beef:0 iron_ingot:0", "ask"},
+                // Adjectives stay with their thing.
+                {"отдай 5 золотых яблок и всё золото", "golden_apple:5 gold_ingot:0", ""},
+                {"отдай 5 золотых яблок и всё золото", "golden_apple:0 gold_ingot:5", "ask"},
+                {"отдай все железные блоки и 5 железа", "iron_block:0 iron_ingot:5", ""},
+                {"отдай все железные блоки и 5 железа", "iron_block:5 iron_ingot:0", "ask"},
+                {"отдай 5 белой шерсти и всю черную", "white_wool:5 black_wool:0", ""},
+                {"отдай 5 белой шерсти и всю черную", "white_wool:0 black_wool:5", "ask"},
+                // No punctuation.
+                {"отдай железа 5 золото все", "iron_ingot:5 gold_ingot:0", ""}, {"отдай железа 5 золото все", "iron_ingot:0 gold_ingot:5", "ask"},
+                // Amounts no rule counts.
+                {"отдай жменю железа", "iron_ingot:0", "ask"}, {"отдай десяточек железа", "iron_ingot:0", "ask"},
+                {"отдай пол стака железа", "iron_ingot:0", "ask"}};
+        for (String[] c : cases) {
+            var steps = steps("give_items", c[1]);
+            var plan = apply(c[0], steps);
+            if (!plan.equals(c[2].isEmpty() ? steps : List.<PlannedAction>of())) wrong.add("«" + c[0] + "» " + c[1] + " -> " + plan);
+        }
+        // Crafts: the only «всё» beside one thing to craft is its material.
+        String[][] crafts = {
+                {"распили все дубовые бревна на доски", "oak_planks:0"}, {"переработай все бревна в доски", "oak_planks:0"},
+                {"переделай все дубовые доски в палки", "stick:0"}, {"сделай из всех слитков железа блоки", "iron_block:0"},
+                {"все сырое железо в блоки", "raw_iron_block:0"}, {"из всех бревен сделай доски и сундук", "oak_planks:0 chest:1"}};
+        for (String[] c : crafts) {
+            var steps = steps("craft_item", c[1]);
+            var plan = apply(c[0], steps);
+            if (!plan.equals(steps)) wrong.add("«" + c[0] + "» " + c[1] + " -> " + plan);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** «Сколько именно?» ends with its answer: the plan asked about runs with what he said, whatever the model made of it. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void theAnswerToTheQuestionRunsThePlan(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The order, the model's plan, the answer, the plan that runs (empty: asked again, or not an answer).
+        String[][] talks = {
+                {"give_items", "отдай золото и всё железо", "gold_ingot:0 iron_ingot:0", "всё", "gold_ingot:0 iron_ingot:0"},
+                {"give_items", "отдай золото и всё железо", "gold_ingot:0 iron_ingot:0", "да, всё", "gold_ingot:0 iron_ingot:0"},
+                {"give_items", "отдай золото и всё железо", "gold_ingot:0 iron_ingot:0", "всё отдай", "gold_ingot:0 iron_ingot:0"},
+                {"give_items", "отдай золото и всё железо", "gold_ingot:0 iron_ingot:0", "5", "gold_ingot:5 iron_ingot:0"},
+                {"give_items", "отдай 5 стрел и весь порох", "arrow:0 gunpowder:5", "всё", "arrow:0 gunpowder:0"},
+                {"give_items", "отдай 5 стрел и весь порох", "arrow:0 gunpowder:5", "стрел 5, пороха всё", "arrow:5 gunpowder:0"},
+                {"give_items", "отдай 5 стрел и весь порох", "arrow:0 gunpowder:5", "5", ""},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "пять штук", "iron_ingot:5"},
+                {"craft_item", "сделай пол стака досок", "oak_planks:0", "всё", "oak_planks:0"},
+                {"craft_item", "сделай жменю досок", "oak_planks:0", "из всех", "oak_planks:0"},
+                {"give_items", "отдай жменю железа", "iron_ingot:0", "пойдём домой", ""}};
+        for (String[] talk : talks) {
+            var reply = CompanionPlanRequirements.apply(talk[1], new CompanionReply("Ок", steps(talk[0], talk[2])));
+            if (!reply.actions().isEmpty() || !reply.text().startsWith("Сколько ") || OpenRouterClient.wordsRefused(talk[1], true, reply))
+                wrong.add("«" + talk[1] + "» is not asked: " + reply);
+            // The model answers «всё» with words alone, or with its own guess.
+            var after = apply(talk[3], List.of());
+            if (!talk[4].isEmpty() && !after.equals(steps(talk[0], talk[4]))) wrong.add("«" + talk[1] + "» «" + talk[3] + "» -> " + after);
+            if (talk[4].isEmpty() && !after.isEmpty()) wrong.add("«" + talk[3] + "» ran " + after);
+        }
+        // A new topic forgets the question.
+        apply("отдай жменю железа", steps("give_items", "iron_ingot:0"));
+        apply("пойдём домой", List.of());
+        if (!apply("всё", List.of()).isEmpty()) wrong.add("a forgotten question was answered");
+        var named = CompanionPlanRequirements.apply("отдай золото и всё железо", new CompanionReply("Ок", steps("give_items", "gold_ingot:0 iron_ingot:0")));
+        if (!named.text().contains("Gold Ingot") || named.text().contains("minecraft:")) wrong.add("the thing is not named: " + named.text());
+        apply("пойдём домой", List.of());
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    private static List<PlannedAction> steps(String type, String items) {
+        return Arrays.stream(items.split(" ")).map(item -> step(type, "minecraft:" + item.split(":")[0], Integer.parseInt(item.split(":")[1]))).toList();
     }
 
     /** The model's answer with a zero, read by the codec, then held against the player's words. */

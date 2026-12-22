@@ -128,6 +128,7 @@ public final class OpenRouterClient {
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
         synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
+        CompanionWholeStockQuestion.forget();
     }
 
     /**
@@ -227,6 +228,7 @@ public final class OpenRouterClient {
      * keeps the reply to a request begun before from being stored again, and the saved talk is gone too, so it is not restored.
      */
     static void forgetTalk() {
+        CompanionWholeStockQuestion.forget();
         synchronized (HISTORY) {
             HISTORY.removeIf(entry -> !"system".equals(entry.get("role").getAsString()));
             generation++;
@@ -417,7 +419,7 @@ public final class OpenRouterClient {
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         // Our own question about the amount is not the model's words: it must reach the player.
-        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockOrder.ASK.equals(reply.text())
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
@@ -522,6 +524,7 @@ public final class OpenRouterClient {
      * against it and not against an older offer of a walk (#264, stream 29.11: «давай, давай» after «сыграй» started the walk).
      */
     public static void recordPlayerOrder(String userText) {
+        CompanionWholeStockQuestion.forget(); // an order obeyed without the model is a new talk
         synchronized (HISTORY) {
             if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("user", userText)); trimHistory();

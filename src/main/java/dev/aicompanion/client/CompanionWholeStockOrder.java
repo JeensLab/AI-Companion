@@ -79,49 +79,11 @@ final class CompanionWholeStockOrder {
             + "|(?:до|да)буд\\p{L}*|накопай\\p{L}*|выкопай\\p{L}*|копай\\p{L}*|сруби\\p{L}*|наруби\\p{L}*|переплав\\p{L}*|пожарь|сложи\\p{L}*|убери|положи|собери|набери");
     /** «И отдай мне»: a verb with no thing of its own goes with the order before it. */
     private static final Pattern BARE = Pattern.compile("(?U)(?:\\s+(?:мне|нам|их|его|ее|это|тогда|пожалуйста))*\\s*$");
-    static final String ASK = "Сколько именно? Скажи числом, сколько сделать, отдать или забрать, — пока ничего не трогаю.";
-
-    private static final String UNITS = "(?:штук[уи]?|шт|куск\\p{L}*|слит(?:ок|ка|ков|ки)|блок(?:а|ов)?)";
-    private static final String LIMITS = "(?:только|не больше|не более|максимум|до)";
-    private static final String ADJECTIVE = "\\p{L}+(?:ых|их|ые|ие|ую|юю|ый|ий|ое|ее|ого|его|ой|ей)";
-    /** A piece that is nothing but a limit, of the thing named before it: «…, 5 штук», «…, но не больше 5». */
-    private static final Pattern ONLY_LIMIT = Pattern.compile("(?U)\\s*(?:(?:но|мне|нужно|надо|" + LIMITS + ")\\s+)*(\\d+)(?:\\s+" + UNITS
-            + ")?(?:\\s+(?:хватит|достаточно))?\\s*");
-    /** What the words say of one thing when it is not a number. */
-    private static final int ALL_OF_IT = 0, NOT_SAID = -1;
+    /** Words for an amount no rule here counts: a zero beside one is never the whole stock. */
+    private static final Pattern HAZY = Pattern.compile("(?U)\\b(?:жмен\\p{L}*|десяточ\\p{L}*|пол[ -](?:стак|стопк)\\p{L}*|чуток|чуточк\\p{L}*|кучк\\p{L}*"
+            + "|охапк\\p{L}*|пригоршн\\p{L}*|щепотк\\p{L}*|капельк\\p{L}*|немножк\\p{L}*)\\b");
 
     private CompanionWholeStockOrder() { }
-
-    /**
-     * The amount said at this very thing (PR #471 review): a number bound to its name or {@link #ALL_OF_IT}; {@link #NOT_SAID} when
-     * the words do not name it, say no amount or say two. Only this speaks against the model: an amount said elsewhere is not its.
-     */
-    private static int said(String words, String item) {
-        String name = CompanionThingAmounts.nameOf(item);
-        if (name == null) return NOT_SAID;
-        Pattern own = Pattern.compile("(?U)\\b(?:" + name + ")\\b");
-        Pattern bound = Pattern.compile("(?U)(?<!\\bиз )\\b(\\d+)\\s+(?:" + UNITS + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + name + ")\\b"
-                + "|\\b(?:" + name + ")\\s+(?:" + LIMITS + "\\s+)*(\\d+)(?=\\s*(?:$|" + UNITS + "\\b|хватит|достаточно))");
-        Pattern whole = Pattern.compile("(?U)\\b(?:все|всю|весь)\\s+(?:" + UNITS + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + name + ")\\b"
-                + "|\\b(?:" + name + ")\\s+(?:все|всю|весь)\\b");
-        Set<Long> numbers = new HashSet<>();
-        boolean mine = false, all = false, others = false;
-        for (String piece : SEPARATOR.split(words)) {
-            if (own.matcher(piece).find()) {
-                mine = true;
-                all |= whole.matcher(piece).find();
-                bound.matcher(piece).results().forEach(match -> numbers.add(Long.parseLong(match.group(1) != null ? match.group(1) : match.group(2))));
-            } else if (CompanionThingAmounts.namesAThing(piece)) {
-                others = true;
-                mine = false;
-            } else {
-                var limit = ONLY_LIMIT.matcher(piece);
-                if (mine && !others && limit.matches()) numbers.add(Long.parseLong(limit.group(1)));
-            }
-        }
-        if (numbers.size() == 1) return (int) Math.min(numbers.iterator().next(), CompanionPlanCodec.MAX_CRAFT);
-        return numbers.isEmpty() && all ? ALL_OF_IT : NOT_SAID;
-    }
 
     /** The request's words with the amounts as digits and the chests not counted. «Все стаки» is all of them, not «все 64». */
     private static String amounts(String words) {
@@ -224,6 +186,9 @@ final class CompanionWholeStockOrder {
         Set<String> made = decoded.actions().stream().filter(step -> "craft_item".equals(step.type())).map(PlannedAction::item).collect(Collectors.toSet());
         Predicate<PlannedAction> ofCraft = step -> "give_items".equals(step.type()) && made.contains(step.item());
         long asked = decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step)).count();
+        var answered = CompanionWholeStockQuestion.answer(amounts(text));
+        if (answered != null) return answered;
+        CompanionWholeStockQuestion.forget();
         if (asked == 0) return decoded;
         String said = WHAT_THERE_IS.matcher(LEAD.matcher(text).replaceFirst("")).replaceAll(" все что $1");
         String plain = IDIOM.matcher(said).replaceAll(" ");
@@ -233,6 +198,11 @@ final class CompanionWholeStockOrder {
         boolean exact = text.matches(CompanionPlanRequirements.NUMBER) || PARTIAL.matcher(text).find();
         // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
         boolean asMany = CompanionNumbers.parse(EVERY_WORD.matcher(text).replaceAll(" ")).count() == CompanionNumbers.AS_MANY;
+        // «Всё сырое железо в блоки», «сделай из всех слитков железа блоки»: the only «всё» beside the one thing to craft is its material.
+        boolean material = decoded.actions().stream().filter(step -> named(step) && "craft_item".equals(step.type()))
+                .map(PlannedAction::item).distinct().count() == 1 && EVERY.matcher(plain).results().count() == 1
+                && (CompanionThingAmounts.MATERIAL.matcher(plain).find() || FROM_ALL.matcher(plain).find());
+        boolean hazy = HAZY.matcher(text).find();
         Set<String> all = new HashSet<>();
         List<PlannedAction> result = new ArrayList<>();
         for (PlannedAction step : decoded.actions()) {
@@ -249,8 +219,9 @@ final class CompanionWholeStockOrder {
                 // The model's zero stands where nothing speaks against it; a craft and food need the words.
                 boolean food = !craft && "food".equals(step.item());
                 // Of several steps which one «всё» is of is left to the model.
-                boolean keep = follows || (craft ? meant || asMany || asked > 1 && !every.isEmpty()
+                boolean keep = follows || (craft ? material || meant || asMany || asked > 1 && !every.isEmpty()
                         : !negated && (!food || asMany || meant));
+                if (hazy) return askAbout(decoded, step.type());
                 if (!keep) changed = withCount(step, food ? 64 : 1);
                 // The zero never outweighs the player's own limit (PR #471 review).
                 if (!negated && !follows) {
@@ -262,15 +233,15 @@ final class CompanionWholeStockOrder {
                     boolean several = decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())
                             && other.count() == PlannedAction.ALL_CARRIED).count() > 1;
                     int limit = limit(words, claimed, verb, several);
-                    // A number or «всё» said of this very thing is not left to the numbers of the plan's other steps.
-                    int own = sharedName(decoded, step) ? NOT_SAID : said(amounts(words), step.item());
-                    if (limit != CompanionNumbers.UNCLEAR && own > 0) limit = own;
+                    // A number said of this very thing is not left to the numbers of the plan's other steps.
+                    var own = CompanionThingAmounts.said(CompanionThingAmounts.mentions(amounts(words), craft), step.item());
+                    if (limit != CompanionNumbers.UNCLEAR && own.size() == 1 && own.getFirst() > 0) limit = own.getFirst();
                     if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
-                        return new CompanionReply(ASK, List.of());
+                        return askAbout(decoded, step.type());
                     if (limit > 0) changed = withCount(step, limit);
                 }
             } else if (!follows && twoThings(decoded, step.type()) && swapped(plain, decoded, step)) {
-                return new CompanionReply(ASK, List.of());
+                return askAbout(decoded, step.type());
             } else if (follows || !exact && asked == 1 && meant) {
                 // The model's number for a «всё»: only when there is one step it can be about, and its own verb is in that clause.
                 changed = withCount(step, PlannedAction.ALL_CARRIED);
@@ -283,21 +254,21 @@ final class CompanionWholeStockOrder {
         // The closed default (PR #471): a whole stock runs only where the words say «всё» of that very thing.
         for (String type : List.of("craft_item", "give_items", "take_items")) {
             var steps = result.stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList();
-            if (!steps.isEmpty() && !CompanionThingAmounts.bornOut(wordsOf(plain, type), steps)) return new CompanionReply(ASK, List.of());
+            var wrong = steps.isEmpty() ? List.<String>of() : CompanionThingAmounts.disputed(wordsOf(plain, type), steps);
+            if (!wrong.isEmpty()) return CompanionWholeStockQuestion.ask(decoded.actions(), wrong);
         }
-        if (result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
+        if (result.size() > CompanionPlanCodec.MAX_STEPS) return askAbout(decoded, decoded.actions().getFirst().type());
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
+    }
+
+    /** A question about every named thing of this verb; the answer says how much of each. */
+    private static CompanionReply askAbout(CompanionReply decoded, String type) {
+        var items = decoded.actions().stream().filter(step -> named(step) && step.type().equals(type)).map(PlannedAction::item).distinct().toList();
+        return CompanionWholeStockQuestion.ask(decoded.actions(), items);
     }
 
     private static boolean twoThings(CompanionReply decoded, String type) {
         return decoded.actions().stream().filter(step -> named(step) && step.type().equals(type)).map(PlannedAction::item).distinct().count() > 1;
-    }
-
-    /** Two things of one noun («берёзовые доски», «дубовые»): the noun does not say whose an amount is. */
-    private static boolean sharedName(CompanionReply decoded, PlannedAction step) {
-        String name = CompanionThingAmounts.nameOf(step.item());
-        return name != null && decoded.actions().stream().anyMatch(other -> named(other) && other.type().equals(step.type())
-                && !other.item().equals(step.item()) && name.equals(CompanionThingAmounts.nameOf(other.item())));
     }
 
     /** The words of the orders with this verb, amounts as digits. */
@@ -311,12 +282,12 @@ final class CompanionWholeStockOrder {
     /** The model's number on a thing that has another amount at its very name: beside «всё» it was taken from the neighbour. */
     private static boolean swapped(String plain, CompanionReply decoded, PlannedAction step) {
         String words = wordsOf(plain, step.type());
-        if (sharedName(decoded, step) || !EVERY.matcher(words).find() || !DIGITS.matcher(words).find()) return false;
-        int own = said(words, step.item());
+        if (!EVERY.matcher(words).find() || !DIGITS.matcher(words).find()) return false;
+        var own = CompanionThingAmounts.said(CompanionThingAmounts.mentions(words, "craft_item".equals(step.type())), step.item());
         // The codec splits a long number into stacks: the steps of one thing count together.
         int count = decoded.actions().stream().filter(other -> other.type().equals(step.type()) && other.item().equals(step.item()))
                 .mapToInt(PlannedAction::count).sum();
-        return own == ALL_OF_IT || own > 0 && own != count;
+        return own.size() == 1 && own.getFirst() != CompanionThingAmounts.NONE && own.getFirst() != count;
     }
 
     /**
