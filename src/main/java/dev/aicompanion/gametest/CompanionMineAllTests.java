@@ -463,7 +463,7 @@ public final class CompanionMineAllTests {
         // The number is still of this very order, however it is cut off from «всё».
         for (String said : new String[]{"добудь всё железо, 5 штук", "добудь всё железо. пять", "добудь всё железо, накопай только 5", "добудь всё железо и хватит 5",
                 "добудь всё железо, накопай максимум 5 кусков", "добудь всё железо, потом добудь 2 железа",
-                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару"}) {
+                "добудь всё железо, только не больше стака", "добудь всё железо, накопай пару", "добудь всё железо, мне нужно 5", "добудь всё железо, 5 достаточно"}) {
             var steps = modelPlan(said, "[" + iron + "]");
             if (steps.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» takes all");
         }

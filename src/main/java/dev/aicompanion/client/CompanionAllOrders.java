@@ -96,8 +96,8 @@ final class CompanionAllOrders {
                 if (own.matcher(noun.group(1)).matches()) return true;
                 continue;
             }
-            boolean bound = after.matches("(?sU)\\s*(?:" + PIECES + "|хватит)\\b.*") || before.matches("(?sU).*(?:" + LIMIT_WORDS + "|\\bштук)\\s+")
-                    || CLAUSES.split(after + " ", 2)[0].isBlank() && start.matches("(?sU)\\s*(?:" + MINE + "\\s+)?(?:(?:" + ALL + "\\s+)?" + named + "\\s+)?(?:мне\\s+)?");
+            boolean bound = after.matches("(?sU)\\s*(?:" + PIECES + "|хватит|достаточно)\\b.*") || before.matches("(?sU).*(?:" + LIMIT_WORDS + "|\\bштук)\\s+")
+                    || CLAUSES.split(after + " ", 2)[0].isBlank() && start.matches("(?sU)\\s*(?:" + MINE + "\\s+)?(?:(?:" + ALL + "\\s+)?" + named + "\\s+)?(?:мне\\s+)?(?:(?:нужно|надо)\\s+)?");
             if (!bound) continue;
             var last = Pattern.compile("(?U)\\b" + named).matcher(before).results().reduce((first, second) -> second);
             if (last.isEmpty() || own.matcher(last.get().group()).matches()) return true;
