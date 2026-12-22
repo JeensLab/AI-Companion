@@ -15,6 +15,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
@@ -385,7 +386,10 @@ public final class CompanionAgenda {
         if (goal.companion == null) { goal.companion = c.getUUID(); data.setDirty(); }
         // The same companion loaded again (a reload, a chunk): the run waits on the work of an entity that is gone.
         if (run != null && run.entity != c.getId()) { cancelRun(owner, null); run = null; }
+        // A crowd cut down one by one is not a danger that never passes: with the foe he fought gone the minute starts over.
+        if (goal.foe != 0 && !(c.level().getEntity(goal.foe) instanceof LivingEntity foe && foe.isAlive())) { goal.foe = 0; goal.pausedTicks = 0; }
         if (danger(c, player) && !ownsExpedition(run, c)) {
+            if (c.getTarget() instanceof Enemy && c.getTarget().isAlive()) goal.foe = c.getTarget().getId();
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);

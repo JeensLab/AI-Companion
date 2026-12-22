@@ -19,12 +19,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** What the one who comes back does about his things at the death place: only a healed body goes for them. */
+/** What the one who comes back does about his things at the death place: only a healed body goes for them; and a long fight on the way of a goal. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionAgendaDeathTests {
     /** Above the health at which a goal pauses for danger (6), below the fit health he goes for his things with. */
     private static final float HURT = 10;
+
+    /** Foes that fall one after another, and the ticks he needs for each: more than the minute of danger together, less than it one by one. */
+    private static final int FOES = 5, FOE_TICKS = 300;
 
     private CompanionAgendaDeathTests() { }
 
@@ -32,6 +35,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_long_fight") public static void afterLongFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -175,6 +179,33 @@ public final class CompanionAgendaDeathTests {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
             h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped on the surface: " + (goal == null ? null : goal.reason()));
             h.assertTrue(lowest[0] <= stand.getY() - 6, "He did not go down: lowest " + lowest[0] + ", started at " + stand.getY());
+        });
+    }
+
+    /**
+     * A crowd he cuts down one by one is a fight he wins, however long (series b1712b and n166c, mobs): the minute counts from the last foe
+     * that fell, and after the fight the goal goes on by itself. A foe that never falls: CompanionAgendaTests.dangerThatNeverPassesBlocksTheGoal.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_long_fight", timeoutTicks = 2400)
+    public static void aLongFightWithFoesFallingDoesNotStopTheGoal(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        net.minecraft.world.entity.monster.Zombie[] foe = {null}; int[] fallen = {0}; boolean[] paused = {false};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped after " + fallen[0] + " foes: " + (goal == null ? null : goal.reason()));
+            paused[0] |= goal.state() == CompanionAgenda.State.PAUSED_DANGER;
+            if (fallen[0] == FOES) return;
+            if (foe[0] == null) { foe[0] = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 25, 1, 25); foe[0].setNoAi(true); foe[0].setInvulnerable(true); }
+            c.setTarget(foe[0]);
+            if (h.getTick() < (long) FOE_TICKS * (fallen[0] + 1)) return;
+            foe[0].kill(); foe[0] = null; fallen[0]++;
+            c.setTarget(null);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(fallen[0] == FOES && paused[0], "No long fight: " + fallen[0] + " foes, paused " + paused[0]);
+            h.assertTrue(CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID()).state() == CompanionAgenda.State.ACTIVE, "The goal does not go on after the fight");
         });
     }
 

@@ -49,8 +49,10 @@ public final class CompanionAgendaData extends SavedData {
         final Map<String, int[]> counters = new LinkedHashMap<>();
         final List<CompoundTag> results = new ArrayList<>();
         int safeTicks;
-        /** Time spent paused by danger, so a fight that never ends stops the goal and asks for help. */
+        /** Time spent paused by danger since the last foe fell, so a fight that never ends stops the goal and asks for help. */
         int pausedTicks;
+        /** Entity id of the foe he was last seen fighting in this pause, 0 for none. Not saved: a reload ends the pause. */
+        int foe;
         /** Time the goal has waited without a step, and whether the player was already told: a goal that waits in silence looks dead. */
         long idleTicks;
         boolean idleSaid;
