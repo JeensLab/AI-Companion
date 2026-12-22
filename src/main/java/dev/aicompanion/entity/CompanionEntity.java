@@ -26,7 +26,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.level.block.Blocks;
@@ -109,17 +108,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean nearbySocialThreat;
     boolean nearbyExplosiveThreat;
     static final double LOG_INTERACTION_RANGE_SQR = 16.0D;
-    /** How long the eyes stay on the player after he says something (CompanionGaze): three seconds. */
-    static final int GAZE_TALK_TICKS = 60;
-    /** How far the player's own gaze reaches him, and the cosine of the cone that counts as looking at him. */
-    static final double GAZE_SEEN_COS = 0.94D;
-    /** How close the player's body must be for the touch to count: the two bodies touch at about a block. */
-    static final double GAZE_TOUCH_RANGE_SQR = 1.5D * 1.5D;
-    /** How far away the player's own gaze still reaches him: ten blocks, no eye contact across the meadow (owner 29.10). */
-    static final double GAZE_SEEN_RANGE_SQR = 10.0D * 10.0D;
-    /** How fast the head turns to the player when he speaks to him. */
-    static final float GAZE_TURN_YAW = 30.0F;
-    static final float GAZE_TURN_PITCH = 30.0F;
+    final CompanionAttention attention = new CompanionAttention(this);
     UUID ownerId;
     // Existing saves use 1 for the fish and bones kit. Version 2 also includes parrot seeds.
     boolean following = true;
@@ -274,10 +263,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A rare autonomous notice, shown and voiced by the client. Routine progress stays in workStatus and the journal. */
     void autonomySay(String text) { autonomySay(text, true); }
     /** Ticks left of the eye contact he keeps while he says something (CompanionGaze). */
-    private int gazeTalkTicks;
+    int gazeTalkTicks;
 
     /** He holds the player's eyes while he speaks; a bad bond gives none (the owner asked for this, 29.10). */
-    public void gazeTalk() { if (!level().isClientSide) gazeTalkTicks = GAZE_TALK_TICKS; }
+    public void gazeTalk() { if (!level().isClientSide) gazeTalkTicks = CompanionAttention.GAZE_TALK_TICKS; }
 
     /** The owner's bond score, or the base one when nobody is bound yet. */
     public int gazeBondScore() {
@@ -520,17 +509,16 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
                 var position = super.getPosition();
                 var owner = getOwnerPlayer();
-                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64 ? position : null;
+                // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
+                return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
+                        && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
             }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-        // Review 22.10, В1: vanilla «hit back whoever hurt me» also hit back the player after a stray blow.
-        this.targetSelector.addGoal(1, new HurtByTargetGoal(this) {
-            @Override public boolean canUse() { return super.canUse() && fairTarget(getLastHurtByMob(), true) && !combat.leavesAlone(getLastHurtByMob()); }
-        });
+        this.targetSelector.addGoal(1, new CompanionCombat.HitBackGoal(this));
         this.targetSelector.addGoal(1, new CompanionCombat.OwnerDefenseGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, net.minecraft.world.entity.Mob.class, 10,
-                true, false, target -> protecting ? (!guardByPlayer || work.isHunting()) && combat.isThreateningOwner(target) : combat.comesForOwner(target)));
+                true, false, target -> (protecting ? (!guardByPlayer || work.isHunting()) && combat.isThreateningOwner(target) : combat.comesForOwner(target)) && !combat.shutOutBelow(target)));
         this.targetSelector.addGoal(2, combat.guardWatch);
         // Who flies is out of the blade's reach: only with a bow (ghasts, phantoms).
         this.targetSelector.addGoal(2, new CompanionArchery.FlierTargetGoal(this));
@@ -1249,37 +1237,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
-        // He speaks: the eyes are on the player while he does, and an offended bond rests them on the ground ahead instead
-        // (CompanionGaze, owner 29.10). Work and hunting keep the eyes entirely: he does not turn even to talk (owner 31.10).
-        // Sitting by the fire his eyes are on the fire only, even when the player speaks to him or looks at him (owner 09.11).
-        boolean seated = campfirePose() != CompanionCampfire.STANDING;
-        if (seated) gazeTalkTicks = 0;
-        if (gazeTalkTicks > 0) {
-            gazeTalkTicks--;
-            var spokenTo = getOwnerPlayer();
-            // A body that touches him is answered even while he works; a fight keeps its target (owner 31.10).
-            boolean touched = spokenTo != null && getTarget() == null && distanceToSqr(spokenTo) < GAZE_TOUCH_RANGE_SQR;
-            if (spokenTo != null && (touched || !gazeBusy()) && distanceToSqr(spokenTo) <= GAZE_SEEN_RANGE_SQR) {
-                if (gazeMeetsEyes()) getLookControl().setLookAt(spokenTo, GAZE_TURN_YAW, GAZE_TURN_PITCH);
-                else {
-                    var ground = CompanionGaze.groundAhead(this);
-                    getLookControl().setLookAt(ground.x, ground.y, ground.z);
-                }
-            }
-        }
-        // The player looks at him or touches him: he looks back while those eyes are on him, but never while he works
-        // (CompanionGaze, owner 29.10).
-        var lookingAtMe = getOwnerPlayer();
-        if (lookingAtMe != null && !level().isClientSide && !seated && gazeMeetsEyes()) {
-            // A body that touches his own counts as being addressed even in the middle of work (the owner asked for this, 31.10).
-            if (distanceToSqr(lookingAtMe) < GAZE_TOUCH_RANGE_SQR) gazeTalk();
-            // The gaze of the player only counts while his own work does not hold his eyes.
-            else if (!gazeBusy() && distanceToSqr(lookingAtMe) < GAZE_SEEN_RANGE_SQR && lookingAtMe.hasLineOfSight(this)) {
-                var sight = lookingAtMe.getViewVector(1.0F);
-                var toMe = new Vec3(getX() - lookingAtMe.getX(), getEyeY() - lookingAtMe.getEyeY(), getZ() - lookingAtMe.getZ()).normalize();
-                if (sight.dot(toMe) > GAZE_SEEN_COS) gazeTalk();
-            }
-        }
+        // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
+        attention.tick();
         autonomy.tick();
         diagnostics.tick();
         places.tick();

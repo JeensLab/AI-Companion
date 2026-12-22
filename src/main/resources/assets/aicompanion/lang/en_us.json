@@ -52,6 +52,7 @@
   "config.aicompanion.boat_ride": "Ride in the player's boat",
   "config.aicompanion.boat_crossing": "Boat crossing on his own",
   "config.aicompanion.guard_nearest_to_player": "Guard: monster nearest to the player",
+  "config.aicompanion.lively_habits": "Lively habits",
   "config.aicompanion.other_containers": "Containers other than chests",
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.diamond_mine": "Diamond mine",

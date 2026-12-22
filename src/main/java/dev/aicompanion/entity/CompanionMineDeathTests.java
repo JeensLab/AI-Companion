@@ -69,4 +69,35 @@ public final class CompanionMineDeathTests {
                 "The new body lost the setting: " + memory.getCompound(CompanionFoeSight.KEY) + ", " + back.social.foeSight.gap());
         h.succeed();
     }
+
+    /** «Живые повадки» off stays off through a save (a portal, a reload) and through a death; a save without the record reads as on. */
+    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    public static void aNewBodyKeepsTheLivelyHabitsSwitch(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
+        dead.setOwnerId(player.getUUID());
+        CompanionAttention.setOn(dead, false);
+        CompoundTag saved = new CompoundTag();
+        dead.addAdditionalSaveData(saved);
+        CompanionEntity loaded = h.spawn(AICompanionMod.COMPANION.get(), 6, 2, 6);
+        loaded.readAdditionalSaveData(saved);
+        h.assertTrue(!habits(loaded), "A loaded body switched the habits on again");
+        saved.remove(CompanionAttention.KEY);
+        loaded.readAdditionalSaveData(saved);
+        h.assertTrue(habits(loaded), "An old save without the record must read as on");
+        loaded.discard();
+
+        dead.die(h.getLevel().damageSources().generic());
+        CompoundTag memory = CompanionMemorial.get(h.getLevel().getServer()).returned(player.getUUID());
+        CompanionEntity back = h.spawn(AICompanionMod.COMPANION.get(), 4, 2, 4);
+        back.inheritMemory(memory);
+        h.assertTrue(!habits(back), "The new body switched the habits on again");
+        h.succeed();
+    }
+
+    private static boolean habits(CompanionEntity companion) {
+        CompoundTag tag = new CompoundTag();
+        companion.addAdditionalSaveData(tag);
+        return tag.getBoolean(CompanionAttention.KEY);
+    }
 }

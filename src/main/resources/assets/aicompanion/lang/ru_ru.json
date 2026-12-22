@@ -52,6 +52,7 @@
   "config.aicompanion.boat_ride": "Лодка с игроком",
   "config.aicompanion.boat_crossing": "Самостоятельная переправа",
   "config.aicompanion.guard_nearest_to_player": "Охрана: монстр ближе к игроку",
+  "config.aicompanion.lively_habits": "Живые повадки",
   "config.aicompanion.other_containers": "Контейнеры, кроме сундуков",
   "config.aicompanion.boat_clutch": "Лодка при падении",
   "config.aicompanion.diamond_mine": "Шахта за алмазами",
