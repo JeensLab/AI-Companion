@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 
 /**
  * Ore like a player mines it: the right pickaxe, only ore he can see, reached over the surface or by a short tunnel, never a shaft under the feet.
@@ -213,12 +214,15 @@ public final class CompanionOre {
 
     /**
      * Ore he sees: an open face turned to his eyes (a neighbour he can see through; lava is no such neighbour), and a ray to the middle of that
-     * face that no block and no lava stops, within {@link #SIGHT}. Water is clear. Ore behind rock is not seen. {@code rays[0]} counts the rays cast.
+     * face that no block, no lava and no powder snow stops, within {@link #SIGHT}. Water is clear. Ore behind rock is not seen. {@code rays[0]} counts the rays cast.
      */
-    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int[] rays) { return visible(level, eye, pos, SIGHT, rays); }
+    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int[] rays) { return visible(level, eye, pos, SIGHT, Integer.MAX_VALUE, open -> true, rays); }
 
-    /** The same sight as far as {@code reach} blocks (CompanionBuildingSight looks farther than for ore). */
-    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int reach, int[] rays) {
+    /**
+     * The same sight for a look farther than for ore (CompanionBuildingSight): as far as {@code reach} blocks, through {@code water} cells of
+     * water at most, and only at a face whose open cell passes {@code lit}.
+     */
+    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int reach, int water, Predicate<BlockPos> lit, int[] rays) {
         Vec3 middle = pos.getCenter();
         for (Direction side : Direction.values()) {
             BlockPos next = pos.relative(side);
@@ -227,18 +231,23 @@ public final class CompanionOre {
                     || (eye.x - middle.x) * side.getStepX() + (eye.y - middle.y) * side.getStepY() + (eye.z - middle.z) * side.getStepZ() <= .5) continue;
             // Ends just outside the face, so the ray never grazes the ore itself.
             Vec3 face = middle.add(side.getStepX() * .52, side.getStepY() * .52, side.getStepZ() * .52);
-            if (eye.distanceToSqr(face) > reach * reach) continue;
+            if (eye.distanceToSqr(face) > reach * reach || !lit.test(next)) continue;
             rays[0]++;
-            if (!stopped(level, eye, face)) return true;
+            if (!stopped(level, eye, face, water)) return true;
         }
         return false;
     }
 
-    /** A block with a shape on the line, or lava (it has no shape, but a player sees nothing through it); water is looked through. */
-    private static boolean stopped(ServerLevel level, Vec3 from, Vec3 to) {
+    /**
+     * A block with a shape on the line, or lava or powder snow (no shape for a ray, but a player sees nothing through them); water is looked
+     * through, up to {@code water} cells of it.
+     */
+    private static boolean stopped(ServerLevel level, Vec3 from, Vec3 to, int water) {
+        int[] wet = new int[1];
         return BlockGetter.traverseBlocks(from, to, level, (world, cell) -> {
             BlockState state = world.getBlockState(cell);
-            if (state.getFluidState().is(FluidTags.LAVA)) return Boolean.TRUE;
+            if (state.getFluidState().is(FluidTags.LAVA) || state.is(Blocks.POWDER_SNOW)
+                    || state.getFluidState().is(FluidTags.WATER) && ++wet[0] > water) return Boolean.TRUE;
             var shape = state.getCollisionShape(world, cell, CollisionContext.empty());
             return shape.isEmpty() || shape.clip(from, to, cell) == null ? null : Boolean.TRUE;
         }, world -> Boolean.FALSE);

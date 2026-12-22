@@ -30,7 +30,7 @@ final class CompanionSocial {
     private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
-    private final CompanionBuildingSight buildingSight;
+    final CompanionBuildingSight buildingSight;
     final CompanionGrumble grumble = new CompanionGrumble();
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); buildingSight = new CompanionBuildingSight(owner); }
 

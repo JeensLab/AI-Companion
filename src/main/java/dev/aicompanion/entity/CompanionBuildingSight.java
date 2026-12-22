@@ -11,13 +11,16 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -33,15 +36,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * A building he first sees: one ready word for each kind, once for him. The game knows where its structures stand; he speaks only when
  * his own eyes reach a block the building is made of, inside one of its pieces. Only chunks already loaded are read, and the starts they
  * name only if their chunk is loaded too: nothing is loaded or generated for a look.
  */
-final class CompanionBuildingSight {
+public final class CompanionBuildingSight {
     static final String KEY = "SeenBuildings";
     private static final int SIGHT = 48;
+    /** The most cells of water a sight ray may cross: a wreck under the boat is seen, one far off under the sea is not. */
+    private static final int WATER = 16;
     /** Chunks round him asked what stands there: a piece within sight lies in one of these. */
     private static final int CHUNKS = 4;
     /**
@@ -61,7 +67,7 @@ final class CompanionBuildingSight {
         SHIPWRECK("Смотри, разбитый корабль!", StructureTags.SHIPWRECK),
         MONUMENT("Вот это да, целый дворец под водой!", BuiltinStructures.OCEAN_MONUMENT),
         MANSION("Ого, вот это особняк!", BuiltinStructures.WOODLAND_MANSION),
-        RUINED_PORTAL("Гляди, разваленный портал.", StructureTags.RUINED_PORTAL),
+        RUINED_PORTAL("Гляди, разрушенный портал.", StructureTags.RUINED_PORTAL),
         ANCIENT_CITY("Ого, под землёй целый древний город!", BuiltinStructures.ANCIENT_CITY),
         TRIAL_CHAMBERS("Смотри-ка, это же испытательные залы!", BuiltinStructures.TRIAL_CHAMBERS),
         MINESHAFT("О, старая шахта! Кто-то тут копал до нас.", StructureTags.MINESHAFT),
@@ -91,7 +97,7 @@ final class CompanionBuildingSight {
 
     /** Blocks the ground of a world is not made of and the known structures are built with; the rest of them go by their tags. */
     private static final Set<Block> BUILT = Set.of(Blocks.COBBLESTONE, Blocks.MOSSY_COBBLESTONE, Blocks.SMOOTH_STONE, Blocks.BRICKS,
-            Blocks.CUT_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SMOOTH_SANDSTONE, Blocks.DIRT_PATH, Blocks.HAY_BLOCK, Blocks.BELL,
+            Blocks.CUT_SANDSTONE, Blocks.CHISELED_SANDSTONE, Blocks.SMOOTH_SANDSTONE, Blocks.HAY_BLOCK, Blocks.BELL,
             Blocks.BOOKSHELF, Blocks.LECTERN, Blocks.COMPOSTER, Blocks.CAULDRON, Blocks.COBWEB, Blocks.IRON_BARS, Blocks.CHAIN,
             Blocks.OBSIDIAN, Blocks.CRYING_OBSIDIAN, Blocks.GOLD_BLOCK, Blocks.END_PORTAL_FRAME,
             Blocks.PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.DARK_PRISMARINE, Blocks.SEA_LANTERN,
@@ -104,7 +110,7 @@ final class CompanionBuildingSight {
             Blocks.PURPUR_BLOCK, Blocks.PURPUR_PILLAR, Blocks.END_STONE_BRICKS, Blocks.END_ROD);
 
     /**
-     * A block of a building, not of the land: earth, stone, sand, snow, leaves and a standing log inside a piece's box are no sight of it.
+     * A block of a building, not of the land: earth, a road, stone, sand, snow, leaves and a standing log inside a piece's box are no sight of it.
      * What he or the player sets down while digging (a torch, a bench, a chest) is left out.
      */
     private static boolean built(BlockState state, Kind kind) {
@@ -122,27 +128,44 @@ final class CompanionBuildingSight {
     private final CompanionEntity owner;
     private final Set<Kind> seen = EnumSet.noneOf(Kind.class);
     private long nextLook;
+    /** The kind of the line now on its way to the player, and the serial that line has: seen once the client says it took it. */
+    private Kind pending;
+    private int pendingSerial;
 
     CompanionBuildingSight(CompanionEntity owner) { this.owner = owner; }
 
     /**
      * From the social tick, ahead of the ordinary topics: only when a remark could be said now, at most once in five seconds, and no more
-     * once every kind of this dimension is named. A kind is spent only when its word is said. True when he spoke.
+     * once every kind of this dimension is named. A kind is spent only when its word is said: a line the client drops comes again after the
+     * ordinary pause. True when he spoke.
      */
     boolean look(CompanionSocial social) {
         long now = owner.level().getGameTime();
         // Not in the tick of the look round for ore.
-        if (now < nextLook || owner.tickCount % 200 == 0 || !social.remarkDue() || !(owner.level() instanceof ServerLevel level)) return false;
+        if (now < nextLook || owner.tickCount % 200 == 0 || !social.remarkDue() || !(owner.level() instanceof ServerLevel level)
+                || owner.hasEffect(MobEffects.BLINDNESS) || owner.hasEffect(MobEffects.DARKNESS)) return false;
         var possible = level.dimension() == Level.OVERWORLD ? OVERWORLD : level.dimension() == Level.NETHER ? NETHER
                 : level.dimension() == Level.END ? END : EnumSet.allOf(Kind.class);
         if (seen.containsAll(possible)) return false;
         nextLook = now + 100;
         Site site = inSight(level);
         if (site == null || !social.remark("building:" + site.kind.name(), site.kind.line)) return false;
-        seen.add(site.kind);
+        pending = site.kind;
+        pendingSerial = social.socialSequence();
         CompanionDiagnostics.event("", "instant_line", "line", "BUILDING", "building", site.id);
         return true;
     }
+
+    /** The client said or wrote the ready line of this serial (on the server thread). */
+    public static void heard(CompanionEntity companion, int serial) {
+        CompanionBuildingSight sight = companion.social.buildingSight;
+        if (sight.pending == null || serial != sight.pendingSerial) return;
+        sight.seen.add(sight.pending);
+        sight.pending = null;
+    }
+
+    /** Named by another road (the boat trip): no first sight of it any more. */
+    void named(Kind kind) { seen.add(kind); }
 
     /** The first building of a kind not yet named that his eyes reach in this look. */
     private Site inSight(ServerLevel level) {
@@ -162,7 +185,7 @@ final class CompanionBuildingSight {
                 if (eye.distanceToSqr(pos.getCenter()) > SIGHT * SIGHT) continue;
                 var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
                 if (chunk != null && built(chunk.getBlockState(pos), site.kind) && loaded(level, BlockPos.containing(eye), pos)
-                        && CompanionOre.visible(level, eye, pos, SIGHT, rays)) return site;
+                        && CompanionOre.visible(level, eye, pos, SIGHT, WATER, open -> lit(level, eye, open), rays)) return site;
             }
         }
         return null;
@@ -188,12 +211,32 @@ final class CompanionBuildingSight {
                 var chunk = level.getChunkSource().getChunkNow(ChunkPos.getX(at), ChunkPos.getZ(at));
                 var start = chunk == null ? null : chunk.getStartForStructure(structure);
                 if (start == null || !start.isValid()) continue;
-                List<BoundingBox> near = start.getPieces().stream().map(StructurePiece::getBoundingBox)
-                        .filter(box -> distanceSqr(box, eye) <= SIGHT * SIGHT).toList();
+                var boxes = kind == Kind.IGLOO ? Stream.ofNullable(igloo(level, start.getPieces().getLast()))
+                        : start.getPieces().stream().map(StructurePiece::getBoundingBox);
+                List<BoundingBox> near = boxes.filter(box -> distanceSqr(box, eye) <= SIGHT * SIGHT).toList();
                 if (!near.isEmpty()) sites.add(new Site(kind, String.valueOf(registry.getKey(structure)), near));
             }
         });
         return sites;
+    }
+
+    /**
+     * A save puts an igloo's pieces back at height 90 (the game keeps the position from before it was set on the ground), wherever it
+     * stands. Its top piece, the last one, gives the columns; the roof over the middle gives the height. The shaft and the cellar are left
+     * out. Null while the chunk of the middle is not loaded.
+     */
+    private static BoundingBox igloo(ServerLevel level, StructurePiece top) {
+        BoundingBox box = top.getBoundingBox();
+        BlockPos middle = box.getCenter();
+        var chunk = level.getChunkSource().getChunkNow(middle.getX() >> 4, middle.getZ() >> 4);
+        if (chunk == null) return null;
+        int roof = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle.getX() & 15, middle.getZ() & 15);
+        return new BoundingBox(box.minX(), roof - 4, box.minZ(), box.maxX(), roof, box.maxZ());
+    }
+
+    /** Farther than a few blocks he needs light on a face, as on the boat trip; a dimension with no sky (Nether, End) glows by itself. */
+    private static boolean lit(ServerLevel level, Vec3 eye, BlockPos open) {
+        return !level.dimensionType().hasSkyLight() || eye.distanceToSqr(open.getCenter()) <= 9 || level.getMaxLocalRawBrightness(open) >= 4;
     }
 
     private static double distanceSqr(BoundingBox box, Vec3 eye) {
@@ -203,7 +246,7 @@ final class CompanionBuildingSight {
     }
 
     /** Every chunk between him and the cell is loaded, so the ray to it loads none. */
-    private static boolean loaded(ServerLevel level, BlockPos from, BlockPos to) {
+    static boolean loaded(ServerLevel level, BlockPos from, BlockPos to) {
         for (int x = Math.min(from.getX(), to.getX()) - 1 >> 4; x <= Math.max(from.getX(), to.getX()) + 1 >> 4; x++)
             for (int z = Math.min(from.getZ(), to.getZ()) - 1 >> 4; z <= Math.max(from.getZ(), to.getZ()) + 1 >> 4; z++)
                 if (level.getChunkSource().getChunkNow(x, z) == null) return false;
@@ -218,7 +261,7 @@ final class CompanionBuildingSight {
 
     /** An old save has no record: nothing seen yet. A body just read looks at its first chance. */
     void load(CompoundTag tag) {
-        seen.clear(); nextLook = 0;
+        seen.clear(); nextLook = 0; pending = null;
         for (Tag entry : tag.getList(KEY, Tag.TAG_STRING))
             for (Kind kind : Kind.values()) if (kind.name().equals(entry.getAsString())) seen.add(kind);
     }
