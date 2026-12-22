@@ -12,16 +12,13 @@ import net.minecraft.world.level.biome.Biome;
 final class CompanionWorldTalk {
     /** How long after the rain stops the word on it may still wait. */
     private static final int ENDED_FRESH = 20 * 60 * 2;
-    private final CompanionEntity owner;
     private boolean looked, raining, rainSpoken, thunderSpoken;
     private long endedUntil, blastAt = -1, nextBlast;
 
-    CompanionWorldTalk(CompanionEntity owner) { this.owner = owner; }
-
-    void look(CompanionSocial social) {
+    void look(CompanionEntity owner, CompanionSocial social) {
         var level = owner.level();
         long now = level.getGameTime();
-        var falls = falls();
+        var falls = falls(owner);
         boolean seen = falls != Biome.Precipitation.NONE, rain = level.isRaining(), thunder = level.isThundering();
         if (!looked) { looked = true; raining = rain; rainSpoken = rain && seen; thunderSpoken = thunder && seen; }
         if (rain) endedUntil = 0;
@@ -41,16 +38,16 @@ final class CompanionWorldTalk {
     }
 
     /** What the biome lets fall on him: NONE under a roof or underground, in a desert, the Nether and the End. */
-    private Biome.Precipitation falls() {
+    private static Biome.Precipitation falls(CompanionEntity owner) {
         if (!(owner.level() instanceof ServerLevel level) || !CompanionInstantLines.underSky(level, owner)) return Biome.Precipitation.NONE;
         var at = owner.blockPosition();
         return level.getBiome(at).value().getPrecipitationAt(at);
     }
 
     /** A blast within his hearing (CompanionInstantLines.blown), before its damage is dealt. */
-    void heardBlast() { blastAt = owner.level().getGameTime(); }
+    void heardBlast(long now) { blastAt = now; }
 
-    void answerBlast(CompanionSocial social) {
+    void answerBlast(CompanionEntity owner, CompanionSocial social) {
         if (blastAt < 0) return;
         long now = owner.level().getGameTime();
         boolean fresh = now - blastAt <= 5;

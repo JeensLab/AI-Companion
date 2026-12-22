@@ -18,6 +18,7 @@ final class CompanionSocial {
     long jokeWalkUntil;
     private boolean initialized;
     private int timeBand = -1;
+    final CompanionWorldTalk world = new CompanionWorldTalk();
     private boolean attacked;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
@@ -30,8 +31,7 @@ final class CompanionSocial {
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
     final CompanionGrumble grumble = new CompanionGrumble();
-    final CompanionWorldTalk world;
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); world = new CompanionWorldTalk(owner); }
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
 
     boolean approachForJoke() {
         if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
@@ -152,14 +152,14 @@ final class CompanionSocial {
     }
     void tick() {
         tickUrgent();
-        world.answerBlast(this);
+        world.answerBlast(owner, this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
         int band = owner.level().isDay() ? 0 : 1;
         if (!environmentInitialized) { timeBand = band; environmentInitialized = true; }
         // Ahead of the time of day: a thunderstorm darkens the sky into «night», and his own word on it is to take the slot.
-        world.look(this);
+        world.look(owner, this);
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);

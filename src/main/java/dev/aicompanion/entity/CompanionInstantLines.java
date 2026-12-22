@@ -173,6 +173,6 @@ public final class CompanionInstantLines {
         var at = blast.center();
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(SIGHT),
                 companion -> companion.position().distanceToSqr(at) <= SIGHT * SIGHT))
-            companion.social.world.heardBlast();
+            companion.social.world.heardBlast(level.getGameTime());
     }
 }
