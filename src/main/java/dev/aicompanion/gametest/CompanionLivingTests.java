@@ -4,11 +4,15 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.*;
 import dev.aicompanion.entity.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.BlockItemStateProperties;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.properties.SlabType;
@@ -78,6 +82,63 @@ public final class CompanionLivingTests {
             helper.assertTrue(companion.craftItemResult("minecraft:wooden_sword", 1).success() && companion.actionAnimation() != 0, "Crafting pose missing");
         });
         helper.runAtTickTime(40, () -> { helper.assertTrue(companion.actionAnimation() == 0 && count(companion, Items.WOODEN_SWORD) == 1, "Crafting did not complete or pose stuck"); helper.succeed(); });
+    }
+    @GameTest(template = "tall_tree")
+    public static void aBedAndADoorStandWithBothHalves(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); companion.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.WHITE_BED)); companion.setItem(1, new ItemStack(Items.OAK_DOOR));
+        var placedBed = companion.placeBlockResult("minecraft:white_bed");
+        helper.assertTrue(placedBed.success(), placedBed.message());
+        // Both halves are read from the world: the foot and the head, then the lower and the upper one.
+        var bed = found(helper, Blocks.WHITE_BED);
+        helper.assertTrue(bed.size() == 2, "Halves of the bed: " + bed);
+        var placedDoor = companion.placeBlockResult("minecraft:oak_door");
+        helper.assertTrue(placedDoor.success(), placedDoor.message());
+        var door = found(helper, Blocks.OAK_DOOR);
+        helper.assertTrue(door.size() == 2 && door.get(1).equals(door.get(0).above()), "Halves of the door: " + door);
+        helper.assertTrue(count(companion, Items.WHITE_BED) == 0 && count(companion, Items.OAK_DOOR) == 0, "Not spent from the bag");
+        helper.succeed();
+    }
+    @GameTest(template = "tall_tree")
+    public static void noRoomForTheSecondHalfSpendsNothing(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); companion.setNoAi(true);
+        // One free cell beside him and stone everywhere else: a single block fits there, a bed or a door does not.
+        for (int x = 12; x <= 20; x++) for (int z = 12; z <= 20; z++) for (int y = 1; y <= 4; y++)
+            if (!(x == 16 && z == 16 && y <= 2) && !(x == 17 && z == 16 && y == 1)) helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        // Over it a top slab: his eyes still see under it into the cell, the upper half of a door has no room.
+        helper.setBlock(new BlockPos(17, 2, 16), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        companion.setItem(0, new ItemStack(Items.WHITE_BED)); companion.setItem(1, new ItemStack(Items.OAK_DOOR)); companion.setItem(2, new ItemStack(Items.COBBLESTONE));
+        var bed = companion.placeBlockResult("minecraft:white_bed");
+        var door = companion.placeBlockResult("minecraft:oak_door");
+        helper.assertTrue(!bed.success() && !door.success(), bed.message() + " / " + door.message());
+        helper.assertTrue(count(companion, Items.WHITE_BED) == 1 && count(companion, Items.OAK_DOOR) == 1
+                && helper.getBlockState(new BlockPos(17, 1, 16)).isAir(), "Something was spent or left standing");
+        helper.assertTrue(companion.placeBlockResult("minecraft:cobblestone").success(), "The one free cell is not usable at all");
+        helper.succeed();
+    }
+    @GameTest(template = "tall_tree")
+    public static void aPlacedBlockKeepsTheDataOfItsItem(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper); companion.setNoAi(true);
+        ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(java.util.List.of(new ItemStack(Items.DIAMOND, 64))));
+        shulker.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("loot"));
+        ItemStack hive = new ItemStack(Items.BEEHIVE);
+        hive.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(BeehiveBlock.HONEY_LEVEL, 5));
+        companion.setItem(0, shulker); companion.setItem(1, hive);
+        helper.assertTrue(companion.placeBlockResult("minecraft:shulker_box").success(), companion.getLastTaskResult());
+        var box = (net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity) helper.getLevel().getBlockEntity(found(helper, Blocks.SHULKER_BOX).getFirst());
+        helper.assertTrue(count(box, Items.DIAMOND) == 64 && box.getCustomName() != null, "In the box: " + count(box, Items.DIAMOND) + ", name " + box.getCustomName());
+        helper.assertTrue(companion.placeBlockResult("minecraft:beehive").success(), companion.getLastTaskResult());
+        var placed = helper.getLevel().getBlockState(found(helper, Blocks.BEEHIVE).getFirst());
+        helper.assertTrue(placed.getValue(BeehiveBlock.HONEY_LEVEL) == 5, "The honey is gone: " + placed);
+        helper.succeed();
+    }
+    /** The cells of this kind round the middle of the floor, the lowest first. */
+    private static java.util.List<BlockPos> found(GameTestHelper helper, net.minecraft.world.level.block.Block block) {
+        BlockPos middle = helper.absolutePos(new BlockPos(16, 1, 16));
+        return BlockPos.betweenClosedStream(middle.offset(-5, 0, -5), middle.offset(5, 4, 5))
+                .filter(pos -> helper.getLevel().getBlockState(pos).is(block)).map(BlockPos::immutable)
+                .sorted(java.util.Comparator.comparingInt((BlockPos pos) -> pos.getY())).toList();
     }
     @GameTest(template = "tall_tree", timeoutTicks = 220)
     public static void distantWorkHasBoundedTickingChunkLeasesAndReleasesThem(GameTestHelper helper) {
