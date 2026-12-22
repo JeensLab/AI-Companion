@@ -191,6 +191,55 @@ public final class CompanionWholeStockTests {
         h.succeed();
     }
 
+    /** A number limits the order only when it is bound to it; a part is asked about only when he clearly keeps one. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void onlyABoundNumberLimitsTheZero(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The counts of the steps the words leave of one «give all the iron» zero; none: he is asked.
+        String[][] orders = {
+                {"отдай всё железо, ничего не оставляй", "0"}, {"отдай всё железо, чтобы ничего не осталось", "0"},
+                {"отдай всё оставшееся железо", "0"}, {"отдай всё железо, что я оставил в сундуке", "0"},
+                {"оставь меня в покое и отдай всё железо", "0"}, {"отдай всё железо, а уголь оставь себе", "0"},
+                {"отдай всё железо и иди на 5 блоков", "0"}, {"отдай всё железо из 2 сундуков за 3 минуты", "0"},
+                {"отдай всё железо игроку Nurik 77", "0"}, {"отдай всё железо, у меня осталось 2 слитка", "0"},
+                {"отдай всё железо, не больше 5", "5"}, {"отдай всё железо, максимум двадцать", "20"},
+                {"отдай всё железо, 10 штук", "10"}, {"отдай всё железо, 5", "5"}, {"отдай пару стаков железа", "128"},
+                {"отдай 3000 железа", "640"},
+                {"отдай всё железо кроме 5"}, {"отдай половину железа"}, {"отдай часть железа"}, {"отдай почти всё железо"},
+                {"отдай всё железо, оставь себе немного"}, {"отдай всё железо, но придержи десяток"},
+                {"отдай всё железо за вычетом 5"}, {"дай мне 5 железа, всё остальное себе"},
+                {"отдай немного железа"}, {"дай горсть железа"}, {"отдай треть железа"}, {"отдай четверть железа"},
+                {"отдай 50% железа"}, {"отдай 0,5 стака железа"}, {"отдай 0 железа"}, {"отдай ноль железа"}, {"отдай нуль железа"}};
+        for (String[] order : orders) {
+            var reply = zero(order[0], "give_items", "minecraft:iron_ingot");
+            String counts = reply.actions().stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(order.length > 1 ? order[1] : "")) wrong.add("«" + order[0] + "» -> " + reply.actions());
+            // His question is not the model's words: an order answered by it is not refused.
+            if (order.length == 1 && OpenRouterClient.wordsRefused(order[0], true, reply)) wrong.add("«" + order[0] + "»: the question is lost");
+        }
+        // More than one step carries goes in several, as a number of the model does.
+        Object[][] split = {{"сделай 128 досок", "craft_item", "minecraft:oak_planks", "64 64"},
+                {"забери 200 железа из сундука", "take_items", "minecraft:iron_ingot", "64 64 64 8"}};
+        for (Object[] c : split) {
+            var steps = zero((String) c[0], (String) c[1], (String) c[2]).actions();
+            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[3])) wrong.add("«" + c[0] + "» -> " + steps);
+        }
+        // A zero beside another step with its own number: each keeps its own.
+        Object[][] pairs = {
+                {"отдай всё золото и 5 железа", "give_items", "minecraft:gold_ingot", 0, "give_items", "minecraft:iron_ingot", 5},
+                {"сделай из всех брёвен доски и 4 палки", "craft_item", "minecraft:oak_planks", 0, "craft_item", "minecraft:stick", 4},
+                {"забери всё железо и стак угля из сундука", "take_items", "minecraft:iron_ingot", 0, "take_items", "minecraft:coal", 64},
+                {"дай всё железо и одну кирку", "give_items", "minecraft:iron_ingot", 0, "give_items", "minecraft:iron_pickaxe", 1}};
+        for (Object[] c : pairs) {
+            var steps = List.of(step((String) c[1], (String) c[2], (int) c[3]), step((String) c[4], (String) c[5], (int) c[6]));
+            var plan = apply((String) c[0], steps);
+            if (!plan.equals(steps)) wrong.add("«" + c[0] + "» -> " + plan);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     /** The model's answer with a zero, read by the codec, then held against the player's words. */
     private static CompanionReply zero(String words, String type, String item) {
         return CompanionPlanRequirements.apply(words, new CompanionReply("Ок", decode(type, item, EVERY)));

@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -45,26 +46,36 @@ final class CompanionWholeStockOrder {
     private static final Pattern EVERY_WORD = Pattern.compile("(?U)\\b(?:все|всю|весь)\\b");
     private static final Pattern NOT = Pattern.compile("(?U)\\bне\\b");
 
-    /** Something stays with him or is left out: how much, no rule here can tell. */
-    private static final Pattern REMAINDER = Pattern.compile("(?U)\\b(?:кроме|остав(?!а)\\p{L}*|почти|половин\\p{L}*|часть|не (?:все|всю|весь))\\b"
-            + "|\\bчтоб\\p{L}*\\b.*\\bостал\\p{L}*|\\bпусть\\b.*\\bостан\\p{L}*");
+    private static final String AMOUNT = "(?:\\d+|половин\\p{L}*|немного|чуть\\p{L}*|несколько|часть)";
+    /** He clearly keeps a part: how much is left for the step, no rule here can tell. Read after {@link #digits}. */
+    private static final Pattern KEPT = Pattern.compile("(?U)\\b(?:кроме|половин\\p{L}*|часть|почти (?:все|всю|весь)|не (?:все|всю|весь)|без \\d+|за исключением|за вычетом|минус)\\b"
+            + "|\\bсебе (?:остальн\\p{L}*|" + AMOUNT + ")\\b|\\b(?:остальное|" + AMOUNT + ") себе\\b"
+            // «Стак оставь», «оставь себе пару»: not «оставайся», «оставшееся», «что я оставил».
+            + "|\\b(?<!\\bя )(?:остав(?!а|ш)|придерж)\\p{L}*(?:\\s+\\p{L}+){0,2}\\s+" + AMOUNT + "\\b|\\b" + AMOUNT + "(?:\\s+\\p{L}+){0,2}\\s+(?:остав(?!а|ш)|придерж)\\p{L}*"
+            + "|\\b(?:чтоб\\p{L}*|пусть)\\b[^,]*(?:\\b" + AMOUNT + "\\b[^,]*\\bоста[лн]|\\bоста[лн]\\p{L}*[^,]*\\b" + AMOUNT + "\\b)");
     /** «А себе возьми немного»: said as an order of its own, still a limit on what he hands over. */
-    private static final Pattern FOR_HIMSELF = Pattern.compile("(?U)\\bсебе\\s+(?:возьми|бери|забери)\\b|\\b(?:возьми|бери|забери)\\s+себе\\b");
+    private static final Pattern FOR_HIMSELF = Pattern.compile("(?U)\\b(?:себе (?:возьми|бери|забери)|(?:возьми|бери|забери) себе) " + AMOUNT + "\\b");
+    /** A number bound to the order; a craft's also stands between its verb and «из всех». */
+    private static final Pattern BOUND = Pattern.compile("(?U)\\b(?<!до )(\\d+)\\s*(?:штук[уи]?|шт|куск\\p{L}*|хватит)\\b"
+            + "|\\b(?:штук|не больше|не более|максимум|только|хватит|все|всю|весь) (\\d+)\\b|(?:^|,)\\s*(\\d+)\\s*(?=,|$)");
+    private static final Pattern BETWEEN = Pattern.compile("(?U)\\b(?:" + CRAFT_WORDS + ")\\b[^,]*?\\b(\\d+)\\b[^,]*?\\bиз (?:всех|всего|всей)\\b");
     /** A limit with no number {@link CompanionNumbers} reads. */
-    private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:стак|стака|стаку|стаком|стопку|стопка|стопкой|несколько|немного|чуть\\p{L}*|кус(?:ок|ка|очек)|штук\\p{L}*"
+    private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:несколько|немного|чуть\\p{L}*|горсть|малость|треть|четверть|кус(?:ок|ка|очек)|штук\\p{L}*"
             + "|шести|семи|восьми|девяти|десяти|двадцати|тридцати|сорока|пятидесяти|двумя|тремя"
             + "|семьдесят|восемьдесят|девяносто|двести|триста|тысяч\\p{L}*)\\b");
+    /** A zero, a fraction or a share: never the whole stock without «всё». Coordinates hold a zero among numbers. */
+    private static final Pattern NOT_A_COUNT = Pattern.compile("(?U)(?<![\\d.,])(?<!\\d )0(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль)\\b|\\d[.,]\\d|\\d\\s*%");
     /** «Из 2 сундуков» counts the chests, not the thing. */
-    private static final Pattern CONTAINERS = Pattern.compile("(?U)\\b(?:\\d+|двух|трех|обоих)\\s+(?:сундук|печ|бочк)\\p{L}*");
-    private static final Pattern FROM = Pattern.compile("(?U)\\bиз\\s+(?:всех\\s+)?(\\d+|\\p{L}+)");
-    private static final Pattern EVERY_BEFORE = Pattern.compile("(?U)\\b(?:все|всю|весь)\\s+(?=(\\d+|\\p{L}+))");
+    private static final Pattern CONTAINERS = Pattern.compile("(?U)\\b(?:\\d+|обоих)\\s+(?:\\p{L}+\\s+)?(?:сундук|печ|бочк)\\p{L}*");
+    private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
+    private static final Pattern DIGITS = Pattern.compile("\\d+");
     /** Where one order of a compound request may end and another begin. */
     private static final Pattern SEPARATOR = Pattern.compile("(?U)[.!?;,]|\\b(?:потом|затем|и|а)\\b");
     private static final Pattern ANY_ORDER = verbs(CRAFT_WORDS + "|" + GIVE.pattern().substring(4) + "|" + TAKE.pattern().substring(4)
             + "|(?:до|да)буд\\p{L}*|накопай\\p{L}*|выкопай\\p{L}*|копай\\p{L}*|сруби\\p{L}*|наруби\\p{L}*|переплав\\p{L}*|пожарь|сложи\\p{L}*|убери|положи|собери|набери");
     /** «И отдай мне»: a verb with no thing of its own goes with the order before it. */
     private static final Pattern BARE = Pattern.compile("(?U)(?:\\s+(?:мне|нам|их|его|ее|это|тогда|пожалуйста))*\\s*$");
-    private static final String ASK = "Сколько именно? Скажи числом, сколько сделать, отдать или забрать, — пока ничего не трогаю.";
+    static final String ASK = "Сколько именно? Скажи числом, сколько сделать, отдать или забрать, — пока ничего не трогаю.";
 
     private CompanionWholeStockOrder() { }
 
@@ -84,21 +95,48 @@ final class CompanionWholeStockOrder {
         return orders;
     }
 
+    /** The amounts said in words written as digits: «двадцать пять» is 25, «два стака» 128, «пять шесть» stays two numbers. */
+    private static String digits(String words) {
+        var found = WORD.matcher(words).results().filter(word -> word.group().startsWith("пол") && word.group().endsWith("тора")
+                || CompanionNumbers.parse(word.group()).count() > 0).toList();
+        StringBuilder result = new StringBuilder();
+        int copied = 0;
+        for (int first = 0, next = 1; first < found.size(); first = next++) {
+            while (next < found.size() && found.get(next).start() == found.get(next - 1).end() + 1) next++;
+            int start = found.get(first).start(), end = found.get(next - 1).end();
+            int count = CompanionNumbers.parse(words.substring(start, end)).count();
+            result.append(words, copied, start).append(count > 0 ? String.valueOf(count) : found.subList(first, next).stream()
+                    .map(word -> String.valueOf(CompanionNumbers.parse(word.group()).count())).collect(Collectors.joining(" ")));
+            copied = end;
+        }
+        return result.append(words.substring(copied)).toString();
+    }
+
     /**
-     * The limit the player put on a step the model gave a zero: the number he said, {@link CompanionNumbers#UNCLEAR} when he limits
-     * it some other way or the number may be of something else, 0 when there is no limit.
+     * The limit the player put on a step the model gave a zero: the number bound to the order, {@link CompanionNumbers#UNCLEAR} when
+     * it is not clear how much, 0 when there is no limit. {@code claimed}: the numbers of the other steps of the plan.
      */
-    private static int limit(String words, boolean only) {
-        String value = CONTAINERS.matcher(words).replaceAll(" ");
+    private static int limit(String words, List<Integer> claimed, boolean craft, boolean several) {
+        // «Все стаки» is all of them, not «все 64».
+        String value = CONTAINERS.matcher(digits(words.replaceAll("(?U)\\b(все|всю) (?:стаки|стопки)\\b", "$1"))).replaceAll(" ");
+        for (int count : claimed) value = value.replaceFirst("(?U)\\b" + count + "\\b", " ");
+        boolean every = EVERY_WORD.matcher(value).find();
+        if (KEPT.matcher(value).find() || !every && NOT_A_COUNT.matcher(value).find()) return CompanionNumbers.UNCLEAR;
+        List<String> bound = new ArrayList<>(BOUND.matcher(value).results()
+                .map(match -> match.group(1) != null ? match.group(1) : match.group(2) != null ? match.group(2) : match.group(3)).toList());
+        if (craft) BETWEEN.matcher(value).results().forEach(match -> bound.add(match.group(1)));
+        // Several zeros: whose a number is cannot be told, unless it stands in a part with its own «всё».
+        if (several) return !bound.isEmpty() || Arrays.stream(value.split(",")).anyMatch(part -> !EVERY_WORD.matcher(part).find()
+                && (DIGITS.matcher(part).find() || VAGUE.matcher(part).find())) ? CompanionNumbers.UNCLEAR : 0;
+        // Beside «всё» any other number is of something else: distances, minutes, chests, a name.
+        List<String> said = !bound.isEmpty() || every ? bound : DIGITS.matcher(value).results().map(MatchResult::group).toList();
+        if (said.isEmpty()) return !every && VAGUE.matcher(value).find() ? CompanionNumbers.UNCLEAR : 0;
+        String number = said.getFirst();
         String head = withoutPurpose(value.split("(?U)\\b(?:на|для|под|чтобы?)\\b", 2)[0]);
-        int count = CompanionNumbers.parse(head).count();
-        if (count <= 0 && count != CompanionNumbers.UNCLEAR)
-            return VAGUE.matcher(value).find() || CompanionNumbers.parse(value).count() > 0 ? CompanionNumbers.UNCLEAR : 0;
-        // Several steps to one number, the number of the ingredient, or a number beside «всё»: not the amount for certain.
-        if (!only || FROM.matcher(head).results().anyMatch(match -> CompanionNumbers.parse(match.group(1)).count() > 0)) return CompanionNumbers.UNCLEAR;
-        String rest = EVERY_BEFORE.matcher(head.replaceAll("(?U)\\bиз (?:всех|всего|всей)\\b", " ")).replaceAll(
-                match -> CompanionNumbers.parse(match.group(1)).count() > 0 ? "" : match.group());
-        return EVERY_WORD.matcher(rest).find() ? CompanionNumbers.UNCLEAR : count;
+        // Two numbers, the number of the ingredient, or one said of what the thing is for.
+        if (said.stream().distinct().count() > 1 || value.matches("(?sU).*\\bиз (?:всех )?" + number + "\\b.*")
+                || bound.isEmpty() && !head.matches("(?sU).*\\b" + number + "\\b.*")) return CompanionNumbers.UNCLEAR;
+        return (int) Math.min(Long.parseLong(number), CompanionPlanCodec.MAX_CRAFT);
     }
 
     private static Pattern verbs(String words) { return Pattern.compile("(?U)\\b(?:" + words + ")\\b"); }
@@ -161,18 +199,25 @@ final class CompanionWholeStockOrder {
                 if (!negated && !follows) {
                     var mine = orders.stream().filter(order -> verb.matcher(order).find()).toList();
                     String words = String.join(", ", mine.isEmpty() ? orders : mine);
-                    if (REMAINDER.matcher(words).find() || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(plain).find()) return new CompanionReply(ASK, List.of());
-                    int limit = limit(words, decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())).count() == 1);
+                    var claimed = decoded.actions().stream().filter(other -> named(other) && other.count() > 0 && !other.item().equals(step.item()))
+                            .map(PlannedAction::count).toList();
+                    boolean several = decoded.actions().stream().filter(other -> named(other) && other.type().equals(step.type())
+                            && other.count() == PlannedAction.ALL_CARRIED).count() > 1;
+                    int limit = limit(words, claimed, craft, several);
+                    if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
+                        return new CompanionReply(ASK, List.of());
                     if (limit > 0) changed = withCount(step, limit);
-                    else if (limit == CompanionNumbers.UNCLEAR && keep) return new CompanionReply(ASK, List.of());
                 }
             } else if (follows || !exact && asked == 1 && meant) {
                 // The model's number for a «всё»: only when there is one step it can be about, and its own verb is in that clause.
                 changed = withCount(step, PlannedAction.ALL_CARRIED);
             }
             if (craft && changed.count() == PlannedAction.ALL_CARRIED) all.add(step.item());
-            result.add(changed);
+            // A hand-over goes in one order; a craft and a take in a stack each, as the codec splits the model's own number.
+            if ("give_items".equals(changed.type())) result.add(changed);
+            else CompanionPlanCodec.addStacks(result, changed);
         }
+        if (result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 

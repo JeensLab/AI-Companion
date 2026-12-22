@@ -355,7 +355,7 @@ public final class CompanionPlanCodec {
                 // «Скрафти 128 досок» (#105 UELYJ): steps of a stack each, the last one the rest, so the server plans a stack at a
                 // time as it always did — a step that falls short is the runner's «get it», with the stacks before it made.
                 if ("craft_item".equals(type) && count > 64) {
-                    for (int left = count; left > 0; left -= 64) result.add(new PlannedAction(type, 0, Math.min(64, left), item, slot, location));
+                    addStacks(result, new PlannedAction(type, 0, count, item, slot, location));
                     if (result.size() > MAX_STEPS) throw invalid();
                     continue;
                 }
@@ -469,6 +469,13 @@ public final class CompanionPlanCodec {
     }
 
     private static String clipped(String text) { return text.length() <= 200 ? text : text.substring(0, 200) + "…"; }
+
+    /** The step in steps of a stack each, the last one the rest; a count of a stack or less, «всё» too, is the step itself. */
+    static void addStacks(List<PlannedAction> result, PlannedAction step) {
+        if (step.count() <= 64) result.add(step);
+        else for (int left = step.count(); left > 0; left -= 64)
+            result.add(new PlannedAction(step.type(), step.seconds(), Math.min(64, left), step.item(), step.slot(), step.location()));
+    }
 
     /** Why the plan was refused, for the journal only (plan_rejected); null when the error carries none. */
     public static String reason(Throwable error) {
