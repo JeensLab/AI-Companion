@@ -15,11 +15,17 @@ import net.minecraft.nbt.CompoundTag;
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
  */
 final class CompanionParkedOrder {
-    /** {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig. */
-    record Parked(String action, String item, int remaining, String location, String dimension, int picked) {
+    /**
+     * {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig.
+     * {@code mined}, {@code dropsBefore}: of an order for all the ore, the blocks mined before the park and the drops carried at its start.
+     */
+    record Parked(String action, String item, int remaining, String location, String dimension, int picked, int mined, int dropsBefore) {
         /** An order for all the ore stays one: no number is left of it. */
         boolean all() { return remaining == PlannedAction.ALL_CARRIED; }
     }
+
+    /** The rest of an order for all that has nothing left to dig: its plan drops the step. */
+    private static final int DONE = -1;
 
     private static final Set<String> ACTIONS = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_wood", "mine_ore");
     private static final int MAX_REMAINING = 64;
@@ -33,6 +39,8 @@ final class CompanionParkedOrder {
     private long parkedAt;
     /** The dig was put aside with a plan: it waits for «продолжай» and gives the plan's first step its count. */
     private boolean forPlan;
+    /** The part of an order for all put aside that the next start of its ore goes on from. */
+    private Parked carried;
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
@@ -54,7 +62,7 @@ final class CompanionParkedOrder {
         CompanionWork work = owner.work;
         // A dig of the errand's world is not put aside: what is left of it belongs to a world he is about to leave (a stop ends it).
         if (!enabled || !work.isActive() || owner.errand.away() || owner.goals.ownsWork(owner.activeWorkId()) || owner.autonomy.running()) return false;
-        Parked rest = restOf(work);
+        Parked rest = restOf(work, forPlan);
         if (rest == null) return false;
         String line = "Отложил " + work.jobName() + " — вернусь после.";
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
@@ -70,7 +78,7 @@ final class CompanionParkedOrder {
     }
 
     /** What is left of the job, counted from the bag and the world as they are now; null for a job that is not put aside. */
-    private Parked restOf(CompanionWork work) {
+    private Parked restOf(CompanionWork work, boolean forPlan) {
         boolean digging = owner.gatheringLogs || owner.gatheringDirt;
         String location = work.insideHouse ? "inside_house" : "near_player";
         return switch (work.job) {
@@ -78,11 +86,17 @@ final class CompanionParkedOrder {
             case BREAK, FOUNDATION -> null;
             case STONE -> rest("gather_stone", "", work.wantedStone - (owner.collectedStone() - work.stoneCollectedBefore), location);
             case ORE -> {
-                // While iron is got for its pickaxe the order's own ore and number wait in goalOre.
-                var ore = work.goalOre != null ? work.goalOre : work.ore;
-                yield (work.goalOre != null ? work.goalOreWanted : work.oreWanted) == CompanionOreMining.ALL
-                        ? new Parked("mine_ore", "minecraft:" + ore.key() + "_ore", PlannedAction.ALL_CARRIED, location, dimension(), owner.planProgress("mine_ore"))
-                        : rest("mine_ore", work.requestedItem, work.oreWanted - work.oreMined, location);
+                // While iron is got for its pickaxe the order's own ore and numbers wait in goalOre.
+                boolean iron = work.goalOre != null;
+                // Not requestedItem: it holds the pickaxe once one was made for the order.
+                String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
+                int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
+                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - work.oreMined, location);
+                // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
+                // would; in a plan its step goes.
+                boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
+                yield over && !forPlan ? null : new Parked("mine_ore", item, over ? DONE : PlannedAction.ALL_CARRIED, location, dimension(),
+                        owner.planProgress("mine_ore"), mined, iron ? work.goalOreDropsBefore : work.oreDropsBefore);
             }
             case WOOD -> rest("gather_wood", work.requestedItem, digging ? owner.logsRemaining : 0, location);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
@@ -92,7 +106,14 @@ final class CompanionParkedOrder {
     }
 
     private Parked rest(String action, String item, int remaining, String location) {
-        return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action));
+        return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action), 0, 0);
+    }
+
+    /** The part of an order for all of this ore that was put aside, once; null when there is none. */
+    Parked takeCarried(String item) {
+        Parked part = carried == null || !carried.item().equals(item) || !carried.dimension().equals(dimension()) ? null : carried;
+        if (part != null) carried = null;
+        return part;
     }
 
     /** What is left to dig now: the rest counted at the park less what he has picked up since (a drop that lay on the ground at the order). */
@@ -141,8 +162,10 @@ final class CompanionParkedOrder {
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
         }
+        carried = rest.all() ? rest : null;
         CompanionActionResult result = owner.startWork(rest.action(), rest.item(), left, rest.location());
         if (!result.success()) {
+            carried = null;
             owner.autonomySay(result.message(), false);
             return result;
         }
@@ -174,7 +197,7 @@ final class CompanionParkedOrder {
         if (result != null && result.status() != CompanionActionResult.Status.CANCELLED) owner.autonomySay(result.message(), false);
     }
 
-    void drop() { parked = null; plan = null; epoch++; }
+    void drop() { parked = carried = null; plan = null; epoch++; }
 
     boolean hasRest() { return parked != null || plan != null; }
 
@@ -209,7 +232,10 @@ final class CompanionParkedOrder {
             if (first != null) {
                 int left = leftOf(parked);
                 if (left < 1 && !parked.all()) steps.remove(at);
-                else steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
+                else {
+                    steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
+                    carried = parked.all() ? parked : null;
+                }
             }
             parked = null;
             forPlan = false;
@@ -271,12 +297,16 @@ final class CompanionParkedOrder {
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
         tag.putString("ParkedDimension", parked.dimension());
+        if (parked.all()) {
+            tag.putInt("ParkedMined", parked.mined());
+            tag.putInt("ParkedDropsBefore", parked.dropsBefore());
+        }
     }
 
     /** A save from before this existed has none of the tags: nothing is parked. */
     void load(CompoundTag tag) {
         enabled = !tag.contains("UrgentOrder") || tag.getBoolean("UrgentOrder");
-        parked = null;
+        parked = carried = null;
         resumedTask = 0;
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
@@ -286,7 +316,8 @@ final class CompanionParkedOrder {
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();
-        if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action));
+        if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),
+                tag.getInt("ParkedMined"), tag.getInt("ParkedDropsBefore"));
         parkedAt = owner.level().getGameTime() - PARK_GRACE_TICKS;
     }
 }

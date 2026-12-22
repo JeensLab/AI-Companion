@@ -209,17 +209,17 @@ public final class CompanionMineAllTests {
     public static void anOrderForAllFollowsAVeinNoFurtherThanItsZone(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         wall(h);
-        companion.setSearchRadius(8);
-        // Four blocks to the side and at most six along: z = 22 is the last one within eight of where the order starts.
-        for (int z = 19; z <= 25; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
-        List<BlockPos> vein = face(h, 2, 2, 19, 25);
+        companion.moveTo(h.absoluteVec(new net.minecraft.world.phys.Vec3(16.5, 1, 4.5)));
+        // Four blocks to the side: z = 19 is the last one within the sixteen of where the order starts.
+        h.setBlock(new BlockPos(20, 1, 23), Blocks.STONE);
+        List<BlockPos> vein = face(h, 2, 2, 16, 23);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         h.succeedWhen(() -> {
             done(h, companion);
             String said = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && said.contains("Добыл 4 блока "), "Result: " + said);
-            for (BlockPos ore : vein) h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) == ore.getZ() > 22, "Wrong at " + ore);
+            for (int i = 0; i < vein.size(); i++) h.assertTrue(h.getBlockState(vein.get(i)).is(Blocks.IRON_ORE) == i >= 4, "Wrong at " + vein.get(i));
         });
     }
 
@@ -228,7 +228,6 @@ public final class CompanionMineAllTests {
     public static void aPickaxeWornOutKeepsWhatAnOrderForAllMined(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         wall(h);
-        companion.setSearchRadius(8);
         face(h, 2, 2, 14, 19);
         ItemStack worn = new ItemStack(Items.STONE_PICKAXE);
         worn.setDamageValue(worn.getMaxDamage() - 2);

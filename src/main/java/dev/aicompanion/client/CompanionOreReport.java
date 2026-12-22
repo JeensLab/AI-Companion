@@ -1,0 +1,89 @@
+package dev.aicompanion.client;
+
+import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionOre;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** What the reports of ore steps mean (ticket 52): why nothing more was dug, and the kinds of «всю руду» that gave nothing. */
+final class CompanionOreReport {
+    private static final Pattern DUG = Pattern.compile("Добыл (\\d+) блок\\p{L}* «([^»]+)»");
+
+    private CompanionOreReport() { }
+
+    static boolean forAll(PlannedAction action) { return action.type().equals("mine_ore") && action.count() == PlannedAction.ALL_CARRIED; }
+
+    /**
+     * «Всю руду» is an order for each kind: one that gave nothing does not stop the plan while another kind is still to come or has
+     * already brought ore. {@code reports}: the lines of the steps before, a null where one is still awaited.
+     */
+    static boolean oneKindGaveNothing(PlannedAction action, CompanionActionResult result, List<PlannedAction> later, List<String> reports) {
+        return forAll(action) && result.message().startsWith("Добыл 0 блоков «")
+                && (later.stream().anyMatch(CompanionOreReport::forAll) || reports.stream().anyMatch(CompanionOreReport::broughtOre));
+    }
+
+    private static boolean broughtOre(String line) {
+        var dug = line == null ? null : DUG.matcher(line);
+        return dug != null && dug.find() && !dug.group(1).equals("0");
+    }
+
+    /** Why he got no more of the ore, from the line of its step; «больше … рядом не нашёл» when it names no other reason. */
+    static String why(String line, CompanionOre.Kind kind) {
+        String what = kind == null ? "руды" : kind.genitive;
+        boolean spring = line.toLowerCase(Locale.ROOT).contains("родник") && !dev.aicompanion.CompanionFailureMessages.mentionsLava(line);
+        return spring ? "у остальной рядом родник, а заткнуть нечем"
+                : line.contains("заткнуть нечем") ? "у остальной лава рядом, а заткнуть её нечем — нужен булыжник или земля"
+                : line.contains("лавопад") ? "у остальной рядом лавопад, пробкой его не остановить"
+                : line.contains("над лавой") ? "остальная руда над лавой, добыча бы сгорела"
+                : line.contains("рядом лава") ? "остальная у лавы, туда не полез"
+                // Which ore (stream 29.11, #268): «до остальной» named none.
+                : line.contains("безопасного хода") ? "до остальной " + (kind == null ? "" : "руды («" + kind.oreName + "») ") + "не докопаться безопасно"
+                : "больше " + what + " рядом не нашёл";
+    }
+
+    /** The spoken end of a plan with an order for all the ore that went through: what was dug, why nothing more, what gave nothing. */
+    static String ofAll(String report) {
+        int blocks = 0;
+        boolean noMore = false;
+        Set<String> mined = new LinkedHashSet<>(), reasons = new LinkedHashSet<>();
+        List<String> missing = new ArrayList<>();
+        for (String line : report.split("\n")) {
+            var dug = DUG.matcher(line);
+            if (!dug.find()) continue;
+            String name = dug.group(2);
+            var kind = java.util.Arrays.stream(CompanionOre.Kind.values()).filter(value -> value.oreName.equals(name)).findFirst().orElse(null);
+            if (kind == null) continue;
+            int count = Integer.parseInt(dug.group(1));
+            // Without the list of the bag: what lies there («ведро лавы») is no reason.
+            int bag = line.lastIndexOf(" В сумке: ");
+            String said = bag < 0 ? line : line.substring(0, bag), why = why(said, kind);
+            boolean nothingElse = why.startsWith("больше");
+            if (count == 0) {
+                missing.add(nothingElse ? capital(kind.genitive) + " не нашёл." : capital(kind.word) + " нашёл, но " + why + ".");
+                continue;
+            }
+            blocks += count;
+            mined.add(kind.genitive);
+            if (said.contains("остальную руду оставил")) reasons.add("Сумка забита, остальную оставил.");
+            else if (said.contains("Кирки не осталось")) reasons.add("Кирки не осталось, новую сделать не получилось.");
+            else if (!nothingElse) reasons.add(capital(why) + ".");
+            else noMore |= said.contains("Больше доступной руды");
+        }
+        String still = report.contains("Наверх пока не выбрался") ? " Я пока внизу, в своём ходе." : "";
+        if (blocks == 0) return "С рудой закончил." + still;
+        String what = String.join(" и ", mined);
+        List<String> spoken = new ArrayList<>();
+        spoken.add(blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + CompanionDialogue.blocks(blocks) + " руды.");
+        if (reasons.isEmpty() && noMore) reasons.add("Больше доступной рядом нет.");
+        spoken.addAll(reasons);
+        spoken.addAll(missing);
+        return String.join(" ", spoken) + still;
+    }
+
+    private static String capital(String text) { return Character.toUpperCase(text.charAt(0)) + text.substring(1); }
+}

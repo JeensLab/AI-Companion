@@ -221,7 +221,10 @@ public final class CompanionPlanRunner {
         if (parked.status() == Status.PARKED && parked.evidence() != null) port.own(parked.evidence().workId());
         return port.state(action).thenCompose(now -> {
             List<PlannedAction> later = run.plan.subList(index + 1, run.plan.size());
-            Verdict verdict = decide(action, attempt, before, now, later, retried, run.recoveries, port.cancelled());
+            Verdict judged = decide(action, attempt, before, now, later, retried, run.recoveries, port.cancelled());
+            Verdict verdict = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
+                    && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports)
+                    ? new Verdict(Decision.CONTINUE, null, "no_ore_of_this_kind") : judged;
             if (verdict.decision() == Decision.PARK) {
                 PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                 boolean inChain = run.obtain != null && index < run.obtainEnd;
