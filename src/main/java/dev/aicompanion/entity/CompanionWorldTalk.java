@@ -9,6 +9,7 @@ import net.minecraft.world.level.biome.Biome;
  * gets one word, its thunder one more; a word his pacing refuses waits for a later look. A blast is heard by its event and
  * answered on his next tick, when it is known whom it hurt. Nothing is saved: after a load, or a long while with talking off,
  * what is already on or over is no news.
+ * The player may switch all of it off; what was on or waiting then is no news later.
  */
 final class CompanionWorldTalk {
     /** How long after the rain stops the word on it may still wait. */
@@ -16,9 +17,24 @@ final class CompanionWorldTalk {
     /** A look comes every forty ticks; after a longer break than this what he saw before it says nothing. */
     private static final int LOOK_BROKEN = 200;
     private boolean raining, rainSpoken, thunderSpoken;
-    private long lookedAt = -1, endedUntil, blastAt = -1, nextBlast;
+    private long lookedAt = -1, endedUntil, blastAt = -1, blastSaidAt = -1;
+    private boolean on = true;
+
+    /** Saved with him and kept over a death (CompanionEntityNbt), so a new body keeps to it before the client's next sync. */
+    static final String KEY = "WorldComments";
+
+    void configure(boolean on) {
+        this.on = on;
+        if (!on) { lookedAt = -1; blastAt = -1; }
+    }
+
+    void save(net.minecraft.nbt.CompoundTag tag) { tag.putBoolean(KEY, on); }
+
+    /** An old save has no record: on. */
+    void load(net.minecraft.nbt.CompoundTag tag) { configure(!tag.contains(KEY) || tag.getBoolean(KEY)); }
 
     void look(CompanionEntity owner, CompanionSocial social) {
+        if (!on) return;
         var level = owner.level();
         long now = level.getGameTime();
         var falls = falls(owner);
@@ -49,7 +65,7 @@ final class CompanionWorldTalk {
     }
 
     /** A blast within his hearing (CompanionInstantLines.blown), before its damage is dealt. */
-    void heardBlast(long now) { blastAt = now; }
+    void heardBlast(long now) { if (on) blastAt = now; }
 
     void answerBlast(CompanionEntity owner, CompanionSocial social) {
         if (blastAt < 0) return;
@@ -58,7 +74,9 @@ final class CompanionWorldTalk {
         blastAt = -1;
         var player = owner.getOwnerPlayer();
         // A blast that hurt him or the player is no matter for a remark.
-        if (!fresh || now < nextBlast || player == null || owner.hurtTime > 0 || player.hurtTime > 0) return;
-        if (social.say(CompanionInstantLines.Event.BLAST)) nextBlast = now + CompanionInstantLines.Event.BLAST.gap;
+        // The player's pause between remarks, in percent, stretches or shortens this one too, at once.
+        boolean early = blastSaidAt >= 0 && now < blastSaidAt + (long) CompanionInstantLines.Event.BLAST.gap * owner.murmurIntervalPercent() / 100;
+        if (!fresh || early || player == null || owner.hurtTime > 0 || player.hurtTime > 0) return;
+        if (social.say(CompanionInstantLines.Event.BLAST)) blastSaidAt = now;
     }
 }

@@ -112,6 +112,9 @@ public final class CompanionInstantLines {
         return Character.toUpperCase(said.charAt(0)) + said.substring(1);
     }
 
+    /** Whether he speaks of the weather and of a blast (the player's setting). */
+    public static void setWorldComments(CompanionEntity companion, boolean on) { companion.social.world.configure(on); }
+
     /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
     public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }
 

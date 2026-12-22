@@ -5,6 +5,7 @@ import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.client.CompanionWarningTurns;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionInstantLines;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -42,6 +43,7 @@ public final class CompanionWorldTalkTests {
     private record Rig(CompanionEntity companion, ServerPlayer player) { }
 
     private static boolean rainBefore, thunderBefore;
+    private static long dayBefore;
 
     @BeforeBatch(batch = "world_talk_came_out")
     public static void cameOutDry(ServerLevel level) { remember(level); weather(level, false, false); }
@@ -77,6 +79,21 @@ public final class CompanionWorldTalkTests {
     public static void foundIndoorsRain(ServerLevel level) { remember(level); weather(level, true, true); }
     @AfterBatch(batch = "world_talk_found_indoors")
     public static void foundIndoorsEnd(ServerLevel level) { restore(level); }
+
+    @BeforeBatch(batch = "world_talk_switch")
+    public static void switchDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    @AfterBatch(batch = "world_talk_switch")
+    public static void switchEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
+
+    @BeforeBatch(batch = "world_talk_switch_waiting")
+    public static void switchWaitingDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    @AfterBatch(batch = "world_talk_switch_waiting")
+    public static void switchWaitingEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
+
+    @BeforeBatch(batch = "world_talk_blast_interval")
+    public static void intervalDry(ServerLevel level) { remember(level); noon(level); weather(level, false, false); }
+    @AfterBatch(batch = "world_talk_blast_interval")
+    public static void intervalEnd(ServerLevel level) { level.setDayTime(dayBefore); restore(level); }
 
     @GameTest(template = "empty", batch = "world_talk_came_out", timeoutTicks = 200, skyAccess = true)
     public static void rainFoundOnComingOutOfCoverIsSaidOnceInASpell(GameTestHelper h) {
@@ -321,6 +338,67 @@ public final class CompanionWorldTalkTests {
         h.succeed();
     }
 
+    /** The player's switch, with talking on his own left on; the save and load of each look keeps it. */
+    @GameTest(template = "empty", batch = "world_talk_switch", timeoutTicks = 300, skyAccess = true)
+    public static void withTheWorldWordsOffHeSpeaksOfNeitherAndSavesNoneForLater(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.startSequence()
+                .thenExecute(() -> look(h, c)).thenIdle(5)
+                .thenExecute(() -> {
+                    CompanionInstantLines.setWorldComments(c, false);
+                    weather(h.getLevel(), true, true); look(h, c);
+                }).thenIdle(5)
+                .thenExecute(() -> { silent(h, c, 0, "Spoke of the storm with the switch off"); blast(h, c, 0, 24, 0); }).thenIdle(3)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Spoke of a blast with the switch off");
+                    // The rest of his speech is not the switch's.
+                    TntBlock.explode(h.getLevel(), h.absolutePos(new BlockPos(19, 1, 16)));
+                    h.getLevel().getEntitiesOfClass(PrimedTnt.class, new AABB(h.absolutePos(new BlockPos(19, 1, 16))).inflate(2)).forEach(PrimedTnt::discard);
+                    h.assertTrue(c.socialSequence() == 1, "No TNT warning with the switch off: " + c.socialObservation());
+                }).thenIdle(70)
+                .thenExecute(() -> { CompanionInstantLines.setWorldComments(c, true); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> { silent(h, c, 1, "A word put off until the switch was on again"); blast(h, c, 0, 24, 0); }).thenIdle(3)
+                .thenExecute(() -> { said(h, c, 2, Event.BLAST); weather(h.getLevel(), false, false); look(h, c); }).thenIdle(5)
+                .thenExecute(() -> said(h, c, 3, Event.RAIN_OVER))
+                .thenSucceed();
+    }
+
+    /** Switched off and on again between two looks: a word his pacing held back and a blast just heard are both forgotten. */
+    @GameTest(template = "empty", batch = "world_talk_switch_waiting", timeoutTicks = 100, skyAccess = true)
+    public static void aWordStillWaitingWhenTheSwitchGoesOffIsDropped(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.startSequence()
+                .thenExecute(() -> look(h, c)).thenIdle(5)
+                .thenExecute(() -> { weather(h.getLevel(), true, false); look(h, c, 20 * 60); }).thenIdle(5)
+                .thenExecute(() -> {
+                    silent(h, c, 0, "Spoke over his own pause");
+                    blast(h, c, 0, 24, 0);
+                    CompanionInstantLines.setWorldComments(c, false);
+                    CompanionInstantLines.setWorldComments(c, true);
+                    look(h, c);
+                }).thenIdle(5)
+                .thenExecute(() -> silent(h, c, 0, "A word from before the switch went off"))
+                .thenSucceed();
+    }
+
+    /** The pause between two words on a blast follows the player's setting of the pause between remarks, at once. */
+    @GameTest(template = "empty", batch = "world_talk_blast_interval", timeoutTicks = 1500, skyAccess = true)
+    public static void theNextWordOnABlastWaitsAsLongAsThePlayerSet(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        int[] before = new int[1];
+        h.startSequence().thenIdle(5)
+                .thenExecute(() -> blast(h, c, 0, 24, 0)).thenIdle(3)
+                .thenExecute(() -> { said(h, c, 1, Event.BLAST); c.setMurmurIntervalPercent(25); }).thenIdle(620)
+                .thenExecute(() -> { before[0] = c.socialSequence(); blast(h, c, 0, 24, 0); }).thenIdle(3)
+                .thenExecute(() -> {
+                    said(h, c, before[0] + 1, Event.BLAST);
+                    c.setMurmurIntervalPercent(400);
+                }).thenIdle(620)
+                .thenExecute(() -> { before[0] = c.socialSequence(); blast(h, c, 0, 24, 0); }).thenIdle(3)
+                .thenExecute(() -> silent(h, c, before[0], "A word on a blast well inside the long pause"))
+                .thenSucceed();
+    }
+
     /** A blast that breaks nothing, at an offset from him. */
     private static void blast(GameTestHelper h, CompanionEntity c, double dx, double dy, double dz) {
         Vec3 at = c.position().add(dx, dy, dz);
@@ -363,6 +441,9 @@ public final class CompanionWorldTalkTests {
     }
 
     private static void remember(ServerLevel level) { rainBefore = level.isRaining(); thunderBefore = level.isThundering(); }
+
+    /** A long scene must not cross dusk: his own word on the night would be counted too. */
+    private static void noon(ServerLevel level) { dayBefore = level.getDayTime(); level.setDayTime(6000); }
 
     private static void restore(ServerLevel level) { weather(level, rainBefore, thunderBefore); CompanionFixtureCleanup.afterAtomicTests(level); }
 

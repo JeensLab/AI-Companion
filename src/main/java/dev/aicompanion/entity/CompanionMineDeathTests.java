@@ -54,6 +54,29 @@ public final class CompanionMineDeathTests {
         h.succeed();
     }
 
+    /** The switch of his words on the weather and a blast goes through a death too. */
+    @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
+    public static void aNewBodyKeepsTheWorldCommentsSettingOfTheOneWhoDied(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        CompanionEntity dead = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
+        dead.setOwnerId(player.getUUID());
+        CompanionInstantLines.setWorldComments(dead, false);
+        dead.die(h.getLevel().damageSources().generic());
+        CompoundTag memory = CompanionMemorial.get(h.getLevel().getServer()).returned(player.getUUID());
+        CompanionEntity back = h.spawn(AICompanionMod.COMPANION.get(), 4, 2, 4);
+        back.inheritMemory(memory);
+        CompoundTag saved = new CompoundTag();
+        back.addAdditionalSaveData(saved);
+        h.assertTrue(saved.contains(CompanionWorldTalk.KEY) && !saved.getBoolean(CompanionWorldTalk.KEY),
+                "The new body lost the setting: " + saved.get(CompanionWorldTalk.KEY));
+        // A save from before the switch has it on.
+        saved.remove(CompanionWorldTalk.KEY);
+        back.readAdditionalSaveData(saved);
+        back.addAdditionalSaveData(saved);
+        h.assertTrue(saved.getBoolean(CompanionWorldTalk.KEY), "A save without the switch is not on");
+        h.succeed();
+    }
+
     /** The setting for naming a monster goes through a death: the new body does not name one in the seconds before the client's sync. */
     @GameTest(batch = "mine_core", template = "empty", timeoutTicks = 100)
     public static void aNewBodyKeepsTheFoeCallSettingOfTheOneWhoDied(GameTestHelper h) {
