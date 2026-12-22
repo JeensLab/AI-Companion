@@ -33,6 +33,8 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.structures.BuriedTreasurePieces;
 import net.minecraft.world.level.levelgen.structure.structures.StrongholdPieces;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -535,6 +537,20 @@ public final class CompanionIronDoorTests {
         theDoorSetDownByThePlayerStands(h, () -> inPrisonHall(h));
     }
 
+    /** The same after he set down 256 other iron doors far from the cell. Review of a2294031: the oldest record gave way and the door was broken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anIronDoorOfThePlayersStaysHisAfterManyOtherDoors(GameTestHelper h) {
+        theDoorSetDownByThePlayerStands(h, () -> inPrisonHall(h), owner -> {
+            var level = h.getLevel();
+            for (int i = 0; i < 256; i++) {
+                BlockPos at = h.absolutePos(new BlockPos(i % 16, 30, i / 16)); // high above: not a building round the cell
+                level.setBlock(at, Blocks.IRON_DOOR.defaultBlockState(), 2 | 16);
+                CompanionEvents.onBlockPlaced(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, at), level.getBlockState(at.below()), owner));
+                level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
+            }
+        });
+    }
+
     /** A door in a prison hall, but not where the world makes one, is a player's whoever set it down and whenever: nothing recorded, not broken. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void anIronDoorElsewhereInAPrisonHallIsNeverBroken(GameTestHelper h) {
@@ -557,7 +573,9 @@ public final class CompanionIronDoorTests {
         h.runAfterDelay(400, h::succeed);
     }
 
-    private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure) {
+    private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure) { theDoorSetDownByThePlayerStands(h, structure, owner -> {}); }
+
+    private static void theDoorSetDownByThePlayerStands(GameTestHelper h, Runnable structure, java.util.function.Consumer<ServerPlayer> then) {
         CompanionEntity c = arena(h, 0);
         h.setBlock(DOOR, Blocks.AIR);
         h.setBlock(DOOR.above(), Blocks.AIR);
@@ -572,6 +590,7 @@ public final class CompanionIronDoorTests {
                 new BlockHitResult(Vec3.atCenterOf(floor).add(0, .5, 0), Direction.UP, floor, false));
         h.assertTrue(result.consumesAction() && h.getBlockState(DOOR).getBlock() instanceof DoorBlock, "The door was not set down: " + result);
         h.assertTrue(turnedAsTheWorlds(h.getBlockState(DOOR)), "The door is not turned as the world's, the record is not needed: " + h.getBlockState(DOOR));
+        then.accept(owner);
         placeOwner(h, owner, OWNER_X);
         h.onEachTick(() -> {
             h.assertTrue(doorStands(h), "The door the player set down was broken");

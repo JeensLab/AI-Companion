@@ -172,14 +172,19 @@ public final class CompanionIronDoors {
         if (!(c.level() instanceof ServerLevel level) || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return false;
         BlockState made = structures.get(lower.asLong());
         if (made == null) {
-            var start = level.structureManager().getStructureWithPieceAt(lower, holder -> holder.is(BuiltinStructures.STRONGHOLD));
-            made = !start.isValid() ? Blocks.AIR.defaultBlockState() : start.getPieces().stream().filter(piece -> piece.getType() == StructurePieceType.STRONGHOLD_PRISON_HALL)
-                    .map(piece -> madeDoor(piece, lower)).filter(door -> !door.isAir()).findFirst().orElse(Blocks.AIR.defaultBlockState());
+            made = worldsDoor(level, lower);
             if (structures.size() >= 64) structures.remove(structures.keySet().iterator().next());
             structures.put(lower.asLong(), made);
         }
         return !made.isAir() && state.is(made.getBlock()) && state.getValue(DoorBlock.FACING) == made.getValue(DoorBlock.FACING)
                 && state.getValue(DoorBlock.HINGE) == made.getValue(DoorBlock.HINGE);
+    }
+
+    /** The door a stronghold's prison hall here is made with in the cell {@code lower}, air when there is none. */
+    static BlockState worldsDoor(ServerLevel level, BlockPos lower) {
+        var start = level.structureManager().getStructureWithPieceAt(lower, holder -> holder.is(BuiltinStructures.STRONGHOLD));
+        return !start.isValid() ? Blocks.AIR.defaultBlockState() : start.getPieces().stream().filter(piece -> piece.getType() == StructurePieceType.STRONGHOLD_PRISON_HALL)
+                .map(piece -> madeDoor(piece, lower)).filter(door -> !door.isAir()).findFirst().orElse(Blocks.AIR.defaultBlockState());
     }
 
     /**
