@@ -101,6 +101,10 @@ public final class OpenRouterConfig {
             .comment("How long he waits between remarks of his own, in percent of the usual pause (100 = as designed, 200 = twice as rare).")
             .translation("config.aicompanion.murmur_interval_percent")
             .defineInRange("murmurIntervalPercent", 100, 25, 400);
+    public static final ModConfigSpec.BooleanValue WORLD_COMMENTS = BUILDER
+            .comment("A ready word on rain, snow, a thunderstorm, lightning, its end and a blast nearby, with no model request. Off: none of these, nor the rain as a topic for the model; the fuse warnings stay.")
+            .translation("config.aicompanion.world_comments")
+            .define("worldComments", true);
     public static final ModConfigSpec.BooleanValue FOE_CALL = BUILDER
             .comment("Call out a monster he newly sees by name («Зомби!») and glance at it, with no model request. Off: neither the word nor the glance; «Сзади!» and the fuse warnings stay.")
             .translation("config.aicompanion.foe_call")
