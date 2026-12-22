@@ -24,7 +24,10 @@ import java.util.stream.Stream;
  */
 public final class CompanionTaskQueue {
     public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, BLOCKED, CANCELLED, WAITING }
-    public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) { }
+    public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
+        /** Still to be done: running, at its furnace or in line. */
+        public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
+    }
     public record Result(String report, boolean success) { }
     /**
      * What happens to a parked batch when its owning task ends. Called outside the queue lock. A batch is settled at most

@@ -992,16 +992,16 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
     private static boolean answerGoOn(String action, String text, String trace) {
-        if (!"companion goal resume".equals(action)) return false;
+        if (!"companion goal resume".equals(action) || dev.aicompanion.entity.CompanionGoOn.namesGoal(text)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
         var playerId = client.player.getUUID();
         var world = client.level;
-        boolean running = CompanionActionExecutor.tasks().stream().anyMatch(task -> task.status() == CompanionTaskQueue.Status.RUNNING);
+        boolean queued = CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open);
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
-            String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, running);
+            String answer = player == null ? null : dev.aicompanion.entity.CompanionGoOn.answer(player, queued);
             client.execute(() -> {
                 if (client.level != world) return;
                 if (answer != null) {
@@ -1010,6 +1010,7 @@ public final class CompanionChatScreen extends Screen {
                     addVoiceReply(answer, trace, "local_go_on");
                     return;
                 }
+                // ponytail: an order sent in the tick the server took to answer is dropped too; hold the queue for the question if that is ever seen.
                 CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
                 OpenRouterClient.recordPlayerOrder(text);
                 runLocalCommand(action, trace);

@@ -7,24 +7,34 @@ import net.minecraft.server.level.ServerPlayer;
  * drops the plans in the queue for the command: with an answer nothing of his is touched, without one the command goes its usual way.
  */
 public final class CompanionGoOn {
+    private static final String NEVER_STOPPED = "Я и не бросал.";
+
     private CompanionGoOn() { }
 
-    /** His answer, or null when he is idle or something was put aside. {@code running}: a plan runs in the client's queue (it may be between two steps). */
-    public static String answer(ServerPlayer player, boolean running) {
+    /** «Вернись к цели», «продолжай цель»: the player means the goal, whatever he does now. */
+    public static boolean namesGoal(String text) { return text.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*\\bцел(ь|и|ью)\\b.*"); }
+
+    /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
+    public static String answer(ServerPlayer player, boolean queued) {
         CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
         if (c == null || waits(player, c)) return null;
-        // The work of the plan, not a deed of his own that the plan's next step takes over.
-        if (c.hasActiveWorkOrder() && !c.autonomy().running() && c.level() == player.level()) return "Я и не бросал. " + CompanionWhereGoing.now(c, player);
-        return running ? "Я и не бросал." : null;
+        // The player's order, not a deed of his own or his walk to bed.
+        if (!c.busyForOrders()) return queued ? NEVER_STOPPED : null;
+        boolean named = c.level() == player.level() && (c.work.isActive() || c.isGatheringTask());
+        return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
     }
 
-    /** A long goal or the pickaxe order that stands still, for «продолжай» to set going again. A dig or a plan put aside is dropped by the next order, so beside running work there is none. */
+    /**
+     * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), a long goal or
+     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it.
+     */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
+        if (c.autonomy().halted() || c.parked.hasRest()) return true;
         CompanionGoals.State order = c.goals().state();
         if (c.goals().outstanding()) return order != CompanionGoals.State.ACTIVE && order != CompanionGoals.State.PAUSED_COMBAT;
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         CompanionAgendaData.Goal goal = data.active(player.getUUID());
         if (goal == null || !goal.state().outstanding()) return data.deferred(player.getUUID()) != null;
-        return goal.state() != CompanionAgenda.State.ACTIVE && goal.state() != CompanionAgenda.State.PAUSED_DANGER;
+        return !goal.state().suppressesDeeds();
     }
 }
