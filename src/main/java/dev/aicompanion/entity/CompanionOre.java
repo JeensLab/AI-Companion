@@ -215,7 +215,10 @@ public final class CompanionOre {
      * Ore he sees: an open face turned to his eyes (a neighbour he can see through; lava is no such neighbour), and a ray to the middle of that
      * face that no block and no lava stops, within {@link #SIGHT}. Water is clear. Ore behind rock is not seen. {@code rays[0]} counts the rays cast.
      */
-    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int[] rays) {
+    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int[] rays) { return visible(level, eye, pos, SIGHT, rays); }
+
+    /** The same sight as far as {@code reach} blocks (CompanionBuildingSight looks farther than for ore). */
+    static boolean visible(ServerLevel level, Vec3 eye, BlockPos pos, int reach, int[] rays) {
         Vec3 middle = pos.getCenter();
         for (Direction side : Direction.values()) {
             BlockPos next = pos.relative(side);
@@ -224,7 +227,7 @@ public final class CompanionOre {
                     || (eye.x - middle.x) * side.getStepX() + (eye.y - middle.y) * side.getStepY() + (eye.z - middle.z) * side.getStepZ() <= .5) continue;
             // Ends just outside the face, so the ray never grazes the ore itself.
             Vec3 face = middle.add(side.getStepX() * .52, side.getStepY() * .52, side.getStepZ() * .52);
-            if (eye.distanceToSqr(face) > SIGHT * SIGHT) continue;
+            if (eye.distanceToSqr(face) > reach * reach) continue;
             rays[0]++;
             if (!stopped(level, eye, face)) return true;
         }
