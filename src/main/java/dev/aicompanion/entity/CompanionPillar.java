@@ -396,7 +396,7 @@ public final class CompanionPillar {
     public void forgetPlan() { if (plannedOnly()) clearColumn(); }
     /** The supports stay in the world as blocks anybody may take, and the column is forgotten: he could not come back for them. Nothing is refunded. */
     public void abandon() {
-        supports.clear();
+        CompanionPillarPlan.clearSupports(this);
         failureReason = "Опоры оставил на месте: вернуться за ними не вышло";
         clearColumn();
     }
@@ -509,7 +509,7 @@ public final class CompanionPillar {
             ItemStack hand = owner.getMainHandItem();
             BlockState state = ((BlockItem) hand.getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) return fail("Не удалось поставить опору");
-            owner.rememberPlaced(jumpCell);
+            CompanionPillarPlan.rememberSupport(this, level, jumpCell);
             supports.add(new Support(jumpCell.immutable(), state, false));
             owner.animateAction(1, jumpCell, hand);
             hand.shrink(1);
@@ -607,7 +607,7 @@ public final class CompanionPillar {
         // The budget is per support (reset at each one taken): six stones with a wooden pickaxe take longer than one budget.
         if (cleanupTicks > MAX_ATTEMPT_TICKS && settled) {
             // Another player may now be using this soil. Leave it without issuing any refund; keep the help line for the order.
-            supports.clear();
+            CompanionPillarPlan.clearSupports(this);
             failureReason = DESCENT_HELP + ": не все опоры удалось убрать";
             owner.work.warnPillar(failureReason);
             owner.workStatus(failureReason);
@@ -618,16 +618,16 @@ public final class CompanionPillar {
         while (!supports.isEmpty()) {
             Support highest = supports.getLast();
             if (!level.hasChunkAt(highest.pos())) return false;
-            if (highest.borrowed()) {
+            if (highest.borrowed() || CompanionPillarPlan.laidByPlayer(this, level, highest.pos())) {
                 // The player replaced this support with a block of his own (even the same block): leave it where it stands.
-                supports.removeLast();
+                CompanionPillarPlan.popSupport(this);
                 triedStands.clear();
                 cleanupTicks = 0;
                 cooldown = 5;
                 continue;
             }
             if (level.getBlockState(highest.pos()) == highest.state()) break;
-            supports.removeLast();
+            CompanionPillarPlan.popSupport(this);
             triedStands.clear();
         }
         if (supports.isEmpty()) {
@@ -661,7 +661,7 @@ public final class CompanionPillar {
                     failureReason = DESCENT_HELP + ": опоры под чужим блоком недоступны";
                     owner.work.warnPillar(failureReason);
                     owner.workStatus(failureReason);
-                    supports.clear();
+                    CompanionPillarPlan.clearSupports(this);
                     clearColumn();
                     return true;
                 }
@@ -676,7 +676,7 @@ public final class CompanionPillar {
         if (!CompanionPillarPlan.canDrop(this, highest.state())) {
             // The pickaxe is gone (broken, or taken): by hand the block would vanish without a drop. It stays where it is.
             owner.putToolAway();
-            supports.clear();
+            CompanionPillarPlan.clearSupports(this);
             failureReason = "Опоры оставил на месте: нечем их забрать";
             clearColumn();
             return true;
@@ -684,7 +684,7 @@ public final class CompanionPillar {
         if (!breaking.tick(level, pos)) return false;
         if (!CompanionPillarPlan.breakAndStore(this, level, pos, highest.state())) return false;
         breaking.reset();
-        supports.removeLast();
+        CompanionPillarPlan.popSupport(this);
         triedStands.clear();
         cleanupTicks = 0;
         cooldown = 5;
@@ -769,7 +769,7 @@ public final class CompanionPillar {
     }
     public void load(CompoundTag tag) {
         clearColumn();
-        supports.clear();
+        supports.clear(); CompanionPillarPlan.reconcilePinned(this);
         left.clear();
         if (!tag.contains("PillarBase", Tag.TAG_LONG)) return;
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
@@ -783,7 +783,7 @@ public final class CompanionPillar {
             Block block = BuiltInRegistries.BLOCK.get(id);
             if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
-            supports.add(new Support(pos.immutable(), block.defaultBlockState(), entry.contains("Borrowed") && entry.getBoolean("Borrowed")));
+            CompanionPillarPlan.addLoadedSupport(this, new Support(pos.immutable(), block.defaultBlockState(), entry.getBoolean("Borrowed") || owner.level() instanceof ServerLevel level && CompanionPillarPlan.laidByPlayer(this, level, pos)));
         }
         requestCleanup();
     }

@@ -42,6 +42,8 @@ final class CompanionRecovery {
     private BlockPos checkedIntent;
     private long nextRouteCheck;
     private boolean missing;
+    /** Ticks he stands before a way is looked for, and before the rescue starts. */
+    private static final int ASK_AFTER = 20, DUE = 60;
     /** Cutting steps up a wall: the direction kept while it works, the step being taken, and steps that failed. */
     private boolean climbing;
     private Direction stairDirection;
@@ -74,6 +76,13 @@ final class CompanionRecovery {
         playerHeights[slot] = player.getY();
         if (top - player.getY() >= 8) playerFell = true;
         else if (player.getY() >= owner.getY() - 1.25) playerFell = false;
+    }
+    private static boolean near(java.util.Collection<BlockPos> cells, BlockPos at) { return at != null && cells.stream().anyMatch(cell -> cell.distSqr(at) <= 2); }
+    /** Ends a rescue whose way led to one of these cells (give or take a drift), not one towards the player or elsewhere. */
+    void cancelTowards(java.util.Collection<BlockPos> cells) {
+        // Nor is such a thing still meant: the watch would start digging towards it again.
+        if (near(cells, owner.movementIntent)) owner.movementIntent(null);
+        if (active && !exitingToPlayer && near(cells, destination)) cancel();
     }
     void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); }
     void load(CompoundTag tag) { playerFell = tag.getBoolean("PlayerFell"); } // absent in older saves: false
@@ -112,21 +121,26 @@ final class CompanionRecovery {
                 && owner.getEyePosition().distanceToSqr(intent.getCenter()) <= 4.5 * 4.5
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), intent);
     }
-    /** A real route search, once a second per destination: an idle navigation alone is not a missing way. */
+    /**
+     * A real route search, once a second per destination: an idle navigation alone is not a missing way. Not asked in the first
+     * second he stands: the rescue needs three, and mining picks a new stone sooner than that, with no way into any of them (each
+     * was a search to the end of its budget). Until answered the way counts as missing, but never up to the start of a rescue.
+     */
     private boolean routeMissing(BlockPos intent) {
+        if (stalled < ASK_AFTER) return true;
         long now = owner.level().getGameTime();
         if (!intent.equals(checkedIntent) || now >= nextRouteCheck) {
             int busy = owner.work.route.busyAnswers();
             boolean none = owner.work.route.toCells(java.util.Set.of(intent), 1) == null;
             // This tick's cells went elsewhere: not an answer, asked again next tick.
-            if (owner.work.route.busyAnswers() != busy) return missing;
+            if (owner.work.route.busyAnswers() != busy) return missing && intent.equals(checkedIntent) || stalled < DUE - 1;
             checkedIntent = intent.immutable(); nextRouteCheck = now + 20;
             missing = none;
         }
         return missing;
     }
     boolean canStart() {
-        return !active && owner.level().getGameTime() >= retryAfter && stalled >= 60 && owner.canRecoverRoute() && owner.onGround();
+        return !active && owner.level().getGameTime() >= retryAfter && stalled >= DUE && owner.canRecoverRoute() && owner.onGround();
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
@@ -497,6 +511,7 @@ final class CompanionRecovery {
         if (!owner.canStoreDrops(drops)) { owner.putToolAway(); stop(false); return; }
         if (!theirs(level, digTarget) && safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
             CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); owner.dropHarvest(digTarget, drops); dug++;
+            owner.loot.broke(digTarget);
         }
         owner.putToolAway();
         breaking.reset(); digTarget = null;

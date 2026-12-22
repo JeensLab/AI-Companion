@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
  * The planning of a column: the feet it may stand at, the steps it asks, the cells it must be clear through, the soil it takes.
  * Split from the climb itself so both stay within the size budget; the climb calls it and keeps the state it moves.
  */
-final class CompanionPillarPlan {
+public final class CompanionPillarPlan {
     private CompanionPillarPlan() { }
 
     /**
@@ -487,6 +487,57 @@ final class CompanionPillarPlan {
     static boolean playerNatural(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
         return pillar.owner.getOwnerId() != null
                 && CompanionPlayerBuilds.get(level.getServer()).placedNatural(pillar.owner.getOwnerId(), level).test(pos);
+    }
+
+    /** Remember a support the companion has just placed as his own, clearing any older player block mark in that cell. */
+    public static void rememberSupport(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        pillar.owner.rememberPlaced(pos);
+        if (pillar.owner.getOwnerId() != null) {
+            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+            builds.forgetSupport(pillar.owner.getOwnerId(), level, pos);
+            builds.pinSupport(pillar.owner.getOwnerId(), level, pos);
+        }
+    }
+
+    /** Drop the top support now gone, releasing its pinned cell from the player's build history. */
+    static void popSupport(CompanionPillar pillar) {
+        if (pillar.supports.isEmpty()) return;
+        BlockPos pos = pillar.supports.removeLast().pos();
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level)
+            CompanionPlayerBuilds.get(level.getServer()).unpinSupport(pillar.owner.getOwnerId(), level, pos);
+    }
+
+    /** Drop every active support, releasing all their pinned cells. */
+    static void clearSupports(CompanionPillar pillar) {
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level) {
+            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+            for (CompanionPillar.Support support : pillar.supports)
+                builds.unpinSupport(pillar.owner.getOwnerId(), level, support.pos());
+        }
+        pillar.supports.clear();
+    }
+
+    /** Restore one saved support and pin its cell so a later player replacement cannot be evicted before cleanup. */
+    static void addLoadedSupport(CompanionPillar pillar, CompanionPillar.Support support) {
+        pillar.supports.add(support);
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level)
+            CompanionPlayerBuilds.get(level.getServer()).pinSupport(pillar.owner.getOwnerId(), level, support.pos());
+    }
+
+    /** Release pins left by columns the saved pillar no longer carries. */
+    static void reconcilePinned(CompanionPillar pillar) {
+        if (pillar.owner.getOwnerId() == null || !(pillar.owner.level() instanceof ServerLevel level)) return;
+        var active = new java.util.HashSet<Long>();
+        for (CompanionPillar.Support support : pillar.supports) active.add(support.pos().asLong());
+        CompanionPlayerBuilds.get(level.getServer()).reconcilePinned(pillar.owner.getOwnerId(), level, active);
+    }
+
+    /** Whatever natural block or stone the player has actually set at this cell: a support found so on load is his. */
+    static boolean laidByPlayer(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        if (pillar.owner.getOwnerId() == null) return false;
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(pillar.owner.getOwnerId(), level).test(pos)
+                || builds.placedStone(pillar.owner.getOwnerId(), level).test(pos);
     }
 
     static boolean keepsLeaves(ServerLevel level, BlockPos target) {
