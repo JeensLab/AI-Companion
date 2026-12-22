@@ -63,5 +63,6 @@
   "config.aicompanion.replant_saplings": "Саженцы на месте срубленных деревьев",
   "config.aicompanion.right_tool_for_block": "Инструмент под блок при ломании",
   "config.aicompanion.build_way": "Строить себе путь к недоступному",
-  "config.aicompanion.players_chests": "Класть в сундуки игрока"
+  "config.aicompanion.players_chests": "Класть в сундуки игрока",
+  "config.aicompanion.thinking_sound": "«Хм», пока думает"
 }
