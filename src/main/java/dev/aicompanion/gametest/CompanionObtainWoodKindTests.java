@@ -163,14 +163,22 @@ public final class CompanionObtainWoodKindTests {
         h.succeed();
     }
 
-    /** A player's wall of oak logs is no oak standing near: the barrel is made of the birch that chopping would take. */
-    @GameTest(template = "tall_tree", batch = "woodKindWall")
-    public static void aLogWallIsNoWoodStandingNear(GameTestHelper h) {
-        CompanionEntity companion = setup(h);
-        trunk(h, NEAR_BIRCH, Blocks.OAK_LOG); trunk(h, FAR_OAK, Blocks.BIRCH_LOG);
-        for (int y = 0; y < 3; y++) h.setBlock(NEAR_BIRCH.above(y).east(), Blocks.OAK_PLANKS);
-        var plan = companion.obtainPlan("minecraft:barrel", 1);
-        h.assertTrue(plan.steps().contains(new CompanionObtain.Step("craft_item", "minecraft:birch_slab", 2)), "Barrel: " + plan);
+    /** The bench takes the spare birch log, not the planks the door asks for. */
+    @GameTest(template = "empty", batch = "woodKindLogBench")
+    public static void theBenchSparesTheDoorsOakWithABirchLogToUse(GameTestHelper h) {
+        var door = CompanionCrafting.plan(h.getLevel(), bag(new ItemStack(Items.OAK_PLANKS, 6), new ItemStack(Items.BIRCH_LOG, 1)), "minecraft:oak_door", 1, false);
+        h.assertTrue(door.success(), door.message());
+        h.succeed();
+    }
+
+    /** A slab is any wood: one left of another kind sends him after no tree. */
+    @GameTest(template = "empty", batch = "woodKindScrapSlab")
+    public static void aScrapSlabOfAnotherWoodIsNoReasonToFellOak(GameTestHelper h) {
+        var carried = bag(new ItemStack(Items.BIRCH_PLANKS, 12), new ItemStack(Items.MANGROVE_PLANKS, 6), new ItemStack(Items.OAK_SLAB, 1));
+        var plan = CompanionObtain.plan(h.getLevel(), carried, true, "minecraft:barrel", 1);
+        h.assertTrue(plan.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:barrel", 1))), "Barrel: " + plan);
+        var barrel = CompanionCrafting.plan(h.getLevel(), carried, "minecraft:barrel", 1, true);
+        h.assertTrue(barrel.success(), barrel.message());
         h.succeed();
     }
 

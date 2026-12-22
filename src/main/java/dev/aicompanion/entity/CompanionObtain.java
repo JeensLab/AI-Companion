@@ -297,6 +297,8 @@ public final class CompanionObtain {
             // ponytail: sticks over the count are not put back like planks, so two sibling recipes that each need sticks may ask a log too many;
             // credit them to the bag the same way if a shortage line or a plan is seen over-counting.
             case "minecraft:stick" -> { return need(PLANKS, ceil(count, 4) * 2, depth + 1); }
+            // Slabs of any wood are planks to the chain: the craft saws them itself, of whichever wood he then holds.
+            case CompanionWoodKeys.SLABS -> { return need(PLANKS, ceil(count, 6) * 3, depth + 1); }
             case "minecraft:dirt" -> { return addSplit("gather_dirt", "", count, 64); }
             case "minecraft:sand", "minecraft:red_sand", "minecraft:gravel" -> { return addSplit("gather_loose", key, count, 64); }
             case FLINT -> { return addSplit("gather_loose", key, count, FLINT_STEP); }   // gravel dug (and re-placed) until this much flint drops
@@ -542,10 +544,9 @@ public final class CompanionObtain {
         // recipe's own — no tree is cut for a bench the bag makes (BEDCR: planks and wool for a bed, and he went for wood).
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
-        // What any wood serves (planks, logs, sticks) is taken last: it must not eat what only one wood serves (an oak door, a birch slab).
-        int start = steps.size();
+        // What any wood serves (planks, logs, slabs, sticks) is taken last: it must not eat what only one wood serves (an oak door).
         for (var entry : List.copyOf(needed.entrySet())) {
-            if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals("minecraft:stick")) continue;
+            if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals(CompanionWoodKeys.SLABS) || entry.getKey().equals("minecraft:stick")) continue;
             if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
             needed.remove(entry.getKey());
         }
@@ -553,19 +554,9 @@ public final class CompanionObtain {
             boolean planks = CompanionWoodKeys.have(bag, PLANKS) >= needed.getOrDefault(PLANKS, 0) + 4;
             needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
         }
-        int taken = steps.size();
         for (var entry : needed.entrySet()) if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
-        gatherFirst(start, taken);
         if (large) bench = true;
         return add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);
-    }
-
-    /** Wood still to be chopped is chopped before anything is sawn: with no tree about, the planks he carries stay planks. */
-    private void gatherFirst(int start, int taken) {
-        List<Step> first = steps.subList(start, taken), then = steps.subList(taken, steps.size());
-        if (first.stream().anyMatch(step -> step.type().equals("craft_item")) && first.stream().allMatch(step -> step.type().equals("craft_item") || step.type().equals("gather_wood"))
-                && then.stream().allMatch(step -> step.type().equals("gather_wood")))
-            java.util.Collections.rotate(steps.subList(start, steps.size()), then.size());
     }
 
     /** Of the items an ingredient takes, the one already carried, else the one with the shortest chain; null if none can be got. */
@@ -582,9 +573,7 @@ public final class CompanionObtain {
         String best = null;
         int bestCost = Integer.MAX_VALUE;
         // Only six are tried, so what a skill takes straight from the world goes first: white wool among the sixteen a dyeing takes.
-        // Among slabs of several woods, all as long to get, the wood he carries goes first, then the one standing near.
-        List<String> ordered = options.stream().sorted(java.util.Comparator.comparing((String option) -> !direct(option))
-                .thenComparingInt(option -> CompanionWoodKeys.rank(option, bag, this::about))).toList();
+        List<String> ordered = options.stream().sorted(java.util.Comparator.comparing((String option) -> !direct(option))).toList();
         for (String option : ordered.subList(0, Math.min(ordered.size(), 6))) {
             var saved = save();
             int before = cost();
@@ -779,7 +768,7 @@ public final class CompanionObtain {
         String planks = CompanionWoodKeys.of(key, PLANKS), logs = CompanionWoodKeys.of(key, LOGS);
         if (planks != null) key = planks + "_planks";
         if (logs != null) key = CompanionWoodKeys.log(logs).toString();
-        return switch (key) { case LOGS -> "брёвна"; case PLANKS -> "доски"; case STONE -> "булыжник"; default -> name(BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))); };
+        return switch (key) { case LOGS -> "брёвна"; case PLANKS -> "доски"; case CompanionWoodKeys.SLABS -> "плиты"; case STONE -> "булыжник"; default -> name(BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))); };
     }
     private static String name(Item item) { return new ItemStack(item).getHoverName().getString(); }
     private static int ceil(int value, int by) { return (value + by - 1) / by; }

@@ -194,12 +194,12 @@ public final class CompanionCraftShortageTests {
      * two oak logs are lacking (task 153: the planner counts by the wood, so the number is said).
      */
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void otherPlanksInTheBagNameTheLogWithoutCount(GameTestHelper h) {
+    public static void otherPlanksInTheBagDoNotCountForAnOakDoor(GameTestHelper h) {
         shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-birch", counted(OAK_LOG_SHORT + ": нужно ещё 2."), new ItemStack(Items.BIRCH_PLANKS, 4));
     }
 
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void otherPlanksInTheBagNameTheLogWithoutCountForPlanks(GameTestHelper h) {
+    public static void otherPlanksInTheBagDoNotCountForOakPlanks(GameTestHelper h) {
         shortageWith(h, new PlannedAction("craft_item", 0, 8, "minecraft:oak_planks"), "gametest-planks-birch", counted(OAK_LOG_SHORT + ": нужно ещё 2."), new ItemStack(Items.BIRCH_PLANKS, 4));
     }
 
@@ -362,14 +362,13 @@ public final class CompanionCraftShortageTests {
     }
 
     /**
-     * Review of #397, round 7: no bench by, six oak planks. The planner makes the bench first and is then short of the door's oak planks; the count
-     * and the «брёвен» word are judged by that same bench-first plan. Before, they were planned with a bench, passed on the bag alone and said «брёвен».
+     * Review of #397, round 7: no bench by, six oak planks. They are the door's, so only the bench is lacking, and a log of any wood makes it
+     * (task 153: the bench takes the spare wood).
      */
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void noBenchSixOakPlanksJudgesTheLogWithTheBenchFirst(GameTestHelper h) {
+    public static void noBenchSixOakPlanksLacksALogOfAnyWoodForTheBench(GameTestHelper h) {
         shortageWith(h, false, new PlannedAction("craft_item", 0, 1, "minecraft:oak_door"), "gametest-door-no-bench-oak",
-                (t, report) -> t.assertTrue(report.contains("План остановлен: " + OAK_LOG_SHORT) && !report.contains("брёвен"), report),
-                new ItemStack(Items.OAK_PLANKS, 6));
+                counted("Не хватает брёвен: нужно ещё 1."), new ItemStack(Items.OAK_PLANKS, 6));
     }
 
     /**

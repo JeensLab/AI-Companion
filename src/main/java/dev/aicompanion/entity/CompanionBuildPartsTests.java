@@ -70,6 +70,18 @@ public final class CompanionBuildPartsTests {
         h.succeed();
     }
 
+    /** A composter takes slabs of any wood: in a house of spruce it sends him after spruce, not oak. */
+    @GameTest(template = "empty")
+    public static void aComposterInASpruceHouseIsMadeOfSpruce(GameTestHelper h) {
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
+        var required = new java.util.LinkedHashMap<net.minecraft.world.item.Item, Integer>();
+        required.put(Items.COMPOSTER, 1);
+        required.put(Items.SPRUCE_PLANKS, 4);
+        var round = new CompanionHouseMaterials(oleg).next(h.getLevel(), required);
+        h.assertTrue(round.lacking().isEmpty() && round.gather() != null && round.gather().raw().equals("logs:spruce"), "Round: " + round);
+        h.succeed();
+    }
+
     private static CompanionHouseMaterials materials(CompanionEntity owner) { return new CompanionHouseMaterials(owner); }
 
     // ---- scaffolding

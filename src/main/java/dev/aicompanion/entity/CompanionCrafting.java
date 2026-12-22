@@ -41,7 +41,7 @@ public final class CompanionCrafting {
     /** He stands at a stonecutter: its recipes are tried first (stairs one for one, not six for four). */
     private final boolean cutterNearby;
     private boolean usedCutter;
-    /** Planks the order's own recipes ask for by name (an oak fence): its sticks and bench take them last. */
+    /** Planks the order's own recipes ask for by name (an oak fence): its sticks and bench take any other wood first. */
     private final Set<Item> named = new HashSet<>();
 
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
@@ -329,7 +329,9 @@ public final class CompanionCrafting {
         for (ItemStack option : ingredient.getItems()) if (choices.stream().noneMatch(choice -> choice.is(option.getItem()))) {
             choices.add(option.copyWithCount(1));
         }
-        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) == 0 ? 2 : named.contains(choice.getItem()) ? 1 : 0));
+        // Carried first; where the order names a wood: other wood carried, then other planks sawn of a carried log, then the named ones.
+        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? named.contains(choice.getItem()) ? 2 : 0
+                : !named.isEmpty() && choice.is(ItemTags.PLANKS) && !named.contains(choice.getItem()) && sawable(bag, choice.getItem()) ? 1 : 3));
         Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
@@ -352,6 +354,12 @@ public final class CompanionCrafting {
             if (searches > MAX_SEARCH) break;
         }
         return false;
+    }
+
+    /** Whether the bag holds what one of the item's recipes starts from (a log, for planks). */
+    private boolean sawable(List<ItemStack> bag, Item item) {
+        return craftingFor(item).stream().anyMatch(holder -> holder.value().getIngredients().stream()
+                .anyMatch(ingredient -> bag.stream().anyMatch(stack -> !stack.isEmpty() && ingredient.test(stack))));
     }
 
     /** «1 X на камнерезе» four times over reads as «4 X на камнерезе»: the same step in a row is said once with the counts added. */

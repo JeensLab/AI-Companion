@@ -13,9 +13,10 @@ import java.util.Map;
 /**
  * Wood in CompanionObtain's chain. Planks and logs are counted by their wood («#planks/minecraft:oak»); the bare family
  * («#planks») is «any of them»: what a recipe that takes all planks asks for, and what a log of no named wood is sawn into.
+ * «#slabs» is a slab of any wood; a slab carried keeps its own id.
  */
 final class CompanionWoodKeys {
-    static final String LOGS = "#logs", PLANKS = "#planks";
+    static final String LOGS = "#logs", PLANKS = "#planks", SLABS = "#slabs";
 
     private static final String BAMBOO = "minecraft:bamboo";
 
@@ -48,8 +49,10 @@ final class CompanionWoodKeys {
     }
 
     private static boolean counts(String entry, String key) {
-        return entry.equals(key) || (key.equals(LOGS) || key.equals(PLANKS)) && entry.startsWith(key + "/");
+        return entry.equals(key) || key.equals(SLABS) && slab(entry) || (key.equals(LOGS) || key.equals(PLANKS)) && entry.startsWith(key + "/");
     }
+
+    private static boolean slab(String entry) { return entry.endsWith("_slab") && log(entry.substring(0, entry.length() - "_slab".length())) != null; }
 
     static int have(Map<String, Integer> bag, String key) {
         return bag.entrySet().stream().filter(entry -> counts(entry.getKey(), key)).mapToInt(Map.Entry::getValue).sum();
@@ -67,16 +70,7 @@ final class CompanionWoodKeys {
         return count - left;
     }
 
-    /** For a choice among wooden slabs: 0 — his wood (or no slab of a wood at all), 1 — its log stands near, 2 — neither. */
-    static int rank(String option, Map<String, Integer> bag, java.util.function.Predicate<Item> near) {
-        if (!option.endsWith("_slab")) return 0;
-        String wood = option.substring(0, option.length() - "_slab".length());
-        ResourceLocation log = log(wood);
-        if (log == null || have(bag, PLANKS + "/" + wood) > 0 || have(bag, LOGS + "/" + wood) > 0) return 0;
-        return near.test(BuiltInRegistries.ITEM.get(log)) ? 1 : 2;
-    }
-
-    /** What an ingredient takes, by key: one that takes planks (or logs) of several woods takes any wood. */
+    /** What an ingredient takes, by key: one that takes planks, logs or slabs of several woods takes any wood. */
     static List<String> options(ItemStack[] items, java.util.function.Function<Item, String> key) {
         List<String> options = new ArrayList<>();
         for (ItemStack option : items) { String found = key.apply(option.getItem()); if (!options.contains(found)) options.add(found); }
@@ -84,6 +78,10 @@ final class CompanionWoodKeys {
             if (options.stream().filter(option -> option.equals(family) || of(option, family) != null).count() < 2) continue;
             options.removeIf(option -> of(option, family) != null);
             if (!options.contains(family)) options.add(family);
+        }
+        if (options.stream().filter(CompanionWoodKeys::slab).count() > 1) {
+            options.removeIf(CompanionWoodKeys::slab);
+            options.add(SLABS);
         }
         return options;
     }
