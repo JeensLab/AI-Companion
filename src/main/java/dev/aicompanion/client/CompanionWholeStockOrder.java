@@ -93,13 +93,14 @@ final class CompanionWholeStockOrder {
             {":diamond", "алмаз(?:а|ы|ов)?"}, {":emerald", "изумруд(?:а|ы|ов)?"}, {":lapis_lazuli", "лазурит(?:а|ы|ов)?"},
             {":redstone", "редстоун(?:а|у)?"}, {":quartz", "кварц(?:а|у)?"}, {":cobblestone", "булыжник(?:а|ов)?"}, {":bread", "хлеб(?:а|ов)?"},
             {"food", "ед[ауы]"}};
-    private static final String UNITS = "(?:штук[уи]?|шт|куск\\p{L}*|слит(?:ок|ка|ков)|блок(?:а|ов)?)";
+    private static final String UNITS = "(?:штук[уи]?|шт|куск\\p{L}*|слит(?:ок|ка|ков|ки)|блок(?:а|ов)?)";
     private static final String LIMITS = "(?:только|не больше|не более|максимум|до)";
+    private static final String ADJECTIVE = "\\p{L}+(?:ых|их|ые|ие|ую|юю|ый|ий|ое|ее|ого|его|ой|ей)";
     /** A piece that is nothing but a limit, of the thing named before it: «…, 5 штук», «…, но не больше 5». */
     private static final Pattern ONLY_LIMIT = Pattern.compile("(?U)\\s*(?:(?:но|мне|нужно|надо|" + LIMITS + ")\\s+)*(\\d+)(?:\\s+" + UNITS
             + ")?(?:\\s+(?:хватит|достаточно))?\\s*");
-    /** What the words say of one thing when it is not a number: «всё», more than can be told, nothing at all. */
-    private static final int ALL_OF_IT = 0, WHOSE = -1, NOT_SAID = -2;
+    /** What the words say of one thing when it is not a number. */
+    private static final int ALL_OF_IT = 0, NOT_SAID = -1;
 
     private CompanionWholeStockOrder() { }
 
@@ -109,49 +110,39 @@ final class CompanionWholeStockOrder {
     }
 
     /**
-     * The amount said of this very thing (PR #471 review): a number bound to its name, {@link #ALL_OF_IT}, {@link #WHOSE} when a
-     * number of another thing may be meant for it too, {@link #NOT_SAID} when the words do not name it or say no amount.
+     * The amount said at this very thing (PR #471 review): a number bound to its name or {@link #ALL_OF_IT}; {@link #NOT_SAID} when
+     * the words do not name it, say no amount or say two. Only this speaks against the model: an amount said elsewhere is not its.
      */
     private static int said(String words, String item) {
         String name = nameOf(item);
         if (name == null) return NOT_SAID;
         Pattern own = Pattern.compile("(?U)\\b(?:" + name + ")\\b");
-        Pattern bound = Pattern.compile("(?U)\\b(\\d+)\\s+(?:" + UNITS + "\\s+)?(?:\\p{L}+(?:ых|их)\\s+)?(?:" + name + ")\\b"
+        Pattern bound = Pattern.compile("(?U)(?<!\\bиз )\\b(\\d+)\\s+(?:" + UNITS + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + name + ")\\b"
                 + "|\\b(?:" + name + ")\\s+(?:" + LIMITS + "\\s+)*(\\d+)(?=\\s*(?:$|" + UNITS + "\\b|хватит|достаточно))");
-        Set<String> things = new HashSet<>();
+        Pattern whole = Pattern.compile("(?U)\\b(?:все|всю|весь)\\s+(?:" + UNITS + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + name + ")\\b"
+                + "|\\b(?:" + name + ")\\s+(?:все|всю|весь)\\b");
         Set<Long> numbers = new HashSet<>();
-        boolean named = false, mine = false, all = false, shared = false;
-        int before = NOT_SAID; // of the last other thing: its «всё» or its number may go on to this one
+        boolean mine = false, all = false, others = false;
         for (String piece : SEPARATOR.split(words)) {
-            var found = Arrays.stream(NAMES).map(entry -> entry[1]).filter(noun -> Pattern.compile("(?U)\\b(?:" + noun + ")\\b").matcher(piece).find()).toList();
-            things.addAll(found);
-            if (found.isEmpty()) {
+            if (own.matcher(piece).find()) {
+                mine = true;
+                all |= whole.matcher(piece).find();
+                bound.matcher(piece).results().forEach(match -> numbers.add(Long.parseLong(match.group(1) != null ? match.group(1) : match.group(2))));
+            } else if (Arrays.stream(NAMES).anyMatch(other -> Pattern.compile("(?U)\\b(?:" + other[1] + ")\\b").matcher(piece).find())) {
+                others = true;
+                mine = false;
+            } else {
                 var limit = ONLY_LIMIT.matcher(piece);
-                if (mine && limit.matches()) {
-                    if (things.size() > 1) shared = true;
-                    else numbers.add(Long.parseLong(limit.group(1)));
-                }
-                continue;
+                if (mine && !others && limit.matches()) numbers.add(Long.parseLong(limit.group(1)));
             }
-            mine = own.matcher(piece).find();
-            boolean every = EVERY.matcher(piece).find();
-            if (!mine) {
-                before = every ? ALL_OF_IT : DIGITS.matcher(piece).find() ? WHOSE : before;
-                continue;
-            }
-            named = true;
-            all |= every;
-            bound.matcher(piece).results().forEach(match -> numbers.add(Long.parseLong(match.group(1) != null ? match.group(1) : match.group(2))));
         }
-        if (!named) return NOT_SAID;
-        if (shared || numbers.size() > 1) return WHOSE;
-        if (!numbers.isEmpty()) return (int) Math.min(numbers.iterator().next(), CompanionPlanCodec.MAX_CRAFT);
-        return all || before == ALL_OF_IT ? ALL_OF_IT : before == WHOSE ? WHOSE : NOT_SAID;
+        if (numbers.size() == 1) return (int) Math.min(numbers.iterator().next(), CompanionPlanCodec.MAX_CRAFT);
+        return numbers.isEmpty() && all ? ALL_OF_IT : NOT_SAID;
     }
 
     /** The request's words with the amounts as digits and the chests not counted. «Все стаки» is all of them, not «все 64». */
     private static String amounts(String words) {
-        return CONTAINERS.matcher(digits(words.replaceAll("(?U)\\b(все|всю) (?:стаки|стопки)\\b", "$1"))).replaceAll(" ");
+        return CONTAINERS.matcher(digits(words.replaceAll("(?U)\\b(все|всю) (?:стаки|стопки)\\b", "$1").replaceAll("(?U)\\bшт\\.", "шт"))).replaceAll(" ");
     }
 
     /** The request cut into orders; words with no order of their own stay with their neighbour. */
@@ -258,6 +249,10 @@ final class CompanionWholeStockOrder {
                 .filter(clause -> EVERY.matcher(clause).find()).toList();
         boolean exact = text.matches(CompanionPlanRequirements.NUMBER) || PARTIAL.matcher(text).find();
         // «Сколько сможешь», «максимум»: the model's zero is right without «всё».
+        for (String type : List.of("craft_item", "give_items", "take_items")) {
+            if (reordered(plain, decoded.actions().stream().filter(step -> named(step) && !ofCraft.test(step) && step.type().equals(type)).toList()))
+                return new CompanionReply(ASK, List.of());
+        }
         boolean asMany = CompanionNumbers.parse(EVERY_WORD.matcher(text).replaceAll(" ")).count() == CompanionNumbers.AS_MANY;
         Set<String> all = new HashSet<>();
         List<PlannedAction> result = new ArrayList<>();
@@ -289,14 +284,13 @@ final class CompanionWholeStockOrder {
                             && other.count() == PlannedAction.ALL_CARRIED).count() > 1;
                     int limit = limit(words, claimed, verb, several);
                     // A number or «всё» said of this very thing is not left to the numbers of the plan's other steps.
-                    int own = said(amounts(words), step.item());
+                    int own = sharedName(decoded, step) ? NOT_SAID : said(amounts(words), step.item());
                     if (limit != CompanionNumbers.UNCLEAR && own > 0) limit = own;
-                    if (own == WHOSE && twoThings(decoded, step.type())) limit = CompanionNumbers.UNCLEAR;
                     if (limit == CompanionNumbers.UNCLEAR || "give_items".equals(step.type()) && FOR_HIMSELF.matcher(digits(plain)).find())
                         return new CompanionReply(ASK, List.of());
                     if (limit > 0) changed = withCount(step, limit);
                 }
-            } else if (!follows && twoThings(decoded, step.type()) && swapped(plain, verb, decoded, step)) {
+            } else if (!follows && twoThings(decoded, step.type()) && swapped(plain, decoded, step)) {
                 return new CompanionReply(ASK, List.of());
             } else if (follows || !exact && asked == 1 && meant) {
                 // The model's number for a «всё»: only when there is one step it can be about, and its own verb is in that clause.
@@ -315,16 +309,45 @@ final class CompanionWholeStockOrder {
         return decoded.actions().stream().filter(step -> named(step) && step.type().equals(type)).map(PlannedAction::item).distinct().count() > 1;
     }
 
-    /** The model's number on a thing the words give another amount: beside «всё» it was taken from the neighbour. */
-    private static boolean swapped(String plain, Pattern verb, CompanionReply decoded, PlannedAction step) {
-        var mine = orders(plain).stream().filter(order -> verb.matcher(order).find()).toList();
-        String words = amounts(String.join(", ", mine.isEmpty() ? orders(plain) : mine));
-        if (!EVERY.matcher(words).find() || !DIGITS.matcher(words).find()) return false;
+    /** Two things of one noun («берёзовые доски», «дубовые»): the noun does not say whose an amount is. */
+    private static boolean sharedName(CompanionReply decoded, PlannedAction step) {
+        String name = nameOf(step.item());
+        return name != null && decoded.actions().stream().anyMatch(other -> named(other) && other.type().equals(step.type())
+                && !other.item().equals(step.item()) && name.equals(nameOf(other.item())));
+    }
+
+    /** The words of the orders with this verb, amounts as digits. */
+    private static String wordsOf(String plain, String type) {
+        Pattern verb = "craft_item".equals(type) ? CRAFT : "give_items".equals(type) ? GIVE : TAKE;
+        List<String> orders = orders(plain);
+        var mine = orders.stream().filter(order -> verb.matcher(order).find()).toList();
+        return amounts(String.join(", ", mine.isEmpty() ? orders : mine));
+    }
+
+    /** The model's number on a thing that has another amount at its very name: beside «всё» it was taken from the neighbour. */
+    private static boolean swapped(String plain, CompanionReply decoded, PlannedAction step) {
+        String words = wordsOf(plain, step.type());
+        if (sharedName(decoded, step) || !EVERY.matcher(words).find() || !DIGITS.matcher(words).find()) return false;
         int own = said(words, step.item());
         // The codec splits a long number into stacks: the steps of one thing count together.
         int count = decoded.actions().stream().filter(other -> other.type().equals(step.type()) && other.item().equals(step.item()))
                 .mapToInt(PlannedAction::count).sum();
         return own == ALL_OF_IT || own > 0 && own != count;
+    }
+
+    /**
+     * Things the words cannot be matched to (no name here, or another form of it) are held by their order alone: the same «всё» and
+     * numbers as the plan's counts, but said in another order («5 стрел и весь порох» answered with 0 and 5).
+     */
+    private static boolean reordered(String plain, List<PlannedAction> steps) {
+        if (steps.size() < 2) return false;
+        String words = wordsOf(plain, steps.getFirst().type());
+        if (!EVERY.matcher(words).find() || steps.stream().allMatch(step -> nameOf(step.item()) != null
+                && Pattern.compile("(?U)\\b(?:" + nameOf(step.item()) + ")\\b").matcher(words).find())) return false;
+        var said = Pattern.compile("(?U)\\b(?:\\d+|все|всю|весь)\\b").matcher(words).results()
+                .map(match -> match.group().startsWith("в") ? ALL_OF_IT : Integer.parseInt(match.group())).toList();
+        var counts = steps.stream().map(PlannedAction::count).toList();
+        return !said.equals(counts) && said.stream().sorted().toList().equals(counts.stream().sorted().toList());
     }
 
     private static PlannedAction withCount(PlannedAction step, int count) {

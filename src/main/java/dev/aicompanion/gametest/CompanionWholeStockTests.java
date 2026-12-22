@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
@@ -646,7 +647,7 @@ public final class CompanionWholeStockTests {
                 {"отдай железа не больше 5 и всё золото", 0, 5, ""}, {"отдай всё золото, а железа только 5", 0, 5, ""},
                 {"отдай 5 железа, потом отдай всё золото", 0, 5, ""}, {"отдай стак железа и всё золото", 0, 64, ""},
                 {"отдай 5 железа и всё золото", 3, 0, ""}, {"забери 5 железа и всё золото из сундука", 0, 5, ""},
-                {"отдай 5 железа и золота", 5, 0, ""}, {"отдай всё золото и железо, но не больше 5", 0, 0, ""},
+                {"отдай 5 железа и золота", 5, 0, "5 0"}, {"отдай всё золото и железо, но не больше 5", 0, 0, ""},
                 {"отдай 5 железа и всё золото", 5, 0, "5 0"}, {"отдай всё золото и 5 железа", 5, 0, "5 0"},
                 {"отдай железо, 5 штук, и всё золото", 5, 0, "5 0"}, {"отдай всё железо и золото", 0, 0, "0 0"}};
         for (Object[] c : both) {
@@ -668,6 +669,41 @@ public final class CompanionWholeStockTests {
         if (!swapped.isEmpty()) wrong.add("flint and gold swapped -> " + swapped);
         var right = apply("отдай всё кремень и 5 золота", List.of(step("give_items", flint, EVERY), step("give_items", gold, 5)));
         if (right.size() != 2) wrong.add("flint and gold -> " + right);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    /** PR #471 second review: a plan the words do not contradict runs as it is; a number swapped between two things is asked. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aCorrectPlanOfTwoThingsIsNotAskedBack(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        // The words and the steps as «item:count», give_items unless the words say otherwise.
+        String[][] right = {
+                {"дай одну железную кирку и всё золото", "iron_pickaxe:1 gold_ingot:0"}, {"дай 2 железные кирки и всё золото", "iron_pickaxe:2 gold_ingot:0"},
+                {"дай один железный меч и весь уголь", "iron_sword:1 coal:0"}, {"дай 2 дубовые доски и всё железо", "oak_planks:2 iron_ingot:0"},
+                {"дай 5 сырого железа и всё золото", "raw_iron:5 gold_ingot:0"}, {"дай 5 шт. железа и всё золото", "iron_ingot:5 gold_ingot:0"},
+                {"дай железа штук 5 и всё золото", "iron_ingot:5 gold_ingot:0"}, {"дай железа примерно 5 и всё золото", "iron_ingot:5 gold_ingot:0"},
+                {"дай всё железо и золото и 5 угля", "iron_ingot:0 gold_ingot:0 coal:5"},
+                {"дай 5 угля, железо и всё золото", "coal:5 iron_ingot:0 gold_ingot:0"}, {"отдай 5 железа и золото", "iron_ingot:5 gold_ingot:0"}, {"дай 5 угля, всё золото и меч", "coal:5 gold_ingot:0 iron_sword:1"},
+                {"дай 5 хлеба, топор и всё золото", "bread:5 iron_axe:1 gold_ingot:0"}, {"дай 5 хлеба топор и всё золото", "bread:5 iron_axe:1 gold_ingot:0"},
+                {"сделай из всех брёвен доски и одну деревянную кирку", "oak_planks:0 wooden_pickaxe:1"},
+                {"дай 5 берёзовых досок и все дубовые", "birch_planks:5 oak_planks:0"}, {"дай все дубовые доски и 5 берёзовых досок", "oak_planks:0 birch_planks:5"},
+                {"дай все каменные кирки и одну железную кирку", "stone_pickaxe:0 iron_pickaxe:1"}, {"дай весь уголь и 5 древесного угля", "coal:0 charcoal:5"},
+                {"дай всё железо и 5 железной руды", "iron_ingot:0 iron_ore:5"}, {"отдай 5 стрел и весь порох", "arrow:5 gunpowder:0"},
+                {"отдай все стрелы и 5 пороха", "arrow:0 gunpowder:5"}, {"отдай 5 камня и всю землю", "cobblestone:5 dirt:0"},
+                {"отдай пять железных слитков и все золотые", "iron_ingot:5 gold_ingot:0"}};
+        String[][] swapped = {
+                {"отдай 5 стрел и весь порох", "arrow:0 gunpowder:5"}, {"отдай 5 камня и всю землю", "cobblestone:0 dirt:5"},
+                {"отдай все стрелы и 5 пороха", "arrow:5 gunpowder:0"}, {"отдай пять железных слитков и все золотые", "iron_ingot:0 gold_ingot:5"},
+                {"отдай 5 слитков железа и все слитки золота", "iron_ingot:0 gold_ingot:5"}};
+        for (String[][] table : new String[][][] {right, swapped}) {
+            for (String[] c : table) {
+                String type = c[0].startsWith("сделай") ? "craft_item" : "give_items";
+                var steps = Arrays.stream(c[1].split(" ")).map(item -> step(type, "minecraft:" + item.split(":")[0], Integer.parseInt(item.split(":")[1]))).toList();
+                var plan = apply(c[0], steps);
+                if (!plan.equals(table == right ? steps : List.<PlannedAction>of())) wrong.add("«" + c[0] + "» " + c[1] + " -> " + plan);
+            }
+        }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }
