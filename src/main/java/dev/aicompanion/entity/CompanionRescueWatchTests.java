@@ -79,6 +79,7 @@ public final class CompanionRescueWatchTests {
                 oleg.setNoAi(true); oleg.gatheringDirt = true;
                 before[0] = CompanionNavigation.meterOf(oleg).nodes();
             }
+            if (stood[0] == LEFT && crowdedFrom > LEFT) h.assertTrue(CompanionNavigation.meterOf(oleg).nodes() > before[0] && busy[0] == 0, "The first goal has no answer of its own yet");
             if (stood[0] == LEFT) oleg.setPos(oleg.position().add(0, 0, 1));
             oleg.movementIntent(h.absolutePos(goal.apply(stood[0])));
             if (stood[0] >= crowdedFrom) {
