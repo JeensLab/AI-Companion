@@ -44,7 +44,7 @@ public final class CompanionCrafting {
     /** Planks the order's chain asks for by name (an oak fence, the boat of a chest boat): «any planks» take any other wood first. */
     private final Set<Item> named = new HashSet<>();
 
-    private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
+    CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
     /** The recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
     private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> craftingByResult;
@@ -137,10 +137,8 @@ public final class CompanionCrafting {
                 + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null, benchFirst || planner.needsTable);
     }
 
-    static boolean namesPlanks(ServerLevel level, Item target) { return !new CompanionCrafting(level, false).namedPlanks(target).isEmpty(); }
-
     /** The planks the item's chain names, however deep: every ingredient that takes one item only is followed. */
-    private Set<Item> namedPlanks(Item target) {
+    Set<Item> namedPlanks(Item target) {
         Set<Item> planks = new HashSet<>(), seen = new HashSet<>();
         java.util.Deque<Item> queue = new java.util.ArrayDeque<>(List.of(target));
         while (!queue.isEmpty())

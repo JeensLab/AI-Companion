@@ -69,6 +69,8 @@ public final class CompanionObtain {
     private final Map<String, Integer> bag = new HashMap<>();
     private final List<Step> steps = new ArrayList<>();
     private final Set<String> active = new HashSet<>();
+    private CompanionCrafting recipes;
+    private final Map<String, Boolean> woodNamed = new HashMap<>();
     private String why;
     /**
      * Whether the world about him has the item for the taking: a block that gives it, a ripe crop of it, a composter standing by.
@@ -569,8 +571,11 @@ public final class CompanionObtain {
         return add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);
     }
 
+    /** The recipe index is built once a plan, and only when two things are to be put in order. */
     private boolean namesWood(String key) {
-        return !key.startsWith("#") && CompanionCrafting.namesPlanks(level, BuiltInRegistries.ITEM.get(ResourceLocation.parse(key)));
+        if (key.startsWith("#")) return false;
+        if (recipes == null) recipes = new CompanionCrafting(level, false);
+        return woodNamed.computeIfAbsent(key, id -> !recipes.namedPlanks(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))).isEmpty());
     }
 
     /** Of the items an ingredient takes, the one already carried, else the one with the shortest chain; null if none can be got. */
