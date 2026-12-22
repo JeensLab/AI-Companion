@@ -289,4 +289,60 @@ public final class CompanionDangerAnswerTests {
             h.succeed();
         });
     }
+
+    /** An attack order takes the work away before the server weighs it: a refusal then says so, and only when work was really stopped. */
+    @GameTest(template = "empty")
+    public static void aRefusalSaysTheEarlierWorkWasStopped(GameTestHelper h) {
+        CompanionDangerAnswer.reset();
+        String line = "План остановлен: " + Event.DANGER.lines().get(0), note = "Прежнее дело остановил";
+        CompanionDangerAnswer.orderCancelled(true, "local_command");
+        String said = heard("a", line);
+        h.assertTrue(said.contains(note) && dev.aicompanion.client.CompanionDialogue.summarize(List.of(new PlannedAction("hunt_mobs", 0, 1)), said).contains(note), "The refusal does not tell of the stopped work: " + said);
+        h.assertTrue(!heard("b", line).contains(note), "Said again for the next plan");
+        CompanionDangerAnswer.orderCancelled(false, "local_command");
+        h.assertTrue(!heard("c", line).contains(note), "Nothing was running, and he says he stopped it");
+        CompanionDangerAnswer.orderCancelled(true, dev.aicompanion.client.CompanionLocalCommands.URGENT_ORDER);
+        h.assertTrue(!heard("d", line).contains(note), "An urgent order puts the work aside and comes back to it, and he says he stopped it");
+        CompanionDangerAnswer.orderCancelled(true, dev.aicompanion.client.CompanionLocalCommands.PLAYER_CANCEL);
+        h.assertTrue(!heard("f", line).contains(note), "The player cancelled it himself, and he says he stopped it");
+        CompanionDangerAnswer.orderCancelled(true, "priority_player_order");
+        h.assertTrue("Готово.".equals(heard("e", "Готово.")), "The note was said with no refusal");
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** The report of a plan of the hunt, as the player hears it: the plan is queued, its step is refused if the report says so, the report comes. */
+    private static String heard(String trace, String report) {
+        var plan = new CompletableFuture<String>();
+        var heard = CompanionDangerAnswer.whenHeard(trace, plan);
+        CompanionDangerAnswer.refused(new PlannedAction("hunt_mobs", 0, 1), report, 100, trace);
+        plan.complete(report);
+        return heard.join();
+    }
+
+    /** A voice phrase begun before his line and recognised after it is no answer to it: the «да» said after the line still asks the order, and the server obeys it. */
+    @GameTest(template = "empty", batch = "danger_answer_late", timeoutTicks = 300)
+    public static void aPhraseSpokenBeforeHisLineNeitherTakesTheOfferAwayNorSpoilsTheRepeat(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        CompanionDangerTests.crowd(h, rig.companion(), 5, 2, CompanionDangerTests.Mode.STILL);
+        h.runAfterDelay(20, () -> {
+            CompanionDangerAnswer.reset();
+            long line = h.getLevel().getGameTime();
+            try {
+                CompanionDanger.playerSaid(line - 20);   // the order itself
+                var held = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+                h.assertTrue(held.status() == Status.BLOCKED, "The first order was not held: " + held.message());
+                CompanionDangerAnswer.noted(new PlannedAction("hunt_mobs", 0, 1), held.message(), line);
+                h.assertTrue(CompanionDangerAnswer.confirm("да", line - 15, "Олег") == null && CompanionDangerAnswer.confirm("какая погода", line - 10, "Олег") == null, "A phrase before his line was taken for an answer");
+                h.assertTrue("companion work hunt_mobs 1 resources".equals(CompanionDangerAnswer.confirm("да", line + 40, "Олег")), "The late phrase took the offer away");
+                CompanionDanger.sentAt(line + 40);
+                var again = CompanionEvents.executeAction(rig.player(), "hunt_mobs", "", 1);
+                h.assertTrue(again.success(), "The «да» was heard and the hunt held again: " + again.message());
+            } finally {
+                CompanionDanger.sentAt(-1);
+                CompanionDangerAnswer.reset();
+            }
+            h.succeed();
+        });
+    }
 }

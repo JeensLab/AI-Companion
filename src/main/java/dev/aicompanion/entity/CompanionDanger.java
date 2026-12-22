@@ -382,14 +382,17 @@ public final class CompanionDanger {
 
     /**
      * He backs off now (CompanionCombat.StepOffGoal): dangerous, a foe in sight within {@link #START} (once on the move, {@link #STOP}), and not on a
-     * mine trip, whose retreat is its own.
+     * mine trip, whose retreat is its own. At a job of his only the foes set on him or the player count: from a crowd that goes for nobody the back-off
+     * took his legs and the job walked him back, over and over, until the order's time was out. Wood waits such a crowd out by its own rule
+     * (GatherLogsGoal.leaveToFoes).
      */
     boolean retreats(boolean going) {
         if (!holdsOff() || c.work.expedition.active()) return false;
         // With a bow he shoots from afar and backs off from a foe within the blade's reach; shot at by a mob, he backs off from any foe in sight.
         boolean bow = c.archery.armed(), shot = !bow && c.getLastHurtByMob() != null && c.tickCount - c.getLastHurtByMobTimestamp() < SHOT_TICKS;
         double range = shot ? SIGHT : bow ? going ? BOW_STOP : BOW_START : going ? STOP : START;
-        for (Mob foe : foes) if (foe.isAlive() && c.distanceToSqr(foe) < range * range) return true;
+        boolean job = c.work.isActive() && !c.gatheringLogs || c.gatheringDirt;
+        for (Mob foe : foes) if (foe.isAlive() && (!job || c.combat.provokes(foe)) && c.distanceToSqr(foe) < range * range) return true;
         return false;
     }
 

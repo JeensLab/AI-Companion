@@ -2,10 +2,12 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -340,12 +342,16 @@ public final class CompanionDangerWorkTests {
         h.runAtTickTime(280, h::succeed);
     }
 
-    /** Ten blocks off and going for nobody it is no target of his while he holds off; the one that goes for the player stays one. */
+    /** Ten blocks off and going for nobody it is no target of his while he holds off. */
     @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 200)
     public static void aFoeHeHoldsOffFromThatGoesForNobodyIsNoTarget(GameTestHelper h) { target(h, false, false); }
 
+    /**
+     * A target he already has that goes for the player is not dropped. Only that: the test sets it by hand and looks for no blow, and holding off
+     * he does not strike it (ticket 44).
+     */
     @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 200)
-    public static void aFoeHeHoldsOffFromThatGoesForThePlayerStaysHisTarget(GameTestHelper h) { target(h, true, false); }
+    public static void aTargetThatGoesForThePlayerIsNotDroppedThoughNotStruck(GameTestHelper h) { target(h, true, false); }
 
     /** With a bow he shoots from there, danger or not: the target stays. */
     @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 200)
@@ -363,6 +369,112 @@ public final class CompanionDangerWorkTests {
             h.assertTrue(CompanionDanger.dangerous(c), "The crowd is no danger to him: the scene proves nothing");
             if (bow) h.assertTrue(c.getItem(0).getCount() < 32, "He loosed no arrow at the foe");
             else h.assertTrue((c.getTarget() == foe) == huntsThePlayer, huntsThePlayer ? "He forgot the one that goes for the player" : "A foe that goes for nobody is still his target");
+            h.succeed();
+        });
+    }
+
+    /** A job that is not wood (stone here) goes on beside a crowd that goes for nobody: backing off from it, he walked up and away until the order's time ran out. */
+    @GameTest(template = "empty", batch = "danger_stone", timeoutTicks = 900)
+    public static void stoneByACrowdThatGoesForNobodyIsDug(GameTestHelper h) { stone(h, false); }
+
+    /** The same stone and the same three zombies set on him: he backs off from them as before. */
+    @GameTest(template = "empty", batch = "danger_stone_hunted", timeoutTicks = 300)
+    public static void aCrowdSetOnHimStillDrivesHimOffTheStone(GameTestHelper h) { stone(h, true); }
+
+    private static void stone(GameTestHelper h, boolean setOnHim) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        BlockPos from = h.absolutePos(new BlockPos(20, 1, 16)), far = h.absolutePos(new BlockPos(31, 1, 31));
+        c.moveTo(from.getX() + .5, from.getY(), from.getZ() + .5);
+        rig.player().teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(12, 1, z), Blocks.STONE);
+        var crowd = CompanionDangerTests.crowd(h, c, 3, 0, CompanionDangerTests.Mode.GOALLESS);
+        for (int i = 0; i < crowd.size(); i++) {
+            BlockPos stand = h.absolutePos(new BlockPos(8, 1, 15 + i));
+            crowd.get(i).moveTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+            if (!setOnHim) crowd.get(i).setTarget(null);
+        }
+        int[] times = approaches(h, c, crowd);
+        CompanionActionResult[] order = {null};
+        h.runAtTickTime(5, () -> {
+            order[0] = CompanionEvents.executeAction(rig.player(), "gather_stone", "", 2);
+            h.assertTrue(order[0].success(), "The order was not taken: " + order[0].message());
+        });
+        boolean[] near = {false}, drivenOff = {false};
+        h.onEachTick(() -> {
+            double off = crowd.stream().mapToDouble(c::distanceTo).min().orElse(0);
+            near[0] |= off < 7.1;
+            drivenOff[0] |= near[0] && off > 8.5;
+            h.assertTrue(!CompanionDangerTests.hurt(crowd), "He struck a crowd that outweighs him");
+        });
+        long[] id = {0};
+        h.runAtTickTime(6, () -> id[0] = c.activeWorkId());
+        h.succeedWhen(() -> {
+            if (setOnHim) {
+                h.assertTrue(drivenOff[0], "He did not back off from the crowd set on him: near " + near[0] + ", " + c.getLastTaskResult());
+                return;
+            }
+            var result = id[0] == 0 ? null : c.workResult(id[0]);
+            h.assertTrue(result != null && result.success() && !c.isWorking(), "The stone is not dug: came up to the crowd " + times[0] + " times, " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(times[0] <= 1 && CompanionDanger.scales(c)[1] == 18, "He walked up to the crowd " + times[0] + " times, or saw none: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
+
+    /** A creeper in a danger he holds off from is left alone like the rest: he ran from it and then went back to it with his bare hands. */
+    @GameTest(template = "empty", batch = "danger_creeper", timeoutTicks = 300)
+    public static void anUngearedManDoesNotGoBackToTheCreeperHeRanFrom(GameTestHelper h) { creeper(h, false); }
+
+    /** The same with two zombies between them: the way to the creeper is not through them. */
+    @GameTest(template = "empty", batch = "danger_creeper_crowd", timeoutTicks = 300)
+    public static void anUngearedManDoesNotGoThroughZombiesToACreeper(GameTestHelper h) { creeper(h, true); }
+
+    private static void creeper(GameTestHelper h, boolean zombiesBetween) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        rig.player().teleportTo(c.getX() - 8, c.getY(), c.getZ());
+        var creeper = CompanionDangerTests.foes(h, c, net.minecraft.world.entity.EntityType.CREEPER, 1, 6, mob -> {
+            mob.setNoAi(false);
+            mob.goalSelector.removeAllGoals(goal -> true);
+            mob.targetSelector.removeAllGoals(goal -> true);
+        }).getFirst();
+        var zombies = zombiesBetween ? CompanionDangerTests.crowd(h, c, 2, 3, CompanionDangerTests.Mode.GOALLESS) : java.util.List.<Zombie>of();
+        double[] farthest = {0};
+        h.onEachTick(() -> {
+            double off = c.distanceTo(creeper);
+            farthest[0] = Math.max(farthest[0], off);
+            h.assertTrue(off > Math.min(5, farthest[0] - 1.5), "He goes back to the creeper: " + off + " from it, was " + farthest[0]);
+            h.assertTrue(creeper.getHealth() >= creeper.getMaxHealth() && !CompanionDangerTests.hurt(zombies), "He struck with no gear");
+        });
+        h.runAtTickTime(200, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "The creeper is no danger to him: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(farthest[0] >= 8 && c.getTarget() != creeper, "He did not leave the creeper: farthest " + farthest[0] + ", target " + c.getTarget());
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "danger_agenda_run") public static void afterRun(net.minecraft.server.level.ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /**
+     * The long goal while he only runs from a crowd: its minute of danger goes five times slower, so he is not given up on after one. A target he
+     * holds and does not strike kept the goal «in danger» until it stopped for good.
+     */
+    @GameTest(template = "empty", batch = "danger_agenda_run", timeoutTicks = 1600)
+    public static void aGoalIsNotStoppedAfterAMinuteOfRunningFromACrowd(GameTestHelper h) {
+        var r = CompanionDiamondGoalTests.bare(h);
+        var c = r.c();
+        c.tickCount = 300;
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        CompanionDanger.configure(c, true);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        var zombies = CompanionDangerTests.crowd(h, c, 7, 6, CompanionDangerTests.Mode.GOALLESS);
+        c.setTarget(zombies.getFirst());
+        h.runAtTickTime(1500, () -> {
+            var goal = CompanionDiamondGoalTests.goal(h, r);
+            h.assertTrue(goal.state() == CompanionAgenda.State.PAUSED_DANGER, "The goal is not waiting the crowd out: " + goal.state() + " " + goal.reason());
+            h.assertTrue(c.getTarget() == zombies.getFirst() && CompanionDanger.dangerous(c) && !CompanionDangerTests.hurt(zombies), "He does not just run from them: the scene proves nothing, target " + c.getTarget());
             h.succeed();
         });
     }

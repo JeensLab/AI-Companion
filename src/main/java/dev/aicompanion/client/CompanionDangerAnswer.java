@@ -23,6 +23,8 @@ public final class CompanionDangerAnswer {
     private static final Set<String> FLEE = Set.of("бежим", "валим", "уходим", "убегаем", "отходим", "уходить", "валить", "давай бежим", "давай валим", "давай уходить", "давай уйдем", "да бежим", "да валим",
             "бежим отсюда", "валим отсюда", "уходим отсюда", "давай валить");
     private static final long NONE = Long.MIN_VALUE / 2;
+    private static final List<Event> DANGER_EVENTS = List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH);
+    private static boolean stoppedWork;
     private static String held, refused, refusedTrace;
     private static long heldAt = NONE, refusedAt = NONE;
     /** The game time of his proposal to leave still waiting for an answer, and of the one last seen. */
@@ -57,9 +59,15 @@ public final class CompanionDangerAnswer {
         if (refused != null && java.util.Objects.equals(refusedTrace, trace)) { refused = refusedTrace = null; refusedAt = NONE; }
     }
 
-    /** The plan's future ({@link CompanionActionExecutor#execute}): its report arms the refusal of that plan, its failure drops it. Returns the same future. */
-    public static CompletableFuture<String> whenHeard(String trace, CompletableFuture<String> report) {
-        return report.whenComplete((text, error) -> { if (error == null) reported(trace); else dropped(trace); });
+    /**
+     * The plan's future ({@link CompanionActionExecutor#execute}): its report arms the refusal of that plan, its failure drops it. Returns the same result,
+     * save that a refusal of an order that had already taken the queue's work away says so ({@link #orderCancelled}).
+     */
+    public static synchronized CompletableFuture<String> whenHeard(String trace, CompletableFuture<String> report) {
+        boolean stopped = stoppedWork;
+        stoppedWork = false;
+        return report.whenComplete((text, error) -> { if (error == null) reported(trace); else dropped(trace); })
+                .thenApply(text -> stopped ? withStopped(text) : text);
     }
 
     /** Tests: a refusal of a plan that ended with it, heard at once. */
@@ -76,13 +84,31 @@ public final class CompanionDangerAnswer {
         return false;
     }
 
-    /** A new world: nothing of the last one is waited for. */
-    public static synchronized void reset() { held = refused = refusedTrace = null; heldAt = refusedAt = fleeAt = fleeSeen = NONE; CompanionDanger.forgetSaid(); }
+    /**
+     * An order is about to take the queue's work away (CompanionActionExecutor.cancelPendingPlans), before the server weighs it: the refusal of the next
+     * plan ({@link #whenHeard}) says so. An urgent order puts the dig aside and comes back to it, so nothing is said then.
+     */
+    public static synchronized void orderCancelled(boolean busy, String reason) {
+        stoppedWork = busy && !CompanionLocalCommands.URGENT_ORDER.equals(reason) && !CompanionLocalCommands.PLAYER_CANCEL.equals(reason); // his own «отмена» needs no telling
+    }
 
-    /** The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null. */
+    private static String withStopped(String report) {
+        for (Event event : DANGER_EVENTS)
+            for (String line : event.lines()) if (report.contains(line)) return report.replace(line, line + " Прежнее дело остановил, скажи ещё раз, если нужно.");
+        return report;
+    }
+
+    /** A new world: nothing of the last one is waited for. */
+    public static synchronized void reset() { held = refused = refusedTrace = null; heldAt = refusedAt = fleeAt = fleeSeen = NONE; stoppedWork = false; CompanionDanger.forgetSaid(); }
+
+    /**
+     * The command that asks the held order again, or ends the guard he proposed to leave, if {@code text} is a bare yes within the window; taken once. Else null.
+     * A phrase spoken before his line (voice recognised after it) is no answer: it neither takes the offer away nor counts as said between.
+     */
     public static synchronized String confirm(String text, long tick, String name) {
         // Called for every reply of the player (CompanionChatScreen, before any other taker of it); the server learns that something was said (CompanionDanger.holds).
-        CompanionDanger.playerSaid(tick);
+        boolean before = held != null && tick < heldAt;
+        if (!before) CompanionDanger.playerSaid(tick);
         // A refusal not yet heard is no proposal to answer: whatever he says now is about something else.
         refused = refusedTrace = null; refusedAt = NONE;
         if (fleeAt != NONE && tick >= fleeAt) {
@@ -90,7 +116,7 @@ public final class CompanionDangerAnswer {
             fleeAt = NONE;
             if (flee) { held = null; heldAt = NONE; return "companion flee"; }
         }
-        if (held == null) return null;
+        if (held == null || before) return null;
         // Whatever the player says first answers it: a yes asks the order, anything else (a no in any words, another order, a remark) takes it away.
         String order = held;
         long since = tick - heldAt;
@@ -120,7 +146,7 @@ public final class CompanionDangerAnswer {
     static boolean isFlee(String text, String name) { return !asks(text) && FLEE.contains(plain(text, name)); }
 
     private static boolean saysDanger(String report) {
-        for (Event event : List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH))
+        for (Event event : DANGER_EVENTS)
             for (String line : event.lines()) if (report.contains(line)) return true;
         return false;
     }
