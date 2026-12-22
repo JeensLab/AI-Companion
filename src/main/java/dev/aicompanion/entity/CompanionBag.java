@@ -206,7 +206,7 @@ final class CompanionBag {
     }
     private boolean logStands(ServerLevel level, net.minecraft.world.item.Item log) {
         var kind = CompanionWoodKind.of(BuiltInRegistries.ITEM.getKey(log).toString());
-        return kind != null && !CompanionLogSearch.find(level, c.blockPosition(), CompanionLogSearch.radius(c), kind.blocks).isEmpty();
+        return kind != null && CompanionHouseMaterials.cuttable(level, c, kind, CompanionLogSearch.radius(c)) > 0;
     }
     /** The end of obtain_item: success only by the bag, never by the plan. */
     public CompanionActionResult carriedCheck(String item, int count) {

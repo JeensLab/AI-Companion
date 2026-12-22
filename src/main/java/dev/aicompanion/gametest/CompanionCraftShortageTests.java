@@ -247,10 +247,10 @@ public final class CompanionCraftShortageTests {
                 new ItemStack(Items.BIRCH_LOG, 1), new ItemStack(Items.WOODEN_AXE));
     }
 
-    /** A barrel takes any planks (and slabs of any): planks of another kind do not unsay the count. Some of them become its birch slabs on the way. */
+    /** A barrel takes any planks (and slabs of any): planks of another kind do not unsay the count. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void barrelFromOtherPlanksKeepsTheCountOfLogs(GameTestHelper h) {
-        shortageWith(h, true, false, new PlannedAction("craft_item", 0, 1, "minecraft:barrel"), "gametest-barrel-birch",
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:barrel"), "gametest-barrel-birch",
                 (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает брёвен: нужно ещё ") && !report.contains(CompanionDialogue.itemName("minecraft:oak_log")), report),
                 new ItemStack(Items.BIRCH_PLANKS, 6), new ItemStack(Items.WOODEN_AXE));
     }
@@ -462,11 +462,6 @@ public final class CompanionCraftShortageTests {
     }
 
     private static void shortageWith(GameTestHelper h, boolean bench, PlannedAction craft, String trace, java.util.function.BiConsumer<GameTestHelper, String> judge, ItemStack... bag) {
-        shortageWith(h, bench, true, craft, trace, judge, bag);
-    }
-
-    /** {@code kept}: nothing of the bag is to be used up. */
-    private static void shortageWith(GameTestHelper h, boolean bench, boolean kept, PlannedAction craft, String trace, java.util.function.BiConsumer<GameTestHelper, String> judge, ItemStack... bag) {
         CompanionEntity companion = spawn(h);
         companion.setSearchRadius(16);
         if (bench) h.setBlock(new BlockPos(9, 1, 8), Blocks.CRAFTING_TABLE);
@@ -478,7 +473,7 @@ public final class CompanionCraftShortageTests {
             String report = run.join().report();
             judge.accept(h, report);
             h.assertTrue(CompanionDialogue.summarize(plan, report).toLowerCase().contains("не хватает"), "Not spoken: " + CompanionDialogue.summarize(plan, report));
-            for (ItemStack stack : bag) if (kept && !stack.is(Items.WOODEN_AXE)) h.assertTrue(count(companion, stack.getItem()) == stack.getCount(), "The bag was spent: " + companion.getStoredItemsSummary());
+            for (ItemStack kept : bag) if (!kept.is(Items.WOODEN_AXE)) h.assertTrue(count(companion, kept.getItem()) == kept.getCount(), "The bag was spent: " + companion.getStoredItemsSummary());
         });
     }
 

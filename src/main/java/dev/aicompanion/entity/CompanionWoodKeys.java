@@ -7,6 +7,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -16,33 +17,33 @@ import java.util.Map;
 final class CompanionWoodKeys {
     static final String LOGS = "#logs", PLANKS = "#planks";
 
-    /** The key of the planks of that item's wood; bare when the wood has no log to be found by name. */
+    private static final String BAMBOO = "minecraft:bamboo";
+
+    /** The key of the planks of that item's wood; bare for a wood he cannot chop by name (another mod's): any tree may give it. */
     static String planks(Item item) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-        if (!id.getPath().endsWith("_planks")) return PLANKS;
-        String wood = id.getNamespace() + ":" + id.getPath().replace("_planks", "");
-        return log(wood) == null ? PLANKS : PLANKS + "/" + wood;
+        String id = BuiltInRegistries.ITEM.getKey(item).toString();
+        String wood = id.replaceFirst("_planks$", "");
+        return wood.equals(id) || log(wood) == null ? PLANKS : PLANKS + "/" + wood;
     }
 
-    /** The key of a log, a wood block or a stripped one of them by its wood. */
+    /** The key of a log, a wood block or a stripped one of them by its species; bare for a species CompanionWoodKind does not know. */
     static String logs(Item item) {
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
-        String path = id.getPath().replaceFirst("^stripped_", ""), wood = path.replaceFirst("_(log|wood|stem|hyphae)$", "");
-        return wood.equals(path) ? LOGS : LOGS + "/" + id.getNamespace() + ":" + wood;
+        CompanionWoodKind kind = CompanionWoodKind.of(BuiltInRegistries.ITEM.getKey(item).toString());
+        return kind == null ? LOGS : LOGS + "/" + wood(kind);
     }
+
+    private static String wood(CompanionWoodKind kind) { return "minecraft:" + kind.name().toLowerCase(Locale.ROOT); }
 
     /** The wood of a key of one wood («minecraft:oak»), or null. */
     static String of(String key, String family) {
         return key.startsWith(family + "/") ? key.substring(family.length() + 1) : null;
     }
 
-    /** The block its planks are sawn from as it grows: the log, the stem, or the block of bamboo; null if the game has none. */
+    /** The block its planks are sawn from as it grows: the log, the stem, or the block of bamboo; null for a wood he does not know. */
     static ResourceLocation log(String wood) {
-        for (String end : new String[]{"_log", "_stem", "_block"}) {
-            ResourceLocation id = ResourceLocation.parse(wood + end);
-            // Only bamboo grows into no log: «<wood>_block» of anything else is no wood at all.
-            if ((!end.equals("_block") || id.getPath().equals("bamboo_block")) && BuiltInRegistries.ITEM.containsKey(id)) return id;
-        }
+        if (wood.equals(BAMBOO)) return ResourceLocation.parse(BAMBOO + "_block");
+        for (CompanionWoodKind kind : CompanionWoodKind.values())
+            if (wood(kind).equals(wood)) return ResourceLocation.parse(wood + (kind == CompanionWoodKind.CRIMSON || kind == CompanionWoodKind.WARPED ? "_stem" : "_log"));
         return null;
     }
 

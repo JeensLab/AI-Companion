@@ -35,9 +35,9 @@ public final class CompanionBuildPartsTests {
     private static final Set<String> PLAYER_BRINGS = Set.of("glass_pane", "torch", "white_bed", "yellow_bed", "cyan_bed", "orange_bed", "blue_bed", "purple_bed",
             "blast_furnace", "smithing_table", "brewing_stand", "bricks", "smooth_stone", "smooth_sandstone", "smooth_sandstone_slab", "smooth_sandstone_stairs",
             "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log",
-            "anvil", "barrel", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
+            "anvil", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
             "enchanting_table", "ender_chest", "glass", "green_wool", "grindstone", "lantern", "lectern", "light_gray_wool", "loom",
-            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "smoker", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
+            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
             "stone_bricks", "stonecutter", "stripped_dark_oak_log", "stripped_spruce_log", "stripped_spruce_wood", "yellow_wool");
 
     @GameTest(template = "empty")

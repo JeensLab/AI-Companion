@@ -41,6 +41,8 @@ public final class CompanionCrafting {
     /** He stands at a stonecutter: its recipes are tried first (stairs one for one, not six for four). */
     private final boolean cutterNearby;
     private boolean usedCutter;
+    /** Planks the order's own recipes ask for by name (an oak fence): its sticks and bench take them last. */
+    private final Set<Item> named = new HashSet<>();
 
     private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
@@ -104,6 +106,9 @@ public final class CompanionCrafting {
         if (count < 1 || count > 64) return new Plan(false, "За раз можно сделать от 1 до 64 предметов.", bag, false);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
+        for (var holder : planner.craftingFor(target))
+            for (Ingredient ingredient : holder.value().getIngredients())
+                if (ingredient.getItems().length == 1 && ingredient.getItems()[0].is(ItemTags.PLANKS)) planner.named.add(ingredient.getItems()[0].getItem());
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
@@ -264,11 +269,7 @@ public final class CompanionCrafting {
                     java.util.Arrays.fill(grid, ItemStack.EMPTY);
                     Item lackSoFar = missingItem;
                     missingItem = null;
-                    // Cells the bag already serves are filled first: the sticks of an oak fence must not be sawn of its own oak planks.
-                    int[] order = java.util.stream.IntStream.range(0, grid.length).boxed()
-                            .sorted(Comparator.comparing(cell -> trial.stream().noneMatch(stack -> !stack.isEmpty() && ingredients.get(cell).test(stack))))
-                            .mapToInt(Integer::intValue).toArray();
-                    if (allocate(recipe, ingredients, order, 0, grid, trial) && count(trial, target) > before) {
+                    if (allocate(recipe, ingredients, 0, grid, trial) && count(trial, target) > before) {
                         replace(bag, trial);
                         needsTable |= !recipe.canCraftInDimensions(2, 2);
                         missingItem = lackSoFar;
@@ -296,10 +297,10 @@ public final class CompanionCrafting {
         }
     }
 
-    private boolean allocate(CraftingRecipe recipe, List<Ingredient> ingredients, int[] order, int step,
+    private boolean allocate(CraftingRecipe recipe, List<Ingredient> ingredients, int index,
                              ItemStack[] grid, NonNullList<ItemStack> bag) {
         if (++searches > MAX_SEARCH) return false;
-        if (step == ingredients.size()) {
+        if (index == ingredients.size()) {
             int width = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : ingredients.size();
             int height = recipe instanceof ShapedRecipe shaped ? shaped.getHeight() : 1;
             if (width > 3 && !(recipe instanceof ShapedRecipe)) { width = 3; height = (ingredients.size() + 2) / 3; }
@@ -316,9 +317,8 @@ public final class CompanionCrafting {
             steps.add(output.getCount() + " " + output.getHoverName().getString());
             return true;
         }
-        int index = order[step];
         Ingredient ingredient = ingredients.get(index);
-        if (ingredient.isEmpty()) return allocate(recipe, ingredients, order, step + 1, grid, bag);
+        if (ingredient.isEmpty()) return allocate(recipe, ingredients, index + 1, grid, bag);
 
         // Preserve components of actual inventory stacks; prefer existing materials over crafting replacements.
         List<ItemStack> choices = new ArrayList<>();
@@ -329,7 +329,7 @@ public final class CompanionCrafting {
         for (ItemStack option : ingredient.getItems()) if (choices.stream().noneMatch(choice -> choice.is(option.getItem()))) {
             choices.add(option.copyWithCount(1));
         }
-        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? 0 : 1));
+        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) == 0 ? 2 : named.contains(choice.getItem()) ? 1 : 0));
         Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
@@ -341,7 +341,7 @@ public final class CompanionCrafting {
                 ItemStack actual = takeMatching(trial, ingredient, choice.getItem());
                 if (!actual.isEmpty()) {
                     grid[index] = actual;
-                    if (allocate(recipe, ingredients, order, step + 1, grid, trial)) {
+                    if (allocate(recipe, ingredients, index + 1, grid, trial)) {
                         replace(bag, trial);
                         return true;
                     }

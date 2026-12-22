@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.entity.CompanionCrafting;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
@@ -140,6 +141,45 @@ public final class CompanionObtainWoodKindTests {
         });
     }
 
+    /** A lack of iron is found as fast as before however many woods the planks are of: the search has its cap. */
+    @GameTest(template = "empty", batch = "woodKindSearch")
+    public static void aShieldWithoutIronNamesTheIron(GameTestHelper h) {
+        var shield = CompanionCrafting.plan(h.getLevel(), bag(new ItemStack(Items.OAK_PLANKS, 8), new ItemStack(Items.BIRCH_PLANKS, 8),
+                new ItemStack(Items.SPRUCE_PLANKS, 8)), "minecraft:shield", 1, true);
+        h.assertTrue(!shield.success() && shield.shortage() && shield.missingItem() == Items.IRON_INGOT && !shield.message().contains("слишком сложная"), shield.message());
+        var barrel = CompanionCrafting.plan(h.getLevel(), bag(new ItemStack(Items.OAK_PLANKS, 3), new ItemStack(Items.BIRCH_PLANKS, 2),
+                new ItemStack(Items.SPRUCE_PLANKS, 2), new ItemStack(Items.JUNGLE_PLANKS, 2)), "minecraft:barrel", 1, true);
+        h.assertTrue(barrel.success(), barrel.message());
+        h.succeed();
+    }
+
+    /** What the recipe asks for by name is the last to be spent on its sticks and its bench. */
+    @GameTest(template = "empty", batch = "woodKindSpare")
+    public static void sticksAndTheBenchSpareTheNamedWood(GameTestHelper h) {
+        var fences = CompanionCrafting.plan(h.getLevel(), bag(new ItemStack(Items.OAK_PLANKS, 8), new ItemStack(Items.BIRCH_PLANKS, 4)), "minecraft:oak_fence", 6, true);
+        h.assertTrue(fences.success(), fences.message());
+        var door = CompanionCrafting.plan(h.getLevel(), bag(new ItemStack(Items.OAK_PLANKS, 6), new ItemStack(Items.BIRCH_PLANKS, 4)), "minecraft:oak_door", 1, false);
+        h.assertTrue(door.success(), door.message());
+        h.succeed();
+    }
+
+    /** A player's wall of oak logs is no oak standing near: the barrel is made of the birch that chopping would take. */
+    @GameTest(template = "tall_tree", batch = "woodKindWall")
+    public static void aLogWallIsNoWoodStandingNear(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_BIRCH, Blocks.OAK_LOG); trunk(h, FAR_OAK, Blocks.BIRCH_LOG);
+        for (int y = 0; y < 3; y++) h.setBlock(NEAR_BIRCH.above(y).east(), Blocks.OAK_PLANKS);
+        var plan = companion.obtainPlan("minecraft:barrel", 1);
+        h.assertTrue(plan.steps().contains(new CompanionObtain.Step("craft_item", "minecraft:birch_slab", 2)), "Barrel: " + plan);
+        h.succeed();
+    }
+
+    /** The stacks in a bag with free cells for what is crafted. */
+    private static List<ItemStack> bag(ItemStack... stacks) {
+        List<ItemStack> bag = new java.util.ArrayList<>(java.util.Collections.nCopies(27, ItemStack.EMPTY));
+        for (int slot = 0; slot < stacks.length; slot++) bag.set(slot, stacks[slot]);
+        return bag;
+    }
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> obtain(GameTestHelper h, CompanionEntity companion, String item) {
         var port = new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-wood-kind", () -> false);
         return CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"" + item + "\",\"count\":1}]")), port);

@@ -123,7 +123,7 @@ final class CompanionHouseMaterials {
             if (wood != null) have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? 4 : 1), Integer::sum);
         }
         Map<String, Integer> around = new HashMap<>();
-        for (String wood : WOODS) around.put(wood, exhausted.contains("logs:" + wood) ? 0 : cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT))));
+        for (String wood : WOODS) around.put(wood, exhausted.contains("logs:" + wood) ? 0 : cuttable(level, owner, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT)), owner.getSearchRadius()));
         List<String> absent = wanted.stream().filter(wood -> have.getOrDefault(wood, 0) + around.get(wood) == 0).toList();
         String best = null;
         int most = 0;
@@ -138,10 +138,10 @@ final class CompanionHouseMaterials {
      * How many logs of the species the gathering would cut within his search (at most 64): not a player's log walls or the logs of the
      * building itself, which it leaves standing (CompanionBuildings), so such a wall is no tree that «grows nearby».
      */
-    private int cuttable(ServerLevel level, CompanionWoodKind kind) {
+    static int cuttable(ServerLevel level, CompanionEntity owner, CompanionWoodKind kind, int radius) {
         Set<BlockPos> seen = new HashSet<>();
         int count = 0;
-        for (BlockPos seed : CompanionLogSearch.find(level, owner.blockPosition(), owner.getSearchRadius(), kind.blocks)) {
+        for (BlockPos seed : CompanionLogSearch.find(level, owner.blockPosition(), radius, kind.blocks)) {
             if (seen.contains(seed)) continue;
             Set<BlockPos> group = CompanionLogSearch.connected(level, seed, kind.blocks);
             seen.addAll(group);
@@ -255,7 +255,7 @@ final class CompanionHouseMaterials {
         last = gather; lastBefore = have(gather); logKind = null;
         if (gather.raw().startsWith("logs:")) {
             logKind = CompanionWoodKind.valueOf(gather.raw().substring("logs:".length()).toUpperCase(Locale.ROOT));
-            if (cuttable(level, logKind) == 0) { exhausted.add(gather.raw()); return CompanionHouse.Result.working(); }
+            if (cuttable(level, owner, logKind, owner.getSearchRadius()) == 0) { exhausted.add(gather.raw()); return CompanionHouse.Result.working(); }
             owner.workStatus("Не хватает дерева для постройки: иду рубить " + gather.count() + " брёвен " + logKind.genitive() + ".");
             work.crafting.requestWood(CompanionWork.Phase.BUILD, gather.count());
         } else if (gather.raw().equals("stone")) {

@@ -283,11 +283,7 @@ public final class CompanionObtain {
     private boolean produce(String key, int count, int depth) {
         String ofPlanks = CompanionWoodKeys.of(key, PLANKS), ofLogs = CompanionWoodKeys.of(key, LOGS);
         if (ofPlanks != null) return sawn(key, ofPlanks, count, depth);
-        if (ofLogs != null) {
-            // Chopping takes a wood by name only where it is a species he knows; any tree instead would not make the recipe.
-            ResourceLocation log = CompanionWoodKeys.log(ofLogs);
-            return CompanionWoodKind.of(log.toString()) == null ? refuse("Не знаю, где взять «" + label(key) + "».") : addSplit("gather_wood", log.toString(), count, 64);
-        }
+        if (ofLogs != null) return addSplit("gather_wood", CompanionWoodKeys.log(ofLogs).toString(), count, 64);
         switch (key) {
             case LOGS -> { return addSplit("gather_wood", "", count, 64); }
             case STONE -> { return addSplit("gather_stone", "", count, 64); }
@@ -521,18 +517,14 @@ public final class CompanionObtain {
         int bestCost = Integer.MAX_VALUE;
         if (best == null) for (var recipe : recipes) {
             var saved = save();
-            boolean hadBench = bench;
             int start = cost();
             if (craft(recipe, item, count, depth) && cost() - start < bestCost) { bestCost = cost() - start; best = recipe; }
             restore(saved);
-            bench = hadBench;
         }
         if (best == null) return false;
         var saved = save();
-        boolean hadBench = bench;
         if (craft(best, item, count, depth)) { why = before; return true; }
         restore(saved);
-        bench = hadBench;
         return false;
     }
 
@@ -551,6 +543,7 @@ public final class CompanionObtain {
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
         // What any wood serves (planks, logs, sticks) is taken last: it must not eat what only one wood serves (an oak door, a birch slab).
+        int start = steps.size();
         for (var entry : List.copyOf(needed.entrySet())) {
             if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals("minecraft:stick")) continue;
             if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
@@ -560,9 +553,19 @@ public final class CompanionObtain {
             boolean planks = CompanionWoodKeys.have(bag, PLANKS) >= needed.getOrDefault(PLANKS, 0) + 4;
             needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
         }
+        int taken = steps.size();
         for (var entry : needed.entrySet()) if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
+        gatherFirst(start, taken);
         if (large) bench = true;
         return add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);
+    }
+
+    /** Wood still to be chopped is chopped before anything is sawn: with no tree about, the planks he carries stay planks. */
+    private void gatherFirst(int start, int taken) {
+        List<Step> first = steps.subList(start, taken), then = steps.subList(taken, steps.size());
+        if (first.stream().anyMatch(step -> step.type().equals("craft_item")) && first.stream().allMatch(step -> step.type().equals("craft_item") || step.type().equals("gather_wood"))
+                && then.stream().allMatch(step -> step.type().equals("gather_wood")))
+            java.util.Collections.rotate(steps.subList(start, steps.size()), then.size());
     }
 
     /** Of the items an ingredient takes, the one already carried, else the one with the shortest chain; null if none can be got. */
@@ -741,11 +744,11 @@ public final class CompanionObtain {
         for (Step step : steps) cost += switch (step.type()) { case "craft_item" -> 1; case "smelt_items" -> 2; default -> 3; };
         return cost;
     }
-    private record Saved(int steps, Map<String, Integer> bag, String why, boolean viaNether) { }
-    private Saved save() { return new Saved(steps.size(), new HashMap<>(bag), why, viaNether); }
+    private record Saved(int steps, Map<String, Integer> bag, String why, boolean viaNether, boolean bench) { }
+    private Saved save() { return new Saved(steps.size(), new HashMap<>(bag), why, viaNether, bench); }
     private void restore(Saved saved) {
         while (steps.size() > saved.steps()) steps.removeLast();
-        bag.clear(); bag.putAll(saved.bag()); why = saved.why(); viaNether = saved.viaNether();
+        bag.clear(); bag.putAll(saved.bag()); why = saved.why(); viaNether = saved.viaNether(); bench = saved.bench();
     }
 
     /** The same gathering one after another becomes one step: three «gather_wood 1» are «gather_wood 3». */
