@@ -318,6 +318,49 @@ public final class CompanionSmeltWordsTests {
         h.succeed();
     }
 
+    /**
+     * Fourth review: a number is the limit of the smelting only when it has no other owner: a thing of its own, a noun said after it
+     * or a give, store or craft step of the same plan.
+     */
+    @GameTest(template = "empty")
+    public static void aNumberWithAnotherOwnerIsNoLimit(GameTestHelper h) {
+        int all = PlannedAction.ALL_CARRIED;
+        PlannedAction iron = smelt("raw_iron", all), gold = smelt("raw_gold", all);
+        PlannedAction giveFive = new PlannedAction("give_items", 0, 5, "minecraft:iron_ingot");
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String order : new String[] {"сплавь железо на 2 кирки", "сплавь железо, мне нужно на 2 кирки", "сплавь железо на 3 меча",
+                "сплавь железо на одну кирку", "сплавь всё железо, печка в 10 блоках", "сплавь всё железо в пяти печах",
+                "сплавь железо, осталось 5 слитков", "сплавь железо, пока я тут один", "почему не плавишь железо? сплавь",
+                "сплавь всё железо, хватит пяти печек", "сплавь всё железо, угля не больше 10",
+                "сплавь железо стаками", "сплавь все стаки железа", "сплавь железо, хотя бы 20", "ты не сплавил железо, сплавь"}) runs(order, List.of(iron), wrong);
+        runs("сплавь железо на 2 кирки", List.of(smelt("raw_iron", 6)), wrong);
+        runs("сплавь железо на 2 кирки и сделай их", List.of(smelt("raw_iron", 6), new PlannedAction("craft_item", 0, 2, "minecraft:iron_pickaxe")), wrong);
+        for (String order : new String[] {"сплавь всё железо, 5 слитков мне", "сплавь всё железо, 5 мне", "сплавь железо отдай мне 5",
+                "сплавь всё железо, 5 железа мне"}) runs(order, List.of(iron, giveFive), wrong);
+        runs("сплавь всё железо, 10 мне, остальное себе", List.of(iron, new PlannedAction("give_items", 0, 10, "minecraft:iron_ingot")), wrong);
+        runs("сплавь всё железо, 10 в сундук", List.of(iron, new PlannedAction("store_items", 0, 10, "minecraft:iron_ingot")), wrong);
+        runs("пожарь мясо, мне 5 стейков", List.of(smelt("beef", all), new PlannedAction("give_items", 0, 5, "minecraft:cooked_beef")), wrong);
+        // The limit of one thing is not the other's.
+        for (String[] said : new String[][] {{"золота не больше 5", "raw_gold", "5"}, {"золота максимум 5", "raw_gold", "5"},
+                {"золота хватит 5", "raw_gold", "5"}, {"меди не больше 10", "raw_copper", "10"}, {"картошки не больше 5", "potato", "5"}}) {
+            String order = "сплавь железо и " + (said[1].equals("potato") ? "картошку" : said[1].equals("raw_copper") ? "медь" : "золото") + ", " + said[0];
+            runs(order, List.of(iron, smelt(said[1], Integer.parseInt(said[2]))), wrong);
+            refused(order, List.of(iron, smelt(said[1], all)), wrong);
+        }
+        runs("возьми золото и железо, железо не трогай, и сплавь", List.of(gold), wrong);
+        refused("сплавь железо, не больше 5", List.of(iron), wrong);
+        refused("сплавь 5 железок", List.of(iron), wrong);
+        refused("сплавь всё железо, 5 мне", List.of(iron), wrong);
+        refused("сплавь всё железо и 5 золота", List.of(iron, gold), wrong);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    private static void runs(String order, List<PlannedAction> plan, List<String> wrong) {
+        var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
+        if (reply.actions().isEmpty()) wrong.add("«" + order + "» " + plan + " -> " + reply.text());
+    }
+
     private static PlannedAction smelt(String item, int count) {
         return new PlannedAction("smelt_items", 0, count, "minecraft:" + item);
     }

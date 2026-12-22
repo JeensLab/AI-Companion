@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Whose is «всё» and whose is each number in an order to smelt. A model's step without a count takes the whole stock, so for
@@ -28,9 +30,10 @@ final class CompanionSmeltWords {
     }
 
     private static final List<Kind> KINDS = List.of(
-            new Kind(metal("желез(?:о|а|у|ом|е|ца)", "железн"), ".*iron.*", "всё железо", "железа"),
+            new Kind(metal("желез(?:о|а|у|ом|е|ца|ки|ку|ок|як|яки|яку)", "железн"), ".*iron.*", "всё железо", "железа"),
             new Kind(metal("золот(?:о|а|у|ом|ишко|ишка)", "золот"), ".*gold.*", "всё золото", "золота"),
             new Kind(metal("мед(?:ь|и|ью)", "медн"), ".*copper.*", "всю медь", "меди"),
+            new Kind("обломк\\p{L}*|обломок", "ancient_debris", "все древние обломки", "обломков"),
             new Kind("руд\\p{L}*", "raw_.*|.*_ore", "всю руду", "руды"),
             new Kind("пес(?:ок|ка|ку|ком)", "(red_)?sand", "весь песок", "песка"),
             new Kind("булыжн\\p{L}*|камень|камня|камни|камней", "cobblestone|stone|cobbled_deepslate", "весь булыжник", "булыжника"),
@@ -59,13 +62,20 @@ final class CompanionSmeltWords {
     /** How a question of his starts, and his answer to words that are only a ban: no plan, and no refusal of the model either. */
     private static final String ASK_START = "Уточни про плавку: ", STOPPED = "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».";
     /** «В 2 печах», «за 5 минут», «угля 10»: numbers of something that is not smelted. */
-    private static final String NUMBER = "(?:\\d+|ноль|одной|одну|двух|две|трех|три|четырех|пять|десять)";
+    private static final String NUMBER = "(?:\\d+|ноль|одной|одну|двух|две|трех|три|четырех|пять|пяти|десять|десяти)";
     private static final String TIME = "(?:минут\\p{L}*|секунд\\p{L}*)", COAL = "уг(?:оль|ля|лей|лю)\\b";
     private static final Pattern NOT_AN_AMOUNT = Pattern.compile("(?U)\\b(?:" + NUMBER + "\\s+(?:печ\\p{L}*|сундук\\p{L}*|раза?\\b|"
-            + TIME + "|" + COAL + ")|(?:" + TIME + "|" + COAL + ")\\s+" + NUMBER + "\\b)");
+            + TIME + "|" + COAL + ")|(?:" + TIME + "|" + COAL + ")\\s+(?:(?:трать|не|больше|более|максимум|только)\\s+)*" + NUMBER + "\\b"
+            // «Печка в 10 блоках», «печек двух», «я тут один», «осталось 5 слитков» is told, «чтобы осталось 5» is asked for.
+            + "|в\\s+" + NUMBER + "\\s+блок\\p{L}*|печек\\s+" + NUMBER + "\\b|я\\s+(?:(?:тут|здесь)\\s+)?(?:один|одна)\\b"
+            + "|(?<!чтоб )(?<!чтобы )(?:осталось|остался|остались)\\s+" + NUMBER + "(?:\\s+(?:слит|штук)\\p{L}*)?"
+            // «Стаками», «все стаки» count nothing, and «хотя бы 20» is no upper limit.
+            + "|стаками|стопками|(?<=\\bвсе )(?:стаки|стопки)|(?:хотя бы|минимум|не меньше|не менее)\\s+" + NUMBER + "(?:\\s+(?:слит|штук)\\p{L}*)?)");
+    /** «Почему не плавишь железо?» asks, it forbids nothing and counts nothing. */
+    private static final Pattern QUESTION = Pattern.compile("(?U)\\b(?:почему|зачем)\\b[^?.!]*\\?");
     /** «Железо не надо», «больше не плавь», «перестань переплавлять». «Не трогай» is also how a part is left: hence its mark. */
     private static final Pattern LEAVE = Pattern.compile("(?U)\\bне\\s+трогай\\b");
-    private static final Pattern BAN = Pattern.compile("(?U)\\b(?:больше\\s+)?(?:не\\s+(?:(?:надо|нужно|больше)\\s+)*(?:\\p{L}*плав\\p{L}+|жарь|жарить)"
+    private static final Pattern BAN = Pattern.compile("(?U)\\b(?:больше\\s+)?(?:не\\s+(?:(?:надо|нужно|больше)\\s+)*(?:(?!\\p{L}*(?:плавишь|плавил|плавлен))\\p{L}*плав\\p{L}+|жарь|жарить)"
             + "|не\\s+(?:надо|нужно)|(?:перестань|прекрати|хватит)\\s+(?:\\p{L}*плав\\p{L}+|жарить))(?:\\s+больше)?\\b");
     private static final Pattern EXCEPT = Pattern.compile("(?U)\\b(?:кроме|без)\\b");
     /** A part is left to him: the number beside these is not to be smelted. */
@@ -74,7 +84,13 @@ final class CompanionSmeltWords {
     private static final Pattern TOKEN = Pattern.compile("(?U)(?<item>\\b(?:" + String.join("|", KINDS.stream().map(Kind::words).toList()) + ")\\b)"
             + "|\\d+[.,]5(?!\\d)|\\d+|\\p{L}+");
     /** Words that may stand between an amount and what it counts. */
-    private static final Pattern FILLER = Pattern.compile("(?U)штук\\p{L}*|шт|слит\\p{L}*|кус\\p{L}*|блок\\p{L}*|сыр\\p{L}*|еще|всего|только|ровно|из|сво\\p{L}*|мо[йеё]\\p{L}*|наш\\p{L}*|эт\\p{L}*|xleave|пол(?:у?тора)?");
+    private static final Pattern FILLER = Pattern.compile("(?U)штук\\p{L}*|шт|слит\\p{L}*|кус\\p{L}*|блок\\p{L}*|сыр\\p{L}*|(?:железн|золот|медн|древн)\\p{L}*|него|них|нее|еще|всего|только|ровно|из|сво\\p{L}*|мо[йеё]\\p{L}*|наш\\p{L}*|эт\\p{L}*|xleave|пол(?:у?тора)?");
+    /** What may follow a number and leave it an amount of the smelting: any other word names whose it is, «2 кирки», «10 в сундук». */
+    private static final Pattern WITH_AMOUNT = Pattern.compile("(?U)стак\\p{L}*|стопк\\p{L}*|хватит|достаточно|надо|нужно|мне|нам|себе|максимум|минимум"
+            + "|не|будет|будут|пока|вполне|уже|уж|точно|только|же|за|пожалуйста|давай|оставь\\p{L}*|xleave|xneg|xexcept|кажд\\p{L}*");
+    /** A step that takes a number of its own: «5 слитков мне», «10 в сундук», said in a clause without a word of smelting. */
+    private static final Set<String> HANDING = Set.of("give_items", "store_items", "craft_item");
+    private static final Pattern HANDED = Pattern.compile("(?U)\\b(?:мне|нам|сундук|(?:от|пере)?дай|положи|сложи|убери)\\b");
 
     /** Amounts beside a plain number. */
     private static final int ALL = -1, SOME = -2, UNWANTED = -3, KEEP = -4;
@@ -82,6 +98,8 @@ final class CompanionSmeltWords {
     private static final class Mention {
         final Kind kind;
         final List<Integer> amounts = new ArrayList<>();
+        /** A number said of this thing with other words between, «золота не больше 5»: its limit and nobody else's. */
+        final List<Integer> limits = new ArrayList<>();
         /** Named after a numbered thing of the same order: without its own «всё» it is not clear how much of it. */
         boolean afterNumber;
         Mention(Kind kind) { this.kind = kind; }
@@ -96,6 +114,8 @@ final class CompanionSmeltWords {
         /** Things listed with another work, «сделай печку, железо и медь переплавь»: smelting them contradicts nothing. */
         final List<Kind> aside = new ArrayList<>();
         final Set<Integer> each = new HashSet<>();
+        /** Things of another work's own clause, «возьми золото»: they count when the smelting names only what it bans. */
+        final List<Kind> fetched = new ArrayList<>();
         /** «Всё» by itself: «сплавь всё». */
         boolean everything, zero, keep;
         int limit() { return loose.stream().mapToInt(Integer::intValue).max().orElse(0); }
@@ -108,8 +128,11 @@ final class CompanionSmeltWords {
     static String check(String text, List<PlannedAction> plan) {
         var smelting = plan.stream().filter(step -> step.type().equals("smelt_items")).toList();
         if (smelting.isEmpty()) return null;
+        text = QUESTION.matcher(text).replaceAll(" ");
         if (onlyABan(text)) return STOPPED;
-        Words said = read(text);
+        // A number that another step of this plan carries, and that stands by no thing of the smelting, is that step's.
+        Words said = read(text, plan.stream().filter(step -> HANDING.contains(step.type())).map(PlannedAction::count)
+                .filter(count -> count > 0).collect(Collectors.toSet()));
         for (PlannedAction step : smelting) {
             var named = said.mentions.stream().filter(mention -> mention.kind.covers(step)).toList();
             // The steps of one item are one amount: a model may split «128» into two stacks.
@@ -127,13 +150,15 @@ final class CompanionSmeltWords {
             }
             // Another thing is named and this one, which he would have recognised, is not.
             if (named.isEmpty() && !said.everything && !said.mentions.isEmpty() && said.aside.stream().noneMatch(kind -> kind.covers(step))
+                    && !(said.mentions.stream().allMatch(Mention::refused) && said.fetched.stream().anyMatch(kind -> kind.covers(step)))
                     && KINDS.stream().anyMatch(kind -> kind.covers(step))) return ask(said, step);
             if (said.keep || named.stream().anyMatch(mention -> mention.amounts.contains(KEEP))) {
                 if (whole) return ask(said, step);
                 continue;
             }
-            if (said.limit() > 0) {
-                if (whole || count > said.limit()) return ask(said, step);
+            int limit = named.stream().flatMap(mention -> mention.limits.stream()).mapToInt(Integer::intValue).min().orElse(said.limit());
+            if (limit > 0) {
+                if (whole || count > limit) return ask(said, step);
                 continue;
             }
             boolean all = named.stream().anyMatch(mention -> mention.amounts.contains(ALL));
@@ -171,12 +196,12 @@ final class CompanionSmeltWords {
         if (kinds.isEmpty()) kinds.add(KINDS.get(refused.contains(KINDS.get(0)) ? 1 : 0));
         String all = String.join(" и ", kinds.stream().map(Kind::all).toList());
         String some = String.join(" и ", kinds.stream().map(kind -> named.stream().filter(mention -> mention.kind == kind)
-                .flatMap(mention -> mention.numbers().stream()).findFirst().orElse(said.limit() > 0 ? said.limit() : 5)
+                .flatMap(mention -> Stream.concat(mention.numbers().stream(), mention.limits.stream())).findFirst().orElse(said.limit() > 0 ? said.limit() : 5)
                 + " " + kind.counted()).toList());
         return ASK_START + (said.zero ? "ноль не плавлю" : "не пойму, сколько чего") + ". Скажи, например: «сплавь " + all + "» или «сплавь " + some + "».";
     }
 
-    private static Words read(String text) {
+    private static Words read(String text, Set<Integer> claimed) {
         String clean = COORDINATES.matcher(text.replaceAll(",?\\s*пожалуйста\\s*,?", " ")).replaceAll(" ");
         clean = NOT_AN_AMOUNT.matcher(clean).replaceAll(" ");
         clean = BAN.matcher(LEAVE.matcher(clean).replaceAll(" xneg xleave ")).replaceAll(" xneg ");
@@ -191,6 +216,11 @@ final class CompanionSmeltWords {
             } else if (other && verb) listing = false;
             foreign = !smelt && !verb && (foreign || other);
             // Another work before the verb, and what is listed with it, is its own: «добудь железо и золото и переплавь».
+            if (other) {
+                Words own = new Words();
+                readClause(clause, own, false);
+                said.fetched.addAll(own.mentions.stream().map(mention -> mention.kind).toList());
+            }
             if (!listing || other) continue;
             if (foreign) {
                 // There only «0 железа» still says what not to smelt, and a thing named may be smelted.
@@ -203,19 +233,25 @@ final class CompanionSmeltWords {
             }
             int before = said.mentions.size();
             excluding = readClause(clause, said, excluding && !smelt);
+            if (!smelt && HANDED.matcher(clause).find())
+                for (Mention mention : said.mentions.subList(before, said.mentions.size())) mention.amounts.removeIf(claimed::contains);
             for (Mention mention : said.mentions.subList(before, said.mentions.size())) {
                 mention.afterNumber = numbered;
                 numbered |= !mention.numbers().isEmpty();
             }
         }
-        for (Mention mention : said.mentions) mention.amounts.addAll(said.each);
+        said.loose.removeIf(claimed::contains);
+        for (Mention mention : said.mentions) {
+            mention.limits.removeIf(claimed::contains);
+            mention.amounts.addAll(said.each);
+        }
         return said;
     }
 
     /** One clause, amounts bound to the things beside them. Returns whether an «кроме» is still open for the next clause. */
     private static boolean readClause(String clause, Words said, boolean excluding) {
         List<Integer> waiting = new ArrayList<>();
-        Mention open = null;
+        Mention open = null, last = null;
         boolean except = false, distribute = false, onlyThings = true;
         // A ban beside an amount bans the amount, not the thing: «не плавь больше 5 железа», «не плавь всё, только 5».
         boolean counted = TOKEN.matcher(clause).results().anyMatch(found -> found.group("item") == null && positive(found.group()));
@@ -230,6 +266,7 @@ final class CompanionSmeltWords {
             if (token.group("item") != null) {
                 open = new Mention(KINDS.stream().filter(kind -> word.matches("(?U)" + kind.words)).findFirst().orElseThrow());
                 said.mentions.add(open);
+                last = open;
                 if (excluding) open.amounts.add(UNWANTED);
                 if (!waiting.isEmpty()) {
                     open.amounts.addAll(waiting);
@@ -239,9 +276,9 @@ final class CompanionSmeltWords {
             } else if (word.equals("xexcept")) {
                 except = true;
                 // «Всё кроме железа»: the «всё» is not said of the iron.
-                drop(waiting, said);
+                drop(waiting, said, last);
                 waiting.add(UNWANTED);
-                open = null;
+                open = last = null;
             } else if (word.equals("по")) distribute = true;
             else {
                 Integer amount = amount(word);
@@ -258,6 +295,10 @@ final class CompanionSmeltWords {
                         amount = joined > 0 ? joined : SOME;
                     }
                     if (keeps && amount > 0) amount = KEEP;
+                    if (amount > 0 && ofAnother(clause.substring(token.end()))) {
+                        previous = word;
+                        continue;
+                    }
                     if (amount == 0) said.zero = true;
                     if (distribute) {
                         said.each.add(amount);
@@ -268,19 +309,32 @@ final class CompanionSmeltWords {
                     } else waiting.add(amount);
                 } else if (!FILLER.matcher(word).matches()) {
                     onlyThings = false;
-                    drop(waiting, said);
+                    drop(waiting, said, last);
                     open = null;
                 }
             }
             previous = word;
         }
-        drop(waiting, said);
+        drop(waiting, said, last);
         return except || excluding && onlyThings;
     }
 
-    private static void drop(List<Integer> waiting, Words said) {
+    /** Whether the first word of weight after a number names something else: then the number is not the smelting's. */
+    private static boolean ofAnother(String rest) {
+        var token = TOKEN.matcher(rest);
+        while (token.find()) {
+            String word = token.group();
+            if (FILLER.matcher(word).matches()) continue;
+            return token.group("item") == null && amount(word) == null && !WITH_AMOUNT.matcher(word).matches()
+                    && !SMELT_WORD.matcher(word).find() && !NOT_SMELTING.matcher(word).find();
+        }
+        return false;
+    }
+
+    private static void drop(List<Integer> waiting, Words said, Mention last) {
         if (waiting.contains(ALL)) said.everything = true;
-        for (int amount : waiting) if (amount >= 0) said.loose.add(amount);
+        for (int amount : waiting) if (amount > 0 && last != null) last.limits.add(amount);
+        else if (amount >= 0) said.loose.add(amount);
         else if (amount == KEEP) said.keep = true;
         waiting.clear();
     }
