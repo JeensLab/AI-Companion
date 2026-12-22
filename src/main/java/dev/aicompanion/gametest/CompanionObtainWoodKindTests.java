@@ -182,6 +182,35 @@ public final class CompanionObtainWoodKindTests {
         h.succeed();
     }
 
+    /** A saw of slabs takes three planks of one wood: two birch make none of the composter's two, so both are sawn of oak. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindScrapPlanks")
+    public static void aComposterWithTwoScrapBirchPlanksIsMade(GameTestHelper h) {
+        CompanionEntity companion = equipped(h);
+        // Two lone logs, not a trunk: a tree is felled whole, and its spare wood would hide a plan a log short.
+        h.setBlock(FAR_OAK, Blocks.OAK_LOG);
+        h.setBlock(NEAR_BIRCH, Blocks.OAK_LOG);
+        companion.setItem(4, new ItemStack(Items.BIRCH_PLANKS, 2));
+        made(h, companion, "minecraft:composter", Items.COMPOSTER, 1);
+    }
+
+    /** Plan only: a carried log is its four planks, so four oak logs are five saws of slabs and four composters need no more wood. */
+    @GameTest(template = "empty", batch = "woodKindSlabLogs")
+    public static void fourCompostersOfFourCarriedLogsNeedNoWood(GameTestHelper h) {
+        var four = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_LOG, 4)), true, "minecraft:composter", 4);
+        h.assertTrue(four.steps().equals(List.of(new CompanionObtain.Step("craft_item", "minecraft:composter", 4))), "Four: " + four);
+        h.succeed();
+    }
+
+    /** No table and one log about: a bench made first would eat the birch the slabs are sawn of, so it is made after them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "woodKindBenchAfter")
+    public static void aComposterWithNoTableKeepsTheBirchForItsSlabs(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.STONE_AXE));
+        h.setBlock(FAR_OAK, Blocks.OAK_LOG);
+        companion.setItem(4, new ItemStack(Items.BIRCH_PLANKS, 6));
+        made(h, companion, "minecraft:composter", Items.COMPOSTER, 1);
+    }
+
     /** The stacks in a bag with free cells for what is crafted. */
     private static List<ItemStack> bag(ItemStack... stacks) {
         List<ItemStack> bag = new java.util.ArrayList<>(java.util.Collections.nCopies(27, ItemStack.EMPTY));

@@ -70,6 +70,25 @@ final class CompanionWoodKeys {
         return count - left;
     }
 
+    /**
+     * Saws of slabs out of the bag, up to {@code saws}: three planks of one wood each, a carried log being four of its wood;
+     * planks go first, then logs, and what a log leaves over stays as planks. Returns the saws the bag does not make.
+     */
+    static int saw(Map<String, Integer> bag, int saws) {
+        List<String> woods = bag.keySet().stream().filter(entry -> counts(entry, PLANKS) || counts(entry, LOGS))
+                .map(entry -> entry.substring(entry.startsWith(PLANKS) ? PLANKS.length() : LOGS.length())).distinct().sorted().toList();
+        for (boolean chop : new boolean[]{false, true}) for (String wood : woods) {
+            int planks = bag.getOrDefault(PLANKS + wood, 0), logs = bag.getOrDefault(LOGS + wood, 0);
+            int made = Math.min(saws, (planks + (chop ? logs * 4 : 0)) / 3);
+            if (made == 0) continue;
+            int chopped = Math.max(0, (made * 3 - planks + 3) / 4);
+            bag.put(LOGS + wood, logs - chopped);
+            bag.put(PLANKS + wood, planks + chopped * 4 - made * 3);
+            saws -= made;
+        }
+        return saws;
+    }
+
     /** What an ingredient takes, by key: one that takes planks, logs or slabs of several woods takes any wood. */
     static List<String> options(ItemStack[] items, java.util.function.Function<Item, String> key) {
         List<String> options = new ArrayList<>();

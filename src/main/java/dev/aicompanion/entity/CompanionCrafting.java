@@ -104,6 +104,19 @@ public final class CompanionCrafting {
         NonNullList<ItemStack> bag = copy(inventory);
         if (target == null || target == Items.AIR) return new Plan(false, "Неизвестный предмет: " + requestedId + ".", bag, false);
         if (count < 1 || count > 64) return new Plan(false, "За раз можно сделать от 1 до 64 предметов.", bag, false);
+        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
+        // has no second cell to spare for a bench made after them.
+        boolean benchFirst = !tableNearby && needsBench(level, target) && !(cutterNearby && cuttable(level, target));
+        Plan plan = plan(level, inventory, target, count, tableNearby, cutterNearby, benchFirst);
+        if (!benchFirst || !plan.shortage()) return plan;
+        // Short with the bench first: it may have eaten planks of the one wood the chain saws of (slabs), so once more with it last.
+        Plan benchLast = plan(level, inventory, target, count, tableNearby, cutterNearby, false);
+        return benchLast.success() ? benchLast : plan;
+    }
+
+    private static Plan plan(ServerLevel level, List<ItemStack> inventory, Item target, int count, boolean tableNearby,
+                             boolean cutterNearby, boolean benchFirst) {
+        NonNullList<ItemStack> bag = copy(inventory);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
         for (var holder : planner.craftingFor(target))
@@ -112,10 +125,6 @@ public final class CompanionCrafting {
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
-        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
-        // has no second cell to spare for a bench made after them. Nothing to make, nothing to set down.
-        boolean benchFirst = count(bag, target) < before + count && !tableNearby && needsBench(level, target)
-                && !(cutterNearby && cuttable(level, target));
         if (benchFirst && !planner.craftBench(bag))
             return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         if (!planner.ensure(bag, target, before + count))

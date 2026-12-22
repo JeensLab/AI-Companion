@@ -298,7 +298,13 @@ public final class CompanionObtain {
             // credit them to the bag the same way if a shortage line or a plan is seen over-counting.
             case "minecraft:stick" -> { return need(PLANKS, ceil(count, 4) * 2, depth + 1); }
             // Slabs of any wood are planks to the chain: the craft saws them itself, of whichever wood he then holds.
-            case CompanionWoodKeys.SLABS -> { return need(PLANKS, ceil(count, 6) * 3, depth + 1); }
+            case CompanionWoodKeys.SLABS -> {
+                // A saw of six takes three planks of one wood; each saw the bag does not make takes a log, four planks of one wood.
+                int logs = CompanionWoodKeys.saw(bag, ceil(count, 6));
+                if (logs > 0 && !need(LOGS, logs, depth + 1)) return false;
+                bag.merge(PLANKS, logs, Integer::sum);
+                return true;
+            }
             case "minecraft:dirt" -> { return addSplit("gather_dirt", "", count, 64); }
             case "minecraft:sand", "minecraft:red_sand", "minecraft:gravel" -> { return addSplit("gather_loose", key, count, 64); }
             case FLINT -> { return addSplit("gather_loose", key, count, FLINT_STEP); }   // gravel dug (and re-placed) until this much flint drops
@@ -550,6 +556,9 @@ public final class CompanionObtain {
             if (!need(entry.getKey(), entry.getValue(), depth + 1)) return false;
             needed.remove(entry.getKey());
         }
+        // Slabs take three planks of one wood: theirs are taken before the bench is counted and before «any planks».
+        Integer slabs = needed.remove(CompanionWoodKeys.SLABS);
+        if (slabs != null && !need(CompanionWoodKeys.SLABS, slabs, depth + 1)) return false;
         if (large && !bench) {
             boolean planks = CompanionWoodKeys.have(bag, PLANKS) >= needed.getOrDefault(PLANKS, 0) + 4;
             needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
