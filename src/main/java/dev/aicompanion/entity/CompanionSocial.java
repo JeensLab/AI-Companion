@@ -30,8 +30,9 @@ final class CompanionSocial {
     private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
+    final CompanionBuildingSight buildingSight;
     final CompanionGrumble grumble = new CompanionGrumble();
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); buildingSight = new CompanionBuildingSight(owner); }
 
     boolean approachForJoke() {
         if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
@@ -127,7 +128,18 @@ final class CompanionSocial {
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
-    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); }
+    /** An ordinary remark could be said now: he talks and is safe, the pause is over and the owner is within earshot. */
+    boolean remarkDue() {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return owner.talksOnOwn() && owner.conversationAvailable() && owner.sociallySafe() && owner.level().getGameTime() >= nextSpeech
+                && player != null && player.level() == owner.level() && owner.distanceToSqr(player) <= voice * voice;
+    }
+    /** A component's own ready words (CompanionBuildingSight) at the ordinary pacing, not left to chance. True when they were said. */
+    boolean remark(String key, String line) {
+        return remarkDue() && offer(key, () -> CompanionConversation.LINE_MARK + line, 0, true);
+    }
+    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); buildingSight.load(memory); }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
         urgentKey = key;
@@ -171,6 +183,8 @@ final class CompanionSocial {
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
+        // A building first seen goes ahead of the ordinary topics, which would otherwise take every pause.
+        if (buildingSight.look(this)) return;
         if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
             BlockPos feet = owner.blockPosition();
             java.util.List<BlockPos> diamonds = new java.util.ArrayList<>(), common = new java.util.ArrayList<>();
@@ -250,7 +264,7 @@ final class CompanionSocial {
     void socialEvent(String fact) { owner.getEntityData().set(CompanionEntity.DATA_SOCIAL, fact); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SERIAL, socialSequence() + 1); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_TIME, owner.level().getGameTime()); }
 
     void save(CompoundTag tag) {
-        lines.save(tag); foeSight.save(tag);
+        lines.save(tag); foeSight.save(tag); buildingSight.save(tag);
         if (!initialized) return;
         CompoundTag social = new CompoundTag(); social.putLong("Next", nextSpeech);
         ListTag entries = new ListTag();
@@ -258,7 +272,7 @@ final class CompanionSocial {
         social.put("Seen", entries); tag.put("SocialCadence", social);
     }
     void load(CompoundTag tag) {
-        lines.load(tag); foeSight.load(tag);
+        lines.load(tag); foeSight.load(tag); buildingSight.load(tag);
         seen.clear(); initialized = tag.contains("SocialCadence");
         if (!initialized) { nextSpeech = 0; return; }
         CompoundTag social = tag.getCompound("SocialCadence");

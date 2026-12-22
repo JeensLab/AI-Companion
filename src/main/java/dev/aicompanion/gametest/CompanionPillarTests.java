@@ -847,6 +847,15 @@ public final class CompanionPillarTests {
         var builds = CompanionPlayerBuilds.get(helper.getLevel().getServer());
         helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "First support was not pinned");
         helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Second support was not pinned");
+        CompoundTag savedFirst = new CompoundTag();
+        savedFirst.putLong("PillarBase", absoluteFirst.asLong());
+        savedFirst.putString("PillarDimension", "minecraft:overworld");
+        ListTag firstSupports = new ListTag();
+        CompoundTag firstEntry = new CompoundTag();
+        firstEntry.putLong("Pos", absoluteFirst.asLong());
+        firstEntry.putString("Block", "minecraft:dirt");
+        firstSupports.add(firstEntry);
+        savedFirst.put("PillarSupports", firstSupports);
         CompoundTag saved = new CompoundTag();
         saved.putLong("PillarBase", absoluteSecond.asLong());
         saved.putString("PillarDimension", "minecraft:overworld");
@@ -857,8 +866,11 @@ public final class CompanionPillarTests {
         supports.add(entry);
         saved.put("PillarSupports", supports);
         CompanionPillar restored = new CompanionPillar(companion);
+        restored.load(savedFirst);
+        helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "First load did not pin its support");
+        helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "First load kept the other column's pinned cell");
         restored.load(saved);
-        helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "Forgotten column kept its pinned cell");
+        helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteFirst), "Second load kept the forgotten column's pinned cell");
         helper.assertTrue(builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Saved support lost its pinned cell");
         restored.abandon();
         helper.assertTrue(!builds.isPinned(companion.getOwnerId(), helper.getLevel(), absoluteSecond), "Abandoned column kept its pinned cell");

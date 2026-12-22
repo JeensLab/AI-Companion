@@ -172,6 +172,7 @@ final class CompanionEntityNbt {
         c.addAdditionalSaveData(full);
         for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionWorldTalk.KEY, CompanionAttention.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
                 "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+        for (String key : new String[]{CompanionBuildingSight.KEY, CompanionBuildingSight.SETTING}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
 

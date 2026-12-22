@@ -770,7 +770,7 @@ public final class CompanionPillar {
     }
     public void load(CompoundTag tag) {
         clearColumn();
-        CompanionPillarPlan.reconcilePinned(this); supports.clear();
+        supports.clear(); CompanionPillarPlan.reconcilePinned(this);
         left.clear();
         if (!tag.contains("PillarBase", Tag.TAG_LONG)) return;
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
