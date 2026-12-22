@@ -75,6 +75,10 @@ public final class OpenRouterConfig {
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
     public static final ModConfigSpec.BooleanValue SLEEP = BUILDER.define("companionSleep", true);
     public static final ModConfigSpec.BooleanValue SLEEP_WITH_PLAYER = BUILDER.define("sleepWithPlayer", true);
+    public static final ModConfigSpec.BooleanValue LIVELY_HABITS = BUILDER
+            .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
+            .translation("config.aicompanion.lively_habits")
+            .define("livelyHabits", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
