@@ -107,6 +107,9 @@ final class CompanionDragonRam {
     boolean flaming() { return flaming; }
     float carried() { return carried; }
 
+    /** How far x, z is from the portal's middle. Only while {@link #on}. */
+    double fromPortal(double x, double z) { return Math.hypot(x - middleX(), z - middleZ()); }
+
     private double middleX() { return portal.getX() + .5; }
     private double middleZ() { return portal.getZ() + .5; }
 

@@ -69,6 +69,12 @@ public final class CompanionDragonBladeTests {
     @AfterBatch(batch = "blade_gone") public static void afterGone(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_cloud") public static void afterCloud(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blade_landings") public static void afterLandings(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_landings_near") public static void afterLandingsNear(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_last_near") public static void afterLastNear(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_last_past") public static void afterLastPast(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_last_dead") public static void afterLastDead(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_last_creative") public static void afterLastCreative(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blade_last_nether") public static void afterLastNether(ServerLevel level) { clean(level); }
 
     /**
      * On the ground beside it: its health drops, he is never in reach of its bite, never hurt, and says so once. One blow of an iron sword (6)
@@ -238,14 +244,24 @@ public final class CompanionDragonBladeTests {
     }
 
     /**
-     * Three landings in a row. At the first he deals up to the quarter and holds back. The game keeps that count, with no room in it for a blow
-     * of his at the second: he strikes all the same, it takes off as at any player's blow, and the count starts anew. At the third he deals up
-     * to the quarter again, and holds back.
+     * Three landings in a row, the player away. At the first he deals up to the quarter and holds back. The game keeps that count, with no
+     * room in it for a blow of his at the second: he strikes all the same, it takes off as at any player's blow, and the count starts anew. At
+     * the third he deals up to the quarter again, and holds back.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings")
-    public static void atEachLandingHeHitsItAgain(GameTestHelper h) {
+    public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false); }
+
+    /**
+     * The same with the player by the portal: at the second landing, full from the start, he strikes no blow and does not send it off. The
+     * player does (as the game has it: the count zeroed, it takes off), and at the third he is at it again.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_near")
+    public static void atAFullLandingWithThePlayerByHeLeavesItToThem(GameTestHelper h) { landings(h, true); }
+
+    private static void landings(GameTestHelper h, boolean near) {
         arena(h);
         CompanionEntity c = oleg(h, true);
+        owner(h, c, near ? 10 : 22);
         EnderDragon dragon = sitting(h);
         Vec3 seat = dragon.position();
         // Where he stood at it as the count filled: he starts the next landings there.
@@ -254,11 +270,13 @@ public final class CompanionDragonBladeTests {
         int[] landing = {1}, off = {-1}, full = {-1};
         boolean[] done = {false};
         float[] from = {dragon.getHealth()};
+        // The tick the second landing began at (the player by: he is watched not to strike for a while).
+        int[] sat = {0};
         h.onEachTick(() -> {
             int t = (int) h.getTick();
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + t + ", landing " + landing[0] + ", at " + c.position() + ", the dragon at " + dragon.position());
             if (off[0] < 0 && !dragon.getPhaseManager().getCurrentPhase().isSitting()) {
-                if (landing[0] != 2) h.fail("His blow sent it off at landing " + landing[0] + ", tick " + t + ": it has " + dragon.getHealth() + ", was " + from[0]);
+                if (near || landing[0] != 2) h.fail("His blow sent it off at landing " + landing[0] + ", tick " + t + ": it has " + dragon.getHealth() + ", was " + from[0]);
                 // Sent off by his blow, not by itself: health taken off, and the count started anew.
                 if (dragon.getHealth() >= from[0] || dragon.sittingDamageReceived != 0) h.fail("Left the seat at landing 2 not by his blow: it has " + dragon.getHealth() + ", was " + from[0] + ", the count " + dragon.sittingDamageReceived);
                 off[0] = t;
@@ -269,7 +287,15 @@ public final class CompanionDragonBladeTests {
                     dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
                 }
                 // Full: no room for another blow at the head (6); at the neck he deals on up to 47.5.
-                if (landing[0] != 2 && dragon.sittingDamageReceived > 43F) {
+                if (near && landing[0] == 2) {
+                    if (dragon.getHealth() < from[0]) h.fail("Struck it at a full landing with the player by: " + from[0] + " to " + dragon.getHealth());
+                    if (t == sat[0] + 300) {
+                        if (away(h, c) < 17) h.fail("Still by the portal, its blow left to the player: " + away(h, c));
+                        off[0] = t;
+                        dragon.sittingDamageReceived = 0;
+                        dragon.getPhaseManager().setPhase(EnderDragonPhase.TAKEOFF);
+                    }
+                } else if (landing[0] != 2 && dragon.sittingDamageReceived > 43F) {
                     if (full[0] < 0) {
                         full[0] = t;
                         stood[0] = c.position();
@@ -293,6 +319,7 @@ public final class CompanionDragonBladeTests {
                 dragon.yRotA = 0;
                 dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
                 landing[0]++;
+                sat[0] = t;
                 off[0] = full[0] = -1;
                 from[0] = dragon.getHealth();
             }
@@ -301,6 +328,83 @@ public final class CompanionDragonBladeTests {
             h.assertTrue(done[0], "Landing " + landing[0] + ": the dragon has " + dragon.getHealth() + " (" + from[0] + " as it sat down), the count " + dragon.sittingDamageReceived + ", " + away(h, c) + " from the portal");
             h.assertTrue(dragon.getHealth() <= from[0] - 40, "Little taken at the third landing: " + from[0] + " to " + dragon.getHealth());
         });
+    }
+
+    /** One blow from death and the player by the portal: he comes, leaves it to them, and walks out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_last_near")
+    public static void theLastBlowIsThePlayersWhileThePlayerIsNear(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        owner(h, c, 15.5);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        dragon.setHealth(1);
+        double[] nearest = {1000};
+        h.onEachTick(() -> {
+            nearest[0] = Math.min(nearest[0], away(h, c));
+            if (dragon.getHealth() < 1) h.fail("Took the last blow with the player by, at tick " + h.getTick());
+            if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + h.getTick());
+            bitten(h, dragon, c);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 800 && nearest[0] < 10 && away(h, c) >= 17, "Came within " + nearest[0] + ", now " + away(h, c) + " from the portal"));
+    }
+
+    /** A block past the distance the player is not counted: he kills it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_last_past")
+    public static void theLastBlowIsHisWithThePlayerPastTheDistance(GameTestHelper h) { lastBlowIsHis(h, 16.5, player -> { }); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_last_dead")
+    public static void theLastBlowIsHisWithThePlayerDead(GameTestHelper h) { lastBlowIsHis(h, 10, player -> player.setHealth(0)); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_last_creative")
+    public static void theLastBlowIsHisWithThePlayerInCreative(GameTestHelper h) { lastBlowIsHis(h, 10, player -> player.setGameMode(GameType.CREATIVE)); }
+
+    private static void lastBlowIsHis(GameTestHelper h, double from, java.util.function.Consumer<ServerPlayer> then) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        then.accept(owner(h, c, from));
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        dragon.setHealth(1);
+        // And full by the game's count: a blow that kills sends it nowhere.
+        dragon.sittingDamageReceived = 47.5F;
+        h.succeedWhen(() -> h.assertTrue(dragon.getHealth() <= 0, "The dragon has " + dragon.getHealth() + "; he is " + away(h, c) + " from the portal"));
+    }
+
+    /** The player goes to the Nether while he is at it, told to stay: he strikes on from his place, the last blow too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blade_last_nether")
+    public static void theLastBlowIsHisWithThePlayerInAnotherDimension(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = oleg(h, true);
+        ServerPlayer player = owner(h, c, 10);
+        EnderDragon dragon = sitting(h);
+        keepSitting(h, dragon, () -> EnderDragonPhase.SITTING_SCANNING);
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0] || dragon.getHealth() >= dragon.getMaxHealth()) return;
+            gone[0] = true;
+            c.setFollowing(false);
+            player.teleportTo(h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER), 0, 100, 0, 0, 0);
+            dragon.setHealth(1);
+        });
+        h.succeedWhen(() -> h.assertTrue(gone[0] && dragon.getHealth() <= 0, "The dragon has " + dragon.getHealth()));
+    }
+
+    /** His player, in survival and out of harm, {@code away} blocks from the portal's middle, behind the dragon. */
+    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c, double away) {
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player"), false);
+        ServerPlayer player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        player.setInvulnerable(true);
+        Vec3 at = h.absoluteVec(new Vec3(PORTAL + .5, FLOOR, PORTAL + .5 - away));
+        player.teleportTo(at.x, at.y, at.z);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        return player;
     }
 
     /** A player who is not in the world (the owner is set, nobody by it is there) is as far as can be: he does not go to the dragon alone. */

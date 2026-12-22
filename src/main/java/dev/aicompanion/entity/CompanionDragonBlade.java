@@ -38,7 +38,8 @@ import net.minecraft.world.phys.Vec3;
  * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
  * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
  * weapon, the switch off, or after much taken off it. That last holds for the landing that filled the count: one left over from an earlier
- * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). The last blow is whoever's.
+ * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). That blow, and the one
+ * that would kill it, are the player's while the player is near the portal ({@link #TAKES_OVER}): he walks out as after much taken off it.
  */
 public final class CompanionDragonBlade {
     private static final ResourceKey<DamageType> BLADE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_blade"));
@@ -96,6 +97,9 @@ public final class CompanionDragonBlade {
      */
     private static final double PLAYER_FAR = 30, PLAYER_BACK = 24;
 
+    /** The owner this near the portal (horizontally) is at its side in a few seconds' sprint, in time for the blow that matters. */
+    private static final double TAKES_OVER = 16;
+
     static final String GOING_IN = "Сел — бью сбоку!";
 
     private final CompanionEntity c;
@@ -103,7 +107,7 @@ public final class CompanionDragonBlade {
     private EnderDragon dragon;
     /** The part his next blow reaches, where he stands or at the stand he goes to (null: not known yet). */
     private EnderDragonPart reach;
-    private boolean engaged, healthy = true, armed, told, waiting, leaving, playerFar;
+    private boolean engaged, healthy = true, armed, told, waiting, leaving, playerFar, yielded;
     private int lookedAt = -LOOK_EVERY, gearAt = -GEAR_EVERY, blows, coolUntil;
     /** The breath's clouds about the dragon and the tick they were looked up at: one look serves a tick. */
     private java.util.List<AreaEffectCloud> clouds = java.util.List.of();
@@ -121,7 +125,7 @@ public final class CompanionDragonBlade {
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.blade.on = on; }
 
     /** A new fight: told about again from the start. */
-    void newFight() { told = leaving = engaged = false; coolUntil = 0; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
+    void newFight() { told = leaving = engaged = yielded = false; coolUntil = 0; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
 
     /** The blows he has dealt, for a test and the journal. */
     int blows() { return blows; }
@@ -133,14 +137,15 @@ public final class CompanionDragonBlade {
         dragon = on ? c.dragonBreath.ram.sitting() : null;
         boolean breath = dragon != null && c.dragonBreath.ram.flaming();
         if (breath != waiting) { waiting = breath; stand = wayFor = null; lookedAt = -LOOK_EVERY; }
-        // Off its seat: the next landing's part is looked for anew, a head's of the last one says nothing of the room left.
-        if (dragon == null) reach = null;
+        // Off its seat: the next landing starts over, and its part is looked for anew (a head's of the last one says nothing of the room left).
+        if (dragon == null) { reach = null; yielded = false; }
         String why = !on ? "switched off" : dragon == null ? "not sitting" : c.dragonBreath.ram.flames() >= LEAVES_AT_FLAME ? "flames"
+                : yielded ? "yield"
                 : holdsBack(level, nextBlow(level)) ? "enough" : c.tickCount < coolUntil ? "cooling" : !gear() ? "no weapon or hurt"
                 : playerFar(level) ? "player far" : engaged && bites(c.getBoundingBox(), TOO_NEAR) ? "head turns" : !aim() ? "no stand" : null;
         if ("head turns".equals(why)) coolUntil = c.tickCount + COOL;
-        // Out of the fight for good (the third breath, the dragon's count): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
-        leaving = dragon != null && (engaged || leaving) && ("flames".equals(why) || "enough".equals(why)) && awayFrom() < OUT;
+        // Out of this landing for good (the third breath, the dragon's count, the blow left to the player): not left to the ring's goal to find a way, the wings of the take-off to come, but walked straight out.
+        leaving = dragon != null && (engaged || leaving) && ("flames".equals(why) || "enough".equals(why) || "yield".equals(why)) && awayFrom() < OUT;
         if (engaged == (why == null)) return engaged || leaving;
         engaged = why == null;
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), engaged ? "dragon_blade_in" : "dragon_blade_out", "why", engaged ? "" : why, "flames", dragon == null ? 0 : c.dragonBreath.ram.flames(),
@@ -421,21 +426,34 @@ public final class CompanionDragonBlade {
     }
 
     /**
-     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, and this landing filled the count. The game
+     * Whether a blow taking {@code blow} off is not to be dealt: it would send the dragon off, not kill it, and this landing filled the count. The game
      * keeps the count across take-off and landing (it is zeroed only as it passes the quarter), so a landing may begin with no room even
      * for the least of his blows: waiting that out, he would not strike again all fight. Then he strikes, it takes off as at the player's
      * own blow, and the count starts anew.
      */
     private boolean holdsBack(ServerLevel level, float blow) {
-        float most = .25f * dragon.getMaxHealth() - BLOW_SPARE;
-        return dragon.sittingDamageReceived + blow > most && c.dragonBreath.ram.carried() + taken(neck(), blowDamage(level, neck())) <= most;
+        return blow < dragon.getHealth() && sendsOff(blow) && c.dragonBreath.ram.carried() + taken(neck(), blowDamage(level, neck())) <= room();
+    }
+
+    /** What the count may come to by a blow of his. */
+    private float room() { return .25f * dragon.getMaxHealth() - BLOW_SPARE; }
+
+    private boolean sendsOff(float blow) { return dragon.sittingDamageReceived + blow > room(); }
+
+    /** The owner, alive and playing in this world, within {@link #TAKES_OVER} of the portal. */
+    private boolean playerNear() {
+        ServerPlayer player = c.getOwnerPlayer();
+        return player != null && player.isAlive() && !player.isSpectator() && !player.isCreative()
+                && c.dragonBreath.ram.fromPortal(player.getX(), player.getZ()) <= TAKES_OVER;
     }
 
     /** One blow at the pace of his weapon (CompanionCombat.swingReady), unless he holds it back (the hand may hold another weapon than when it was asked). */
     private void strike(EnderDragonPart part) {
         if (!c.combat.swingReady() || !(c.level() instanceof ServerLevel level)) return;
         float damage = blowDamage(level, part);
-        if (holdsBack(level, taken(part, damage))) return;
+        float off = taken(part, damage);
+        if (holdsBack(level, off)) return;
+        if ((off >= dragon.getHealth() || sendsOff(off)) && playerNear()) { yielded = true; return; }
         c.combat.swung();
         c.swing(InteractionHand.MAIN_HAND);
         ItemStack weapon = c.getMainHandItem();
