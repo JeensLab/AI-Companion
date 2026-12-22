@@ -13,10 +13,16 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -104,6 +110,38 @@ public final class CompanionRoomEntryTests {
                     inside.setNoAi(true);
                     companion.setTarget(inside);
                     h.assertTrue(companion.getTarget() == inside, "A zombie in the room is no target of his");
+                })
+                .thenSucceed();
+    }
+
+    /** The wait inside does not hold him in the cell the player builds in (CompanionMakeRoom). */
+    @GameTest(template = "tall_tree", timeoutTicks = 480)
+    public static void stepsOutOfThePlayersBlockWhileWaitingInside(GameTestHelper h) {
+        CompanionEntity companion = scene(h, false, true);
+        var result = say(h, companion, "Олег, заходи");
+        BlockPos cell = new BlockPos(16, 6, 17);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        Runnable place = () -> {
+            BlockPos floor = h.absolutePos(cell.below());
+            player.gameMode.useItemOn(player, h.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(floor).relative(Direction.UP, .5), Direction.UP, floor, false));
+        };
+        h.startSequence()
+                .thenWaitUntil(() -> assertEntered(h, companion, result))
+                .thenExecute(() -> {
+                    Vec3 at = Vec3.atBottomCenterOf(h.absolutePos(cell)), apart = at.add(0, 0, -2);
+                    player.teleportTo(apart.x, apart.y, apart.z);
+                    companion.teleportTo(at.x, at.y, at.z);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.COBBLESTONE, 64));
+                })
+                .thenIdle(20)
+                .thenExecute(place)
+                .thenWaitUntil(() -> h.assertTrue(!companion.getBoundingBox().intersects(new AABB(h.absolutePos(cell))),
+                        "The wait held him where the player builds: " + companion.position()))
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    place.run();
+                    h.assertTrue(h.getBlockState(cell).is(Blocks.COBBLESTONE), "The block is not in: him at " + companion.position());
                 })
                 .thenSucceed();
     }

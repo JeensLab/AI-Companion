@@ -123,6 +123,7 @@ public final class CompanionSpeech {
                         return false;
                     }
                     CompanionVoiceAudio.cut("voice_cut_for_warning");
+                    CompanionSpeechBubble.sounding(trace, text);
                     return true;
                 });
             });
@@ -131,7 +132,10 @@ public final class CompanionSpeech {
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
-                    return CompanionVoiceAudio.play(wav, speakerId, world);
+                    return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                        CompanionSpeechBubble.sounding(trace, text);
+                        return true;
+                    });
                 })).handle((unused, error) -> {
                     String silent = null;
                     if (error != null) {

@@ -232,6 +232,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private final CompanionLighting lighting = new CompanionLighting(this);
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
+    final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -471,6 +472,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionSwimming.WadingFloatGoal(this));
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
+        this.goalSelector.addGoal(1, makeRoom);
         CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
@@ -879,15 +881,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     int collectedLogs() { return loot.collectedLogs(); }
     int collectedStone() { return loot.collectedStone(); }
     /** Physical pickups that count toward a gather order; -1 when the order has no measurable stock. */
-    public int planProgress(String action) {
-        return switch (action) {
-            case "gather_wood" -> loot.collectedLogs();
-            case "gather_stone" -> loot.collectedStone();
-            case "gather_dirt" -> loot.collectedSoil();
-            case "gather_loose" -> loot.collectedLoose();
-            default -> -1;
-        };
-    }
+    public int planProgress(String action) { return loot.collected(action); }
     void movementIntent(BlockPos pos) { movementIntent = pos == null ? null : pos.immutable(); }
     void routeRecovered() { work.routeRecovered(); }
     int workStoneReserve() { return work.stoneReserve(); }
@@ -1137,7 +1131,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     /** Solid ground under the spot, so he stays there instead of falling back into the block. */
-    private boolean supported(AABB box) {
+    boolean supported(AABB box) {
         var below = BlockPos.containing(box.getCenter().x, box.minY - 0.1D, box.getCenter().z);
         return !level().getBlockState(below).getCollisionShape(level(), below).isEmpty();
     }
@@ -1182,6 +1176,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             }
         };
     }
+
+    /** In a narrow passage he and his owner do not shove each other (CompanionMakeRoom.squeezed). */
+    @Override protected void doPush(Entity other) { if (!CompanionMakeRoom.squeezed(this, other)) super.doPush(other); }
+    @Override public void push(Entity other) { if (!CompanionMakeRoom.squeezed(this, other)) super.push(other); }
 
     /** The game advances the stroke the renderer draws only for players and monsters; a pathfinder mob is neither,
      * so without this his arm stayed still through every hit (Monster.aiStep does the same for the same reason). */

@@ -556,6 +556,16 @@ final class CompanionLoot {
     /** Picked up of one ground, loose or soil. */
     int collected(CompanionGround ground) { return ground == CompanionGround.SOIL ? collectedSoil : collectedLoose[ground.ordinal()]; }
     int collectedLoose() { int total = 0; for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose()) total += collectedLoose[ground.ordinal()]; return total; }
+    /** What a gather order counts as its progress; -1 for an order with no measurable stock. */
+    int collected(String action) {
+        return switch (action) {
+            case "gather_wood" -> collectedLogs();
+            case "gather_stone" -> collectedStone();
+            case "gather_dirt" -> collectedSoil();
+            case "gather_loose" -> collectedLoose();
+            default -> -1;
+        };
+    }
     int incoming(CompanionGround ground) { return incoming(ground::counts); }
     int incoming(java.util.function.Predicate<ItemStack> matches) {
         if (!(owner.level() instanceof ServerLevel level)) return 0;
