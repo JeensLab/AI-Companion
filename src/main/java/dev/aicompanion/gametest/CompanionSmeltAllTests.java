@@ -87,26 +87,51 @@ public final class CompanionSmeltAllTests {
         h.succeed();
     }
 
-    /** PR #468 review: the smelting verb is shared by what is listed after it, until another work begins. */
+    /** PR #468 review: beside several things to smelt the verb is shared; a plan the words do not contradict runs as it is. */
     @GameTest(template = "empty")
     public static void aZeroInAListOfTheSmeltingRefusesThePlan(GameTestHelper h) {
-        var model = new CompanionReply("ок", List.of(new PlannedAction("smelt_items", 0, 5, "minecraft:raw_gold"),
-                new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")));
+        PlannedAction iron = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron");
+        PlannedAction gold = new PlannedAction("smelt_items", 0, 5, "minecraft:raw_gold");
+        PlannedAction some = new PlannedAction("smelt_items", 0, 3, "minecraft:raw_iron");
         List<String> wrong = new java.util.ArrayList<>();
         for (String order : new String[] {"сплавь 5 золота и 0 железа", "сплавь 5 золота, 0 железа", "сплавь 5 золота и ноль железа",
                 "сплавь золото и железо 0", "сплавь 0 железа и 5 золота", "сплавь пять золота, железа ноль", "сплавь 5 золота, а железа 0",
                 "сплавь 5 золота, медь и 0 железа", "сплавь 5 слитков золота, потом 0 железа", "переплавь 5 золота, и ещё 0 штук железа",
                 "сплавь 5 золота и нуля железа", "0 железа сплавь", "ноль железа переплавь и 5 золота", "сплавь 5 золота и дай угля, потом сплавь 0 железа",
-                "пожарь 5 говядины и 0 свинины", "сплавь 5 золота в печи и 0 железа"}) {
-            try { CompanionPlanRequirements.apply(order, model); wrong.add("«" + order + "» runs"); } catch (IllegalStateException no) { }
+                "пожарь 5 говядины и 0 свинины", "сплавь 5 золота в печи и 0 железа", "возьми 5 золота и 0 железа и сплавь", "5 золота и 0 железа — сплавь",
+                "золота 5, железа 0, сплавь", "поплавь 5 золота и 0 железа", "плавим 5 золота и 0 железа", "положи в печку 5 золота и 0 железа",
+                "кинь в печь 5 золота и 0 железа", "пожарить 5 говядины и 0 свинины", "приготовь 5 золота и 0 железа", "запечь 5 говядины и 0 свинины"}) {
+            refused(order, List.of(gold, iron), wrong);
         }
-        for (String order : new String[] {"сплавь 5 золота и дай 0 угля", "сплавь 5 золота, отдай мне 0 угля", "сплавь железо и добудь 0 угля",
-                "сплавь 5 золота, потом поставь 0 факелов", "сплавь всё железо, у меня 0 угля", "сплавь всё железо и иди на 0 64 0",
-                "сплавь всё железо, а угля у нас ноль", "сплавь всё железо и сделай 0 палок", "сплавь всё железо и принеси 0 досок"}) {
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { wrong.add("«" + order + "» is refused"); }
+        for (String order : new String[] {"0 железа сплавь", "плавим 0 железа", "положи в печку 0 железа", "кинь в печь ноль железа", "приготовь 0 мяса"})
+            refused(order, List.of(iron), wrong);
+        for (String order : new String[] {"пожарь мясо, еды ноль", "переплавь железо, а то слитков ноль", "сплавь всё железо, угля 0",
+                "сплавь всё железо, осталось 0 угля", "сплавь всё железо, в сундуке ноль слитков", "сплавь всё железо и отнеси на 100, 64, 0",
+                "сплавь всё железо, печка на 100, 64, 0", "сплавь всё железо и потом беги на 0, 0", "сплавь всё железо, в печке 0 угля"}) {
+            kept(order, List.of(iron), wrong);
+        }
+        kept("сплавь 5 золота, угля 0", List.of(gold), wrong);
+        for (String order : new String[] {"сплавь 5 золота и 3 железа, угля 0", "сплавь 5 золота и 3 железа и отнеси на 100, 64, 0",
+                "возьми 0 угля и сплавь 5 золота и 3 железа"}) {
+            kept(order, List.of(gold, some), wrong);
+        }
+        for (String order : new String[] {"сплавь 5 золота и дай 0 угля", "сплавь 5 золота, отдай мне 0 угля", "сплавь всё железо и 5 золота, у меня 0 угля",
+                "сплавь всё железо и 5 золота и отнеси на 100, 64, 0", "сплавь 5 золота и всё железо"}) {
+            kept(order, List.of(gold, iron), wrong);
         }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
+    }
+
+    private static void refused(String order, List<PlannedAction> plan, List<String> wrong) {
+        try { CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)); wrong.add("«" + order + "» runs"); } catch (IllegalStateException no) { }
+    }
+
+    private static void kept(String order, List<PlannedAction> plan, List<String> wrong) {
+        try {
+            var steps = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)).actions();
+            if (!steps.equals(plan)) wrong.add("«" + order + "» -> " + steps);
+        } catch (IllegalStateException no) { wrong.add("«" + order + "» is refused"); }
     }
 
     @GameTest(template = "empty")
