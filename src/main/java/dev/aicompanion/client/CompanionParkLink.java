@@ -68,6 +68,14 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** Where the requests run; called with every new request. Either part may be null when no world is open. */
     public void bind(MinecraftServer server, UUID playerId) { binding = new Binding(server, playerId); }
 
+    /**
+     * Whether a change of the client's level is a way out of the world, which drops every plan: no level left, or another integrated
+     * server. A portal and a respawn in another dimension make a new level on the same one (none for a guest, who leaves through no level).
+     */
+    public static boolean leavesWorld(Object serverBefore, Object server, boolean hasLevel) {
+        return !hasLevel || serverBefore != server;
+    }
+
     public boolean contains(List<PlannedAction> actions) { return queue.contains(actions); }
     /** A sorting asked at another place than the queued one is not a repeat of it. */
     public boolean contains(List<PlannedAction> actions, CompanionAskedPoint asked) {
