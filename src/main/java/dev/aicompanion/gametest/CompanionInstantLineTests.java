@@ -407,6 +407,30 @@ public final class CompanionInstantLineTests {
     }
 
     /**
+     * #453 review: the voice changed from A to B while a line of A was being made, and B failed. The line of A, ready or failed later,
+     * orders nothing more of A and does not end the pause of B.
+     */
+    @GameTest(template = "empty")
+    public static void aLateLineOfTheFormerVoiceOrdersNothingAndLeavesThePause(GameTestHelper h) {
+        for (boolean ready : new boolean[] {true, false}) {
+            var fillers = new dev.aicompanion.client.CompanionFillerLines(() -> 0, (reason, error) -> { });
+            var late = new java.util.concurrent.CompletableFuture<byte[]>();
+            int[] a = {0}, b = {0};
+            Runnable toA = () -> fillers.prepare("A|", "a", line -> a[0]++ == 0 ? late : java.util.concurrent.CompletableFuture.completedFuture(new byte[] {1}));
+            Runnable toB = () -> fillers.prepare("B|", "b", line -> { b[0]++; return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()); });
+            toA.run(); toB.run(); toB.run();
+            h.assertTrue(a[0] == 1 && b[0] == 1, "Before the late line: A " + a[0] + ", B " + b[0]);
+            if (ready) late.complete(new byte[] {1}); else late.completeExceptionally(new IllegalStateException());
+            h.assertTrue(a[0] == 1, "The late line of the former voice ordered more of it: " + a[0]);
+            toB.run();
+            h.assertTrue(b[0] == 1, "The late line of the former voice ended the pause of the new one: " + b[0]);
+            toA.run();
+            h.assertTrue(a[0] == (ready ? 4 : 5), "Back at the former voice its lines are not made: " + a[0]);
+        }
+        h.succeed();
+    }
+
+    /**
      * #453 review: a line that was made but cannot be decoded or played stayed «ready» for ever, and he fell silent with nothing in
      * the journal. Now it is dropped and reported (the class name only); it is not ordered at once, but after the settings change.
      */

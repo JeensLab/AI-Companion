@@ -50,14 +50,20 @@ public final class CompanionFillerLines {
      * a provider, a key: a hash of them, never the text) or {@link #RETRY_MS} passed, so a message of the player costs at most one
      * request that is known to fail, not four. A synthesis that fails to even start, as a key Inworld cannot put in a header does, is
      * a failure like any other and never reaches the player's message. Only the class names of errors are reported, never their text,
-     * which may hold the key.
+     * which may hold the key. A line still being made when the settings change is kept if it comes, but it neither goes on with the
+     * lines of the former settings nor touches the pause of the new ones.
      */
     public synchronized void prepare(String voice, String settings, Function<String, CompletableFuture<byte[]>> synthesize) {
+        this.settings = settings;
         if (failedSettings != null) {
             if (failedSettings.equals(settings) && clock.getAsLong() - failedAt < RETRY_MS) return;
             failedSettings = null;
         }
-        this.settings = settings;
+        order(voice, settings, synthesize);
+    }
+
+    /** The next line of {@code voice} that has no audio, unless one of them is being made. */
+    private void order(String voice, String settings, Function<String, CompletableFuture<byte[]>> synthesize) {
         for (String line : LINES) if (audio.containsKey(voice + line) && !audio.get(voice + line).isDone()) return;
         for (String line : LINES) {
             if (audio.containsKey(voice + line)) continue;
@@ -68,7 +74,7 @@ public final class CompanionFillerLines {
             made.whenComplete((wav, error) -> {
                 synchronized (this) {
                     if (error != null) { if (audio.remove(voice + line, made)) failed(settings, "synthesis_failed", error); }
-                    else prepare(voice, settings, synthesize);
+                    else if (settings.equals(this.settings) && failedSettings == null) order(voice, settings, synthesize);
                 }
             });
             return;
@@ -77,8 +83,10 @@ public final class CompanionFillerLines {
 
     /** A line that made trouble: it is not ready, nothing is ordered anew before the settings change or the pause passes. */
     private void failed(String forSettings, String reason, Throwable error) {
-        failedSettings = forSettings;
-        failedAt = clock.getAsLong();
+        if (forSettings.equals(settings)) {
+            failedSettings = forSettings;
+            failedAt = clock.getAsLong();
+        }
         Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null ? error.getCause() : error;
         report.accept(reason, cause.getClass().getSimpleName());
     }
@@ -105,11 +113,11 @@ public final class CompanionFillerLines {
             return made != null && made.isDone() && !made.isCompletedExceptionally();
         });
         if (index < 0) return null;
-        String key = voice + LINES.get(index);
+        String key = voice + LINES.get(index), asked = settings;
         var made = audio.get(key);
         // A sound that was made but cannot be decoded or played is not ready for ever: it goes, and it is no reason to order at once.
         return player.play(LINES.get(index), made.join(), mayStart).whenComplete((done, error) -> {
-            if (error != null) synchronized (this) { if (audio.remove(key, made)) failed(settings, "playback_failed", error); }
+            if (error != null) synchronized (this) { if (audio.remove(key, made)) failed(asked, "playback_failed", error); }
         });
     }
 }
