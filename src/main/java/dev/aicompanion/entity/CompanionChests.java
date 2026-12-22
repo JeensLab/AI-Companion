@@ -82,8 +82,9 @@ final class CompanionChests {
     static boolean countOk(String action, int count, String location) {
         boolean everything = "smelt_items".equals(action) || "compost_items".equals(action) || "fish".equals(action) || "store_items".equals(action) && kindFor(action, location) != null;
         // A hand-over may carry what a craft plan made (up to MAX_CRAFT): the throw goes stack by stack, so the count is no stack limit.
+        if (count == CompanionWork.ALL_CARRIED && ("mine_ore".equals(action) || "fill_bucket".equals(action))) return true; // the ore in sight, every empty bucket
         int max = "give_items".equals(action) ? dev.aicompanion.client.CompanionPlanCodec.MAX_CRAFT : ORDER_MAX;
-        return count == CompanionWork.ALL_CARRIED && (everything || "mine_ore".equals(action) || "fill_bucket".equals(action)) || count >= 1 && count <= max;
+        return count == CompanionWork.ALL_CARRIED && everything || count >= 1 && count <= max;
     }
 
     void store(ServerLevel level) {
