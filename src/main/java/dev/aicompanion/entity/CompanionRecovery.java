@@ -42,6 +42,7 @@ final class CompanionRecovery {
     private BlockPos checkedIntent;
     private long nextRouteCheck;
     private boolean missing;
+    private static final int ASK_AFTER = 20;
     /** Cutting steps up a wall: the direction kept while it works, the step being taken, and steps that failed. */
     private boolean climbing;
     private Direction stairDirection;
@@ -112,8 +113,13 @@ final class CompanionRecovery {
                 && owner.getEyePosition().distanceToSqr(intent.getCenter()) <= 4.5 * 4.5
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), intent);
     }
-    /** A real route search, once a second per destination: an idle navigation alone is not a missing way. */
+    /**
+     * A real route search, once a second per destination: an idle navigation alone is not a missing way. Not asked in the first
+     * second he stands: the rescue needs three, and mining picks a new stone sooner than that, with no way into any of them (each
+     * was a search to the end of its budget). Until asked the way counts as missing, so the rescue comes as soon as before.
+     */
     private boolean routeMissing(BlockPos intent) {
+        if (stalled < ASK_AFTER) return missing = true;
         long now = owner.level().getGameTime();
         if (!intent.equals(checkedIntent) || now >= nextRouteCheck) {
             int busy = owner.work.route.busyAnswers();
