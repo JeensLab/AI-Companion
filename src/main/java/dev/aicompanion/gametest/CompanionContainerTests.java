@@ -9,7 +9,9 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
@@ -266,6 +268,30 @@ public final class CompanionContainerTests {
         helper.succeed();
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "containers_barrel_reply")
+    public static void aDisabledBarrelOrderExplainsTheRefusalWithoutPromising(GameTestHelper helper) {
+        CompanionEntity companion = setup(helper);
+        companion.setOtherContainers(false);
+        Container barrel = container(helper, NEAR, Blocks.BARREL);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        var reply = CompanionPlanCodec.decode(JsonParser.parseString("""
+                {"content":"Сейчас сложу в бочку.", "tool_calls":[{"function":{"name":"queue_companion_plan","arguments":{
+                 "steps":[{"action":"store_items","item":"stone","count":5,"location":"minecraft:barrel"}]}}}]}
+                """).getAsJsonObject());
+        var plan = reply.actions();
+        var port = new CompanionServerPlanPort(helper.getLevel().getServer(), companion.getOwnerId(), "gametest-barrel-reply", () -> false);
+        var outcome = CompanionPlanRunner.run(plan, port);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(outcome.isDone(), "Waiting for the barrel refusal");
+            String summary = CompanionDialogue.summarize(plan, outcome.join().report());
+            String speech = CompanionDialogue.heard(plan, summary, false, false);
+            helper.assertTrue(reply.text().isBlank() && speech.contains("выключены в настройках"),
+                    "Unexpected barrel replies: " + reply.text() + " / " + speech);
+            helper.assertTrue(!companion.hasActiveWorkOrder() && barrel.isEmpty() && count(companion, Items.COBBLESTONE) == 5,
+                    "A disabled barrel order moved items or started work");
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "containers_switched_off_chest")
     public static void withTheSettingOffAnOrderForAChestStillWorks(GameTestHelper helper) {
         CompanionEntity companion = setup(helper);
@@ -377,8 +403,10 @@ public final class CompanionContainerTests {
                     order[0] + " -> " + command + " -> " + step);
         }
         PlannedAction barrelOrder = CompanionLocalCommands.action(CompanionLocalCommands.route("положи вещи в бочку", "Олег"));
-        helper.assertTrue(CompanionDialogue.acknowledge(List.of(barrelOrder)).contains("в бочку")
-                && CompanionDialogue.describe(barrelOrder).contains("в бочку"), "The words still say a chest: " + CompanionDialogue.describe(barrelOrder));
+        helper.assertTrue(CompanionDialogue.acknowledge(List.of(barrelOrder)).isBlank(), "Promised a barrel before the server checked the setting");
+        helper.assertTrue(CompanionDialogue.describe(barrelOrder).contains("в бочку"), "The order lost the barrel");
+        var wood = new PlannedAction("gather_wood", 0, 1);
+        helper.assertTrue(CompanionDialogue.acknowledge(List.of(barrelOrder, wood)).isBlank(), "Announced a later step before checking the barrel");
         PlannedAction chestOrder = CompanionLocalCommands.action(CompanionLocalCommands.route("сложи камень в сундук", "Олег"));
         helper.assertTrue(CompanionDialogue.acknowledge(List.of(chestOrder)).contains("в сундук"), "The chest wording changed");
         PlannedAction oldForm = CompanionLocalCommands.action("companion work store_items 1 resources");
@@ -434,6 +462,8 @@ public final class CompanionContainerTests {
         helper.succeedWhen(() -> {
             done(helper, companion);
             helper.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            String summary = CompanionDialogue.summarize(List.of(step), companion.getLastTaskResult());
+            helper.assertTrue(summary.contains("Сложил") && summary.contains("в бочку"), "The result lost the barrel: " + summary);
             helper.assertTrue(count(barrel, Items.COBBLESTONE) == 10 && count(companion, Items.COBBLESTONE) == 6 && chest.isEmpty(),
                     "Wrong split: barrel " + count(barrel, Items.COBBLESTONE) + ", bag " + count(companion, Items.COBBLESTONE));
             AABB around = new AABB(helper.absolutePos(BlockPos.ZERO)).inflate(40);

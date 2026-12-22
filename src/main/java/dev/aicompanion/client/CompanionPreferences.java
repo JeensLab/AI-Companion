@@ -39,6 +39,7 @@ public final class CompanionPreferences {
         int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
+        var jokeSpeaker = speech && conversationAvailable ? CompanionAmbientClient.approachForJoke() : null;
         boolean longTerm = OpenRouterConfig.LONG_TERM_MEMORY.get();
         CompanionMemoryFlow.bind(server, playerId, longTerm);
         CompanionMemoryFlow.shortMurmurs(OpenRouterConfig.SHORT_MURMURS.get());
@@ -71,6 +72,7 @@ public final class CompanionPreferences {
                 companion.setHorseEnabled(OpenRouterConfig.PET_HORSE.get());
                 companion.setPetSearchRadius(OpenRouterConfig.PET_SEARCH_RADIUS.get());
                 companion.setConversationAvailable(conversationAvailable);
+                dev.aicompanion.entity.CompanionJokeContext.requestApproach(companion, jokeSpeaker);
                 companion.autonomy().configureFishing(leisureFishing);
                 companion.setDeathRecovery(OpenRouterConfig.DEATH_RECOVERY.get());
                 companion.setBoatRide(OpenRouterConfig.BOAT_RIDE.get());
@@ -100,15 +102,18 @@ public final class CompanionPreferences {
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
+                dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());
                 CompanionEvents.setLandscapeUnderstanding(companion, OpenRouterConfig.LANDSCAPE_UNDERSTANDING.get());
                 CompanionEvents.setSleep(companion, OpenRouterConfig.SLEEP.get(), OpenRouterConfig.SLEEP_WITH_PLAYER.get());
                 companion.setFenceGates(OpenRouterConfig.FENCE_GATES.get());
                 CompanionEvents.setRoomEntry(companion, OpenRouterConfig.ROOM_ENTRY.get());
+                dev.aicompanion.entity.CompanionMakeRoom.setOn(companion, OpenRouterConfig.MAKE_ROOM.get());
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());
                 companion.setCreeperWall(OpenRouterConfig.CREEPER_WALL.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
+                dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
                 companion.setLavaBridge(OpenRouterConfig.LAVA_BRIDGE.get());

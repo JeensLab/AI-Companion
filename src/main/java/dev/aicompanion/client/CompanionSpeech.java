@@ -68,6 +68,11 @@ public final class CompanionSpeech {
 
     /** A warning does not wait its turn: it cuts what he is saying, and audio that comes too late for the fuse is dropped. */
     static synchronized CompletableFuture<Void> speakWarning(String text, String trace) {
+        // Asked before the synthesis, so no voice is paid for a remark that will not be heard.
+        if (CompanionWarningTurns.yields(text, isSpeaking())) {
+            CompanionDiagnostics.event(trace, "speech_skipped", "reason", "remark_while_speaking");
+            return CompletableFuture.completedFuture(null);
+        }
         return speak(text, trace, false, true);
     }
 
@@ -177,11 +182,17 @@ public final class CompanionSpeech {
                     if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return pcm;
                 }, speakerId, world, () -> {
+                    // A reply that came while a remark was being synthesized is not cut either.
+                    if (CompanionWarningTurns.yields(text, isSpeaking())) {
+                        CompanionDiagnostics.event(trace, "speech_skipped", "reason", "remark_while_speaking");
+                        return false;
+                    }
                     if (!WARNINGS.startsNow(mine)) {
                         CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded_at_start");
                         return false;
                     }
                     CompanionVoiceAudio.cut("voice_cut_for_warning");
+                    CompanionSpeechBubble.sounding(trace, text);
                     return true;
                 });
             });
@@ -190,7 +201,10 @@ public final class CompanionSpeech {
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
-                    return CompanionVoiceAudio.play(wav, speakerId, world);
+                    return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                        CompanionSpeechBubble.sounding(trace, text);
+                        return true;
+                    });
                 })).handle((unused, error) -> {
                     String silent = null;
                     if (error != null) {

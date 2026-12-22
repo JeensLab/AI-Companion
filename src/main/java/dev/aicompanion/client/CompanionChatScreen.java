@@ -154,10 +154,15 @@ public final class CompanionChatScreen extends Screen {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
                 }
-                if (!replyText.isBlank()) CompanionSpeech.speak(CompanionDialogue.spokenModelReply(replyText), trace).exceptionally(speechError -> {
-                    dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
-                    return null;
-                });
+                if (!replyText.isBlank()) {
+                    String spoken = CompanionDialogue.spokenModelReply(replyText);
+                    var voice = CompanionSpeech.speak(spoken, trace);
+                    CompanionSpeechBubble.said(replyText, spoken, trace, voice);
+                    voice.exceptionally(speechError -> {
+                        dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
+                        return null;
+                    });
+                }
             } else {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -277,6 +282,14 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
+            String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
+                    ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."
+                    : "Играть у костра выключено в настройках поведения.";
+            OpenRouterClient.recordSpokenLine(answer);
+            addVoiceReply(answer, trace, "guitar_mood_help");
+            return;
+        }
         if (command.startsWith("companion place point ")) {
             pointMarker(command.substring("companion place point ".length()), trace);
             return;
@@ -792,9 +805,14 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         minecraft.gui.getChat().addMessage(reply);
-        if (!voiced) return;
+        if (!voiced) {
+            CompanionSpeechBubble.said(text);
+            return;
+        }
         String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
-        ("joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace)).exceptionally(speechError -> {
+        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
+        CompanionSpeechBubble.said(text, spoken, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -857,7 +875,9 @@ public final class CompanionChatScreen extends Screen {
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
         appendHistory(reply);
         Minecraft.getInstance().gui.getChat().addMessage(reply);
-        CompanionSpeech.speakWarning(text, trace).exceptionally(speechError -> {
+        var voice = CompanionSpeech.speakWarning(text, trace);
+        CompanionSpeechBubble.warned(text, trace, voice);
+        voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Warning could not be played: {}", speechError.getMessage());
             return null;
         });
@@ -959,7 +979,8 @@ public final class CompanionChatScreen extends Screen {
     private static boolean answerWhereGoing(String action, String text, String trace) {
         String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
         // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
-        if (action == null || !action.equals(asked) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
+        String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
+        if (action == null || !action.equals(asked) && !action.equals(here) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
         String item = action.substring(asked.length()).strip();
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -974,7 +995,9 @@ public final class CompanionChatScreen extends Screen {
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, "local_where_going");
+                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
+                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
+                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
             });
         });
         return true;
