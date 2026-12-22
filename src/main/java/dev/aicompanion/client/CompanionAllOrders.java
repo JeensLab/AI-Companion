@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
  * «Выкопай всю руду», «добудь всё железо, что видишь», «набери всю воду» (ticket 52): the ore step takes no number and the water every
  * empty bucket (PlannedAction.ALL_CARRIED). Only «всю», «всё», «весь» said of the ore itself count: «сколько сможешь» and «много» stay
  * one order's worth, a number he put on the ore limits it, and «всё» of something else («переплавь всё железо», «ну всё») takes nothing.
+ * An ore he said not to touch loses its step; a total over several ores and a remainder to be left are asked about.
  */
 final class CompanionAllOrders {
     private static final String ALL = "(?:всю|все|весь)";
@@ -54,8 +55,15 @@ final class CompanionAllOrders {
     private static final String UNIT = "(?:штук\\p{L}*|шт|блок\\p{L}*|блочк\\p{L}*|кус\\p{L}*|слит\\p{L}*|руд)";
     private static final String BUCKETS = "(?:ведр\\p{L}*|ведер)";
     private static final Pattern SIGN = Pattern.compile("(?U)\\b(?:хватит|достаточно|не больше|не более|максимум|только|лимит|нужно|надо|остановись|когда будет|пока не будет|до \\d+)\\b");
+    /** «Всего 5», «не больше 5 в сумме»: one number for all he named. */
+    private static final String TOTAL = "(?:всего|в сумме|суммарно|итого|вместе|в общем|в целом|в общей сложности|на двоих|на обоих|на оба|на обе|(?:на|за) все(?=\\s*$))";
+    private static final Pattern TOTAL_SAID = Pattern.compile("(?U)\\b" + TOTAL + "\\b");
+    private static final Pattern EACH = Pattern.compile("(?U)\\bпо \\d");
+    /** «Оставь хотя бы 5», «чтобы осталось не меньше 5»: what is to be left cannot be promised. */
+    private static final Pattern REMAINDER = Pattern.compile("(?U)\\b(?:остав(?:ь|ьте|ить|ляй|ляйте|лять)|останется|останутся|остаться|оставалось|запас\\p{L}*"
+            + "|чтоб\\p{L}*(?:\\s+\\p{L}+){0,3}\\s+остал\\p{L}*)\\b");
     /** What may follow an amount and leave it this thing's: «5 мне хватит», «2 кирки» is of the picks. */
-    private static final String WITH_AMOUNT = "(?:хватит|достаточно|надо|нужно|мне|нам|максимум|не|будет|пока|вполне|уже|уж|точно|только|же|и|пожалуйста)\\b";
+    private static final String WITH_AMOUNT = "(?:хватит|достаточно|надо|нужно|мне|нам|максимум|не|будет|пока|вполне|уже|уж|точно|только|же|и|пожалуйста|" + TOTAL + ")\\b";
     /** «Больше 5 не бери»: with «не» it is a limit, and nothing is kept back by it. */
     private static final Pattern MORE_THAN = Pattern.compile("(?U)\\bбольше\\s+(?:чем\\s+)?$");
     private static final Pattern NOT = Pattern.compile("(?U)\\bне\\b");
@@ -87,6 +95,24 @@ final class CompanionAllOrders {
             + "|треть|четверть|пол стак\\p{L}*|десятка|сотни|дюжины|сорока|пятидесяти|шестидесяти)\\b");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
+    /* An ore he said not to touch: «не трогай уголь», «кроме угля», «без угля», «уголь не надо». */
+    private static final String ANY_NAME = "(?:руд\\p{L}*\\s+)?(?:" + Arrays.stream(CompanionOre.Kind.values()).map(CompanionAllOrders::noun)
+            .collect(Collectors.joining("|")) + ")\\b";
+    /** «Уголь и медь», «угля, меди и золота». */
+    private static final String LIST = ANY_NAME + "(?:(?:\\s+(?:и|или|ни)\\s+|\\s*,\\s*(?=" + ANY_NAME + "\\s+(?:и|или)\\s))" + ANY_NAME
+            + "(?!\\s+(?:" + MINE + "|бери)))*";
+    /** «Не надо плавить уголь» forbids no digging. */
+    private static final String FORBID = "не\\s+(?:(?:трогай|трожь|бери|копай|добывай|выкапывай|собирай)(?:те)?"
+            + "|(?:надо|нужно|нужен|нужны|нужна|стоит|трогать|брать|копать|добывать)(?:\\s+(?:копать|добывать|выкапывать|брать|трогать|собирать))?"
+            + "(?!\\s+\\p{L}+(?:ть|ти|чь)\\b))";
+    private static final Pattern EXCLUDED = Pattern.compile("(?U)\\b(?:(?:кроме|без|за исключением|исключая|только не|а не|оставь(?:те)?|не трогай(?:те)? (?:весь|всю|все)"
+            + "|не(?=\\s+" + ANY_NAME + "\\s*,?\\s*а\\b)|" + FORBID + "(?:\\s+(?:только|этот|эту|тот|ту|тоже|пока|пожалуйста))*)\\s+(?<before>" + LIST + ")"
+            // «Угля не надо много», «без угля не переплавить», «оставь уголь себе»: not an ore left alone.
+            + "(?!\\s+(?:не|больше|много|столько|хотя|минимум|себе|мне|нам|\\d))"
+            // «Уголь не надо», «а уголь оставь»: said after the ore only where the clause ends with it.
+            + "|(?<after>" + LIST + ")(?:\\s+(?:тоже|пока|вообще|мне|нам|сейчас|пожалуйста|только|лучше))*\\s+(?:" + FORBID + "|не в счет|оставь(?:те)?)"
+            + "(?=\\s*(?:$|[,.!?;:)—-]|(?:пожалуйста|вообще|совсем|тоже|а|но|и)\\b)))");
+    private static final Pattern MINE_BEFORE = Pattern.compile("(?U)\\b" + MINE + "(?:\\s+(?:мне|нам|все|всю|весь))?\\s+$");
     /** No limit on it, and a limit that cannot be told. */
     private static final int NONE = 0, UNCLEAR = -1;
     /** The answer it asks for is a whole order: a direct one, run without the model and without a second question. */
@@ -99,12 +125,17 @@ final class CompanionAllOrders {
      * or held to the limit he put on them, whatever number the model gave. No actions and {@link #ASK} when the limit cannot be told.
      */
     static CompanionReply apply(String text, CompanionReply decoded) {
+        Set<CompanionOre.Kind> excluded = new HashSet<>();
+        text = leftAlone(text, excluded);
         String value = digits(text);
+        boolean several = decoded.actions().stream().filter(step -> step.type().equals("mine_ore")
+                && !excluded.contains(CompanionOre.Kind.of(step.item()))).map(PlannedAction::item).distinct().count() > 1;
         boolean water = PARTS.splitAsStream(text).anyMatch(part -> !NEGATED.matcher(part).matches() && WATER.matcher(part).matches());
         Set<String> taken = new HashSet<>();
         List<PlannedAction> result = new ArrayList<>();
         for (PlannedAction step : decoded.actions()) {
             var kind = step.type().equals("mine_ore") ? CompanionOre.Kind.of(step.item()) : null;
+            if (excluded.contains(kind)) continue;
             boolean ore = kind != null && allOf(text, kind);
             if (!ore && !(water && step.type().equals("obtain_item") && step.item().equals("minecraft:water_bucket"))) {
                 result.add(step);
@@ -112,7 +143,7 @@ final class CompanionAllOrders {
             }
             // The pieces of a long order of one thing are one order (the codec splits a long one).
             if (!taken.add(step.item())) continue;
-            int limit = limit(value, kind);
+            int limit = limit(value, kind, several && ore);
             if (limit == UNCLEAR) return new CompanionReply(ASK, List.of());
             if (limit == NONE) result.add(ore ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location())
                     : new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, step.item()));
@@ -122,12 +153,42 @@ final class CompanionAllOrders {
                     result.add(new PlannedAction(step.type(), step.seconds(), Math.min(chunk, left), step.item(), step.slot(), step.location()));
             }
         }
-        if (result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
+        if (result.isEmpty() && !decoded.actions().isEmpty() || result.size() > CompanionPlanCodec.MAX_STEPS) return new CompanionReply(ASK, List.of());
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 
-    /** The limit on this ore ({@code kind} null: on the water) by the words with numbers as digits. */
-    private static int limit(String value, CompanionOre.Kind kind) {
+    /** {@code text} without the words that leave an ore alone; those kinds go into {@code excluded}. */
+    private static String leftAlone(String text, Set<CompanionOre.Kind> excluded) {
+        var found = EXCLUDED.matcher(text);
+        StringBuilder rest = new StringBuilder();
+        int copied = 0;
+        while (found.find()) {
+            String names = found.group("before");
+            int from = found.start();
+            if (names == null) {
+                names = found.group("after");
+                // «Добудь железо и уголь не трогай»: the first is the verb's, only the last is left.
+                if (MINE_BEFORE.matcher(text.substring(0, from)).find()) {
+                    var last = Pattern.compile("(?U)\\b" + ANY_NAME).matcher(names);
+                    int at = 0;
+                    while (last.find()) at = last.start();
+                    names = names.substring(at);
+                    from += at;
+                }
+            }
+            for (var kind : CompanionOre.Kind.values())
+                if (Pattern.compile("(?U)\\b" + noun(kind) + "\\b").matcher(names).find()) excluded.add(kind);
+            rest.append(text, copied, from).append(' ');
+            copied = found.end();
+        }
+        return rest.append(text.substring(copied)).toString();
+    }
+
+    /**
+     * The limit on this ore ({@code kind} null: on the water) by the words with numbers as digits. With {@code several} ores in the plan
+     * a number said as a total of them is unclear: how to share it is his to say.
+     */
+    private static int limit(String value, CompanionOre.Kind kind, boolean several) {
         String unit = kind == null ? BUCKETS : UNIT, own = kind == null ? "(?:вод[ыу]|" + BUCKETS + ")" : "(?:" + noun(kind) + "|руд\\p{L}*)";
         // The thing named right after the number is whose it is: «5 угля», «4 блока золотой руды».
         Pattern named = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + names(kind) + ")\\b");
@@ -148,18 +209,26 @@ final class CompanionAllOrders {
                 if (DISTANCE_BEFORE.matcher(before).find() || DISTANCE_AFTER.matcher(after).find()
                         || IN_BEFORE.matcher(before).find() && BLOCKS_AFTER.matcher(after).find()
                         || DOWN_TO.matcher(before).find() && !BLOCKS_AFTER.matcher(after).find()
-                        || OTHER_BEFORE.matcher(before).find() || LOWER_BOUND.matcher(piece).find()) continue;
+                        || OTHER_BEFORE.matcher(before).find()) continue;
+                // A remainder is looked for before a lower bound is dropped: «оставь, пожалуйста, хотя бы 5».
+                boolean lower = LOWER_BOUND.matcher(piece).find();
+                String sentence = head.substring(Math.max(head.lastIndexOf('.'), Math.max(head.lastIndexOf('!'), head.lastIndexOf(';'))) + 1);
+                if (REMAINDER.matcher(piece).find() || lower && REMAINDER.matcher(sentence).find()) return UNCLEAR;
                 boolean most = MORE_THAN.matcher(before).find() && NOT.matcher(piece).find();
                 if (KEPT_BEFORE.matcher(before).find() || !most && KEPT_AFTER.matcher(after).find()) return UNCLEAR;
+                if (lower) continue;
                 boolean owned = after.matches("(?U)(?:\\s+" + unit + ")?\\s+" + own + "\\b.*");
                 // A word of something else after the number: it is not this thing's («на 2 кирки», «2 факела»).
                 if (!owned && !after.matches("(?U)(?:\\s+" + unit + "(?:\\s+(?:на|для)\\b.*)?)?(?:\\s*|\\s+" + WITH_AMOUNT + ".*)")) continue;
                 if (!named.matcher(after).find() && FAR.matcher(head).find()) continue;
-                boolean alone = before.matches("(?U)\\s*(?:(?:" + MINE + "|мне|нам|где-то|примерно|приблизительно|около|ну|" + own + ")\\s+)*")
-                        && after.matches("(?U)(?:\\s+" + unit + ")?(?:\\s+" + own + ")?\\s*");
+                boolean alone = before.matches("(?U)\\s*(?:(?:" + MINE + "|мне|нам|где-то|примерно|приблизительно|около|ну|" + TOTAL + "|" + own + ")\\s+)*")
+                        && after.matches("(?U)(?:\\s+" + TOTAL + ")?(?:\\s+" + unit + ")?(?:\\s+" + own + ")?(?:\\s+" + TOTAL + ")?\\s*");
                 boolean sign = most || SIGN.matcher(piece).find() || before.matches("(?sU).*\\b(?:штук|шт|блоков)\\s+");
                 if (!alone && !sign && (TOLD.matcher(piece).find() || !owned && !after.matches("(?U)\\s*" + unit + "\\b.*"))) continue;
                 if (!NUMBER.matcher(amount.group()).matches()) return UNCLEAR;
+                // «Всего 5 железа» is the iron's own; «всего 5» after two ores is not anyone's.
+                if (several && TOTAL_SAID.matcher(value).find() && !EACH.matcher(value).find()
+                        && !after.matches("(?U)(?:\\s+" + UNIT + ")?\\s+" + noun(kind) + "\\b.*")) return UNCLEAR;
                 long count = Long.parseLong(amount.group().length() > 6 ? "999999" : amount.group());
                 // «Стак»: no more than the model may give for ore.
                 if (count > 0) limits.add((int) Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE));
