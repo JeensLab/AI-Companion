@@ -213,7 +213,8 @@ public final class CompanionEndCrystals {
         // Not left while his last arrow flies: it may yet break it, and «не достать» would be said of a crystal he got.
         // Counted here, not by the clock: a fight with an enderman or an order of the player in between costs this crystal nothing.
         if (spent >= ARROWS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("arrows"); return; }
-        if (++worked > TICKS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("time"); return; }
+        // Nor the dragon at the portal, which may hold him off every stand till it flies.
+        if (!c.dragonBreath.ram.on() && ++worked > TICKS_PER_CRYSTAL) { if (c.tickCount >= landsAt) giveUp("time"); return; }
         if (flight == null) { if (c.following) walkToStand(); return; }
         c.travel().reset();
         c.getNavigation().stop();
@@ -242,7 +243,7 @@ public final class CompanionEndCrystals {
         if (c.work.route.legs(stand, 1.5) != CompanionTravel.Step.WALKING) {
             c.travel().reset();
             stand = null;
-            standIndex++;
+            if (!c.dragonBreath.ram.on()) standIndex++;
         }
     }
 
