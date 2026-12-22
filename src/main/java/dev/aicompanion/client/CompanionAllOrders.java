@@ -48,35 +48,35 @@ final class CompanionAllOrders {
     private static final Pattern OTHER_VERB = Pattern.compile("(?U)\\b(?:\\p{L}{2,}[аяиыуе]л[аои]?(?:сь|ся)?|\\p{L}+[шс]л[аои](?:сь)?|\\p{L}+(?:ется|ится|ются|ятся)|ушел|нет)\\b");
 
     /*
-     * The numbers in the player's words (PR #472 reviews). «Всё» stands only when every one of them is surely of something else:
-     * a distance or a time, another thing, another work. One said of this thing is its limit; one that cannot be placed is asked.
+     * The numbers in the player's words (PR #472 reviews). A limit is only what he plainly said as a limit of this thing: a number
+     * that is a piece of the phrase by itself, or one with «хватит», «не больше», «штук» beside it. Any other is no reason to ask.
      */
-    private static final String UNIT = "(?:штук\\p{L}*|шт|блок\\p{L}*|блочк\\p{L}*|кус\\p{L}*|слит\\p{L}*)";
-    private static final String ADJECTIVE = "\\p{L}+(?:ых|их|ые|ие|ую|юю|ый|ий|ой|ей|ого|его)";
-    private static final String BUCKETS = "(?:ведр\\p{L}*|ведер|вод[ыу])";
-    /** Things that are counted beside the ore; the other ores are added to them. */
-    private static final String THINGS = "факел\\p{L}*|кирк\\p{L}*|кирок|топор\\p{L}*|меч\\p{L}*|лопат\\p{L}*|зомби|скелет\\p{L}*|крипер\\p{L}*"
-            + "|листв\\p{L}*|земл\\p{L}*|камн\\p{L}*|камен\\p{L}*|булыжник\\p{L}*|песк\\p{L}*|грави\\p{L}*|дерев\\p{L}*|бревн\\p{L}*|бревен|доск\\p{L}*|досок"
-            + "|палк\\p{L}*|палок|мяс\\p{L}*|хлеб\\p{L}*|сундук\\p{L}*|печ\\p{L}*";
-    private static final Pattern DISTANCE_BEFORE = Pattern.compile("(?U)\\b(?:радиус\\p{L}*|дальше(?:,?\\s+чем)?|расстоян\\p{L}*|глубин\\p{L}*"
-            + "|высот\\p{L}*|уровн\\p{L}*|отход\\p{L}*|отойд\\p{L}*|отойти|пройд\\p{L}*|пройти|спуст\\p{L}*|спуска\\p{L}*|подним\\p{L}*)(?:\\s+\\p{L}+){0,3}\\s+$");
+    private static final String UNIT = "(?:штук\\p{L}*|шт|блок\\p{L}*|блочк\\p{L}*|кус\\p{L}*|слит\\p{L}*|руд)";
+    private static final String BUCKETS = "(?:ведр\\p{L}*|ведер)";
+    private static final Pattern SIGN = Pattern.compile("(?U)\\b(?:хватит|достаточно|не больше|не более|максимум|только|лимит|нужно|надо|остановись|до \\d+)\\b");
+    private static final Pattern LOWER_BOUND = Pattern.compile("(?U)\\b(?:минимум|хотя бы|не меньше|не менее)\\b");
+    /** «Там 5 блоков», «у меня 5 железа»: told, not ordered. */
+    private static final Pattern TOLD = Pattern.compile("(?U)\\b(?:там|у (?:меня|нас|тебя)|есть|лежит|лежат)\\b");
+    /** Where one amount stops: a comma, «и», «а», «но». */
+    private static final Pattern PIECES = Pattern.compile("(?U)[.!?;:,()—]|\\s-\\s|\\b(?:и|а|но|потом|затем)\\b");
+    private static final Pattern DISTANCE_BEFORE = Pattern.compile("(?U)\\b(?:радиус\\p{L}*|дальше(?:\\s+чем)?|расстоян\\p{L}*|глубин\\p{L}*|высот\\p{L}*"
+            + "|уровн\\p{L}*|сло[йея]\\p{L}*|y|выше|ниже|глубже|пределах|отход\\p{L}*|отойд\\p{L}*|отойти|уход\\p{L}*|уйд\\p{L}*|пройд\\p{L}*|пройти"
+            + "|спуст\\p{L}*|спуска\\p{L}*|подним\\p{L}*)(?:\\s+\\p{L}+){0,3}\\s+-?$");
     /** «Копай до 20»: a height. «До 20 блоков» is an amount. */
     private static final Pattern DOWN_TO = Pattern.compile("(?U)\\bкопай(?:те)?\\s+до\\s+$");
-    private static final Pattern DISTANCE_AFTER = Pattern.compile("(?U)^\\s*(?:(?:минут|секунд|час|утра|вечера|ночи|дня|дней|метр)\\p{L}*"
-            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?(?:вниз|вверх|вокруг|отсюда|от)\\b)");
+    private static final Pattern DISTANCE_AFTER = Pattern.compile("(?U)^\\s*(?:(?:мин|сек|час|утра|вечера|ночи|дня|дней|метр|раз|этаж)\\p{L}*"
+            + "|(?:(?:блок|блочк)\\p{L}*\\s+)?(?:вниз|вверх|вокруг|отсюда|от|выше|ниже|дальше|глубже)\\b)");
     /** «В 20 блоках», «за 10 блоков». */
     private static final Pattern IN_BEFORE = Pattern.compile("(?U)\\b(?:в|за)\\s+$");
     private static final Pattern BLOCKS_AFTER = Pattern.compile("(?U)^\\s*блок\\p{L}*");
-    private static final String NOT_MINING = OTHER_WORK + "|убей|убить|иди|идти|дойди|сходи|сломай|поставь|поставить|построй";
-    private static final Pattern OTHER_BEFORE = Pattern.compile("(?U)\\b(?:" + NOT_MINING + ")(?:(?!\\b" + MINE + ")[^,.;!?])*$");
-    private static final Pattern OTHER_AFTER = Pattern.compile("(?U)^\\s*(?:" + NOT_MINING + ")");
-    private static final Pattern KEPT_BEFORE = Pattern.compile("(?U)\\b(?:кроме|без|минус|остав(?:ь|ьте|ить))(?:\\s+себе)?\\s+$");
-    private static final Pattern LIMIT_BEFORE = Pattern.compile("(?U)\\b(?:не больше|не более|максимум|только|хватит|достаточно|лимит),?(?:\\s+чем)?\\s+$");
-    private static final Pattern LIMIT_AFTER = Pattern.compile("(?U)^\\s*(?:$|[-—,.;:!?()]|(?:" + UNIT
-            + "|руд\\p{L}*|хватит|достаточно|максимум|нам|мне|не|и|а|будет|нужно|надо|вполне|пока)\\b)");
-    /** A limit with no number {@link CompanionNumbers} reads. */
-    private static final Pattern VAGUE = Pattern.compile("(?U)\\b(?:несколько|немного|чуть[- ]чуть|горсть|малость|половин\\p{L}*|треть|четверть|пол стак\\p{L}*"
-            + "|десятка|сотни|дюжины|сорока|пятидесяти|шестидесяти)\\b");
+    private static final Pattern OTHER_BEFORE = Pattern.compile("(?U)\\b(?:" + OTHER_WORK
+            + "|убей|убить|иди|идти|дойди|сходи|сломай|поставь|поставить|построй|найди)(?:(?!\\b" + MINE + ").)*$");
+    /** «Кроме последних 5», «оставь мне 5», «5 не трогай»: a part is kept, how much to dig is not told. */
+    private static final Pattern KEPT_BEFORE = Pattern.compile("(?U)\\b(?:кроме|без|минус|остав(?:ь|ьте|ить))(?:\\s+\\p{L}+){0,2}\\s+$");
+    private static final Pattern KEPT_AFTER = Pattern.compile("(?U)^(?:\\s+" + UNIT + ")?\\s+(?:не (?:трога|бер|копа|добыва)\\p{L}*|остав(?:ь|ьте|ить))\\b");
+    /** An amount: a number, two said side by side («пять шесть штук»), or a word that is one of no size. */
+    private static final Pattern AMOUNT = Pattern.compile("(?U)\\d+(?:[ -]\\d+)*|\\b(?:несколько|немного|чуть[- ]чуть|горсть|малость|половин\\p{L}*"
+            + "|треть|четверть|пол стак\\p{L}*|десятка|сотни|дюжины|сорока|пятидесяти|шестидесяти)\\b");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     private static final Pattern WORD = Pattern.compile("(?U)\\d+|\\p{L}+");
     /** No limit on it, and a limit that cannot be told. */
@@ -104,8 +104,7 @@ final class CompanionAllOrders {
             }
             // The pieces of a long order of one thing are one order (the codec splits a long one).
             if (!taken.add(step.item())) continue;
-            int limit = limit(value, kind, decoded.actions().stream().filter(other -> !other.item().equals(step.item()))
-                    .map(PlannedAction::count).collect(Collectors.toSet()));
+            int limit = limit(value, kind);
             if (limit == UNCLEAR) return new CompanionReply(ASK, List.of());
             if (limit == NONE) result.add(ore ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location())
                     : new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, step.item()));
@@ -119,57 +118,66 @@ final class CompanionAllOrders {
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
     }
 
-    /**
-     * The limit on this ore ({@code kind} null: on the water) by the words with numbers as digits. {@code claimed}: the counts of
-     * the plan's other steps, which explain a number said of a thing not known here.
-     */
-    private static int limit(String value, CompanionOre.Kind kind, Set<Integer> claimed) {
-        Pattern own = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + (kind == null ? BUCKETS : noun(kind) + "|руд\\p{L}*") + ")\\b");
-        StringBuilder things = new StringBuilder(THINGS);
-        for (var other : CompanionOre.Kind.values()) if (other != kind) things.append('|').append(noun(other));
-        if (kind != null) things.append('|').append(BUCKETS);
-        Pattern another = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + ADJECTIVE + "\\s+)?(?:" + things + ")\\b");
-        if (PARTS.splitAsStream(value).anyMatch(part -> VAGUE.matcher(part).find() && mineOf(part, kind))) return UNCLEAR;
+    /** The limit on this ore ({@code kind} null: on the water) by the words with numbers as digits. */
+    private static int limit(String value, CompanionOre.Kind kind) {
+        String unit = kind == null ? BUCKETS : UNIT, own = kind == null ? "(?:вод[ыу]|" + BUCKETS + ")" : "(?:" + noun(kind) + "|руд\\p{L}*)";
+        // The thing named right after the number is whose it is: «5 угля», «4 блока золотой руды».
+        Pattern named = Pattern.compile("(?U)^\\s*(?:" + UNIT + "\\s+)?(?:" + names(kind) + ")\\b");
+        Pattern any = Pattern.compile("(?U)\\b(?:" + names(kind) + ")\\b");
         Set<Integer> limits = new HashSet<>();
-        var number = NUMBER.matcher(value);
-        while (number.find()) {
-            String before = value.substring(0, number.start()), after = value.substring(number.end());
-            // Coordinates: numbers side by side.
-            if (before.matches("(?sU).*\\d[\\s-]+") || after.matches("(?sU)^\\s+-?\\d.*")) continue;
-            if (DISTANCE_BEFORE.matcher(before).find() || DOWN_TO.matcher(before).find() && !BLOCKS_AFTER.matcher(after).find()
-                    || DISTANCE_AFTER.matcher(after).find() || IN_BEFORE.matcher(before).find() && BLOCKS_AFTER.matcher(after).find()) continue;
-            if (OTHER_BEFORE.matcher(before).find() || another.matcher(after).find()) continue;
-            boolean kept = KEPT_BEFORE.matcher(before).find(), named = own.matcher(after).find(), said = LIMIT_BEFORE.matcher(before).find();
-            if (!kept && !named && !said && OTHER_AFTER.matcher(after).find()) continue;
-            // A bare number is of what was last named before it.
-            if (!named && !mineOf(before, kind)) continue;
-            long count = Long.parseLong(number.group().length() > 6 ? "999999" : number.group());
-            if (!kept && !named && !said && !LIMIT_AFTER.matcher(after).find()) {
-                if (claimed.contains((int) count)) continue;
-                return UNCLEAR;
+        int start = 0;
+        var cut = PIECES.matcher(value);
+        for (boolean more = true; more; ) {
+            more = cut.find();
+            String piece = value.substring(start, more ? cut.start() : value.length()), head = value.substring(0, start);
+            start = more ? cut.end() : start;
+            var amount = AMOUNT.matcher(piece);
+            while (amount.find()) {
+                String before = piece.substring(0, amount.start()), after = piece.substring(amount.end());
+                // Else the one named before it, in this piece or an earlier one: «золота не больше 5», «железо, 5 штук».
+                var next = named.matcher(after);
+                if (!mineOf(next.find() ? next.group() : any.matcher(before).find() ? before : head, kind)) continue;
+                if (DISTANCE_BEFORE.matcher(before).find() || DISTANCE_AFTER.matcher(after).find()
+                        || IN_BEFORE.matcher(before).find() && BLOCKS_AFTER.matcher(after).find()
+                        || DOWN_TO.matcher(before).find() && !BLOCKS_AFTER.matcher(after).find()
+                        || OTHER_BEFORE.matcher(before).find() || LOWER_BOUND.matcher(piece).find()) continue;
+                if (KEPT_BEFORE.matcher(before).find() || KEPT_AFTER.matcher(after).find()) return UNCLEAR;
+                boolean alone = before.matches("(?U)\\s*(?:(?:" + MINE + "|мне|нам|где-то|примерно|" + own + ")\\s+)*")
+                        && after.matches("(?U)(?:\\s+" + unit + ")?(?:\\s+" + own + ")?\\s*");
+                boolean sign = SIGN.matcher(piece).find() || before.matches("(?sU).*\\b(?:штук|шт|блоков)\\s+");
+                if (!alone && !sign && (TOLD.matcher(piece).find() || !after.matches("(?U)\\s*" + unit + "\\b.*"))) continue;
+                if (!NUMBER.matcher(amount.group()).matches()) return UNCLEAR;
+                long count = Long.parseLong(amount.group().length() > 6 ? "999999" : amount.group());
+                // «Стак»: no more than the model may give for ore.
+                if (count > 0) limits.add((int) Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE));
             }
-            if (kept) return UNCLEAR;
-            // «Стак»: no more than the model may give for ore.
-            if (count > 0) limits.add((int) Math.min(count, 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE));
         }
         return limits.isEmpty() ? NONE : limits.size() > 1 ? UNCLEAR : limits.iterator().next();
+    }
+
+    /** The names of every ore, and of the water when it is the thing asked about. */
+    private static String names(CompanionOre.Kind kind) {
+        return Arrays.stream(CompanionOre.Kind.values()).map(CompanionAllOrders::noun).collect(Collectors.joining("|"))
+                + "|руд\\p{L}*|вод[ыу]|" + BUCKETS;
     }
 
     /** Whether the last part of {@code words} that names any ore (or water) names this one; true when none does. */
     private static boolean mineOf(String words, CompanionOre.Kind kind) {
         String[] parts = PARTS.split(words);
+        Pattern own = Pattern.compile("(?U)\\b(?:" + (kind == null ? "вод[ыу]|" + BUCKETS : noun(kind) + "|" + GENERIC) + ")\\b");
+        Pattern any = Pattern.compile("(?U)\\b(?:" + names(kind) + ")\\b");
         for (int at = parts.length - 1; at >= 0; at--) {
-            String part = parts[at];
-            boolean mine = Pattern.compile("(?U)\\b(?:" + (kind == null ? BUCKETS : noun(kind) + "|" + GENERIC) + ")\\b").matcher(part).find();
-            if (mine) return true;
-            if (Arrays.stream(CompanionOre.Kind.values()).anyMatch(other -> Pattern.compile("(?U)\\b" + noun(other) + "\\b").matcher(part).find())) return false;
+            if (own.matcher(parts[at]).find()) return true;
+            if (any.matcher(parts[at]).find()) return false;
         }
         return true;
     }
 
     /** The amounts said in words written as digits, also in the genitive: «двадцати пяти» is 25, «два стака» 128. */
     private static String digits(String text) {
-        String words = text.replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь");
+        // «Ни одного не оставляй» counts nothing, and coordinates are no amount.
+        String words = text.replaceAll("(?U)\\bни одн\\p{L}+", "ни").replaceAll("-?\\d+\\s*,\\s*-?\\d+\\s*,\\s*-?\\d+", "")
+                .replaceAll("(?U),\\s*чем\\b", " чем").replaceAll("(?U)\\bвосьми\\b", "восемь").replaceAll("(?U)(надцат|дцат|шест|сем|девят|десят)и\\b", "$1ь");
         var found = WORD.matcher(words).results().filter(word -> word.group().startsWith("пол") && word.group().endsWith("тора")
                 || CompanionNumbers.parse(word.group()).count() > 0).toList();
         StringBuilder result = new StringBuilder();

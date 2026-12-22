@@ -190,7 +190,14 @@ public final class CompanionMineAllEndTests {
         List<String> wrong = new ArrayList<>();
         // The model's number, what he said, what is left.
         for (String said : new String[]{"но не больше 5 блоков|4|5", "5 блоков хватит|4|5", "максимум 5|4|5", "не больше 5|40|5", "хватит пяти|1|5",
-                "5 уж точно не больше|4|0", "тридцати хватит|4|30", "в радиусе 4 блоков|4|0", "за 10 блоков|10|0", "в 4 блоках|4|0"}) {
+                "5 уж точно не больше|4|0", "тридцати хватит|4|30", "в радиусе 4 блоков|4|0", "за 10 блоков|10|0", "в 4 блоках|4|0",
+                "ни одного не оставляй|4|0", "ни одной не пропусти|4|0", "ни одного блока не оставляй|4|0",
+                "минимум 5|4|0", "хотя бы 5 блоков|4|0", "не меньше 5|4|0", "y 12|4|0", "на слое 12 только|4|0", "на высоте 12 блоков|4|0", "не выше 5 блоков|4|0",
+                "ниже 5 блоков|4|0", "глубже 5 не надо|4|0", "в пределах 20 блоков|4|0", "не отходи больше 20 блоков|4|0", "не уходи дальше 20 блоков|4|0",
+                "копай до 20|4|0", "на 100, 64, 200|4|0", "пока я тут один|1|0", "возле дома 3|4|0", "в шахте 2|4|0", "там 5 блоков|4|0",
+                "у меня 5 железа|4|0", "и немного угля|4|0", "немного подожди|4|0", "половину отдай мне|4|0", "за один раз|1|0", "там 3 паука|4|0",
+                "5 мин|4|0", "на два нагрудника|2|0", "найди 2 коровы|4|0", "5 свечей|4|0",
+                "5|4|5", "железа 5|4|5", "5 штук|4|5", "мне нужно 5|4|5"}) {
             String[] c = said.split("\\|");
             int expected = c[2].equals("0") ? PlannedAction.ALL_CARRIED : Integer.parseInt(c[2]);
             // «Уж точно не больше» leaves the number unplaced: any answer but «all» is right.
@@ -205,12 +212,21 @@ public final class CompanionMineAllEndTests {
             String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
             if (!counts.equals(c[1])) wrong.add("«" + c[0] + "» -> " + steps);
         }
+        // Which of two ores the number is of: {said, the other ore, its count of the model, what is left of both}.
+        for (String[] c : new String[][]{{"добудь всё железо и угля 5", "coal", "5", "0 5"}, {"добудь всё железо и золото, но золота не больше 5", "gold", "5", "0 5"},
+                {"добудь всю руду, но угля только 5", "coal", "4", "0 5"}}) {
+            var steps = CompanionMineAllTests.modelPlan(c[0], "[" + iron + "," + iron.replace("iron_ore", c[1] + "_ore").replace(":4}", ":" + c[2] + "}") + "]");
+            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
+            if (!counts.equals(c[3])) wrong.add("«" + c[0] + "» -> " + steps);
+        }
         // Nothing to restore the amount from: he is asked and nothing runs, not even a placement read from the words.
-        for (String tail : new String[]{"кроме 5", "но немного", "половину хватит", "5 свечей", "5 хватит, нет, 7 хватит",
-                "5 свечей и поставь сундук"}) {
+        for (String tail : new String[]{"кроме 5", "кроме последних 5", "оставь мне 5", "5 не трогай", "но немного", "половину хватит",
+                "пять шесть штук", "15 20 блоков хватит", "5 хватит, нет, 7 хватит", "кроме 5 и поставь сундук"}) {
             var reply = CompanionPlanRequirements.apply("добудь всё железо, " + tail,
                     new CompanionReply("ок", CompanionPlanCodec.parsePlan(JsonParser.parseString("[" + iron + "]"))));
             if (!reply.actions().isEmpty() || !reply.text().startsWith("Не понял, сколько")) wrong.add("«" + tail + "» -> " + reply.actions());
+            // His question is not the model's words: an order answered by it is not refused.
+            else if (dev.aicompanion.client.OpenRouterClient.wordsRefused("добудь всё железо, " + tail, true, reply)) wrong.add("«" + tail + "»: the question is lost");
         }
         // A thing not known here is the plan's other step's; and the two answers the question asks for run with no model.
         var candles = CompanionMineAllTests.modelPlan("добудь всё железо и 5 свечей", "[" + iron + ",{\"action\":\"craft_item\",\"item\":\"minecraft:candle\",\"count\":5}]");
