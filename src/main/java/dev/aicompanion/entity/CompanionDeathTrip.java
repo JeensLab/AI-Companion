@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -63,8 +64,8 @@ public final class CompanionDeathTrip {
     private static final int MISSES_BEFORE_GONE = 2;
     /** A step that brings him nearer is progress; a stack is given up only after walking this long without any. */
     private static final int APPROACH_PER_BLOCK = 8;
-    /** A place in another dimension is worth a crossing only for things that are really dear: a portal costs more. */
-    private static final double CROSS_WORTH = 20;
+    /** Things in another dimension are spoken of only when they are really dear: cheaper ones are left there. */
+    private static final double TELL_WORTH = 20;
     /** Standing within this of the place itself is close enough to start judging it on foot. */
     private static final double NEAR = 1.2;
 
@@ -90,7 +91,8 @@ public final class CompanionDeathTrip {
     private long giveUpAt;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
-    private boolean crossing;
+    /** The places in other dimensions he has told the player of: once each. */
+    private final Set<UUID> told = new HashSet<>();
     /** The game clock before which a walk the player's order put off is not started again. */
     private long heldUntil;
     /** The place's number in the settings list, as he said it when he set out. */
@@ -179,22 +181,20 @@ public final class CompanionDeathTrip {
                 continue;
             }
             if (!place.dimension().equals(level.dimension())) {
-                // The Overworld and the Nether are crossed both ways on foot; a place in the End needs its own portal and is left.
-                if (place.worth() < CROSS_WORTH || place.dimension().equals(Level.END)) {
+                if (place.worth() < TELL_WORTH) {
                     data.taken(c.getOwnerId(), place.id());
                     places = data.ranked(c.getOwnerId());
                     continue;
                 }
-                // No portal within reach right now is not a reason to forget a dear place: it waits for next time.
-                var entered = c.portals.enter(level);
-                if (!entered.success()) { index++; continue; }
-                data.attempted(c.getOwnerId(), place.id());
-                start(place, live, level, true, number);
-                say("Иду за вещами №" + number + " через портал.");
-                return true;
+                // He does not go through a portal alone: the player is told, and the place waits until they are both there.
+                var player = c.getOwnerPlayer();
+                if (player != null && player.level() == level && told.add(place.id()))
+                    say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(place.dimension(), place.pos())) + ", пойдём — заберу.");
+                index++;
+                continue;
             }
             data.attempted(c.getOwnerId(), place.id());
-            start(place, live, level, false, number);
+            start(place, live, level, number);
             say("Иду за вещами №" + number + ".");
             return true;
         }
@@ -252,7 +252,7 @@ public final class CompanionDeathTrip {
         misses.remove(entry.id());
     }
 
-    private void start(CompanionDeathSpots.Spot place, List<CompanionDeathSpots.Entry> live, ServerLevel level, boolean cross, int number) {
+    private void start(CompanionDeathSpots.Spot place, List<CompanionDeathSpots.Entry> live, ServerLevel level, int number) {
         spot = place;
         placeNumber = number;
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
@@ -271,7 +271,6 @@ public final class CompanionDeathTrip {
         entryTicks = 0;
         approach = 0;
         closest = Double.MAX_VALUE;
-        crossing = cross;
         ticks = 0;
         giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2
                 + (long) (Math.sqrt(c.blockPosition().distSqr(place.pos())) * TICKS_PER_BLOCK);
@@ -286,23 +285,8 @@ public final class CompanionDeathTrip {
         // The player turned the feature off: the walk ends here, as he asked, without a word about it.
         if (!c.deathRecovery()) { stop(); return false; }
         ticks++;
-        if (crossing) {
-            if (level.dimension().equals(spot.dimension())) { crossing = false; return true; }
-            if (!c.portals.walking()) { stop(); say("Не смог перейти в другое измерение."); return false; }
-            if (ticks > MOST_TICKS) { stop(); return false; }
-            return true;
-        }
-        // Moved out of the dimension by something else: back through a portal, or the place is left.
-        if (!level.dimension().equals(spot.dimension())) {
-            if (!c.portals.walking()) {
-                var entered = c.portals.enter(level);
-                if (!entered.success()) { stop(); say("Не смог перейти в другое измерение."); return false; }
-                crossing = true;
-                giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2;
-                say("Иду за вещами №" + number() + " через портал.");
-            }
-            return true;
-        }
+        // Moved out of the dimension by something else: the place waits.
+        if (!level.dimension().equals(spot.dimension())) { stop(); return false; }
         if (ticks > MOST_TICKS || level.getGameTime() > giveUpAt) {
             finish(level);
             return false;
