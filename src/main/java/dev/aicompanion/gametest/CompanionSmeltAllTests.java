@@ -3,10 +3,8 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFailureMessages;
 import dev.aicompanion.client.CompanionDialogue;
-import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.CompanionParkLink;
-import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -42,102 +40,6 @@ import java.util.concurrent.CompletableFuture;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionSmeltAllTests {
-    /** «0» is no order of smelting at all, though the count of «всё» is 0 too: the phrase is left to the model. */
-    @GameTest(template = "empty")
-    public static void anExplicitZeroSmeltsNothing(GameTestHelper h) {
-        for (String order : new String[] {"сплавь 0 железа", "сплавь 0 золота", "переплавь 0 песка", "сплавь всё 0 железа"}) {
-            String routed = CompanionLocalCommands.route(order, "Олег");
-            h.assertTrue(routed == null, order + ": " + routed);
-        }
-        for (String[] order : new String[][] {{"сплавь всё железо", "0"}, {"сплавь железо", "0"}, {"сплавь  железо", "0"}, {"сплавь 5 железа", "5"}}) {
-            String routed = CompanionLocalCommands.route(order[0], "Олег");
-            h.assertTrue(("companion work smelt_items " + order[1] + " minecraft:raw_iron").equals(routed), order[0] + ": " + routed);
-        }
-        h.succeed();
-    }
-
-    /** The model's step carries no count, which the codec reads as «всё»: after a said zero the plan is refused, not run. */
-    @GameTest(template = "empty")
-    public static void aModelPlanDoesNotSmeltAfterASaidZero(GameTestHelper h) {
-        var model = new CompanionReply("ок", CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(
-                "[{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\"}]")));
-        for (String order : new String[] {"Сплавь 0 железа", "сплавь ноль железа", "сплавь железо 0", "переплавь, пожалуйста, нуль железа"}) {
-            String refused = null;
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
-            h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
-        }
-        for (String order : new String[] {"плавь 0 железа", "выплавь 0 железа", "сплавь 0шт железа"}) {
-            String refused = null;
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { refused = no.getMessage(); }
-            h.assertTrue(refused != null && refused.contains("Ноль"), order + " was not refused: " + refused);
-        }
-        // A half, a zero said before the smelting verb and the zeros of coordinates are no zero of the smelting.
-        for (String order : new String[] {"сплавь 0,5 стака железа", "сплавь 0.5 стака железа", "у нас ноль слитков переплавь железо",
-                "сплавь всё железо на координатах 0 64 0"}) {
-            try { CompanionPlanRequirements.apply(order, model); } catch (IllegalStateException no) { h.fail(order + " was refused: " + no.getMessage()); }
-        }
-        h.assertTrue(CompanionLocalCommands.route("сплавь ноль железа", "Олег") == null, "«Ноль» became a command");
-        for (String order : new String[] {"сплавь всё железо", "сплавь железо", "сплавь всё железо, потом дай 0 угля", "сплавь всё железо и дай ноль угля"}) {
-            var steps = CompanionPlanRequirements.apply(order, model).actions();
-            h.assertTrue(steps.size() == 1 && steps.getFirst().count() == PlannedAction.ALL_CARRIED, order + ": " + steps);
-        }
-        var five = new CompanionReply("ок", List.of(new PlannedAction("smelt_items", 0, 5, "minecraft:raw_iron")));
-        for (String order : new String[] {"сплавь 5 железа", "сплавь 10 железа"})
-            h.assertTrue(CompanionPlanRequirements.apply(order, five).actions().equals(five.actions()), "A named number changed: " + order);
-        h.succeed();
-    }
-
-    /** PR #468 review: beside several things to smelt the verb is shared; a plan the words do not contradict runs as it is. */
-    @GameTest(template = "empty")
-    public static void aZeroInAListOfTheSmeltingRefusesThePlan(GameTestHelper h) {
-        PlannedAction iron = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron");
-        PlannedAction gold = new PlannedAction("smelt_items", 0, 5, "minecraft:raw_gold");
-        PlannedAction some = new PlannedAction("smelt_items", 0, 3, "minecraft:raw_iron");
-        List<String> wrong = new java.util.ArrayList<>();
-        for (String order : new String[] {"сплавь 5 золота и 0 железа", "сплавь 5 золота, 0 железа", "сплавь 5 золота и ноль железа",
-                "сплавь золото и железо 0", "сплавь 0 железа и 5 золота", "сплавь пять золота, железа ноль", "сплавь 5 золота, а железа 0",
-                "сплавь 5 золота, медь и 0 железа", "сплавь 5 слитков золота, потом 0 железа", "переплавь 5 золота, и ещё 0 штук железа",
-                "сплавь 5 золота и нуля железа", "0 железа сплавь", "ноль железа переплавь и 5 золота", "сплавь 5 золота и дай угля, потом сплавь 0 железа",
-                "пожарь 5 говядины и 0 свинины", "сплавь 5 золота в печи и 0 железа", "возьми 5 золота и 0 железа и сплавь", "5 золота и 0 железа — сплавь",
-                "золота 5, железа 0, сплавь", "поплавь 5 золота и 0 железа", "плавим 5 золота и 0 железа", "положи в печку 5 золота и 0 железа",
-                "кинь в печь 5 золота и 0 железа", "пожарить 5 говядины и 0 свинины", "приготовь 5 золота и 0 железа", "запечь 5 говядины и 0 свинины"}) {
-            refused(order, List.of(gold, iron), wrong);
-        }
-        for (String order : new String[] {"0 железа сплавь", "плавим 0 железа", "положи в печку 0 железа", "кинь в печь ноль железа", "приготовь 0 мяса"})
-            refused(order, List.of(iron), wrong);
-        for (String order : new String[] {"пожарь мясо, еды ноль", "переплавь железо, а то слитков ноль", "сплавь всё железо, угля 0",
-                "сплавь всё железо, осталось 0 угля", "сплавь всё железо, в сундуке ноль слитков", "сплавь всё железо и отнеси на 100, 64, 0",
-                "сплавь всё железо, печка на 100, 64, 0", "сплавь всё железо и потом беги на 0, 0", "сплавь всё железо, в печке 0 угля"}) {
-            kept(order, List.of(iron), wrong);
-        }
-        kept("сплавь 5 золота, угля 0", List.of(gold), wrong);
-        for (String order : new String[] {"сплавь 5 золота и 3 железа, угля 0", "сплавь 5 золота и 3 железа и отнеси на 100, 64, 0",
-                "возьми 0 угля и сплавь 5 золота и 3 железа"}) {
-            kept(order, List.of(gold, some), wrong);
-        }
-        for (String order : new String[] {"сплавь 5 золота и дай 0 угля", "сплавь 5 золота, отдай мне 0 угля", "сплавь всё железо и 5 золота, у меня 0 угля",
-                "сплавь всё железо и 5 золота и отнеси на 100, 64, 0", "сплавь 5 золота и всё железо"}) {
-            kept(order, List.of(gold, iron), wrong);
-        }
-        // A number the player did not say beside the whole stock: the zero is taken as the other thing's.
-        PlannedAction one = new PlannedAction("smelt_items", 0, 1, "minecraft:raw_iron");
-        for (String order : new String[] {"сплавь 5 золота и 0 железа", "сплавь 5 золота, а железа ноль"}) refused(order, List.of(gold, one), wrong);
-        kept("сплавь пять золота и три железа, угля 0", List.of(gold, some), wrong);
-        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
-        h.succeed();
-    }
-
-    private static void refused(String order, List<PlannedAction> plan, List<String> wrong) {
-        try { CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)); wrong.add("«" + order + "» runs"); } catch (IllegalStateException no) { }
-    }
-
-    private static void kept(String order, List<PlannedAction> plan, List<String> wrong) {
-        try {
-            var steps = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan)).actions();
-            if (!steps.equals(plan)) wrong.add("«" + order + "» -> " + steps);
-        } catch (IllegalStateException no) { wrong.add("«" + order + "» is refused"); }
-    }
-
     @GameTest(template = "empty")
     public static void theWordsOfSmeltingEverything(GameTestHelper h) {
         for (String[] order : new String[][] {{"Олег, сплавь всё железо", "minecraft:raw_iron"}, {"сплавь всю медь, пожалуйста", "minecraft:raw_copper"}}) {
@@ -179,18 +81,27 @@ public final class CompanionSmeltAllTests {
         h.assertTrue(CompanionFailureMessages.kind(lost) == CompanionFailureMessages.Kind.OTHER, "Classed as " + CompanionFailureMessages.kind(lost));
 
         // A further round: the product is in the bag, so only what would take the raw material waits for it.
-        var earlier = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", false));
-        var further = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", true));
+        var earlier = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", false, 0));
+        var further = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "", true, 0));
         for (PlannedAction free : new PlannedAction[] {new PlannedAction("mine_ore", 0, 4, "minecraft:iron_ore"),
                 new PlannedAction("give_items", 0, 1, "all"), new PlannedAction("store_items", 0, 1, "resources"), new PlannedAction("store_items", 0, 1, "")})
             h.assertTrue(CompanionParkHold.held(List.of(free), earlier) && !CompanionParkHold.held(List.of(free), further), "Waits for the whole chain: " + free);
         for (String[] gathered : new String[][] {{"hunt_animals", "cow", "minecraft:beef"}, {"gather_stone", "", "minecraft:cobblestone"},
                 {"gather_wood", "logs", "minecraft:oak_log"}, {"gather_loose", "minecraft:sand", "minecraft:sand"}})
-            h.assertTrue(!CompanionParkHold.held(List.of(new PlannedAction(gathered[0], 0, 4, gathered[1])), List.of(new CompanionParkHold.Parked(gathered[2], "", true))),
+            h.assertTrue(!CompanionParkHold.held(List.of(new PlannedAction(gathered[0], 0, 4, gathered[1])), List.of(new CompanionParkHold.Parked(gathered[2], "", true, 0))),
                     "Gathering waits for the whole chain: " + gathered[0]);
         for (PlannedAction takes : new PlannedAction[] {new PlannedAction("verify_item", 0, 1, "minecraft:raw_iron"),
                 new PlannedAction("give_items", 0, 1, "minecraft:raw_iron"), new PlannedAction("smelt_items", 0, 1, "minecraft:raw_iron")})
             h.assertTrue(CompanionParkHold.held(List.of(takes), further), "Takes the raw material of the chain: " + takes);
+        // Its product: free up to what the bag has. A store takes all of it; a craft that needs it waits only for an empty bag.
+        var some = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "minecraft:iron_ingot", true, 64));
+        var none = List.of(new CompanionParkHold.Parked("minecraft:raw_iron", "minecraft:iron_ingot", true, 0));
+        for (int count : new int[] {0, 64, 65})
+            h.assertTrue(CompanionParkHold.held(List.of(new PlannedAction("give_items", 0, count, "minecraft:iron_ingot")), some) == (count != 64), "Give of " + count);
+        h.assertTrue(CompanionParkHold.held(List.of(new PlannedAction("store_items", 0, 1, "minecraft:iron_ingot")), some), "The store does not wait");
+        var pickaxe = List.of(new PlannedAction("craft_item", 0, 1, "minecraft:iron_pickaxe"));
+        java.util.function.Function<String, java.util.Set<String>> recipe = item -> "iron_pickaxe".equals(item) ? java.util.Set.of("iron_ingot") : java.util.Set.of();
+        h.assertTrue(!CompanionParkHold.held(pickaxe, some, recipe) && CompanionParkHold.held(pickaxe, none, recipe), "The craft and the ingots in the bag");
         h.succeed();
     }
 
@@ -452,6 +363,41 @@ public final class CompanionSmeltAllTests {
         });
     }
 
+    /**
+     * While a further round cooks, «дай N слитков» runs at once only when the bag has N: more waits for the rounds. A hand-over that emptied
+     * the bag is seen at once, so the one behind it waits too instead of finding nothing.
+     */
+    @GameTest(template = "tall_tree", batch = "smelt_all_give", timeoutTicks = 8000)
+    public static void aHandOverOfMoreThanTheBagHasWaitsForTheRounds(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        for (int slot = 0; slot < 4; slot++) companion.setItem(slot, new ItemStack(Items.RAW_IRON, slot < 3 ? 64 : 8));
+        companion.setItem(4, new ItemStack(Items.COAL, 25));
+        CompanionParkLink link = link(h, companion);
+        var smelt = link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-give", () -> false);
+        int[] asked = {100, 64, 10};
+        List<CompletableFuture<String>> gives = new ArrayList<>();
+        List<String> ended = new ArrayList<>();
+        boolean[] seen = new boolean[asked.length];
+        long[] first = {0};
+        h.onEachTick(() -> {
+            for (var batch : companion.batches().summaries()) {
+                if (first[0] == 0) first[0] = batch.id();
+                if (batch.id() == first[0] || !gives.isEmpty()) continue;
+                for (int count : asked) gives.add(link.submit(List.of(new PlannedAction("give_items", 0, count, "minecraft:iron_ingot")), "gametest-smelt-all-give-" + count, () -> false));
+            }
+            for (int i = 0; i < gives.size(); i++) if (!seen[i] && gives.get(i).isDone()) {
+                seen[i] = true;
+                ended.add(asked[i] + ": " + gives.get(i).join());
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(smelt.isDone() && ended.size() == asked.length, "Still running: " + link.tasks() + " " + ended);
+            h.assertTrue(ended.get(0).startsWith("64: ") && ended.get(1).startsWith("10: ") && ended.get(2).startsWith("100: ")
+                    && count(companion, Items.IRON_INGOT) == 200 - 64 - 10 - 100, "Handed: " + ended + " " + companion.getStoredItemsSummary());
+            link.close();
+        });
+    }
+
     /** A reload with the second round half loaded: those furnaces are a batch all the same, and the chain goes on with the bag. */
     @GameTest(template = "tall_tree", batch = "smelt_all_reload_half", timeoutTicks = 7200)
     public static void aReloadWhileAFurtherRoundIsLoadedKeepsTheChain(GameTestHelper h) {
@@ -574,6 +520,8 @@ public final class CompanionSmeltAllTests {
             String report = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.OAK_LOG) == 0, report + " " + companion.getStoredItemsSummary());
             h.assertTrue(report.contains("Переплавил 80 «" + name(Items.OAK_LOG) + "»") && report.contains("48 ушло на растопку."), report);
+            // Two of the 80 went under the second round as fuel: the report counts what came out of the furnaces.
+            h.assertTrue(count(companion, Items.CHARCOAL) == 78, companion.getStoredItemsSummary());
         });
     }
 
@@ -614,7 +562,7 @@ public final class CompanionSmeltAllTests {
             }
             var batches = companion.batches().summaries();
             h.assertTrue(batches.size() == 1 && batches.getFirst().id() == second[0] && count(companion, Items.COOKED_BEEF) == 64, "Second round not parked: " + batches);
-            h.assertTrue(batches.getFirst().further() && batches.getFirst().productInBag(), "The cooked beef in the bag is waited for: " + batches);
+            h.assertTrue(batches.getFirst().further() && batches.getFirst().inBag() == 64, "The cooked beef in the bag is not seen: " + batches);
         });
     }
 

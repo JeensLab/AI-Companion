@@ -513,6 +513,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionActionResult result = companion.workResult(workId);
             if (result != null) {
                 if (result.status() == CompanionActionResult.Status.PARKED) parkedSeen(result);
+                // The bag as this work left it, before the task frees the slot: the next order is judged by it (a hand-over empties it).
+                else if (link != null) link.publish(server);
                 return result;
             }
             if (limitSeconds == 0 && companion.activeWorkId() != workId) return CompanionActionResult.cancelled("Поручение уже остановлено.");

@@ -22,14 +22,17 @@ import java.util.function.Function;
 public final class CompanionParkHold {
     /**
      * A parked batch as the rule sees it: the raw item in the furnace and what comes out. {@code further}: a later round of «всё»,
-     * which holds only what would take its raw material: not what gathers more of it, not «отдай всё» and «сложи всё».
+     * which holds only what would take its raw material: not what gathers more of it, not «отдай всё» and «сложи всё». {@code inBag}:
+     * how many of the product he carries.
      */
-    public record Parked(String input, String output, boolean further) {
-        public Parked(String input, String output) { this(input, output, false); }
+    public record Parked(String input, String output, boolean further, int inBag) {
+        public Parked(String input, String output) { this(input, output, false, 0); }
     }
 
     private static final Set<String> ITEM_BOUND = Set.of("give_items", "store_items", "craft_item", "verify_item", "obtain_item", "place_block");
     private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
+    /** Steps that take or check exactly their count of an item. */
+    private static final Set<String> COUNTED = Set.of("give_items", "verify_item");
     private static final Set<String> GENERIC = Set.of("", "all", "resources");
     /** Steps that only bring more of a raw material, never take it. */
     private static final Set<String> PRODUCERS = Set.of("hunt_animals", "mine_ore", "gather_wood", "gather_stone", "gather_loose");
@@ -54,6 +57,12 @@ public final class CompanionParkHold {
 
     private static boolean depends(PlannedAction step, Parked batch, Function<String, Set<String>> ingredients) {
         String type = step.type(), item = id(step.item());
+        if (batch.further()) {
+            // Its product: a number the bag has is handed over at once, more or «всё» (0) waits for the rounds.
+            if (COUNTED.contains(type) && named(item, id(batch.output()))) return step.count() < 1 || step.count() > batch.inBag();
+            // Other steps need the product only while the bag has none. A store takes all of it whatever its number, so it waits.
+            if (batch.inBag() > 0 && !"store_items".equals(type)) batch = new Parked(batch.input(), "", true, 0);
+        }
         if (ITEM_BOUND.contains(type)) return GENERIC.contains(item) && !batch.further() || touches(item, batch) || RECIPE_BOUND.contains(type) && needs(item, batch, ingredients);
         if (batch.further() && PRODUCERS.contains(type)) return false;
         return switch (type) {

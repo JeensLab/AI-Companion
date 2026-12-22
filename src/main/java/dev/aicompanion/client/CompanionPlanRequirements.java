@@ -33,7 +33,7 @@ public final class CompanionPlanRequirements {
         decoded = harvestEverything(text, decoded);
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
-        refuseSmeltingZero(text, decoded);
+        CompanionSmeltWords.check(text, decoded.actions());
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
@@ -150,49 +150,11 @@ public final class CompanionPlanRequirements {
      */
     static CompanionReply smeltEverything(String text, CompanionReply decoded) {
         // Any number in the request («5 железа», «и сложи 10 камня») leaves the model's counts alone.
-        if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items")) || text.matches(NUMBER)) return decoded;
+        if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items")) || text.matches(NUMBER)
+                || CompanionNumbers.parse(text).count() > 0) return decoded;
         List<PlannedAction> result = decoded.actions().stream().map(step -> step.type().equals("smelt_items") && step.count() != PlannedAction.ALL_CARRIED
                 ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()) : step).toList();
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
-    }
-
-    /** Also «поплавь», «плавим», «пожарить», «приготовь», «запечь», «кинь в печь». */
-    private static final String SMELTING = "(?:плав|пережг|жар|запе[кч]|приготов|(?:положи|кинь|сунь)\\p{L}* в печ)";
-    private static final Pattern SMELT_WORD = Pattern.compile("(?U)" + SMELTING);
-    /** Not the zero of «0,5» nor one among the numbers of coordinates. */
-    private static final String NOUGHT = "(?:(?<![\\d.,])(?<!\\d )0+(?!\\d|[.,]\\d| \\d)|\\b(?:ноль|нуль|нуля)\\b)";
-    private static final Pattern ZERO = Pattern.compile("(?U)" + NOUGHT);
-    /** «0 железа сплавь»: the zero opens the order. */
-    private static final Pattern ZERO_FIRST = Pattern.compile("(?U)^\\s*" + NOUGHT + "\\s+(?:\\p{L}+\\s+){0,2}?\\p{L}*" + SMELTING);
-    private static final Pattern COORDINATES = Pattern.compile("(?U)\\b(?:на|координат\\p{L}*)\\s+-?\\d+(?:\\s*,\\s*-?\\d+)+");
-    /** Where the listing of what to smelt ends: another work, or a word of what someone has. */
-    private static final Pattern NOT_SMELTING = Pattern.compile("(?U)\\b(?:(?:от|пере)?дай|забер|забир|возьми|сделай|скрафт|добуд|накопай|выкопай|копай|постав|построй"
-            + "|сложи|убери|положи|принеси|иди\\b|пойди|сходи|убей|собери|набери|выброс|выкин|сруби|наруби|посади|полей|удобри|следуй|приходи|жди|скажи"
-            + "|у (?:меня|нас|тебя)\\b)");
-
-    /**
-     * «Сплавь 0 железа»: a step with no count means the whole stock, so a zero said with the smelting refuses the plan.
-     * Only where the plan smelts several things, one of them whole, is the verb taken as shared by what is listed beside it
-     * («сплавь 5 золота и 0 железа», PR #468 review): with one thing a zero elsewhere in the words contradicts nothing.
-     */
-    private static void refuseSmeltingZero(String text, CompanionReply decoded) {
-        var smelting = decoded.actions().stream().filter(step -> step.type().equals("smelt_items")).toList();
-        if (smelting.isEmpty()) return;
-        // A plan of several things is doubted when one is taken whole or by a number the player did not say.
-        var numbers = java.util.Arrays.stream(text.split("(?U)[^\\p{L}\\d]+")).map(word -> CompanionNumbers.parse(word).count()).toList();
-        boolean several = smelting.stream().map(PlannedAction::item).distinct().count() > 1
-                && smelting.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED || !numbers.contains(step.count()));
-        boolean listing = several, verb = false;
-        String words = COORDINATES.matcher(text.replaceAll(",?\\s*пожалуйста\\s*,?", " ")).replaceAll(" ");
-        for (String part : words.split("(?U)[;!?]|[,.](?!\\d)|\\b(?:и|а|потом|затем)\\b")) {
-            var smelt = SMELT_WORD.matcher(part);
-            boolean said = smelt.find(), other = !said && NOT_SMELTING.matcher(part).find();
-            // Before the verb another work is only skipped: «возьми 5 золота и 0 железа и сплавь».
-            if (said) { listing = several; verb = true; }
-            else if (other && verb) listing = false;
-            if ((said || listing && !other) && ZERO.matcher(part).find(said && !several ? smelt.end() : 0) || ZERO_FIRST.matcher(part).find())
-                throw new IllegalStateException("Ноль переплавлять не буду. Скажи, сколько переплавить, или «всё».");
-        }
     }
 
     /** «Собери урожай», «удобри огород» name no number: everything round him, not the single crop a model's default count=1 would take. */
