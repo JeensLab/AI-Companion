@@ -36,7 +36,7 @@ final class CompanionExpeditionPlugOut {
                 switch (taken) {
                     case WORKING -> { }
                     case DONE -> { dig.flush(); w.mine.plugged(null); }
-                    case NO_TOOL, NO_HAND, FULL, STUCK -> end.accept(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(false, hadStone) + " Свою пробку на лестнице убрать нечем.");
+                    case NO_TOOL, NO_HAND, FULL, STUCK -> end.accept(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(dig, false, hadStone) + " Свою пробку на лестнице убрать нечем.");
                 }
             }
             case NO_HAND, STUCK -> end.accept(Ending.BLOCKED, "Свою пробку на лестнице убрать не смог (" + switch (status) {

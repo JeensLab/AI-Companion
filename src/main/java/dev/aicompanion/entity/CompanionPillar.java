@@ -452,7 +452,6 @@ public final class CompanionPillar {
         clearColumn();
     }
     public boolean hasLetGo() { return !left.isEmpty(); }
-
     /** The fight is over: the last stand he let go is his again, left standing, to be taken down as any other. */
     public void takeBack() {
         if (isActive() || left.isEmpty()) return;
@@ -795,6 +794,7 @@ public final class CompanionPillar {
     public Set<BlockPos> buildCells(BlockPos block) { return CompanionPillarPlan.buildCells(this, block); }
     public Set<BlockPos> buildCells(BlockPos block, int limit, int supply) { return CompanionPillarPlan.buildCells(this, block, limit, supply); }
     public int leastStepsNear(BlockPos block, int limit) { return CompanionPillarPlan.leastStepsNear(this, block, limit); }
+    public java.util.Map<BlockPos, Integer> feetFor(BlockPos block, int limit) { return CompanionPillarPlan.feetFor(this, block, limit); }
     public int leastStepsNearCell(BlockPos cell, int limit) { return CompanionPillarPlan.leastStepsNearCell(this, cell, limit); }
     public int columnSteps(BlockPos block) { return CompanionPillarPlan.columnSteps(this, block); }
 }

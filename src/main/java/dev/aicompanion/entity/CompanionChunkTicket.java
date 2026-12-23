@@ -36,6 +36,8 @@ public final class CompanionChunkTicket {
 
     public static void register(RegisterTicketControllersEvent event) { event.register(CONTROLLER); }
 
+    static boolean holds(CompanionEntity companion) { return ACTIVE.containsKey(companion.getUUID()); }
+
     /** Holds the chunk he stands in and its neighbours; moves an existing ticket. False when the level refuses it (the old ticket stays). */
     public static boolean hold(CompanionEntity companion) {
         if (!(companion.level() instanceof ServerLevel level)) return false;
