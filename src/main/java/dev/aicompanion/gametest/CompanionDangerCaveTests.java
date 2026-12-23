@@ -13,6 +13,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
 import static dev.aicompanion.gametest.CompanionMineArena.carveMine;
@@ -29,7 +30,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, BACK_TICKS = 900;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, ON_STAIRS = 6, BACK_TICKS = 900;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
 
     /**
@@ -530,6 +531,115 @@ public final class CompanionDangerCaveTests {
             h.assertTrue(stage.equals("RETREAT"), "He left the rest" + where(h, c));
             if (h.getTick() - resting[0] >= RETREAT_TICKS) h.succeed();
         });
+    }
+
+    /**
+     * Sound, no way up and a crowd twice his gear about him, when a fire (or a very dangerous cave dealt with) sends him: either is asked before the crowd, so the retreat does not know
+     * of it. With nothing to rest for it ended the trip on the spot, under the ground, among them (review of PR #457 on baac4161d).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aFireInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { soundInACrowd(h, c -> c.setRemainingFireTicks(ALARM_TICKS)); }
+
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCaveTooDangerousInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { soundInACrowd(h, CompanionDangerCaveTests::caveTooDangerous); }
+
+    private static void soundInACrowd(GameTestHelper h, Consumer<CompanionEntity> danger) {
+        Walled w = walled(h);
+        CompanionEntity c = w.c;
+        List<Zombie> zombies = new ArrayList<>();
+        long[] retreat = {-1}, back = {-1};
+        h.onEachTick(() -> {
+            if (wakes(h, w)) {
+                proof(c);
+                h.assertTrue(c.getHealth() >= c.getMaxHealth(), "SETUP: not sound" + where(h, c));
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = unkillable(weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + CROWD_OUT_OF_REACH, 0, k - 3)));
+                    stand(zombie);
+                    zombies.add(zombie);
+                }
+                danger.accept(c);
+                CompanionDanger.dangerous(c);
+            }
+            if (w.woke[0] < 0) return;
+            for (Zombie zombie : zombies) if (zombie.getTarget() == null) zombie.setTarget(c);
+            String stage = c.expeditionStage();
+            h.assertTrue(c.isAlive(), "Died" + where(h, c));
+            h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + where(h, c));
+            if (retreat[0] < 0) {
+                h.assertTrue(h.getTick() - w.woke[0] <= RETREAT_TICKS, "SETUP: no retreat" + where(h, c));
+                if (stage.equals("RETREAT")) retreat[0] = h.getTick();
+                return;
+            }
+            if (back[0] < 0) {
+                h.assertTrue(h.getTick() - retreat[0] <= BACK_TICKS, "He rests in the crowd" + where(h, c));
+                if (stage.equals("RETREAT")) return;
+                back[0] = h.getTick();
+            }
+            h.assertTrue(!stage.equals("RETREAT"), "A second retreat with no way up" + where(h, c));
+            if (h.getTick() - back[0] >= ALARM_TICKS) h.succeed();
+        });
+    }
+
+    /** The same when the way up is there as he goes and fails him on his stairs, the crowd below him still. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aWayUpThatFailsFromACaveInACrowdDoesNotEndASoundMansTrip(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        CompanionMineFightTests.chamber(h, stairs);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        CompanionDanger.configure(c, true);
+        List<Zombie> zombies = new ArrayList<>();
+        long[] woke = {-1}, retreat = {-1};
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            if (woke[0] < 0) {
+                if (stage.isEmpty() || stage.equals("LOCATE")) return;
+                woke[0] = h.getTick();
+                proof(c);
+                int at = stairs.size() - ON_STAIRS;
+                CompanionMineFightTests.place(c, stairs.get(at));
+                for (int dy = 0; dy < STEPS_CUT; dy++) h.getLevel().setBlock(stairs.get(at - 1).above(dy), Blocks.BEDROCK.defaultBlockState(), 2 | 16);
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = unkillable(weakZombie(h, stairs.get(at + 4)));
+                    // Without a mind they stay on their step, in his sight: with one they slid down to the chamber.
+                    zombie.setNoAi(true);
+                    zombies.add(zombie);
+                }
+                caveTooDangerous(c);
+                CompanionDanger.dangerous(c);
+            }
+            for (Zombie zombie : zombies) if (zombie.getTarget() == null) zombie.setTarget(c);
+            h.assertTrue(c.isAlive(), "Died" + where(h, c));
+            h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + where(h, c));
+            if (retreat[0] < 0) {
+                h.assertTrue(h.getTick() - woke[0] <= RETREAT_TICKS, "SETUP: no retreat" + where(h, c));
+                if (stage.equals("RETREAT")) retreat[0] = h.getTick();
+                return;
+            }
+            if (h.getTick() - retreat[0] >= BACK_TICKS) {
+                h.assertTrue(!stage.equals("RETREAT"), "He rests in the crowd" + where(h, c));
+                h.succeed();
+            }
+        });
+    }
+
+    /** What a very dangerous cave leaves behind once it is dealt with (CompanionExpeditionCave.takeRetreat), set from outside: the scene has no cave. */
+    private static void caveTooDangerous(CompanionEntity c) {
+        try {
+            Object cave = c;
+            for (String name : new String[] {"work", "expedition", "cave"}) cave = field(cave, name).get(cave);
+            field(cave, "retreat").setBoolean(cave, true);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static java.lang.reflect.Field field(Object of, String name) throws NoSuchFieldException {
+        var field = of.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
     }
 
     /** No blow and no fire takes health off him: the wound's own retreat stays out of a scene. */

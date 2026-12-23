@@ -227,6 +227,9 @@ final class CompanionExpeditionRetreat {
             return Result.BACK_TO_TRIP;
         }
         boolean fit = owner.getHealth() >= FIT;
+        // A fire or a cave is asked before the crowd (CompanionExpeditionDanger.now), so one with no way up may be about him unasked: sound, he ends no trip in its midst.
+        // The trip goes on, and the crowd's own alarm then asks about a way up.
+        if (!crowd && fit && (!climbed || stuck) && !sheltering && !inTheOpen() && owner.combat.danger.amongCrowd()) return Result.BACK_TO_TRIP;
         unmendable = !fit && cannotMend();
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;
     }
