@@ -448,6 +448,36 @@ public final class CompanionSmeltWordsTests {
         h.succeed();
     }
 
+    /**
+     * Seventh review: «не плавь 5 железа» is a ban, not a limit of five. Beside a ban a number limits only where the words
+     * compare with it. «run»: the plan of that many of each thing runs; «ask»: he starts nothing and asks.
+     */
+    @GameTest(template = "empty")
+    public static void aBanBesideANumberIsNoLimit(GameTestHelper h) {
+        String[][] cases = {
+                {"не плавь 5 железа", "i5", "ask"}, {"не плавь 5", "i5", "ask"}, {"5 железа не плавь", "i5", "ask"},
+                {"железа 5 не плавь", "i5", "ask"}, {"не плавь железо 5 штук", "i5", "ask"}, {"Не Плавь Пять Железа".toLowerCase(java.util.Locale.ROOT), "i5", "ask"},
+                {"не переплавляй 5 железа", "i5", "ask"}, {"не надо плавить 5 железа", "i5", "ask"}, {"5 железа не надо", "i5", "ask"},
+                {"хватит плавить 5 железа", "i5", "ask"}, {"не плавь ни одного железа", "i1", "ask"}, {"не плавь все 5 железа", "i5", "ask"},
+                {"не плавь, пожалуйста, 5 железа", "i5", "ask"}, {"сплавь железо, 5 не плавь", "i5", "ask"}, {"сплавь всё золото, не плавь 5 железа", "g i5", "ask"},
+                {"сплавь всё золото, не плавь 5 железа", "g", "run"}, {"сплавь всё золото не плавь 5 железа", "i5", "ask"},
+                {"не плавь больше 5 железа", "i5", "run"}, {"не плавь больше пяти железа", "i5", "run"}, {"не плавь больше чем 5", "i5", "run"},
+                {"не плавь более 5 железа", "i3", "run"}, {"не плавь железа больше 5", "i5", "run"}, {"больше 5 железа не плавь", "i5", "run"},
+                {"не плавь больше 5 железа", "i", "ask"}, {"не плавь больше 5", "i9", "ask"}, {"не больше 5 железа сплавь", "i5", "run"},
+                {"сплавь железо, не больше 5", "i5", "run"}, {"не надо больше 5 железа", "i5", "run"}, {"не плавь всё, только 5 железа", "i5", "run"},
+                {"не плавь все только 5 железа", "i5", "run"}, {"хватит 5 железа", "i5", "run"}, {"сплавь максимум 5 железа", "i5", "run"},
+                {"плавь 5 железа", "i5", "run"}, {"больше не плавь", "i", "ask"}};
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String[] c : cases) {
+            List<PlannedAction> plan = java.util.Arrays.stream(c[1].split(" ")).map(step -> smelt(step.startsWith("g") ? "raw_gold" : "raw_iron",
+                    step.length() == 1 ? PlannedAction.ALL_CARRIED : Integer.parseInt(step.substring(1)))).toList();
+            if (c[2].equals("run")) kept(c[0], plan, wrong);
+            else refused(c[0], plan, wrong);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     private static void runs(String order, List<PlannedAction> plan, List<String> wrong) {
         var reply = CompanionPlanRequirements.apply(order, new CompanionReply("ок", plan));
         if (reply.actions().isEmpty()) wrong.add("«" + order + "» " + plan + " -> " + reply.text());

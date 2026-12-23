@@ -5,7 +5,9 @@ import dev.aicompanion.CompanionFailureMessages;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue;
@@ -103,6 +105,22 @@ public final class CompanionSmeltAllTests {
         java.util.function.Function<String, java.util.Set<String>> recipe = item -> "iron_pickaxe".equals(item) ? java.util.Set.of("iron_ingot") : java.util.Set.of();
         h.assertTrue(!CompanionParkHold.held(pickaxe, some, recipe) && CompanionParkHold.held(pickaxe, none, recipe), "The craft and the ingots in the bag");
         h.succeed();
+    }
+
+    /** «Не плавь 5 железа» and a model that answers with five of iron all the same: nothing is smelted. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aBanWithANumberSmeltsNothing(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 8)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        var model = new CompanionReply("ок", CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(
+                "[{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\",\"count\":5}]")));
+        var plan = CompanionPlanRunner.run(CompanionPlanRequirements.apply("не плавь 5 железа", model).actions(),
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-ban", () -> false));
+        h.runAfterDelay(1600, () -> {
+            h.assertTrue(plan.isDone(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.RAW_IRON) == 8 && count(companion, Items.IRON_INGOT) == 0, "Smelted: " + companion.getStoredItemsSummary());
+            h.succeed();
+        });
     }
 
     /** A named number is one round of that many, the rest stays in the bag. */

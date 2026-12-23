@@ -75,7 +75,7 @@ final class CompanionSmeltWords {
     /** «Сплавь хотя бы 20» is no upper limit, while beside «оставь» the same words are the floor of what he keeps. */
     private static final Pattern AT_LEAST = Pattern.compile("(?U)\\b(?:хотя бы|минимум|не меньше|не менее)\\s+" + NUMBER + "(?:\\s+(?:слит|штук)\\p{L}*)?");
     /** «Оставь», «придержи», «чтобы у меня осталось», «должно остаться»: said as one mark, the words between are kept. */
-    private static final Pattern REMAINDER = Pattern.compile("(?U)(?<!не )\\b(?:остав(?:ь|ьте|ить|ляй\\p{L}*)|придержи|прибереги|сохрани"
+    private static final Pattern REMAINDER = Pattern.compile("(?U)(?<!\\bне )\\b(?:остав(?:ь|ьте|ить|ляй\\p{L}*)|придержи|прибереги|сохрани"
             + "|(?:чтоб|чтобы|пусть|должн\\p{L}*)((?:\\s+\\S+){0,3}?)\\s+(?:останется|осталось|остались|останутся|оставалось|остаться))\\b");
     /** «Почему не плавишь железо?» asks, it forbids nothing and counts nothing. */
     private static final Pattern QUESTION = Pattern.compile("(?U)\\b(?:почему|зачем)\\b[^?.!]*\\?");
@@ -83,6 +83,11 @@ final class CompanionSmeltWords {
     private static final Pattern LEAVE = Pattern.compile("(?U)\\bне\\s+трогай\\b");
     private static final Pattern BAN = Pattern.compile("(?U)\\b(?:больше\\s+)?(?:не\\s+(?:(?:надо|нужно|больше)\\s+)*(?:(?!\\p{L}*(?:плавишь|плавил|плавлен))\\p{L}*плав\\p{L}+|жарь|жарить)"
             + "|не\\s+(?:надо|нужно)|(?:перестань|прекрати|хватит)\\s+(?:\\p{L}*плав\\p{L}+|жарить))(?:\\s+больше)?\\b");
+    /** «Больше 5» before a number: the comparison is marked before {@link #BAN} takes «не плавь больше» as one. «Не больше» is {@link #CAP}'s. */
+    private static final Pattern MORE = Pattern.compile("(?U)(?<!\\bне )\\b(?:больше|более|свыше)(?:\\s+чем)?"
+            + "(?=\\s+(?:\\d|(?!ни\\b)(?:од|дв|тр|четыр|пят|шест|сем|восем|восьм|девят|десят|сорок|сто|пол|стак)))");
+    /** What makes a number beside a ban its limit: «не плавь больше 5», «не плавь всё, только 5». Else the ban is of the amount. */
+    private static final Pattern COMPARED = Pattern.compile("(?U)\\bxmore\\b|\\bне (?:больше|более|выше)\\b|\\bxneg\\s+все\\b.*\\b(?:только|хватит|достаточно|максимум)\\b");
     private static final Pattern EXCEPT = Pattern.compile("(?U)\\b(?:кроме|без)\\b");
     /** A part is left to him: the number beside these is not to be smelted. */
     private static final Pattern KEEPING = Pattern.compile("(?U)\\bxleave\\b|\\bxexcept\\s+(\\p{L}+|\\d+)");
@@ -145,6 +150,8 @@ final class CompanionSmeltWords {
         final List<Kind> fetched = new ArrayList<>();
         /** «Всё» by itself: «сплавь всё». */
         boolean everything, zero, keep, notAll, total;
+        /** A number was banned and by no thing: «не плавь 5». */
+        boolean banned;
         int limit() { return loose.stream().mapToInt(Integer::intValue).max().orElse(0); }
     }
 
@@ -165,6 +172,7 @@ final class CompanionSmeltWords {
         if (said.total && said.limit() > 0 && (smelting.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)
                 || sum(smelting, step -> true) > said.loose.stream().filter(amount -> amount > 0).mapToInt(Integer::intValue).min().orElse(0)))
             return ask(said, smelting.getFirst());
+        if (said.banned) return ask(said, smelting.getFirst());
         for (PlannedAction step : smelting) {
             var named = said.mentions.stream().filter(mention -> mention.kind.covers(step)).toList();
             // The steps of one item are one amount: a model may split «128» into two stacks.
@@ -260,7 +268,7 @@ final class CompanionSmeltWords {
         clean = NOT_AN_AMOUNT.matcher(clean).replaceAll(" ");
         if (!clean.contains("xleave")) clean = AT_LEAST.matcher(clean).replaceAll(" ");
         clean = SHARED_CAP.matcher(addUp(clean)).replaceAll("$0,");
-        clean = BAN.matcher(NOT_ALL.matcher(clean).replaceAll(" xneg все ")).replaceAll(" xneg ");
+        clean = BAN.matcher(MORE.matcher(NOT_ALL.matcher(clean).replaceAll(" xneg все ")).replaceAll(" xmore ")).replaceAll(" xneg ");
         clean = EXCEPT.matcher(clean).replaceAll(" xexcept ");
         Words said = new Words();
         boolean listing = true, verb = false, excluding = false, numbered = false, foreign = false;
@@ -329,13 +337,13 @@ final class CompanionSmeltWords {
         List<Integer> waiting = new ArrayList<>();
         Mention open = null, last = null;
         boolean except = false, distribute = false, onlyThings = true;
-        // A ban beside an amount bans the amount, not the thing: «не плавь больше 5 железа», «не плавь всё, только 5».
         boolean counted = TOKEN.matcher(clause).results().anyMatch(found -> found.group("item") == null && positive(found.group()));
         boolean keeps = counted && KEEPING.matcher(clause).results().anyMatch(found -> found.group(1) == null || positive(found.group(1)));
         if (keeps) clause = clause.replace("xexcept", " ");
-        boolean cap = CAP.matcher(clause).find() || counted && clause.contains("xneg"), total = TOTAL.matcher(clause).find(), notAll = false;
-        if (counted) clause = clause.replace("xneg", " ");
-        else if (clause.contains("xneg") && EVERY.matcher(clause).find()) {
+        boolean banned = counted && !keeps && clause.contains("xneg"), compared = banned && COMPARED.matcher(clause).find();
+        boolean cap = compared || !banned && CAP.matcher(clause).find(), total = TOTAL.matcher(clause).find(), notAll = false;
+        if (compared || keeps) clause = clause.replace("xneg", " ");
+        else if (!counted && clause.contains("xneg") && EVERY.matcher(clause).find()) {
             notAll = !REST.matcher(clause).find();
             clause = EVERY.matcher(clause.replace("xneg", " ")).replaceAll(" ");
         }
@@ -400,6 +408,11 @@ final class CompanionSmeltWords {
         }
         drop(waiting, said, last);
         List<Mention> here = said.mentions.subList(before, said.mentions.size());
+        // «Не плавь 5 железа»: a ban of it, never a limit of five.
+        if (banned && !compared) {
+            here.forEach(mention -> mention.amounts.add(UNWANTED));
+            said.banned |= here.isEmpty();
+        }
         // «Не всё» names its thing, or means those named before it.
         if (notAll && said.mentions.isEmpty()) said.notAll = true;
         else if (notAll) (here.isEmpty() ? said.mentions : here).forEach(mention -> mention.notAll = true);
