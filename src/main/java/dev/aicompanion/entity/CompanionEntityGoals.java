@@ -40,7 +40,7 @@ final class CompanionEntityGoals {
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
         PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.loot.canChase(); }
+        @Override public boolean canUse() { return c.loot.chases(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() { c.loot.tickChase(); }

@@ -653,8 +653,11 @@ public final class CompanionEvents {
 
     /** What the player builds tells where he lives (Oleg's own blocks are set directly and never come here). */
     public static void onBlockPlaced(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level)
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level) {
             CompanionPlayerBuilds.get(level.getServer()).record(player.getUUID(), level, event.getPos(), event.getPlacedBlock());
+            CompanionEntity owner = loadedCompanion(level, player.getUUID(), null);
+            if (owner != null) owner.temporaryPillar.playerPlaced(event.getPos());
+        }
     }
 
     public static void setLandscapeUnderstanding(CompanionEntity companion, boolean enabled) {
@@ -761,7 +764,6 @@ public final class CompanionEvents {
             canonicalId = canonical.getUUID();
             data.putUUID(CANONICAL_COMPANION, canonicalId);
         }
-
         if (canonical != null) {
             for (CompanionEntity duplicate : owned) {
                 if (duplicate == canonical) continue;
@@ -771,7 +773,6 @@ public final class CompanionEvents {
             LAST_SWEEP.put(player.getUUID(), new Sweep(canonical.getUUID(), now));
             return canonical;
         }
-
         // The registered companion may be in an unloaded chunk; never create a replacement.
         if (canonicalId != null || !spawnIfUnregistered) return null;
         // A fallen companion comes back only after the wait, with his memory.
@@ -784,7 +785,6 @@ public final class CompanionEvents {
         }
         return companion;
     }
-
     private static CompanionEntity spawnFor(ServerPlayer player, ServerLevel level) {
         CompanionEntity companion = AICompanionMod.COMPANION.get().create(level);
         if (companion == null) return null;

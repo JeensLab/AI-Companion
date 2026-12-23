@@ -35,9 +35,9 @@ public final class CompanionBuildPartsTests {
     private static final Set<String> PLAYER_BRINGS = Set.of("glass_pane", "torch", "white_bed", "yellow_bed", "cyan_bed", "orange_bed", "blue_bed", "purple_bed",
             "blast_furnace", "smithing_table", "brewing_stand", "bricks", "smooth_stone", "smooth_sandstone", "smooth_sandstone_slab", "smooth_sandstone_stairs",
             "terracotta", "white_terracotta", "yellow_terracotta", "red_terracotta", "blue_ice", "packed_ice", "stripped_oak_log",
-            "anvil", "barrel", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
+            "anvil", "blue_wool", "bookshelf", "brown_wool", "cake", "calcite", "campfire", "cartography_table", "cauldron", "chain",
             "enchanting_table", "ender_chest", "glass", "green_wool", "grindstone", "lantern", "lectern", "light_gray_wool", "loom",
-            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "smoker", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
+            "mossy_cobblestone", "orange_wool", "red_bed", "red_wool", "spruce_leaves", "stone_brick_slab", "stone_brick_stairs",
             "stone_bricks", "stonecutter", "stripped_dark_oak_log", "stripped_spruce_log", "stripped_spruce_wood", "yellow_wool");
 
     @GameTest(template = "empty")
@@ -67,6 +67,18 @@ public final class CompanionBuildPartsTests {
         }
         h.assertTrue(brought.equals(PLAYER_BRINGS), "The list of what the player brings is not what the catalogue holds: " + brought);
         h.assertTrue(materials(oleg).adapt(Blocks.DIRT_PATH.defaultBlockState()).is(Blocks.DIRT), "A path is not built as dirt");
+        h.succeed();
+    }
+
+    /** A composter takes slabs of any wood: in a house of spruce it sends him after spruce, not oak. */
+    @GameTest(template = "empty")
+    public static void aComposterInASpruceHouseIsMadeOfSpruce(GameTestHelper h) {
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
+        var required = new java.util.LinkedHashMap<net.minecraft.world.item.Item, Integer>();
+        required.put(Items.COMPOSTER, 1);
+        required.put(Items.SPRUCE_PLANKS, 4);
+        var round = new CompanionHouseMaterials(oleg).next(h.getLevel(), required);
+        h.assertTrue(round.lacking().isEmpty() && round.gather() != null && round.gather().raw().equals("logs:spruce"), "Round: " + round);
         h.succeed();
     }
 
