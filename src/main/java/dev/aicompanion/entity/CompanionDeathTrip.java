@@ -187,7 +187,8 @@ public final class CompanionDeathTrip {
                     continue;
                 }
                 // He does not go through a portal alone: the player is told, and the place waits until they are both there.
-                if (elsewhere == null && c.getOwnerPlayer() != null && !data.told(place.id())) elsewhere = place;
+                // Out of earshot the line never reaches him: it waits, and the place is not marked as told of.
+                if (elsewhere == null && inEarshot(level) && !data.told(place.id())) elsewhere = place;
                 index++;
                 continue;
             }
@@ -204,6 +205,12 @@ public final class CompanionDeathTrip {
             say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(elsewhere.dimension(), elsewhere.pos())) + ", пойдём — заберу.");
         }
         return false;
+    }
+
+    private boolean inEarshot(ServerLevel level) {
+        var owner = c.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return owner != null && owner.level() == level && c.distanceToSqr(owner) <= voice * voice;
     }
 
     /** The stacks of a place that still lie there, judged only where they can be seen. */

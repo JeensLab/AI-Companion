@@ -81,7 +81,11 @@ public final class CompanionDeathSpots extends SavedData {
     public void died(UUID owner, UUID id, ResourceKey<Level> dimension, BlockPos pos, double worth, long tick, List<Entry> manifest) {
         List<Spot> list = spots.computeIfAbsent(owner, key -> new ArrayList<>());
         list.add(new Spot(id, dimension, pos.immutable(), worth, tick, 0, 0, manifest));
-        while (list.size() > MOST) list.remove(list.indexOf(list.subList(0, list.size() - 1).stream().min(Comparator.comparingDouble(Spot::worth)).get())); // the cheapest before this one, the older on a tie
+        while (list.size() > MOST) { // the cheapest before this one goes, the older on a tie
+            Spot cheapest = list.subList(0, list.size() - 1).stream().min(Comparator.comparingDouble(Spot::worth)).get();
+            list.remove(cheapest);
+            told.remove(cheapest.id());
+        }
         setDirty();
     }
 
@@ -208,6 +212,7 @@ public final class CompanionDeathSpots extends SavedData {
         if (list == null) return;
         boolean removed = list.removeIf(spot -> spot.id().equals(spotId));
         if (removed) {
+            told.remove(spotId);
             if (list.isEmpty()) spots.remove(owner);
             setDirty();
         }

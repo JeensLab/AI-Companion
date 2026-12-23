@@ -620,6 +620,54 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
+    /** A line said out of earshot never reaches the player: it waits for him, and is said once. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aPlayerOutOfEarshotIsToldOnHisReturn(GameTestHelper h) { toldOnce(h, 192); }
+
+    /** The counter-case: a player at his side is told at once, and once. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aPlayerAtHisSideIsToldAtOnce(GameTestHelper h) { toldOnce(h, 4); }
+
+    private static void toldOnce(GameTestHelper h, int away) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        yard(h, c, 8);
+        c.setFollowing(false);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        Vec3 home = c.position().add(-4, 0, 0);
+        owner.teleportTo(home.x + 4 - away, home.y, home.z);
+        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        UUID far = UUID.randomUUID();
+        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        String line = "Мои вещи остались в Незере, пойдём — заберу.";
+        int[] heard = {0, 0}; // in earshot, out of it
+        int[] serial = {c.autonomyLineSerial()};
+        Runnable listen = () -> {
+            if (c.autonomyLineSerial() == serial[0]) return;
+            serial[0] = c.autonomyLineSerial();
+            if (c.autonomyLine().equals(line)) heard[c.distanceTo(owner) <= 32 ? 0 : 1]++;
+        };
+        h.onEachTick(listen);
+        c.deathTrip.begin();
+        listen.run();
+        h.startSequence()
+                .thenExecuteAfter(225, () -> {
+                    owner.teleportTo(home.x, home.y, home.z);
+                    c.deathTrip.begin();
+                    listen.run();
+                })
+                .thenExecuteAfter(50, () -> {
+                    h.assertTrue(heard[0] == 1 && heard[1] == 0, "Lines in earshot " + heard[0] + ", out of it " + heard[1]);
+                    h.assertTrue(store.told(far), "The place is not marked as told of");
+                    store.taken(c.getOwnerId(), far);
+                    h.assertTrue(!store.told(far), "The mark outlived the place");
+                    c.discard();
+                    dear.discard();
+                })
+                .thenSucceed();
+    }
+
     /** In the Nether without the player: the place in the Overworld is kept, and the line is not spent on nobody. */
     @GameTest(template = "empty", timeoutTicks = 400)
     public static void withoutThePlayerHeSaysNothing(GameTestHelper h) {
