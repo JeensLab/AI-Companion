@@ -31,16 +31,14 @@ public final class CompanionDecency {
         String decent = without(text, CompanionDecency::foul, sentence -> "");
         if (swearing) return decent;
         String soft = CompanionSwearing.soften(decent);
-        // A warning of danger is never lost: it gives up the swear word alone, any other sentence goes whole.
-        String kept = without(soft, CompanionSwearing::left, sentence -> CompanionSwearing.warns(sentence) ? CompanionSwearing.cut(sentence) : "");
+        String kept = without(soft, CompanionSwearing::left, CompanionSwearing::rest);
         return kept.isBlank() ? CompanionSwearing.cut(soft) : kept;
     }
 
     private static String without(String text, Predicate<String> bad, UnaryOperator<String> rest) {
         if (!bad.test(text)) return text;
         StringBuilder kept = new StringBuilder();
-        for (String sentence : text.split("(?<=[.!?…])\\s+|\\R+"))
-        {
+        for (String sentence : text.split("(?<=[.!?…])\\s+|\\R+")) {
             String said = bad.test(sentence) ? rest.apply(sentence) : sentence.trim();
             if (!said.isBlank()) kept.append(kept.isEmpty() ? "" : " ").append(said);
         }
