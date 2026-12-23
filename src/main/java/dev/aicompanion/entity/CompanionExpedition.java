@@ -256,7 +256,7 @@ final class CompanionExpedition {
             case BACKTRACK -> backtrack();
             case DIG_OUT -> digOut();
             case CLIMB -> { if (climb.tick() == CompanionExpeditionClimb.Result.DONE) climbed(level); }
-            case RETREAT -> { if (retreat.tick(level) == CompanionExpeditionRetreat.Result.DONE) end(Ending.RETREAT, retreat.text()); }
+            case RETREAT -> { switch (retreat.tick(level)) { case DONE -> end(Ending.RETREAT, retreat.text()); case BACK_TO_TRIP -> { stage = Stage.LOCATE; tunnel = driftAlong = null; drift = 0; } case WORKING -> { } } }
         }
     }
 
@@ -291,7 +291,7 @@ final class CompanionExpedition {
         if (bareHanded && !CompanionExpeditionDanger.TOO_STRONG.equals(why) && owner.getHealth() > CompanionCaveSense.HEALTH_WARY && leaveForSurface(level, why, false)) return;
         w.mine.retreated();
         holdStep(CLIMB_TICKS + CompanionExpeditionRetreat.REST_TICKS);
-        retreat.begin(why, fight.hounded(level), owner.combat.danger.tripAlarm());
+        retreat.begin(why, fight.hounded(level), CompanionExpeditionDanger.TOO_STRONG.equals(why));
         stage = Stage.RETREAT;
     }
 
@@ -324,7 +324,7 @@ final class CompanionExpedition {
             return;
         }
         if (mine.exists()) {
-            mine.verify(level, here); mine.shun(owner.combat.danger.fledPlaces(mine.stands())); // a crowd that sent him up: cut back and led aside as from a cave
+            mine.verify(level, here);
             int shunned = mine.firstShunned();
             if (shunned >= 0) { sealCell = mine.stands().get(shunned).above(); mine.forbid(sealCell); mine.truncate(shunned); }
             route = new ArrayList<>();

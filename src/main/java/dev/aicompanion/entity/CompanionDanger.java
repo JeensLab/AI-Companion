@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -20,7 +21,7 @@ import java.util.Set;
  * «Fight or not» (ticket 44): his reserve (weapon, bow, shield, armour, times his share of health) against the summed weights of the
  * hostile mobs he can see, after Borya's «Уверенность» (borya/3-combat.md). Dangerous: the reserve is the smaller. Dangerous and not ordered,
  * he does not strike (CompanionCombat.leavesAlone) and backs off: behind the player when he is near, else away from the foe, and on a mine
- * trip, only from a crowd twice his gear (the reserve at full health), by the trip's own retreat (CompanionExpeditionDanger); below that, on a trip, he fights as with no danger sense. A standing guard order stays in force: guarding, he does not hold off but proposes
+ * trip, only from a crowd twice his gear (the reserve at full health), by the trip's own retreat (CompanionExpeditionDanger); below that, on a trip, he fights as with no danger sense. One climb from a crowd is all one place gets: on a trip within {@code FLED_REACH} of where he went up from one he neither goes up from a crowd again nor holds off (a wound still sends him up), and with no way up he stands up to the crowd the same way until nobody has been near for {@code CALM_TICKS}. A standing guard order stays in force: guarding, he does not hold off but proposes
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
  * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
@@ -52,8 +53,10 @@ public final class CompanionDanger {
     private static final int RENEW_TICKS = 15 * 20;
     /** A crowd this many times his gear is the only one that sends him off a mine trip, and no blow, stall or shot corners him against it. */
     private static final double OVERWHELMING = 2;
-    /** With no way up ({@link #standFast}): this long with nobody near ends the fight, and this often the way is asked for again. */
-    private static final int CALM_TICKS = 100, ASK_TICKS = 100;
+    /** With no way up ({@link #standFast}): this long with nobody near ends the fight. */
+    private static final int CALM_TICKS = 100;
+    /** This near a place he has gone up from a crowd at, a trip does not go up from one again ({@link #fledFrom}). */
+    private static final double FLED_REACH = 24;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
     private static final int STALLED_TICKS = 30;
     /**
@@ -78,9 +81,9 @@ public final class CompanionDanger {
     private List<Mob> crowd = List.of();
     /** The weight of the foes in sight, his reserve now and his gear alone (the reserve at full health, what {@link #overwhelming} is measured against): all as of the last look. */
     private double weight, reserve, gear;
-    /** He stands up to a crowd he has no way up from: since {@link #standFast}, a foe last near at {@code stoodNear}, the way asked for again from {@code askAt}. */
+    /** He stands up to a crowd he has no way up from: since {@link #standFast}, a foe last near at {@code stoodNear}. */
     private boolean stood;
-    private long stoodNear, askAt;
+    private long stoodNear;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, corneredSince = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
     /** The kind of order held last, at {@code askedAt}: only the same one again within the window is obeyed. */
     private String askedOrder = "";
@@ -98,9 +101,8 @@ public final class CompanionDanger {
     /** The tick of the blow a look was forced for ({@link #fights}): one forced look for each blow; and how many searches for foes were made (for the tests). */
     private int lookedForBlow = Integer.MIN_VALUE / 2, looks;
     private Mob shotBy;
-    /** The weight of the crowd of the last retreat from under the ground ({@link #fledFrom}) and where he saw it and stood; not saved. */
-    private double fled;
-    private List<BlockPos> fledAt = List.of();
+    /** Where he stood at each retreat from a crowd under the ground ({@link #fledFrom}); not saved. */
+    private final List<BlockPos> climbs = new ArrayList<>();
     /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
     private boolean obeying, proposed;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
@@ -119,7 +121,7 @@ public final class CompanionDanger {
     public static void configure(CompanionEntity companion, boolean on) {
         CompanionDanger danger = companion.combat.danger;
         danger.on = on;
-        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = danger.stood = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; }
+        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = danger.stood = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; danger.climbs.clear(); }
     }
 
     /** Whether he holds back from a fight now, by a look made this tick (the GameTests and the orders; the goals use the look of the last half second). */
@@ -203,22 +205,19 @@ public final class CompanionDanger {
      * blocks or one set on him counts (as the back-off's).
      */
     boolean tripAlarm() {
-        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming() || stands() && c.level().getGameTime() < askAt) return false;
+        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming() || stands()) return false;
         return crowdNear();
     }
 
-    /** No way up from this crowd (CompanionExpeditionRetreat.wayUp): no holding off, the trip goes on by its own rules until nobody has been near for {@link #CALM_TICKS}; no alarm until the way is asked for again. */
+    /** No way up from this crowd (CompanionExpeditionRetreat.wayUp): no alarm and no holding off, the trip goes on by its own rules until nobody has been near for {@link #CALM_TICKS}. A wound still sends him up. */
     void standFast() {
         stood = true;
         stoodNear = c.level().getGameTime();
-        askAt = stoodNear + ASK_TICKS;
-        // A way up that failed is no crowd left behind: the next way down is not led aside for it.
-        fled = 0;
-        fledAt = List.of();
     }
 
-    /** A crowd gone round a corner for a moment is the same fight still. */
+    /** He does not go up from the crowd here: he has done so from this place, or found no way to; one gone round a corner for a moment is the same fight still. */
     private boolean stands() {
+        if (wentUpHere()) return true;
         if (!stood) return false;
         long now = c.level().getGameTime();
         // Run out first: nobody asks while no danger is seen, and the next crowd would else take the silence over.
@@ -234,24 +233,23 @@ public final class CompanionDanger {
         return false;
     }
 
-    /** A trip goes up from this crowd: how strong it is, where he sees it and where he stands, for the next way down. */
+    /** A trip goes up from this crowd: the place is remembered, as one climb is all it gets (the goal ran the step again half a minute later, to a second climb from the same cave). */
     void fledFrom() {
         stood = false;
-        fled = weight;
-        fledAt = java.util.stream.Stream.concat(foes.stream().map(Mob::blockPosition), java.util.stream.Stream.of(c.blockPosition())).toList();
+        climbs.add(c.blockPosition().immutable());
     }
 
-    /**
-     * Asked once, before the next way down: unless he has out-geared the crowd he went up from since, the places of that fight and the {@code stands} of
-     * his stairs near enough to them to raise the alarm again ({@link #START}), else none. He goes by what he saw: from up there he cannot know whether it
-     * is gone, so he is led aside from an empty place too, as from a cave he fled.
-     */
-    List<BlockPos> fledPlaces(List<BlockPos> stands) {
-        List<BlockPos> places = on && fled > 0 && fled >= OVERWHELMING * gear() ? java.util.stream.Stream.concat(fledAt.stream(),
-                stands.stream().filter(stand -> fledAt.stream().anyMatch(seen -> seen.distSqr(stand) < START * START))).toList() : List.of();
-        fled = 0;
-        fledAt = List.of();
-        return places;
+    /** On a trip, near a place of an earlier climb. */
+    private boolean wentUpHere() {
+        if (!c.work.expedition.active()) return false;
+        for (BlockPos place : climbs) if (c.blockPosition().distSqr(place) < FLED_REACH * FLED_REACH) return true;
+        return false;
+    }
+
+    /** The journal's line of an alarm: what was weighed, who was seen, how far off and set on whom, and whether there is a way up. */
+    void alarmed(boolean wayUp) {
+        CompanionDiagnostics.event("", "danger_trip_alarm", "weight", weight, "gear", gear, "reserve", reserve, "way_up", wayUp, "foes", foes.stream().filter(Mob::isAlive)
+                .map(foe -> foe.getType().toShortString() + " " + Math.round(c.distanceTo(foe) * 10) / 10.0 + (foe.getTarget() == null ? "" : foe.getTarget() == c ? " on him" : " on " + foe.getTarget().getType().toShortString())).toList());
     }
 
     /**

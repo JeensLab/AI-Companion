@@ -17,7 +17,7 @@ import java.util.List;
  * under a plug over his head ({@link #shelter}); the climb up, or the way down past it, takes the plug out.
  */
 final class CompanionExpeditionRetreat {
-    enum Result { WORKING, DONE }
+    enum Result { WORKING, DONE, BACK_TO_TRIP }
 
     private enum Phase { BACK, CLIMB, PLUG, UP, REST }
 
@@ -43,7 +43,7 @@ final class CompanionExpeditionRetreat {
     /** The stairs he shuts himself in by and the index in them of the stand he holds ({@link CompanionExpeditionShelter#hold}). */
     private List<BlockPos> shelterRoute = List.of();
     private int shelterHold;
-    /** An overwhelming crowd is why he goes ({@link CompanionDanger#tripAlarm}). */
+    /** An overwhelming crowd is why he goes ({@link CompanionExpeditionDanger#TOO_STRONG}), not merely about him. */
     private boolean crowd;
     private boolean climbed, plugged, plugFailed, stuck, unmendable, sheltering;
     private long restEnd;
@@ -61,8 +61,8 @@ final class CompanionExpeditionRetreat {
      * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
      * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
-     * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground: on the surface, or with no such
-     * way, the trip ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal).
+     * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground. With no such way, in the open the trip
+     * ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal); under the ground it goes on ({@link Result#BACK_TO_TRIP}).
      */
     void begin(String why, boolean hounded, boolean crowd) {
         reset();
@@ -72,19 +72,24 @@ final class CompanionExpeditionRetreat {
         owner.getNavigation().stop();
         if (!w.mine.exists() || shelter(hounded)) return;
         planUp(hounded);
-        if (crowd && phase == Phase.REST && w.expedition.underground() && !(w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above()))
+        if (crowd && phase == Phase.REST && !inTheOpen()
                 && CompanionExpeditionRecord.nearest(CompanionMineSite.wayOut(w.mine), owner.blockPosition(), CompanionMineSite.NEAR_STAND) < 0) phase = Phase.BACK;
     }
 
     /**
      * Asked at the alarm of a crowd, before anything of the trip is dropped: is there anywhere to go up to from here? On his stairs below their top, or a way on foot
-     * to them that is not through the crowd. On the surface there always is: the trip ends and he steps off.
+     * to them that is not through the crowd. In the open there always is: the trip ends and he steps off.
      */
     boolean wayUp() {
-        if (!w.expedition.underground() || w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above())) return true;
+        if (inTheOpen()) return true;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
         return at >= 0 ? at < way.size() - 1 : back.leads(way);
+    }
+
+    /** On the surface, or out under the sky of a mine begun again under the ground. */
+    private boolean inTheOpen() {
+        return !w.expedition.underground() || w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above());
     }
 
     /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
@@ -214,11 +219,12 @@ final class CompanionExpeditionRetreat {
 
     private Result rest(ServerLevel level) {
         if (restEnd == 0) restEnd = level.getGameTime() + REST_TICKS;
-        // Nowhere to go from the crowd: no rest in the midst of it. The trip ends, and he steps off from them or fights as anywhere.
-        // The same when the way up failed him with them still at him; under the ground he does not step off deeper in, he fights as on any trip.
+        // Nowhere to go from the crowd: no rest in the midst of it. The same when the way up failed him with them still at him.
         if (crowd && (!climbed || stuck && owner.combat.danger.crowdNear()) && !sheltering) {
-            if (w.expedition.underground()) owner.combat.danger.standFast();
-            return Result.DONE;
+            // In the open the trip ends and he steps off from them. Under the ground he does not step off deeper in: the trip goes on and he fights as on any trip.
+            if (inTheOpen()) return Result.DONE;
+            owner.combat.danger.standFast();
+            return Result.BACK_TO_TRIP;
         }
         boolean fit = owner.getHealth() >= FIT;
         unmendable = !fit && cannotMend();

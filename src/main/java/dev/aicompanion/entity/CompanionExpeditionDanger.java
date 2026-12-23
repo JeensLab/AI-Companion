@@ -29,7 +29,9 @@ final class CompanionExpeditionDanger {
         if (owner.isOnFire() || owner.isInLava()) return "горю";
         // Nowhere to go up to: no retreat at all, nothing of the trip dropped. In the air there is nothing to search from: asked again on the ground.
         if (owner.combat.danger.tripAlarm() && (owner.onGround() || owner.isInWater() || owner.onClimbable())) {
-            if (owner.work.expedition.retreat.wayUp()) return TOO_STRONG;
+            boolean way = owner.work.expedition.retreat.wayUp();
+            owner.combat.danger.alarmed(way);
+            if (way) return TOO_STRONG;
             owner.combat.danger.standFast();
         }
         float health = owner.getHealth();
