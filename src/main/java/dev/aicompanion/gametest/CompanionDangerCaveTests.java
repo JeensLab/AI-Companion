@@ -177,7 +177,10 @@ public final class CompanionDangerCaveTests {
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void offHisStairsBehindAWallAnOverwhelmingCrowdSendsHimRoundItAndUp(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND); }
 
-    /** The crowd stands between him and his stairs: no way back through its midst, the trip ends and he keeps off. */
+    /**
+     * The crowd stands between him and his stairs: no way back through its midst. The trip is not ended in the midst of it, which left him to step off deeper into
+     * the cave (mine run mobs, seed 20261031, dead there): he holds his ground by the trip's rules.
+     */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anOverwhelmingCrowdBetweenHimAndHisStairsIsNotWalkedInto(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_AHEAD); }
 
@@ -223,8 +226,9 @@ public final class CompanionDangerCaveTests {
             if (crowdAt == CROWD_AHEAD) {
                 if ("RETREAT".equals(stage) && Double.isNaN(from[0])) from[0] = c.getX();
                 h.assertTrue(Double.isNaN(from[0]) || c.getX() > from[0] - 1, "He walked on into the crowd" + trace);
-                if (stage.isEmpty()) { h.succeed(); return; }
-                h.assertTrue(h.getTick() - woke[0] <= RETREAT_TICKS, "The trip goes on with the crowd before him" + trace);
+                if (zombies.stream().noneMatch(Zombie::isAlive)) { h.succeed(); return; }
+                h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + trace);
+                h.assertTrue("RETREAT".equals(stage) || h.getTick() - woke[0] <= RETREAT_TICKS, "The alarm sent him nowhere" + trace);
                 return;
             }
             // On a step of his, not on a column of his own blocks.

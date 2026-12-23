@@ -62,7 +62,8 @@ final class CompanionExpeditionRetreat {
      * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground: on the surface, or with no such
-     * way, the trip ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal).
+     * way, he goes nowhere: on the surface the trip
+     * ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal), under it he stands his ground ({@link #rest}).
      */
     void begin(String why, boolean hounded, boolean crowd) {
         reset();
@@ -203,8 +204,9 @@ final class CompanionExpeditionRetreat {
 
     private Result rest(ServerLevel level) {
         if (restEnd == 0) restEnd = level.getGameTime() + REST_TICKS;
-        // Nowhere to go from the crowd: no rest in the midst of it. The trip ends, and he steps off from them or fights as anywhere.
-        if (crowd && !climbed && !sheltering) return Result.DONE;
+        // Nowhere to go from the crowd: no rest in the midst of it. On the surface the trip ends, and he steps off from them or fights as anywhere. Under the ground
+        // stepping off led him deeper into the cave: while they are at him he stays on the trip, striking back by the retreat's rules, at most as long as a rest.
+        if (crowd && !climbed && !sheltering) return w.expedition.underground() && level.getGameTime() < restEnd && owner.combat.danger.crowdNear() ? Result.WORKING : Result.DONE;
         boolean fit = owner.getHealth() >= FIT;
         unmendable = !fit && cannotMend();
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;

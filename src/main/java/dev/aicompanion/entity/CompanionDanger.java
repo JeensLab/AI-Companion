@@ -199,6 +199,12 @@ public final class CompanionDanger {
      */
     boolean tripAlarm() {
         if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming()) return false;
+        return crowdNear();
+    }
+
+    /** A foe of the last look is close or coming: within {@link #START} blocks, or set on him. */
+    boolean crowdNear() {
+        look(c.level().getGameTime());
         for (Mob foe : foes) if (foe.isAlive() && (c.distanceToSqr(foe) < START * START || foe.getTarget() == c)) return true;
         return false;
     }
