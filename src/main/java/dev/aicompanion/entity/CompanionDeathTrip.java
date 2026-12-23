@@ -10,6 +10,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
@@ -227,16 +228,18 @@ public final class CompanionDeathTrip {
     }
 
     /**
-     * Whether a look at a stack's own place means anything: the chunk is loaded and its entities are in place. A chunk
+     * Whether a look at a stack's own place means anything: the chunk is full and its entities are in place. A chunk
      * that is loaded but not yet full keeps whatever falls into it in a queue nobody hands out — {@code
-     * isPositionEntityTicking} is false there too — so a look that finds nothing there proves nothing. A full chunk
-     * hands its entities to the scan even where it does not tick them.
+     * isPositionEntityTicking} is false there too — and a full chunk hands out nothing saved in it until its entities
+     * are read from disk, which the level does ticks later. A look that finds nothing in either proves nothing. Once
+     * both are done the scan sees the stack even where the chunk does not tick it.
      */
     private boolean judgeable(ServerLevel level, CompanionDeathSpots.Entry entry) {
         if (level == null) return false;
         BlockPos pos = entry.blockPos();
         var chunk = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
-        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
+        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)
+                && level.areEntitiesLoaded(ChunkPos.asLong(pos));
     }
 
     /** Counts a look that found nothing; true only once the stack has been missed twice in a row. */

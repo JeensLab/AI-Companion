@@ -1,6 +1,13 @@
 name: Build
 
-on: [push, pull_request, workflow_dispatch]
+# A branch pushed here while its pull request is open used to run everything twice; the pull request's run is the one that
+# counts. A branch without a pull request, or with one in conflict, is started by hand (workflow_dispatch).
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -109,14 +116,16 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The step has to fit two passes, the run and its retry: a shard took up to 20 minutes, and at a 25-minute limit the retry
+  # after one flaky test was cut off. Six shards shorten all but shard 0, which one unsplittable batch (mine_core) fills.
   gametest:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -130,7 +139,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Run GameTests shard ${{ matrix.shard }}
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           set -uo pipefail
           log="gametest-shard-${{ matrix.shard }}.log"
@@ -145,13 +154,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gametest-log-shard-${{ matrix.shard }}
+          name: gametest-log-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: gametest-shard-${{ matrix.shard }}.log
           retention-days: 7
           if-no-files-found: ignore
 
   # The shards must together cover the whole required pool: a shard that selected less, or passed fewer tests than it
   # selected, would otherwise leave a smaller suite looking green. Same checks as scripts/verify-fast.sh.
+  # Re-running failed jobs keeps the logs of the earlier attempt, so each shard is read from its latest one.
   gametest-sum:
     needs: gametest
     runs-on: ubuntu-latest
@@ -165,16 +175,15 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: gametest-log-shard-*
-          merge-multiple: true
       - name: Check that the shards cover the pool
         run: |
           set -uo pipefail
-          shards=4 # the size of the gametest matrix
+          shards=6 # the size of the gametest matrix
           fail=0
           pools=""
           sum=0
           for shard in $(seq 0 $(( shards - 1 ))); do
-            log="gametest-shard-$shard.log"
+            log=$(ls -d gametest-log-shard-"$shard"-attempt-*/gametest-shard-"$shard".log 2>/dev/null | sort -V | tail -1 || true)
             if [ ! -f "$log" ]; then echo "::error::shard $shard: no log"; fail=1; continue; fi
             selection=$(grep -ao "Game test selection: pool=[0-9]* selected=[0-9]* pool-required=[0-9]* selected-required=[0-9]*" "$log" | tail -1 || true)
             summary=$(grep -ao "All [0-9]* required tests passed" "$log" | tail -1 || true)

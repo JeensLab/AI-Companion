@@ -365,12 +365,9 @@ public final class CompanionEvents {
         }
         if (CompanionBoatCrossing.TURN.equals(action)) return CompanionBoatCrossing.turn(player, item, count, slot, location);
         CompanionEntity companion = resolveCanonical(player, true);
-        // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
-        if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);
-        if (companion == null || companion.level() != player.level() && !companion.errand.runs(action)) {
-            dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", "companion_unloaded_or_other_dimension");
-            return CompanionActionResult.failed("Компаньон не загружен рядом с тобой.");
-        }
+        // Said from another world than his: only what needs no player near him is done.
+        CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
+        if (away != null) return away;
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
@@ -655,8 +652,11 @@ public final class CompanionEvents {
 
     /** What the player builds tells where he lives (Oleg's own blocks are set directly and never come here). */
     public static void onBlockPlaced(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level)
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof net.neoforged.neoforge.common.util.FakePlayer) && event.getLevel() instanceof ServerLevel level) {
             CompanionPlayerBuilds.get(level.getServer()).record(player.getUUID(), level, event.getPos(), event.getPlacedBlock());
+            CompanionEntity owner = loadedCompanion(level, player.getUUID(), null);
+            if (owner != null) owner.temporaryPillar.playerPlaced(event.getPos());
+        }
     }
 
     public static void setLandscapeUnderstanding(CompanionEntity companion, boolean enabled) {
@@ -763,7 +763,6 @@ public final class CompanionEvents {
             canonicalId = canonical.getUUID();
             data.putUUID(CANONICAL_COMPANION, canonicalId);
         }
-
         if (canonical != null) {
             for (CompanionEntity duplicate : owned) {
                 if (duplicate == canonical) continue;
@@ -773,7 +772,6 @@ public final class CompanionEvents {
             LAST_SWEEP.put(player.getUUID(), new Sweep(canonical.getUUID(), now));
             return canonical;
         }
-
         // The registered companion may be in an unloaded chunk; never create a replacement.
         if (canonicalId != null || !spawnIfUnregistered) return null;
         // A fallen companion comes back only after the wait, with his memory.
@@ -786,7 +784,6 @@ public final class CompanionEvents {
         }
         return companion;
     }
-
     private static CompanionEntity spawnFor(ServerPlayer player, ServerLevel level) {
         CompanionEntity companion = AICompanionMod.COMPANION.get().create(level);
         if (companion == null) return null;

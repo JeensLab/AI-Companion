@@ -609,6 +609,15 @@ final class CompanionLoot {
      * in a ravine wall lay two blocks over his feet and was «out of reach» for a rule of a block and a half). The box is that
      * of a body standing at {@code at}; a full block between them leaves no overlap, as for the player.
      */
+    /** Whether a body at this point touches this box: the pickup's own box, asked by a way that promises a cell. */
+    boolean touches(Vec3 at, AABB box) {
+        return owner.getBoundingBox().move(at.subtract(owner.position())).inflate(1, .5, 1).intersects(box);
+    }
+    /** The drop his own column was the way to, still lying on or above his feet; null when none is his now. */
+    ItemEntity dropAtOrAbove() {
+        return target != null && target.isAlive() && !target.getItem().isEmpty()
+                && target.getBlockY() >= owner.blockPosition().getY() ? target : null;
+    }
     boolean touches(Vec3 at, ItemEntity item) {
         return owner.getBoundingBox().move(at.subtract(owner.position())).inflate(1, .5, 1).intersects(item.getBoundingBox());
     }

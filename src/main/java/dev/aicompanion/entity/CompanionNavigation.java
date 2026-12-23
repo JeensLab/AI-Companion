@@ -127,6 +127,9 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      */
     @Override protected boolean canUpdatePath() { return super.canUpdatePath() || mob.onClimbable(); }
 
+    /** Whether a path search can begin this tick: in the air, below the world, or with path updates off it cannot. */
+    boolean canSearch() { return canUpdatePath(); }
+
     /** On a ladder or vine, or coming to one: walk, do not run. */
     boolean climbs() { return jumps.climbs(); }
 

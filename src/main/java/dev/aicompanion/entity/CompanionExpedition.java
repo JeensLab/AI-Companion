@@ -320,7 +320,7 @@ final class CompanionExpedition {
         boolean inPit = mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above());
         boolean above = mine.exists() && here.getY() >= mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH;
         if (mine.exists() && !inPit && !hadStone && !dig.hasRockTool() && (above || !dig.ironLeft(0)) && !supply.canMakePickaxe()) {
-            end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
+            end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(dig, false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
             return;
         }
         if (mine.exists()) {
@@ -672,10 +672,10 @@ final class CompanionExpedition {
                 // A pit under the ground has no supplies above it, and its entrance leads nowhere: wood and stone are at the first entrance on the surface.
                 ServerLevel level = (ServerLevel) owner.level();
                 if (!dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
-                    restartAtOrigin(level, CompanionExpeditionClimb.shortage(false, hadStone));
+                    restartAtOrigin(level, CompanionExpeditionClimb.shortage(dig, false, hadStone));
                     return;
                 }
-                climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
+                climbForSupplies(CompanionExpeditionClimb.shortage(dig, dig.lackedOre, hadStone));
             }
             case FULL -> end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         }
