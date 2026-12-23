@@ -371,6 +371,8 @@ public final class CompanionFurnaceBatches {
     public void collectEnded(long id) {
         Batch batch = batches.get(id);
         if (batch == null || batch.orphan) return;
+        // Refused because he has gone to another world: the product is still his to fetch once he is back.
+        if (batch.dimension != owner.level().dimension()) { orphan(id); return; }
         release(id);
     }
 
