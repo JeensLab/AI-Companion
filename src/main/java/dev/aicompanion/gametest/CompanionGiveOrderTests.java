@@ -526,6 +526,8 @@ public final class CompanionGiveOrderTests {
         CompanionEntity c = scene(h);
         BlockPos far = h.absolutePos(new BlockPos(13, 1, 13));
         owner(h, c).teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        // Walled in: free to follow, he reaches the player before the last answer and hands the diamonds over by himself.
+        for (BlockPos wall : BlockPos.betweenClosed(3, 1, 3, 5, 3, 5)) if (wall.getX() != 4 || wall.getZ() != 4) h.setBlock(wall, Blocks.BEDROCK);
         c.playersThings.keep(new ItemStack(Items.DIAMOND, 3));
         String theirs = "Твои вещи у меня, подойди — отдам.";
         String[][] asked = {{"верни алмазы", theirs}, {"верни мне алмазы", theirs}, {"отдай мне все вещи", theirs}, {"дай факел", "У меня нет факела."}};
