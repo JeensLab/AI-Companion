@@ -224,7 +224,7 @@ public final class CompanionLeavesTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
             String said = dev.aicompanion.client.CompanionDialogue.summarize(plan, report);
-            h.assertTrue(count(c, Items.SPRUCE_LEAVES) >= 16, "Not sixteen leaves: " + count(c, Items.SPRUCE_LEAVES) + ", " + report);
+            h.assertTrue(count(c, Items.SPRUCE_LEAVES) == 16, "Not sixteen leaves: " + count(c, Items.SPRUCE_LEAVES) + ", " + report);
             h.assertTrue(said.equals("Собрал 16 листьев."), "The answer is not the count: " + said + ", " + report);
             h.assertTrue(supports[0] > 0 && highest[0] > groundY + 2, "He never built up: supports " + supports[0] + ", highest y " + highest[0] + ", " + report);
             h.assertTrue(c.onGround() && Math.abs(c.getY() - groundY) < 0.6, "He did not come back down: y " + c.getY() + ", " + report);
@@ -1439,7 +1439,8 @@ public final class CompanionLeavesTests {
     public static void theShearsStayInHisHandWhileTheColumnComesDown(GameTestHelper h) {
         ground(h);
         BlockPos trunk = new BlockPos(18, GROUND + 1, 16);
-        for (int up = 0; up < 5; up++) h.setBlock(trunk.above(up), Blocks.OAK_LOG);
+        // The trunk reaches the crown layer: the ring of leaves touches the top log and does not decay in the scene.
+        for (int up = 0; up < 7; up++) h.setBlock(trunk.above(up), Blocks.OAK_LOG);
         var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
         List<BlockPos> crown = new java.util.ArrayList<>();
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
