@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  */
 final class CompanionDoneClaim {
     /** {@code made}: the thing itself may be said to be ready; «еда готова» to «дай еды» is no claim that he gave it. */
-    private record Deed(Pattern order, Pattern done, boolean made) { }
+    private record Deed(Pattern order, Pattern done, boolean made, String verbs) { }
 
     /** Words that may stand between the verb and the thing: «дай мне две сырые …»; any other word («список», «волку») makes it another request. */
     private static final String FILLERS = "мне|нам|тебе|пожалуйста|ка|это|эту|этот|эти|его|ее|их|свою|свой|свои|мою|мой|мои|еще|немного|чуть|пару|все|всю|весь|хоть|какую|какой|нибудь"
@@ -49,12 +49,21 @@ final class CompanionDoneClaim {
     /** «Мне нужна печь», «нужен верстак» — not «тебе нужна кирка» and not «сколько нужно железа». */
     private static final Pattern NEED = Pattern.compile("(?:мне |нам )?нуж(?:ен|на|но|ны)((?: " + FILLER + ")*) (" + THING + ").*");
 
-    /** «Не, дай хлеба»: a correction that opens the phrase takes nothing back. */
-    private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+");
+    /**
+     * The only words of a plain order. Any other («шучу», «вечером», «сам найду», «чат пишет») may take it back, put it off or tell of
+     * somebody else's: the phrase passes as before. The first word may be his name.
+     */
+    private static final Pattern ORDERLY = Pattern.compile(FILLERS + "|" + THING + "|" + String.join("|", DEEDS.stream().map(Deed::verbs).toList())
+            + "|нуж(?:ен|на|но|ны)|можешь|сможешь|можно|надо|давай|прошу|плиз|ну|а|и|да|я|быстро|быстрее|срочно|скорее|очень|тогда|теперь|себе|сюда|рядом|тут|здесь"
+            + "|в|во|на|из|по|с|под|ноги|ней|нем|тобой|скуша[а-я]*|поедим|голод[а-я]*|блин");
+    /** «Не, дай хлеба», «хватит болтать, дай кирку», «ты не дал хлеб, дай хлеба»: a correction or impatience takes nothing back. */
+    private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+"
+            + "|(?<![а-я])(?:(?:хватит|хорош|кончай) (?:болтать|врать|тупить|тормозить|трындеть|шутить|стоять)|не (?:ври|тупи|тормози|болтай|молчи|гони|стой)"
+            + "|(?:(?:ты|мне|нам|ничего|так|же|и) )*не (?:дал|отдал|принес|сделал|создал|поставил|построил)[аи]?)(?![а-я])");
     /** Anywhere in the phrase: it is taken back, forbidden, a choice («печь или верстак») or somebody's words retold. */
     private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
-            + "|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
-            + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
+            + "|(?:мне|нам|ему|ей|им) надо(?![а-я])|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
+            + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|скаж|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
     /** With «?» these ask whether it has to be done («мне нужна печь?»); «можешь сделать печь?» is still an order. */
     private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны)|можно)(?![а-я])");
     /** A reply with any of these explains why not: nothing in it is a claim. */
@@ -91,8 +100,15 @@ final class CompanionDoneClaim {
 
     /** The phrase as a whole is judged, not the order found in one clause of it: a wrong retry does what nobody asked for. */
     private static boolean calledOff(String order) {
-        return NO_ORDER.matcher(CORRECTION.matcher(order).replaceFirst(" ")).find() || order.matches(OpenRouterClient.PUT_OFF_PROMISE)
-                || order.contains("?") && WHETHER.matcher(order).find();
+        String kept = CORRECTION.matcher(order).replaceAll(" ");
+        // «Он мне: дай хлеба» is retold.
+        if (kept.contains(":") || NO_ORDER.matcher(kept).find() || order.matches(OpenRouterClient.PUT_OFF_PROMISE)
+                || order.contains("?") && WHETHER.matcher(order).find()) return true;
+        // ponytail: a first word taken for his name lets «Васе дай хлеба» through; give the class his name when it matters.
+        String[] words = words(kept).split(" ");
+        for (int i = words.length > 1 && !ORDERLY.matcher(words[0]).matches() ? 1 : 0; i < words.length; i++)
+            if (!ORDERLY.matcher(words[i]).matches()) return true;
+        return false;
     }
 
     /** The kinds of things the player orders, and the words that say each of those deeds is done; none for anything but a plain order. */
@@ -150,7 +166,7 @@ final class CompanionDoneClaim {
         // Two words may stand before it («саня ну дай кирку»), but no «не»; or the thing itself does («курятину пожарь нам»).
         return new Deed(Pattern.compile("(?:(?!не )[а-я]+ ){0,2}?" + verb + "(?: " + FILLER + ")*(?: (?<after>" + THING + ").*)?"
                 + "|(?:" + FILLER + " ){0,2}(?<before>" + THING + ") " + verb + "(?: " + FILLER + ")*"),
-                Pattern.compile("(?<![а-я])(?:" + done + ")(?:а|и|ла|ли)?(?![а-я])"), order.startsWith("сделай") || order.startsWith("приготовь"));
+                Pattern.compile("(?<![а-я])(?:" + done + ")(?:а|и|ла|ли)?(?![а-я])"), order.startsWith("сделай") || order.startsWith("приготовь"), order + "|" + asked);
     }
 
     private static List<Pattern> kinds(String... stems) { return java.util.Arrays.stream(stems).map(Pattern::compile).toList(); }
