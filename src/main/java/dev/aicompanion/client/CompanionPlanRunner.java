@@ -680,10 +680,10 @@ public final class CompanionPlanRunner {
          * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
          * to keep it, put the craft into the obtain_item that keepRest puts aside.
          */
-        /** How many of the thing to be handed over whole he had before it was made (PlannedAction.JUST_MADE); null until counted. */
-        Integer stock;
         String craftRequested;
         int craftCount;
+        /** How many of the thing to be handed over whole he had before it was made (PlannedAction.JUST_MADE); null until counted. */
+        Integer stock;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {
