@@ -268,6 +268,8 @@ final class CompanionPickable {
      */
     static boolean banned(BlockState state) {
         if (state.isAir() || state.hasBlockEntity() || state.getBlock().defaultDestroyTime() < 0) return true;
+        // A bench stands where it is used: «добудь верстак» is a recipe of planks (CompanionObtain), not the table of the base taken up.
+        if (state.is(Blocks.CRAFTING_TABLE)) return true;
         // Water is no source (it gives nothing), what grows in it is; lava and any other fluid are no place of his.
         if (!state.getFluidState().isEmpty() && !state.getFluidState().is(FluidTags.WATER)) return true;
         if (state.is(BlockTags.CROPS) || state.is(BlockTags.SAPLINGS)) return true;

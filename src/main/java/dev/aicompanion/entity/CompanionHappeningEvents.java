@@ -205,6 +205,7 @@ public final class CompanionHappeningEvents {
         boolean fighting = companion.getTarget() instanceof Monster || !companion.level().getEntitiesOfClass(Monster.class,
                 companion.getBoundingBox().inflate(FIGHT_RADIUS), monster -> CompanionHostiles.observed(companion, monster, FIGHT_RADIUS)).isEmpty();
         long now = now(player);
+        CompanionGrumble.hit(companion, now, fighting);
         int moved = bonds(player.getServer()).hitByPlayer(player.getUUID(), CompanionBond.dayOf(now), now, fighting);
         if (moved != 0) tell(player, "hit", "Товарищ ударил меня.", null, Importance.NORMAL);
     }

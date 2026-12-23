@@ -28,7 +28,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * The crystals on the End's pillars, which Oleg's arrows break while the dragon lives: the dragon itself takes no harm from anyone but a
+ * The crystals on the End's pillars, which Oleg's arrows break while the dragon lives: the dragon itself takes no harm from a mob, only from a
  * player (EnderDragon.hurt), the crystals heal it. A pillar of obsidian with a crystal on bedrock at its top, as the game builds them.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -127,7 +127,7 @@ public final class CompanionEndCrystalTests {
                 "Neither broken nor three arrows shot; arrows left " + count(companion, Items.ARROW)));
     }
 
-    /** The dragon struck him: a foe of a kind no arrow of his can hurt, so no arrow goes to it and it is not his target. */
+    /** The dragon struck him: it is not his target, and with «Стрелять в Дракона Края» off no arrow goes to it. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_dragon")
     public static void theDragonThatStrikesHimIsNoTargetOfHis(GameTestHelper h) {
         arena(h);
@@ -452,6 +452,8 @@ public final class CompanionEndCrystalTests {
         CompanionEvents.getOwnedCompanion(owner);
         companion.setItem(0, new ItemStack(Items.BOW));
         companion.setItem(1, new ItemStack(Items.ARROW, 16));
+        // The arrows counted here are the crystals'; those at the dragon are CompanionDragonArrowTests.
+        dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, false);
         return companion;
     }
 
