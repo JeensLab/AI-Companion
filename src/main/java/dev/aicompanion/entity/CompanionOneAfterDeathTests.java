@@ -246,6 +246,26 @@ public final class CompanionOneAfterDeathTests {
                 .thenSucceed();
     }
 
+    /** The player stands off the middle of a block, so half of the companion's feet would be over the next one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void returnsWhereBothFeetAreSafe(GameTestHelper h) {
+        for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        h.setBlock(new BlockPos(16, 0, 17), Blocks.LAVA);
+        h.setBlock(new BlockPos(17, 0, 16), Blocks.MAGMA_BLOCK);
+        h.setBlock(new BlockPos(14, 0, 16), Blocks.POWDER_SNOW);
+        h.setBlock(new BlockPos(15, 0, 15), Blocks.MAGMA_BLOCK);
+        ServerPlayer owner = owner(h, 16.2, 1, 16.5);
+        fallen(h, owner);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "He has not come back"))
+                .thenExecute(() -> {
+                    Vec3 at = h.relativeVec(owned(h, owner).position());
+                    h.assertTrue(at.distanceTo(new Vec3(17.2, 1, 15.5)) < .3, "Came back at " + at);
+                })
+                .thenExecuteFor(20, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
     /** Every place round the player hurts in its own way: he waits, says so to a summon and comes once the player has left. */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
     public static void waitsWhileEveryPlaceHurts(GameTestHelper h) {
@@ -259,10 +279,10 @@ public final class CompanionOneAfterDeathTests {
         h.setBlock(new BlockPos(7, 1, 8), Blocks.SWEET_BERRY_BUSH);
         h.setBlock(new BlockPos(8, 0, 7), Blocks.GRASS_BLOCK);
         h.setBlock(new BlockPos(8, 1, 7), Blocks.WITHER_ROSE);
-        h.setBlock(new BlockPos(7, 0, 7), Blocks.POWDER_SNOW);
         h.setBlock(new BlockPos(9, 0, 7), Blocks.LAVA);
         h.setBlock(new BlockPos(7, 0, 9), Blocks.SAND);
         h.setBlock(new BlockPos(7, 1, 9), Blocks.CACTUS);
+        h.setBlock(new BlockPos(7, 1, 7), Blocks.NETHER_PORTAL); // takes a mob to the Nether with no delay
         ServerPlayer owner = owner(h, 8.5, 1, 8.5);
         fallen(h, owner);
         h.startSequence()

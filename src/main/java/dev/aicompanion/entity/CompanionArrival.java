@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -61,13 +62,14 @@ final class CompanionArrival {
     }
 
     /**
-     * Nothing in his body or under the whole area of his feet burns or pricks him. Review 23.12: at a step he was put on magma and died
-     * again. Only the cells he touches, unlike CompanionFootwork.harmless with its ring round them: a summon beside a campfire still works.
+     * Nothing in his body or under the whole area of his feet burns or pricks him, or takes him away at once, as a portal does. Review
+     * 23.12: at a step he was put on magma and died again. Only the cells he touches, unlike CompanionFootwork.harmless with its ring
+     * round them: a summon beside a campfire still works.
      */
     private static boolean harmless(ServerLevel level, Vec3 at) {
         return BlockPos.betweenClosedStream(body(at).expandTowards(0, -.2, 0)).noneMatch(cell -> {
             BlockState state = level.getBlockState(cell);
-            return state.getFluidState().is(FluidTags.LAVA) || state.is(Blocks.MAGMA_BLOCK) || CompanionFootwork.hurts(state);
+            return state.getFluidState().is(FluidTags.LAVA) || state.is(Blocks.MAGMA_BLOCK) || state.is(BlockTags.PORTALS) || CompanionFootwork.hurts(state);
         });
     }
 
