@@ -32,7 +32,7 @@ public final class CompanionWhereGoing {
                 ? "Я погиб, скоро вернусь к тебе." : NOT_LOADED);
         // Before the check of the world: «где ты?» is exactly the question to answer from another one.
         if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
-        if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(NOT_LOADED);
+        if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(CompanionAway.ELSEWHERE + ".");
         return CompanionActionResult.ok(NOW.equals(item) ? now(c, player) : answer(c, player));
     }
 

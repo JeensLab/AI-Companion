@@ -203,6 +203,9 @@ public final class CompanionRoute {
      */
     int busyAnswers() { return busyAnswers; }
 
+    /** The block updates the navigation has seen: a cached search answer dies with them. */
+    long changes() { return nav().changes(); }
+
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 
     void walk(Path path) { CompanionMiningNavigation.walk(w.owner, path); }

@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionDeathTrip;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -44,11 +45,28 @@ public final class CompanionLifeAndDeathTests {
         h.succeedWhen(() -> {
             CompanionEntity back = CompanionEvents.getOwnedCompanion(owner);
             h.assertTrue(back != null && back.isAlive() && !back.getUUID().equals(oldId), "He did not come back");
+            h.assertTrue(!back.getDeedsForAi().contains("остались там"), "Says on his return where the things are, burnt or not: " + back.getDeedsForAi());
             h.assertTrue(back.isEmpty() && back.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "Came back with copies of the dropped things");
             h.assertTrue(back.getDeedsForAi().contains("Погиб"), "Forgot his own death: " + back.getDeedsForAi());
             h.assertTrue(back.getPlacesForAi().contains("crafting_table"), "Places forgotten: " + back.getPlacesForAi());
             h.assertTrue(dropped(h, Items.RAW_IRON) == 5, "Dropped belongings vanished or doubled");
         });
+    }
+
+    /** Things dropped into lava, fire or the void are destroyed there: the line about them must not promise that they wait. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theDeathLineDoesNotPromiseThingsThatBurn(GameTestHelper h) {
+        BlockPos dry = new BlockPos(16, 2, 16), lava = dry.east(2), fire = dry.west(2), soul = dry.south(2);
+        h.setBlock(lava, Blocks.LAVA);
+        h.setBlock(fire.below(), Blocks.NETHERRACK); h.setBlock(fire, Blocks.FIRE);
+        h.setBlock(soul.below(), Blocks.SOUL_SAND); h.setBlock(soul, Blocks.SOUL_FIRE);
+        for (BlockPos cell : new BlockPos[]{lava, fire, soul, new BlockPos(16, -1000, 16)}) {
+            String line = CompanionDeathTrip.fellNote(h.getLevel(), h.absolutePos(cell), true);
+            h.assertTrue(!line.contains("не пропадут") && !line.contains("можно забрать"), "Promised at " + cell.toShortString() + ": " + line);
+        }
+        h.assertTrue(CompanionDeathTrip.fellNote(h.getLevel(), h.absolutePos(dry), true).contains("не пропадут"), "On dry ground the things are safe");
+        h.assertTrue(CompanionDeathTrip.fellNote(h.getLevel(), h.absolutePos(lava), false).equals("."), "Nothing fell, nothing to say");
+        h.succeed();
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 400)
