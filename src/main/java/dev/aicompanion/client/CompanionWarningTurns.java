@@ -13,6 +13,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class CompanionWarningTurns {
     private final AtomicInteger asked = new AtomicInteger(), newestReady = new AtomicInteger();
 
+    /** A word on a blast comes the way a warning does, at once, but warns of nothing: it is not worth cutting what he is saying. */
+    public static boolean yields(String line, boolean speaking) {
+        return speaking && dev.aicompanion.entity.CompanionInstantLines.Event.BLAST.lines().contains(line);
+    }
+
     /** The number of a warning asked for now. */
     public int ask() { return asked.incrementAndGet(); }
 

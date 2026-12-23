@@ -43,17 +43,17 @@ public final class CompanionLocalAnswers {
                                 boolean foundationEnabled) {
         return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
                 horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, true);
+                foundationEnabled, true, true);
     }
 
     public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
                                 boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
                                 boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
-                                boolean foundationEnabled, boolean buildWayEnabled) {
+                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
         return record(text, trace, CompanionAbilities.answer(action, java.util.concurrent.ThreadLocalRandom.current(), caveExitEnabled, sampleOrderEnabled,
                 breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled,
-                playerBlocksEnabled, siteChestEnabled, foundationEnabled, buildWayEnabled));
+                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */

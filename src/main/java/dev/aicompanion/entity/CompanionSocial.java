@@ -15,9 +15,10 @@ final class CompanionSocial {
     private final CompanionEntity owner;
     private final Map<String, Long> seen = new LinkedHashMap<>();
     private long nextSpeech;
+    long jokeWalkUntil;
     private boolean initialized;
     private int timeBand = -1;
-    private boolean rain;
+    final CompanionWorldTalk world = new CompanionWorldTalk();
     private boolean attacked;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
@@ -29,7 +30,20 @@ final class CompanionSocial {
     private long warningHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
-    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); }
+    final CompanionBuildingSight buildingSight;
+    final CompanionGrumble grumble = new CompanionGrumble();
+    CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); buildingSight = new CompanionBuildingSight(owner); }
+
+    boolean approachForJoke() {
+        if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
+                || !sociallySafe() || owner.isVisiblyBusy() || CompanionEvents.guideBusy(owner) || owner.autonomy.staysAtWork()
+                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING) return false;
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return player != null && player.isAlive() && !player.isSpectator() && !player.isOnFire() && !player.isInLava()
+                && owner.distanceToSqr(player) >= voice * voice;
+    }
+
     private long next(long now) { return now + CompanionConversation.gap(owner.getRandom().nextInt(CompanionConversation.MAX_GAP - CompanionConversation.MIN_GAP + 1), owner.murmurIntervalPercent()); }
     void observe(String key, String fact) {
         offer(key, fact, 20 * 60 * 20);
@@ -80,6 +94,18 @@ final class CompanionSocial {
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
+    /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
+    boolean say(CompanionInstantLines.Event event) {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || !owner.talksOnOwn() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        // A fuse warning still being heard is not cut by «Ай!» (the newest warning wins on the client); a fuse still cuts this one.
+        if (warningHeard()) return false;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        return true;
+    }
     /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
     private long shoutDue(CompanionInstantLines.Event event) {
         Long last = nextShout.get(event);
@@ -102,7 +128,18 @@ final class CompanionSocial {
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
     }
-    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); }
+    /** An ordinary remark could be said now: he talks and is safe, the pause is over and the owner is within earshot. */
+    boolean remarkDue() {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return owner.talksOnOwn() && owner.conversationAvailable() && owner.sociallySafe() && owner.level().getGameTime() >= nextSpeech
+                && player != null && player.level() == owner.level() && owner.distanceToSqr(player) <= voice * voice;
+    }
+    /** A component's own ready words (CompanionBuildingSight) at the ordinary pacing, not left to chance. True when they were said. */
+    boolean remark(String key, String line) {
+        return remarkDue() && offer(key, () -> CompanionConversation.LINE_MARK + line, 0, true);
+    }
+    void inheritLines(CompoundTag memory) { lines.load(memory); foeSight.load(memory); buildingSight.load(memory); }
     void urgent(String key, String fact) { urgent(key, fact, owner.level().getGameTime()); }
     private void urgent(String key, String fact, long since) {
         urgentKey = key;
@@ -127,20 +164,27 @@ final class CompanionSocial {
     }
     void tick() {
         tickUrgent();
+        world.answerBlast(owner, this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
-        int band = owner.level().isDay() ? 0 : 1;
-        if (!environmentInitialized) { timeBand = band; rain = owner.level().isRaining(); environmentInitialized = true; }
+        // By the clock, not by isDay(): a thunderstorm darkens the sky at noon and is no night.
+        long time = owner.level().getDayTime() % 24000;
+        int band = !owner.level().dimensionType().hasFixedTime() && (time < 12542 || time >= 23460) ? 0 : 1;
+        if (!environmentInitialized) { timeBand = band; environmentInitialized = true; }
+        // Ahead of the time of day: his own word on the weather is to take the slot.
+        world.look(owner, this);
         if (timeBand >= 0 && band != timeBand) observe("time:" + band, band == 1 ? "В мире наступает ночь." : "В мире наступило утро.");
         timeBand = band;
         fightTalk.tick(this);
-        if (owner.level().isRaining() && !rain) observe("rain", "Начался дождь.");
-        rain = owner.level().isRaining();
+        // Once in ten seconds, not every second: the grudge itself is paced by its event (five minutes).
+        if (owner.tickCount % 200 == 0) CompanionGrumble.remember(owner, this);
         var threats = owner.level().getEntitiesOfClass(Monster.class, owner.getBoundingBox().inflate(8),
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
+        // A building first seen goes ahead of the ordinary topics, which would otherwise take every pause.
+        if (buildingSight.look(this)) return;
         if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
             BlockPos feet = owner.blockPosition();
             java.util.List<BlockPos> diamonds = new java.util.ArrayList<>(), common = new java.util.ArrayList<>();
@@ -167,7 +211,7 @@ final class CompanionSocial {
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
             if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
                     + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
-            if (owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            if (world.on() && owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "
@@ -220,7 +264,7 @@ final class CompanionSocial {
     void socialEvent(String fact) { owner.getEntityData().set(CompanionEntity.DATA_SOCIAL, fact); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SERIAL, socialSequence() + 1); owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_TIME, owner.level().getGameTime()); }
 
     void save(CompoundTag tag) {
-        lines.save(tag); foeSight.save(tag);
+        lines.save(tag); foeSight.save(tag); buildingSight.save(tag);
         if (!initialized) return;
         CompoundTag social = new CompoundTag(); social.putLong("Next", nextSpeech);
         ListTag entries = new ListTag();
@@ -228,7 +272,7 @@ final class CompanionSocial {
         social.put("Seen", entries); tag.put("SocialCadence", social);
     }
     void load(CompoundTag tag) {
-        lines.load(tag); foeSight.load(tag);
+        lines.load(tag); foeSight.load(tag); buildingSight.load(tag);
         seen.clear(); initialized = tag.contains("SocialCadence");
         if (!initialized) { nextSpeech = 0; return; }
         CompoundTag social = tag.getCompound("SocialCadence");

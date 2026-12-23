@@ -40,10 +40,13 @@
   "config.aicompanion.elevenlabs_api_key": "ElevenLabs API key",
   "config.aicompanion.elevenlabs_voice_id": "ElevenLabs voice ID",
   "config.aicompanion.chat_input_history": "Chat input history",
+  "config.aicompanion.speech_bubble": "Speech bubble",
   "config.aicompanion.long_term_memory": "Long-term memory",
   "config.aicompanion.room_entry": "Room awareness",
+  "config.aicompanion.make_room": "Steps out of the way",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.chop_help": "Help with chopping",
   "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
   "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
@@ -51,6 +54,7 @@
   "config.aicompanion.boat_ride": "Ride in the player's boat",
   "config.aicompanion.boat_crossing": "Boat crossing on his own",
   "config.aicompanion.guard_nearest_to_player": "Guard: monster nearest to the player",
+  "config.aicompanion.lively_habits": "Lively habits",
   "config.aicompanion.other_containers": "Containers other than chests",
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.diamond_mine": "Diamond mine",
@@ -60,5 +64,6 @@
   "config.aicompanion.replant_saplings": "Saplings where trees were felled",
   "config.aicompanion.right_tool_for_block": "Break blocks with the right tool",
   "config.aicompanion.build_way": "Build a way to what he cannot walk to",
-  "config.aicompanion.players_chests": "Store in the player's chests"
+  "config.aicompanion.players_chests": "Store in the player's chests",
+  "config.aicompanion.thinking_sound": "«Hm» while thinking"
 }

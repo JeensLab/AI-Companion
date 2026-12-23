@@ -47,9 +47,9 @@ public final class CompanionMobDropsTests {
         var bow = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, thing -> false, thing -> true);
         h.assertTrue(!bow.refused() && bow.steps().contains(new CompanionObtain.Step("hunt_drop", "minecraft:string", 3))
                 && bow.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:bow", 1)), "Bow: " + bow);
-        // Bare hands: a wooden sword is made first, once for the whole plan.
+        // Bare hands: a wooden sword is made first, once for the whole plan, from one log (two planks for the blade, two for its stick).
         var bare = CompanionObtain.plan(level, List.of(), true, "minecraft:string", 2, thing -> false, thing -> true);
-        h.assertTrue(bare.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "", 2), new CompanionObtain.Step("craft_item", "minecraft:wooden_sword", 1),
+        h.assertTrue(bare.steps().equals(List.of(new CompanionObtain.Step("gather_wood", "", 1), new CompanionObtain.Step("craft_item", "minecraft:wooden_sword", 1),
                 new CompanionObtain.Step("hunt_drop", "minecraft:string", 2))), "String with bare hands: " + bare);
         // None about: said before anything starts, with who he looked for.
         var none = CompanionObtain.plan(level, List.of(), true, "minecraft:bow", 1, thing -> false, thing -> false);
