@@ -20,7 +20,9 @@ public final class CompanionArrowFlight {
     static final double SPEED = 3, DRAG = .99, GRAVITY = .05;
     /** The pitches tried, from a shot a little down to almost straight up, flattest first. */
     private static final double LOWEST = -30, HIGHEST = 85, STEP = 1;
-    private static final int LONGEST_FLIGHT = 200;
+    private static final int LONGEST_FLIGHT = 200, LONGEST_LEAD = 60;
+    /** How many ticks of a missed arrow's way past a flying target are given too, for who stands behind it: some sixteen blocks. */
+    private static final int PAST = 8;
     /** The game finds an arrow's hit in the target's box widened by this (ProjectileUtil.getEntityHitResult). */
     private static final double HIT_MARGIN = .3;
 
@@ -50,6 +52,40 @@ public final class CompanionArrowFlight {
         List<Vec3> path = fly(level, from, way, box, centre.y, flat);
         if (path == null) return null;
         return new Flight(from.add(way.scale(16)), path);
+    }
+
+    /**
+     * The flight that meets a thing in the air: at {@code target} now, {@code moves} a tick, its way turning by {@code turn} degrees a tick. For each
+     * tick of the flight there is one speed that brings an arrow to where the target will be then; the first that a full draw gives is it. Null
+     * when none does soon enough, or a block is in the way. The points go on past the target, up to a block, as a miss would. ponytail: the turn is held as it is now (recorded in a live End, 45 blocks off:
+     * 75 % within the dragon's body, 53 % with no turn); upgrade: steer it to the node it flies for.
+     */
+    public static Flight ahead(Level level, Vec3 from, Vec3 target, Vec3 moves, double turn) {
+        double cos = Math.cos(Math.toRadians(turn)), sin = Math.sin(Math.toRadians(turn)), reach = 0, step = 1, fallen = 0, falls = 0;
+        for (int tick = 1; tick <= LONGEST_LEAD; tick++) {
+            target = target.add(moves);
+            moves = new Vec3(moves.x * cos - moves.z * sin, moves.y, moves.x * sin + moves.z * cos);
+            reach += step;
+            step *= DRAG;
+            fallen += falls;
+            falls = falls * DRAG + GRAVITY;
+            Vec3 speed = target.subtract(from).add(0, fallen, 0).scale(1 / reach);
+            if (speed.length() > SPEED) continue;
+            List<Vec3> path = new ArrayList<>(List.of(from));
+            Vec3 way = speed, at = from;
+            for (int flown = 0; flown < tick + PAST; flown++) {
+                Vec3 next = at.add(way);
+                if (!level.hasChunkAt(net.minecraft.core.BlockPos.containing(next)) || level.clip(new ClipContext(at, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
+                        CollisionContext.empty())).getType() != HitResult.Type.MISS) {
+                    if (flown < tick) return null;
+                    break;
+                }
+                path.add(at = next);
+                way = way.scale(DRAG).subtract(0, GRAVITY, 0);
+            }
+            return new Flight(from.add(speed.normalize().scale(16)), path);
+        }
+        return null;
     }
 
     private static Vec3 way(double ux, double uz, double pitch) {

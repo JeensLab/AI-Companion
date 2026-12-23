@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
+import dev.aicompanion.entity.CompanionPicking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -849,7 +850,11 @@ public final class CompanionGatherBlockTests {
 
     /** A block set down by the player, as the game tells it (CompanionPlayerBuilds learns his buildings so). */
     private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, net.minecraft.world.level.block.Block block) {
-        h.setBlock(cell, block);
+        placedByPlayer(h, c, cell, block.defaultBlockState());
+    }
+
+    private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, net.minecraft.world.level.block.state.BlockState state) {
+        h.setBlock(cell, state);
         var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
         NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)), Blocks.GRASS_BLOCK.defaultBlockState(), player));
     }
@@ -970,6 +975,215 @@ public final class CompanionGatherBlockTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one high pumpkin: " + count(c, Items.PUMPKIN) + ", " + future.join().report());
         });
+    }
+
+    /**
+     * The owner's review of PATH7: a way column to a pumpkin must not clear the player's persistent leaf in its jump
+     * cell, and must pick a free foot beside it. Both starts (directly under the leaf and one block aside) take the pumpkin
+     * and leave the leaf whole; with the way off the pumpkin and the leaf stay.
+     */
+    private static void pumpkinThroughPlayerLeaves(GameTestHelper h, int startX, boolean way) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, startX, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(way);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        BlockPos leaf = new BlockPos(20, GROUND + 5, 16);
+        placedByPlayer(h, c, leaf, Blocks.OAK_LEAVES.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true)
+                .setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 7));
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+        });
+        h.succeedWhen(() -> {
+            var done = future.get();
+            h.assertTrue(done != null && done.isDone() && !done.isCompletedExceptionally(),
+                    "Plan still running: " + c.getLastTaskResult());
+            String report = done.join().report();
+            h.assertBlockPresent(Blocks.OAK_LEAVES, leaf);
+            if (way) {
+                h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+                h.assertTrue(c.getTemporarySupportCount() == 0 && count(c, Items.DIRT) == 64,
+                        "Column or soil lost: supports " + c.getTemporarySupportCount() + ", dirt " + count(c, Items.DIRT) + ", " + report);
+            } else {
+                h.assertTrue(count(c, Items.PUMPKIN) == 0, "The short climb took the high pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+            }
+        });
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aPumpkinThroughPlayerLeavesFromUnderIsGatheredAndLeavesTheLeaf(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 20, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aPumpkinThroughPlayerLeavesFromBesideIsGatheredAndLeavesTheLeaf(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 19, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void aHighPumpkinThroughPlayerLeavesIsLeftWithTheWayOff(GameTestHelper h) {
+        pumpkinThroughPlayerLeaves(h, 20, false);
+    }
+
+    /**
+     * The owner's review of PATH7: a natural block the player set down while the climb was under way is his — the
+     * column must not break it, must take its own supports safely back and leave the bag with its 64 soil.
+     */
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void playerDirtPlacedDuringTheClimbIsLeftWhole(GameTestHelper h) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 11, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        h.setBlock(new BlockPos(21, GROUND + 5, 16), Blocks.COBBLESTONE);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        BlockPos dirt = new BlockPos(20, GROUND + 5, 16);
+        boolean[] placed = {false};
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+            if (!placed[0] && c.getTemporarySupportCount() == 1) {
+                placed[0] = true;
+                placedByPlayer(h, c, dirt, Blocks.DIRT);
+                h.assertTrue(dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer())
+                                .placedNatural(c.getOwnerId(), h.getLevel()).test(h.absolutePos(dirt)),
+                        "The owner's placed natural dirt is not remembered");
+            }
+        });
+        h.succeedWhen(() -> {
+            var done = future.get();
+            h.assertTrue(done != null && done.isDone() && !done.isCompletedExceptionally(),
+                    "Plan still running: " + c.getLastTaskResult());
+            String report = done.join().report();
+            h.assertBlockPresent(Blocks.DIRT, dirt);
+            h.assertTrue(c.getTemporarySupportCount() == 0 && count(c, Items.DIRT) == 64,
+                    "Column or soil lost: supports " + c.getTemporarySupportCount() + ", dirt " + count(c, Items.DIRT) + ", " + report);
+        });
+    }
+
+    /**
+     * The owner's review of PATH7: a vine hanging from a protected building is not cleared by an automatic column:
+     * he picks a free foot beside it, takes the pumpkin and leaves the vine and the chest whole; the way off leaves
+     * both standing as well, and a direct vine order still cuts its vine (leavesAndAVineAreCutWithShears).
+     */
+    private static void pumpkinBesideProtectedVine(GameTestHelper h, int startX, boolean way) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 19, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        BlockPos chest = new BlockPos(18, GROUND + 1, 18);
+        BlockPos cobble = new BlockPos(21, GROUND + 5, 16);
+        BlockPos vine = new BlockPos(20, GROUND + 5, 16);
+        CompanionEntity c = spawn(h, startX, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(way);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        placedByPlayer(h, c, chest, Blocks.CHEST);
+        h.setBlock(cobble, Blocks.COBBLESTONE);
+        h.setBlock(vine, Blocks.VINE.defaultBlockState().setValue(net.minecraft.world.level.block.VineBlock.EAST, true));
+        h.assertTrue(CompanionPicking.kept(c, h.getLevel()).test(h.absolutePos(vine)), "The kept building does not protect the vine");
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+        });
+        h.succeedWhen(() -> {
+            var done = future.get();
+            h.assertTrue(done != null && done.isDone() && !done.isCompletedExceptionally(),
+                    "Plan still running: " + c.getLastTaskResult());
+            String report = done.join().report();
+            h.assertBlockPresent(Blocks.VINE, vine);
+            h.assertBlockPresent(Blocks.CHEST, chest);
+            if (way) {
+                h.assertTrue(count(c, Items.PUMPKIN) == 1, "Not one pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+            } else {
+                h.assertTrue(count(c, Items.PUMPKIN) == 0, "The short climb took the high pumpkin: " + count(c, Items.PUMPKIN) + ", " + report);
+            }
+        });
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void protectedVineFromUnderIsLeftWholeAndTheColumnFindsAnotherFoot(GameTestHelper h) {
+        pumpkinBesideProtectedVine(h, 20, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void protectedVineFromBesideIsLeftWholeAndTheColumnFindsAnotherFoot(GameTestHelper h) {
+        pumpkinBesideProtectedVine(h, 19, true);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void highPumpkinBesideAProtectedVineStaysWithTheWayOff(GameTestHelper h) {
+        pumpkinBesideProtectedVine(h, 20, false);
+    }
+
+    /** A middle support replaced over a closed way keeps the warning in the order's Outcome and last result (review, 408). */
+    private static void middleSupportReplacementWarning(GameTestHelper h, boolean switchOff) {
+        ground(h);
+        BlockPos pumpkin = new BlockPos(20, GROUND + 14, 16);
+        for (int y = GROUND + 7; y <= pumpkin.getY(); y++) h.setBlock(new BlockPos(20, y, 16), Blocks.AIR);
+        h.setBlock(pumpkin, Blocks.PUMPKIN);
+        CompanionEntity c = spawn(h, 20, 16);
+        c.setSearchRadius(64);
+        c.setBuildWay(true);
+        c.setItem(0, new ItemStack(Items.DIRT, 64));
+        boolean[] replaced = {false};
+        boolean[] succeeded = {false};
+        long[] doneAt = {-1};
+        java.util.concurrent.atomic.AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>> future =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (succeeded[0]) return;
+            if (future.get() == null && ++ticks[0] >= 6)
+                future.set(run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:pumpkin\",\"count\":1}]"));
+            if (!replaced[0] && c.getTemporarySupportCount() >= 8) {
+                List<BlockPos> dirts = new java.util.ArrayList<>();
+                for (int y = GROUND + 1; y <= GROUND + 15; y++) for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (h.getBlockState(pos).is(Blocks.DIRT)) dirts.add(pos);
+                }
+                h.assertTrue(dirts.size() >= 6, "Fewer than six supports to replace: dirts=" + dirts.size());
+                placedByPlayer(h, c, dirts.get(5), Blocks.DIRT.defaultBlockState());
+                if (switchOff) c.setBuildWay(false);
+                replaced[0] = true;
+            }
+            var f = future.get();
+            if (f == null || !f.isDone() || c.isRecoveringSupports() || c.getTemporarySupportCount() != 0) return;
+            if (doneAt[0] < 0) doneAt[0] = h.getTick();
+            if (h.getTick() < doneAt[0] + 40) return;
+            String report = f.join().report();
+            h.assertTrue(report.contains("помощь со спуском"), "Outcome lost the descent warning: " + report);
+            h.assertTrue(c.getLastTaskResult().contains("помощь со спуском"), "Last result lost the descent warning: " + c.getLastTaskResult());
+            succeeded[0] = true;
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void middleSupportReplacementWarningReachesTheOutcome(GameTestHelper h) {
+        middleSupportReplacementWarning(h, false);
+    }
+
+    @GameTest(template = "way_high", timeoutTicks = 2400)
+    public static void middleSupportReplacementWarningSurvivesReplanWithTheWayOff(GameTestHelper h) {
+        middleSupportReplacementWarning(h, true);
     }
 
     private static void ground(GameTestHelper h) {

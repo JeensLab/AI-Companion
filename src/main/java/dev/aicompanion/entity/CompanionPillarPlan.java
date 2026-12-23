@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
  * The planning of a column: the feet it may stand at, the steps it asks, the cells it must be clear through, the soil it takes.
  * Split from the climb itself so both stay within the size budget; the climb calls it and keeps the state it moves.
  */
-final class CompanionPillarPlan {
+public final class CompanionPillarPlan {
     private CompanionPillarPlan() { }
 
     /**
@@ -96,7 +96,9 @@ final class CompanionPillarPlan {
             BlockPos feet = new BlockPos(block.getX() + dx, origin.getY() + dy, block.getZ() + dz);
             if (feet.distSqr(origin) > (double) pillar.waySpan() * pillar.waySpan() || !CompanionPillarPlan.footForColumn(pillar, feet)) continue;
             int steps = CompanionPillarPlan.requiredSteps(pillar, block, feet);
-            if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps)) continue;
+            boolean keepLeaves = CompanionPillarPlan.keepsLeaves(level, block);
+            boolean keepVines = CompanionPillarPlan.keepsVines(level, block);
+            if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps, keepLeaves, keepVines)) continue;
             cells.put(feet.immutable(), steps);
         }
         return cells;
@@ -155,7 +157,9 @@ final class CompanionPillarPlan {
             BlockPos feet = cell.offset(dx, -down, dz);
             if (!CompanionPillarPlan.footForColumn(pillar, feet)) continue;
             int steps = CompanionPillarPlan.stepsToCell(pillar, cell, feet);
-            if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps)) continue;
+            boolean keepLeaves = CompanionPillarPlan.keepsLeaves(level, cell);
+            boolean keepVines = CompanionPillarPlan.keepsVines(level, cell);
+            if (steps <= 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps, keepLeaves, keepVines)) continue;
             cells.put(feet.immutable(), steps);
         }
         return cells;
@@ -187,7 +191,9 @@ final class CompanionPillarPlan {
             BlockPos feet = block.offset(dx, -down, dz);
             if (!CompanionPillarPlan.footForColumn(pillar, feet)) continue;
             int steps = CompanionPillarPlan.requiredSteps(pillar, block, feet);
-            if (steps < 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps)) continue;
+            boolean keepLeaves = CompanionPillarPlan.keepsLeaves(level, block);
+            boolean keepVines = CompanionPillarPlan.keepsVines(level, block);
+            if (steps < 0 || steps > limit || !CompanionPillarPlan.columnClearable(pillar, level, feet, steps, keepLeaves, keepVines)) continue;
             cells.put(feet.immutable(), steps);
         }
         return cells;
@@ -217,6 +223,8 @@ final class CompanionPillarPlan {
             double spanSqr = (double) pillar.waySpan() * pillar.waySpan();
             // Directly under the log is allowed: with the trunk chopped away, that is where a hanging crown is reached from.
             // While the trunk still stands, columnClearable rejects that column because the trunk itself is solid.
+            boolean keepLeaves = CompanionPillarPlan.keepsLeaves(level, log);
+            boolean keepVines = CompanionPillarPlan.keepsVines(level, log);
             for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
                 for (int dy = -below; dy <= 2; dy++) {
                     BlockPos foot = new BlockPos(log.getX() + dx, origin.getY() + dy, log.getZ() + dz);
@@ -226,7 +234,7 @@ final class CompanionPillarPlan {
                     if (!CompanionPillarPlan.footForColumn(pillar, foot)) continue;
                     int steps = CompanionPillarPlan.requiredSteps(pillar, log, foot);
                     if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
-                    if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
+                    if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps, keepLeaves, keepVines)) continue;
                     if (!level.getEntities(pillar.owner, new AABB(foot).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
                     candidates.add(new CompanionPillar.Column(foot.immutable(), null, steps, foot.distSqr(origin) + steps * 4.0D + dx * dx + dz * dz));
                 }
@@ -244,13 +252,15 @@ final class CompanionPillarPlan {
     static CompanionPillar.Column planNearColumn(CompanionPillar pillar, ServerLevel level, BlockPos log, int supply) {
         CompanionPillar.Column best = null;
         BlockPos origin = pillar.owner.blockPosition();
+        boolean keepLeaves = CompanionPillarPlan.keepsLeaves(level, log);
+        boolean keepVines = CompanionPillarPlan.keepsVines(level, log);
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
             for (int dy = -2; dy <= 2; dy++) {
                 BlockPos foot = new BlockPos(log.getX() + dx, origin.getY() + dy, log.getZ() + dz);
                 if (foot.distSqr(origin) > 100.0D || !CompanionPillarPlan.safeFoundation(level, foot.below())) continue;
                 int steps = CompanionPillarPlan.requiredSteps(pillar, log, foot);
                 if (steps > supply && steps <= pillar.limit) pillar.failureReason = "Для подъёма не хватает земли в сумке";
-                if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps)) continue;
+                if (steps <= 0 || steps > pillar.limit || steps > supply || !CompanionPillarPlan.columnClearable(pillar, level, foot, steps, keepLeaves, keepVines)) continue;
                 if (!level.getEntities(pillar.owner, new AABB(foot).expandTowards(0, steps + 2, 0), CompanionPillar::blocksSupport).isEmpty()) continue;
                 Path path = foot.equals(pillar.owner.blockPosition()) ? null : pillar.owner.work.route.toCells(Set.of(foot));
                 // A foot he already stands on needs no search: he is there, and a search that cannot answer must not refuse it.
@@ -381,12 +391,17 @@ final class CompanionPillarPlan {
         return CompanionQuarry.soil(state) || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER);
     }
 
-    static boolean columnClearable(CompanionPillar pillar, ServerLevel level, BlockPos footCell, int steps) {
+    static boolean columnClearable(CompanionPillar pillar, ServerLevel level, BlockPos footCell, int steps, boolean keepPlayerLeaves, boolean keepVines) {
         for (int dy = 0; dy <= steps + 2; dy++) {
             BlockPos pos = footCell.above(dy);
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
                     || !level.getFluidState(pos).isEmpty()) return false;
             BlockState state = level.getBlockState(pos);
+            // A leaf the player set down is no obstacle to a way that may clear leaves — a leaf order cuts them anyway.
+            // Every other path leaves it whole and looks for a free neighbouring foot (the review, 408).
+            if (keepPlayerLeaves && CompanionPillarPlan.playerLeaf(state)) return false;
+            // A vine is climbable and hangs from its block: no automatic column takes it, a free neighbouring foot stays free (the review, 408).
+            if (keepVines && state.is(Blocks.VINE)) return false;
             // Foliage in the column's own cells is taken as it rises; his own blocks are taken back the same way. A solid block of
             // any other kind — the player's, or a natural ceiling — stands in the way for good, and the refusal says so.
             if (!state.getCollisionShape(level, pos).isEmpty() && !CompanionPillarPlan.isFoliage(state) && !CompanionPillarPlan.ownWork(pillar, level, pos, state)) return false;
@@ -400,13 +415,18 @@ final class CompanionPillarPlan {
                 && level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
     }
 
-    static boolean clearJumpSpace(CompanionPillar pillar, ServerLevel level, BlockPos footCell) {
-        for (int dy = 0; dy <= 3; dy++) {
+    static boolean clearJumpSpace(CompanionPillar pillar, ServerLevel level, BlockPos footCell, BlockPos target) {
+        boolean protectLeaves = CompanionPillarPlan.keepsLeaves(level, target);
+        boolean protectVines = CompanionPillarPlan.keepsVines(level, target);
+        // The body stands in the two cells above the support; the third cell above it is no part of the jump.
+        for (int dy = 0; dy <= 2; dy++) {
             BlockPos pos = footCell.above(dy);
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
                     || !level.getFluidState(pos).isEmpty()) return false;
             BlockState state = level.getBlockState(pos);
             if (CompanionPillarPlan.isFoliage(state) || CompanionPillarPlan.inTheWay(pillar, level, pos, state)) {
+                if (protectLeaves && CompanionPillarPlan.playerLeaf(state)) return false;
+                if (protectVines && state.is(Blocks.VINE)) return false;
                 if (pillar.cooldown > 0) return true;
                 pillar.owner.selectToolForBlock(state);
                 if (!pillar.breaking.tick(level, pos)) return true;
@@ -429,6 +449,8 @@ final class CompanionPillarPlan {
     static boolean inTheWay(CompanionPillar pillar, ServerLevel level, BlockPos pos, BlockState state) {
         if (state.getCollisionShape(level, pos).isEmpty()) return false;
         if (CompanionPillarPlan.ownWork(pillar, level, pos, state)) return CompanionPillarPlan.toolForIt(pillar, state);
+        // A natural block the player set down after the climb began is his: keep it and pick another foot or give the climb up (the review, 408).
+        if (CompanionPillarPlan.playerNatural(pillar, level, pos)) return false;
         if (!(CompanionQuarry.soil(state) || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER))) return false;
         return !CompanionPicking.kept(pillar.owner, level).test(pos) && CompanionPillarPlan.toolForIt(pillar, state);
     }
@@ -454,7 +476,7 @@ final class CompanionPillarPlan {
     }
 
     static boolean jumpSpaceClear(CompanionPillar pillar, ServerLevel level, BlockPos footCell) {
-        for (int dy = 0; dy <= 3; dy++) {
+        for (int dy = 0; dy <= 2; dy++) {
             BlockPos pos = footCell.above(dy);
             BlockState state = level.getBlockState(pos);
             if (CompanionPillarPlan.isFoliage(state) || !state.getCollisionShape(level, pos).isEmpty() || dy == 0 && !state.isAir()) return false;
@@ -462,8 +484,78 @@ final class CompanionPillarPlan {
         return true;
     }
 
+    static boolean playerNatural(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        return pillar.owner.getOwnerId() != null
+                && CompanionPlayerBuilds.get(level.getServer()).placedNatural(pillar.owner.getOwnerId(), level).test(pos);
+    }
+
+    /** Remember a support the companion has just placed as his own, clearing any older player block mark in that cell. */
+    public static void rememberSupport(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        pillar.owner.rememberPlaced(pos);
+        if (pillar.owner.getOwnerId() != null) {
+            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+            builds.forgetSupport(pillar.owner.getOwnerId(), level, pos);
+            builds.pinSupport(pillar.owner.getOwnerId(), level, pos);
+        }
+    }
+
+    /** Drop the top support now gone, releasing its pinned cell from the player's build history. */
+    static void popSupport(CompanionPillar pillar) {
+        if (pillar.supports.isEmpty()) return;
+        BlockPos pos = pillar.supports.removeLast().pos();
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level)
+            CompanionPlayerBuilds.get(level.getServer()).unpinSupport(pillar.owner.getOwnerId(), level, pos);
+    }
+
+    /** Drop every active support, releasing all their pinned cells. */
+    static void clearSupports(CompanionPillar pillar) {
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level) {
+            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+            for (CompanionPillar.Support support : pillar.supports)
+                builds.unpinSupport(pillar.owner.getOwnerId(), level, support.pos());
+        }
+        pillar.supports.clear();
+    }
+
+    /** Restore one saved support and pin its cell so a later player replacement cannot be evicted before cleanup. */
+    static void addLoadedSupport(CompanionPillar pillar, CompanionPillar.Support support) {
+        pillar.supports.add(support);
+        if (pillar.owner.getOwnerId() != null && pillar.owner.level() instanceof ServerLevel level)
+            CompanionPlayerBuilds.get(level.getServer()).pinSupport(pillar.owner.getOwnerId(), level, support.pos());
+    }
+
+    /** Release pins left by columns the saved pillar no longer carries. */
+    static void reconcilePinned(CompanionPillar pillar) {
+        if (pillar.owner.getOwnerId() == null || !(pillar.owner.level() instanceof ServerLevel level)) return;
+        var active = new java.util.HashSet<Long>();
+        for (CompanionPillar.Support support : pillar.supports) active.add(support.pos().asLong());
+        CompanionPlayerBuilds.get(level.getServer()).reconcilePinned(pillar.owner.getOwnerId(), level, active);
+    }
+
+    /** Whatever natural block or stone the player has actually set at this cell: a support found so on load is his. */
+    static boolean laidByPlayer(CompanionPillar pillar, ServerLevel level, BlockPos pos) {
+        if (pillar.owner.getOwnerId() == null) return false;
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(pillar.owner.getOwnerId(), level).test(pos)
+                || builds.placedStone(pillar.owner.getOwnerId(), level).test(pos);
+    }
+
+    static boolean keepsLeaves(ServerLevel level, BlockPos target) {
+        return target == null || !level.getBlockState(target).is(BlockTags.LEAVES);
+    }
+
+    static boolean keepsVines(ServerLevel level, BlockPos target) {
+        return target == null || !level.getBlockState(target).is(Blocks.VINE);
+    }
+
     static boolean isFoliage(BlockState state) {
         return state.is(BlockTags.LEAVES) || state.is(Blocks.VINE);
+    }
+
+    /** A leaf that does not fade: set down by a player, his hedge or roof, and still a leaf a shears gives. */
+    static boolean playerLeaf(BlockState state) {
+        return state.is(BlockTags.LEAVES) && state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT)
+                && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT);
     }
 
     static int soilCount(CompanionPillar pillar) {
@@ -550,6 +642,25 @@ final class CompanionPillarPlan {
 
     static boolean blocksSupport(Entity entity) {
         return entity.isAlive() && (entity instanceof LivingEntity || entity.canBeCollidedWith());
+    }
+
+    /**
+     * Safe stands beside the column for walking down to a support that a borrowed block hides from the top of the
+     * column. Visibility of that support is checked only after arriving: a straight stair still hides it from its upper
+     * steps, while the lower step sees it (review, 408).
+     */
+    static Set<BlockPos> supportStands(CompanionPillar pillar, BlockPos support, Set<BlockPos> tried) {
+        Set<BlockPos> cells = new HashSet<>();
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -4; dy <= 1; dy++) {
+            BlockPos cell = support.offset(dx, dy, dz);
+            if (cell.equals(pillar.owner.blockPosition()) || tried.contains(cell)
+                    || !CompanionMiningNavigation.standable(pillar.owner, cell)) continue;
+            double feet = CompanionMiningNavigation.standHeight(pillar.owner, cell);
+            if (feet > support.getY() + 0.1D) continue;
+            Vec3 eye = new Vec3(cell.getX() + 0.5D, feet + pillar.owner.getEyeHeight(), cell.getZ() + 0.5D);
+            if (eye.distanceToSqr(support.getCenter()) <= REACH_SQR) cells.add(cell.immutable());
+        }
+        return cells;
     }
 
     static int findLandingY(CompanionPillar pillar, ServerLevel level, BlockPos first) {

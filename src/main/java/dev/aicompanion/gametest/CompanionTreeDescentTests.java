@@ -12,6 +12,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -178,6 +182,29 @@ public final class CompanionTreeDescentTests {
             h.assertTrue(h.relativePos(c.blockPosition()).getY() == top.above().getY(), "Came off his column with the switch off: "
                     + h.relativePos(c.blockPosition()).toShortString());
             h.assertBlockPresent(Blocks.COBBLESTONE, top);
+            h.succeed();
+        });
+    }
+
+    /** A player's own dirt on top of the old supports stays his when following sends the tree-descent mechanic to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 450)
+    public static void leavesPlayerPlacedSupportWholeWhenFollowing(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 2, 4, 27, 16, 27, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 4, 1, 4, 27, 1, 27, Blocks.DIRT);
+        BlockPos top = FOOT.above(4);
+        for (int y = FOOT.getY(); y <= top.getY(); y++) h.setBlock(TRUNK.atY(y), Blocks.COBBLESTONE);
+        h.setBlock(top, Blocks.DIRT.defaultBlockState());
+        CompanionEntity c = spawn(h, top.above());
+        var owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(
+                BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(top)), Blocks.DIRT.defaultBlockState(), owner));
+        h.assertTrue(dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer())
+                .placedNatural(c.getOwnerId(), h.getLevel()).test(h.absolutePos(top)), "Top dirt was not recorded as player's");
+        h.runAfterDelay(300, () -> {
+            h.assertBlockPresent(Blocks.DIRT, top);
+            for (int y = FOOT.getY(); y < top.getY(); y++) h.assertBlockPresent(Blocks.COBBLESTONE, TRUNK.atY(y));
+            h.assertTrue(h.relativePos(c.blockPosition()).getY() == top.above().getY(),
+                    "Left the column over the player's block: " + h.relativePos(c.blockPosition()).toShortString());
             h.succeed();
         });
     }

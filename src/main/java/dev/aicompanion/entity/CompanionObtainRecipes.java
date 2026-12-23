@@ -130,8 +130,18 @@ final class CompanionObtainRecipes {
         // recipe's own — no tree is cut for a bench the bag makes (BEDCR: planks and wool for a bed, and he went for wood).
         boolean large = recipe instanceof net.minecraft.world.item.crafting.ShapedRecipe shaped ? shaped.getWidth() > 2 || shaped.getHeight() > 2
                 : recipe.getIngredients().stream().filter(ingredient -> !ingredient.isEmpty()).count() > 4;
+        // What any wood serves (planks, logs, slabs, sticks) is taken last: it must not eat what only one wood serves (an oak door).
+        // An item whose own chain names a wood (the boat of a chest boat) goes before one that takes any planks (the chest).
+        for (var entry : needed.entrySet().stream().sorted(java.util.Comparator.comparing((Map.Entry<String, Integer> e) -> !planner.namesWood(e.getKey()))).map(Map.Entry::copyOf).toList()) {
+            if (entry.getKey().equals(PLANKS) || entry.getKey().equals(LOGS) || entry.getKey().equals(CompanionWoodKeys.SLABS) || entry.getKey().equals("minecraft:stick")) continue;
+            if (!planner.need(entry.getKey(), entry.getValue(), depth + 1)) return false;
+            needed.remove(entry.getKey());
+        }
+        // Slabs take three planks of one wood: theirs are taken before the bench is counted and before «any planks».
+        Integer slabs = needed.remove(CompanionWoodKeys.SLABS);
+        if (slabs != null && !planner.need(CompanionWoodKeys.SLABS, slabs, depth + 1)) return false;
         if (large && !planner.bench) {
-            boolean planks = planner.bag.getOrDefault(PLANKS, 0) >= needed.getOrDefault(PLANKS, 0) + 4;
+            boolean planks = CompanionWoodKeys.have(planner.bag, PLANKS) >= needed.getOrDefault(PLANKS, 0) + 4;
             needed.merge(planks ? PLANKS : LOGS, planks ? 4 : 1, Integer::sum);
         }
         for (var entry : needed.entrySet()) if (!planner.need(entry.getKey(), entry.getValue(), depth + 1)) return false;
@@ -146,13 +156,11 @@ final class CompanionObtainRecipes {
         // cobbled deepslate (polished deepslate): that stone, not any.
         ItemStack[] named = ingredient.getItems();
         if (named.length == 1 && (CompanionChores.unstripped(named[0].getItem()) != null || CompanionPickable.stone(planner.level, named[0].getItem()))) return CompanionObtainRecipes.cheapest(planner, List.of(BuiltInRegistries.ITEM.getKey(named[0].getItem()).toString()), count, depth);
-        List<String> options = new ArrayList<>();
-        for (ItemStack option : ingredient.getItems()) { String key = key(option.getItem()); if (!options.contains(key)) options.add(key); }
-        return CompanionObtainRecipes.cheapest(planner, options, count, depth);
+        return CompanionObtainRecipes.cheapest(planner, CompanionWoodKeys.options(named, CompanionObtain::key), count, depth);
     }
 
     static String cheapest(CompanionObtain planner, List<String> options, int count, int depth) {
-        for (String option : options) if (planner.bag.getOrDefault(option, 0) >= count) return option;
+        for (String option : options) if (CompanionWoodKeys.have(planner.bag, option) >= count) return option;
         String best = null;
         int bestCost = Integer.MAX_VALUE;
         // Only six are tried, so what a skill takes straight from the world goes first: white wool among the sixteen a dyeing takes.
@@ -172,7 +180,7 @@ final class CompanionObtainRecipes {
         for (var holder : planner.level.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING)) {
             var recipe = holder.value();
             if (!recipe.getResultItem(planner.level.registryAccess()).is(item)) continue;
-            for (ItemStack option : recipe.getIngredients().getFirst().getItems()) { String key = key(option.getItem()); if (!options.contains(key)) options.add(key); }
+            for (String key : CompanionWoodKeys.options(recipe.getIngredients().getFirst().getItems(), CompanionObtain::key)) if (!options.contains(key)) options.add(key);
         }
         // What he carries first, then raw materials before blocks (the ore block itself is not what a pickaxe gives).
         options.sort(java.util.Comparator.comparing((String key) -> !key.contains("raw_")));

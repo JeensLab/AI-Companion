@@ -47,7 +47,7 @@ import java.util.function.Predicate;
  * What a stand serves is cut from the stand first — the stair a player built is walked up, not built over — and a leaf no
  * stand he can walk to serves is climbed for, the soil dug first when the stair cannot be climbed (the owner, 18.11).
  */
-final class CompanionPicking {
+public final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
     /** Blocks above and below his feet that are looked at: the hill he stands on, not the cave under it. */
     static final int DEPTH = 12;
@@ -245,7 +245,7 @@ final class CompanionPicking {
 
     /** What he leaves where it stands: the player's buildings, and the stone the player set down anywhere (a path, a wall of andesite). */
     /** The cells that are the player's own build: never dug for a way (the wall in the way is walked round, not broken). */
-    static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
+    public static Predicate<BlockPos> kept(CompanionEntity c, ServerLevel level) {
         if (c.getOwnerId() == null) return pos -> false;
         Predicate<BlockPos> site = sites(c, level), stone = CompanionPlayerBuilds.get(level.getServer()).placedStone(c.getOwnerId(), level);
         return pos -> site.test(pos) || stone.test(pos);
@@ -615,7 +615,8 @@ final class CompanionPicking {
             BlockState broken = level.getBlockState(pos);
             var drops = CompanionTools.drops(broken, level, pos, null, c, tool);
             if (!level.destroyBlock(pos, false, c, 512)) { passed.add(pos); continue; }
-            c.dropHarvest(pos, drops);
+            // A cut leaf can land on a leaf or trunk top out of reach: drop it at his feet, picked on the spot (review, 408).
+            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops);
             taken.add(pos.immutable());
             // The ledger of what this gather mined, one line per block: the position and the block, so a planned block is
             // proven taken by the work and not by the bag (the owner, 28.11).
@@ -631,7 +632,6 @@ final class CompanionPicking {
         if (due == dueBefore) { end(false, "С этим инструментом «" + name() + "» не выходит: в руке " + tool.getHoverName().getString() + "."); return; }
         release();
     }
-
     /** Enough is broken: the drops are picked up (the work waits while the pickup runs); what is not in his bag after that is lost, and more is gathered. */
     private void collect(ServerLevel level, int got) {
         long now = level.getGameTime();

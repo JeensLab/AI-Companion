@@ -75,7 +75,10 @@ public final class CompanionCatTests {
         companion.setItem(0, new ItemStack(Items.COD, 12));
         order(h, companion, "найди кошку");
         CompoundTag savedCat = new CompoundTag();
-        h.startSequence().thenWaitUntil(() -> h.assertTrue(cat.isTame(), "Cat was not adopted: " + companion.getLastTaskResult()))
+        h.startSequence().thenWaitUntil(() -> {
+                    firstFeedTames(companion, cat);
+                    h.assertTrue(cat.isTame(), "Cat was not adopted: " + companion.getLastTaskResult());
+                })
                 .thenExecute(() -> {
                     cat.saveWithoutId(savedCat);
                     cat.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -138,7 +141,10 @@ public final class CompanionCatTests {
                     answer(player, companion, reply);
                     h.assertTrue(companion.petQuestion(CompanionPet.CAT) == 0 && !companion.awaitsPetSearchPermission()
                             && companion.autonomyLine().contains("Ищу сырую рыбу"), "The search did not start after spoken permission");
-                }).thenWaitUntil(() -> h.assertTrue(cat.isTame(), companion.getLastTaskResult()))
+                }).thenWaitUntil(() -> {
+                    firstFeedTames(companion, cat);
+                    h.assertTrue(cat.isTame(), companion.getLastTaskResult());
+                })
                 .thenExecute(() -> h.assertTrue(other.getItem(0).getCount() == 13 && player.getInventory().getItem(0).getCount() == 16,
                         "Took fish from the player or an unrelated chest"))
                 .thenSucceed();
@@ -378,6 +384,12 @@ public final class CompanionCatTests {
         } catch (IllegalStateException expected) {
             h.succeed();
         }
+    }
+
+    // One feed in three tames, so all twelve missed now and then. The cat's own AI draws from the same random: seeded every tick
+    // he is beside it, after the level tick, and he ticks before the cat (spawned first), so his roll is the first draw: a hit.
+    private static void firstFeedTames(CompanionEntity companion, Cat cat) {
+        if (companion.distanceToSqr(cat) < 9) cat.getRandom().setSeed(0);
     }
 
     private static CompanionEntity fixture(GameTestHelper h, boolean water, boolean rod) {
