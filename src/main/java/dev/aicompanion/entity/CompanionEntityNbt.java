@@ -190,6 +190,6 @@ final class CompanionEntityNbt {
         c.social.inheritLines(memory); c.social.world.load(memory);
         // Only the record: the blocks the dead body held (HELD_KEY) were dropped by it, and are not part of the memory.
         c.work.mine.load(memory);
-        c.noteDeed("Вернулся к тебе после гибели. Вещи, что были при мне, остались там, где я погиб.", true);
+        c.noteDeed("Вернулся к тебе после гибели.", true);
     }
 }

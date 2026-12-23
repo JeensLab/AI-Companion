@@ -96,6 +96,8 @@ public final class CompanionAgendaData extends SavedData {
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
         public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
+        /** The goal by what is really made: diamond gear that fell back to iron is not called diamond. */
+        String title() { return fallback && playbook.equals("gear_up") ? "железное снаряжение вместо алмазного, алмазы добыть не вышло" : book().title(); }
 
         void thrown(CompanionActionResult result) {
             long work = result.evidence().workId();
