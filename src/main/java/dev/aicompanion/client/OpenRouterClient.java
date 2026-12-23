@@ -450,13 +450,16 @@ public final class OpenRouterClient {
     /**
      * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
      * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
-     * already required the plan is {@link #wordsRefused} instead.
+     * already required the plan is {@link #wordsRefused} instead. A deed said to be done already is {@link CompanionDoneClaim}.
      */
     public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
-        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?") || reply.text().contains("?")) return false;
+        if (forcePlan || !reply.actions().isEmpty()) return false;
         String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
+        if (asked.matches(QUESTION_START) || asked.matches(TALK_ASKED)) return false;
+        if (CompanionDoneClaim.without(userText, reply.text())) return true;
+        if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !asked.matches(QUESTION_START) && !asked.matches(TALK_ASKED) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        return !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
