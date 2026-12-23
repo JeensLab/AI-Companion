@@ -204,6 +204,25 @@ public final class CompanionReach {
     }
 
     /**
+     * Whether the block's drop rests at or above the foot the column returns to and within one cell of it: he passes that
+     * cell on the way down the column (or stands at it on the ground), so a pumpkin high over his own ground is no loss —
+     * and a drop below the foot (the bottom of a shaft of four) still is no walk.
+     */
+    private static boolean dropAtFoot(ServerLevel level, BlockPos block, BlockPos foot) {
+        // The drop may fall many blocks over his own ground: dropRest's six-block walk limit is no limit for a column.
+        BlockPos cell = block;
+        for (int fall = 0; fall < 130; fall++) {
+            BlockPos under = cell.below();
+            if (!level.hasChunkAt(under) || CompanionLava.at(level, under) || CompanionLava.at(level, cell) && fall > 0) return false;
+            if (!level.getBlockState(under).getCollisionShape(level, under).isEmpty())
+                return cell.getY() >= foot.getY()
+                        && Math.abs(cell.getX() - foot.getX()) <= 1 && Math.abs(cell.getZ() - foot.getZ()) <= 1;
+            cell = under;
+        }
+        return false;
+    }
+
+    /**
      * A column of his own soil to a block no stand cell reaches, or why there is none. Geometry is not enough: the foot is a cell
      * he must walk to (a camera sealed in bedrock has ground feet beside the pumpkin outside and no walk to them), the block must
      * be seen from the top of the column (no column reaches through a wall), and the drop of a block over lava falls into it —
@@ -235,9 +254,15 @@ public final class CompanionReach {
             int steps = feet.getOrDefault(foot, 0);
             BlockPos top = foot.above(steps);
             // The block is worked from the top of the column and seen from there: a column beside a wall reaches nothing through it.
+            // Its drop is taken from the top where it rests near, from the foot he comes back down to, or at a cell on the way
+            // down that very column: a pumpkin high over his own ground is no drop into a shaft (the review, 408), and a
+            // pumpkin over a shaft of four is still refused.
+            boolean footDrop = CompanionMiningNavigation.dropCollectable(level, block, foot)
+                    || CompanionMiningNavigation.dropWalkable(c, block, foot) || dropAtFoot(level, block, foot);
             if (steps > 0 && CompanionMiningNavigation.visible(c, Vec3.atBottomCenterOf(top).add(0, c.getEyeHeight(), 0), block)
                     && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, top)
-                        || CompanionMiningNavigation.dropWalkable(c, block, top)))
+                        || CompanionMiningNavigation.dropWalkable(c, block, top)
+                        || footDrop))
                 return new How(Way.UP, steps);
             candidates.remove(foot);
         }
