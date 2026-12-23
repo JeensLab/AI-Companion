@@ -63,7 +63,7 @@ final class CompanionSmeltWords {
     /** How a question of his starts, and his answer to words that are only a ban: no plan, and no refusal of the model either. */
     private static final String ASK_START = "Уточни про плавку: ", STOPPED = "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».";
     /** «В 2 печах», «за 5 минут», «угля 10»: numbers of something that is not smelted. */
-    private static final String NUMBER = "(?:\\d+|ноль|одной|одну|двух|две|трех|три|четырех|пять|пяти|десять|десяти)";
+    private static final String NUMBER = "(?:\\d+|ноль|одной|одну|двух|две|трех|три|четырех|пять|пяти|шест[ьи]|сем[ьи]|восемь|восьми|девят[ьи]|десять|десяти)";
     private static final String TIME = "(?:минут\\p{L}*|секунд\\p{L}*)", COAL = "уг(?:оль|ля|лей|лю)\\b";
     private static final Pattern NOT_AN_AMOUNT = Pattern.compile("(?U)\\b(?:" + NUMBER + "\\s+(?:печ\\p{L}*|сундук\\p{L}*|раза?\\b|"
             + TIME + "|" + COAL + ")|(?:" + TIME + "|" + COAL + ")\\s+(?:(?:трать|не|больше|более|максимум|только)\\s+)*" + NUMBER + "\\b"
@@ -71,6 +71,8 @@ final class CompanionSmeltWords {
             + "|в\\s+" + NUMBER + "\\s+блок\\p{L}*|печек\\s+" + NUMBER + "\\b|я\\s+(?:(?:тут|здесь)\\s+)?(?:один|одна)\\b"
             + "|(?<!чтоб )(?<!чтобы )(?:осталось|остался|остались)\\s+" + NUMBER + "(?:\\s+(?:слит|штук)\\p{L}*)?"
             // «Стаками», «все стаки» count nothing.
+            + "|в двух\\b|на \\d+ этаж\\p{L}*|(?:его там|в сумке|у нас(?: его)?)\\s+\\d+(?:\\s+(?:штук\\p{L}*|железа))?"
+            + "|(?<=,)\\s*все \\d+ штук\\p{L}*"
             + "|стаками|стопками|(?<=\\bвсе )(?:стаки|стопки))");
     /** «Сплавь хотя бы 20» is no upper limit, while beside «оставь» the same words are the floor of what he keeps. */
     private static final Pattern AT_LEAST = Pattern.compile("(?U)\\b(?:хотя бы|минимум|не меньше|не менее)\\s+" + NUMBER + "(?:\\s+(?:слит|штук)\\p{L}*)?");
@@ -81,8 +83,8 @@ final class CompanionSmeltWords {
     private static final Pattern QUESTION = Pattern.compile("(?U)\\b(?:почему|зачем)\\b[^?.!]*\\?");
     /** «Железо не надо», «больше не плавь», «перестань переплавлять». «Не трогай» is also how a part is left: hence its mark. */
     private static final Pattern LEAVE = Pattern.compile("(?U)\\bне\\s+трогай\\b");
-    private static final Pattern BAN = Pattern.compile("(?U)\\b(?:больше\\s+)?(?:не\\s+(?:(?:надо|нужно|больше)\\s+)*(?:(?!\\p{L}*(?:плавишь|плавил|плавлен))\\p{L}*плав\\p{L}+|жарь|жарить)"
-            + "|не\\s+(?:надо|нужно)|(?:перестань|прекрати|хватит)\\s+(?:\\p{L}*плав\\p{L}+|жарить))(?:\\s+больше)?\\b");
+    private static final Pattern BAN = Pattern.compile("(?U)\\b(?:\\p{L}*плав(?:ить|лять)\\s+не\\s+(?:надо|нужно)|(?:больше\\s+)?не\\s+(?:(?:надо|нужно|больше)\\s+)*(?:(?!\\p{L}*(?:плавишь|плавил|плавлен))\\p{L}*плав\\p{L}+|жарь|жарить)"
+            + "|не\\s+(?:надо|нужно)|(?:перестань|прекрати|хватит)\\s+(?:\\p{L}*плав\\p{L}+|жарить)(?:\\s+больше)?)\\b");
     /** «Больше 5» before a number: the comparison is marked before {@link #BAN} takes «не плавь больше» as one. «Не больше» is {@link #CAP}'s. */
     private static final Pattern MORE = Pattern.compile("(?U)(?<!\\bне )\\b(?:больше|более|свыше)(?:\\s+чем)?"
             + "(?=\\s+(?:\\d|(?!ни\\b)(?:од|дв|тр|четыр|пят|шест|сем|восем|восьм|девят|десят|сорок|сто|пол|стак)))");
@@ -113,7 +115,7 @@ final class CompanionSmeltWords {
     /** Words that may stand between an amount and what it counts. */
     private static final Pattern FILLER = Pattern.compile("(?U)штук\\p{L}*|шт|слит\\p{L}*|кус\\p{L}*|блок\\p{L}*|сыр\\p{L}*|(?:железн|золот|медн|древн)\\p{L}*|него|них|нее|еще|всего|только|ровно|из|сво\\p{L}*|мо[йеё]\\p{L}*|наш\\p{L}*|эт\\p{L}*|xleave|пол(?:у?тора)?");
     /** What may follow a number and leave it an amount of the smelting: any other word names whose it is, «2 кирки», «10 в сундук». */
-    private static final Pattern WITH_AMOUNT = Pattern.compile("(?U)стак\\p{L}*|стопк\\p{L}*|хватит|достаточно|надо|нужно|мне|нам|тебе|себе|максимум|минимум"
+    private static final Pattern WITH_AMOUNT = Pattern.compile("(?U)стак\\p{L}*|стопк\\p{L}*|хватит|достаточно|надо|нужно|мне|нам|тебе|себе|максимум|минимум|остановись|стоп"
             + "|не|будет|будут|пока|вполне|уже|уж|точно|только|же|за|пожалуйста|давай|оставь\\p{L}*|xleave|xneg|xexcept|кажд\\p{L}*");
     /** A step that takes a number of its own: «5 слитков мне», «10 в сундук», said in a clause without a word of smelting. */
     private static final Set<String> HANDING = Set.of("give_items", "store_items", "craft_item");
@@ -122,6 +124,14 @@ final class CompanionSmeltWords {
     /** «Не больше 20», «20 хватит»: a limit of the smelting, though a step of the plan hands over as many. */
     private static final Pattern LIMIT = Pattern.compile("(?U)\\b(?:не (?:больше|более)|максимум|только|хватит|достаточно|предел)\\b");
 
+    private static final String NAMES = "(?:" + String.join("|", KINDS.stream().map(Kind::words).toList()) + ")";
+    /** «Только железо»: nothing but it. */
+    private static final Pattern ONLY = Pattern.compile("(?U)(?<!\\bне )\\bтолько\\s+" + NAMES + "(?:(?:\\s+и\\s+|\\s*,\\s*)" + NAMES + ")*\\b(?!\\s+(?:не|оставь|потом))");
+    /** A word that may leave the thing beside it alone; «оставь себе» after a smelting word is said of the ingots. */
+    private static final Pattern LEFT = Pattern.compile("(?U)\\b(?:не(?!\\s+(?:забудь|мог|хочешь|только|торопись|\\p{L}+л[аои]?\\b))|ни|без|кроме|помимо|исключ\\p{L}*|считая|отлож\\p{L}*|подожд\\p{L}*"
+            + "|пропус\\p{L}*|на потом|потом(?=\\s*$)|позже|следующий раз|пусть|остав\\p{L}*)\\b");
+    private static final Pattern PART_OF_IT = Pattern.compile("(?U)\\b(?:чуть|чуток|половин\\p{L}*|часть)\\b");
+    private static final Pattern DIGGING = Pattern.compile("(?U)\\b(?:добуд|добы|накопа|выкопа|копа)\\p{L}*");
     /** Amounts beside a plain number. */
     private static final int ALL = -1, SOME = -2, UNWANTED = -3, KEEP = -4;
 
@@ -164,6 +174,12 @@ final class CompanionSmeltWords {
         if (smelting.isEmpty()) return null;
         text = QUESTION.matcher(text).replaceAll(" ");
         if (onlyABan(text)) return STOPPED;
+        String clear = text.replaceAll(",?\\s*пожалуйста\\s*,?", " ");
+        if (leftByName(clear, smelting)) return ask(read(text, Set.of()), smelting.getFirst());
+        boolean verb = SMELT_WORD.matcher(BAN.matcher(clear).replaceAll(" ")).find();
+        // «5 железа, не плавь»: the ban stands alone and no other word orders the smelting.
+        if (!verb && Stream.of(clear.split("[,.!?;]")).anyMatch(part -> (BAN.matcher(part).find() || LEAVE.matcher(part).find())
+                && LEAVE.matcher(BAN.matcher(part).replaceAll("")).replaceAll("").matches("(?U)\\s*(?:(?:но|а|только|пока|его|ее|их)\\b\\s*)*"))) return STOPPED;
         // A number that another step of this plan carries is that step's where the words speak of handing over.
         Words said = read(text, plan.stream().filter(step -> HANDING.contains(step.type())).map(PlannedAction::count)
                 .filter(count -> count > 0).collect(Collectors.toSet()));
@@ -172,6 +188,7 @@ final class CompanionSmeltWords {
         if (said.total && said.limit() > 0 && (smelting.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)
                 || sum(smelting, step -> true) > said.loose.stream().filter(amount -> amount > 0).mapToInt(Integer::intValue).min().orElse(0)))
             return ask(said, smelting.getFirst());
+        if (!verb && (said.keep || said.mentions.stream().anyMatch(mention -> mention.amounts.contains(KEEP)))) return ask(said, smelting.getFirst());
         if (said.banned) return ask(said, smelting.getFirst());
         for (PlannedAction step : smelting) {
             var named = said.mentions.stream().filter(mention -> mention.kind.covers(step)).toList();
@@ -233,6 +250,35 @@ final class CompanionSmeltWords {
         return null;
     }
 
+    /** Whether the words leave alone, part by part, a thing the plan takes the whole stock of or does not name it among «только». */
+    private static boolean leftByName(String text, List<PlannedAction> smelting) {
+        var only = ONLY.matcher(text);
+        if (only.find() && smelting.stream().anyMatch(step -> !named(only.group(), step))) return true;
+        var whole = smelting.stream().filter(step -> step.count() == PlannedAction.ALL_CARRIED).toList();
+        boolean dug = DIGGING.matcher(text).find();
+        String before = "";
+        for (String part : text.split("[,.!?;:()]|\\s-\\s")) {
+            boolean smelt = SMELT_WORD.matcher(part).find(), counted = CompanionNumbers.parse(part).count() > 0;
+            String about = part.matches("(?sU).*\\b(?:его|ее|их)\\b.*") ? before + part : part;
+            before = part;
+            if (counted || whole.isEmpty()) continue;
+            if (PART_OF_IT.matcher(part).find()) return true;
+            var left = LEFT.matcher(part);
+            while (left.find()) if ((!smelt || !part.substring(left.start()).startsWith("остав") || !part.substring(left.end()).matches("(?sU)\\s+(?:себе|мне|нам|в|у)\\b.*"))
+                    && whole.stream().anyMatch(step -> named(about, step))) return true;
+            // «Добудь железо и золото, сплавь железо»: the list of the smelting is its own.
+            if (dug && part.matches("(?sU)\\s*(?:(?:а|и)\\s+)?(?:с|пере|рас)?плавь\\b.*") && !DIGGING.matcher(part).find() && whole.stream().anyMatch(step -> named(part, step))
+                    && !whole.stream().allMatch(step -> named(part, step))) return true;
+        }
+        return false;
+    }
+
+    private static boolean named(String words, PlannedAction step) {
+        String adjective = step.item().contains("iron") ? "|железн\\p{L}*" : step.item().contains("gold") ? "|золот\\p{L}*"
+                : step.item().contains("copper") ? "|медн\\p{L}*" : "";
+        return KINDS.stream().anyMatch(kind -> kind.covers(step) && Pattern.compile("(?U)\\b(?:" + kind.words + adjective + ")\\b").matcher(words).find());
+    }
+
     private static int sum(List<PlannedAction> steps, Predicate<PlannedAction> of) {
         return steps.stream().filter(of).mapToInt(PlannedAction::count).sum();
     }
@@ -263,7 +309,9 @@ final class CompanionSmeltWords {
     }
 
     private static Words read(String text, Set<Integer> claimed) {
-        String clean = COORDINATES.matcher(text.replaceAll(",?\\s*пожалуйста\\s*,?", " ")).replaceAll(" ");
+        String clean = COORDINATES.matcher(text.replaceAll("(?U)(\\d)-?(?:ти|ми|х|и)\\b", "$1").replaceAll(",?\\s*пожалуйста\\s*,?", " ")).replaceAll(" ");
+        // «Сплавь 5 железа, остальное не трогай»: the number says it all.
+        if (clean.matches("(?s).*\\d.*")) clean = clean.replaceAll("(?U)\\bостальн\\p{L}*(?:\\s+(?:желез|золот|мед)\\p{L}*)?\\s+(?:не\\s+трогай|оставь)\\s*$", " ");
         clean = REMAINDER.matcher(LEAVE.matcher(clean).replaceAll(" xneg xleave ")).replaceAll("$1 xleave ");
         clean = NOT_AN_AMOUNT.matcher(clean).replaceAll(" ");
         if (!clean.contains("xleave")) clean = AT_LEAST.matcher(clean).replaceAll(" ");

@@ -467,6 +467,33 @@ public final class CompanionSmeltWordsTests {
                 {"сплавь железо, не больше 5", "i5", "run"}, {"не надо больше 5 железа", "i5", "run"}, {"не плавь всё, только 5 железа", "i5", "run"},
                 {"не плавь все только 5 железа", "i5", "run"}, {"хватит 5 железа", "i5", "run"}, {"сплавь максимум 5 железа", "i5", "run"},
                 {"плавь 5 железа", "i5", "run"}, {"больше не плавь", "i", "ask"}};
+        expect(h, cases);
+    }
+
+    /**
+     * Eighth review: a thing put off or left alone in any words is not smelted whole, a ban said after the number is a ban,
+     * and ordinary orders are not asked about. Written as in {@link #aBanBesideANumberIsNoLimit}.
+     */
+    @GameTest(template = "empty")
+    public static void aThingLeftInAnyWordsIsNotSmelted(GameTestHelper h) {
+        String[][] cases = {
+                {"сплавь всю руду, железо оставь на потом", "i g", "ask"}, {"сплавь всю руду, железо потом", "i g", "ask"},
+                {"сплавь всю руду, только не железо", "i g", "ask"}, {"сплавь всю руду помимо железа", "i g", "ask"},
+                {"сплавь всю руду, железную не трогай", "i g", "ask"}, {"сплавь всю руду, там железо, его не трогай", "i g", "ask"},
+                {"сплавь всю руду, железо оставь мне", "i g", "ask"}, {"сплавь всё, но только железо", "i g", "ask"},
+                {"сплавь всё железо, чуток оставь", "i", "ask"}, {"5 железа, не плавь", "i5", "ask"}, {"не трогай 5 железа", "i5", "ask"},
+                {"оставь 5 железа", "i5", "ask"}, {"добудь железо, плавить не надо", "i", "ask"},
+                {"добудь железо и золото, сплавь железо", "i g", "ask"}, {"сплавь всё железо, как будет 5 - остановись", "i", "ask"},
+                {"сплавь всё железо, не больше 5-ти", "i", "ask"}, {"сплавь не больше восьми железа", "i8", "run"},
+                {"сплавь всё железо, не больше шести", "i6", "run"}, {"сплавь всё железо, не больше двадцати пяти", "i25", "run"},
+                {"сплавь всё железо", "i", "run"}, {"накопай железа, золота и переплавь", "i g", "run"},
+                {"ты не сплавил железо, сплавь", "i", "run"}, {"сплавь железо и оставь себе", "i", "run"},
+                {"сплавь железо, уголь не трогай", "i", "run"}, {"сплавь железо сразу в двух", "i", "run"},
+                {"сплавь железо, в сумке 40 железа", "i", "run"}, {"сплавь 5 железа, остальное железо не трогай", "i5", "run"}};
+        expect(h, cases);
+    }
+
+    private static void expect(GameTestHelper h, String[][] cases) {
         List<String> wrong = new java.util.ArrayList<>();
         for (String[] c : cases) {
             List<PlannedAction> plan = java.util.Arrays.stream(c[1].split(" ")).map(step -> smelt(step.startsWith("g") ? "raw_gold" : "raw_iron",
