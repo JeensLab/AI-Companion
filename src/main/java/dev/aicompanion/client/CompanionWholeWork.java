@@ -42,7 +42,7 @@ final class CompanionWholeWork {
     private static final Pattern URGE = Pattern.compile("(?<= )давай(?:те)? (?=! )"), TO_ME = Pattern.compile("(?<=[!-] )(?:мне|нам) ");
     private static final Pattern MY_LAST = Pattern.compile("(?<=[A-Z] )(?:мне|нам) $");
     /** «Не плавь железо пока…», «…оно мне нужно»: a delay or a reason leaves it a ban of the whole thing. */
-    private static final Pattern APART = Pattern.compile("(?:пока|до|потом|позже|оно|он|она|они|а то|потому) .*");
+    private static final Pattern APART = Pattern.compile("(?:пока|до|потом|позже|сегодня|завтра|оно|он|она|они|а то|потому) .*");
     /** Words before a list that leave «не» after it said of the whole list: «олег, пока железо и золото не плавь». */
     private static final Pattern LEADING = Pattern.compile(" (?:(?:олег|пока|сегодня|тут|здесь) )*");
     private static final String FILLERS = "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом"
@@ -95,7 +95,7 @@ final class CompanionWholeWork {
         String listOfThings = "(?:(?:\\d+|стак\\p{L}*) )?" + any + "(?: (?:(?:и|с) )?(?:(?:все|всю|весь) )?" + any + ")*";
         String putting = "закинь|кинь|брось|положи|поставь|загрузи";
         // What he is to get, smelt, give, put or make first is what he wants, not a thing left out; so is what a thing is made of.
-        wanted = word("(?:(?:все|всю|весь|потом|сначала|только|добудь|накопай|выкопай|наколи|достань|принеси|возьми|займись|дай|отдай|передай|из|"
+        wanted = word("(?:(?:все|всю|весь|потом|сначала|только|добудь|накопай|выкопай|наколи|достань|принеси|возьми|займись|начни с|начиная с|включая|особенно|дай|отдай|передай|из|"
                 + "(?:сделай|скрафти)(?: \\p{L}+)? из|" + putting + "|" + orders + "|" + infinitives + ") )+" + listOfThings);
         // The same said the other way round: «железо сплавь», «железо и медь в печку закинь».
         thenVerb = word(listOfThings + "(?: (?:все|всю|весь))? (?:" + orders + "|" + infinitives + ")");
