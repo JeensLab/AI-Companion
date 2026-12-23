@@ -49,6 +49,14 @@ final class CompanionDoneClaim {
     /** «Мне нужна печь», «нужен верстак» — not «тебе нужна кирка» and not «сколько нужно железа». */
     private static final Pattern NEED = Pattern.compile("(?:мне |нам )?нуж(?:ен|на|но|ны)((?: " + FILLER + ")*) (" + THING + ").*");
 
+    /** «Не, дай хлеба»: a correction that opens the phrase takes nothing back. */
+    private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+");
+    /** Anywhere in the phrase: it is taken back, forbidden, a choice («печь или верстак») or somebody's words retold. */
+    private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
+            + "|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
+            + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
+    /** With «?» these ask whether it has to be done («мне нужна печь?»); «можешь сделать печь?» is still an order. */
+    private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны)|можно)(?![а-я])");
     /** A reply with any of these explains why not: nothing in it is a claim. */
     private static final Pattern REFUSAL = Pattern.compile("(?<![а-я])(?:нет|нету|нечего|нечем|некуда|негде|не (?:хвата|могу|смог|умею|буду|дам|отдам|получ|наш|вижу|пойду)[а-я]*|пуст[оаы]?|кончил[а-я]*|закончил[а-я]*|сломал[а-я]*|остал[а-я]*|жалко)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
@@ -63,14 +71,16 @@ final class CompanionDoneClaim {
 
     static boolean without(String order, String reply) {
         if (order.length() > LONGEST || reply.length() > LONGEST) return false;
+        String asked = plain(order);
+        if (calledOff(asked)) return false;
         List<Deed> done = new ArrayList<>();
-        Set<Integer> wanted = ordered(plain(order), done);
+        Set<Integer> wanted = ordered(asked, done);
         String said = plain(reply);
         if (wanted.isEmpty() || REFUSAL.matcher(said).find()) return false;
         for (String sentence : said.split("(?<=[.!?…\\n])")) {
             if (sentence.contains("?")) continue;
             // «Готово, …» opens a sentence; «три палки, и готово» is a recipe.
-            if (words(sentence.split("[,;:—]| - ")[0]).matches("готово|сделано")) return true;
+            if (words(sentence.split("[,;:—]| - ", 2)[0]).matches("готово|сделано")) return true;
             for (String part : sentence.split("[,;:—]| - | и ")) {
                 String clause = words(part);
                 if (!NOT_NOW.matcher(clause).find() && claims(clause, wanted, done)) return true;
@@ -79,10 +89,16 @@ final class CompanionDoneClaim {
         return false;
     }
 
+    /** The phrase as a whole is judged, not the order found in one clause of it: a wrong retry does what nobody asked for. */
+    private static boolean calledOff(String order) {
+        return NO_ORDER.matcher(CORRECTION.matcher(order).replaceFirst(" ")).find() || order.matches(OpenRouterClient.PUT_OFF_PROMISE)
+                || order.contains("?") && WHETHER.matcher(order).find();
+    }
+
     /** The kinds of things the player orders, and the words that say each of those deeds is done; none for anything but a plain order. */
     private static Set<Integer> ordered(String order, List<Deed> done) {
         Set<Integer> wanted = new HashSet<>();
-        for (String part : order.split("[.,!?…;:—\\n]| (?:и|а|потом|затем) ")) {
+        for (String part : order.split("[.,!?…;:—\\n]| (?:и|а|затем) ")) {
             String clause = words(part);
             Matcher need = NEED.matcher(clause);
             if (need.matches()) {

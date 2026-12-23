@@ -1,6 +1,8 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonObject;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
@@ -32,7 +34,8 @@ public final class CompanionDoneClaimTests {
                 // The same lies in other words.
                 {"Саня, дай кирку", "Держи!"}, {"саня дай кирку", "Держи кирку."}, {"создай печь", "Готово!"}, {"создай печь", "Сделано!"}, {"поставь верстак", "Верстак готов."},
                 {"создай печь", "Я поставила печь."}, {"положи кирку в сундук", "Положил."}, {"добудь железо", "Накопал тебе железа."},
-                {"не, дай мне хлеба", "Вот тебе хлеб."}, {"дай кирку, а?", "Вот тебе кирка."}};
+                {"не, дай мне хлеба", "Вот тебе хлеб."}, {"дай кирку, а?", "Вот тебе кирка."},
+                {"Дай кирку", "Держи кирку."}, {"Создай печь", "Печь я поставил."}, {"можешь сделать печь?", "Печь я поставил."}, {"нет, дай мне топор", "Вот тебе топор."}};
         for (String[] pair : claims) h.assertTrue(retried(pair[0], pair[1]), "Passed as done: «" + pair[0] + "» → «" + pair[1] + "»");
         h.succeed();
     }
@@ -86,6 +89,38 @@ public final class CompanionDoneClaimTests {
                 {"дай еды", "Еда готова, но она сырая внутри."}, {"дай рыбы", "Рыбу тебе отдал час назад, осталась только гнилая плоть."},
                 {"дай блоков", "Каких? Землю всю тебе отдал, есть камень и доски."}};
         for (String[] pair : words) h.assertTrue(!retried(pair[0], pair[1]), "Taken for a false claim: «" + pair[0] + "» → «" + pair[1] + "»");
+        h.succeed();
+    }
+
+    /** Found by the second review: the order is taken back, forbidden, put off, quoted or only asked about — the phrase as a whole orders nothing. */
+    @GameTest(template = "empty")
+    public static void aPhraseThatOrdersNothingPasses(GameTestHelper h) {
+        String[][] words = {
+                {"Дай мне кирку, хотя нет, не надо.", "Готово, отменил."}, {"Мне нужна кирка, но пока ничего не делай.", "Готово, понял."},
+                {"Мне нужна печь или верстак?", "Печь я поставил."}, {"Я говорил: „Дай мне кирку“?", "Да, я тебе кирку отдал."},
+                // Taken back or put off in other words.
+                {"Дай мне кирку... а нет, передумал.", "Готово."}, {"Дай кирку. Отмена!", "Готово."}, {"создай печь, хотя забудь", "Готово."},
+                {"Стой, дай кирку пока в сундуке полежит", "Готово."}, {"сделай печь, но потом", "Готово, потом так потом."}, {"дай кирку, если найдёшь", "Готово."},
+                {"Дай кирку. Хотя нет", "Готово."}, {"дай кирку, а не, топор", "Вот тебе кирка."}, {"погоди, дай кирку сюда положить", "Готово."},
+                // Quoted or retold.
+                {"Команда такая: \"дай мне кирку\"", "Вот тебе кирка."}, {"Напиши ему 'создай печь'", "Готово!"}, {"«Дай кирку» — так ему и передай", "Держи!"},
+                {"я же просил: дай кирку", "Да, кирку я тебе отдал."}, {"он мне сказал, сделай печь", "Готово!"},
+                // Asked, not ordered.
+                {"Мне нужна печь?", "Печь я поставил."}, {"нам надо сделать верстак?", "Верстак я поставил."}, {"можно сделать печь или верстак", "Печь я поставил."}};
+        for (String[] pair : words) h.assertTrue(!retried(pair[0], pair[1]), "Taken for an order: «" + pair[0] + "» → «" + pair[1] + "»");
+        h.succeed();
+    }
+
+    /** Found by the second review: a reply or a phrase of punctuation alone threw on an empty split. */
+    @GameTest(template = "empty")
+    public static void punctuationAloneDoesNotThrow(GameTestHelper h) {
+        for (String bare : new String[] {"—", ":", ",", ";", " - ", "…", "...", "——, :"}) {
+            JsonObject message = new JsonObject();
+            message.addProperty("role", "assistant");
+            message.addProperty("content", bare);
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Дай кирку", false, CompanionPlanCodec.decode(message)), "Taken for a claim: «" + bare + "»");
+            h.assertTrue(!retried(bare, "Вот тебе кирка."), "Taken for an order: «" + bare + "»");
+        }
         h.succeed();
     }
 

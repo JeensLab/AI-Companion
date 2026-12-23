@@ -443,7 +443,7 @@ public final class OpenRouterClient {
     /** A question word among the first three words: voice input drops «?» and the comma after a name («олег что делаешь»). */
     private static final String QUESTION_START = "(?s)\\s*(?:[^\\s?]+\\s+){0,2}(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ли|разве)(?![а-я]).*";
     /** A promise put off or on a condition is talk: «потом схожу», «как рассветёт — схожу», «сделаю, если дашь брёвен». */
-    private static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
+    static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
     /** A story or a joke may have anyone in it say «возьму». */
     private static final String TALK_ASKED = "(?s).*(?:расска|анекдот|шутк|шути|истори|байк|сказк).*";
 
