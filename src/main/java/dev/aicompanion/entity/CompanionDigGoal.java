@@ -75,7 +75,7 @@ final class CompanionDigGoal extends Goal {
         if (++elapsedTicks > (flintMode() ? CompanionFlint.timeoutTicks(c.requestedLogs) : 20 * 180)) {
             finish(flintMode() ? flint.report(c.requestedLogs, "время вышло. Попроси ещё раз.") : "Остановил добычу " + ground().genitive() + " по тайм-ауту."); return;
         }
-        if (c.getOwnerPlayer() == null) { finish("Я потерял связь с тобой и остановил добычу " + ground().genitive() + "."); return; }
+        if (CompanionAway.ownerGone(c)) { finish("Я потерял связь с тобой и остановил добычу " + ground().genitive() + "."); return; }
         c.logsRemaining = Math.max(0, inventoryTarget - ground().count(c));
         c.getEntityData().set(CompanionEntity.DATA_LOGS_REMAINING, c.logsRemaining);
         if (c.logsRemaining <= 0 && !c.loot.hasPending()) {
