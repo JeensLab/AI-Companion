@@ -1,12 +1,16 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.OpenRouterConfig;
+
 import java.util.Locale;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
  * Slurs by race, nation, orientation and disability are cut out of the model's words before the chat and the voice: one such remark on
  * stream is a ban (tester 02.12: «тут темно, как у негра в заднице»). The prompt forbids them, but a model with swearing turned up
- * reads «без цензуры» as leave to say anything. Swearing itself stays. Only the sentence with the word goes; the rest is said.
+ * reads «без цензуры» as leave to say anything. Only the sentence with the word goes; the rest is said. Swearing itself stays unless
+ * the player switched it off («Мат в речи»): then {@link CompanionSwearing} softens it.
  */
 public final class CompanionDecency {
     // Word stems at the start of a word; each exception is a harmless word with the same beginning.
@@ -17,20 +21,38 @@ public final class CompanionDecency {
 
     private CompanionDecency() { }
 
-    /** The text without its sentences that hold a slur; the same string when there is none. */
+    /** The text without its sentences that hold a slur, and without swearing when the player switched it off; the same string when there is none. */
     public static String clean(String text) {
-        if (!foul(text)) return text;
+        return clean(text, !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.SWEARING.get());
+    }
+
+    public static String clean(String text, boolean swearing) {
+        String decent = without(text, CompanionDecency::foul);
+        if (swearing) return decent;
+        String soft = CompanionSwearing.soften(decent), kept = without(soft, CompanionSwearing::left);
+        return kept.isBlank() ? CompanionSwearing.cut(soft) : kept;
+    }
+
+    private static String without(String text, Predicate<String> bad) {
+        if (!bad.test(text)) return text;
         StringBuilder kept = new StringBuilder();
         for (String sentence : text.split("(?<=[.!?…])\\s+|\\R+"))
-            if (!sentence.isBlank() && !foul(sentence)) kept.append(kept.isEmpty() ? "" : " ").append(sentence.trim());
+            if (!sentence.isBlank() && !bad.test(sentence)) kept.append(kept.isEmpty() ? "" : " ").append(sentence.trim());
         return kept.toString();
     }
 
     private static boolean foul(String text) {
-        String lower = text.toLowerCase(Locale.ROOT).replace('ё', 'е');
-        StringBuilder look = new StringBuilder(lower.length());
-        // «нeгр» with a Latin «e» reads the same on screen and in the voice.
-        for (char ch : lower.toCharArray()) { int at = LATIN.indexOf(ch); look.append(at < 0 ? ch : CYRILLIC.charAt(at)); }
-        return RUSSIAN.matcher(look).find() || ENGLISH.matcher(lower).find();
+        return RUSSIAN.matcher(look(text)).find() || ENGLISH.matcher(text.toLowerCase(Locale.ROOT).replace('ё', 'е')).find();
+    }
+
+    /** Lower case, «е» for «ё», letter for letter: «нeгр» with a Latin «e» reads the same on screen and in the voice. */
+    static String look(String text) {
+        StringBuilder look = new StringBuilder(text.length());
+        for (char raw : text.toCharArray()) {
+            char ch = Character.toLowerCase(raw);
+            int at = LATIN.indexOf(ch);
+            look.append(at >= 0 ? CYRILLIC.charAt(at) : ch == 'ё' ? 'е' : ch);
+        }
+        return look.toString();
     }
 }

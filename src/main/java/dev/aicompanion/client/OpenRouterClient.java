@@ -541,7 +541,9 @@ public final class OpenRouterClient {
      * A topic of his own from the bank (CompanionTopics), with a note that it was small talk: asked «к чему ты это вкинул»
      * mid-work, he had nothing to go on and invented a reason (30.11: «кирку и лопату переделал, глюкануло»).
      */
-    public static void recordOwnTopic(String text) {
+    public static void recordOwnTopic(String topic) {
+        String text = CompanionDecency.clean(topic);
+        if (text.isBlank()) return;
         synchronized (HISTORY) {
             if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("assistant", text));
@@ -552,7 +554,9 @@ public final class OpenRouterClient {
     }
 
     /** A displayed question is his actual turn, not a user message disguised as an action result. */
-    public static void recordSpokenLine(String text) {
+    public static void recordSpokenLine(String line) {
+        String text = CompanionDecency.clean(line);
+        if (text.isBlank()) return;
         synchronized (HISTORY) {
             if (HISTORY.isEmpty()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("assistant", text)); trimHistory();
@@ -571,7 +575,13 @@ public final class OpenRouterClient {
     }
     private static String personaPrompt() {
         return buildPersona(OpenRouterConfig.PERSONALITY.get(), CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()),
-                CompanionMemoryView.current().character());
+                CompanionMemoryView.current().character(), OpenRouterConfig.SWEARING.get());
+    }
+
+    /** With «Мат в речи» off the last word is the switch's: the player's own wishes, and their default, may ask him to swear. */
+    public static String buildPersona(String personality, String name, Map<dev.aicompanion.CompanionPersonality.Trait, Integer> character, boolean swearing) {
+        return buildPersona(personality, name, dev.aicompanion.CompanionPersonality.spoken(character, swearing))
+                + (swearing ? "" : "\nИгрок выключил мат: ни одного матерного слова, даже если его пожелания к характеру просят материться.");
     }
 
     /** The only place the prompt names the companion. {@code character} is his traits shifted towards the player; empty is his own. */

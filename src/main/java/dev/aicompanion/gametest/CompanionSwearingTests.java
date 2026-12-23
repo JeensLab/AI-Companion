@@ -1,0 +1,101 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionPersonality;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionDecency;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.OpenRouterClient;
+import dev.aicompanion.client.PlannedAction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/** «Мат в речи» off: the prompt asks for none, and a model that swears all the same is softened before the chat and the voice. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionSwearingTests {
+    private static final Pattern SWEAR = Pattern.compile("(?iu)бля|заеб|подъеб|нахрена|хуй|пизд");
+
+    @GameTest(template = "empty")
+    public static void commonSwearingIsSoftenedAndTheMeaningStays(GameTestHelper h) {
+        String[][] pairs = {{"Бля, лава рядом!", "Блин, лава рядом!"}, {"Сам поешь, я тоже голоден, бля.", "Сам поешь, я тоже голоден, блин."},
+                {"Заебись копнули!", "Отлично копнули!"}, {"Нахрена тебе столько земли?", "Зачем тебе столько земли?"},
+                {"Иди нахуй, крипер!", "Иди нафиг, крипер!"}, {"Пиздец, крипер.", "Капец, крипер."}, {"Охуенный дом.", "Офигенный дом."},
+                {"Ёбаный скелет!", "Долбаный скелет!"}, {"Какая-то хуйня.", "Какая-то фигня."}, {"Меня это заебало.", "Меня это задолбало."},
+                {"Вот мудак этот крипер.", "Вот дурак этот крипер."}, {"БЛЯТЬ, упал.", "БЛИН, упал."}, {"Мне похуй на дождь.", "Мне пофиг на дождь."},
+                {"Я заебался копать.", "Я задолбался копать."}, {"Бляяя, лава рядом!", "Блин, лава рядом!"}, {"Блят, крипер сзади!", "Блин, крипер сзади!"},
+                {"Ебучий крипер сзади!", "Вонючий крипер сзади!"}, {"Там дохуя зомби, не лезь!", "Там дофига зомби, не лезь!"}, {"Ни хуя не вижу.", "Нифига не вижу."},
+                {"Хули ты стоишь?", "Чего ты стоишь?"}, {"Эта сука взорвала дом.", "Эта зараза взорвала дом."}, {"Эти суки меня окружили.", "Эти заразы меня окружили."},
+                {"Убью эту суку!", "Убью эту заразу!"}, {"Бл*ть, упал.", "Блин, упал."}, {"Ёб твою мать, крипер!", "Ёлки-палки, крипер!"},
+                // Latin look-alikes read the same on screen.
+                {"Бля, xуйня вышла.", "Блин, фигня вышла."}};
+        for (String[] pair : pairs) {
+            String said = CompanionDecency.clean(pair[0], false);
+            h.assertTrue(said.equals(pair[1]), "«" + pair[0] + "» became «" + said + "»");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSwearWithNoMildWordTakesOnlyItsSentence(GameTestHelper h) {
+        for (String bad : new String[]{"Пиздуй отсюда.", "Они выебываются.", "Опять проебали кирку.", "Хуярь скелета!", "Распиздяй ты.", "Подзаебался я.", "Сьебался зомби.", "Х*й там."}) {
+            String said = CompanionDecency.clean("Лава рядом. " + bad, false);
+            h.assertTrue(said.equals("Лава рядом."), "Passed: " + said);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aWarningOfOneSentenceIsNeverSilenced(GameTestHelper h) {
+        String said = CompanionDecency.clean("Уёбывай, крипер сзади!", false);
+        h.assertTrue(said.equals("Крипер сзади!"), "Said: «" + said + "»");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void ordinaryWordsStayAsTheyAre(GameTestHelper h) {
+        for (String good : new String[]{"Подстрахую тебя у лавы.", "Художник из меня худой.", "Бляха на ремне.", "Мандарины и хлеб.", "Небо чистое, тебе видно?",
+                "Сук на дереве, сучок и сучья.", "Психую у костра.", "Похудел без еды.", "Требуется железо.", "Учебный бой, себе потребуется щит.",
+                "Мудрый житель.", "Сухарь и сухой куст.", "Блин, капец как темно.", "Ухудшилось.", "Колебался у обрыва.", "Мебель в доме.", "Рубль и рублю дуб.",
+                "Употреблять в пищу.", "Оскорблять не буду.", "Стебель бамбука.", "Обрубаю сухие суки.", "Слез с сука на землю.", "Блямба на стене.", "Подебоширить бы.", "**Хлеб** и *блок*."})
+            h.assertTrue(CompanionDecency.clean(good, false).equals(good), "Changed: " + CompanionDecency.clean(good, false));
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void withTheSwitchOnNothingChangesAndASlurIsCutEitherWay(GameTestHelper h) {
+        h.assertTrue(OpenRouterConfig.SWEARING.getDefault(), "The switch does not open on");
+        String words = "Бля, заебись копнули!";
+        h.assertTrue(CompanionDecency.clean(words, true).equals(words), "Swearing was softened with the switch on");
+        for (boolean swearing : new boolean[]{true, false})
+            h.assertTrue(CompanionDecency.clean("Ладно. Темно, как у негра в заднице.", swearing).equals("Ладно."), "A slur passed, swearing " + swearing);
+        h.succeed();
+    }
+
+    /** The lowest level asks for none, so neither its own line nor the teasing one may teach him a swear word. */
+    @GameTest(template = "empty")
+    public static void thePromptOfTheSwitchOffHoldsNoSwearing(GameTestHelper h) {
+        var player = Map.of(CompanionPersonality.Trait.SWEARING, 2, CompanionPersonality.Trait.TEASE, 0);
+        String off = OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша", player, false);
+        h.assertTrue(off.contains("Не матерись совсем") && !SWEAR.matcher(off).find(), "The prompt still teaches swearing: " + off);
+        // The default wishes themselves say «матерись естественно»: the switch speaks after them.
+        String usual = OpenRouterClient.buildPersona(OpenRouterConfig.PERSONALITY.getDefault(), "Гоша", player, false);
+        h.assertTrue(usual.indexOf("Игрок выключил мат") > usual.indexOf("матерись"), "The switch does not have the last word: " + usual);
+        h.assertTrue(CompanionPersonality.spoken(player, true).equals(player), "The switch on changed his character");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void hisReadyLineAboutTheHouseIsSoftenedToo(GameTestHelper h) {
+        String ready = CompanionDialogue.summarize(List.of(new PlannedAction("build_house", 0, 1)), "Дом построен.");
+        String said = CompanionDecency.clean(ready, false);
+        h.assertTrue(!SWEAR.matcher(said).find() && said.startsWith("Дом готов"), "Said: " + said);
+        h.succeed();
+    }
+}

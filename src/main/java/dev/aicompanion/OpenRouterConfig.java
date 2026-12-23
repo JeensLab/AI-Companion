@@ -56,6 +56,10 @@ public final class OpenRouterConfig {
             .comment("Listen to the normal Minecraft chat: a message that names the companion goes into his own chat and is answered as an address to him. Off: the normal chat is not heard.")
             .translation("config.aicompanion.listen_normal_chat")
             .define("listenNormalChat", true);
+    public static final ModConfigSpec.BooleanValue SWEARING = BUILDER
+            .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead (or its sentence is dropped).")
+            .translation("config.aicompanion.swearing")
+            .define("swearing", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
