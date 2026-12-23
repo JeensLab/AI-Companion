@@ -140,6 +140,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             if (status == CompanionTaskQueue.Status.QUEUED) sortingNotice.accept("Сортировка в очереди. Сначала закончу текущее дело.");
             if (status == CompanionTaskQueue.Status.RUNNING) sortingNotice.accept("Проверю сундуки.");
         }
+        // Asked for a thing while at something else: it comes after, and he says so at once.
+        if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
+            sortingNotice.accept("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.");
         return task.completion();
     }
 

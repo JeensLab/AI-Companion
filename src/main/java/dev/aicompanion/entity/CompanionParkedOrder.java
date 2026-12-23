@@ -9,7 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 
 /**
  * The rest of a dig that an urgent order of the player (come, wait, protect) put aside, issue #105. He does the order; once he follows
- * the player again and is free, he digs what was left, once. A stop, a cancel or another work order drops it. The job that was
+ * the player again and is free, he digs what was left, once. A stop, a cancel or another work order but a hand-over drops it. The job that was
  * interrupted ends as always; what is left is server work without a task of its own.
  * <p>The same order in a plan of several steps puts the rest of the plan aside instead (deferred plan): it waits for «продолжай», with the
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
@@ -221,10 +221,11 @@ final class CompanionParkedOrder {
         return List.copyOf(steps);
     }
 
-    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
+    /** Any work order but the walk to the player and a hand-over replaces the rest: said once, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || action.equals("give_items")
+                || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
         if (plan != null) {
             owner.autonomySay("Отложенное поручение отменяю.", false);
