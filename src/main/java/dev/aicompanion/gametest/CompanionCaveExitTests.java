@@ -324,7 +324,8 @@ public final class CompanionCaveExitTests {
 
         void followToExit(long id, int surfaceY, boolean crowdStairs, Runnable verify) {
             long[] stoppedAtLip = {-1};
-            boolean[] askedForRoom = {false}, crowding = {false};
+            boolean[] askedForRoom = {false};
+            Vec3[] held = {null};
             int[] stepsBack = {0};
             h.onEachTick(() -> {
                 BlockPos target = guide.blockPosition();
@@ -345,11 +346,16 @@ public final class CompanionCaveExitTests {
                             "The guide never asked the crowding player to clear his step");
                     verify.run();
                     h.succeed();
-                } else if (crowdStairs && !askedForRoom[0] && (crowding[0] || relative(target).getY() >= END.getY() + 2
-                        && guide.distanceToSqr(owner) <= 4 && standable(target))) {
-                    // Stand on the guide's step until he asks for room, then follow the same route as a waiting player.
-                    crowding[0] = true;
-                    owner.teleportTo(target.getX() + .5, target.getY(), target.getZ() + .5);
+                } else if (crowdStairs && !askedForRoom[0] && (held[0] != null || relative(target).getY() >= END.getY() + 2
+                        && !atExit(target, surfaceY) && guide.onGround() && guide.distanceToSqr(owner) <= 4 && standable(target))) {
+                    // Stand on the guide's step until he asks for room, then follow the same route as a waiting player. The test holds him
+                    // there: on a walled stair the two no longer shove each other, and he walked out to the exit with the player on his step.
+                    if (held[0] == null) held[0] = guide.position();
+                    guide.teleportTo(held[0].x, held[0].y, held[0].z);
+                    guide.setDeltaMovement(Vec3.ZERO);
+                    guide.setOnGround(true);
+                    BlockPos step = BlockPos.containing(held[0]);
+                    owner.teleportTo(step.getX() + .5, step.getY(), step.getZ() + .5);
                 } else if (h.getTick() % 4 == 0) {
                     if (stepsBack[0] > 0) {
                         BlockPos back = nextStep(owner.blockPosition(), h.absolutePos(END));

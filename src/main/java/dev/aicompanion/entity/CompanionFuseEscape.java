@@ -128,8 +128,8 @@ final class CompanionFuseEscape {
             BlockPos cell = queue.poll();
             int taken = steps.get(cell);
             if (taken == DEPTH) continue;
-            for (Direction side : SIDES) {
-                BlockPos next = move(level, cell, side);
+            for (int i = cell == start ? -1 : 0; i < SIDES.length; i++) {
+                BlockPos next = i < 0 ? under(level, start) : move(level, cell, SIDES[i]);
                 Vec3 foot = next == null ? null : Vec3.atBottomCenterOf(next);
                 // Of two ways as short to a cell, the one through the cell farther from the creepers: the first step of a way to the side
                 // need not close on one behind him that the end of it is far from.
@@ -149,6 +149,24 @@ final class CompanionFuseEscape {
         index = 0;
         holding = cells.isEmpty() && !bestScore.exposed();
         clears = !bestScore.exposed() || bestScore.gap() >= CompanionCreeperGuard.SAFE_GAP;
+    }
+
+    /**
+     * On the edge of a hole, with his middle over it, the first step is straight down into it. By the steps to the side alone the way led back
+     * on to the edge and in again, a tick each, until the blast (run h2c-s314159 lava: over the open top of his own stairs, dead at full health).
+     * Not where something in his own cell holds him (a slab over a room), and not on to a ledge with a deep fall past it on any side.
+     */
+    private BlockPos under(ServerLevel level, BlockPos start) {
+        if (!owner.onGround() || !CompanionShaftPlan.open(level, start) || CompanionExpeditionLedge.stands(owner, level, start.getX() + .5, start.getY(), start.getZ() + .5)) return null;
+        for (int down = 1; down <= MAX_DROP; down++) {
+            BlockPos to = start.below(down);
+            if (!CompanionShaftPlan.open(level, to)) return null;
+            if (!CompanionExpeditionLedge.stands(owner, level, to.getX() + .5, to.getY(), to.getZ() + .5)) continue;
+            if (CompanionLavaExit.beside(level, to)) return null;
+            for (Direction side : SIDES) if (brink(level, to, side)) return null;
+            return to;
+        }
+        return null;
     }
 
     /**

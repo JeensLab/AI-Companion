@@ -650,7 +650,7 @@ public final class OpenRouterClient {
                 + "цветной бетонный порошок и чужие постройки. Заказ гравия считает только гравий: выпавший кремень остаётся в сумке. Песок — сырьё для стекла: «сделай стекло» — gather_loose с песком, потом smelt_items с minecraft:sand. "
                 + "gather_loose с item=minecraft:flint — кремень: копаешь гравий, пока в сумке не будет N кремня; выкопанный гравий ставишь из сумки на место и копаешь снова. count 1–8 за шаг, без числа — 2; больше 8 — несколькими шагами. "
                 + "farm_crops — сделать грядки и посадить культуру, как игрок с мотыгой: item — что сажать (minecraft:wheat_seeds — пшеница, minecraft:carrot, minecraft:potato, minecraft:beetroot_seeds, minecraft:pumpkin_seeds — тыква, minecraft:melon_seeds — арбуз; без item — пшеница), "
-                + "count — сколько клеток грядок, 1–16 («огород», «грядки», «ферма» без числа — 8). Ищет землю или траву не дальше 4 блоков от воды рядом с игроком, иначе грядка пересохнет; воду не создаёт: если воды рядом нет, честно скажет и ничего не тронет. "
+                + "count — сколько клеток грядок, 1–16 («огород», «грядки», «ферма» без числа — 8; «посади всю пшеницу», «посади всю морковь» — 0: всё, что есть в сумке из этой культуры, сколько хватит земли у воды; «посади всё» — item=all, «посади все семена» — item=seeds, оба с count 0: все культуры из сумки по очереди, одним шагом). Ищет землю или траву не дальше 4 блоков от воды рядом с игроком, иначе грядка пересохнет; воду не создаёт: если воды рядом нет, честно скажет и ничего не тронет. "
                 + "Мотыгу берёт свою или делает деревянную (с камнем в сумке — каменную; при нехватке дерева сам рубит), вскапывает землю с замахами и износом мотыги, сажает семена из сумки. Семена пшеницы, если их нет, собирает с травы; морковь, картофель и семена свёклы сажает только те, что есть в сумке (иначе скажет, чего не хватает). Тыкву и арбуз сажает стеблями через ряд, чтобы рядом с каждым осталась земля под плод; семян мало — сам делает их из тыквы или ломтиков арбуза в сумке. "
                 + "Урожай растёт игровое время: сразу после посадки собирать нечего, сбор — отдельная просьба потом. ";
         return first
@@ -1106,6 +1106,11 @@ public final class OpenRouterClient {
      */
     private static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
                                                       boolean dropReasoning) {
+        return post(endpoint, body, withTools, trace, dropReasoning, clientSetting(OpenRouterConfig.API_KEY).trim());
+    }
+
+    static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
+                                              boolean dropReasoning, String key) {
         boolean responses = isOpenAi(endpoint);
         JsonObject sent = wireBody(endpoint, body, dropReasoning);
         HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
@@ -1113,8 +1118,10 @@ public final class OpenRouterClient {
                 // with one message instead of whichever of two timers fired first.
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
-        String key = clientSetting(OpenRouterConfig.API_KEY).trim();
-        if (!key.isEmpty() && sendsKey(endpoint, key)) builder.header("Authorization", "Bearer " + key);
+        if (!key.isEmpty() && sendsKey(endpoint, key)) {
+            if (!(keyRequired(endpoint) ? ProviderKey.valid(key) : ProviderKey.validForOwnServer(key))) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
+            builder.header("Authorization", "Bearer " + key);
+        }
         String withheld = withheldKeyNote(endpoint, key);
         HttpRequest request = builder.build();
         String service = service(endpoint);
@@ -1211,7 +1218,7 @@ public final class OpenRouterClient {
         count.addProperty("type", "integer");
         count.addProperty("minimum", 0);
         count.addProperty("maximum", 640);
-        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — штуки, 1–640.");
+        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — штуки, 1–640; для farm_crops 0 — все семена этой культуры из сумки.");
         itemProperties.add("count", count);
         JsonObject itemId = new JsonObject();
         itemId.addProperty("type", "string");

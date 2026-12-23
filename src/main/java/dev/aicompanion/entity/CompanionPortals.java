@@ -76,13 +76,13 @@ final class CompanionPortals {
 
     /** The walk to this portal on an order, with the player staying where he is; the errand's work drives it (CompanionErrand). */
     void goTo(ServerLevel level, BlockPos foot) {
-        // Fresh from a crossing the game keeps him from the portal for as long as he stands in it; an order is no bounce.
-        c.setPortalCooldown(0);
         walkTo(level, foot);
         ordered = true;
     }
 
     private void walkTo(ServerLevel level, BlockPos taken) {
+        // Fresh from a crossing the game keeps him from the portal for as long as he stands in it; a walk into one is no bounce.
+        c.setPortalCooldown(0);
         portal = taken;
         entry = entry(level, taken);
         giveUpAt = level.getGameTime() + PATIENCE_TICKS;
@@ -91,7 +91,8 @@ final class CompanionPortals {
 
     void tick(ServerLevel level) {
         ServerPlayer owner = c.ownerId == null ? null : level.getServer().getPlayerList().getPlayer(c.ownerId);
-        boolean playerHere = owner != null && owner.level() == level;
+        // Through the End's exit for the first time he watches the credits: out of the world, though his player still says he is in it.
+        boolean playerHere = owner != null && owner.level() == level && !owner.wonGame;
         if (owner == null || playerHere) {
             playerSeen = owner == null ? null : owner.blockPosition();
             if (owner != null) lastHere = owner.blockPosition();
