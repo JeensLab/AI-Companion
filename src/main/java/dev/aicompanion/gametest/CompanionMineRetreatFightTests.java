@@ -297,6 +297,8 @@ public final class CompanionMineRetreatFightTests {
         CompanionEntity c = armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         List<Zombie> zombies = crowdOnHisStairs(h, c, stairs);
+        // No column of blocks: it took the turn as the retreat turned to rest, from it he killed all four, and after the trip it hides the walk down.
+        c.setHighGround(false);
         start(h, c, 1);
         long begun = h.getTick();
         long[] ended = {-1};
@@ -322,7 +324,6 @@ public final class CompanionMineRetreatFightTests {
                     if (c.getHealth() > LOW) c.setHealth(LOW);
                     lowest[0] = c.getBlockY();
                 }
-                // On his column of blocks he waits the crowd out (CompanionHighGround): the trip may take longer than the test above allows.
                 h.assertTrue(h.getTick() - begun < TRIP_TICKS, "The trip did not end in time" + trace);
                 return;
             }

@@ -82,6 +82,7 @@ public final class CompanionMemoryFlow {
 
     /** A line of the player; {@code route} is what the local parser made of it, and the memory commands are not part of the talk. */
     public static void playerSaid(String text, String route) {
+        CompanionGoOnMark.heard();
         if (route != null && MEMORY_COMMANDS.contains(route)) return;
         if (!record(true, text)) return;
         boolean due = false;

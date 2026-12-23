@@ -236,7 +236,8 @@ public final class CompanionAgenda {
         }
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false;
         data.setDirty();
-        return CompanionActionResult.accepted("Продолжаю: " + title + ".");
+        // The goal waits for one world (tick): «продолжаю» would not be true across two.
+        return CompanionActionResult.accepted(c.level() == player.level() ? "Продолжаю: " + title + "." : "Продолжу «" + title + "», когда окажемся в одном мире.");
     }
 
     /**

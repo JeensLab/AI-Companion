@@ -46,6 +46,7 @@
   "config.aicompanion.make_room": "Steps out of the way",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.chop_help": "Help with chopping",
   "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
   "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
@@ -62,5 +63,7 @@
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Saplings where trees were felled",
   "config.aicompanion.right_tool_for_block": "Break blocks with the right tool",
-  "config.aicompanion.players_chests": "Store in the player's chests"
+  "config.aicompanion.build_way": "Build a way to what he cannot walk to",
+  "config.aicompanion.players_chests": "Store in the player's chests",
+  "config.aicompanion.thinking_sound": "«Hm» while thinking"
 }
