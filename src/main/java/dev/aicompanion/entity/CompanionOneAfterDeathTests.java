@@ -115,7 +115,7 @@ public final class CompanionOneAfterDeathTests {
         CompanionEntity late = respawnedWithUnloaded(h, lateOwner);
         h.startSequence()
                 .thenExecuteAfter(100, () -> load(h, soon, soonOwner, 6.5, 16.5))
-                .thenExecuteAfter(40, () -> h.assertTrue(soon.activeWorkId() > 0, "Did not come to the respawned player"))
+                .thenWaitUntil(() -> h.assertTrue(soon.distanceTo(soonOwner) < 6 && soon.isFollowing(), "Did not come to the respawned player"))
                 .thenExecuteAfter(500, () -> load(h, late, lateOwner, 20.5, 16.5))
                 .thenExecuteAfter(40, () -> h.assertTrue(late.activeWorkId() == 0 && !late.isFollowing(), "An old order to come lifted «жди»"))
                 .thenSucceed();
