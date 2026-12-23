@@ -106,6 +106,7 @@ public final class CompanionMineClimbOutTests {
         BlockPos stand = c.mineSite().stands().get(0);
         climb(h, c, stand, result -> {
             h.assertTrue(!result.success() && result.message().contains("путь наверх закрыт"), "The climb out of bedrock ended: " + result.message() + " | " + report(c));
+            h.assertTrue(!result.message().contains("дерева"), "Sent up for diamonds or wood, he speaks of wood only: " + result.message());
             h.assertTrue(c.getBlockY() < h.absolutePos(new BlockPos(0, PIT_TOP + 1, 0)).getY(), "He left a pit of bedrock | " + report(c));
         });
     }
