@@ -1,15 +1,24 @@
 package dev.aicompanion.entity;
 
+import com.mojang.authlib.GameProfile;
 import dev.aicompanion.AICompanionMod;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -35,6 +44,9 @@ public final class CompanionOneAfterDeathTests {
         respawned.restoreFrom(player, false);
         CompoundTag kept = respawned.getPersistentData();
         for (String key : KEYS) h.assertTrue(data.get(key).equals(kept.get(key)), "Lost at respawn: " + key);
+        ServerPlayer fromTheEnd = mock(h);
+        fromTheEnd.restoreFrom(player, true);
+        for (String key : KEYS) h.assertTrue(data.get(key).equals(fromTheEnd.getPersistentData().get(key)), "Lost on the way out of the End: " + key);
         try {
             h.getLevel().getServer().getCommands().getDispatcher().execute("companion follow", respawned.createCommandSourceStack());
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { h.fail(e.getMessage()); }
@@ -65,7 +77,10 @@ public final class CompanionOneAfterDeathTests {
     public static void waitsWhileThePlayerIsDeadOrOverNothing(GameTestHelper h) {
         basin(h, 10, 22, 1, Blocks.LAVA);
         for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(16, y, 16), Blocks.STONE);
-        ServerPlayer owner = owner(h, 16.5, 4, 16.5);
+        boolean[] spectator = {false};
+        ServerPlayer owner = spectator(h, spectator);
+        Vec3 start = h.absoluteVec(new Vec3(16.5, 4, 16.5));
+        owner.teleportTo(start.x, start.y, start.z);
         owner.setHealth(0);
         fallen(h, owner);
         h.startSequence()
@@ -77,11 +92,75 @@ public final class CompanionOneAfterDeathTests {
                 })
                 .thenExecuteFor(25, () -> h.assertTrue(owned(h, owner) == null, "Came back into the air over lava"))
                 .thenExecute(() -> {
+                    String said = summon(h, owner);
+                    h.assertTrue(said.contains("вернётся") && owned(h, owner) == null, "Summon while he waits said: " + said);
+                    spectator[0] = true;
                     Vec3 pillar = h.absoluteVec(new Vec3(16.5, 4, 16.5));
                     owner.teleportTo(pillar.x, pillar.y, pillar.z);
                 })
+                .thenExecuteFor(25, () -> h.assertTrue(owned(h, owner) == null, "Came back to a spectator"))
+                .thenExecute(() -> spectator[0] = false)
                 .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "Never came back to a safe player"))
                 .thenSucceed();
+    }
+
+    /** The order to come after a respawn is forgotten: a companion whose chunk loads much later keeps to «жди». */
+    // A batch of its own: other tests clear the happenings (and with them this order) while they run.
+    @GameTest(template = "tall_tree", timeoutTicks = 800, batch = "companion_rejoin")
+    public static void comesAfterARespawnOnlyForAWhile(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        ServerPlayer soonOwner = owner(h, 6.5, 1, 6.5);
+        ServerPlayer lateOwner = owner(h, 20.5, 1, 6.5);
+        CompanionEntity soon = respawnedWithUnloaded(h, soonOwner);
+        CompanionEntity late = respawnedWithUnloaded(h, lateOwner);
+        h.startSequence()
+                .thenExecuteAfter(100, () -> load(h, soon, soonOwner, 6.5, 16.5))
+                .thenExecuteAfter(40, () -> h.assertTrue(soon.activeWorkId() > 0, "Did not come to the respawned player"))
+                .thenExecuteAfter(500, () -> load(h, late, lateOwner, 20.5, 16.5))
+                .thenExecuteAfter(40, () -> h.assertTrue(late.activeWorkId() == 0 && !late.isFollowing(), "An old order to come lifted «жди»"))
+                .thenSucceed();
+    }
+
+    /** The player respawns while the chunk of his companion is not loaded: he is registered, but not in the world yet. */
+    private static CompanionEntity respawnedWithUnloaded(GameTestHelper h, ServerPlayer owner) {
+        CompanionEntity companion = AICompanionMod.COMPANION.get().create(h.getLevel());
+        owner.getPersistentData().putUUID(KEYS[0], companion.getUUID());
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(owner, false));
+        return companion;
+    }
+
+    private static void load(GameTestHelper h, CompanionEntity companion, ServerPlayer owner, double x, double z) {
+        companion.setOwnerId(owner.getUUID());
+        companion.setFollowing(false);
+        Vec3 at = h.absoluteVec(new Vec3(x, 1, z));
+        companion.setPos(at);
+        h.getLevel().addFreshEntity(companion);
+    }
+
+    private static String summon(GameTestHelper h, ServerPlayer owner) {
+        StringBuilder said = new StringBuilder();
+        CommandSource ear = new CommandSource() {
+            @Override public void sendSystemMessage(Component message) { said.append(message.getString()); }
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        };
+        try { h.getLevel().getServer().getCommands().getDispatcher().execute("companion summon", owner.createCommandSourceStack().withSource(ear)); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { h.fail(e.getMessage()); }
+        return said.toString();
+    }
+
+    /** The game test's mock player never is a spectator: this one is when told. */
+    private static ServerPlayer spectator(GameTestHelper h, boolean[] on) {
+        var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "test-mock-player"), false);
+        ServerPlayer player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation()) {
+            @Override public boolean isSpectator() { return on[0]; }
+            @Override public boolean isCreative() { return true; }
+        };
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return alone(h, player);
     }
 
     /** The counter-cases: on open ground as before; swimming, into the water by the player; in the saddle, onto the ground by the horse. */
@@ -131,7 +210,10 @@ public final class CompanionOneAfterDeathTests {
 
     /** A mock player without the companion his login made at the world's spawn. */
     private static ServerPlayer mock(GameTestHelper h) {
-        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        return alone(h, h.makeMockServerPlayerInLevel());
+    }
+
+    private static ServerPlayer alone(GameTestHelper h, ServerPlayer player) {
         for (CompanionEntity made = owned(h, player); made != null; made = owned(h, player)) made.discard();
         for (String key : KEYS) player.getPersistentData().remove(key);
         return player;
