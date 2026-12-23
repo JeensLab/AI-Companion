@@ -57,6 +57,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_hers") public static void afterHers(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_lob") public static void afterLob(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_aim") public static void afterAim(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_nobow") public static void afterNobow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_own") public static void afterOwn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_quiet") public static void afterQuiet(ServerLevel level) { clean(level); }
@@ -391,6 +392,28 @@ public final class CompanionEndCrystalTests {
         shootTheWorkedOutFlight(h, crystal);
     }
 
+    /** Twenty blocks away, only pitches between 83 and 84 degrees clear the pillar and come down on the crystal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_flight")
+    public static void theLobBetweenWholeDegreesHitsTheCrystal(GameTestHelper h) {
+        arena(h);
+        shootTheWorkedOutFlight(h, onPillar(h, 4, 27), 6.5);
+    }
+
+    /** The same lob with his own bow, including the bow's spread. Standing still rules out a walk to an easier angle. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "crystal_aim")
+    public static void threeArrowsAreEnoughForAWidePillarTwentyBlocksAway(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 4, 27);
+        dragon(h, GROUND + 30, -20.5);
+        CompanionEntity companion = archer(h, 16, 6);
+        companion.setFollowing(false);
+        h.succeedWhen(() -> {
+            int spent = 16 - count(companion, Items.ARROW);
+            h.assertTrue(crystal.isRemoved(), "The crystal still stands after " + spent + " arrows");
+            h.assertTrue(spent >= 1 && spent <= 3, "Arrows spent: " + spent);
+        });
+    }
+
     /** A wide pillar hides the crystal from below: only an arrow sent high over its edge comes down on it. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_flight")
     public static void overAWidePillarTheArrowGoesHighAndComesDownOnIt(GameTestHelper h) {
@@ -419,7 +442,11 @@ public final class CompanionEndCrystalTests {
     }
 
     private static void shootTheWorkedOutFlight(GameTestHelper h, EndCrystal crystal) {
-        Vec3 from = h.absoluteVec(new Vec3(16.5, GROUND + 2.5, 4.5));
+        shootTheWorkedOutFlight(h, crystal, 4.5);
+    }
+
+    private static void shootTheWorkedOutFlight(GameTestHelper h, EndCrystal crystal, double z) {
+        Vec3 from = h.absoluteVec(new Vec3(16.5, GROUND + 2.5, z));
         CompanionArrowFlight.Flight flight = CompanionArrowFlight.toward(h.getLevel(), from, crystal.getBoundingBox());
         h.assertTrue(flight != null, "No flight to the crystal");
         Arrow arrow = new Arrow(h.getLevel(), from.x, from.y, from.z, new ItemStack(Items.ARROW), null);
