@@ -49,8 +49,8 @@ public final class CompanionEvents {
     /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
     public static void onClone(PlayerEvent.Clone event) {
         CompoundTag old = event.getOriginal().getPersistentData(), data = event.getEntity().getPersistentData();
-        for (String key : new String[]{CANONICAL_COMPANION, "aicompanion:last_chunk", "aicompanion:last_dimension", "aicompanion:chunk_loading_enabled"})
-            if (old.contains(key)) data.put(key, old.get(key).copy());
+        // All of the mod's own: the registration, and what the player switched off.
+        for (String key : old.getAllKeys()) if (key.startsWith("aicompanion:")) data.put(key, old.get(key).copy());
     }
 
     public static void onEntityJoin(EntityJoinLevelEvent event) {

@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -40,10 +41,12 @@ public final class CompanionOneAfterDeathTests {
         data.putLong(KEYS[1], 42L);
         data.putString(KEYS[2], "minecraft:the_nether");
         data.putBoolean(KEYS[3], false);
+        data.putBoolean("aicompanion:activity_offers_disabled", true);
         ServerPlayer respawned = mock(h);
         respawned.restoreFrom(player, false);
         CompoundTag kept = respawned.getPersistentData();
         for (String key : KEYS) h.assertTrue(data.get(key).equals(kept.get(key)), "Lost at respawn: " + key);
+        h.assertTrue(kept.getBoolean("aicompanion:activity_offers_disabled"), "A setting of the player was lost at respawn");
         ServerPlayer fromTheEnd = mock(h);
         fromTheEnd.restoreFrom(player, true);
         for (String key : KEYS) h.assertTrue(data.get(key).equals(fromTheEnd.getPersistentData().get(key)), "Lost on the way out of the End: " + key);
@@ -190,6 +193,52 @@ public final class CompanionOneAfterDeathTests {
             h.assertTrue(first[1].distanceTo(walker.position().add(1, 0, 1)) < .5, "Not beside the walker: " + first[1]);
             h.assertTrue(first[2].distanceTo(horse.position()) < 2 && Math.abs(first[2].y - horse.getY()) < .2, "Not by the horse: " + first[2]);
         });
+    }
+
+    /** A swimmer under a low roof fits, the companion does not: he waits and comes once the player is in the open. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void waitsUnderALowRoofForOpenWater(GameTestHelper h) {
+        roofedPool(h);
+        ServerPlayer owner = owner(h, 13.5, 1, 16.5);
+        owner.setPose(Pose.SWIMMING);
+        owner.setSwimming(true);
+        fallen(h, owner);
+        h.startSequence()
+                .thenExecuteFor(65, () -> h.assertTrue(owned(h, owner) == null, "Came back under the roof"))
+                .thenExecute(() -> {
+                    Vec3 open = h.absoluteVec(new Vec3(20.5, 1, 16.5));
+                    owner.teleportTo(open.x, open.y, open.z);
+                })
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "Never came back in the open"))
+                .thenExecuteFor(20, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
+    /** At the edge of the roof there is open water one block off: he comes there at once, not into the stone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void returnsIntoTheOpenWaterBesideARoof(GameTestHelper h) {
+        roofedPool(h);
+        ServerPlayer owner = owner(h, 17.5, 1, 16.5);
+        owner.setPose(Pose.SWIMMING);
+        owner.setSwimming(true);
+        fallen(h, owner);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "He has not come back"))
+                .thenExecute(() -> h.assertTrue(owned(h, owner).position().distanceTo(owner.position()) < 1.5,
+                        "Not by the player: " + owned(h, owner).position()))
+                .thenExecuteFor(20, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
+    /** One block of water, the western half of it under stone. */
+    private static void roofedPool(GameTestHelper h) {
+        basin(h, 10, 22, 1, Blocks.WATER);
+        for (int x = 10; x <= 17; x++) for (int z = 10; z <= 22; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+    }
+
+    private static void assertUnhurt(GameTestHelper h, CompanionEntity back) {
+        h.assertTrue(back != null && !back.isInWall() && back.getHealth() == back.getMaxHealth(),
+                back == null ? "He is gone" : "In the stone: " + back.position() + ", health " + back.getHealth());
     }
 
     /** A square pool with glass round it, on bedrock: the walls at its edges, the fluid inside up to the given height. */
