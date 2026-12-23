@@ -30,7 +30,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, ON_STAIRS = 6, BACK_TICKS = 900;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, ON_STAIRS = 6, HURT = 15, TWO_LOOKS = 20, BACK_TICKS = 900;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
 
     /**
@@ -538,12 +538,22 @@ public final class CompanionDangerCaveTests {
      * of it. With nothing to rest for it ended the trip on the spot, under the ground, among them (review of PR #457 on baac4161d).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void aFireInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { soundInACrowd(h, c -> c.setRemainingFireTicks(ALARM_TICKS)); }
+    public static void aFireInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { crowdWithNoWayUp(h, c -> c.setRemainingFireTicks(ALARM_TICKS), false); }
 
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void aCaveTooDangerousInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { soundInACrowd(h, CompanionDangerCaveTests::caveTooDangerous); }
+    public static void aCaveTooDangerousInACrowdWithNoWayUpDoesNotEndASoundMansTrip(GameTestHelper h) { crowdWithNoWayUp(h, CompanionDangerCaveTests::caveTooDangerous, false); }
 
-    private static void soundInACrowd(GameTestHelper h, Consumer<CompanionEntity> danger) {
+    /**
+     * The same, hurt: he rests in their midst first, and one of the six is dead by the time he is fit again. Five are no crowd twice his gear, and the trip ended among
+     * them (second review of PR #457, 0a5cabcfb).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aFireInACrowdThinnedWhileHeRestsDoesNotEndAHurtMansTrip(GameTestHelper h) { crowdWithNoWayUp(h, c -> c.setRemainingFireTicks(ALARM_TICKS), true); }
+
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCaveTooDangerousInACrowdThinnedWhileHeRestsDoesNotEndAHurtMansTrip(GameTestHelper h) { crowdWithNoWayUp(h, CompanionDangerCaveTests::caveTooDangerous, true); }
+
+    private static void crowdWithNoWayUp(GameTestHelper h, Consumer<CompanionEntity> danger, boolean hurt) {
         Walled w = walled(h);
         CompanionEntity c = w.c;
         List<Zombie> zombies = new ArrayList<>();
@@ -552,8 +562,11 @@ public final class CompanionDangerCaveTests {
             if (wakes(h, w)) {
                 proof(c);
                 h.assertTrue(c.getHealth() >= c.getMaxHealth(), "SETUP: not sound" + where(h, c));
+                if (hurt) c.setHealth(HURT);
                 for (int k = 0; k < OVERWHELMING_CROWD; k++) {
-                    Zombie zombie = unkillable(weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + CROWD_OUT_OF_REACH, 0, k - 3)));
+                    Zombie zombie = weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + CROWD_OUT_OF_REACH, 0, k - 3));
+                    // A sound man's crowd stays whole; a hurt man's can be thinned, and only the scene does it.
+                    if (!hurt) unkillable(zombie);
                     stand(zombie);
                     zombies.add(zombie);
                 }
@@ -572,6 +585,18 @@ public final class CompanionDangerCaveTests {
             }
             if (back[0] < 0) {
                 h.assertTrue(h.getTick() - retreat[0] <= BACK_TICKS, "He rests in the crowd" + where(h, c));
+                // One dies as his rest begins; fit only once he has had a look at those left.
+                long rested = h.getTick() - retreat[0];
+                if (hurt && rested == 1) {
+                    c.clearFire();
+                    zombies.remove(0).kill();
+                }
+                if (hurt && rested <= TWO_LOOKS) c.setHealth(HURT);
+                if (hurt && rested == TWO_LOOKS + 1) {
+                    double[] scales = CompanionDanger.scales(c);
+                    h.assertTrue(stage.equals("RETREAT") && scales[1] > 0 && scales[1] < 2 * scales[0], "SETUP: not resting among fewer than twice his gear" + where(h, c));
+                    c.setHealth(c.getMaxHealth());
+                }
                 if (stage.equals("RETREAT")) return;
                 back[0] = h.getTick();
             }

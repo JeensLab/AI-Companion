@@ -209,8 +209,8 @@ public final class CompanionDanger {
         return crowdNear();
     }
 
-    /** An overwhelming crowd is close or coming, whatever sent him on the retreat he is in (CompanionExpeditionRetreat.rest). */
-    boolean amongCrowd() { return on && crowdNear() && overwhelming(); }
+    /** Foes are close or coming, whatever sent him on the retreat he is in (CompanionExpeditionRetreat.rest): not only twice his gear, since a crowd he has thinned while resting is still about him. */
+    boolean amongCrowd() { return on && crowdNear(); }
 
     /** No way up from this crowd (CompanionExpeditionRetreat.wayUp): no alarm and no holding off, the trip goes on by its own rules until nobody has been near for {@link #CALM_TICKS}. A wound still sends him up. */
     void standFast() {
