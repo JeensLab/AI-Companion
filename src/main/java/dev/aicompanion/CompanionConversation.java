@@ -34,6 +34,9 @@ public final class CompanionConversation {
     private int takenSerial, retriedSerial;
     private long takenSince;
     private final Deque<String> recent = new ArrayDeque<>();
+    private record JokeTopic(long tick, Set<String> words) {}
+    private final Deque<JokeTopic> jokes = new ArrayDeque<>();
+    private static final Pattern JOKE = Pattern.compile("(?U)\\b(?:анекдот|шутк|шуток|байк|прикол)\\p{L}*");
 
     /** Prefix the server puts on a HIGH event so the client can tell it from ordinary observations; it never reaches the model. */
     public static final String URGENT_MARK = "[!]";
@@ -108,7 +111,7 @@ public final class CompanionConversation {
     }
     public void setIntervalPercent(int percent) { intervalPercent = percent; }
     public void reset(long now, int jitter) {
-        recent.clear(); awaitingAnswer = false; unansweredQuestion = false; answerUntil = 0; observation = 0;
+        recent.clear(); jokes.clear(); awaitingAnswer = false; unansweredQuestion = false; answerUntil = 0; observation = 0;
         urgentSerial = 0; takenSerial = 0; retriedSerial = 0; nextOpportunity = now + gap(jitter, intervalPercent); talked(now, jitter); activity(now, jitter);
     }
     // Normal conversation needs a short pause, not another full initiative interval after every answer.
@@ -117,6 +120,7 @@ public final class CompanionConversation {
     /** The player's word or a topic of his own starts the pause before his next topic; remarks on events do not. */
     public void talked(long now, int jitter) { lastTalk = now; talkJitter = jitter; }
     public boolean ready(long now) {
+        expireJokes(now);
         if (awaitingAnswer && now >= answerUntil) awaitingAnswer = false;
         return now >= nextOpportunity && now >= quietUntil && !awaitingAnswer;
     }
@@ -202,7 +206,32 @@ public final class CompanionConversation {
         if (!urgent && text.chars().filter(c -> c == '?').count() > 1) return "too_many_questions";
         // An ignored question must not silence an urgent line either; its prompt still asks it to ask none.
         if (!urgent && !canAskQuestion() && text.contains("?")) return "unanswered_question";
+        if (!urgent && repeatsJoke(text)) return "repeat";
         return fresh(text) ? "" : "repeat";
+    }
+
+    private void expireJokes(long now) {
+        while (!jokes.isEmpty() && now - jokes.getFirst().tick() > dev.aicompanion.entity.CompanionJokeContext.RECENT_TICKS)
+            jokes.removeFirst();
+    }
+
+    // Match inflections such as «шахтёра» / «шахтёр» and «факелы» / «факелами».
+    // Require a joke cue on both lines so an ordinary tip about mining remains a tip.
+    private static Set<String> jokeWords(String normalized) {
+        if (!JOKE.matcher(normalized).find()) return Set.of();
+        Set<String> keys = new HashSet<>();
+        for (String word : normalized.split(" ")) {
+            if (word.length() >= 5 && !JOKE.matcher(word).matches()) keys.add(word.substring(0, 5));
+        }
+        return keys;
+    }
+
+    private boolean repeatsJoke(String text) {
+        if (jokes.isEmpty()) return false;
+        var keys = jokeWords(normalize(text));
+        if (keys.size() < 2) return false;
+        for (var joke : jokes) if (joke.words().stream().filter(keys::contains).limit(2).count() == 2) return true;
+        return false;
     }
 
     public boolean fresh(String text) {
@@ -223,7 +252,14 @@ public final class CompanionConversation {
     }
     private void delivered(String text, long now, int jitter, boolean trackQuestion) {
         if (text == null || text.isBlank()) return;
-        recent.addLast(normalize(text));
+        String normalized = normalize(text);
+        expireJokes(now);
+        var keys = jokeWords(normalized);
+        if (keys.size() >= 2) {
+            jokes.addLast(new JokeTopic(now, keys));
+            while (jokes.size() > 12) jokes.removeFirst();
+        }
+        recent.addLast(normalized);
         while (recent.size() > 12) recent.removeFirst();
         // Silence abandons the topic, never grants consent or invites another question.
         if (trackQuestion && text.contains("?")) { awaitingAnswer = true; unansweredQuestion = true; answerUntil = now + ANSWER_WAIT; }

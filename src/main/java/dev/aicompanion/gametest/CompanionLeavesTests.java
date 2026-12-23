@@ -1440,7 +1440,8 @@ public final class CompanionLeavesTests {
     public static void theShearsStayInHisHandWhileTheColumnComesDown(GameTestHelper h) {
         ground(h);
         BlockPos trunk = new BlockPos(18, GROUND + 1, 16);
-        for (int up = 0; up < 5; up++) h.setBlock(trunk.above(up), Blocks.OAK_LOG);
+        // The trunk reaches the crown layer: the ring of leaves touches the top log and does not decay in the scene.
+        for (int up = 0; up < 7; up++) h.setBlock(trunk.above(up), Blocks.OAK_LOG);
         var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1);
         List<BlockPos> crown = new java.util.ArrayList<>();
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {

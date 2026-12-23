@@ -151,7 +151,10 @@ final class CompanionRoomEntry {
         return !level.getBlockState(at).getValue(DoorBlock.OPEN);
     }
 
-    /** Hold the movement flags while the player is still taking shelter. Emergency goals can still take the flags. */
+    /**
+     * Hold the movement flags while the player is still taking shelter. Emergency goals can still take the flags, and a step out of the
+     * player's way (CompanionMakeRoom, of the same priority) is let through.
+     */
     static final class ShelterGoal extends Goal {
         private final CompanionEntity companion;
         private Room room;
@@ -176,7 +179,9 @@ final class CompanionRoomEntry {
         }
 
         /** A monster in the room is fought first (keepsFrom): the shelter gives the legs back until it is gone. */
-        @Override public boolean canUse() { return holding() && (companion.getTarget() == null || !companion.getTarget().isAlive()); }
+        @Override public boolean canUse() {
+            return holding() && !companion.makeRoom.pending() && (companion.getTarget() == null || !companion.getTarget().isAlive());
+        }
 
         @Override public void start() { companion.getNavigation().stop(); }
     }

@@ -207,8 +207,14 @@ final class CompanionBag {
      * starting point, never its result. One baseline per item, so a mine inside an obtain order counts the ore by its own
      * baseline and the ordered item by its own.
      */
-    public void beginObtain(String item) {
+    public void beginObtain(String item) { beginObtain(item, true, false); }
+
+    public void beginObtain(String item, boolean newOnly) { beginObtain(item, newOnly, false); }
+
+    public void beginObtain(String item, boolean newOnly, boolean keepBaseline) {
         String id = item == null ? "" : item;
+        if (!newOnly) { obtainBaselines.remove(id); return; }
+        if (keepBaseline && obtainBaselines.containsKey(id)) return;
         obtainBaselines.put(id, id.startsWith("#") ? groupCarried(id) : carriedCount(id));
     }
 

@@ -294,6 +294,9 @@ public final class CompanionMineSite {
     /** The air of the records the restarts replaced; empty in a save from before it was kept. */
     public Set<BlockPos> dug() { return Collections.unmodifiableSet(dug); }
 
+    /** Air he cut himself beside his stairs (a niche for a bench): his own, no cave to plug when a step is judged later. */
+    void ownAir(BlockPos cell) { if (entrance != null) remember(dug, cell.immutable(), MAX_DUG); }
+
     public void clear() {
         entrance = null;
         above.clear();
@@ -575,6 +578,19 @@ public final class CompanionMineSite {
     public BlockPos plug() { return plug; }
 
     public void plugged(BlockPos cell) { plug = cell == null ? null : cell.immutable(); }
+
+    /**
+     * The retreat's plug stands (it stays in the record until the next trip takes it out) and {@code pos} is below it in the mine's own column: within
+     * six blocks of a stand of his stairs or of a tunnel off their foot, the reach of a cave that opens onto them. The stairs run a block on for a block
+     * down, so a radius round the plug would cover only the first steps; anything farther off the mine, on lower ground say, is not shut out by the plug.
+     * The caller has seen that he is above the plug himself, in the Overworld, where the mine is.
+     */
+    boolean belowPlug(BlockPos pos) {
+        if (plug == null || pos.getY() >= plug.getY()) return false;
+        for (BlockPos stand : stands) if (stand.distSqr(pos) <= COLUMN_SQR) return true;
+        return nearTunnel(pos, COLUMN_SQR);
+    }
+    private static final int COLUMN_SQR = 36;
 
     /**
      * Cuts the staircase back to the stands whose three cells are all still open, from the entrance down, and forgets own
