@@ -52,6 +52,8 @@ public final class CompanionMineAllEndTests {
         CompanionEntity companion = flat(h);
         wall(h);
         List<BlockPos> coal = face(h, Blocks.COAL_ORE, 2, 2, 14, 16);
+        // Gold in sight: with none no pickaxe is wanted for it.
+        face(h, Blocks.GOLD_ORE, 2, 2, 19, 20);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         var plan = plan(h, companion, all("gold"), all("coal"));
         h.succeedWhen(() -> {

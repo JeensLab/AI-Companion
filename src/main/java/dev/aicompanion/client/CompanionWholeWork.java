@@ -74,7 +74,7 @@ final class CompanionWholeWork {
     private static final Pattern FURNACE = word("в (?:\\p{L}+ ){0,2}?печ\\p{L}*");
     /** What is left of a ban that names no object of its own: «не плавь», «его 5 штук не плавь». */
     private static final Pattern NO_OBJECT = Pattern.compile("(?: (?:\\d+|штук\\p{L}*|его|ее|их|этого|и))* ");
-    private static final String AMOUNT = "\\d+|пару|парочку|немножко|немного|чуть";
+    private static final String AMOUNT = "(?:штук[аи]? )?(?:\\d+|пару|парочку|немножко|немного|чуть|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять)(?: штук[аи]?)?";
     private static final String ASK = "Не понял, что с ", WAY = "Скажи одной фразой: «";
     /** Said when a ban with no order beside it drops every step: by the work it is said of. */
     static final String SMELT_STOPPED = "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».",
@@ -106,7 +106,7 @@ final class CompanionWholeWork {
         ordered = word("(?<!не )(?<!не надо )(?<!не нужно )(?:" + orders + "|" + infinitives + ")");
         said = things.stream().map(thing -> word(thing.named())).toList();
         String any = "(?:" + things.stream().map(Thing::named).collect(Collectors.joining("|")) + ")";
-        String listOfThings = "(?:(?:\\d+|стак\\p{L}*) )?" + any + "(?: (?:(?:и|с) )?(?:(?:все|всю|весь) )?" + any + ")*";
+        String listOfThings = "(?:(?:" + AMOUNT + "|стак\\p{L}*) )?" + any + "(?: (?:(?:и|с) )?(?:(?:все|всю|весь) )?" + any + ")*";
         String putting = "закинь|кинь|брось|положи|поставь|загрузи";
         // What he is to get, smelt, give, put or make first is what he wants, not a thing left out; so is what a thing is made of.
         wanted = word("(?:(?:все|всю|весь|(?<!на )потом|сначала|только|добудь|накопай|выкопай|наколи|достань|принеси|возьми|займись|начни с|начиная с|включая|особенно|дай|отдай|передай|из|"
@@ -356,8 +356,9 @@ final class CompanionWholeWork {
     }
 
     private static boolean kept(String amount, int count) {
-        if (amount.startsWith("пар")) return count == 2;
-        return Character.isDigit(amount.charAt(0)) ? String.valueOf(count).equals(amount) : count > 0;
+        String digits = amount.replaceAll("\\D", "");
+        if (!digits.isEmpty()) return String.valueOf(count).equals(digits);
+        return amount.startsWith("пар") ? count == 2 : count > 0;
     }
 
     private static boolean covers(Thing thing, PlannedAction step) {
