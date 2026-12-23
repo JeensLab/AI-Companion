@@ -230,6 +230,71 @@ public final class CompanionOneAfterDeathTests {
                 .thenSucceed();
     }
 
+    /** Review 23.12: at a step the first safe-looking place was on magma, with stone one side further. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void returnsBesideTheMagmaAtAStep(GameTestHelper h) {
+        for (int x = 10; x <= 22; x++) for (int z = 10; z <= 22; z++) {
+            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            if (x < 17 || z < 17) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        }
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.MAGMA_BLOCK);
+        ServerPlayer owner = owner(h, 16.5, 2, 16.5);
+        fallen(h, owner);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "He has not come back"))
+                .thenExecuteFor(100, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
+    /** Every place round the player hurts in its own way: he waits, says so to a summon and comes once the player has left. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void waitsWhileEveryPlaceHurts(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        h.setBlock(new BlockPos(8, 0, 8), Blocks.MAGMA_BLOCK);
+        h.setBlock(new BlockPos(9, 0, 9), Blocks.MAGMA_BLOCK);
+        h.setBlock(new BlockPos(9, 1, 8), Blocks.CAMPFIRE);
+        h.setBlock(new BlockPos(8, 0, 9), Blocks.SOUL_SOIL);
+        h.setBlock(new BlockPos(8, 1, 9), Blocks.SOUL_FIRE);
+        h.setBlock(new BlockPos(7, 0, 8), Blocks.GRASS_BLOCK);
+        h.setBlock(new BlockPos(7, 1, 8), Blocks.SWEET_BERRY_BUSH);
+        h.setBlock(new BlockPos(8, 0, 7), Blocks.GRASS_BLOCK);
+        h.setBlock(new BlockPos(8, 1, 7), Blocks.WITHER_ROSE);
+        h.setBlock(new BlockPos(7, 0, 7), Blocks.POWDER_SNOW);
+        h.setBlock(new BlockPos(9, 0, 7), Blocks.LAVA);
+        h.setBlock(new BlockPos(7, 0, 9), Blocks.SAND);
+        h.setBlock(new BlockPos(7, 1, 9), Blocks.CACTUS);
+        ServerPlayer owner = owner(h, 8.5, 1, 8.5);
+        fallen(h, owner);
+        h.startSequence()
+                .thenExecuteFor(45, () -> h.assertTrue(owned(h, owner) == null, "Came back onto " + owned(h, owner)))
+                .thenExecute(() -> {
+                    String said = summon(h, owner);
+                    h.assertTrue(said.contains("вернётся") && owned(h, owner) == null, "Summon while he waits said: " + said);
+                    Vec3 safe = h.absoluteVec(new Vec3(20.5, 1, 20.5));
+                    owner.teleportTo(safe.x, safe.y, safe.z);
+                })
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "Never came back on safe ground"))
+                .thenExecuteFor(60, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
+    /** Magma at the bottom drags a swimmer down onto it through any depth of water: he waits for other water. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void waitsOverAMagmaBottom(GameTestHelper h) {
+        basin(h, 10, 22, 4, Blocks.WATER);
+        for (int x = 11; x <= 21; x++) for (int z = 11; z <= 21; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.MAGMA_BLOCK);
+        ServerPlayer owner = owner(h, 16.5, 3, 16.5);
+        fallen(h, owner);
+        h.startSequence()
+                .thenExecuteFor(45, () -> h.assertTrue(owned(h, owner) == null, "Came back over the magma"))
+                .thenExecute(() -> {
+                    for (int x = 11; x <= 21; x++) for (int z = 11; z <= 21; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+                })
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "Never came back into harmless water"))
+                .thenExecuteFor(20, () -> assertUnhurt(h, owned(h, owner)))
+                .thenSucceed();
+    }
+
     /** One block of water, the western half of it under stone. */
     private static void roofedPool(GameTestHelper h) {
         basin(h, 10, 22, 1, Blocks.WATER);
