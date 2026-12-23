@@ -22,7 +22,10 @@ final class CompanionPlacement {
     /** The bench is taken up again at once: a cell that shuts the way back for that while is a last resort, not a refusal. */
     boolean takenUpAtOnce;
 
-    CompanionPlacement(CompanionEntity c) { this.c = c; }
+    /** The niche cut in the wall of his mine's stairs for a block with no free cell (ticket 170). */
+    final CompanionNiche niche;
+
+    CompanionPlacement(CompanionEntity c) { this.c = c; niche = new CompanionNiche(c); }
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {

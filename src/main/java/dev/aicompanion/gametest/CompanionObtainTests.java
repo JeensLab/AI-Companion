@@ -357,6 +357,48 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** «Добудь землю» planning through the search: measured for the review (410). */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void dirtOrderIsPlannedInOneTick(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.obtainPlan("minecraft:string", 1);
+        long start = System.nanoTime();
+        var plan = companion.obtainPlan("minecraft:dirt", 64);
+        double ms = (System.nanoTime() - start) / 1e6;
+        h.assertTrue(!plan.refused(), "Dirt: " + plan);
+        h.assertTrue(ms < 250, "«добудь землю» took " + Math.round(ms * 10) / 10.0 + " ms: " + plan);
+        System.out.println("[410] dirt plan ms=" + Math.round(ms * 100) / 100.0);
+        h.succeed();
+    }
+
+    /** A search that has not finished this tick is «ещё ищу», not a refusal: the gather step stays planned. */
+    @GameTest(template = "empty")
+    public static void aPendingSearchStillPlansTheGather(GameTestHelper h) {
+        var pending = CompanionObtain.plan(h.getLevel(), List.of(), false, "minecraft:pumpkin", 1, null, null,
+                new CompanionObtain.Trip(null, false), stack -> true,
+                item -> new CompanionReach.Available(0, 0, false, true, false), item -> "вижу");
+        h.assertTrue(!pending.refused(), "A pending search refused the order: " + pending);
+        h.assertTrue(types(pending).contains("gather_block"), "A pending search lost the gather step: " + pending);
+        h.succeed();
+    }
+
+    /** A new order for four fences on top of four carried brings new ones, not «готово» after chopping wood. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void newOrderForFourFencesBringsNewOnes(GameTestHelper h) {
+        ground(h);
+        for (int y = GROUND + 1; y <= GROUND + 5; y++) { h.setBlock(new BlockPos(20, y, 12), Blocks.OAK_LOG); h.setBlock(new BlockPos(20, y, 20), Blocks.OAK_LOG); }
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 4));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_fence\",\"count\":4}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_FENCE) >= 8, "The old four fences answered for the new order: " + count(companion, Items.OAK_FENCE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     /** Planks lying about him are gathered as planks: the chain plans the block and the picking knows its own blocks. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void planksBlocksAboutHimAreGathered(GameTestHelper h) {
