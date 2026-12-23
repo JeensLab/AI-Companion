@@ -83,6 +83,7 @@ public final class CompanionLocalCommands {
         if (abilities != null) return abilities;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
+        if (whereAreYou(normalized, companionName)) return "companion where_going here";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
@@ -130,7 +131,7 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|кончай|заканчивай)\\s+(играть|бренчать|музыку)\\b.*") || normalized.contains("убери гитару")) {
             return "companion stop";
         }
-        if (normalized.matches("(?sU).*\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*")) return "companion goal resume";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*")) return "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
@@ -258,6 +259,12 @@ public final class CompanionLocalCommands {
     private static boolean whereGoing(String normalized, String companionName) {
         return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName).matches("(?sU)(?:куда\\s+(?:(?:это|ты|сейчас|же)\\s+){0,2}(?:идешь|пошел|направляешься|собрался|бежишь)"
                 + "|куда\\s+ты|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
+    }
+
+    /** «Где ты?», «ты где?»: only the whole message, «где ты видел железо» is the model's. */
+    private static boolean whereAreYou(String normalized, String companionName) {
+        return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .matches("(?sU)(?:где\\s+(?:же\\s+)?ты|ты\\s+(?:сейчас\\s+)?где)(?:\\s+(?:сейчас|есть|там))?\\W*");
     }
 
     private static boolean roomEntryCommand(String text, String companionName) {

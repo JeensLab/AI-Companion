@@ -5,6 +5,7 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionParkHold.Parked;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionAskedPoint;
+import dev.aicompanion.entity.CompanionAway;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
@@ -68,6 +69,37 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** Where the requests run; called with every new request. Either part may be null when no world is open. */
     public void bind(MinecraftServer server, UUID playerId) { binding = new Binding(server, playerId); }
 
+    /** Where he is as of the last server tick; read by the thread that asks. */
+    private volatile CompanionAway.Reach reach = CompanionAway.Reach.NEAR;
+
+    /**
+     * The one gate before an order drops what he is busy with, for the player's phrases and the model's plans alike: an order he will
+     * refuse for being in another dimension drops nothing, and the refusal is returned to be said. Else {@code cancel} runs and null.
+     */
+    public String interrupt(List<PlannedAction> actions, Runnable cancel) {
+        String refusal = actions.isEmpty() ? null : CompanionAway.refusalFor(reach, actions.getFirst().type());
+        if (refusal == null) cancel.run();
+        return refusal;
+    }
+
+    /** Every server tick: a portal must not leave the gate deciding by the world of a second ago. */
+    public static void watchAll(MinecraftServer current) {
+        for (CompanionParkLink link : LINKS) {
+            Binding bound = link.binding;
+            if (bound.server() != current) continue;
+            var player = current.getPlayerList().getPlayer(bound.playerId());
+            link.reach = player == null ? CompanionAway.Reach.NEAR : CompanionAway.reach(player);
+        }
+    }
+
+    /**
+     * Whether a change of the client's level is a way out of the world, which drops every plan: no level left, or another integrated
+     * server. A portal and a respawn in another dimension make a new level on the same one (none for a guest, who leaves through no level).
+     */
+    public static boolean leavesWorld(Object serverBefore, Object server, boolean hasLevel) {
+        return !hasLevel || serverBefore != server;
+    }
+
     public boolean contains(List<PlannedAction> actions) { return queue.contains(actions); }
     /** A sorting asked at another place than the queued one is not a repeat of it. */
     public boolean contains(List<PlannedAction> actions, CompanionAskedPoint asked) {
@@ -76,6 +108,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     }
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
+    public long newest() { return queue.newest(); }
     public boolean cancel(long id) { return queue.cancel(id); }
     void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
@@ -255,6 +288,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         for (CompanionParkLink link : LINKS) {
             if (link.binding.server() != stopping) continue;
             link.parked = List.of();
+            link.reach = CompanionAway.Reach.NEAR;
             link.notes.clear();
             link.recipes = null;
             link.binding = new Binding(null, null);

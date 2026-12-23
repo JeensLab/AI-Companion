@@ -27,6 +27,7 @@ final class OpenRouterSttClient {
     }
 
     static CompletableFuture<String> transcribe(byte[] audio, String key) {
+        if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("OpenRouter"));
         return HTTP.sendAsync(request(audio, key, MODEL), HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {

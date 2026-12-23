@@ -230,6 +230,8 @@ final class CompanionParkedOrder {
      */
     List<PlannedAction> takePlan() {
         if (plan == null) return List.of();
+        // His «стой» ends with the word itself: the first step of the rest may be one that lifts no halt (a smelt to collect).
+        owner.autonomy().playerOrder("goal_resume");
         List<PlannedAction> steps = new ArrayList<>(plan);
         plan = null;
         if (parked != null && forPlan) {

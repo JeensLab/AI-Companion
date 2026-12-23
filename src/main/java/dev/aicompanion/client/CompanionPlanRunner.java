@@ -2,8 +2,16 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionCrafting;
 import dev.aicompanion.entity.CompanionWoodKind;
 import dev.aicompanion.entity.CompanionActionResult.Status;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +63,8 @@ public final class CompanionPlanRunner {
         default void progress(List<PlannedAction> plan, int index) { }
         /** How many of the item he carries now. */
         default CompletableFuture<Integer> carried(String item) { return CompletableFuture.completedFuture(0); }
+        /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
+        default CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return CompletableFuture.completedFuture(null); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
         default CompletableFuture<Expansion> expand(PlannedAction action) {
             return CompletableFuture.completedFuture(new Expansion(List.of(), "Не умею добывать этот предмет."));
@@ -244,6 +254,7 @@ public final class CompanionPlanRunner {
                 });
             }
             CompanionActionResult result = attempt.result();
+            rememberHelp(run, result.message());
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;
             List<PlannedAction> layout = inObtain ? List.copyOf(run.plan.subList(index, Math.min(run.obtainEnd, run.plan.size()))) : List.of();
@@ -257,6 +268,8 @@ public final class CompanionPlanRunner {
                     PlannedAction obtain = new PlannedAction("obtain_item", 0, have + action.count(), action.item());
                     CompanionDiagnostics.event(port.trace(), "craft_to_obtain", "step", number, "action", action, "obtain", obtain);
                     run.plan.set(index, obtain);
+                    run.craftRequested = action.item();
+                    run.craftCount = action.count();
                     return step(run, index, obtain, false);
                 });
             }
@@ -304,7 +317,7 @@ public final class CompanionPlanRunner {
                     run.reports.add(result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
-                        else { run.obtain = null; run.gathered.clear(); }
+                        else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }
                     }
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
                 }
@@ -438,6 +451,7 @@ public final class CompanionPlanRunner {
         List<PlannedAction> before = run.before;
         boolean failed = run.lastFailed;
         String message = run.lastMessage;
+        rememberHelp(run, message);
         run.before = null;
         return port.expand(run.obtain).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
@@ -462,6 +476,19 @@ public final class CompanionPlanRunner {
      * dig_for_diamonds steps are dropped (reported as not done), the rest of the plan goes on. With nothing left to run it is the old whole-plan stop.
      */
     private static CompletableFuture<Integer> giveUpObtain(Run run, int index, String reason) {
+        // A craft that became this obtain says what it lacks: the order planned afresh on the bag as it is now, counted only if what a fresh chain
+        // brings makes it (the chain may have brought logs of another kind since the craft was refused).
+        if (run.craftRequested != null && run.obtain != null && !run.port.cancelled()) {
+            String requested = run.craftRequested;
+            int count = run.craftCount;
+            run.craftRequested = null;
+            // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
+            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
+                            ? CompletableFuture.completedFuture((String) null)
+                            : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString()).thenApply(have -> lackLine(lack, fresh.steps(), have))))
+                    .handle((line, failure) -> failure == null ? line : null)
+                    .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
+        }
         PlannedAction obtain = run.obtain;
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made. Read before builtAfter is cleared below.
         boolean rodShortage = obtain != null && run.builtBecause != null && run.builtAfter != null && "fish".equals(run.builtAfter.type())
@@ -500,16 +527,78 @@ public final class CompanionPlanRunner {
         String name = obtain.item() == null ? "" : "«" + CompanionDialogue.itemName(obtain.item()) + "»: ";
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made.
         String why = rodShortage ? run.builtBecause : reason;
+        if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning))) why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
         if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
         run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
         return step(run, from, goesOn ? run.plan.get(from) : null, false);
     }
 
+    /** Steps whose count is not a count of the item they name (the craft is the lack itself, a bag check, a bucket-limited fill, plants, an animal). */
+    private static final Set<String> UNCOUNTED = Set.of("craft_item", "verify_item", "mine_obsidian", "harvest_crops", "hunt_animals");
+
+    /**
+     * What a craft lacks, from its order planned afresh (Port.craftLack): «Не хватает «Уголь»: нужно ещё 4.», with what the bag holds of an item
+     * that is no family («…, у меня 5»), «Не хватает брёвен: нужно ещё 2.» for cobblestone and for logs of an order that takes any kind (a ladder; an
+     * oak door names «Дубовое бревно»). The number is what the chain brings of it, said only when the bag with the chain's haul makes the order;
+     * else the material without a number, «Не хватает «Дубовое бревно».»
+     */
+    private static String lackLine(CompanionCrafting.Lack lack, List<PlannedAction> steps, int have) {
+        int more = 0;
+        if (lack.made()) for (ItemStack brought : haul(steps, lack.item())) if (brought.is(lack.item())) more += brought.getCount();
+        String name = "«" + CompanionDialogue.itemName(BuiltInRegistries.ITEM.getKey(lack.item()).toString()) + "»";
+        if (more == 0) return "Не хватает " + name + ".";
+        String word = lack.anyKind() ? "брёвен" : lack.item() == Items.COBBLESTONE ? "булыжника" : null;
+        return "Не хватает " + (word == null ? name : word) + ": нужно ещё " + more + (word == null && have > 0 ? ", у меня " + have : "") + ".";
+    }
+
+    /**
+     * What the chain's steps bring to the bag as their counts say, for an order that lacks the item: a wood search the logs it names, else the
+     * lacked log when trees give it, else oak (it cuts trees, not stems); a stone search cobblestone; ore one item a block where a block gives one;
+     * any other counted step its item. Crafts are left out: the order's own plan makes them again from the rest.
+     */
+    static List<ItemStack> haul(List<PlannedAction> steps, Item lacked) {
+        List<ItemStack> haul = new ArrayList<>();
+        for (PlannedAction step : steps) {
+            Item item = switch (step.type()) {
+                case "gather_wood" -> step.item() != null && !step.item().isEmpty() ? item(step.item())
+                        : Block.byItem(lacked).defaultBlockState().is(BlockTags.OVERWORLD_NATURAL_LOGS) ? lacked : Items.OAK_LOG;
+                case "gather_stone" -> Items.COBBLESTONE;
+                case "mine_ore" -> {
+                    var kind = dev.aicompanion.entity.CompanionOre.Kind.of(step.item());
+                    yield kind != null && oneDrop(kind) ? kind.drop : Items.AIR;
+                }
+                default -> UNCOUNTED.contains(step.type()) ? Items.AIR : item(step.item());
+            };
+            for (int left = step.count(); item != Items.AIR && left > 0; left -= item.getDefaultMaxStackSize())
+                haul.add(new ItemStack(item, Math.min(left, item.getDefaultMaxStackSize())));
+        }
+        return haul;
+    }
+
+    private static Item item(String id) {
+        var key = id == null ? null : ResourceLocation.tryParse(id);
+        return key == null ? Items.AIR : BuiltInRegistries.ITEM.getOptional(key).orElse(Items.AIR);
+    }
+
+    /** Whether a block of the ore gives one item (copper, lapis and redstone give several: their step counts blocks, not items). */
+    private static boolean oneDrop(dev.aicompanion.entity.CompanionOre.Kind kind) {
+        return switch (kind) {
+            case COPPER, LAPIS, REDSTONE -> false;
+            case COAL, IRON, GOLD, DIAMOND, EMERALD, QUARTZ -> true;
+        };
+    }
+
     private static CompletableFuture<State> idle(Port port, PlannedAction action, int seconds) {
         return port.state(action).thenCompose(state -> !state.busy() || seconds <= 0 || port.cancelled()
                 ? CompletableFuture.completedFuture(state)
                 : port.pause(1).thenCompose(unused -> idle(port, action, seconds - 1)));
+    }
+
+    private static void rememberHelp(Run run, String message) {
+        if (message == null) return;
+        int at = message.indexOf(dev.aicompanion.entity.CompanionPillar.DESCENT_HELP);
+        if (at >= 0) run.helpWarning = message.substring(at).trim();
     }
 
     private static String retryNote(Verdict verdict) {
@@ -546,6 +635,7 @@ public final class CompanionPlanRunner {
         int obtainEnd, obtainSteps, noGain;
         /** The last failure message among the no-gain steps in a row, if any of them failed. */
         String noGainFailure;
+        String helpWarning = "";
         /** The message of a wood search that found no tree (status NO_TREE: not a chance to repeat, the same for every part that needs wood): later parts that need wood give up with it at once. */
         String noTree;
         /** Whether the search for wood of no species in particular found none (then no wood step runs), else the species it found none of (only their steps give up). */
@@ -569,6 +659,13 @@ public final class CompanionPlanRunner {
         String builtFor;
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
+        /**
+         * The craft that became the running obtain_item (its item and count): what it lacks is named, from the order planned afresh, if the obtain is given up.
+         * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
+         * to keep it, put the craft into the obtain_item that keepRest puts aside.
+         */
+        String craftRequested;
+        int craftCount;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {

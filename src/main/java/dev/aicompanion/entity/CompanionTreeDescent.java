@@ -68,7 +68,10 @@ final class CompanionTreeDescent extends Goal {
         if (c.getY() - player.getY() <= MAX_DROP) return false;
         BlockPos below = c.blockPosition().below();
         BlockState support = c.level().getBlockState(below);
-        return support.is(BlockTags.LOGS) || naturalLeaves(support) || columnOn && c.level() instanceof ServerLevel level && post(level, below);
+        boolean natural = support.is(BlockTags.LOGS) || naturalLeaves(support);
+        if (!(c.level() instanceof ServerLevel level)) return natural;
+        if (!natural && !(columnOn && post(level, below))) return false;
+        return !theirs(level, below);
     }
 
     /** Called after the ordinary walking route fails; true also covers a search waiting for its next tick's budget. */
@@ -305,8 +308,14 @@ final class CompanionTreeDescent extends Goal {
      * A block of a column standing free: of the kind he raises his own columns of, open air on its four sides (no lava or water
      * running by, no torch or button on it), nothing built by it. A player's column of anything else stays.
      */
-    private static boolean post(ServerLevel level, BlockPos pos) {
-        if (!dryCell(level, pos)) return false;
+    private boolean theirs(ServerLevel level, BlockPos pos) {
+        if (c.getOwnerId() == null) return false;
+        var builds = CompanionPlayerBuilds.get(level.getServer());
+        return builds.placedNatural(c.getOwnerId(), level).test(pos) || builds.placedStone(c.getOwnerId(), level).test(pos);
+    }
+
+    private boolean post(ServerLevel level, BlockPos pos) {
+        if (theirs(level, pos) || CompanionPicking.sites(c, level).test(pos) || !dryCell(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) {
@@ -318,6 +327,7 @@ final class CompanionTreeDescent extends Goal {
 
     /** Breaks the support under him: a log or a leaf as a gather does, a post with the tool in his hand, its drop for the bag. */
     private boolean mine(ServerLevel level, BlockPos pos) {
+        if (theirs(level, pos)) return false;
         if (cuttable(level, pos)) return c.gathering.mineLog(pos, false);
         BlockState state = level.getBlockState(pos);
         ItemStack tool = c.getMainHandItem();
@@ -330,8 +340,8 @@ final class CompanionTreeDescent extends Goal {
         return true;
     }
 
-    private static boolean cuttable(ServerLevel level, BlockPos pos) {
-        if (!dryCell(level, pos)) return false;
+    private boolean cuttable(ServerLevel level, BlockPos pos) {
+        if (theirs(level, pos) || !dryCell(level, pos)) return false;
         BlockState state = level.getBlockState(pos);
         return (state.is(BlockTags.LOGS) || naturalLeaves(state)) && state.getDestroySpeed(level, pos) >= 0
                 && state.isCollisionShapeFullBlock(level, pos) && !CompanionBuildings.nearCrafted(level, pos);
