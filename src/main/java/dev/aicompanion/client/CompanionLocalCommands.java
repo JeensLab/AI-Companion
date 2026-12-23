@@ -193,6 +193,9 @@ public final class CompanionLocalCommands {
         // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
+        // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
+        String made = CompanionCraftOrder.route(text, companionName, names);
+        if (made != null) return made;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);

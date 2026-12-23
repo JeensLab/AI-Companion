@@ -124,7 +124,7 @@ public final class CompanionWorkCommands {
         return BREAK_TARGET.matcher(words).matches();
     }
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
-    private static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
+    static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");
     private static final Pattern BREAK_NOUN = Pattern.compile("(?U)\\p{L}+(?: \\p{L}+){0,2}");
     private static final java.util.Set<String> MANY = java.util.Set.of("один", "одну", "одна", "одно", "два", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять",
@@ -172,7 +172,7 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static String plain(String text, String name) {
+    static String plain(String text, String name) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').replace('\u00A0', ' ').trim();
         String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').trim();
         if (!address.isEmpty()) value = value.replaceFirst("^" + Pattern.quote(address) + "[,.! ]+", "");
