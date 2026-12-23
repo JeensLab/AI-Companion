@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionDeathSpots;
 import dev.aicompanion.entity.CompanionDeathTrip;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.core.BlockPos;
@@ -10,12 +11,17 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.UUID;
 
 import static dev.aicompanion.gametest.DeathTestKit.place;
 import static dev.aicompanion.gametest.DeathTestKit.put;
@@ -620,5 +626,48 @@ public final class CompanionDeathWalkTests {
             if (Math.max(Math.abs(dx), Math.abs(dz)) != 2) continue;
             for (int dy = 0; dy <= 2; dy++) put(h, centre.offset(dx, dy, dz), Blocks.STONE);
         }
+    }
+
+    /**
+     * A full chunk whose entities are still being read from disk hands nothing out. Looks taken in that window are not
+     * looks at the place: the stack is not struck off and the place is not forgotten.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void aStackStillBeingReadFromDiskIsNotGone(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        var level = h.getLevel();
+        // Far from every arena, so that nothing holds its chunk loaded.
+        BlockPos far = c.blockPosition().offset(40000, 0, -40000);
+        ChunkPos chunk = new ChunkPos(far);
+        level.setChunkForced(chunk.x, chunk.z, true);
+        var item = stack(h, far, new ItemStack(Items.DIAMOND, 2));
+        item.setNoGravity(true);
+        item.setDeltaMovement(Vec3.ZERO);
+        var manifest = CompanionDeathSpots.manifestOf(List.of(item));
+        level.setChunkForced(chunk.x, chunk.z, false);
+        var store = CompanionDeathSpots.get(level.getServer());
+        // What the looks through the window left of the places; checked outside them, as succeedWhen retries a failure.
+        String[] left = {null};
+        h.succeedWhen(() -> {
+            if (left[0] == null) {
+                h.assertTrue(level.getEntity(item.getUUID()) == null && !level.areEntitiesLoaded(chunk.toLong()),
+                        "The far chunk has not unloaded yet");
+                // The chunk comes back full at once; its entities only with a later tick of the level.
+                level.getChunk(chunk.x, chunk.z);
+                DeathTestKit.settleWorld(h);
+                h.assertTrue(level.hasChunkAt(far) && !level.areEntitiesLoaded(chunk.toLong()), "No window to look through");
+                store.died(c.getOwnerId(), UUID.randomUUID(), level.dimension(), far, 40, level.getGameTime(), manifest);
+                c.deathTrip.begin();
+                c.deathTrip.begin();
+                var places = store.all(c.getOwnerId());
+                c.discard(); // the walk is not what is tested: he does not go on with it
+                level.setChunkForced(chunk.x, chunk.z, true);
+                left[0] = places.size() == 1 && places.getFirst().manifest().size() == 1 ? "" : "struck off: " + places;
+            }
+            h.assertTrue(left[0].isEmpty(), "A stack not yet read from disk was " + left[0]);
+            h.assertTrue(level.getEntity(item.getUUID()) != null, "The stack is not read back yet");
+            level.setChunkForced(chunk.x, chunk.z, false);
+        });
     }
 }

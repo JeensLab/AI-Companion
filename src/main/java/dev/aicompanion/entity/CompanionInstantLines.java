@@ -9,11 +9,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -44,10 +47,30 @@ public final class CompanionInstantLines {
                 "Подожгли динамит, отходим живо!")),
         /** A monster he newly sees, its name put in (CompanionFoeSight): one call in a minute unless the player sets another pause, however many come. */
         FOE(true, 20 * 60, null, List.of("%s!", "Там %s!", "Гляди, %s!", "Осторожно, %s!")),
+        /** The owner's blows (CompanionGrumble): said on the blow itself, no fuse or call to wait for; the pause between two is the ladder's, not the event's. */
+        HIT(true, 0, null, List.of("Ай! Ты чего творишь!", "Ай, больно же!", "Эй, ты чего дерёшься!", "Ой! За что!")),
+        HIT_AGAIN(true, 0, null, List.of("Да хорош уже!", "Хватит, а!", "Прекрати давай!", "Ну всё, хватит!")),
+        HIT_FOE(true, 0, null, List.of("Эй, я свой!", "Свои, свои!", "Осторожно, я свой!", "Не по мне, я свой!")),
+        /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
+        GRUDGE(false, 20 * 60 * 5, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
+                "Ты меня бил, а я не забыл.", "Синяки-то помню, как ты меня бил.")),
         DIAMOND(false, 20 * 60 * 20, "Ого, алмазы! Первый раз вижу их вживую.", List.of("Глянь, алмазы блестят.",
                 "Алмазы рядом, не проходи мимо.", "Вон алмазная руда, только железной киркой бери.", "Опять алмазы, живём!")),
         LIGHTNING(false, 20 * 60 * 2, null, List.of("Ух, молния рядом шарахнула!", "Ничего себе грохнуло!",
-                "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже."));
+                "Вот это вспышка, аж в глазах рябит.", "Гроза разгулялась, держись пониже.")),
+        /** Weather begun or ended where he sees it (CompanionWorldTalk); the same word again no sooner than in five minutes. */
+        RAIN(false, 20 * 60 * 5, null, List.of("Ну вот, на улице дождь.", "Дождик идёт, сейчас вымокнем.",
+                "Эх, льёт, промокнем до нитки.", "Вот тебе и дождь.")),
+        SNOW(false, 20 * 60 * 5, null, List.of("Ого, снег идёт!", "Смотри, снежок сыплет.", "Вот и снег, красота какая.",
+                "Снег валит, прямо в лицо летит.")),
+        THUNDER(false, 20 * 60 * 5, null, List.of("Гроза идёт, как бы не шарахнуло.", "Ого, настоящая гроза!",
+                "Гроза, небо совсем почернело.", "Ну и погодка, гроза прямо над нами.")),
+        /** Said of rain and of snow alike. */
+        RAIN_OVER(false, 20 * 60 * 5, null, List.of("О, всё, перестало.", "Кажется, распогодилось.",
+                "Ну наконец-то, прояснилось.", "Вроде кончилось, красота.")),
+        /** A blast near him that hurt neither him nor the player; its pause is kept by CompanionWorldTalk, for say() keeps none. */
+        BLAST(true, 20 * 60 * 2, null, List.of("Ого, вот это рвануло!", "Ничего себе бахнуло!",
+                "Здорово грохнуло!", "Ух, аж уши заложило!"));
 
         final boolean warning;
         /** The pause before the same remark again; a warning waits at least its own short one (CompanionSocial). */
@@ -89,6 +112,9 @@ public final class CompanionInstantLines {
         return Character.toUpperCase(said.charAt(0)) + said.substring(1);
     }
 
+    /** Whether he speaks of the weather and of a blast (the player's setting). */
+    public static void setWorldComments(CompanionEntity companion, boolean on) { companion.social.world.configure(on); }
+
     /** Whether a monster he newly sees is named and glanced at, and the pause in seconds between two names (the player's setting). */
     public static void setFoeCalls(CompanionEntity companion, boolean on, int seconds) { companion.social.foeSight.configure(on, seconds); }
 
@@ -128,7 +154,7 @@ public final class CompanionInstantLines {
     }
 
     /** Nothing solid over his head but leaves, by the height map: no light lookup, and right in the tick the roof was built. */
-    private static boolean underSky(ServerLevel level, CompanionEntity companion) {
+    static boolean underSky(ServerLevel level, CompanionEntity companion) {
         BlockPos at = BlockPos.containing(companion.getEyePosition());
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) <= at.getY();
     }
@@ -137,7 +163,19 @@ public final class CompanionInstantLines {
     public static void struck(EntityJoinLevelEvent event) {
         if (!(event.getEntity() instanceof LightningBolt bolt) || event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel level)) return;
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, bolt.getBoundingBox().inflate(SIGHT),
-                companion -> companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
+                companion -> companion.social.world.on() && companion.distanceToSqr(bolt) <= SIGHT * SIGHT && underSky(level, companion)))
             companion.social.line(Event.LIGHTNING);
+    }
+
+    /** A blast nearby, not a gust of a wind charge: every companion within thirty-two blocks may have a word once it is over. */
+    public static void blown(ExplosionEvent.Detonate event) {
+        var blast = event.getExplosion();
+        // ponytail: every end crystal's blast is taken for the fight's own, one a player set down too; telling them apart is by its base.
+        if (!(event.getLevel() instanceof ServerLevel level) || blast.getBlockInteraction() == Explosion.BlockInteraction.TRIGGER_BLOCK
+                || blast.getDirectSourceEntity() instanceof EndCrystal) return;
+        var at = blast.center();
+        for (var companion : level.getEntitiesOfClass(CompanionEntity.class, new AABB(at, at).inflate(SIGHT),
+                companion -> companion.position().distanceToSqr(at) <= SIGHT * SIGHT))
+            companion.social.world.heardBlast(level.getGameTime());
     }
 }
