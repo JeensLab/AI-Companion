@@ -152,7 +152,8 @@ public final class CompanionPlanRunner {
         }
         if (run.replan) return replan(run, index);
         // «Продолжай»: the rest of the plan an urgent order put aside takes the place of the step, as an obtain_item's chain does.
-        if ("goal_resume".equals(action.type()) && !run.resumed) return port.resume().thenCompose(rest -> {
+        // The words that name the goal are not about that plan: it stays aside.
+        if ("goal_resume".equals(action.type()) && !run.resumed && !"long".equals(action.item())) return port.resume().thenCompose(rest -> {
             run.resumed = true;
             if (rest.isEmpty()) return step(run, index, action, retried);
             run.fromRest = true;

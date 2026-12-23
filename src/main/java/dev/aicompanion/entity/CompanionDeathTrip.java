@@ -473,6 +473,16 @@ public final class CompanionDeathTrip {
         return found.isEmpty() ? null : found.get(0);
     }
 
+    /** What the death line says of the things that fell at {@code cell}. */
+    public static String fellNote(Level level, BlockPos cell, boolean dropped) {
+        if (!dropped) return ".";
+        // By the cell, not the damage: burning to death on dry ground leaves the things whole. Netherite outlives lava, hence «скорее всего».
+        if (cell.getY() < level.getMinBuildHeight()) return ". Его вещи упали в пустоту.";
+        if (CompanionLava.at(level, cell)) return ". Его вещи упали в лаву и, скорее всего, сгорели.";
+        if (level.getBlockState(cell).is(net.minecraft.tags.BlockTags.FIRE)) return ". Его вещи упали в огонь и, скорее всего, сгорели.";
+        return ". Все его вещи выпали там и не пропадут — их можно забрать.";
+    }
+
     /** Why a stack that is no longer there is gone, in the game's own terms. */
     private String goneReason(ServerLevel level, CompanionDeathSpots.Entry entry) {
         if (CompanionLava.at(level, entry.blockPos())) return "сгорело в лаве";

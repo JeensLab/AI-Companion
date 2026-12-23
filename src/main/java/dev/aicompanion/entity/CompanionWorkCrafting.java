@@ -12,8 +12,9 @@ final class CompanionWorkCrafting {
     /** Ticks a bench with no walk to it waits for the self-rescue to begin (30 s). */
     private static final int CUT_PATIENCE = 600;
     final CompanionWork w;
+    final CompanionWholeStock whole;
 
-    CompanionWorkCrafting(CompanionWork w) { this.w = w; }
+    CompanionWorkCrafting(CompanionWork w) { this.w = w; whole = new CompanionWholeStock(w); }
 
     void digStage(CompanionWork.Phase phase) {
         if (phase == CompanionWork.Phase.SHOVEL) prepareShovel();
@@ -42,6 +43,7 @@ final class CompanionWorkCrafting {
         // At the stonecutter the order counted on, the bench of the plain recipe is not walked to.
         if (w.cutter == null && needsWorkbench(w.requestedItem) && approachCraftingTable(!w.craftOnly)) return;
         if (!w.items.moveHandMaterialsToBag()) return;
+        if (w.requestedCount == CompanionWork.ALL_CARRIED) { whole.craft(); return; }
         int remainder = w.owner.goals().craftRemainder(w.taskId);
         if (remainder == 0) { w.finish(true, "Нужные пригодные кирки уже есть."); return; }
         if (remainder > 0) w.requestedCount = remainder;
@@ -153,10 +155,10 @@ final class CompanionWorkCrafting {
         BlockPos missed = w.cutter;
         w.cutter = null; w.heading = null; w.resetApproach();
         // Without it the item cannot be made at all: say why, not «not enough materials» (game 10.11, a cutter walled in by a hill).
-        if (!CompanionCrafting.plan(level, w.owner.companionInventory, w.requestedItem, w.requestedCount, true).success()) {
+        if (!CompanionCrafting.plan(level, w.owner.companionInventory, w.requestedItem, Math.max(1, w.requestedCount), true).success()) {
             boolean there = level.getBlockState(missed).is(Blocks.STONECUTTER);
             w.finish(false, (there ? "Не смог подойти к камнерезу на " + missed.toShortString() : "Камнереза на " + missed.toShortString() + " больше нет")
-                    + ", а без него на " + w.requestedCount + " «" + CompanionWork.itemName(w.requestedItem) + "» материалов не хватает. Материалы у меня.");
+                    + ", а без него на " + Math.max(1, w.requestedCount) + " «" + CompanionWork.itemName(w.requestedItem) + "» материалов не хватает. Материалы у меня.");
             return true;
         }
         return false;

@@ -326,6 +326,38 @@ public final class CompanionBreakBlockTests {
         });
     }
 
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aFilledShulkerBoxIsCountedOnce(GameTestHelper h) {
+        brokenShulkerComesAsOneThing(h, 1, 0);
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aFilledShulkerBoxNeedsOneFreeCell(GameTestHelper h) {
+        brokenShulkerComesAsOneThing(h, 20, 26);
+    }
+
+    private static void brokenShulkerComesAsOneThing(GameTestHelper h, int stacksInside, int cellsTaken) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        for (int slot = 0; slot < cellsTaken; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        BlockPos box = h.absolutePos(new BlockPos(12, 1, 8));
+        h.getLevel().setBlockAndUpdate(box, Blocks.SHULKER_BOX.defaultBlockState());
+        var inside = (net.minecraft.world.Container) h.getLevel().getBlockEntity(box);
+        for (int slot = 0; slot < stacksInside; slot++) inside.setItem(slot, new ItemStack(Items.DIAMOND, slot + 1));
+        int diamonds = stacksInside * (stacksInside + 1) / 2;
+        var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion work break_block 1 minecraft:shulker_box"),
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-break-shulker-" + stacksInside, () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + companion.getLastTaskResult());
+            int held = 0;
+            for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(Items.SHULKER_BOX))
+                for (ItemStack stack : companion.getItem(slot).getOrDefault(net.minecraft.core.component.DataComponents.CONTAINER,
+                        net.minecraft.world.item.component.ItemContainerContents.EMPTY).nonEmptyItems()) held += stack.getCount();
+            h.assertTrue(companion.didLastTaskSucceed() && held == diamonds, "Diamonds in the box he holds: " + held + "; " + companion.getLastTaskResult());
+            h.assertTrue(!companion.getLastTaskResult().contains("забрал кто-то другой"), "False report: " + companion.getLastTaskResult());
+        });
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 200)
     public static void aBlockThatDropsNothingIsRefusedAndStands(GameTestHelper h) {
         arena(h);

@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -49,6 +50,8 @@ public final class CompanionPlayerBuilds extends SavedData {
     private static final int MAX_STONES = 1024;
     /** Natural ground (dirt, stone, sand, ore) the player set down, in any dimension, block by block, the oldest forgotten: a wall of his is not dug through (CompanionDigging). */
     private static final int MAX_PLACED = 4096;
+    /** Cells of prison halls' doors where players set down an iron door of their own; none is forgotten to make room, a full record refuses every door instead. */
+    private static final int MAX_DOORS = 256;
 
     private static final class Site {
         final String dimension;
@@ -109,6 +112,13 @@ public final class CompanionPlayerBuilds extends SavedData {
     private final Map<Placed, LinkedHashSet<Long>> placed = new LinkedHashMap<>();
     /** Cells of a standing pillar support: the player's mark there is kept until the support is cleaned up. */
     private final Map<Placed, LinkedHashSet<Long>> pinned = new LinkedHashMap<>();
+    /**
+     * The lower cells of the iron doors players set down in place of a prison hall's (the only doors Oleg could ever break, CompanionIronDoors),
+     * as BlockPos longs. Kept after the door is gone: a stale cell only makes him refuse.
+     */
+    private final LinkedHashSet<Long> doors = new LinkedHashSet<>();
+    /** A door did not fit the record: from then on no door can be proven the world's. Saved. */
+    private boolean doorsOverflowed;
 
     public static CompanionPlayerBuilds get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_player_builds");
@@ -116,7 +126,9 @@ public final class CompanionPlayerBuilds extends SavedData {
 
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
     public void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
-        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())) {
+        // A mineshaft's own kinds of block set inside one are told from its timber only by this record (CompanionShaftPlan.nearBuilt).
+        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())
+                || CompanionShaftPlan.mineshaftMade(state) && CompanionShaftPlan.mineshaftReaches(level, pos)) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);
             if (cells == null) cells = new LinkedHashSet<>();
@@ -150,6 +162,10 @@ public final class CompanionPlayerBuilds extends SavedData {
             while (stones.size() > MAX_OWNERS) stones.remove(stones.keySet().iterator().next());
             setDirty();
         }
+        if (level.dimension() == Level.OVERWORLD && state.getBlock() instanceof DoorBlock door && !door.type().canOpenByHand()) {
+            BlockPos cell = CompanionIronDoors.lower(state, pos);
+            if (!CompanionIronDoors.worldsDoor(level, cell).isAir()) rememberDoor(cell);
+        }
         boolean chest = state.getBlock() instanceof ChestBlock;
         if (!chest && (filler(state) || state.getCollisionShape(level, pos).isEmpty())) return;
         String dimension = level.dimension().location().toString();
@@ -166,6 +182,13 @@ public final class CompanionPlayerBuilds extends SavedData {
         Site kept = site;
         while (sites.size() > MAX_SITES) sites.stream().filter(other -> other != kept).min(Comparator.comparingInt(Site::score)).ifPresent(sites::remove);
         while (owners.size() > MAX_OWNERS) owners.remove(owners.keySet().iterator().next());
+        setDirty();
+    }
+
+    void rememberDoor(BlockPos lower) {
+        if (doors.contains(lower.asLong())) return;
+        if (doors.size() < MAX_DOORS) doors.add(lower.asLong());
+        else doorsOverflowed = true;
         setDirty();
     }
 
@@ -207,10 +230,29 @@ public final class CompanionPlayerBuilds extends SavedData {
                 : pos -> placed.contains(pos.asLong()) && CompanionPickable.stone(level.getBlockState(pos).getBlock());
     }
 
+    /**
+     * Whether the iron door in this lower cell of a prison hall's, in the overworld, may be a player's: one set it down there, or the record
+     * overflowed. No door of a player's is ever broken (CompanionIronDoors).
+     */
+    boolean placedDoor(BlockPos lower) { return doorsOverflowed || doors.contains(lower.asLong()); }
+
     /** Natural blocks and logs the player set down in this dimension, protected from digging and woodcutting. */
     public java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
+    }
+
+    /** As {@link #placedNatural}, of every player: on a shared world another's work is no more Oleg's to cut than his owner's. */
+    Predicate<BlockPos> anyonesPlaced(ServerLevel level) {
+        String dimension = level.dimension().location().toString();
+        List<LinkedHashSet<Long>> cells = placed.entrySet().stream().filter(entry -> entry.getKey().dimension().equals(dimension)).map(Map.Entry::getValue).toList();
+        return pos -> cells.stream().anyMatch(set -> set.contains(pos.asLong()));
+    }
+
+    /** As {@link #sites}, of every player. */
+    Predicate<BlockPos> anyonesSites(ServerLevel level) {
+        List<Predicate<BlockPos>> homes = List.copyOf(owners.keySet()).stream().map(player -> sites(player, level)).toList();
+        return pos -> homes.stream().anyMatch(home -> home.test(pos));
     }
 
     /** A support the companion set here itself replaces the player's earlier block at this cell. */
@@ -261,6 +303,14 @@ public final class CompanionPlayerBuilds extends SavedData {
         return pos -> here.stream().anyMatch(site -> site.takesIn(pos));
     }
 
+    /**
+     * Whether {@code pos} lies in a building of his or by a chest of his in this dimension: the test for an iron door (CompanionIronDoors). Under
+     * rock, as in any stronghold, his chests are stashes and never make a home, so one is enough here; a few plain blocks with no chest are not.
+     */
+    boolean homeOrChest(UUID player, ServerLevel level, BlockPos pos) {
+        return here(player, level).stream().anyMatch(site -> site.takesIn(pos) && (site.score() >= HOME_SCORE || !site.stashes.isEmpty()));
+    }
+
     private List<Site> here(UUID player, ServerLevel level) {
         List<Site> sites = owners.get(player);
         if (sites == null) return List.of();
@@ -274,7 +324,7 @@ public final class CompanionPlayerBuilds extends SavedData {
         return level.hasChunkAt(pos) && !(level.getBlockState(pos).getBlock() instanceof ChestBlock);
     }
 
-    private static CompanionPlayerBuilds load(CompoundTag tag, HolderLookup.Provider registries) {
+    static CompanionPlayerBuilds load(CompoundTag tag, HolderLookup.Provider registries) {
         CompanionPlayerBuilds data = new CompanionPlayerBuilds();
         ListTag saved = tag.getList("Owners", Tag.TAG_COMPOUND);
         for (int i = 0; i < Math.min(MAX_OWNERS, saved.size()); i++) {
@@ -295,6 +345,10 @@ public final class CompanionPlayerBuilds extends SavedData {
             for (int j = Math.max(0, cells.length - MAX_STONES); j < cells.length; j++) placed.add(cells[j]);
             data.stones.put(entry.getUUID("Id"), placed);
         }
+        // Saves before the iron doors (ticket 35) have none: a door he set down then is known by the sites only.
+        long[] doors = tag.getLongArray("Doors");
+        for (int i = 0; i < Math.min(MAX_DOORS, doors.length); i++) data.doors.add(doors[i]);
+        data.doorsOverflowed = tag.getBoolean("DoorsOverflowed") || doors.length > MAX_DOORS;
         // Saves before the digging on the way have none: the blocks he set down before then are known by the stone and the sites only.
         ListTag natural = tag.getList("Placed", Tag.TAG_COMPOUND);
         for (int i = 0; i < Math.min(MAX_OWNERS * 3, natural.size()); i++) {
@@ -354,6 +408,8 @@ public final class CompanionPlayerBuilds extends SavedData {
             pinned.add(entry);
         });
         tag.put("Pinned", pinned);
+        tag.put("Doors", new LongArrayTag(doors.stream().mapToLong(Long::longValue).toArray()));
+        tag.putBoolean("DoorsOverflowed", doorsOverflowed);
         return tag;
     }
 }
