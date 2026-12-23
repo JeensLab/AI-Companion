@@ -38,6 +38,8 @@ public final class CompanionCreeperEscapeTests {
     private static final double STEP_DOWN = .5, RIGHT_BY = 2.4, A_LUNGE_OFF = 3.6;
     /** Ticks to his next swing right after a blow, as in the run. */
     private static final int SWING_LEFT = 6;
+    /** The stairs scene, from where he stands: the entrance (a cell of the ground level) and the stairs north down from it, how many; the ticks to be in them and to be alive after. */
+    private static final int STAIRS_WEST = 2, ENTRANCE_SOUTH = 4, STAIRS = 9, IN_TICKS = 20, ALIVE_AT = 45, WALL_REACH = 9;
     private static final String STRIKE_FIRST = "Бью крипера";
     /** What he says when he steps away from a creeper he does not fight. */
     private static final String WARY = "Рядом крипер";
@@ -199,6 +201,42 @@ public final class CompanionCreeperEscapeTests {
             wary[0] |= c.getLastTaskResult().contains(WARY);
             if (h.getTick() - begun < WATCH_TICKS) return;
             h.assertTrue(wary[0], "He took no notice of the creeper at all" + trace);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Run h2c-s314159 lava (series of 15.12, tick 840028): on the surface beside the open top of his own stairs two creepers are lit in one tick, 2.9 and 3.6 blocks off, right after his
+     * blow; the way out of their sight is three blocks down into the stairs, a cell wide, and on down. Twenty-six ticks later he stood on the edge of the opening, and the blast killed him
+     * at full health: at the run's pace he went over the opening and back. He drops into it.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void fromTwoFusesHeDropsIntoHisOwnStairsNotOverThem(GameTestHelper h) throws ReflectiveOperationException {
+        rock(h);
+        CompanionEntity c = rig(h);
+        BlockPos stand = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        for (int k = 0; k < STAIRS; k++) for (int dy = 0; dy < 3; dy++) h.getLevel().setBlock(stand.offset(-STAIRS_WEST, dy - k, ENTRANCE_SOUTH - k), Blocks.AIR.defaultBlockState(), 2 | 16);
+        // The slope that was north of him: over the ground there is no other way out within the run's few steps.
+        for (int x = -WALL_REACH; x <= WALL_REACH; x++) for (int dy = 0; dy < 3; dy++) h.getLevel().setBlock(stand.offset(x, dy, -1), Blocks.STONE.defaultBlockState(), 2 | 16);
+        place(c, stand);
+        Creeper near = spawn(h, new Vec3(stand.getX() + .6, stand.getY(), stand.getZ() + 3.4)), far = spawn(h, new Vec3(stand.getX() + 2.5, stand.getY(), stand.getZ() + 3.5));
+        for (Creeper creeper : new Creeper[] {near, far}) {
+            creeper.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            creeper.ignite();
+        }
+        Object combat = field(c, CompanionEntity.class, "combat");
+        var nextSwing = combat.getClass().getDeclaredField("nextSwing");
+        nextSwing.setAccessible(true);
+        nextSwing.setInt(combat, c.tickCount + SWING_LEFT);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            long elapsed = h.getTick() - begun;
+            String trace = " | tick " + elapsed + ", he at " + String.format("%.2f %.2f %.2f", c.getX() - stand.getX(), c.getY() - stand.getY(), c.getZ() - stand.getZ())
+                    + ", health " + c.getHealth() + ", creepers " + (near.isAlive() ? String.format("%.2f", near.getSwelling(0)) : "gone") + "/" + (far.isAlive() ? String.format("%.2f", far.getSwelling(0)) : "gone") + " | " + report(c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (elapsed == IN_TICKS) h.assertTrue(c.getY() < stand.getY() - 1, "He is not in his stairs yet" + trace);
+            if (elapsed < ALIVE_AT) return;
+            h.assertTrue(c.getHealth() >= KEPT, "The blasts took him below half his health" + trace);
             h.succeed();
         });
     }

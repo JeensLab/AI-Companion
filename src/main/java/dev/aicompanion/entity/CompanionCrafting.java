@@ -41,8 +41,10 @@ public final class CompanionCrafting {
     /** He stands at a stonecutter: its recipes are tried first (stairs one for one, not six for four). */
     private final boolean cutterNearby;
     private boolean usedCutter;
+    /** Planks the order's chain asks for by name (an oak fence, the boat of a chest boat): «any planks» take any other wood first. */
+    private final Set<Item> named = new HashSet<>();
 
-    private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
+    CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
     /** The recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
     private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> craftingByResult;
@@ -102,15 +104,25 @@ public final class CompanionCrafting {
         NonNullList<ItemStack> bag = copy(inventory);
         if (target == null || target == Items.AIR) return new Plan(false, "Неизвестный предмет: " + requestedId + ".", bag, false);
         if (count < 1 || count > 64) return new Plan(false, "За раз можно сделать от 1 до 64 предметов.", bag, false);
+        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
+        // has no second cell to spare for a bench made after them.
+        boolean benchFirst = !tableNearby && needsBench(level, target) && !(cutterNearby && cuttable(level, target));
+        Plan plan = plan(level, inventory, target, count, tableNearby, cutterNearby, benchFirst);
+        if (!benchFirst || !plan.shortage()) return plan;
+        // Short with the bench first: it may have eaten planks of the one wood the chain saws of (slabs), so once more with it last.
+        Plan benchLast = plan(level, inventory, target, count, tableNearby, cutterNearby, false);
+        return benchLast.success() ? benchLast : plan;
+    }
+
+    private static Plan plan(ServerLevel level, List<ItemStack> inventory, Item target, int count, boolean tableNearby,
+                             boolean cutterNearby, boolean benchFirst) {
+        NonNullList<ItemStack> bag = copy(inventory);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
+        planner.named.addAll(planner.namedPlanks(target));
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
-        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
-        // has no second cell to spare for a bench made after them. Nothing to make, nothing to set down.
-        boolean benchFirst = count(bag, target) < before + count && !tableNearby && needsBench(level, target)
-                && !(cutterNearby && cuttable(level, target));
         if (benchFirst && !planner.craftBench(bag))
             return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         if (!planner.ensure(bag, target, before + count))
@@ -123,6 +135,21 @@ public final class CompanionCrafting {
         String chain = String.join("; ", merged(planner.steps));
         return new Plan(true, (planner.usedCutter ? "Нарезал на камнерезе " : "Скрафтил ") + made + " «" + target.getDescription().getString() + "»."
                 + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null, benchFirst || planner.needsTable);
+    }
+
+    /** The planks the item's chain names, however deep: every ingredient that takes one item only is followed. */
+    Set<Item> namedPlanks(Item target) {
+        Set<Item> planks = new HashSet<>(), seen = new HashSet<>();
+        java.util.Deque<Item> queue = new java.util.ArrayDeque<>(List.of(target));
+        while (!queue.isEmpty())
+            for (var holder : craftingFor(queue.poll()))
+                for (Ingredient ingredient : holder.value().getIngredients()) {
+                    if (ingredient.getItems().length != 1) continue;
+                    Item only = ingredient.getItems()[0].getItem();
+                    if (ingredient.getItems()[0].is(ItemTags.PLANKS)) planks.add(only);
+                    else if (seen.add(only)) queue.add(only);
+                }
+        return planks;
     }
 
     /** A bench made and taken out of the bag before the chain: the cell it was made in is free again for what follows. */
@@ -324,7 +351,9 @@ public final class CompanionCrafting {
         for (ItemStack option : ingredient.getItems()) if (choices.stream().noneMatch(choice -> choice.is(option.getItem()))) {
             choices.add(option.copyWithCount(1));
         }
-        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? 0 : 1));
+        // Carried first; where the order names a wood: other wood carried, then other planks sawn of a carried log, then the named ones.
+        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? named.contains(choice.getItem()) ? 2 : 0
+                : !named.isEmpty() && choice.is(ItemTags.PLANKS) && !named.contains(choice.getItem()) && sawable(bag, choice.getItem()) ? 1 : 3));
         Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
@@ -347,6 +376,12 @@ public final class CompanionCrafting {
             if (searches > MAX_SEARCH) break;
         }
         return false;
+    }
+
+    /** Whether the bag holds what one of the item's recipes starts from (a log, for planks). */
+    private boolean sawable(List<ItemStack> bag, Item item) {
+        return craftingFor(item).stream().anyMatch(holder -> holder.value().getIngredients().stream()
+                .anyMatch(ingredient -> bag.stream().anyMatch(stack -> !stack.isEmpty() && ingredient.test(stack))));
     }
 
     /** «1 X на камнерезе» four times over reads as «4 X на камнерезе»: the same step in a row is said once with the counts added. */
