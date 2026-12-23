@@ -234,7 +234,8 @@ public final class CompanionAgenda {
         }
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false;
         data.setDirty();
-        return CompanionActionResult.accepted("Продолжаю: " + title + ".");
+        // The goal waits for one world (tick): «продолжаю» would not be true across two.
+        return CompanionActionResult.accepted(c.level() == player.level() ? "Продолжаю: " + title + "." : "Продолжу «" + title + "», когда окажемся в одном мире.");
     }
 
     /**
@@ -324,7 +325,7 @@ public final class CompanionAgenda {
         var book = goal.book();
         CompanionFacts facts = CompanionFacts.of(c);
         Milestone next = next(goal, facts);
-        String title = "«" + book.title() + "»";
+        String title = "«" + goal.title() + "»";
         StringBuilder text = new StringBuilder(switch (goal.state) {
             case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
             case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
@@ -524,6 +525,28 @@ public final class CompanionAgenda {
         c.autonomySay("Цель «" + goal.book().title() + "» пока ждёт: " + why + ".");
     }
 
+    /**
+     * Taken up by «продолжай», the goal would not stop again at once: its next unmet milestone is one he can do, or none is left. Food and
+     * supplies do not count: a meal eaten on the way is no step on, he would fetch one more and stop where he stopped.
+     */
+    static boolean waitsForResume(Goal goal, CompanionEntity c) {
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        List<Milestone> all = goal.book().milestones();
+        for (Milestone milestone : all)
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)) return milestone.supported();
+        return true;
+    }
+
+    /** The standing goal that {@link #resume} would take up, the active one or else the one put aside; null for none or one at work. */
+    static Goal standing(ServerPlayer player) {
+        CompanionAgendaData data = CompanionAgendaData.get(player.server);
+        Goal goal = data.active(player.getUUID());
+        if (goal == null || !goal.state.outstanding()) return data.deferred(player.getUUID());
+        return goal.state.suppressesDeeds() ? null : goal;
+    }
+    /** The goal «продолжай» would take up would stop again at once: what else waits for the word goes first. */
+    static boolean stuck(ServerPlayer player, CompanionEntity c) { Goal goal = standing(player); return goal != null && !waitsForResume(goal, c); }
+
     private static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all) if (!milestone.satisfied(facts, goal.fallback, all)) return milestone;
@@ -687,7 +710,7 @@ public final class CompanionAgenda {
     private static void complete(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         goal.state = State.COMPLETED; goal.reason = "";
         data.setDirty();
-        String title = goal.book().title();
+        String title = goal.title();
         Goal deferred = data.deferred(owner);
         c.noteDeed("Долгая цель выполнена: " + title + ".", true);
         c.autonomySay("Готово: " + title + "." + CompanionAgendaDiamonds.where(goal) + (deferred == null ? "" : " Вернуться к цели «" + deferred.book().title() + "»? Скажи «продолжай»."));

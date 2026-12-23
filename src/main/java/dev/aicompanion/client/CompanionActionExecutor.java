@@ -114,11 +114,17 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
+    static String interrupt(List<PlannedAction> actions, String trace, String reason) {
+        return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+    }
+
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static synchronized void cancelPendingPlans(String trace, String reason) {
         if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();
         CompanionDangerAnswer.orderCancelled(link.busy(), reason);
         planGeneration.incrementAndGet();
+        CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), reason.equals(CompanionLocalCommands.URGENT_ORDER));
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
     }

@@ -324,11 +324,11 @@ public final class CompanionEvents {
         if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
-    /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
-    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion) {
-        CompanionActionResult resumed = CompanionAgenda.resume(player, companion);
+    /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
+    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
+        CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
-        CompanionActionResult back = companion.goals().outstanding() ? null : companion.parked.resume();
+        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resume();
         return back != null ? back : companion.goals().resume();
     }
 
@@ -361,12 +361,9 @@ public final class CompanionEvents {
         }
         if (CompanionBoatCrossing.TURN.equals(action)) return CompanionBoatCrossing.turn(player, item, count, slot, location);
         CompanionEntity companion = resolveCanonical(player, true);
-        // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
-        if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);
-        if (companion == null || companion.level() != player.level() && !companion.errand.runs(action)) {
-            dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", "companion_unloaded_or_other_dimension");
-            return CompanionActionResult.failed("Компаньон не загружен рядом с тобой.");
-        }
+        // Said from another world than his: only what needs no player near him is done.
+        CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
+        if (away != null) return away;
         // An order to attack in a danger he weighs too great is held once with his line (CompanionDanger). The client has already cancelled or parked his queue for it (priorityOrder, cancelsPlans): only the order's effects on the server stop here.
         if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action, item, count); if (held != null) return held; }
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
@@ -450,7 +447,7 @@ public final class CompanionEvents {
             case "goal_pickaxes" -> CompanionAgenda.working(player)
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
-            case "goal_resume" -> resumeGoalOrParked(player, companion);
+            case "goal_resume" -> resumeGoalOrParked(player, companion, item.equals("long"));
             case "goal_cancel" -> {
                 CompanionActionResult cancelled = CompanionAgenda.cancel(player, companion);
                 if (cancelled != null) yield cancelled;
@@ -467,8 +464,8 @@ public final class CompanionEvents {
                 CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
-                if (companion.cutterWalk(item, count) != null) yield companion.startWork("cutter_craft", item, count);
-                CompanionActionResult made = companion.placement.craftUnlessBenchWalk(item, count);
+                if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
+                CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
                 yield made != null ? made : companion.startWork("bench_craft", item, count);
             }
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
@@ -717,7 +714,7 @@ public final class CompanionEvents {
         var data = owner.getPersistentData();
         if (data.hasUUID(CANONICAL_COMPANION) && data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) data.remove(CANONICAL_COMPANION);
         owner.sendSystemMessage(Component.literal(companion.getName().getString() + " погиб на " + where
-                + (dropped ? ". Все его вещи выпали там и не пропадут — их можно забрать." : ".")
+                + CompanionDeathTrip.fellNote(companion.level(), companion.blockPosition(), dropped)
                 + " Через " + RETURN_TICKS / 20 + " секунд он вернётся к тебе."));
     }
 
@@ -781,7 +778,7 @@ public final class CompanionEvents {
         CompanionEntity companion = spawnFor(player, player.serverLevel());
         if (companion != null && returning) {
             companion.inheritMemory(memorial.returned(player.getUUID()));
-            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой. Вещи, что были у него, лежат там, где он погиб."));
+            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой."));
         }
         return companion;
     }

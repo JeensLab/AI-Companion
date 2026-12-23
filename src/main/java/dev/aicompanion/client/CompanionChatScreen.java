@@ -90,10 +90,12 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-        if (trySampleCraftReply(text, trace, pendingSampleCraft())) return;
-        if (CompanionActivityClient.answer(text, trace)) return;
-        if (trySampleOrder(text, trace, sampleInHand())) return;
-        String action = companionAction(text, again);
+        // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
+        boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
+        if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
+        if (!answer && CompanionActivityClient.answer(text, trace)) return;
+        if (!answer && trySampleOrder(text, trace, sampleInHand())) return;
+        String action = answer ? null : companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -106,7 +108,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
-            if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+            if (refusedAway(text, action, trace)) return;
             OpenRouterClient.recordPlayerOrder(text);
             runLocalCommand(action, trace);
             return;
@@ -144,12 +146,13 @@ public final class CompanionChatScreen extends Screen {
                     return;
                 }
                 String replyText = modelText(reply);
+                CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
                 CompanionMemoryFlow.companionSaid("model", replyText);
                 CompanionDiagnostics.event(trace, "companion_reply", "source", "model", "text", replyText);
                 CompanionAmbientClient.replyDelivered(replyText);
-                if (!reply.actions().isEmpty()) {
+                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
                     long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
                     CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
@@ -677,10 +680,11 @@ public final class CompanionChatScreen extends Screen {
         if (heardContext != discussedDeaths
                 && (answersDeathOffer(text, heardContext) || answersDeathOffer(text, discussedDeaths))) return;
         CompanionAmbientClient.playerMessage(text);
-        if (trySampleCraftReply(text, trace, craftQuestion)) return;
-        if (CompanionActivityClient.answer(text, trace)) return;
-        if (trySampleOrder(text, trace, sample)) return;
-        String action = companionAction(text, again);
+        boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
+        if (!answer && trySampleCraftReply(text, trace, craftQuestion)) return;
+        if (!answer && CompanionActivityClient.answer(text, trace)) return;
+        if (!answer && trySampleOrder(text, trace, sample)) return;
+        String action = answer ? null : companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -693,7 +697,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && minecraft.getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
-            if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+            if (refusedAway(text, action, trace)) return;
             if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration()) {
                 OpenRouterClient.recordPlayerOrder(text);
                 runLocalCommand(action, trace, aimed, askedAt);
@@ -736,8 +740,9 @@ public final class CompanionChatScreen extends Screen {
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
+            CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
-            if (!reply.actions().isEmpty()) {
+            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
                 CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
@@ -764,11 +769,27 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static long actionGeneration(List<PlannedAction> actions, long captured, String trace) {
-        if (CompanionLocalCommands.priorityOrder(actions)) {
-            CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.priorityReason(actions));
-            return CompanionActionExecutor.currentPlanGeneration();
-        }
-        return captured;
+        // A priority order has dropped the plans before (refusedAway): its own plan goes in the generation after that.
+        return CompanionLocalCommands.priorityOrder(actions) ? CompanionActionExecutor.currentPlanGeneration() : captured;
+    }
+
+    /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
+    private static boolean refusedAway(String text, String command, String trace) {
+        if (!CompanionLocalCommands.cancelsPlans(command)) return false;
+        return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
+    }
+
+    /** The same for the model's plan that starts with a priority order. */
+    private static boolean refusedAway(List<PlannedAction> actions, String trace) {
+        if (!CompanionLocalCommands.priorityOrder(actions)) return false;
+        return said(CompanionActionExecutor.interrupt(actions, trace, CompanionLocalCommands.priorityReason(actions)), trace);
+    }
+
+    private static boolean said(String refusal, String trace) {
+        if (refusal == null) return false;
+        OpenRouterClient.recordSpokenLine(refusal);
+        addVoiceReply(refusal, trace, "away_refusal");
+        return true;
     }
 
     /**
@@ -1022,7 +1043,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
     private static boolean answerGoOn(String action, String text, String trace) {
-        if (!"companion goal resume".equals(action) || dev.aicompanion.entity.CompanionGoOn.namesGoal(text)) return false;
+        if (!"companion goal resume".equals(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
@@ -1040,7 +1061,7 @@ public final class CompanionChatScreen extends Screen {
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");
                 }, () -> {
-                    CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+                    if (refusedAway(text, action, trace)) return;
                     OpenRouterClient.recordPlayerOrder(text);
                     runLocalCommand(action, trace);
                 });
@@ -1051,11 +1072,12 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
+        CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
                 OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(),
-                OpenRouterConfig.CHOP_HELP.get(), OpenRouterConfig.BUILD_WAY.get(), OpenRouterConfig.DANGER_SENSE.get());
+                OpenRouterConfig.CHOP_HELP.get(), OpenRouterConfig.BUILD_WAY.get(), OpenRouterConfig.IRON_DOORS.get(), OpenRouterConfig.DANGER_SENSE.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;

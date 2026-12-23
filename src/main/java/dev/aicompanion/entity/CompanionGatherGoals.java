@@ -139,8 +139,7 @@ final class CompanionGatherGoals {
                 return;
             }
             if (c.combat.danger.backedOffAt() > lookedForBackOff) leaveToFoes();
-            ServerPlayer owner = c.getOwnerPlayer();
-            if (owner == null) {
+            if (CompanionAway.ownerGone(c)) {
                 finish("Я потерял связь с тобой и остановил сбор.");
                 return;
             }
