@@ -27,7 +27,11 @@ final class CompanionExpeditionDanger {
         if (!cave.busy() && cave.takeRetreat()) return CAVE_DANGER;
         // The cave sense reads a fire only inside a cave episode.
         if (owner.isOnFire() || owner.isInLava()) return "горю";
-        if (owner.combat.danger.tripAlarm()) return TOO_STRONG;
+        // Nowhere to go up to: no retreat at all, nothing of the trip dropped. In the air there is nothing to search from: asked again on the ground.
+        if (owner.combat.danger.tripAlarm() && (owner.onGround() || owner.isInWater())) {
+            if (owner.work.expedition.retreat.wayUp()) return TOO_STRONG;
+            owner.combat.danger.standFast();
+        }
         float health = owner.getHealth();
         if (health > CompanionCaveSense.HEALTH_VERY && !fight.wounded()) { mealStart = -1; return null; }
         // With food in the bag and no mob on him he eats on the spot (a fall, a blast, /damage); climbing at once would give up the order for a meal.

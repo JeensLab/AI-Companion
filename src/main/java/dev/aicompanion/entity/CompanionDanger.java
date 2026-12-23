@@ -52,6 +52,7 @@ public final class CompanionDanger {
     private static final int RENEW_TICKS = 15 * 20;
     /** A crowd this many times his gear is the only one that sends him off a mine trip, and no blow, stall or shot corners him against it. */
     private static final double OVERWHELMING = 2;
+    private static final int CALM_TICKS = 100;
     /** With a foe on him, this many ticks of backing off without getting this many blocks from where he was is no way out: a corner. */
     private static final int STALLED_TICKS = 30;
     /**
@@ -76,6 +77,8 @@ public final class CompanionDanger {
     private List<Mob> crowd = List.of();
     /** The weight of the foes in sight, his reserve now and his gear alone (the reserve at full health, what {@link #overwhelming} is measured against): all as of the last look. */
     private double weight, reserve, gear;
+    private boolean stood;
+    private long stoodNear;
     private long looked = Long.MIN_VALUE / 2, holdUntil = Long.MIN_VALUE / 2, lastFoe = Long.MIN_VALUE / 2, corneredUntil = Long.MIN_VALUE / 2, corneredSince = Long.MIN_VALUE / 2, askedAt = Long.MIN_VALUE / 2, searchAt;
     /** The kind of order held last, at {@code askedAt}: only the same one again within the window is obeyed. */
     private String askedOrder = "";
@@ -114,7 +117,7 @@ public final class CompanionDanger {
     public static void configure(CompanionEntity companion, boolean on) {
         CompanionDanger danger = companion.combat.danger;
         danger.on = on;
-        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; }
+        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = danger.stood = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; }
     }
 
     /** Whether he holds back from a fight now, by a look made this tick (the GameTests and the orders; the goals use the look of the last half second). */
@@ -158,7 +161,7 @@ public final class CompanionDanger {
         long now = c.level().getGameTime();
         boolean hot = look(now);
         // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, the locating of the mine has no alarm to go up on, and below an overwhelming crowd the trip's wound rule stands.
-        if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater()) return false;
+        if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater() || stands()) return false;
         var trip = c.work.expedition;
         return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || !overwhelming()));
     }
@@ -181,7 +184,7 @@ public final class CompanionDanger {
         int blow = c.getLastHurtByMobTimestamp();
         if (blow != lookedForBlow && !foes.contains(attacker)) { lookedForBlow = blow; looked = Long.MIN_VALUE / 2; }
         look(c.level().getGameTime());
-        return !overwhelming() && struckByFoeOnHim() && !c.work.expedition.shuns(attacker) && !c.combat.unarmedOnTask();
+        return (!overwhelming() || stands()) && struckByFoeOnHim() && !c.work.expedition.shuns(attacker) && !c.combat.unarmedOnTask();
     }
 
     /**
@@ -198,8 +201,23 @@ public final class CompanionDanger {
      * blocks or one set on him counts (as the back-off's).
      */
     boolean tripAlarm() {
-        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming()) return false;
+        if (!on || !c.work.expedition.active() || obeying || !look(c.level().getGameTime()) || !overwhelming() || stands()) return false;
         return crowdNear();
+    }
+
+    /** No way up from this crowd (CompanionExpeditionRetreat.wayUp): no alarm and no holding off, the trip goes on by its own rules until nobody has been near for {@link #CALM_TICKS}. */
+    void standFast() {
+        stood = true;
+        stoodNear = c.level().getGameTime();
+    }
+
+    /** A crowd gone round a corner for a moment is the same fight still. */
+    private boolean stands() {
+        if (!stood) return false;
+        long now = c.level().getGameTime();
+        if (crowdNear()) stoodNear = now;
+        else if (now - stoodNear >= CALM_TICKS) stood = false;
+        return stood;
     }
 
     /** A foe of the last look is close or coming: within {@link #START} blocks, or set on him. */

@@ -62,8 +62,7 @@ final class CompanionExpeditionRetreat {
      * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground: on the surface, or with no such
-     * way, he goes nowhere: on the surface the trip
-     * ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal), under it he stands his ground ({@link #rest}).
+     * way, the trip ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal).
      */
     void begin(String why, boolean hounded, boolean crowd) {
         reset();
@@ -75,6 +74,17 @@ final class CompanionExpeditionRetreat {
         planUp(hounded);
         if (crowd && phase == Phase.REST && w.expedition.underground() && !(w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above()))
                 && CompanionExpeditionRecord.nearest(CompanionMineSite.wayOut(w.mine), owner.blockPosition(), CompanionMineSite.NEAR_STAND) < 0) phase = Phase.BACK;
+    }
+
+    /**
+     * Asked at the alarm of a crowd, before anything of the trip is dropped: is there anywhere to go up to from here? On his stairs below their top, or a way on foot
+     * to them that is not through the crowd. On the surface there always is: the trip ends and he steps off.
+     */
+    boolean wayUp() {
+        if (!w.expedition.underground() || w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above())) return true;
+        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
+        int at = CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
+        return at >= 0 ? at < way.size() - 1 : back.leads(way);
     }
 
     /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
@@ -204,9 +214,12 @@ final class CompanionExpeditionRetreat {
 
     private Result rest(ServerLevel level) {
         if (restEnd == 0) restEnd = level.getGameTime() + REST_TICKS;
-        // Nowhere to go from the crowd: no rest in the midst of it. On the surface the trip ends, and he steps off from them or fights as anywhere. Under the ground
-        // stepping off led him deeper into the cave: while they are at him he stays on the trip, striking back by the retreat's rules, at most as long as a rest.
-        if (crowd && !climbed && !sheltering) return w.expedition.underground() && level.getGameTime() < restEnd && owner.combat.danger.crowdNear() ? Result.WORKING : Result.DONE;
+        // Nowhere to go from the crowd: no rest in the midst of it. The trip ends, and he steps off from them or fights as anywhere.
+        // The same when the way up failed him with them still at him; under the ground he does not step off deeper in, he fights as on any trip.
+        if (crowd && (!climbed || stuck && owner.combat.danger.crowdNear()) && !sheltering) {
+            if (w.expedition.underground()) owner.combat.danger.standFast();
+            return Result.DONE;
+        }
         boolean fit = owner.getHealth() >= FIT;
         unmendable = !fit && cannotMend();
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;

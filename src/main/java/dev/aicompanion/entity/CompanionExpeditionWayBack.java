@@ -59,6 +59,13 @@ final class CompanionExpeditionWayBack {
         return true;
     }
 
+    /** Whether such a way is there at all; nothing is walked. */
+    boolean leads(List<BlockPos> way) {
+        boolean found = seek(way);
+        reset();
+        return found;
+    }
+
     Result tick(List<BlockPos> way) {
         if (path != null) {
             BlockPos end = path.getEndNode().asBlockPos();
