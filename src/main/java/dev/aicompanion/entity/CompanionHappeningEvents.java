@@ -72,7 +72,10 @@ public final class CompanionHappeningEvents {
         if (event.getEntity().level().isClientSide()) return;
         if (event.getEntity() instanceof ServerPlayer player) playerDied(player, event.getSource());
         else if (event.getEntity() instanceof CompanionEntity companion) companionDied(companion, event.getSource());
-        else rescue(event);
+        else {
+            rescue(event);
+            CompanionAgenda.foeFell(event.getEntity(), event.getSource().getEntity());
+        }
     }
 
     private static void playerDied(ServerPlayer player, DamageSource source) {
