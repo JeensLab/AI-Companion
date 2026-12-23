@@ -113,7 +113,8 @@ final class CompanionPortals {
         if (taken == null) return;
         if (c.busyForOrders()) {
             // The promise holds only while his chunks and this world are kept (CompanionChunks).
-            tell(owner, (CompanionErrand.holdsChunks(c, level) ? "Закончу начатое и останусь здесь."
+            // A mine holds its own chunks, and a forced chunk keeps the world awake whatever the switch says.
+            tell(owner, (CompanionErrand.holdsChunks(c, level) || CompanionChunkTicket.holds(c) ? "Закончу начатое и останусь здесь."
                     : "«Работа вдали от игрока» выключена: без тебя я здесь остановлюсь, и начатое может прерваться.") + " Позови через /companion summon.");
             return;
         }
