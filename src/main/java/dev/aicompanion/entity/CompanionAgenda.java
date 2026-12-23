@@ -783,7 +783,6 @@ public final class CompanionAgenda {
         return !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && c.canWorkNow() && !c.isSelfRescuing()
                 && c.actionAnimation() == 0 && !c.autonomy().running();
     }
-
     /** The mine step deals with a fight, a fire and low health itself (it retreats); cancelling it from here would leave him underground. */
     private static boolean ownsExpedition(Run run, CompanionEntity c) {
         return run != null && run.port != null && c.work.job == CompanionWork.Job.EXPEDITION && run.port.ownedWorkId() == c.activeWorkId();
