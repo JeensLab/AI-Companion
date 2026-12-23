@@ -295,4 +295,38 @@ public final class CompanionDangerBlowsTests {
             h.assertTrue(blow[0], "The blow did not land: the scene proves nothing");
         });
     }
+
+    /**
+     * A creeper beside him gives the turn to the creeper guard (CompanionCreeperGuard), which outranks the back-off: nobody else answers a blow and nothing corners him.
+     * The zombies on him are struck back all the same (mine run mobs, seed 20261031: nine blows in a row unanswered, dead).
+     */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 60)
+    public static void aBlowWhileTheCreeperGuardHoldsTheTurnIsAnswered(GameTestHelper h) { guardedBlow(h, true); }
+
+    /** The control: with the setting off the same guard answers. */
+    @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 60)
+    public static void aBlowWhileTheCreeperGuardHoldsTheTurnIsAnsweredWithTheSettingOff(GameTestHelper h) { guardedBlow(h, false); }
+
+    private static void guardedBlow(GameTestHelper h, boolean sense) {
+        var rig = CompanionDangerTests.rig(h, sense);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        c.setHealth(WOUNDED);
+        var creeper = h.spawn(EntityType.CREEPER, 13, 1, 16);
+        creeper.goalSelector.removeAllGoals(goal -> true);
+        creeper.targetSelector.removeAllGoals(goal -> true);
+        creeper.setPersistenceRequired();
+        var zombies = CompanionDangerTests.crowd(h, c, 2, 1, CompanionDangerTests.Mode.CHASING);
+        zombies.forEach(zombie -> zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW));
+        boolean[] guarded = {false};
+        h.onEachTick(() -> {
+            guarded[0] |= c.goalSelector.getAvailableGoals().stream().anyMatch(goal -> goal.isRunning() && goal.getGoal().getClass().getSimpleName().equals("GuardGoal"));
+            h.assertTrue(c.isAlive(), "He died: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(guarded[0], "The creeper guard never held the turn: the scene proves nothing");
+            h.assertTrue(c.getHealth() < WOUNDED, "No zombie struck him: the scene proves nothing");
+            h.assertTrue(CompanionDangerTests.hurt(zombies), "He did not strike back: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+    }
 }

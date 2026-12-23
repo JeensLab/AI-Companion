@@ -695,7 +695,7 @@ final class CompanionCreeperGuard {
         // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
         if (owner.level() instanceof ServerLevel level && threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
-                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.leavesAlone(foe) || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
+                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
         owner.selectWeaponForCombat();
         owner.combat.swung();
         owner.swing(InteractionHand.MAIN_HAND);
