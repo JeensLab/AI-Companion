@@ -47,6 +47,13 @@ public final class CompanionEvents {
         if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
     }
 
+    /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
+    public static void onClone(PlayerEvent.Clone event) {
+        CompoundTag old = event.getOriginal().getPersistentData(), data = event.getEntity().getPersistentData();
+        for (String key : new String[]{CANONICAL_COMPANION, "aicompanion:last_chunk", "aicompanion:last_dimension", "aicompanion:chunk_loading_enabled"})
+            if (old.contains(key)) data.put(key, old.get(key).copy());
+    }
+
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
         if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
