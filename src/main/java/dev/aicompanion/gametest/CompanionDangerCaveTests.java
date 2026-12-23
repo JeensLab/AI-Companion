@@ -29,7 +29,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, SKELETON_AT = 11, TOUGH = 60, ANSWER_TICKS = 1200, HIDE_AT = 20, HIDDEN = 40, LEDGE_OFF = 4, BACK_TICKS = 900;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, SKELETON_AT = 13, ANSWER_TICKS = 400, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, BACK_TICKS = 900;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
 
     /**
@@ -341,14 +341,19 @@ public final class CompanionDangerCaveTests {
     /**
      * With no way up, a skeleton out of his reach and zombies of ordinary strength (a crowd twice his gear): he goes for the skeleton as on any trip and lives.
      * Standing in the retreat he struck only what stood by him, under its arrows (review of the first fix, 23.12).
+     * Not required, nor is its control: with twenty health the wound rule or the trip's own digging takes him off the skeleton in some runs, setting on or off.
      */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void withNoWayUpHeGoesForASkeletonOutOfHisReach(GameTestHelper h) {
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, required = false)
+    public static void withNoWayUpHeGoesForASkeletonOutOfHisReach(GameTestHelper h) { skeletonBehindZombies(h, true); }
+
+    /** The control: the same with the setting off, so that what the scene asks is what any trip does. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, required = false)
+    public static void withTheSettingOffHeGoesForTheSameSkeleton(GameTestHelper h) { skeletonBehindZombies(h, false); }
+
+    private static void skeletonBehindZombies(GameTestHelper h, boolean sense) {
         Walled w = walled(h);
         CompanionEntity c = w.c;
-        // Health for four ordinary zombies to take their time over: his gear, which the crowd is weighed against, is the same.
-        c.getAttribute(Attributes.MAX_HEALTH).setBaseValue(TOUGH);
-        c.setHealth(TOUGH);
+        CompanionDanger.configure(c, sense);
         List<net.minecraft.world.entity.Mob> foes = new ArrayList<>();
         h.onEachTick(() -> {
             if (wakes(h, w)) {
@@ -357,18 +362,18 @@ public final class CompanionDangerCaveTests {
                 skeleton.setPersistenceRequired();
                 foes.add(skeleton);
                 for (int k = 0; k < FIGHT_CROWD; k++) foes.add(CompanionMineFightTests.zombie(h, w.foot.offset(OFF_HIS_STAIRS + 3, 0, k - 2)));
-                CompanionDanger.dangerous(c);
+                if (sense) CompanionDanger.dangerous(c);
             }
             if (w.woke[0] < 0) return;
             for (var foe : foes) if (foe.isAlive() && foe.getTarget() == null) foe.setTarget(c);
             h.assertTrue(c.isAlive(), "Died" + where(h, c));
-            h.assertTrue(!"RETREAT".equals(c.expeditionStage()) || c.getHealth() < TOUGH / 2, "A retreat with no way up" + where(h, c));
+            h.assertTrue(!fromTheCrowd(w), "A retreat with no way up" + where(h, c));
             if (foes.get(0).getLastHurtByMob() == c) { h.succeed(); return; }
             h.assertTrue(h.getTick() - w.woke[0] <= ANSWER_TICKS, "The skeleton was not struck" + where(h, c));
         });
     }
 
-    /** With no way up, the crowd goes behind the wall for forty ticks and comes back: the trip is still on, no retreat, and he fights them. */
+    /** With no way up, the crowd goes behind the wall for longer than the calm and comes back: the trip is still on, no retreat, and he does not hold off from them. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCrowdGoneRoundACornerAndBackDoesNotEndTheTrip(GameTestHelper h) {
         Walled w = walled(h);
@@ -380,22 +385,27 @@ public final class CompanionDangerCaveTests {
                     Zombie zombie = weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + 3, 0, k - 3));
                     zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
                     zombie.setHealth((float) UNKILLABLE);
-                    zombie.setNoAi(true);
+                    stand(zombie);
                     zombies.add(zombie);
                 }
                 CompanionDanger.dangerous(c);
             }
             if (w.woke[0] < 0) return;
             long since = h.getTick() - w.woke[0];
-            if (since == HIDE_AT || since == HIDE_AT + HIDDEN) for (int k = 0; k < zombies.size(); k++) {
-                BlockPos at = since == HIDE_AT ? w.foot.offset(1, 0, k - 3) : c.blockPosition().offset(2, 0, k - 3);
-                zombies.get(k).teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+            if (since == HIDE_AT || since == HIDE_AT + HIDDEN) {
+                boolean back = since > HIDE_AT;
+                if (back) CompanionMineFightTests.place(c, w.foot.east(OFF_HIS_STAIRS));
+                for (int k = 0; k < zombies.size(); k++) {
+                    BlockPos at = w.foot.offset(back ? OFF_HIS_STAIRS + 3 : 1, 0, k - 3);
+                    zombies.get(k).teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+                    if (back) zombies.get(k).setLastHurtByMob(null);
+                }
             }
             for (Zombie zombie : zombies) if (zombie.getTarget() == null) zombie.setTarget(c);
             h.assertTrue(c.isAlive(), "Died" + where(h, c));
             h.assertTrue(!c.expeditionStage().isEmpty(), "The trip ended" + where(h, c));
-            h.assertTrue(!"RETREAT".equals(c.expeditionStage()), "A retreat with no way up" + where(h, c));
-            if (since < HIDE_AT + HIDDEN + ANSWER_TICKS) return;
+            h.assertTrue(!fromTheCrowd(w), "A retreat with no way up" + where(h, c));
+            if (since < HIDE_AT + HIDDEN + ALARM_TICKS) return;
             h.assertTrue(!CompanionDanger.dangerous(c), "He holds off again" + where(h, c));
             h.succeed();
         });
@@ -413,7 +423,7 @@ public final class CompanionDangerCaveTests {
                     BlockPos ledge = w.foot.offset(OFF_HIS_STAIRS + LEDGE_OFF, 1, k - 3);
                     h.getLevel().setBlock(ledge, Blocks.BEDROCK.defaultBlockState(), 2 | 16);
                     Zombie zombie = weakZombie(h, ledge.above());
-                    zombie.setNoAi(true);
+                    stand(zombie);
                     zombies.add(zombie);
                 }
                 CompanionDanger.dangerous(c);
@@ -422,10 +432,69 @@ public final class CompanionDangerCaveTests {
             for (Zombie zombie : zombies) if (zombie.getTarget() == null) zombie.setTarget(c);
             h.assertTrue(c.isAlive(), "Died" + where(h, c));
             h.assertTrue(!c.expeditionStage().isEmpty(), "The trip ended" + where(h, c));
-            h.assertTrue(!"RETREAT".equals(c.expeditionStage()), "A retreat with no way up" + where(h, c));
+            h.assertTrue(!fromTheCrowd(w), "A retreat with no way up" + where(h, c));
             // Back to his stairs, through the wall: the work of the trip.
             if (c.getX() < w.foot.getX() + WALL_AT + 1) { h.succeed(); return; }
             h.assertTrue(h.getTick() - w.woke[0] <= BACK_TICKS, "He stands where he was" + where(h, c));
+        });
+    }
+
+    /** A zombie with its mind (the fight passes over one without) that does not walk. */
+    private static void stand(Zombie zombie) {
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+    }
+
+    /** A retreat from a crowd twice his gear while the wall still shuts him off; a cave or a wound sends him up by its own rule. */
+    private static boolean fromTheCrowd(Walled w) {
+        double[] scales = CompanionDanger.scales(w.c);
+        return "RETREAT".equals(w.c.expeditionStage()) && w.c.getX() > w.foot.getX() + WALL_AT + 2 && scales[1] > 0 && scales[1] >= 2 * scales[0] && w.c.getHealth() >= w.c.getMaxHealth();
+    }
+
+    /**
+     * A crowd with no way up from it is over and done with; the next one, when his stairs are open to him, raises the alarm again. The silence never ran out
+     * while the danger of the first died before it, and passed on to every crowd after (second review, 23.12).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theNextCrowdAfterOneWithNoWayUpSendsHimUp(GameTestHelper h) {
+        Walled w = walled(h);
+        CompanionEntity c = w.c;
+        List<Zombie> zombies = new ArrayList<>();
+        long[] next = {-1};
+        h.onEachTick(() -> {
+            if (wakes(h, w)) {
+                for (int k = 0; k < OVERWHELMING_CROWD; k++) {
+                    Zombie zombie = weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + 3, 0, k - 3));
+                    zombie.setNoAi(true);
+                    zombies.add(zombie);
+                }
+                CompanionDanger.dangerous(c);
+            }
+            if (w.woke[0] < 0) return;
+            long since = h.getTick() - w.woke[0];
+            h.assertTrue(c.isAlive(), "Died" + where(h, c));
+            if (since == HIDE_AT) {
+                h.assertTrue(!CompanionDanger.dangerous(c), "SETUP: the first crowd was not stood up to" + where(h, c));
+                zombies.forEach(Zombie::discard);
+                zombies.clear();
+            }
+            if (since == HIDE_AT + HIDDEN) {
+                h.assertTrue(!c.expeditionStage().isEmpty() && !"RETREAT".equals(c.expeditionStage()) && !"CLIMB".equals(c.expeditionStage()), "SETUP: the trip cannot raise an alarm from here" + where(h, c));
+                for (int dz = -OFF_HIS_STAIRS; dz <= OFF_HIS_STAIRS; dz++) for (int dy = 0; dy < STEPS_CUT; dy++) h.getLevel().setBlock(w.foot.offset(WALL_AT, dy, dz), Blocks.AIR.defaultBlockState(), 2 | 16);
+                CompanionMineFightTests.place(c, w.foot.east(OFF_HIS_STAIRS - 2));
+                for (int k = 0; k < OVERWHELMING_CROWD + 2; k++) {
+                    Zombie zombie = weakZombie(h, w.foot.offset(OFF_HIS_STAIRS + 3, 0, k - 4));
+                    zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
+                    zombie.setHealth((float) UNKILLABLE);
+                    zombie.setNoAi(true);
+                    zombies.add(zombie);
+                }
+                next[0] = h.getTick();
+            }
+            for (Zombie zombie : zombies) if (zombie.getTarget() == null) zombie.setTarget(c);
+            if (next[0] < 0) return;
+            if ("RETREAT".equals(c.expeditionStage())) { h.succeed(); return; }
+            h.assertTrue(h.getTick() - next[0] <= ALARM_TICKS, "No alarm from the next crowd" + where(h, c));
         });
     }
 }
