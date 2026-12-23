@@ -12,42 +12,36 @@ public final class CompanionWorkCommands {
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
-    /** What «сплавь всё» takes; a thing with no item is known to the question only (CompanionWholeWork). */
+    /** Said for politeness or haste, they change neither an order nor a ban. */
+    private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
+
+    /** What «сплавь всё железо» and «не плавь» are said with (CompanionWholeWork). */
     static final CompanionWholeWork SMELT = new CompanionWholeWork(
-            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|сплавим|переплавим|расплавим|пожарь|зажарь|поджарь|жарь|пожарим",
+            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|пожарь|зажарь|поджарь|жарь"
+                    // «Закинь всё железо в печку», «поставь жариться всё мясо»: putting into a furnace orders the same.
+                    + "|(?:закинь|кинь|положи|брось|поставь|загрузи|отправь)(?=.* (?:в (?:\\p{L}+ )?(?:печь|печку|печки)|плавиться|жариться) )",
             "сплавить|переплавить|расплавить|выплавить|плавить|переплавлять|пережечь|пожарить|зажарить|поджарить|жарить",
-            // «Закинь всё железо в печку», «поставь жариться всё мясо»: putting into a furnace orders the same.
-            "(?:закинь|кинь|положи|брось|поставь)(?=[^,]* (?:в (?:\\p{L}+ ){0,2}?(?:печь|печку|печки)|плавиться|жариться) )",
             // «Не пережарь», «не сожги» ask for care, they forbid nothing.
             "\\p{L}*плав(?:ь|ьте|ить|ляй\\p{L}*)|(?:по|под|за)?жар(?:ь|ьте|ить)|жги(?:те)?",
+            "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом"
+                    + "|в (?:(?:большой|своей|ближайшей|доменной) )?(?:печь|печку|печи|печке|печах|печках)|из (?:сумки|инвентаря|рюкзака)"
+                    + "|(?:что|какое|которое|сколько) (?:у тебя(?: есть)?(?: (?:в сумке|в инвентаре))?|есть(?: (?:в сумке|в инвентаре))?|в сумке|в инвентаре)"
+                    + "|у тебя|в сумке|в инвентаре|плавиться|жариться|прямо сейчас|прямо|побыстрее|поскорее|дружище"
+                    + "|без остатка|целиком|полностью|подчистую|до конца|до последнего|в слитки|на слитки|в стекло|в камень"
+                    + "|" + POLITE + "|так|иди|пойди|сходи|быстро|быстренько|медленно|потихоньку|спокойно",
+            POLITE + "|олег",
+            "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».",
             java.util.List.of(
-                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|(?:железную|железной) (?:руду|руды)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)"
-                            + "|железн\\p{L}*(?= (?:$|, |не |оставь |пока |потом ))", ".*iron.*", "raw_iron", "железом", "переплавь всё железо", "переплавь 5 железа"),
-                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|(?:золотую|золотой) (?:руду|руды)|золот(?:у|ом|е|ишк\\p{L}+)"
-                            + "|золот(?:ую|ой|ые|ых)(?= (?:$|, |не |оставь |пока |потом ))", ".*gold.*", "raw_gold", "золотом", "переплавь всё золото", "переплавь 5 золота"),
-                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|(?:медную|медной) (?:руду|руды)|медью|медн\\p{L}*(?= (?:$|, |не |оставь |пока |потом ))",
-                            ".*copper.*", "raw_copper", "медью", "переплавь всю медь", "переплавь 5 меди"),
-                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "sand", "песком", "переплавь весь песок", "переплавь 5 песка"),
-                    smelted("булыжник\\p{L}*", "cobblestone|stone", "cobblestone", "булыжником", "переплавь весь булыжник", "переплавь 5 булыжника"),
-                    new CompanionWholeWork.Thing("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
-                            java.util.List.of(dev.aicompanion.entity.CompanionGame.ANY_MEAT), "мясом", "пожарь всё мясо", "пожарь 5 мяса"),
-                    // Known to the question, never taken whole without the model: the ores together and the kinds of one thing.
-                    // Stone is not cobblestone: smooth stone is made of it, so which one is meant is the model's.
-                    known("камень|камня|камнем", "cobblestone|stone", "камнем", "переплавь 5 булыжника"),
-                    known("руд\\p{L}+", "raw_.*|.*_ore|.*_ingot", "рудой", "переплавь 5 железа"),
-                    known("говядин\\p{L}+|стейк\\p{L}*", ".*beef", "говядиной", "пожарь 5 говядины"),
-                    known("свинин\\p{L}+", ".*porkchop", "свининой", "пожарь 5 свинины"),
-                    known("куриц\\p{L}+|курятин\\p{L}+", ".*chicken", "курятиной", "пожарь 5 курятины"),
-                    known("баранин\\p{L}+", ".*mutton", "бараниной", "пожарь 5 баранины"),
-                    known("рыб\\p{L}+", ".*(cod|salmon)", "рыбой", "пожарь 5 рыбы"),
-                    known("бревн\\p{L}+|бревен|дерев(?:о|а|у|ом)|древесин\\p{L}+", ".*(log|wood|stem|hyphae)|charcoal", "деревом", "переплавь 5 брёвен")));
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)", ".*iron.*", "minecraft:raw_iron"),
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|золот(?:у|ом|е|ишк\\p{L}+)", ".*gold.*", "minecraft:raw_gold"),
+                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|медью", ".*copper.*", "minecraft:raw_copper"),
+                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "minecraft:sand"),
+                    smelted("булыжник\\p{L}*", "cobblestone|stone", "minecraft:cobblestone"),
+                    smelted("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
+                            dev.aicompanion.entity.CompanionGame.ANY_MEAT)));
 
-    private static CompanionWholeWork.Thing smelted(String named, String planned, String item, String about, String all, String some) {
-        return new CompanionWholeWork.Thing(named, planned, java.util.List.of("minecraft:" + item), about, all, some);
-    }
-
-    private static CompanionWholeWork.Thing known(String named, String planned, String about, String way) {
-        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(), about, way, way);
+    private static CompanionWholeWork.Thing smelted(String named, String planned, String item) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(item));
     }
 
     /** «Сплавь всё железо», understood whole: every stack of it, without the model; null for any other phrase. */

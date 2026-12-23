@@ -714,8 +714,9 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
             // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
-            var burnt = Pattern.compile("\\d+ ушло на растопку\\.").matcher(report);
-            return "Готово, переплавил и забрал из печи." + (burnt.find() ? " " + burnt.group() : "");
+            // So is a thing of his «всё» he had none of, the others smelted.
+            var said = Pattern.compile("\\d+ ушло на растопку\\.|У меня нет (?:«[^»]*» для печи|сырого мяса, жарить нечего)\\.").matcher(report);
+            return "Готово, переплавил и забрал из печи." + said.results().map(found -> " " + found.group()).distinct().collect(java.util.stream.Collectors.joining());
         }
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         if (ore.isPresent()) {
