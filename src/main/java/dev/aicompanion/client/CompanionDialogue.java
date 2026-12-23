@@ -95,6 +95,9 @@ public final class CompanionDialogue {
     public static String acknowledge(List<PlannedAction> actions, int repeat) {
         // The queue can tell whether sorting has to wait only after submission.
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) return "";
+        // Wait for the server to check the setting before announcing a deposit into an optional container.
+        if (!actions.isEmpty() && "store_items".equals(actions.getFirst().type())
+                && CompanionContainers.NAMEABLE.contains(actions.getFirst().location())) return "";
         // A plain house can still be refused. For a named build or resume, identify the request without promising it.
         if (!actions.isEmpty() && "build_house".equals(actions.getFirst().type())) {
             String item = actions.getFirst().item();
@@ -233,7 +236,8 @@ public final class CompanionDialogue {
             case "trade_items" -> "обменяться с торговцем";
             case "farm_crops" -> {
                 var crop = dev.aicompanion.entity.CompanionCrops.Kind.of(action.item());
-                yield "посадить " + (crop == null ? "культуру" : crop.plant) + " (грядок: " + action.count() + ")";
+                yield "посадить " + (crop != null ? crop.plant : "seeds".equals(action.item()) ? "все семена" : "all".equals(action.item()) ? "всё" : "культуру")
+                        + (action.count() == PlannedAction.ALL_CARRIED ? " (сколько есть в сумке)" : " (грядок: " + action.count() + ")");
             }
             case "harvest_crops" -> "собрать урожай";
             case "use_bone_meal" -> "sapling".equals(action.item()) ? "вырастить дерево костной мукой" : "удобрить грядки костной мукой";
@@ -260,7 +264,7 @@ public final class CompanionDialogue {
             case "scoop_mob" -> "зачерпнуть ведром «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
             case "fish" -> "порыбачить" + (action.count() > 0 ? " (" + action.count() + " шт.)" : "");
             case "strip_log" -> "обтесать топором: «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
-            case "craft_item" -> "сделать «" + itemName(action.item()) + "»";
+            case "craft_item" -> "сделать «" + itemName(action.item()) + "»" + (action.count() == PlannedAction.ALL_CARRIED ? " из всего, что есть" : "");
             case "place_block" -> "поставить «" + itemName(action.item()) + "»";
             case "break_block" -> "сломать «" + itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : "");
             case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
@@ -278,7 +282,8 @@ public final class CompanionDialogue {
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
-            case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки" : "отдать тебе «" + itemName(action.item()) + "»";
+            case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
+                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
@@ -481,6 +486,12 @@ public final class CompanionDialogue {
 
     /** «У меня 15 из 16 — …»: a refusal that already carries the count of the order and what the bag holds. */
     private static final Pattern COUNTED_REFUSAL = Pattern.compile("^У меня \\d+ из \\d+ — ");
+    /** «Не хватает «Уголь»: нужно ещё 4, у меня 1.»: what a craft that became «добудь» lacked and how many are still to get (CompanionPlanRunner.lackLine). */
+    private static final Pattern LACK = Pattern.compile("^Не хватает (?:брёвен|булыжника|«[^»]+»)(?:: нужно ещё \\d+(?:, у меня \\d+)?)?\\.");
+    /** The craft's own refusal inside a chain, with the item it lacked named: «Не могу сделать «Факел»: не хватает «Уголь».» */
+    private static final Pattern CRAFT_LACK = Pattern.compile("^Не могу сделать «[^»]+»: (?:для него нужен верстак, а )?не хватает «[^»]+»\\.");
+    /** The general lines that say nothing more than the lack itself does. */
+    private static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
 
     /** The count the leaf order asked for; 0 when it asked for everything carried. A long order is carried in steps of a stack, its last step the whole count. */
     private static int requestedLeaves(List<PlannedAction> actions) {
@@ -550,6 +561,9 @@ public final class CompanionDialogue {
             // The engine's own words for a reason that has no kind (a planner's refusal, «Два раза подряд ничего не прибавилось.»), if short.
             String own = dev.aicompanion.CompanionFailureMessages.primary(rest);
             if (dev.aicompanion.CompanionFailureMessages.kind(rest) == dev.aicompanion.CompanionFailureMessages.Kind.OTHER && !own.isEmpty() && own.length() <= 100) why = own;
+            // What a craft lacked is the reason as the runner wrote it.
+            var lack = LACK.matcher(rest);
+            if (lack.find()) why = lack.group();
             // Two reasons at most: four parts with three reasons ran over two hundred characters.
             if (!whys.contains(why) && whys.size() < 2) whys.add(why);
         }
@@ -618,6 +632,13 @@ public final class CompanionDialogue {
         }
         if (last.contains("План остановлен:")) {
             String failure = dev.aicompanion.CompanionFailureMessages.primary(last);
+            // What a craft lacked comes first, then the engine's own reason unless that is a general line or its fallback about the crafted item.
+            var lack = LACK.matcher(failure);
+            if (lack.find()) {
+                String reason = failure.substring(lack.end()).strip();
+                String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
+                return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
+            }
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
             if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
@@ -633,6 +654,8 @@ public final class CompanionDialogue {
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
             if (actions.stream().anyMatch(action -> "build_pen".equals(action.type()) || "breed_animals".equals(action.type()) || "scout_traders".equals(action.type()) || "trade_items".equals(action.type()))) return speakable(failure);
+            // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
+            if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             String partial = partialGather(actions, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
@@ -644,6 +667,8 @@ public final class CompanionDialogue {
             // A bench with no wood for a new one says the bench, not the materials its «не хватает» would name.
             if (dev.aicompanion.CompanionFailureMessages.benchWithoutWood(failure))
                 return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
+            // A craft inside a chain that names what it lacked says so; a bare «не хватает материалов» stays the general line.
+            if (CRAFT_LACK.matcher(failure).find()) return speakable(failure);
             if (failure.contains("недостаточно") || failure.contains("не хватает") || failure.contains("Не хватает")) return "На всё пока не хватает материалов.";
             if (failure.contains("дерев") || failure.contains("брёвен")) return "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
             // The farm's own words carry what is missing and why: no water, no seeds, no ripe crops.
@@ -666,6 +691,9 @@ public final class CompanionDialogue {
         long tools = crafted.stream().filter(action -> action.item().matches(".*_(sword|pickaxe|axe|shovel|hoe)")).count();
         if (tools > 1) return "Готово, инструменты сделал.";
         if (!crafted.isEmpty()) {
+            // A craft of «всё» tells its numbers (CompanionWholeStock).
+            String every = CompanionWholeStockOrder.told(report);
+            if (!every.isEmpty()) return speakable(every);
             String item = crafted.getLast().item();
             if (item.endsWith("crafting_table")) return "Верстак готов.";
             if (item.endsWith("_sword")) return "Меч готов.";
@@ -709,6 +737,10 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
         if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, last);
+        // «Всё» of one thing is told with its number and what stayed, several things each by name.
+        String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
+        if (!several.isEmpty()) return speakable(several);
+        if (actions.stream().anyMatch(action -> "take_items".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED)) return speakable(last);
         if (actions.stream().anyMatch(action -> "take_items".equals(action.type()))) return "Забрал вещи, они у меня в сумке.";
         if (actions.stream().anyMatch(action -> "place_block".equals(action.type()) && "minecraft:chest".equals(action.item()))) {
             int placed = Pattern.compile("Поставил сундуков: (\\d+)").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();

@@ -26,7 +26,7 @@ final class ElevenLabsVoiceClient {
     private ElevenLabsVoiceClient() { }
 
     static CompletableFuture<String> transcribe(byte[] audio, String key) {
-        if (!validKey(key)) return CompletableFuture.failedFuture(invalidKey());
+        if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
         return HTTP.sendAsync(transcriptionRequest(audio, key), HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
             requireSuccess(response, "распознавание речи");
             return transcript(response.body());
@@ -53,7 +53,7 @@ final class ElevenLabsVoiceClient {
     }
 
     static CompletableFuture<byte[]> synthesize(String text, String key, String voiceId, String trace) {
-        if (!validKey(key)) return CompletableFuture.failedFuture(invalidKey());
+        if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
         if (!voiceId.matches("[A-Za-z0-9_-]+")) {
             return CompletableFuture.failedFuture(new IllegalStateException("Укажи ID голоса ElevenLabs в настройках мода."));
         }
@@ -105,14 +105,6 @@ final class ElevenLabsVoiceClient {
 
     private static String field(String boundary, String name, String value) {
         return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n";
-    }
-
-    private static boolean validKey(String key) {
-        return !key.isEmpty() && key.chars().allMatch(character -> character >= 33 && character <= 126);
-    }
-
-    private static IllegalStateException invalidKey() {
-        return new IllegalStateException("Проверь ключ ElevenLabs в настройках мода.");
     }
 
     private static void requireSuccess(HttpResponse<?> response, String operation) {

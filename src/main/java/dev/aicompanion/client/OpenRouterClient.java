@@ -128,6 +128,7 @@ public final class OpenRouterClient {
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
         synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
+        CompanionWholeStockQuestion.forget();
     }
 
     /**
@@ -227,6 +228,7 @@ public final class OpenRouterClient {
      * keeps the reply to a request begun before from being stored again, and the saved talk is gone too, so it is not restored.
      */
     static void forgetTalk() {
+        CompanionWholeStockQuestion.forget();
         synchronized (HISTORY) {
             HISTORY.removeIf(entry -> !"system".equals(entry.get("role").getAsString()));
             generation++;
@@ -403,6 +405,7 @@ public final class OpenRouterClient {
         }).whenComplete((reply, error) -> {
             if (error != null) {
                 CompanionDiagnostics.failure(trace, "model_request_or_decode", error);
+                CompanionWholeStockQuestion.forget();
                 String why = CompanionPlanCodec.reason(error);
                 if (why != null) CompanionDiagnostics.event(trace, "plan_rejected", "reason", why);
                 synchronized (HISTORY) { HISTORY.removeIf(entry -> entry == userMessage); }
@@ -416,7 +419,8 @@ public final class OpenRouterClient {
      * «Можешь построить дом?» is an order, a mere promise to it is refused as before.
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
-        return forcePlan && reply.actions().isEmpty()
+        // Our own question about the amount is not the model's words: it must reach the player.
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
@@ -521,6 +525,7 @@ public final class OpenRouterClient {
      * against it and not against an older offer of a walk (#264, stream 29.11: «давай, давай» after «сыграй» started the walk).
      */
     public static void recordPlayerOrder(String userText) {
+        CompanionWholeStockQuestion.forget(); // an order obeyed without the model is a new talk
         synchronized (HISTORY) {
             if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("user", userText)); trimHistory();
@@ -528,6 +533,7 @@ public final class OpenRouterClient {
     }
 
     public static void recordLocalExchange(String userText, String reply) {
+        CompanionWholeStockQuestion.talked();
         synchronized (HISTORY) {
             // A dedicated-server GameTest has no client config to build the seed prompt from: the exchange is recorded
             // without it, so the local answers can be walked where the screen cannot be loaded.
@@ -650,7 +656,7 @@ public final class OpenRouterClient {
                 + "цветной бетонный порошок и чужие постройки. Заказ гравия считает только гравий: выпавший кремень остаётся в сумке. Песок — сырьё для стекла: «сделай стекло» — gather_loose с песком, потом smelt_items с minecraft:sand. "
                 + "gather_loose с item=minecraft:flint — кремень: копаешь гравий, пока в сумке не будет N кремня; выкопанный гравий ставишь из сумки на место и копаешь снова. count 1–8 за шаг, без числа — 2; больше 8 — несколькими шагами. "
                 + "farm_crops — сделать грядки и посадить культуру, как игрок с мотыгой: item — что сажать (minecraft:wheat_seeds — пшеница, minecraft:carrot, minecraft:potato, minecraft:beetroot_seeds, minecraft:pumpkin_seeds — тыква, minecraft:melon_seeds — арбуз; без item — пшеница), "
-                + "count — сколько клеток грядок, 1–16 («огород», «грядки», «ферма» без числа — 8). Ищет землю или траву не дальше 4 блоков от воды рядом с игроком, иначе грядка пересохнет; воду не создаёт: если воды рядом нет, честно скажет и ничего не тронет. "
+                + "count — сколько клеток грядок, 1–16 («огород», «грядки», «ферма» без числа — 8; «посади всю пшеницу», «посади всю морковь» — 0: всё, что есть в сумке из этой культуры, сколько хватит земли у воды; «посади всё» — item=all, «посади все семена» — item=seeds, оба с count 0: все культуры из сумки по очереди, одним шагом). Ищет землю или траву не дальше 4 блоков от воды рядом с игроком, иначе грядка пересохнет; воду не создаёт: если воды рядом нет, честно скажет и ничего не тронет. "
                 + "Мотыгу берёт свою или делает деревянную (с камнем в сумке — каменную; при нехватке дерева сам рубит), вскапывает землю с замахами и износом мотыги, сажает семена из сумки. Семена пшеницы, если их нет, собирает с травы; морковь, картофель и семена свёклы сажает только те, что есть в сумке (иначе скажет, чего не хватает). Тыкву и арбуз сажает стеблями через ряд, чтобы рядом с каждым осталась земля под плод; семян мало — сам делает их из тыквы или ломтиков арбуза в сумке. "
                 + "Урожай растёт игровое время: сразу после посадки собирать нечего, сбор — отдельная просьба потом. ";
         return first
@@ -753,6 +759,7 @@ public final class OpenRouterClient {
                 + "Раненый ты сам ешь еду из своей сумки; если погибнешь, твои вещи останутся лежать на месте гибели, а ты вернёшься к игроку. "
                 + "give_items — подойти к игроку и бросить ему к ногам предмет из своей сумки: item — точный ID (или logs; food — любая еда из сумки; all — вся сумка, count не нужен), count — сколько. "
                 + "«Отдай мне все свои вещи», «отдай всё, что у тебя есть» — give_items с item=all, а не store_items в сундук; вещи в руках и надетое остаются у тебя. "
+                + "«Всё/все/всю» без числа («из всех брёвен сделай доски», «отдай всё железо») — craft_item, give_items или take_items с этим предметом и count=0: крафт из всего в сумке, ничего не добывая; выдача и взятие — весь этот предмет. Брёвна разных пород в сумке — отдельный craft_item с count=0 на каждую породу досок. "
                 + "«Дай всё» сразу после разговора о каком-то предмете — весь этот предмет, а не вся сумка. "
                 + "Если просят сделать вещь для игрока («мне», «себе и мне», «нам обоим»), после craft_item добавь give_items с этой вещью; для обоих делай count=2 и отдай одну. "
                 + "smelt_items — переплавить в печи: item — точный ID сырья из своей сумки (например minecraft:raw_iron, minecraft:cobblestone, minecraft:sand, minecraft:oak_log) или ID нужного результата (minecraft:iron_ingot, minecraft:glass, minecraft:charcoal); minecraft:meat — любое сырое мясо из сумки («пожарь мясо»; рыбу и картофель — своим ID); count — сколько штук, 1–64, только если игрок назвал число. "
@@ -1106,6 +1113,11 @@ public final class OpenRouterClient {
      */
     private static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
                                                       boolean dropReasoning) {
+        return post(endpoint, body, withTools, trace, dropReasoning, clientSetting(OpenRouterConfig.API_KEY).trim());
+    }
+
+    static CompletableFuture<JsonObject> post(URI endpoint, JsonObject body, boolean withTools, String trace,
+                                              boolean dropReasoning, String key) {
         boolean responses = isOpenAi(endpoint);
         JsonObject sent = wireBody(endpoint, body, dropReasoning);
         HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
@@ -1113,8 +1125,10 @@ public final class OpenRouterClient {
                 // with one message instead of whichever of two timers fired first.
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
-        String key = clientSetting(OpenRouterConfig.API_KEY).trim();
-        if (!key.isEmpty() && sendsKey(endpoint, key)) builder.header("Authorization", "Bearer " + key);
+        if (!key.isEmpty() && sendsKey(endpoint, key)) {
+            if (!(keyRequired(endpoint) ? ProviderKey.valid(key) : ProviderKey.validForOwnServer(key))) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
+            builder.header("Authorization", "Bearer " + key);
+        }
         String withheld = withheldKeyNote(endpoint, key);
         HttpRequest request = builder.build();
         String service = service(endpoint);
@@ -1211,12 +1225,13 @@ public final class OpenRouterClient {
         count.addProperty("type", "integer");
         count.addProperty("minimum", 0);
         count.addProperty("maximum", 640);
-        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — штуки, 1–640.");
+        count.addProperty("description", "Количество 1–64; для walk_heading — блоки пути 1–500, без count — до «стоп»; для trade_items, craft_item и give_items — штуки, 1–640; для farm_crops 0 — все семена этой культуры из сумки.");
         itemProperties.add("count", count);
         JsonObject itemId = new JsonObject();
         itemId.addProperty("type", "string");
         itemId.addProperty("description", "Для предметов — полный minecraft ID, например minecraft:oak_planks. Для recall_landmark и guide_landmark — вид находки (например iron, ore, cave) или last для обсуждаемого места. Для pursue_goal — gear_up, prepare_nether, defeat_ender_dragon или find_diamonds.");
         itemProperties.add("item", itemId);
+        count.addProperty("description", count.get("description").getAsString() + " 0 — всё: craft_item, give_items и take_items с предметом.");
         JsonObject slot = new JsonObject();
         slot.addProperty("type", "string");
         JsonArray slotNames = new JsonArray();

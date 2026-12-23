@@ -40,7 +40,7 @@ final class CompanionEntityGoals {
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
         PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.loot.canChase(); }
+        @Override public boolean canUse() { return c.loot.chases(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() { c.loot.tickChase(); }
@@ -97,6 +97,8 @@ final class CompanionEntityGoals {
     static final class RoamGoal extends Goal {
         final CompanionEntity c;
         private int nextAttempt;
+        private static final int JOKE_WALK_LIMIT = 20 * 30;
+        private int jokeWalkStarted = -1, jokeRetryAt;
         // The places picked for a walk, kept while the search to them goes on (a new pick would be a new search, never finished).
         private Set<BlockPos> picked, pickedNear;
         RoamGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
@@ -106,6 +108,22 @@ final class CompanionEntityGoals {
         @Override public void tick() {
             if (!(c.level() instanceof ServerLevel serverLevel)) return;
             if (!c.onGround() && !c.isInWater()) return;
+            // Following already brings him within earshot. A free walk can instead take him farther away.
+            if (c.tickCount >= jokeRetryAt && c.social.approachForJoke()) {
+                if (jokeWalkStarted < 0) {
+                    c.getNavigation().stop();
+                    picked = pickedNear = null;
+                    jokeWalkStarted = c.tickCount;
+                }
+                var step = c.work.route.follow(c.getOwnerPlayer().blockPosition(), FollowPlayerGoal.FOLLOW_NEAR);
+                if (step == CompanionTravel.Step.WALKING && c.tickCount - jokeWalkStarted < JOKE_WALK_LIMIT) return;
+                // An unreachable or constantly moving listener must not turn a stroll into a permanent chase.
+                if (step != CompanionTravel.Step.NEAR) jokeRetryAt = c.tickCount + JOKE_WALK_LIMIT;
+            }
+            if (jokeWalkStarted >= 0) {
+                stop();
+                nextAttempt = c.tickCount + 60;
+            }
             if (!c.getNavigation().isDone() && !c.getNavigation().isStuck()) return;
             if (c.tickCount < nextAttempt) return;
             nextAttempt = c.tickCount + 60;
@@ -157,7 +175,11 @@ final class CompanionEntityGoals {
                     && serverLevel.getBlockState(feet).getCollisionShape(serverLevel, feet).isEmpty()
                     && serverLevel.getBlockState(feet.above()).getCollisionShape(serverLevel, feet.above()).isEmpty();
         }
-        @Override public void stop() { c.getNavigation().stop(); }
+        @Override public void stop() {
+            if (jokeWalkStarted >= 0) c.travel().reset();
+            jokeWalkStarted = -1;
+            c.getNavigation().stop();
+        }
     }
 
     static final class FollowPlayerGoal extends Goal {
@@ -182,7 +204,8 @@ final class CompanionEntityGoals {
             // Near him again (the following ends at four blocks, or was interrupted before): the next time he is out of reach is a new occasion to say so.
             if (distance <= 16) toldAbout = null;
             // The player in a boat with a seat for him: over to it from any distance, till he is in (CompanionBoatRide).
-            return distance > (companion.protecting ? 16 : 64) || companion.boatRide.boatToJoin(owner) != null
+            return distance > (companion.protecting ? 16 : 64) || companion.social.approachForJoke()
+                    || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner)
                     || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance;
         }

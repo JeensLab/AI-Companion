@@ -31,6 +31,10 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        var whole = CompanionWholeStockOrder.apply(text, decoded);
+        // A question about the amount is the whole answer: no later rule adds a step beside it.
+        if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
+        decoded = whole;
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
         decoded = spokenQuantity(text, decoded);
@@ -146,7 +150,7 @@ public final class CompanionPlanRequirements {
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
     }
 
-    private static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
+    static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
             + "|несколько|половину|кусок|штук[уи]?)\\b).*";
 
     /**

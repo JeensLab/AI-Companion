@@ -144,7 +144,8 @@ final class CompanionBreakBlock {
         List<ItemStack> drops = CompanionTools.drops(state, level, target, entity, c, tool);
         // What the block gave and what it held must both fit: nothing is broken that would leave things lying.
         List<ItemStack> all = new ArrayList<>(drops);
-        if (entity instanceof Container box) for (int slot = 0; slot < box.getContainerSize(); slot++) if (!box.getItem(slot).isEmpty()) all.add(box.getItem(slot).copy());
+        // A shulker box keeps its things inside the one item it drops: counted once.
+        if (entity instanceof Container box && !(kind instanceof net.minecraft.world.level.block.ShulkerBoxBlock)) for (int slot = 0; slot < box.getContainerSize(); slot++) if (!box.getItem(slot).isEmpty()) all.add(box.getItem(slot).copy());
         if (all.isEmpty()) { end(CompanionActionResult.blocked("«" + name + "» при поломке ничего не даёт, ломать его без толку.")); return; }
         if (!w.items.canStore(all)) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + " «" + name + "» не ломаю: не поместится всё, что в нём.")); return; }
         // The bag as it is right before the break is what the pickup is measured against.

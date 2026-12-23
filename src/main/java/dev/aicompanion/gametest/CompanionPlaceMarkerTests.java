@@ -605,7 +605,7 @@ public final class CompanionPlaceMarkerTests {
         String[][] said = {
                 {"веди на восток 70 блоков", "companion work walk_heading 70 east"},
                 {"Олег, веди на северо-восток", "companion work walk_heading 0 northeast"},
-                {"вернись к цели", "companion goal resume"},
+                {"вернись к цели", "companion goal resume long"},
                 {"иди в кровать", "companion sleep"},
                 {"отвези меня на другой берег", "companion work row_boat 1 ride:look"}};
         for (String[] pair : said) {
