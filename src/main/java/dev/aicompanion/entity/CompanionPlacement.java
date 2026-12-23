@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -9,9 +10,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,7 +28,10 @@ final class CompanionPlacement {
     /** The bench is taken up again at once: a cell that shuts the way back for that while is a last resort, not a refusal. */
     boolean takenUpAtOnce;
 
-    CompanionPlacement(CompanionEntity c) { this.c = c; }
+    /** The niche cut in the wall of his mine's stairs for a block with no free cell (ticket 170). */
+    final CompanionNiche niche;
+
+    CompanionPlacement(CompanionEntity c) { this.c = c; niche = new CompanionNiche(c); }
 
     /** The recipe needs a bench and one is a few steps away: walk there first, like a player (any recipe, not only the known chains). */
     public boolean benchWalkNeeded(String requestedItemId, int requestedCount) {
@@ -151,9 +160,21 @@ final class CompanionPlacement {
         ItemStack item = findBlockItem(block);
         if (item == null) return recordActionResult(CompanionActionResult.failed("У меня в сумке нет блока " + blockId + "."));
         BlockPos position = findPlacementPosition(serverLevel, block, origin, allowed);
-        if (position == null || !serverLevel.setBlock(position, block.defaultBlockState(), 3)) {
+        boolean twoHigh = block.defaultBlockState().hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF), twoCells = twoHigh || block.defaultBlockState().hasProperty(BedBlock.PART);
+        // As a player's own placing does (BlockItem.place): the block and its block entity take the data the item carries.
+        BlockState carried = item.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY).apply(block.defaultBlockState());
+        // The way up is searched for again only for the second cell.
+        BlockState state = position == null ? null : !twoCells ? carried : stateAt(serverLevel, carried, position, allowed, CompanionMiningNavigation.provenReturnHeight(c));
+        // As DoubleHighBlockItem does: the upper half of tall grass would go by itself and break the lower half of the door with it.
+        if (state != null && twoHigh) serverLevel.setBlock(position.above(), Blocks.AIR.defaultBlockState(), 27);
+        if (state == null || !serverLevel.setBlock(position, state, 3)) {
             return recordActionResult(CompanionActionResult.failed("Не нашёл безопасное место для " + blockId + " рядом со мной."));
         }
+        BlockItem.updateCustomBlockEntityTag(serverLevel, null, position, item);
+        var blockEntity = serverLevel.getBlockEntity(position);
+        if (blockEntity != null) { blockEntity.applyComponentsFromItemStack(item); blockEntity.setChanged(); }
+        // The head of a bed and the upper half of a door or a tall plant are set by the block itself.
+        if (twoCells) block.setPlacedBy(serverLevel, position, state, c, item);
         c.animateAction(1, position, item);
         c.lastPlacedPosition = position.immutable();
         c.lastPlacedTick = serverLevel.getGameTime();
@@ -301,16 +322,7 @@ final class CompanionPlacement {
             for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
                 if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
                 BlockPos pos = origin.offset(dx, dy, dz);
-                if (!allowed.test(pos)) continue;
-                // Not on the cell his own stairs begin from or on a step of them: a bench there shut his way back up (marathon, 15 s on the stairs).
-                // A step dug already has left quarrySoil, but the block it stands on is still in quarrySupports.
-                if (pos.equals(c.work.exitCell) || c.work.quarrySoil.contains(pos) || c.work.quarrySupports.contains(pos.below())) continue;
-                // Not on a stump of the tree he fells: a bench set there for his axe took the dark oak's square (in game 09.11).
-                if (c.replant.awaits(pos)) continue;
-                if (!serverLevel.hasChunkAt(pos) || !serverLevel.getBlockState(pos).canBeReplaced()) continue;
-                // Not on top of a bench in his mine: in a one-cell pocket that block hides the bench from his eyes and he can no longer craft at it.
-                if (c.work.expedition.active() && serverLevel.getBlockState(pos.below()).is(Blocks.CRAFTING_TABLE)) continue;
-                if (!serverLevel.getFluidState(pos).isEmpty() || !serverLevel.getWorldBorder().isWithinBounds(pos)) continue;
+                if (!room(serverLevel, pos, allowed)) continue;
                 if (!serverLevel.getBlockState(pos.below()).isFaceSturdy(serverLevel, pos.below(), Direction.UP)) continue;
                 if (!state.canSurvive(serverLevel, pos)) continue;
                 if (!inReach(c, pos, dy)) continue;
@@ -321,9 +333,7 @@ final class CompanionPlacement {
                     for (Direction direction : Direction.Plane.HORIZONTAL) if (serverLevel.getBlockState(pos.relative(direction)).getBlock() instanceof net.minecraft.world.level.block.ChestBlock) adjacentChest = true;
                     if (adjacentChest) continue;
                 }
-                // In his mine only what blocks building counts: a mob or the player, not an item lying in the cell (a stone on every step of his stairs).
-                boolean inMine = c.work.expedition.active();
-                if (c.getBoundingBox().intersects(new AABB(pos)) || !serverLevel.getEntities(c, new AABB(pos), entity -> net.minecraft.world.entity.EntitySelector.NO_SPECTATORS.test(entity) && !(inMine && entity instanceof ItemEntity)).isEmpty()) continue;
+                if (!unoccupied(serverLevel, pos) || stateAt(serverLevel, block.defaultBlockState(), pos, allowed, returnHeight) == null) continue;
                 if (!CompanionMiningNavigation.preservesReturnOnPlacement(c, pos, returnHeight)) {
                     if (takenUpAtOnce && shutting == null) shutting = pos.immutable();
                     continue;
@@ -332,5 +342,46 @@ final class CompanionPlacement {
             }
         }
         return shutting;
+    }
+
+    /** A cell that takes a part of a block of his: free, dry and none of the cells kept for something else. */
+    private boolean room(ServerLevel level, BlockPos pos, java.util.function.Predicate<BlockPos> allowed) {
+        if (!allowed.test(pos)) return false;
+        // Not on the cell his own stairs begin from or on a step of them: a bench there shut his way back up (marathon, 15 s on the stairs).
+        // A step dug already has left quarrySoil, but the block it stands on is still in quarrySupports.
+        if (pos.equals(c.work.exitCell) || c.work.quarrySoil.contains(pos) || c.work.quarrySupports.contains(pos.below())) return false;
+        // Not on a stump of the tree he fells: a bench set there for his axe took the dark oak's square (in game 09.11).
+        if (c.replant.awaits(pos)) return false;
+        if (!level.hasChunkAt(pos) || !level.getBlockState(pos).canBeReplaced()) return false;
+        // Not on top of a bench in his mine: in a one-cell pocket that block hides the bench from his eyes and he can no longer craft at it.
+        if (c.work.expedition.active() && level.getBlockState(pos.below()).is(Blocks.CRAFTING_TABLE)) return false;
+        return level.getFluidState(pos).isEmpty() && level.getWorldBorder().isWithinBounds(pos);
+    }
+
+    /** Nobody stands in the cell. In his mine only what blocks building counts: a mob or the player, not an item lying there (a stone on every step of his stairs). */
+    private boolean unoccupied(ServerLevel level, BlockPos pos) {
+        boolean inMine = c.work.expedition.active();
+        return !c.getBoundingBox().intersects(new AABB(pos)) && level.getEntities(c, new AABB(pos), entity -> net.minecraft.world.entity.EntitySelector.NO_SPECTATORS.test(entity) && !(inMine && entity instanceof ItemEntity)).isEmpty();
+    }
+
+    /**
+     * The state to set at this cell, or null when the other cell of a bed, a door or a tall plant has no room. Which half stands here and
+     * where the other goes is decided here, whatever the item's own data says: the other half is set where the room was checked.
+     */
+    private BlockState stateAt(ServerLevel level, BlockState state, BlockPos pos, java.util.function.Predicate<BlockPos> allowed, int returnHeight) {
+        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF))
+            return takesPart(level, pos.above(), allowed, returnHeight) ? state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER) : null;
+        if (!state.hasProperty(BedBlock.PART)) return state;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos head = pos.relative(side);
+            if (takesPart(level, head, allowed, returnHeight) && level.getBlockState(head.below()).isFaceSturdy(level, head.below(), Direction.UP))
+                return state.setValue(BedBlock.PART, BedPart.FOOT).setValue(BedBlock.FACING, side);
+        }
+        return null;
+    }
+
+    /** The second cell of a two-cell block. */
+    private boolean takesPart(ServerLevel level, BlockPos pos, java.util.function.Predicate<BlockPos> allowed, int returnHeight) {
+        return room(level, pos, allowed) && unoccupied(level, pos) && CompanionMiningNavigation.preservesReturnOnPlacement(c, pos, returnHeight);
     }
 }

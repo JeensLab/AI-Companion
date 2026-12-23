@@ -32,7 +32,7 @@ final class CompanionExpedition {
     /** Afloat in a pool under a cliff, the surface lies above the reach of the entrance search from his height: it is looked for this much higher, up to the limit. */
     private static final int POOL_RISE = 8, MAX_POOL_RISE = 32;
     /** Wear of the iron pickaxe kept for the diamond itself, and how near a diamond in sight must be to spend the rest on rock. */
-    private static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
+    static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
     static final double ENTRANCE_NEAR = 1.0;
     private static final String NO_WAY_HERE = "Отсюда не свернуть и наверх не выйти.";
     /** The item of an order that is only the way up his own stairs, for a goal whose step needs the surface (wood) while he is deep in the mine. */
@@ -77,7 +77,7 @@ final class CompanionExpedition {
         this.w = w;
         this.owner = w.owner;
         this.dig = new CompanionExpeditionDig(w);
-        this.supply = new CompanionExpeditionSupply(w);
+        this.supply = new CompanionExpeditionSupply(w, dig);
         this.plugOut = new CompanionExpeditionPlugOut(w, dig, supply, this::end);
         this.wade = new CompanionExpeditionWade(w, dig, supply, this::end, this::restartHere);
         this.climb = new CompanionExpeditionClimb(w, dig, supply);
@@ -94,7 +94,7 @@ final class CompanionExpedition {
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
-    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + (stage == Stage.RETREAT ? (int) owner.getHealth() : 0); }
+    int progress() { return progress + dig.broken + dig.walked + lead.sealed() + cave.progress() + bench.progress() + stock.progress() + supply.progress() + (stage == Stage.RETREAT ? (int) owner.getHealth() : 0); }
 
     boolean active() { return active; }
 
@@ -151,9 +151,9 @@ final class CompanionExpedition {
         if (SURFACE.equals(w.requestedItem)) {
             surfaceOnly = true;
             // The surface is needed (wood, the diamonds for the player): with no cell of his own to start from, the way up is one gap to walk, open or cut.
-            climb.beginAnyway("Под землёй дерева нет.", owner.blockPosition());
+            climb.beginAnyway("Поднимаюсь на поверхность.", owner.blockPosition());
             stage = Stage.CLIMB;
-            owner.workStatus("Поднимаюсь по своей лестнице на поверхность: под землёй дерева нет.");
+            owner.workStatus("Поднимаюсь по своей лестнице на поверхность.");
         } else changeWay(level);
     }
 
@@ -320,7 +320,7 @@ final class CompanionExpedition {
         boolean inPit = mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above());
         boolean above = mine.exists() && here.getY() >= mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH;
         if (mine.exists() && !inPit && !hadStone && !dig.hasRockTool() && (above || !dig.ironLeft(0)) && !supply.canMakePickaxe()) {
-            end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
+            end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(dig, false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
             return;
         }
         if (mine.exists()) {
@@ -672,10 +672,10 @@ final class CompanionExpedition {
                 // A pit under the ground has no supplies above it, and its entrance leads nowhere: wood and stone are at the first entrance on the surface.
                 ServerLevel level = (ServerLevel) owner.level();
                 if (!dig.lackedOre && !towardOrigin && w.mine.buried() && CompanionExpeditionRecord.originNear(w.mine, FAR_ENTRANCE) && CompanionExpeditionRecord.originSide(level, w.mine) != null) {
-                    restartAtOrigin(level, CompanionExpeditionClimb.shortage(false, hadStone));
+                    restartAtOrigin(level, CompanionExpeditionClimb.shortage(dig, false, hadStone));
                     return;
                 }
-                climbForSupplies(CompanionExpeditionClimb.shortage(dig.lackedOre, hadStone));
+                climbForSupplies(CompanionExpeditionClimb.shortage(dig, dig.lackedOre, hadStone));
             }
             case FULL -> end(Ending.BLOCKED, CompanionExpeditionDig.BAG_FULL);
         }

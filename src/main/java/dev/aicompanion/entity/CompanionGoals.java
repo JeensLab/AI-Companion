@@ -63,6 +63,9 @@ public final class CompanionGoals {
         return CompanionActionResult.accepted("Сделаю нам каменные кирки, твою принесу. Подходящие готовые кирки учту.");
     }
 
+    /** It stands still and {@link #resume} would set it going: not one he cannot do or that has used up its attempts. */
+    boolean waitsForResume() { return (state == State.PAUSED_PLAYER || state == State.BLOCKED) && attempts < MAX_ATTEMPTS && failures < MAX_FAILURES; }
+
     public CompanionActionResult resume() {
         if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());

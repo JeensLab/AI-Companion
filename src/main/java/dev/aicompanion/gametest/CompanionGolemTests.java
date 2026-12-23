@@ -91,6 +91,48 @@ public final class CompanionGolemTests {
     }
 
     /**
+     * Three blocks in the bag and nine ingots: the golem's body is topped up to the four blocks it needs — one more block crafted
+     * from the ingots, not four new ones — and the golem is built (review).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
+    public static void aGolemBodyOfThreeBlocksTakesTheOneMissingBlock(GameTestHelper h) {
+        platform(h);
+        h.setBlock(new BlockPos(17, TOP + 1, 16), Blocks.CRAFTING_TABLE);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_BLOCK, 3));
+        c.setItem(1, new ItemStack(Items.JACK_O_LANTERN));
+        c.setItem(2, new ItemStack(Items.IRON_INGOT, 9));
+        var future = run(h, c, "сделай железного голема", "iron");
+        h.succeedWhen(() -> {
+            String report = report(h, future, c);
+            h.assertTrue(golems(h, IronGolem.class).size() == 1, "No golem: " + report);
+            h.assertTrue(count(c, Items.IRON_BLOCK) == 0 && count(c, Items.IRON_INGOT) == 0,
+                    "The golem's shortage was not topped up to the whole body: " + c.getStoredItemsSummary() + " | " + report);
+        });
+    }
+
+    /**
+     * Three blocks and thirty-six ingots: only the one missing block is crafted (nine ingots), leaving twenty-seven ingots; the
+     * whole bag is not turned into four new blocks with three left over (review).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
+    public static void aGolemWithSpareIngotsCraftsOnlyTheMissingBlock(GameTestHelper h) {
+        platform(h);
+        h.setBlock(new BlockPos(17, TOP + 1, 16), Blocks.CRAFTING_TABLE);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_BLOCK, 3));
+        c.setItem(1, new ItemStack(Items.JACK_O_LANTERN));
+        c.setItem(2, new ItemStack(Items.IRON_INGOT, 36));
+        var future = run(h, c, "сделай железного голема", "iron");
+        h.succeedWhen(() -> {
+            String report = report(h, future, c);
+            h.assertTrue(golems(h, IronGolem.class).size() == 1, "No golem: " + report);
+            h.assertTrue(count(c, Items.IRON_INGOT) == 27 && count(c, Items.IRON_BLOCK) == 0,
+                    "Spare ingots were spent or extra blocks left: " + c.getStoredItemsSummary() + " | " + report);
+        });
+    }
+
+    /**
      * Short of everything but iron ingots and a bench: the plan gets what the golem lacks first, one thing after another — the four
      * blocks crafted of his ingots, the wild pumpkin on the platform picked, shears made of two more ingots — and he builds.
      */

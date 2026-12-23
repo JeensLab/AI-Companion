@@ -26,7 +26,19 @@ public final class SettingsMenuCoverage {
         if (!missing.isEmpty()) {
             throw new AssertionError("Add a control to CompanionSettingsCatalog for: " + String.join(", ", missing));
         }
+        checkWorldCommentsSwitch();
         checkFoeCallSwitch();
+        checkBuildingCallSwitch();
+    }
+
+    /** The switch for his words on the weather and a blast sits in the group of «he speaks on his own», found by a search for «погод». */
+    private static void checkWorldCommentsSwitch() {
+        for (Section section : SECTIONS) for (Group group : section.groups()) {
+            boolean beside = group.entries().stream().anyMatch(e -> e instanceof Toggle t && t.setting() == AUTONOMOUS_SPEECH);
+            for (Entry entry : group.entries()) if (beside && entry instanceof Toggle t && t.setting() == WORLD_COMMENTS
+                    && (t.label() + " " + t.hint()).toLowerCase(java.util.Locale.ROOT).contains("погод")) return;
+        }
+        throw new AssertionError("The weather and blast switch is not by «speaks on his own» or not found by a search for «погод»");
     }
 
     /** The switch for the name of a monster newly seen sits in the group of «he speaks on his own», with its pause, and a search for «монстр» finds both. */
@@ -44,6 +56,16 @@ public final class SettingsMenuCoverage {
             }
         }
         if (found != 2) throw new AssertionError("The monster-name switch and its pause must both be in CompanionSettingsCatalog, found " + found);
+    }
+
+    /** The switch for his word on a building sits in the group of «he speaks on his own», found by a search for «постройк». */
+    private static void checkBuildingCallSwitch() {
+        for (Section section : SECTIONS) for (Group group : section.groups()) {
+            boolean beside = group.entries().stream().anyMatch(e -> e instanceof Toggle t && t.setting() == AUTONOMOUS_SPEECH);
+            for (Entry entry : group.entries()) if (beside && entry instanceof Toggle t && t.setting() == BUILDING_CALL
+                    && (t.label() + " " + t.hint()).toLowerCase(java.util.Locale.ROOT).contains("постройк")) return;
+        }
+        throw new AssertionError("The building switch is not by «speaks on his own» or not found by a search for «постройк»");
     }
 
     private static Set<ConfigValue<?>> settingsEditedBy(Entry entry) {

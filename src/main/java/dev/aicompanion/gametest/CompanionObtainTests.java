@@ -2,9 +2,11 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
@@ -87,6 +89,92 @@ public final class CompanionObtainTests {
         h.assertTrue(!wool.refused() && indexOf(wool, "hunt_animals", "minecraft:sheep") >= 0 && indexOf(wool, "mine_ore", "minecraft:lapis_ore") >= 0
                 && wool.steps().getLast().equals(new CompanionObtain.Step("craft_item", "minecraft:blue_wool", 1)), "Blue wool: " + wool);
         h.succeed();
+    }
+
+    /**
+     * A long goal's top-up has to hold the stock in all: fifteen cobblestone in the bag and a goal asking for thirty-two leaves
+     * seventeen to dig, ending with thirty-two, not forty-seven (review).
+     */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void aGoalTopUpNeedsOnlyTheCobblestoneTheBagLacks(GameTestHelper h) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 15));
+        companion.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        var future = runGoal(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 32, "The goal top-up overshot the stock: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /**
+     * A heard «добудь 32» counts new ones: fifteen cobblestone in the bag and thirty-two dug gives forty-seven; the carried bag is
+     * no answer for the new order (review).
+     */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void aHeardOrderForCobblestoneBringsNewOnesOverTheBag(GameTestHelper h) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 15));
+        companion.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 47, "A new order counted the old bag: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /**
+     * An interrupted «добудь 8» keeps the three cobblestone it mined before «стой»: after «продолжай» it brings five more and
+     * ends with eight, never eight more (review).
+     */
+    @GameTest(template = "tall_tree", batch = "obtain_stopped_empty", timeoutTicks = 4000)
+    public static void aStoppedObtainOrderKeepsItsMinedCountWhenResumed(GameTestHelper h) {
+        interruptedObtainEndsWith(h, 0, 8);
+    }
+
+    /** The same with two cobblestone carried before the order: the paused order still ends with ten, its old bag included. */
+    @GameTest(template = "tall_tree", batch = "obtain_stopped_bag", timeoutTicks = 4000)
+    public static void aStoppedObtainOrderKeepsTheBagItStartedWith(GameTestHelper h) {
+        interruptedObtainEndsWith(h, 2, 10);
+    }
+
+    private static void interruptedObtainEndsWith(GameTestHelper h, int carriedAtStart, int expected) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        if (carriedAtStart > 0) companion.setItem(1, new ItemStack(Items.COBBLESTONE, carriedAtStart));
+        CompanionParkLink link = CompanionMultitaskSupport.link(h, companion);
+        link.submit(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":8}]")),
+                "gametest-obtain-stop", () -> false);
+        long[] at = {-1, -1};
+        var resumed = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        h.onEachTick(() -> {
+            if (at[0] < 0 && count(companion, Items.COBBLESTONE) >= carriedAtStart + 3) {
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-obtain-stay", () -> false);
+                at[0] = h.getTick();
+            } else if (at[0] >= 0 && at[1] < 0 && h.getTick() - at[0] >= 40) {
+                resumed.set(link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-obtain-resume", () -> false));
+                at[1] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(at[1] >= 0 && resumed.get() != null && resumed.get().isDone(), "The resumed order is not done: " + companion.getLastTaskResult());
+            String report = resumed.get().join();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == expected,
+                    "A stopped order began again: " + count(companion, Items.COBBLESTONE) + ", expected " + expected + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+            link.close();
+        });
     }
 
     /** Plan only: a flint and steel from an empty bag is iron ore, the furnace, flint dug out of gravel, then the craft. */
@@ -357,6 +445,48 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** «Добудь землю» planning through the search: measured for the review (410). */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void dirtOrderIsPlannedInOneTick(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.obtainPlan("minecraft:string", 1);
+        long start = System.nanoTime();
+        var plan = companion.obtainPlan("minecraft:dirt", 64);
+        double ms = (System.nanoTime() - start) / 1e6;
+        h.assertTrue(!plan.refused(), "Dirt: " + plan);
+        h.assertTrue(ms < 250, "«добудь землю» took " + Math.round(ms * 10) / 10.0 + " ms: " + plan);
+        System.out.println("[410] dirt plan ms=" + Math.round(ms * 100) / 100.0);
+        h.succeed();
+    }
+
+    /** A search that has not finished this tick is «ещё ищу», not a refusal: the gather step stays planned. */
+    @GameTest(template = "empty")
+    public static void aPendingSearchStillPlansTheGather(GameTestHelper h) {
+        var pending = CompanionObtain.plan(h.getLevel(), List.of(), false, "minecraft:pumpkin", 1, null, null,
+                new CompanionObtain.Trip(null, false), stack -> true,
+                item -> new CompanionReach.Available(0, 0, false, true, false), item -> "вижу");
+        h.assertTrue(!pending.refused(), "A pending search refused the order: " + pending);
+        h.assertTrue(types(pending).contains("gather_block"), "A pending search lost the gather step: " + pending);
+        h.succeed();
+    }
+
+    /** A new order for four fences on top of four carried brings new ones, not «готово» after chopping wood. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void newOrderForFourFencesBringsNewOnes(GameTestHelper h) {
+        ground(h);
+        for (int y = GROUND + 1; y <= GROUND + 5; y++) { h.setBlock(new BlockPos(20, y, 12), Blocks.OAK_LOG); h.setBlock(new BlockPos(20, y, 20), Blocks.OAK_LOG); }
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 4));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_fence\",\"count\":4}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_FENCE) >= 8, "The old four fences answered for the new order: " + count(companion, Items.OAK_FENCE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     /** Planks lying about him are gathered as planks: the chain plans the block and the picking knows its own blocks. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void planksBlocksAboutHimAreGathered(GameTestHelper h) {
@@ -381,6 +511,11 @@ public final class CompanionObtainTests {
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity companion, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
         return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain", () -> false));
+    }
+
+    private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> runGoal(GameTestHelper h, CompanionEntity companion, String json) {
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
+        return CompanionPlanRunner.run(plan, CompanionServerPlanPort.forGoal(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain-goal", () -> false));
     }
 
     private static void ground(GameTestHelper h) {

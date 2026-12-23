@@ -79,11 +79,79 @@ public final class CompanionMineK14Tests {
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void fuseEscapeDoesNotDropOffHisWayFromTheEdge(GameTestHelper h) { notDeeper(h, 8.8); }
 
+    /** From the same edge with the creeper on his stairs and no corridor to run along: the pit under him is the farthest cell from it, and still no way of his. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void fuseEscapeDoesNotStepStraightDownOffHisWay(GameTestHelper h) {
+        BlockPos goal = pitGoal(h, 8.8, new BlockPos(9, 5, 8), 9);
+        h.assertTrue(goal == null || goal.getY() >= h.absolutePos(new BlockPos(10, 3, 10)).getY(), "The way out of the fuse ends at " + rel(h, goal) + ", below his feet off his stairs");
+        h.succeed();
+    }
+
+    /** On the edge of the open top of his own stairs, his middle over it: they are his way, and he drops into them. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void fuseEscapeStepsStraightDownIntoHisOwnStairs(GameTestHelper h) {
+        rock(h, 10);
+        List<BlockPos> way = new java.util.ArrayList<>();
+        for (int k = 0; k <= 8; k++) {
+            for (int y = 11 - k; y <= 13 - k; y++) h.setBlock(new BlockPos(10, y, 13 - k), Blocks.AIR);
+            way.add(h.absolutePos(new BlockPos(10, 11 - k, 13 - k)));
+        }
+        BlockPos goal = wayFrom(h, new net.minecraft.world.phys.Vec3(10.15, 11, 10.5), new BlockPos(12, 11, 11), way);
+        h.assertTrue(goal != null && way.contains(goal) && goal.getY() < h.absolutePos(new BlockPos(10, 11, 10)).getY(), "The way out of the fuse ends at " + rel(h, goal) + ", not in his stairs");
+        h.succeed();
+    }
+
+    /** On a floor of half blocks over a room there is no hole under him: the room below is no way out. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void fuseEscapeDoesNotGoThroughAFloorOfSlabs(GameTestHelper h) {
+        rock(h, 1);
+        for (int x = 2; x <= 18; x++) for (int z = 8; z <= 12; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE_SLAB);
+        BlockPos goal = wayFrom(h, new net.minecraft.world.phys.Vec3(10.5, 4.5, 10.5), new BlockPos(13, 5, 10), List.of());
+        h.assertTrue(goal == null || goal.getY() >= h.absolutePos(new BlockPos(10, 4, 10)).getY(), "The way out of the fuse ends at " + rel(h, goal) + ", under the floor he stands on");
+        h.succeed();
+    }
+
+    /** On the edge over the last ledge of a spit, a pit past it: the rush would carry him over, so he does not step down on to it (run void-5 of seed 20261031). */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void fuseEscapeDoesNotStepDownOnToALedgeOverAPit(GameTestHelper h) {
+        rock(h, 10);
+        for (int x = 0; x <= 20; x++) for (int z = 0; z <= 14; z++) for (int y = 1; y <= 10; y++) if (z != 7 || x > 9 || x == 9 && y > 9) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        BlockPos goal = wayFrom(h, new net.minecraft.world.phys.Vec3(9.15, 11, 7.5), new BlockPos(6, 11, 7), List.of());
+        h.assertTrue(goal == null || goal.getY() >= h.absolutePos(new BlockPos(9, 11, 7)).getY(), "The way out of the fuse ends at " + rel(h, goal) + ", on the last ledge over the pit");
+        h.succeed();
+    }
+
+    /** Stone up to this height on a floor of bedrock, air over it. */
+    private static void rock(GameTestHelper h, int top) {
+        for (int x = 0; x <= 20; x++) for (int z = 0; z <= 14; z++) for (int y = 0; y <= 14; y++) {
+            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y <= top ? Blocks.STONE : Blocks.AIR);
+        }
+    }
+
+    /** Where the way out of a creeper's fuse ends for one who stands here; null when there is none. */
+    private static BlockPos wayFrom(GameTestHelper h, net.minecraft.world.phys.Vec3 at, BlockPos creeperAt, List<BlockPos> way) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), at);
+        // Standing, as he is by the time a fuse is lit (a body just spawned has not yet touched the ground).
+        c.setOnGround(true);
+        Creeper creeper = h.spawn(EntityType.CREEPER, creeperAt);
+        creeper.setNoAi(true);
+        CompanionFuseEscape escape = new CompanionFuseEscape(c);
+        escape.plan(h.getLevel(), List.of(creeper), creeper, way);
+        return escape.goal();
+    }
+
     private static void notDeeper(GameTestHelper h, double at) {
+        BlockPos goal = pitGoal(h, at, new BlockPos(13, 3, 10), 16);
+        h.assertTrue(goal != null && goal.getY() >= h.absolutePos(new BlockPos(10, 3, 10)).getY(), "The way out of the fuse ends at " + rel(h, goal) + ", below his feet off his stairs");
+        h.succeed();
+    }
+
+    /** The foot of his stairs, a corridor east from it as far as this, a pit west of it: where his way out of the creeper's fuse ends. */
+    private static BlockPos pitGoal(GameTestHelper h, double at, BlockPos creeperAt, int corridor) {
         for (int x = 0; x <= 20; x++) for (int z = 0; z <= 14; z++) for (int y = 0; y <= 12; y++) {
             h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y <= 10 ? Blocks.STONE : Blocks.AIR);
         }
-        for (int x = 9; x <= 16; x++) carve(h, x, 10);
+        for (int x = 9; x <= corridor; x++) carve(h, x, 10);
         for (int x = 3; x <= 8; x++) for (int z = 8; z <= 12; z++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         List<BlockPos> way = new java.util.ArrayList<>();
         for (int k = 4; k >= 1; k--) {
@@ -91,18 +159,7 @@ public final class CompanionMineK14Tests {
             way.add(h.absolutePos(new BlockPos(9, 3 + k, 10 - k)));
         }
         way.add(h.absolutePos(new BlockPos(9, 3, 10)));
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new net.minecraft.world.phys.Vec3(at, 3, 10.5));
-        // Standing, as he is by the time a fuse is lit (a body just spawned has not yet touched the ground).
-        c.setOnGround(true);
-        BlockPos start = h.absolutePos(new BlockPos(10, 3, 10));
-        Creeper creeper = h.spawn(EntityType.CREEPER, 13, 3, 10);
-        creeper.setNoAi(true);
-
-        CompanionFuseEscape escape = new CompanionFuseEscape(c);
-        int length = escape.plan(h.getLevel(), List.of(creeper), creeper, way);
-        BlockPos goal = escape.goal();
-        h.assertTrue(goal != null && goal.getY() >= start.getY(), "The way out of the fuse ends at " + rel(h, goal) + ", below his feet off his stairs (length " + length + ")");
-        h.succeed();
+        return wayFrom(h, new net.minecraft.world.phys.Vec3(at, 3, 10.5), creeperAt, way);
     }
 
     /**

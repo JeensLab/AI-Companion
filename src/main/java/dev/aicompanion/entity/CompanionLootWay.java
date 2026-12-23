@@ -269,6 +269,7 @@ final class CompanionLootWay {
         var tool = loot.owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, loot.leaf, null, loot.owner, tool);
         if (level.destroyBlock(loot.leaf, false, loot.owner, 512)) {
+            broke(loot, loot.leaf);
             CompanionTools.wearOnBreak(tool, level, state, loot.leaf, loot.owner);
             loot.owner.dropHarvest(loot.leaf, drops);
         }
@@ -322,5 +323,86 @@ final class CompanionLootWay {
         return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS)
                 || CompanionExpeditionDig.spare(stack) && !stack.is(net.minecraft.world.item.Items.RAW_COPPER)
                 || stack.is(net.minecraft.world.item.Items.CARROT) || stack.is(net.minecraft.world.item.Items.POTATO);
+    }
+
+    /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf). */
+    static void broke(CompanionLoot loot, BlockPos cell) { if (!loot.pending.isEmpty()) loot.patience.broke(cell); }
+
+    /**
+     * Each drop has its own tries, and they start over after a few blocks' walk or a rescue: with a pile of them out of reach the work
+     * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A way being made does not count against it
+     * (nearer to a drop than ever before, or another cell broken), nor does a time the pickup is forbidden. A drop whose turn has not
+     * come outlasts one wait, never two.
+     */
+    static void giveUpIfBarren(CompanionLoot loot, ServerLevel level) {
+        boolean canChase = loot.canChase();
+        if (loot.pending.isEmpty()) { loot.patience.clear(); return; }
+        if (!canChase) return;
+        double near = Double.MAX_VALUE;
+        for (UUID id : loot.pending) if (level.getEntity(id) instanceof ItemEntity item && waits(loot, level, List.of(id))) near = Math.min(near, loot.owner.distanceTo(item));
+        if (!loot.patience.runsOut(near)) return;
+        Set<BlockPos> given = new HashSet<>();
+        for (UUID id : Set.copyOf(loot.pending)) {
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !loot.unreachable.contains(id) && !waits(loot, level, List.of(id))
+                    || underPlug(loot, item) || !loot.patience.givesUp(id, loot.unreachable.contains(id))) continue;
+            item.getPersistentData().remove(HARVESTER);
+            item.getPersistentData().putBoolean(GIVEN_UP, true);
+            loot.pending.remove(id); loot.unreachable.remove(id); loot.unreachableFrom.remove(id); loot.attempts.remove(id); loot.retryAt.remove(id);
+            given.add(item.blockPosition());
+        }
+        if (given.isEmpty()) return;
+        loot.pause();
+        loot.owner.recovery.cancelTowards(given);
+        loot.owner.autonomy().report("Не получается достать часть вещей, оставляю их лежать.");
+        dev.aicompanion.CompanionDiagnostics.event(loot.owner.diagnosticTrace(), "pickup_given_up", "entity", loot.owner.getUUID());
+    }
+
+    static boolean hasPending(CompanionLoot loot) {
+        if (!(loot.owner.level() instanceof ServerLevel level)) return false;
+        if (loot.collecting && level.getGameTime() <= loot.rescanUntil) loot.discoverSurvivors(level);
+        loot.pending.removeIf(id -> loot.gone(level, id));
+        return waits(loot, level, loot.pending);
+    }
+
+    private static boolean waits(CompanionLoot loot, ServerLevel level, java.util.Collection<UUID> ids) {
+        return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
+                || loot.owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
+                && (loot.chaseable(level, id) || !loot.unreachable.contains(id) && loot.shunned.getOrDefault(id, 0L) <= level.getGameTime() && loot.settling(level, id, item)));
+    }
+
+    static boolean chases(CompanionLoot loot) {
+        if (!loot.canChase() || !(loot.owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : loot.pending) if (loot.chaseable(level, id)) return true;
+        return false;
+    }
+
+    static boolean isLoose(CompanionLoot loot, ItemEntity item) {
+        return item.getTarget() == null && !loot.pending.contains(item.getUUID()) && item.getOwner() != loot.owner
+                && !item.getPersistentData().hasUUID(HARVESTER) && !item.getPersistentData().getBoolean(CompanionBag.JUNK)
+                && !item.getPersistentData().getBoolean(CompanionPickUp.LEFT)
+                && !(loot.owner.autonomy.chopHelp.helping() && item.getItem().is(ItemTags.LOGS));
+    }
+
+    /**
+     * The trip ended by a retreat and the plug of it still stands over his stairs: a drop of his below the plug is left lying, whatever it is.
+     */
+    static boolean behindThePlug(CompanionLoot loot, ItemEntity item) {
+        return !loot.owner.work.expedition.active() && underPlug(loot, item);
+    }
+
+    private static boolean underPlug(CompanionLoot loot, ItemEntity item) {
+        if (!CompanionExpeditionRetreat.shutOut(loot.owner, item.blockPosition())) return false;
+        CompoundTag data = item.getPersistentData();
+        return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
+    }
+
+    static int collected(CompanionLoot loot, String action) {
+        return switch (action) {
+            case "gather_wood" -> loot.collectedLogs();
+            case "gather_stone" -> loot.collectedStone();
+            case "gather_dirt" -> loot.collectedSoil();
+            case "gather_loose" -> loot.collectedLoose();
+            default -> -1;
+        };
     }
 }

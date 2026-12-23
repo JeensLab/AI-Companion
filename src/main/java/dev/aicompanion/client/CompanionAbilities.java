@@ -34,6 +34,12 @@ public final class CompanionAbilities {
     public static final int DEFAULT_COUNT = 5;
     /** An ability is one phrase of a list, not a paragraph: a longer one is a wall of text. */
     public static final int MAX_PHRASE = 70;
+    private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
+    // ponytail: a field, not one more positional boolean; fold into a settings record with the rest when the answer() chain is reworked.
+    private static volatile boolean swordAtDragon = true;
+
+    /** The player's switch «Бить Дракона Края мечом», noted before an answer: off, the sword at the sitting dragon leaves the list. */
+    public static void swordAtDragon(boolean on) { swordAtDragon = on; }
 
     /**
      * Headline order: what a player asks about first comes first. An action may serve two phrases (obtain_item is both the
@@ -58,8 +64,10 @@ public final class CompanionAbilities {
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
+            new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
+            new Ability(DRAGON_BLADE_PHRASE, List.of("hunt_mobs"), List.of()),
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability("подбираю то, что лежит рядом", List.of("pick_up"), List.of()),
@@ -159,14 +167,15 @@ public final class CompanionAbilities {
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled) {
         return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
                 horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, true);
+                foundationEnabled, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
-                         boolean buildWayEnabled) {
+                         boolean chopHelpEnabled, boolean buildWayEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
                 .filter(ability -> foundationEnabled || !ability.phrase().equals(FOUNDATION_PHRASE))
                 .filter(ability -> siteChestEnabled || !ability.phrase().equals(SITE_CHEST_PHRASE))
@@ -174,6 +183,7 @@ public final class CompanionAbilities {
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
                 .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
+                .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
