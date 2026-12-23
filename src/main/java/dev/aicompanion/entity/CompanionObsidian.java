@@ -50,7 +50,7 @@ final class CompanionObsidian {
     /** A player's reach for a block, as his bucket has it (CompanionWaterBucket); a cell to stand at keeps a margin. */
     private static final double REACH = 4.5;
     /** Lava and obsidian above and below his feet that are looked at (blocks), as water is (CompanionWaterFill). */
-    private static final int DEPTH = 32;
+    static final int DEPTH = 32;
     /** Pours one order takes at most, walks to one place before it is passed over, lava cells of one pond remembered as his. */
     private static final int POURS = 16, LEGS = 8, BODY = 512;
     /** How far his water runs from where it is poured (seven cells on the level) and how deep the lava under it is his. */
