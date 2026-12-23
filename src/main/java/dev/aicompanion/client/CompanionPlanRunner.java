@@ -143,20 +143,16 @@ public final class CompanionPlanRunner {
         Port port = run.port;
         int number = index + 1;
         // «Сделай мне факелы» (PlannedAction.JUST_MADE): the bag is counted before the craft, and the hand-over is of what it added.
-        // Put as a number before the cancel check, so a plan put aside at the hand-over keeps the number.
-        if (action != null && action.count() == PlannedAction.JUST_MADE) return port.carried(action.item()).thenCompose(have -> {
-            // Nothing added is «one is enough, I have just made it» (CompanionEntity.alreadyMade): that one is handed over.
-            PlannedAction give = new PlannedAction(action.type(), action.seconds(), run.stock == null ? 1 : Math.max(1, have - run.stock),
-                    action.item(), action.slot(), action.location());
-            run.stock = null;
-            run.plan.set(index, give);
-            return step(run, index, give, retried);
-        });
-        if (run.stock == null && (action == null || !"give_items".equals(action.type()))) {
-            var whole = run.plan.stream().skip(index).filter(later -> later.count() == PlannedAction.JUST_MADE).findFirst();
-            if (whole.isPresent()) return port.carried(whole.get().item()).thenCompose(have -> {
-                run.stock = have;
-                return step(run, index, action, retried);
+        // Both numbers go into the step before the cancel check, so a plan put aside keeps them.
+        for (int at = index; at < run.plan.size(); at++) {
+            PlannedAction give = run.plan.get(at);
+            boolean counted = give.count() < PlannedAction.JUST_MADE;
+            if (counted ? at > index : give.count() != PlannedAction.JUST_MADE) continue;
+            int place = at;
+            return port.carried(give.item()).thenCompose(have -> {
+                // Nothing added is «one is enough, I have just made it» (CompanionEntity.alreadyMade): that one is handed over.
+                run.plan.set(place, give.withCount(counted ? Math.max(1, have - (PlannedAction.JUST_MADE - 1 - give.count())) : PlannedAction.JUST_MADE - 1 - have));
+                return step(run, index, place == index ? run.plan.get(index) : action, retried);
             });
         }
         port.progress(List.copyOf(run.plan), index);
@@ -527,7 +523,6 @@ public final class CompanionPlanRunner {
             if (at >= 0) same.add(run.plan.remove(from + at));
             run.builtAfter = null;
         }
-        run.stock = null; // its hand-over went with it
         boolean earlier = !run.dropped.isEmpty();
         run.dropped.add(obtain);
         run.dropped.addAll(same);
@@ -682,8 +677,6 @@ public final class CompanionPlanRunner {
          */
         String craftRequested;
         int craftCount;
-        /** How many of the thing to be handed over whole he had before it was made (PlannedAction.JUST_MADE); null until counted. */
-        Integer stock;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
 
         Outcome outcome(int stoppedAt) {

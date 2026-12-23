@@ -62,7 +62,7 @@ final class CompanionHandOver {
 
     /**
      * How many of {@code stack} the hand-over under way keeps for the player: the gift is counted off the bag in the order it is given (the bag
-     * slot by slot, the hand last), so a stack of sixty-four with one asked for keeps one, and of two pickaxes one is his. Nothing of it is dug
+     * by {@link #giftOrder}, the hand last), so a stack of sixty-four with one asked for keeps one, and of two pickaxes one is his. Nothing of it is dug
      * with, sealed with, thrown out or stood on on the way to the player.
      */
     int reserved(ItemStack stack) {
@@ -71,7 +71,8 @@ final class CompanionHandOver {
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
-        for (int index = 0; index < giftSlots() && left > 0; index++) {
+        for (int index : giftOrder()) {
+            if (left <= 0) break;
             ItemStack held = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             if (!giftMatches(held) || keptInHand(held)) continue;
             int take = Math.min(left, held.getCount());
@@ -95,6 +96,16 @@ final class CompanionHandOver {
         if (w.requestedCount != CompanionWholeStock.EVERY || !stack.isDamageableItem() || stack != w.owner.getMainHandItem() && stack != w.owner.getOffhandItem()) return false;
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) if (giftMatches(w.owner.getItem(slot))) return true;
         return false;
+    }
+
+    /** The order the gift is counted off in: of the bag the whole and plain ones first, so the new tool goes and his own worn one stays; the hands last. */
+    private int[] giftOrder() {
+        int size = w.owner.getContainerSize();
+        return java.util.stream.IntStream.range(0, giftSlots()).boxed().sorted(java.util.Comparator.comparingInt(index -> {
+            if (index >= size) return Integer.MAX_VALUE;
+            ItemStack stack = w.owner.getItem(index);
+            return stack.getDamageValue() + (stack.isEnchanted() ? 1 << 20 : 0);
+        })).mapToInt(Integer::intValue).toArray();
     }
 
     private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
@@ -213,7 +224,8 @@ final class CompanionHandOver {
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
         String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && givesOffhand() && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
-        for (int index = 0; index < giftSlots() && left > 0; index++) {
+        for (int index : giftOrder()) {
+            if (left <= 0) break;
             EquipmentSlot hand = index < w.owner.getContainerSize() ? null : handAt(index);
             ItemStack stack = hand == null ? w.owner.getItem(index) : w.owner.getItemBySlot(hand);
             if (!giftMatches(stack) || hand == EquipmentSlot.MAINHAND && keepMain || hand == EquipmentSlot.OFFHAND && keepOff) continue;
@@ -243,6 +255,8 @@ final class CompanionHandOver {
             if (bundled()) templateOf(gift).shrink(gift.getCount());
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
+        // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
+        w.owner.madeAt.remove(w.requestedItem);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

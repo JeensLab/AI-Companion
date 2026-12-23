@@ -136,7 +136,31 @@ public final class CompanionCraftOrderTests {
     /** An urgent order put the plan aside before the craft: «продолжай» still hands over the whole craft. */
     @GameTest(template = "large_search", timeoutTicks = 800)
     public static void aPlanPutAsideStillHandsTheWholeCraft(GameTestHelper h) {
-        run(h, "сделай мне факелы", true, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
+        run(h, "сделай мне факелы", 0, 0, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
+    }
+
+    /** His own worn pickaxe lies first in the bag: the player gets the new one. */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void theNewToolIsHandedOverNotHisWornOne(GameTestHelper h) {
+        run(h, "сделай мне каменную кирку", Items.STONE_PICKAXE, 1, 1, worn(Items.STONE_PICKAXE), new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
+    }
+
+    /** The first sword is given away, so the second order right after it makes another and does not take his own. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void theSameOrderAgainMakesAnotherAndLeavesHisOwn(GameTestHelper h) {
+        run(h, "сделай мне железный меч", 2, 0, Items.IRON_SWORD, 1, 2, worn(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+    }
+
+    /** «Стой» right after the craft and «продолжай»: the bag of before the first craft is remembered, all that was made is handed over. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void stoppedBetweenTheCraftAndTheHandOverHeKeepsOnlyTheOldOnes(GameTestHelper h) {
+        run(h, "сделай мне факелы", 1, 3, Items.TORCH, 2, 8, new ItemStack(Items.COAL, 2), new ItemStack(Items.STICK, 2), new ItemStack(Items.TORCH, 2));
+    }
+
+    private static ItemStack worn(Item item) {
+        ItemStack stack = new ItemStack(item);
+        stack.setDamageValue(50);
+        return stack;
     }
 
     private static void run(GameTestHelper h, String phrase, int kept) {
@@ -144,10 +168,11 @@ public final class CompanionCraftOrderTests {
     }
 
     private static void run(GameTestHelper h, String phrase, Item made, int kept, int given, ItemStack... bag) {
-        run(h, phrase, false, made, kept, given, bag);
+        run(h, phrase, 1, 0, made, kept, given, bag);
     }
 
-    private static void run(GameTestHelper h, String phrase, boolean putAside, Item made, int kept, int given, ItemStack... bag) {
+    /** The order said {@code times} times in a row, 0 when it is put aside first; {@code stopAt}: «стой» once he has so many of the thing, then «продолжай». */
+    private static void run(GameTestHelper h, String phrase, int times, int stopAt, Item made, int kept, int given, ItemStack... bag) {
         for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         BlockPos at = new BlockPos(4, 1, 4);
         h.setBlock(new BlockPos(5, 1, 6), Blocks.CRAFTING_TABLE);
@@ -159,22 +184,29 @@ public final class CompanionCraftOrderTests {
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
         for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot].copy());
-        var plan = CompanionLocalCommands.actions(route(phrase));
-        if (putAside) {
-            c.deferPlan(plan, c.planDeferToken());
-            plan = List.of(new PlannedAction("goal_resume", 0, 1, ""));
-        }
-        var future = CompanionPlanRunner.run(plan,
-                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-craft-order", () -> false));
+        var order = CompanionLocalCommands.actions(route(phrase));
+        var goOn = List.of(new PlannedAction("goal_resume", 0, 1, ""));
+        if (times == 0) c.deferPlan(order, c.planDeferToken());
+        var first = play(h, c, times == 0 ? goOn : order, () -> stopAt > 0 && count(c, made) >= stopAt);
+        var future = times < 2 && stopAt == 0 ? first : first.thenCompose(stopped -> {
+            // The queue of orders puts the rest aside on «стой» (CompanionParkLink).
+            if (stopAt > 0) c.deferPlan(stopped.rest(), c.planDeferToken());
+            return play(h, c, stopAt > 0 ? goOn : order, () -> false);
+        });
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
+            h.assertTrue(owner.getInventory().items.stream().noneMatch(stack -> stack.is(made) && stack.isDamaged()), "The player got his worn one: " + report);
             for (ItemStack part : bag) h.assertTrue(part.is(made) || count(c, part.getItem()) == 0, "Not used: " + c.getStoredItemsSummary() + ", " + report);
             h.assertTrue(count(c, made) == kept, "Bag: " + c.getStoredItemsSummary() + ", " + report);
             int got = owner.getInventory().countItem(made) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     owner.getBoundingBox().inflate(6), drop -> drop.getItem().is(made)).stream().mapToInt(drop -> drop.getItem().getCount()).sum();
             h.assertTrue(got == given, "The player got " + got + " of " + given + ": " + report);
         });
+    }
+
+    private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> plan, java.util.function.BooleanSupplier stop) {
+        return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-craft-order", stop));
     }
 
     private static int count(CompanionEntity c, Item item) {
