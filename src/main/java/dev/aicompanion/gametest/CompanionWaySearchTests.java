@@ -27,21 +27,22 @@ public final class CompanionWaySearchTests {
     public static void aBlockWalledInIsNeitherCountedNorNamed(GameTestHelper h) {
         arena(h);
         CompanionEntity companion = walker(h);
-        // The nearer pumpkin is walled in on every side; the farther one lies on the open ground.
+        // The nearer pumpkin is walled in on every side.
         h.setBlock(new BlockPos(12, 1, 8), Blocks.PUMPKIN);
         for (BlockPos shell : new BlockPos[]{new BlockPos(11, 1, 8), new BlockPos(13, 1, 8),
                 new BlockPos(12, 1, 7), new BlockPos(12, 1, 9), new BlockPos(12, 2, 8)}) h.setBlock(shell, Blocks.STONE);
-        h.setBlock(new BlockPos(16, 1, 8), Blocks.PUMPKIN);
-        BlockPos open = h.absolutePos(new BlockPos(16, 1, 8));
+        // At z=8 the same wall hid the far pumpkin until he happened to wander sideways.
+        BlockPos far = new BlockPos(16, 1, 14);
+        h.setBlock(far, Blocks.PUMPKIN);
+        BlockPos open = h.absolutePos(far);
+        BlockPos named = CompanionWaySearch.nearestBlock(companion, h.getLevel(), Items.PUMPKIN, ANY);
+        h.assertTrue(open.equals(named), "Expected the visible pumpkin from the starting position, got " + named);
         h.succeedWhen(() -> {
             var result = CompanionWaySearch.search(companion, h.getLevel(), Items.PUMPKIN, ANY);
             h.assertTrue(result.candidates() == 1, "A pumpkin walled in on every side was counted: " + result);
             h.assertTrue(result.count() == 1, "The search did not count the pumpkin on the open ground: " + result);
             h.assertTrue(result.nearest() != null && result.nearest().pos().equals(open),
                     "The search did not choose the pumpkin on the open ground: " + result);
-            h.assertTrue(open.equals(CompanionWaySearch.nearestBlock(companion, h.getLevel(), Items.PUMPKIN, ANY)),
-                    "The nearest block named is the one walled in, not the one in sight: "
-                            + CompanionWaySearch.nearestBlock(companion, h.getLevel(), Items.PUMPKIN, ANY));
         });
     }
 
