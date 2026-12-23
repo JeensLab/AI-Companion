@@ -96,9 +96,10 @@ final class CompanionGiveOrder {
     /** How many with no number said. */
     private static int unsaid(String noun, String kind, Item item, boolean food, Function<Item, String> names) {
         int most = food ? MOST_FOOD : MOST;
-        if (item == null) return food || HANDFUL_KINDS.contains(kind) ? most : 1;
+        if (item == null) return food || HANDFUL_KINDS.contains(kind) && !noun.matches("бревно|доску") ? most : 1;
         ItemStack one = new ItemStack(item);
-        if (one.getMaxStackSize() == 1) return 1;
+        // «Часы» have no singular.
+        if (one.getMaxStackSize() == 1 || item == Items.CLOCK) return 1;
         if (BY_THE_HANDFUL.contains(item) || one.is(ItemTags.COALS) || one.is(ItemTags.STONE_TOOL_MATERIALS)) return most;
         String name = names.apply(item).toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
         // Its own name in the singular («алмаз»; «кирпичи» is a name too, but of many).

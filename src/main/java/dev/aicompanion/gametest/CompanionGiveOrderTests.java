@@ -47,7 +47,7 @@ public final class CompanionGiveOrderTests {
             Map.entry("chest", "Сундук"), Map.entry("stone_sword", "Каменный меч"), Map.entry("oak_log", "Дубовое бревно"), Map.entry("oak_wood", "Дубовая древесина"),
             Map.entry("chicken", "Сырая курица"), Map.entry("cooked_chicken", "Жареная курица"), Map.entry("oak_door", "Дубовая дверь"),
             Map.entry("white_wool", "Белая шерсть"),
-            Map.entry("totem_of_undying", "Тотем бессмертия"), Map.entry("magma_cream", "Лавовый крем"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("map", "Карта"), Map.entry("ender_eye", "Око Края"), Map.entry("compass", "Компас"));
+            Map.entry("totem_of_undying", "Тотем бессмертия"), Map.entry("magma_cream", "Лавовый крем"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("map", "Карта"), Map.entry("ender_eye", "Око Края"), Map.entry("compass", "Компас"), Map.entry("clock", "Часы"));
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"), List.of(), false);
@@ -114,7 +114,7 @@ public final class CompanionGiveOrderTests {
         gives(h, new String[][]{
                 {"дай факел", "1 minecraft:torch"}, {"дай факелы", "64 minecraft:torch"}, {"дай палку", "1 minecraft:stick"},
                 {"дай алмаз", "1 minecraft:diamond"}, {"дай алмазы", "64 minecraft:diamond"}, {"дай хлеб", "1 minecraft:bread"},
-                {"дай хлеба", "8 minecraft:bread"}, {"дай яблоко", "1 minecraft:apple"}, {"дай яблок", "8 minecraft:apple"},
+                {"дай часы", "1 minecraft:clock"}, {"брось бревно", "1 logs"}, {"дай доску", "1 planks"}, {"дай хлеба", "8 minecraft:bread"}, {"дай яблоко", "1 minecraft:apple"}, {"дай яблок", "8 minecraft:apple"},
                 {"дай жареную курицу", "1 minecraft:cooked_chicken"}, {"дай печку", "1 minecraft:furnace"}, {"дай каменную кирку", "1 minecraft:stone_pickaxe"},
                 {"дай удочку", "1 minecraft:fishing_rod"}, {"кинь мне удочку", "1 minecraft:fishing_rod"}, {"дай морской фонарь", "1 minecraft:sea_lantern"},
                 {"дай кожаные штаны", "1 minecraft:leather_leggings"}, {"дай железные штаны", "1 minecraft:iron_leggings"},
