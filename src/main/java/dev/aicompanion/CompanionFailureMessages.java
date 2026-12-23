@@ -36,6 +36,8 @@ public final class CompanionFailureMessages {
         if (text.contains("нет места") || text.contains("сумка заполнена") || text.contains("сумка забита")) return Kind.BAG;
         // Not there to do it at all: no walk of his own is at fault, so no excuse for one.
         if (text.contains("не загружен рядом") || text.contains("выгружен из мира")) return Kind.NOT_LOADED;
+        // His own line about where he is (CompanionAway) is said as it stands.
+        if (text.startsWith("я сейчас в другом измерении")) return Kind.DIMENSION;
         // A place he would have to walk to, in a world he cannot walk to: the world's own name in brackets is no word for
         // the player, and the furnace batch's line (no «пешком») keeps its own words.
         if (text.contains("в другом измерении") && text.contains("пешком")) return Kind.DIMENSION;
@@ -143,6 +145,7 @@ public final class CompanionFailureMessages {
     /** «Метка «дом» в другом измерении (world), пешком отсюда туда не дойти.»: the world's name in brackets is no word for the player. */
     private static String dimensionLine(String report) {
         String text = primary(report);
+        if (text.startsWith("Я сейчас в другом измерении")) return text;
         int at = text.indexOf("в другом измерении");
         String who = at > 0 ? text.substring(0, at).strip() : "";
         if (who.startsWith("Метка «")) return who + " в другом измерении — туда пешком не дойти.";
