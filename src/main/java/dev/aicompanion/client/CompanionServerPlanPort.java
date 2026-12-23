@@ -342,6 +342,18 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     @Override public boolean wholeBagObtains() { return goal; }
 
+    @Override public CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion == null) return newOnly;
+            // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
+            boolean keep = resumed && companion.hasObtainBaseline(action.item());
+            boolean mode = resumed ? keep : newOnly;
+            companion.beginObtain(action.item(), mode, keep);
+            return mode;
+        });
+    }
+
     @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);

@@ -2,9 +2,11 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionObtain;
@@ -126,6 +128,52 @@ public final class CompanionObtainTests {
             String report = future.join().report();
             h.assertTrue(count(companion, Items.COBBLESTONE) == 47, "A new order counted the old bag: " + count(companion, Items.COBBLESTONE) + ", " + report);
             h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /**
+     * An interrupted «добудь 8» keeps the three cobblestone it mined before «стой»: after «продолжай» it brings five more and
+     * ends with eight, never eight more (review).
+     */
+    @GameTest(template = "tall_tree", batch = "obtain_stopped_empty", timeoutTicks = 4000)
+    public static void aStoppedObtainOrderKeepsItsMinedCountWhenResumed(GameTestHelper h) {
+        interruptedObtainEndsWith(h, 0, 8);
+    }
+
+    /** The same with two cobblestone carried before the order: the paused order still ends with ten, its old bag included. */
+    @GameTest(template = "tall_tree", batch = "obtain_stopped_bag", timeoutTicks = 4000)
+    public static void aStoppedObtainOrderKeepsTheBagItStartedWith(GameTestHelper h) {
+        interruptedObtainEndsWith(h, 2, 10);
+    }
+
+    private static void interruptedObtainEndsWith(GameTestHelper h, int carriedAtStart, int expected) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        if (carriedAtStart > 0) companion.setItem(1, new ItemStack(Items.COBBLESTONE, carriedAtStart));
+        CompanionParkLink link = CompanionMultitaskSupport.link(h, companion);
+        link.submit(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":8}]")),
+                "gametest-obtain-stop", () -> false);
+        long[] at = {-1, -1};
+        var resumed = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        h.onEachTick(() -> {
+            if (at[0] < 0 && count(companion, Items.COBBLESTONE) >= carriedAtStart + 3) {
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-obtain-stay", () -> false);
+                at[0] = h.getTick();
+            } else if (at[0] >= 0 && at[1] < 0 && h.getTick() - at[0] >= 40) {
+                resumed.set(link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-obtain-resume", () -> false));
+                at[1] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(at[1] >= 0 && resumed.get() != null && resumed.get().isDone(), "The resumed order is not done: " + companion.getLastTaskResult());
+            String report = resumed.get().join();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == expected,
+                    "A stopped order began again: " + count(companion, Items.COBBLESTONE) + ", expected " + expected + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+            link.close();
         });
     }
 

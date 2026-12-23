@@ -75,6 +75,10 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Void> beginObtain(PlannedAction action) { return CompletableFuture.completedFuture(null); }
         /** The same, with whether this order counts only what it brings (a craft turned into «get» counts the bag it has). */
         default CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) { return beginObtain(action); }
+        /** An interrupted order resumed from a put-aside plan: keeps the bag baseline it started with; returns the mode chosen. */
+        default CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
+            return beginObtain(action, newOnly).thenApply(unused -> newOnly);
+        }
         /** A long goal's top-up or a shortage insert: obtain_item counts what he should hold in all, not only what it brings. */
         default boolean wholeBagObtains() { return false; }
         /** True when the queue lets this plan's long smelt park; a port without a queue never parks, so everything stands at the furnace as before. */
@@ -174,11 +178,13 @@ public final class CompanionPlanRunner {
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
             boolean first = run.obtain == null;
-            boolean newOnly = first
+            boolean requested = first
                     ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
                     : !run.obtainTotal;
-            if (first) { run.obtainTotal = !newOnly; run.obtainTotalPending = false; }
-            return port.beginObtain(action, newOnly).thenCompose(began -> port.expand(action, newOnly)).thenCompose(expansion -> {
+            boolean resumed = first && action.interrupted();
+            return port.beginObtain(action, requested, resumed).thenCompose(newOnly -> {
+                if (first) { run.obtainTotal = !newOnly; run.obtainTotalPending = false; }
+                return port.expand(action, newOnly).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_planned", "step", number, "action", action, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) {
                 run.obtain = action; run.obtainEnd = index + 1;
@@ -193,7 +199,8 @@ public final class CompanionPlanRunner {
             run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
             run.gathered.clear();
             return step(run, index, run.plan.get(index), false);
-        });
+                });
+            });
         }
         // A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint).
         if (checkpointOpen(run, index, action, retried))
@@ -376,7 +383,7 @@ public final class CompanionPlanRunner {
         if (batch > 0) rest.add(new PlannedAction("collect_smelt", 0, 1, String.valueOf(batch)));
         int start = Math.min(from, run.plan.size());
         if (run.obtain != null && start < run.obtainEnd) {
-            rest.add(run.obtain);
+            rest.add(run.obtain.asInterrupted());
             start = Math.min(run.obtainEnd, run.plan.size());
         }
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
