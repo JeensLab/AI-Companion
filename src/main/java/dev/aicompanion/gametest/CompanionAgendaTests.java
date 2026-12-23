@@ -86,6 +86,8 @@ public final class CompanionAgendaTests {
             h.assertTrue(f.goal().fallback(), "No fallback to iron");
             ironSetWorn(h, f.c);
             h.assertTrue(count(f.c, Items.DIAMOND) == 0 && count(f.c, Items.IRON_INGOT) == 0, "Wrong material use: " + f.c.getStoredItemsSummary());
+            h.assertTrue(f.c.getDeedsForAi().contains("Долгая цель выполнена: железное снаряжение"), "Iron gear reported as diamond: " + f.c.getDeedsForAi());
+            h.assertTrue(!f.order("goal_status").message().contains("«алмазное снаряжение»"), "Status says diamond: " + f.order("goal_status").message());
         });
     }
 

@@ -126,8 +126,7 @@ final class CompanionGatherGoals {
                 finish("Не успел закончить сбор древесины, попробуем позже.");
                 return;
             }
-            ServerPlayer owner = c.getOwnerPlayer();
-            if (owner == null) {
+            if (CompanionAway.ownerGone(c)) {
                 finish("Я потерял связь с тобой и остановил сбор.");
                 return;
             }

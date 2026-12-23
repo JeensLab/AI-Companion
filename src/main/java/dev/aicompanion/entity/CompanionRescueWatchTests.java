@@ -43,6 +43,83 @@ public final class CompanionRescueWatchTests {
         });
     }
 
+    /** Drops given up end the rescue that was cutting a way to them, not one that was going elsewhere (issue 194). */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void aGivenUpDropEndsOnlyTheRescueTowardsIt(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.BEDROCK);
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 6, 16);
+        oleg.setFollowing(false);
+        oleg.setNoAi(true); oleg.gatheringDirt = true;
+        BlockPos at = h.absolutePos(new BlockPos(24, 6, 16));
+        var drop = new net.minecraft.world.entity.item.ItemEntity(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+        h.getLevel().addFreshEntity(drop);
+        for (BlockPos way : new BlockPos[] {h.absolutePos(new BlockPos(6, 6, 16)), at}) {
+            oleg.loot.claim(java.util.List.of(drop));
+            oleg.movementIntent(way);
+            oleg.recovery.begin();
+            oleg.loot.patience.barren = CompanionLootPatience.BARREN_LIMIT - 20;
+            oleg.loot.giveUpIfBarren(h.getLevel());
+            // Not tried yet (just fallen, say): the wait run out by others does not take it with them.
+            h.assertTrue(oleg.isCollectingDrops() && oleg.isSelfRescuing() && way.equals(oleg.movementIntent), "A drop never tried was given up");
+            oleg.loot.patience.barren = CompanionLootPatience.BARREN_LIMIT - 20;
+            oleg.loot.giveUpIfBarren(h.getLevel());
+            h.assertTrue(drop.getPersistentData().getBoolean("aicompanion:given_up") && !oleg.isCollectingDrops(), "The drop was not given up");
+            h.assertTrue(way.equals(at) ? oleg.movementIntent == null : way.equals(oleg.movementIntent), "The way meant after giving up: " + oleg.movementIntent);
+            h.assertTrue(oleg.isSelfRescuing() == !way.equals(at), way.equals(at) ? "The rescue towards the given up drop goes on" : "A rescue going elsewhere was ended");
+            oleg.recovery.cancel();
+        }
+        h.succeed();
+    }
+
+    /** Seconds in which the mod itself forbids the pickup (a creeper by him) are no barren wait. */
+    @GameTest(template = "tall_tree", batch = "rescue_watch_forbidden", timeoutTicks = 100)
+    public static void noCountWhileThePickupIsForbidden(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.BEDROCK);
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 6, 16);
+        oleg.setNoAi(true); oleg.gatheringDirt = true;
+        var drop = lying(h, new BlockPos(24, 6, 16));
+        oleg.loot.claim(java.util.List.of(drop));
+        var creeper = h.spawn(net.minecraft.world.entity.EntityType.CREEPER, 19, 6, 16);
+        oleg.loot.patience.barren = CompanionLootPatience.BARREN_LIMIT - 40;
+        oleg.loot.giveUpIfBarren(h.getLevel());
+        h.assertTrue(oleg.loot.patience.barren == CompanionLootPatience.BARREN_LIMIT - 40, "Counted with a creeper by him: " + oleg.loot.patience.barren);
+        creeper.discard();
+        h.succeed();
+    }
+
+    /** On a trip his drops behind the standing plug of a retreat are kept for the way down, not given up. */
+    @GameTest(template = "tall_tree", batch = "rescue_watch_plug", timeoutTicks = 100)
+    public static void aDropBehindThePlugIsNotGivenUpOnATrip(GameTestHelper h) throws ReflectiveOperationException {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.BEDROCK);
+        CompanionEntity oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 6, 16);
+        oleg.setNoAi(true); oleg.gatheringDirt = true;
+        var drop = lying(h, new BlockPos(24, 1, 16));
+        var mine = oleg.mineSite();
+        mine.start(h.absolutePos(new BlockPos(24, 6, 12)), net.minecraft.core.Direction.SOUTH);
+        for (int k = 1; k <= 4; k++) mine.reached(h.absolutePos(new BlockPos(24, 6 - k, 12 + k)));
+        mine.plugged(h.absolutePos(new BlockPos(24, 5, 13)));
+        var active = CompanionExpedition.class.getDeclaredField("active");
+        active.setAccessible(true);
+        active.setBoolean(oleg.work.expedition, true);
+        oleg.loot.claim(java.util.List.of(drop));
+        h.assertTrue(CompanionExpeditionRetreat.shutOut(oleg, drop.blockPosition()), "The scene: the drop is not behind the plug");
+        for (int i = 0; i < 2; i++) {
+            oleg.loot.patience.barren = CompanionLootPatience.BARREN_LIMIT - 20;
+            oleg.loot.giveUpIfBarren(h.getLevel());
+        }
+        h.assertTrue(!drop.getPersistentData().getBoolean("aicompanion:given_up"), "Given up what the trip takes up on the way down");
+        h.succeed();
+    }
+
+    private static net.minecraft.world.entity.item.ItemEntity lying(GameTestHelper h, BlockPos at) {
+        BlockPos pos = h.absolutePos(at);
+        var drop = new net.minecraft.world.entity.item.ItemEntity(h.getLevel(), pos.getX() + .5, pos.getY(), pos.getZ() + .5,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+        h.getLevel().addFreshEntity(drop);
+        return drop;
+    }
+
     /** A goal he can walk to, however long he stands: the count begins anew at every answer, no rescue. */
     @GameTest(template = "tall_tree", timeoutTicks = 260)
     public static void aLongStandWithAWayToTheGoalIsNoTrap(GameTestHelper h) {
