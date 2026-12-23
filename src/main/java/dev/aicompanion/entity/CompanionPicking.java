@@ -47,30 +47,31 @@ import java.util.function.Predicate;
 public final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
     /** Blocks above and below his feet that are looked at: the hill he stands on, not the cave under it. */
-    private static final int DEPTH = 12;
+    static final int DEPTH = 12;
     /** Ticks the drops are given to be picked up before another try, and then before they are counted lost. */
-    private static final int SETTLE = 40;
+    static final int SETTLE = 40;
     /** Walks to one block before it is passed over. */
-    private static final int LEGS = 8;
+    static final int LEGS = 8;
     /** Ticks a search for the way may not come about (he is in the air, in running water) before the block is passed over. */
-    private static final int WAIT = 100;
+    static final int WAIT = 100;
     /** Ticks the last step into the cell is given: he is less than a block from its middle. */
-    private static final int LAST_STEP = 20;
+    static final int LAST_STEP = 20;
     /** Blocks of water over a block on the bed he dives for: half his breath down and up again, as the dive for a foe. */
-    private static final int DEEP = 10;
+    static final int DEEP = 10;
     /** A player's reach, from the eyes to the middle of the block. */
-    private static final double REACH = 4.5;
+    static final double REACH = 4.5;
     /** How far from a leaf a cell he works it from may be: the same reach the stand cells are searched in. */
-    private static final double STAND_REACH = 3.5;
+    static final double LEAF_REACH = 3.5;
+    static final double STAND_REACH = 3.5;
     /** Ticks over the block, down and up for air, before it is passed over. */
-    private static final int DIVE = 900;
+    static final int DIVE = 900;
     /**
      * Searches for a way to the stone dug by name that found none, before he says so. Each marks the hollow behind the face, so its
      * other faces are passed without another search: this counts the hollows (and the faces of a cave too big to mark), not faces.
      */
-    private static final int STONE_TRIES = 8;
+    static final int STONE_TRIES = 8;
     /** Open cells a hollow is marked up to: more is no hollow but the open ground or a cave system, and only the face's cells are. */
-    private static final int HOLLOW = 2048;
+    static final int HOLLOW = 2048;
 
     private final CompanionWork w;
     /** The work is made before it knows its owner: taken at the order. */
@@ -151,7 +152,6 @@ public final class CompanionPicking {
         // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
         return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
     }
-
     /**
      * The leaf block the picking can really work from: the nearest leaf of any tree in his search that he can stand by
      * (the gather's own rule — a stand cell under the crown, never merely the nearest block in the air), or a crown he can
@@ -164,12 +164,12 @@ public final class CompanionPicking {
     }
 
     /** The nearest of these leaf blocks he can come at: a tree's own first, the ground reach before a column, the player's own last. */
-    private static BlockPos nearestLeaf(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> all) {
+    static BlockPos nearestLeaf(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> all) {
         return nearestLeaf(c, level, all, false);
     }
 
     /** The same, {@code naturalOnly} leaving out the leaves a player set down: only the crowns a tree grew. */
-    private static BlockPos nearestLeaf(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> all, boolean naturalOnly) {
+    static BlockPos nearestLeaf(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> all, boolean naturalOnly) {
         if (all.isEmpty()) return null;
         Predicate<BlockPos> site = sites(c, level);
         boolean dug = soilAbout(c, level);
@@ -210,7 +210,7 @@ public final class CompanionPicking {
      * him, as {@link #atHand} takes them. The count an order asks for is what a kind must be able to give before it is named
      * over another kind that can (the owner, 19.11).
      */
-    private static int reachable(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> from, boolean natural) {
+    static int reachable(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> from, boolean natural) {
         Predicate<BlockPos> site = sites(c, level);
         boolean dug = soilAbout(c, level);
         int found = 0;
@@ -247,7 +247,7 @@ public final class CompanionPicking {
     }
 
     /** A face of the block open to the air: the dig takes only a block he can come at from a stand. */
-    private static boolean exposed(ServerLevel level, BlockPos pos) {
+    static boolean exposed(ServerLevel level, BlockPos pos) {
         for (Direction side : Direction.values()) {
             BlockPos beside = pos.relative(side);
             if (level.hasChunkAt(beside) && level.getBlockState(beside).getCollisionShape(level, beside).isEmpty()) return true;
@@ -315,7 +315,7 @@ public final class CompanionPicking {
     }
 
     /** A leaf the ground reach does not give, but a short column of his would — the soil being there. */
-    private static boolean crownOverSoil(CompanionEntity c, ServerLevel level, BlockPos pos) {
+    static boolean crownOverSoil(CompanionEntity c, ServerLevel level, BlockPos pos) {
         return !(low(c, level, pos) && !standsFor(c, level, pos).isEmpty()) && !anySoilCells(c, pos).isEmpty();
     }
 
@@ -334,13 +334,13 @@ public final class CompanionPicking {
     }
 
     /** What is taken in this dimension: the overworld's own, not the Nether's stone (put there by the player), in the Nether only that stone, nothing elsewhere. */
-    private static List<CompanionPickable.Source> allowed(ServerLevel level, List<CompanionPickable.Source> all) {
+    static List<CompanionPickable.Source> allowed(ServerLevel level, List<CompanionPickable.Source> all) {
         if (level.dimension() == Level.OVERWORLD) return all.stream().filter(source -> !CompanionPickable.nether(source.block())).toList();
         return level.dimension() == Level.NETHER ? all.stream().filter(source -> CompanionPickable.nether(source.block())).toList() : List.of();
     }
 
     /** The Nether's stone is taken only off solid ground, never the block he stands on: a floor over a cave or a lava lake stays shut. */
-    private static boolean grounded(CompanionEntity c, ServerLevel level, BlockPos pos) {
+    static boolean grounded(CompanionEntity c, ServerLevel level, BlockPos pos) {
         if (!CompanionPickable.nether(level.getBlockState(pos).getBlock())) return true;
         return !pos.equals(c.blockPosition().below()) && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
     }
@@ -350,7 +350,7 @@ public final class CompanionPicking {
                 && !CompanionLighting.supportsLight(level, pos) && !CompanionLava.floods(level, pos, List.of());
     }
 
-    private static boolean lavaBeside(ServerLevel level, BlockPos pos) {
+    static boolean lavaBeside(ServerLevel level, BlockPos pos) {
         for (Direction side : Direction.values()) if (CompanionLava.at(level, pos.relative(side))) return true;
         return false;
     }
@@ -366,7 +366,7 @@ public final class CompanionPicking {
         return c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
     }
 
-    private static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
+    static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
@@ -378,24 +378,24 @@ public final class CompanionPicking {
         });
     }
 
-    private static int gives(List<CompanionPickable.Source> sources, BlockState state) {
+    static int gives(List<CompanionPickable.Source> sources, BlockState state) {
         for (CompanionPickable.Source source : sources) if (state.is(source.block())) return source.yield();
         return 0;
     }
 
-    private static boolean shorn(List<CompanionPickable.Source> sources, BlockState state) {
+    static boolean shorn(List<CompanionPickable.Source> sources, BlockState state) {
         for (CompanionPickable.Source source : sources) if (state.is(source.block())) return source.shears();
         return false;
     }
 
     /** Whether this block gives the item only to Silk Touch: the block itself, not its drop. */
-    private static boolean silked(List<CompanionPickable.Source> sources, BlockState state) {
+    static boolean silked(List<CompanionPickable.Source> sources, BlockState state) {
         for (CompanionPickable.Source source : sources) if (state.is(source.block())) return source.silk();
         return false;
     }
 
     /** A block of the kind he may take now: dry, not on a site of the player's (but the fruit of a stem, and leaves of any kind), ripe, and not the root of a growing column. */
-    private static boolean takes(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
+    static boolean takes(ServerLevel level, BlockPos pos, Predicate<BlockPos> site) {
         BlockState state = level.getBlockState(pos);
         // Stone dug by name where a face of it shows, as a player sees it: one hidden in the ground is not dug for (the player 17.11);
         // nor one that holds a torch or a pond back, as gather_stone leaves them.
@@ -422,25 +422,25 @@ public final class CompanionPicking {
     }
 
     /** A face of the block is open: nothing solid on one of its sides. */
-    private static boolean shows(ServerLevel level, BlockPos pos) {
+    static boolean shows(ServerLevel level, BlockPos pos) {
         for (Direction side : Direction.values()) if (level.getBlockState(pos.relative(side)).getCollisionShape(level, pos.relative(side)).isEmpty()) return true;
         return false;
     }
 
-    private static boolean wet(ServerLevel level, BlockPos pos) { return !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty(); }
+    static boolean wet(ServerLevel level, BlockPos pos) { return !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty(); }
 
     /**
      * What grows on the bed of the sea: kelp, seagrass, a sea pickle, a coral block, a coral plant or its fan (waterlogged, as it
      * stands there). Not a dry kind that happens to stand in water (mangrove roots in a swamp, glow lichen, dripleaf): those are
      * not dived for.
      */
-    private static boolean grows(BlockState state) {
+    static boolean grows(BlockState state) {
         return kelp(state) || state.is(Blocks.SEAGRASS) || state.is(Blocks.TALL_SEAGRASS) || state.is(Blocks.SEA_PICKLE)
                 || state.is(BlockTags.CORAL_BLOCKS) || state.is(BlockTags.CORALS) || state.is(BlockTags.WALL_CORALS);
     }
 
     /** Still water over the block he swims through, up to the sky: -1 under a roof (a cave's too), in running water or deeper than {@link #DEEP}. */
-    private static int depth(ServerLevel level, BlockPos pos) {
+    static int depth(ServerLevel level, BlockPos pos) {
         BlockPos.MutableBlockPos cell = pos.above().mutable();
         for (int blocks = 0; blocks <= DEEP; blocks++, cell.move(0, 1, 0)) {
             var fluid = level.getFluidState(cell);
@@ -457,7 +457,7 @@ public final class CompanionPicking {
      * pillar left standing. A stand on top of a leaf or of the trunk alone is no such reach: nothing walks up there without a
      * column — the rule {@link #standsFor} follows for a leaf too, so the stand the walk is sent to is one it can come down from.
      */
-    private static boolean low(CompanionEntity c, ServerLevel level, BlockPos pos) {
+    static boolean low(CompanionEntity c, ServerLevel level, BlockPos pos) {
         if (!level.getBlockState(pos).is(BlockTags.LEAVES)) return true;
         for (int dy = -4; dy <= 1; dy++) for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
             BlockPos cell = pos.offset(dx, dy, dz);
@@ -476,7 +476,7 @@ public final class CompanionPicking {
      * (the owner, 18.11). Nothing else is a source of his. {@code standOnly} asks for the stand alone: what the gather takes
      * first, before it raises anything — a stair the player built is walked up, not built over (the owner, 18.11).
      */
-    private static boolean atHand(CompanionEntity c, ServerLevel level, BlockPos pos, boolean dugSoil, boolean standOnly) {
+    static boolean atHand(CompanionEntity c, ServerLevel level, BlockPos pos, boolean dugSoil, boolean standOnly) {
         boolean stand = low(c, level, pos) && !standsFor(c, level, pos).isEmpty();
         if (standOnly) return stand;
         if (stand) return true;
@@ -486,22 +486,22 @@ public final class CompanionPicking {
     }
 
     /** A leaf that does not fade: set down by a player, his own hedge or roof, and still a leaf a shears gives. */
-    private static boolean setDown(BlockState state) {
+    static boolean setDown(BlockState state) {
         return state.hasProperty(BlockStateProperties.PERSISTENT) && state.getValue(BlockStateProperties.PERSISTENT);
     }
 
-    private static boolean column(BlockState state) { return state.is(Blocks.SUGAR_CANE) || state.is(Blocks.CACTUS) || state.is(Blocks.BAMBOO) || kelp(state); }
+    static boolean column(BlockState state) { return state.is(Blocks.SUGAR_CANE) || state.is(Blocks.CACTUS) || state.is(Blocks.BAMBOO) || kelp(state); }
 
-    private static boolean kelp(BlockState state) { return state.is(Blocks.KELP) || state.is(Blocks.KELP_PLANT); }
+    static boolean kelp(BlockState state) { return state.is(Blocks.KELP) || state.is(Blocks.KELP_PLANT); }
 
     /** One column: the same block, or kelp whose top is another block than its stalk. */
-    private static boolean kin(BlockState column, BlockState other) { return other.is(column.getBlock()) || kelp(column) && kelp(other); }
+    static boolean kin(BlockState column, BlockState other) { return other.is(column.getBlock()) || kelp(column) && kelp(other); }
 
     /**
      * The cells he takes the block from. A block with a body is worked like ore: in sight, and from where its drop is picked up.
      * A flower or a cane has no body for the eye to rest on (the game's sight goes through it): from the ground at it or beside it.
      */
-    private static Set<BlockPos> standsFor(CompanionEntity c, ServerLevel level, BlockPos block) {
+    static Set<BlockPos> standsFor(CompanionEntity c, ServerLevel level, BlockPos block) {
         Set<BlockPos> cells = new HashSet<>();
         // On the bed of the water: the open water straight over it (depth), the surface the way comes to and the dive down from there.
         // Not the columns beside it: from the floor by a drop-off he could not sink to it (in game 13.11, 45 s on the spot).
@@ -779,7 +779,7 @@ public final class CompanionPicking {
      * The open cells joined to these, if they make a hollow smaller than {@link #HOLLOW} and he does not stand in it (a mine whose
      * way out is shut: a ledge in it is no way, the rest is); else only these cells.
      */
-    private static Set<BlockPos> hollow(ServerLevel level, Set<BlockPos> cells, BlockPos here) {
+    static Set<BlockPos> hollow(ServerLevel level, Set<BlockPos> cells, BlockPos here) {
         Set<BlockPos> seen = new HashSet<>(cells);
         ArrayDeque<BlockPos> open = new ArrayDeque<>(cells);
         while (!open.isEmpty() && seen.size() < HOLLOW) {
