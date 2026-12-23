@@ -33,7 +33,7 @@ final class CompanionWholeWork {
     /** After these the order is an infinitive: «можешь сплавить», «надо бы переплавить». */
     private static final Pattern MODAL = word("(?:мне |ты )?(?:можешь|сможешь|(?:не )?мог бы|(?<!не )(?:надо|нужно)(?: бы)?)(?: ты)?(?: мне| нам)?");
     /** A filler between them does not bring «всё» to its thing; «всё моё железо» does. */
-    private static final Pattern APART = Pattern.compile(" \\* (?!(?:свое|наше|мое|свою|нашу|мою) [A-Z] )\\p{Ll}[^A-Z!*]* [A-Z] ");
+    private static final Pattern APART = Pattern.compile(" \\* (?!(?:свое|наше|мое|свою|нашу|мою) [A-Z] )\\p{Ll}[^A-Z!*]* [A-Z] | [A-Z] \\p{Ll}[^A-Z!*]* \\* ");
     /** «Моё» only right before its thing, «давай» right before the order, «мне» right after it: anywhere else they give or keep. */
     private static final Pattern MY = Pattern.compile("(?<= )(?:свое|наше|мое|свою|нашу|мою) (?=[A-Z] )");
     private static final Pattern URGE = Pattern.compile("(?<= )давай(?:те)? (?=(?:\\$ )?! )"), TO_ME = Pattern.compile("(?<=! )(?:мне|нам) ");
@@ -51,7 +51,7 @@ final class CompanionWholeWork {
     CompanionWholeWork(String orders, String infinitives, String banned, String fillers, String polite, String stopped, List<Thing> things) {
         this.orders = word(orders);
         this.infinitives = word(infinitives);
-        ban = word("не (?:(?:надо|нужно) )?(?:" + banned + ")");
+        ban = word("не (?:" + banned + "|(?:надо|нужно) (?:" + infinitives + "))");
         this.fillers = word(fillers);
         this.polite = word(polite);
         this.stopped = stopped;
