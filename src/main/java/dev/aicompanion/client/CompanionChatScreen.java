@@ -1023,7 +1023,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
     private static boolean answerGoOn(String action, String text, String trace) {
-        if (!"companion goal resume".equals(action) || dev.aicompanion.entity.CompanionGoOn.namesGoal(text)) return false;
+        if (!"companion goal resume".equals(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return false;
@@ -1052,6 +1052,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
+        CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
