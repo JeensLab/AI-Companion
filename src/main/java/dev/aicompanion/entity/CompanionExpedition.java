@@ -151,9 +151,9 @@ final class CompanionExpedition {
         if (SURFACE.equals(w.requestedItem)) {
             surfaceOnly = true;
             // The surface is needed (wood, the diamonds for the player): with no cell of his own to start from, the way up is one gap to walk, open or cut.
-            climb.beginAnyway("Под землёй дерева нет.", owner.blockPosition());
+            climb.beginAnyway("Поднимаюсь на поверхность.", owner.blockPosition());
             stage = Stage.CLIMB;
-            owner.workStatus("Поднимаюсь по своей лестнице на поверхность: под землёй дерева нет.");
+            owner.workStatus("Поднимаюсь по своей лестнице на поверхность.");
         } else changeWay(level);
     }
 

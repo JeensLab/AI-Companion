@@ -325,7 +325,7 @@ public final class CompanionAgenda {
         var book = goal.book();
         CompanionFacts facts = CompanionFacts.of(c);
         Milestone next = next(goal, facts);
-        String title = "«" + book.title() + "»";
+        String title = "«" + goal.title() + "»";
         StringBuilder text = new StringBuilder(switch (goal.state) {
             case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
             case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
@@ -687,7 +687,7 @@ public final class CompanionAgenda {
     private static void complete(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         goal.state = State.COMPLETED; goal.reason = "";
         data.setDirty();
-        String title = goal.book().title();
+        String title = goal.title();
         Goal deferred = data.deferred(owner);
         c.noteDeed("Долгая цель выполнена: " + title + ".", true);
         c.autonomySay("Готово: " + title + "." + CompanionAgendaDiamonds.where(goal) + (deferred == null ? "" : " Вернуться к цели «" + deferred.book().title() + "»? Скажи «продолжай»."));
