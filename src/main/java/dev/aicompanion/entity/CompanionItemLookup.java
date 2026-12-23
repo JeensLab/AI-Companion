@@ -205,10 +205,13 @@ public final class CompanionItemLookup {
      * («палок» and «палка», «вёдер» and «ведро»). No looser: by the consonants alone «кирка» was «Крюк» and «маска» «Миска».
      */
     private static boolean sameWord(String one, String other) {
-        for (String form : stems(one, 3)) for (String of : stems(other, 3))
+        for (String form : shortStems(one)) for (String of : shortStems(other))
             if (form.equals(of) || withoutRunaway(form).equals(withoutRunaway(of))) return true;
         return false;
     }
+
+    /** The stems for a whole name: three letters are enough («луки»), and «железный» gives way to «железных» too. */
+    private static List<String> shortStems(String word) { return stems(word.endsWith("ый") ? word.substring(0, word.length() - 2) + "ые" : word, 3); }
 
     private static String withoutRunaway(String stem) {
         return stem.replace("ь", "").replaceFirst("(?<=[^аеиоуыэюя])[ое](?=[^аеиоуыэюя]$)", "");
