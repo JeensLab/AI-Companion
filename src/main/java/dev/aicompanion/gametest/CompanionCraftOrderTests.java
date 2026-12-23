@@ -196,11 +196,13 @@ public final class CompanionCraftOrderTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            h.assertTrue(owner.getInventory().items.stream().noneMatch(stack -> stack.is(made) && stack.isDamaged()), "The player got his worn one: " + report);
+            // Also what still flies to the player: a worn one in the air is as much given away as in his bag.
+            var gifts = java.util.stream.Stream.concat(owner.getInventory().items.stream(), h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    owner.getBoundingBox().inflate(6)).stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)).filter(stack -> stack.is(made)).toList();
+            h.assertTrue(gifts.stream().noneMatch(ItemStack::isDamaged), "The player got his worn one: " + report);
             for (ItemStack part : bag) h.assertTrue(part.is(made) || count(c, part.getItem()) == 0, "Not used: " + c.getStoredItemsSummary() + ", " + report);
             h.assertTrue(count(c, made) == kept, "Bag: " + c.getStoredItemsSummary() + ", " + report);
-            int got = owner.getInventory().countItem(made) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                    owner.getBoundingBox().inflate(6), drop -> drop.getItem().is(made)).stream().mapToInt(drop -> drop.getItem().getCount()).sum();
+            int got = gifts.stream().mapToInt(ItemStack::getCount).sum();
             h.assertTrue(got == given, "The player got " + got + " of " + given + ": " + report);
         });
     }

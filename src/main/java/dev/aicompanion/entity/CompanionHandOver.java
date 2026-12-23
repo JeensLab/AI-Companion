@@ -62,7 +62,7 @@ final class CompanionHandOver {
 
     /**
      * How many of {@code stack} the hand-over under way keeps for the player: the gift is counted off the bag in the order it is given (the bag
-     * by {@link #giftOrder}, the hand last), so a stack of sixty-four with one asked for keeps one, and of two pickaxes one is his. Nothing of it is dug
+     * and the hands by {@link #giftOrder}), so a stack of sixty-four with one asked for keeps one, and of two pickaxes one is his. Nothing of it is dug
      * with, sealed with, thrown out or stood on on the way to the player.
      */
     int reserved(ItemStack stack) {
@@ -98,14 +98,23 @@ final class CompanionHandOver {
         return false;
     }
 
-    /** The order the gift is counted off in: of the bag the whole and plain ones first, so the new tool goes and his own worn one stays; the hands last. */
+    /**
+     * The order the gift is counted off in: the whole and plain ones first, so the new tool goes and his own worn one stays. The hands are
+     * last, but not for a tool he has just made: the craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
+     */
     private int[] giftOrder() {
         int size = w.owner.getContainerSize();
         return java.util.stream.IntStream.range(0, giftSlots()).boxed().sorted(java.util.Comparator.comparingInt(index -> {
-            if (index >= size) return Integer.MAX_VALUE;
-            ItemStack stack = w.owner.getItem(index);
+            ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
+            if (index >= size && !justMade(stack)) return Integer.MAX_VALUE;
             return stack.getDamageValue() + (stack.isEnchanted() ? 1 << 20 : 0);
         })).mapToInt(Integer::intValue).toArray();
+    }
+
+    /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
+    private boolean justMade(ItemStack stack) {
+        Long at = w.owner.madeAt.get(w.requestedItem);
+        return at != null && (!stack.isDamaged() || w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW);
     }
 
     private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
@@ -220,7 +229,7 @@ final class CompanionHandOver {
         ItemStack shown = ItemStack.EMPTY;
         boolean spawnRefused = false;
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
-        // Give from the bag first; the tool in his own hand goes only if nothing else is left.
+        // Give from the bag first; the tool in his own hand goes only if nothing else is left, or if it is the one just made (giftOrder).
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
         String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && givesOffhand() && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
