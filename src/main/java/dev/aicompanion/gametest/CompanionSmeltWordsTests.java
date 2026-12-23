@@ -103,7 +103,9 @@ public final class CompanionSmeltWordsTests {
                 {"можешь сплавить всё железо, золото нужно мне", "i g"}, {"можешь сплавить всё железо, нужно мне золото", "i g"},
                 {"можешь сплавить всё железо и золото нужно мне", "i g"}, {"можешь сплавить всё железо, надо золото", "i g"},
                 // A filler does not bring «всё» to its thing; «одну» is «only», no number.
-                {"всё хорошо железо сплавь", "i"}, {"не плавь одну медь", "c"}};
+                {"всё хорошо железо сплавь", "i"}, {"сплавь железо спасибо всё", "i"}, {"не плавь одну медь", "c"},
+                // «Не надо, плавь железо» orders, with the comma or without it.
+                {"не надо плавь железо", "i"}, {"не надо, плавь железо", "i"}};
         List<String> wrong = new ArrayList<>();
         for (String[] c : cases) {
             var reply = CompanionPlanRequirements.apply(c[0], new CompanionReply("ок", plan(c[1])));

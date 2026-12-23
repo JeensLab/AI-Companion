@@ -198,10 +198,10 @@ public final class CompanionAutonomy {
         owner.sleep.giveWayToOrder();
         owner.portals.stop();
         owner.endCrystals.playerOrder(action);
-        // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
-        if ("stop".equals(action)) owner.batches().endChains();
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
+        // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
+        if ("stop".equals(action)) owner.batches().endChains();
         boolean wasHeld = held;
         held = switch (action) {
             case "stop", "wait", "follow", "come", "enter_room", "walk_heading", "protect", "wander", "enter_portal" -> true;

@@ -280,6 +280,20 @@ final class CompanionParkedOrder {
         return List.copyOf(steps);
     }
 
+    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
+    void replacedBy(String action) {
+        // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
+        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        epoch++;
+        if (plan != null) {
+            owner.autonomySay("Отложенное поручение отменяю.", false);
+            plan = null;
+        }
+        if (parked == null) return;
+        owner.autonomySay("Отложенную " + name(parked, false) + " отменяю.", false);
+        parked = null;
+    }
+
     /** The raw material of a «всё» smelt step, or of the collection that stands for one (in its slot); null for any other step. */
     private static String everythingOf(PlannedAction step) {
         if (step.count() != PlannedAction.WHOLE_STOCK) return null;
@@ -298,20 +312,6 @@ final class CompanionParkedOrder {
         var carried = owner.work.items.carriedItems();
         var recipe = CompanionSmelting.resolve(level, raw, carried);
         return recipe != null && CompanionSmelting.count(carried, recipe.input()) > 0;
-    }
-
-    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
-    void replacedBy(String action) {
-        // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
-        epoch++;
-        if (plan != null) {
-            owner.autonomySay("Отложенное поручение отменяю.", false);
-            plan = null;
-        }
-        if (parked == null) return;
-        owner.autonomySay("Отложенную " + name(parked, false) + " отменяю.", false);
-        parked = null;
     }
 
     /** The refusal of a second work order: it names the deed he finishes first; with the setting off it is the plain refusal as before. */
