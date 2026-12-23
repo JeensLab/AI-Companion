@@ -12,6 +12,45 @@ public final class CompanionWorkCommands {
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
+    /** What «сплавь всё» takes; a thing with no item is known to the question only (CompanionWholeWork). */
+    static final CompanionWholeWork SMELT = new CompanionWholeWork(
+            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|сплавим|переплавим|расплавим|пожарь|зажарь|поджарь|жарь|пожарим",
+            "сплавить|переплавить|расплавить|выплавить|плавить|переплавлять|пережечь|пожарить|зажарить|поджарить|жарить",
+            "\\p{L}*(?:плав(?:ь|ьте|ить|ляй\\p{L}*)|жарь(?:те)?|жарить|жги(?:те)?|жигай(?:те)?)",
+            java.util.List.of(
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|(?:железную|железной) (?:руду|руды)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)"
+                            + "|железн\\p{L}*(?= (?:$|не |оставь |пока |потом ))", ".*iron.*", "raw_iron", "железом", "переплавь всё железо", "переплавь 5 железа"),
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|(?:золотую|золотой) (?:руду|руды)|золот(?:у|ом|е|ишк\\p{L}+)"
+                            + "|золот(?:ую|ой|ые|ых)(?= (?:$|не |оставь |пока |потом ))", ".*gold.*", "raw_gold", "золотом", "переплавь всё золото", "переплавь 5 золота"),
+                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|(?:медную|медной) (?:руду|руды)|медью|медн\\p{L}*(?= (?:$|не |оставь |пока |потом ))",
+                            ".*copper.*", "raw_copper", "медью", "переплавь всю медь", "переплавь 5 меди"),
+                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "sand", "песком", "переплавь весь песок", "переплавь 5 песка"),
+                    smelted("булыжник\\p{L}*|камень|камня", "cobblestone|stone", "cobblestone", "булыжником", "переплавь весь булыжник", "переплавь 5 булыжника"),
+                    new CompanionWholeWork.Thing("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
+                            java.util.List.of(dev.aicompanion.entity.CompanionGame.ANY_MEAT), "мясом", "пожарь всё мясо", "пожарь 5 мяса"),
+                    // Known to the question, never taken whole without the model: the ores together and the kinds of one thing.
+                    known("руд\\p{L}+", "raw_.*|.*_ore|.*_ingot", "рудой", "переплавь 5 железа"),
+                    known("говядин\\p{L}+|стейк\\p{L}*", ".*beef", "говядиной", "пожарь 5 говядины"),
+                    known("свинин\\p{L}+", ".*porkchop", "свининой", "пожарь 5 свинины"),
+                    known("куриц\\p{L}+|курятин\\p{L}+", ".*chicken", "курятиной", "пожарь 5 курятины"),
+                    known("баранин\\p{L}+", ".*mutton", "бараниной", "пожарь 5 баранины"),
+                    known("рыб\\p{L}+", ".*(cod|salmon)", "рыбой", "пожарь 5 рыбы"),
+                    known("бревн\\p{L}+|бревен|дерев(?:о|а|у|ом)|древесин\\p{L}+", ".*(log|wood|stem|hyphae)|charcoal", "деревом", "переплавь 5 брёвен")));
+
+    private static CompanionWholeWork.Thing smelted(String named, String planned, String item, String about, String all, String some) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of("minecraft:" + item), about, all, some);
+    }
+
+    private static CompanionWholeWork.Thing known(String named, String planned, String about, String way) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(), about, way, way);
+    }
+
+    /** «Сплавь всё железо», understood whole: every stack of it, without the model; null for any other phrase. */
+    static String smeltAll(String text, String name) {
+        var items = SMELT.whole(text, name);
+        return items.isEmpty() ? null : "companion work smelt_items " + PlannedAction.WHOLE_STOCK + " " + String.join(",", items);
+    }
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
@@ -487,7 +526,7 @@ public final class CompanionWorkCommands {
             String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : "chicken");
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
-        var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|сплавь|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
+        var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
         if (smelt.matches()) {
             String raw = switch (smelt.group(1)) {
                 case "железо", "железа" -> "minecraft:raw_iron";
@@ -496,8 +535,6 @@ public final class CompanionWorkCommands {
                 case "песок", "песка" -> "minecraft:sand";
                 default -> "minecraft:cobblestone";
             };
-            // «0 железа» is the model's, as «0 рыб» is: the count of «всё» is 0 too, so a said zero must not fall into it.
-            if (said.count() == 0 && value.matches(".*\\d.*")) return null;
             if (said.count() <= 0) return new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, raw);
             return said.count() <= 64 ? new PlannedAction("smelt_items", 0, said.count(), raw) : null;
         }

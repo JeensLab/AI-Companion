@@ -457,7 +457,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** Smelting waits for the recipe time on top of the preparation: ten seconds an item, so the server ends it first. */
     public static int limitSeconds(PlannedAction action) {
         // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
-        if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
+        if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.WHOLE_STOCK) return 0;
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.

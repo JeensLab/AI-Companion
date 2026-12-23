@@ -49,7 +49,7 @@ public final class CompanionFurnaceBatches {
         final ResourceKey<Level> dimension;
         final CompanionSmelting.Recipe recipe;
         final int requestedCount, smeltCount;
-        final boolean smeltAll, mixedMeat, furnacesShort;
+        final boolean smeltAll, whole, mixedMeat, furnacesShort;
         final int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier;
         final Set<Item> mixedInputs;
         /** The «всё» chain is over (a stop, a cancel, a failure): what is in the furnaces is collected, nothing more is loaded. */
@@ -69,18 +69,18 @@ public final class CompanionFurnaceBatches {
         Batch(long id, ResourceKey<Level> dimension, CompanionWork w, List<CompanionWork.Lot> lots) {
             this.id = id; this.dimension = dimension; this.recipe = w.smelt; this.lots = lots;
             // The loaded lots are the batch: what is still in the bag of a round half loaded is a later load, not part of it.
-            requestedCount = w.requestedCount; smeltCount = lots.stream().mapToInt(lot -> lot.count).sum(); smeltAll = w.smeltAll; mixedMeat = w.mixedMeat; lastRound = w.lastRound; ownChain = w.ownChain;
+            requestedCount = w.requestedCount; smeltCount = lots.stream().mapToInt(lot -> lot.count).sum(); smeltAll = w.smeltAll; whole = w.whole; mixedMeat = w.mixedMeat; lastRound = w.lastRound; ownChain = w.ownChain;
             furnacesShort = w.furnacesShort; mixedCooked = w.mixedCooked; mixedKinds = w.mixedKinds; tookEarlier = w.tookEarlier; mixedInputs = new HashSet<>(w.mixedInputs);
             goneEarlier = w.goneEarlier; burntEarlier = w.burntEarlier;
         }
-        Batch(long id, ResourceKey<Level> dimension, CompanionSmelting.Recipe recipe, int requestedCount, int smeltCount, boolean smeltAll, boolean mixedMeat,
+        Batch(long id, ResourceKey<Level> dimension, CompanionSmelting.Recipe recipe, int requestedCount, int smeltCount, boolean smeltAll, boolean whole, boolean mixedMeat,
               boolean furnacesShort, int mixedCooked, int mixedKinds, int tookEarlier, int goneEarlier, int burntEarlier, Set<Item> mixedInputs, List<CompanionWork.Lot> lots) {
             this.id = id; this.dimension = dimension; this.recipe = recipe; this.lots = lots;
-            this.requestedCount = requestedCount; this.smeltCount = smeltCount; this.smeltAll = smeltAll; this.mixedMeat = mixedMeat;
+            this.requestedCount = requestedCount; this.smeltCount = smeltCount; this.smeltAll = smeltAll; this.whole = whole; this.mixedMeat = mixedMeat;
             this.furnacesShort = furnacesShort; this.mixedCooked = mixedCooked; this.mixedKinds = mixedKinds; this.tookEarlier = tookEarlier; this.mixedInputs = mixedInputs;
             this.goneEarlier = goneEarlier; this.burntEarlier = burntEarlier;
         }
-        boolean further() { return mixedCooked + tookEarlier + goneEarlier > 0; }
+        boolean further() { return whole && mixedCooked + tookEarlier + goneEarlier > 0; }
         Status evaluate() {
             List<CompanionWork.Lot> live = lots.stream().filter(lot -> lot.loaded && !lot.emptied).toList();
             if (live.stream().allMatch(lot -> lot.gaveUp)) return Status.LOST;
@@ -291,7 +291,7 @@ public final class CompanionFurnaceBatches {
         List<Batch> all = new ArrayList<>(batches.values());
         Batch held = held();
         if (held != null) all.add(held);
-        return all.stream().filter(batch -> batch.smeltAll && !batch.lastRound && batch.dimension == owner.level().dimension() && batch.failures < MAX_COLLECT_FAILURES
+        return all.stream().filter(batch -> batch.whole && !batch.lastRound && batch.dimension == owner.level().dimension() && batch.failures < MAX_COLLECT_FAILURES
                         && (batch.mixedMeat && CompanionGame.ANY_MEAT.equals(raw) || BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString().equals(raw)
                         || BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString().equals(raw)))
                 .map(batch -> BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString()).findFirst().orElse(null);
@@ -313,7 +313,7 @@ public final class CompanionFurnaceBatches {
 
     /** An earlier round left its product in his bag; of meat only what he carries counts: a later kind has none there yet. */
     private boolean productInBag(Batch batch) {
-        return batch.mixedCooked > 0 && (!batch.mixedMeat
+        return batch.whole && batch.mixedCooked > 0 && (!batch.mixedMeat
                 || CompanionSmelting.count(owner.work.items.carriedItems(), batch.recipe.result().getItem()) > 0);
     }
 
@@ -441,7 +441,7 @@ public final class CompanionFurnaceBatches {
      */
     private Batch loadingRound(boolean failed) {
         CompanionWork w = owner.work;
-        if (w.job != CompanionWork.Job.SMELT || !w.smeltAll || w.lots.stream().noneMatch(CompanionWork.Lot::open)
+        if (w.job != CompanionWork.Job.SMELT || !w.whole || w.lots.stream().noneMatch(CompanionWork.Lot::open)
                 || inFlight != null && inFlight.lots.stream().anyMatch(CompanionWork.Lot::open) || batches.containsKey(w.taskId)) return null;
         Batch batch = new Batch(inFlight != null && !failed ? inFlight.id : w.taskId, inFlight != null ? inFlight.dimension : owner.level().dimension(), w,
                 new ArrayList<>(w.lots.stream().filter(lot -> lot.loaded).toList()));
@@ -550,7 +550,7 @@ public final class CompanionFurnaceBatches {
         inFlight = batch;
         batch.ownCollect = batch.orphan;
         w.smelt = batch.recipe; w.smeltCount = batch.smeltCount; w.requestedCount = batch.requestedCount;
-        w.smeltAll = batch.smeltAll; w.mixedMeat = batch.mixedMeat; w.mixedCooked = batch.mixedCooked; w.mixedKinds = batch.mixedKinds; w.tookEarlier = batch.tookEarlier; w.goneEarlier = batch.goneEarlier; w.burntEarlier = batch.burntEarlier;
+        w.smeltAll = batch.smeltAll; w.whole = batch.whole; w.mixedMeat = batch.mixedMeat; w.mixedCooked = batch.mixedCooked; w.mixedKinds = batch.mixedKinds; w.tookEarlier = batch.tookEarlier; w.goneEarlier = batch.goneEarlier; w.burntEarlier = batch.burntEarlier;
         w.mixedInputs.clear(); w.mixedInputs.addAll(batch.mixedInputs);
         w.furnacesShort = batch.furnacesShort; w.lastRound = batch.lastRound; w.ownChain = batch.ownChain;
         w.requestedItem = BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString();

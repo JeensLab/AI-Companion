@@ -79,7 +79,7 @@ public final class CompanionSmeltAllCutTests {
     private static void cutOneStepAndResume(GameTestHelper h, CompanionEntity companion, int raw,
             java.util.function.Predicate<CompanionParkLink> now, boolean come) {
         CompanionParkLink link = link(h, companion);
-        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-one", () -> false);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron")), "gametest-smelt-all-one", () -> false);
         List<String> lines = CompanionStopResumeTests.spoken(h, companion);
         int[] since = {-1};
         h.onEachTick(() -> {
@@ -117,7 +117,7 @@ public final class CompanionSmeltAllCutTests {
         h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", 8).success(), "Smelt order not accepted");
         long work = companion.activeWorkId();
         companion.markDeedParkable(work);
-        var all = List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"));
+        var all = List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron"));
         h.succeedWhen(() -> {
             h.assertTrue(companion.batchState(work) != null && !companion.isWorking(), "Not parked yet: " + companion.getLastTaskResult());
             companion.deferPlan(all, companion.planDeferToken());
@@ -135,7 +135,7 @@ public final class CompanionSmeltAllCutTests {
         companion.setItem(0, new ItemStack(Items.RAW_IRON, Math.min(raw, 64))); companion.setItem(1, new ItemStack(Items.RAW_IRON, Math.max(raw - 64, 0)));
         companion.setItem(2, new ItemStack(Items.COAL, 12));
         CompanionParkLink link = link(h, companion);
-        var all = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron");
+        var all = new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron");
         var smelt = link.submit(checked ? List.of(all, new PlannedAction("verify_item", 0, raw, "minecraft:iron_ingot")) : List.of(all),
                 "gametest-smelt-all-cut", () -> false);
         List<CompletableFuture<String>> resumed = new ArrayList<>();
@@ -164,7 +164,7 @@ public final class CompanionSmeltAllCutTests {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 70)); companion.setItem(1, new ItemStack(Items.COAL, 9));
         CompanionParkLink link = link(h, companion);
-        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-stop", () -> false);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron")), "gametest-smelt-all-stop", () -> false);
         boolean[] stopped = {false};
         h.succeedWhen(() -> {
             if (!stopped[0]) {
@@ -226,7 +226,7 @@ public final class CompanionSmeltAllCutTests {
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 6)); companion.setItem(2, new ItemStack(Items.COAL, 9));
         companion.autonomy().setEnabled(true);
         CompanionParkLink link = link(h, companion);
-        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-order-off", () -> false);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron")), "gametest-smelt-all-order-off", () -> false);
         boolean[] off = {false};
         h.onEachTick(() -> {
             if (off[0] || link.tasks().isEmpty() || link.tasks().getFirst().status() != CompanionTaskQueue.Status.WAITING) return;
@@ -247,7 +247,7 @@ public final class CompanionSmeltAllCutTests {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 64)); companion.setItem(1, new ItemStack(Items.RAW_IRON, 24));
         companion.setItem(2, new ItemStack(Items.COAL, 12));
-        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.WHOLE_STOCK).success(), "Smelt order not accepted");
         boolean[] cancelled = {false};
         h.onEachTick(() -> {
             if (cancelled[0] || count(companion, Items.IRON_INGOT) != 64 || count(companion, Items.RAW_IRON) != 8) return;
@@ -270,7 +270,7 @@ public final class CompanionSmeltAllCutTests {
         CompanionEntity companion = setup(h, Blocks.SMOKER);
         companion.setItem(0, new ItemStack(Items.PORKCHOP, 3)); companion.setItem(1, new ItemStack(Items.BEEF, 2)); companion.setItem(2, new ItemStack(Items.COAL, 4));
         CompanionParkLink link = link(h, companion);
-        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:meat")), "gametest-smelt-all-cancel", () -> false);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:meat")), "gametest-smelt-all-cancel", () -> false);
         int[] since = {-1};
         h.onEachTick(() -> {
             if (since[0] >= 0) since[0]++;
@@ -289,12 +289,12 @@ public final class CompanionSmeltAllCutTests {
     @GameTest(template = "tall_tree", batch = "smelt_all_rest", timeoutTicks = 200)
     public static void aCollectionNamedByItsProductWithNoBatchLeftSmeltsTheRest(GameTestHelper h) {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
-        var collect = new PlannedAction("collect_smelt", 0, PlannedAction.ALL_CARRIED, "minecraft:iron_ingot", "minecraft:raw_iron");
+        var collect = new PlannedAction("collect_smelt", 0, PlannedAction.WHOLE_STOCK, "minecraft:iron_ingot", "minecraft:raw_iron");
         var check = new PlannedAction("verify_item", 0, 70, "minecraft:iron_ingot");
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 6));
         companion.deferPlan(List.of(collect, check), companion.planDeferToken());
         var steps = companion.takeDeferredPlan();
-        h.assertTrue(steps.equals(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron"), check)), "Rest: " + steps);
+        h.assertTrue(steps.equals(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron"), check)), "Rest: " + steps);
         companion.setItem(0, ItemStack.EMPTY);
         companion.deferPlan(List.of(collect, check), companion.planDeferToken());
         steps = companion.takeDeferredPlan();
@@ -308,7 +308,7 @@ public final class CompanionSmeltAllCutTests {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 70)); companion.setItem(1, new ItemStack(Items.COAL, 9));
         CompanionParkLink link = link(h, companion);
-        var smelt = link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:raw_iron")), "gametest-smelt-all-other", () -> false);
+        var smelt = link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:raw_iron")), "gametest-smelt-all-other", () -> false);
         boolean[] cancelled = {false};
         h.onEachTick(() -> {
             if (cancelled[0] || companion.isWorking() || link.tasks().getFirst().status() != CompanionTaskQueue.Status.WAITING) return;
@@ -329,7 +329,7 @@ public final class CompanionSmeltAllCutTests {
     public static void aPlayersCancelOfACollectionByNameEndsItsChain(GameTestHelper h) {
         CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 70)); companion.setItem(1, new ItemStack(Items.COAL, 9));
-        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:raw_iron", PlannedAction.WHOLE_STOCK).success(), "Smelt order not accepted");
         long first = companion.activeWorkId();
         companion.markParkable(first);
         CompanionParkLink link = link(h, companion);
@@ -356,7 +356,7 @@ public final class CompanionSmeltAllCutTests {
         CompanionEntity companion = setup(h, Blocks.SMOKER);
         companion.setItem(0, new ItemStack(Items.PORKCHOP, 2)); companion.setItem(1, new ItemStack(Items.BEEF, 2)); companion.setItem(2, new ItemStack(Items.COAL, 4));
         CompanionParkLink link = link(h, companion);
-        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:meat"),
+        link.submit(List.of(new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, "minecraft:meat"),
                 new PlannedAction("verify_item", 0, 2, "minecraft:cooked_beef")), "gametest-smelt-all-own", () -> false);
         List<CompletableFuture<String>> resumed = new ArrayList<>();
         int[] since = {-1};

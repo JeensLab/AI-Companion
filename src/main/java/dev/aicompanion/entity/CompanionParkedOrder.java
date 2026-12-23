@@ -168,6 +168,7 @@ final class CompanionParkedOrder {
     void drop() { parked = null; plan = null; epoch++; }
 
     boolean hasRest() { return parked != null || plan != null; }
+    boolean hasDig() { return parked != null; }
 
     long epoch() { return epoch; }
 
@@ -230,7 +231,7 @@ final class CompanionParkedOrder {
                     || CompanionGame.ANY_MEAT.equals(raw) && CompanionGame.Kind.of(batch.input()) != null);
             if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, raw != null ? raw : step.slot()));
             else if (!bag) steps.remove(i);
-            else if (!smelt) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, raw));
+            else if (!smelt) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, raw));
         }
         if (!steps.isEmpty()) owner.autonomySay("Продолжаю: " + CompanionDialogue.describeAll(steps) + ".", false);
         return List.copyOf(steps);
@@ -238,7 +239,7 @@ final class CompanionParkedOrder {
 
     /** The raw material of a «всё» smelt step, or of the collection that stands for one (in its slot); null for any other step. */
     private static String everythingOf(PlannedAction step) {
-        if (step.count() != PlannedAction.ALL_CARRIED) return null;
+        if (step.count() != PlannedAction.WHOLE_STOCK) return null;
         if ("smelt_items".equals(step.type())) return step.item();
         return "collect_smelt".equals(step.type()) && !"auto".equals(step.slot()) ? step.slot() : null;
     }

@@ -263,7 +263,7 @@ public final class CompanionDialogue {
             case "scoop_mob" -> "зачерпнуть ведром «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
             case "fish" -> "порыбачить" + (action.count() > 0 ? " (" + action.count() + " шт.)" : "");
             case "strip_log" -> "обтесать топором: «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
-            case "craft_item" -> "сделать «" + itemName(action.item()) + "»";
+            case "craft_item" -> "сделать «" + itemName(action.item()) + "»" + (action.count() == PlannedAction.ALL_CARRIED ? " из всего, что есть" : "");
             case "place_block" -> "поставить «" + itemName(action.item()) + "»";
             case "break_block" -> "сломать «" + itemName(action.item()) + "»" + ("give".equals(action.slot()) ? " и отдать тебе" : "");
             case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
@@ -281,9 +281,10 @@ public final class CompanionDialogue {
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
-            case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки" : "отдать тебе «" + itemName(action.item()) + "»";
+            case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
+                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
-                    + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
+                    + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
             case "ride_horse" -> "сесть на лошадь и ехать за тобой";
             case "dismount_horse" -> "слезть с лошади";
@@ -694,6 +695,9 @@ public final class CompanionDialogue {
         long tools = crafted.stream().filter(action -> action.item().matches(".*_(sword|pickaxe|axe|shovel|hoe)")).count();
         if (tools > 1) return "Готово, инструменты сделал.";
         if (!crafted.isEmpty()) {
+            // A craft of «всё» tells its numbers (CompanionWholeStock).
+            String every = CompanionWholeStockOrder.told(report);
+            if (!every.isEmpty()) return speakable(every);
             String item = crafted.getLast().item();
             if (item.endsWith("crafting_table")) return "Верстак готов.";
             if (item.endsWith("_sword")) return "Меч готов.";
@@ -741,6 +745,10 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
         if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, last);
+        // «Всё» of one thing is told with its number and what stayed, several things each by name.
+        String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
+        if (!several.isEmpty()) return speakable(several);
+        if (actions.stream().anyMatch(action -> "take_items".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED)) return speakable(last);
         if (actions.stream().anyMatch(action -> "take_items".equals(action.type()))) return "Забрал вещи, они у меня в сумке.";
         if (actions.stream().anyMatch(action -> "place_block".equals(action.type()) && "minecraft:chest".equals(action.item()))) {
             int placed = Pattern.compile("Поставил сундуков: (\\d+)").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();

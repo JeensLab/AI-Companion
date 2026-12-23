@@ -48,7 +48,7 @@ public final class CompanionNumbers {
     public record Said(int count, String rest) { }
 
     public static Said parse(String text) {
-        String value = stacks(genitives(text.toLowerCase(Locale.ROOT).replace('ё', 'е')));
+        String value = stacks(text.toLowerCase(Locale.ROOT).replace('ё', 'е'));
         record Token(String word, int start, int end) { }
         List<Token> words = new ArrayList<>();
         for (Matcher matcher = TOKEN.matcher(value); matcher.find(); ) words.add(new Token(matcher.group(), matcher.start(), matcher.end()));
@@ -78,12 +78,6 @@ public final class CompanionNumbers {
         if (many.find()) return new Said(AS_MANY, many.replaceAll(" ").replaceAll("\\s+", " ").trim());
         if (MORE_WORDS.matcher(remaining).find()) return new Said(MORE, MORE_WORDS.matcher(remaining).replaceAll(" ").replaceAll("\\s+", " ").trim());
         return new Said(0, remaining);
-    }
-
-    /** «Не больше восьми», «десятка хватит», «пятью»: the other cases of the number words. */
-    private static String genitives(String value) {
-        return value.replaceAll("(?U)\\bпары\\b", "пару").replaceAll("(?U)\\bдесятка\\b", "десяток").replaceAll("(?U)\\bвосьми\\b", "восемь")
-                .replaceAll("(?U)\\bпятью\\b", "пять").replaceAll("(?U)(надцат|дцат|\\bшест|\\bсем|\\bдевят|\\bдесят)и\\b", "$1ь");
     }
 
     /**

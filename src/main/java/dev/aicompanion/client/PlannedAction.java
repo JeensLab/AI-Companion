@@ -2,8 +2,10 @@ package dev.aicompanion.client;
 
 /** A validated, allowlisted action proposed by the model. */
 public record PlannedAction(String type, int seconds, int count, String item, String slot, String location) {
-    /** smelt_items without a number: everything of that raw material carried when the step starts, a stack a round. */
+    /** smelt_items without a number: everything of that raw material carried when the step starts (at most a stack). */
     public static final int ALL_CARRIED = dev.aicompanion.entity.CompanionWork.ALL_CARRIED;
+    /** smelt_items of «всё»: the whole stock, a stack a round. Never the model's: the codec refuses a count below 1. */
+    public static final int WHOLE_STOCK = dev.aicompanion.entity.CompanionWork.WHOLE_STOCK;
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
     }

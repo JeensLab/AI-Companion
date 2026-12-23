@@ -27,7 +27,7 @@ final class CompanionFurnaces {
     String furnaceNote() {
         // Smelting as its own order or as the iron step of a tool: either way the furnaces are ours.
         // «Всё» cut short also says how far it got; finishSmelt drops the flag once its own report has said it.
-        String count = w.job == CompanionWork.Job.SMELT && w.smeltAll ? tally() : "";
+        String count = w.job == CompanionWork.Job.SMELT && w.whole ? tally() : "";
         return CompanionFurnaceReader.note(w.lots) + (count.isEmpty() ? "" : " " + count);
     }
     /** «Всё», every round together: what is smelt of the raw material there was, and what is left of it in the bag and the furnaces. */
@@ -165,7 +165,7 @@ final class CompanionFurnaces {
         if (!plan.success()) return false;
         long fuel = 0;
         // «Всё» burns the same fuel in every round: all of the raw material in the bag counts, not only this round's.
-        int items = w.smeltAll ? CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) : w.smeltCount - loadedTotal();
+        int items = w.whole ? CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) : w.smeltCount - loadedTotal();
         for (ItemStack stack : plan.inventory()) {
             if (stack.isEmpty() || stack.is(w.smelt.input())) continue;
             if (CompanionSmelting.fuelRank(stack) >= 0) fuel += (long) stack.getCount() * CompanionSmelting.burnTicks(stack);
@@ -300,7 +300,7 @@ final class CompanionFurnaces {
             w.smeltCount = loadedTotal();
             if (w.smeltCount > 0) return;
             // «Всё» after an earlier round: that is smelt, and the rest has left his bag meanwhile.
-            if (w.smeltAll && w.mixedCooked + w.tookEarlier > 0) finishSmelt(level);
+            if (w.whole && w.mixedCooked + w.tookEarlier > 0) finishSmelt(level);
             else w.finish(false, "Сырья для печи у меня не осталось.");
             return;
         }
@@ -456,10 +456,12 @@ final class CompanionFurnaces {
             w.oreMining.ironStageDone(); return;
         }
         boolean sound = stuck.isEmpty() && used.stream().noneMatch(lot -> lot.gaveUp || lot.stalled);
+        // Every piece of this round came to his hands: what a smelt without WHOLE_STOCK needs for the next kind of meat or for success.
+        boolean inFull = w.smeltCount == w.requestedCount && taken >= w.smeltCount * per;
         // «Всё» goes on while the bag has some, whatever was taken out of the furnaces: a round cut short by too few furnaces
         // still gives way to the next one.
-        if (sound && w.smeltAll) {
-            CompanionSmelting.Recipe next = !w.lastRound && CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
+        if (sound && (w.whole || w.mixedMeat && inFull)) {
+            CompanionSmelting.Recipe next = w.whole && !w.lastRound && CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) > 0 ? w.smelt : null;
             if (next == null && w.mixedMeat) {
                 // Counted at its first load; this counts a batch saved before that was so.
                 if (w.mixedInputs.add(w.smelt.input()) && !used.isEmpty()) w.mixedKinds++;
@@ -470,27 +472,31 @@ final class CompanionFurnaces {
         }
         // A named number: every piece came to his hands. «Всё»: done once something is smelt, whoever took pieces out, raw or ready.
         int handed = w.mixedCooked + taken, smelt = handed + w.tookEarlier + tookOut;
-        if (sound && (w.smeltAll ? smelt > 0 : w.smeltCount == w.requestedCount && taken >= w.smeltCount * per)) {
+        if (sound && (w.whole ? smelt > 0 : inFull)) {
+            int more = CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - rawBack;
+            String rest = !w.whole && w.smeltAll && more > 0 ? " В сумке ещё " + more + " «" + inName + "» — больше стопки за раз не беру." : "";
             // Raw material that was its own fuel is told of for «всё» only: a named number has arrived in full.
-            String burntToo = w.smeltAll ? burntNote(burnt) : "";
-            w.smeltAll = false; // the report has every round in it: furnaceNote adds nothing
+            String burntToo = w.whole ? burntNote(burnt) : "";
+            String excess = w.whole || !w.mixedMeat || CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT, w.items.carriedItems()) == null ? ""
+                    : " Сырьё сверх стопки каждого вида осталось в сумке.";
+            w.whole = false; // the report has every round in it: furnaceNote adds nothing
             String others = smelt > handed || gone > 0 ? " Остальное забрали из печи до меня." : "";
             if (w.mixedMeat) {
-                w.finish(true, "Пожарил и забрал " + handed + " порций мяса (видов: " + w.mixedKinds + ")." + others + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Пожарил и забрал " + handed + " порций мяса (видов: " + w.mixedKinds + ")." + others + excess + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
                 return;
             }
             w.finish(true, "Переплавил " + smelt / per + " «" + inName + "»" + (used.size() > 1 ? " в " + used.size() + " печах" : "") + " и забрал " + handed
-                    + " «" + outName + "»." + where + others + burntToo + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+                    + " «" + outName + "»." + where + others + burntToo + rest + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         // What was loaded and neither came out as product nor came back raw was taken by someone (stream 29.11, #268: the player).
         int takenAway = used.stream().filter(lot -> lot.emptied && !lot.stuck).mapToInt(lot -> Math.max(0, lot.count - lot.taken / per - lot.rawBack)).sum();
         String why = used.stream().anyMatch(lot -> lot.stalled) ? " Печь перестала плавить."
                 : used.stream().anyMatch(lot -> lot.gaveUp) ? " Печь пропала или недоступна: что в ней было, не забрать."
                 : w.furnacesShort ? " Свободных печей на всё не хватило, остальное сырьё у меня."
-                : !w.smeltAll && w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
-        if (takenAway > 0 || w.smeltAll && gone > 0) why += " Остальное забрали из печи до меня.";
-        String counts = w.smeltAll ? tally() : "Переплавил " + (taken + tookOut) / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "».";
-        w.smeltAll = false;
+                : !w.whole && w.smeltCount < w.requestedCount ? " Сырья было только " + w.smeltCount + " — на остальное не хватает." : "";
+        if (takenAway > 0 || w.whole && gone > 0) why += " Остальное забрали из печи до меня.";
+        String counts = w.whole ? tally() : "Переплавил " + (taken + tookOut) / per + " из " + w.requestedCount + " «" + inName + "», забрал из печи " + taken + " «" + outName + "».";
+        w.whole = false;
         w.finish(false, (counts + why + (rawBack > 0 ? " Непереплавленное сырьё (" + rawBack + ") забрал обратно." : "") + stuck).strip());
     }
 
@@ -515,6 +521,6 @@ final class CompanionFurnaces {
         w.phase = CompanionWork.Phase.FURNACE; w.resetTarget(); w.progressed();
         // A collection he went for, or was sent for, parks its further rounds too: each is then a step with its own limit, and a reload
         // or an order does not leave them untended. A plan behind it takes the batch back as its own (adopt).
-        if (w.owner.autonomy().running() || w.owner.batches().collectingOrphan()) w.owner.batches().markDeedParkable(w.taskId);
+        if (w.whole && (w.owner.autonomy().running() || w.owner.batches().collectingOrphan())) w.owner.batches().markDeedParkable(w.taskId);
     }
 }

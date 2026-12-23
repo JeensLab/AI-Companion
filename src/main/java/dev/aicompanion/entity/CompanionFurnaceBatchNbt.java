@@ -33,6 +33,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putInt("RequestedCount", batch.requestedCount);
         tag.putInt("SmeltCount", batch.smeltCount);
         tag.putBoolean("SmeltAll", batch.smeltAll);
+        tag.putBoolean("Whole", batch.whole); // absent in an older save: a stack at most, as it was
         tag.putBoolean("MixedMeat", batch.mixedMeat);
         tag.putBoolean("FurnacesShort", batch.furnacesShort);
         tag.putInt("MixedCooked", batch.mixedCooked);
@@ -70,7 +71,7 @@ final class CompanionFurnaceBatchNbt {
             if (item != null) mixed.add(item);
         }
         CompanionFurnaceBatches.Batch batch = new CompanionFurnaceBatches.Batch(tag.getLong("Id"), ResourceKey.create(Registries.DIMENSION, dimension), recipe,
-                count(tag, "RequestedCount"), count(tag, "SmeltCount"), tag.getBoolean("SmeltAll"), tag.getBoolean("MixedMeat"), tag.getBoolean("FurnacesShort"),
+                count(tag, "RequestedCount"), count(tag, "SmeltCount"), tag.getBoolean("SmeltAll"), tag.getBoolean("Whole"), tag.getBoolean("MixedMeat"), tag.getBoolean("FurnacesShort"),
                 count(tag, "MixedCooked"), count(tag, "MixedKinds"), count(tag, "TookEarlier"),
                 count(tag, "GoneEarlier"), count(tag, "BurntEarlier"), mixed, lots);
         try { batch.status = CompanionFurnaceBatches.Status.valueOf(tag.getString("Status")); } catch (IllegalArgumentException ignored) { /* WAITING until the first read says otherwise */ }

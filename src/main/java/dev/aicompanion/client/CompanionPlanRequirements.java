@@ -31,10 +31,16 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        var whole = CompanionWholeStockOrder.apply(text, decoded);
+        // A question about the amount is the whole answer: no later rule adds a step beside it.
+        if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
+        decoded = whole;
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
-        String question = CompanionSmeltWords.check(text, decoded.actions());
-        if (question != null) return new CompanionReply(question, List.of());
+        var doubted = CompanionWorkCommands.SMELT.doubt(text, decoded, "smelt_items");
+        // A question, or a ban with no order beside it, is the whole answer: no later rule adds a step.
+        if (doubted.actions().isEmpty() && !decoded.actions().isEmpty()) return doubted;
+        decoded = doubted;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
@@ -142,7 +148,7 @@ public final class CompanionPlanRequirements {
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
     }
 
-    private static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
+    static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
             + "|несколько|половину|кусок|штук[уи]?)\\b).*";
 
     /**
@@ -151,8 +157,7 @@ public final class CompanionPlanRequirements {
      */
     static CompanionReply smeltEverything(String text, CompanionReply decoded) {
         // Any number in the request («5 железа», «и сложи 10 камня») leaves the model's counts alone.
-        if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items")) || text.matches(NUMBER)
-                || CompanionNumbers.parse(text).count() > 0 || text.matches("(?sU).*\\b(стак|стопк).*")) return decoded;
+        if (decoded.actions().stream().noneMatch(step -> step.type().equals("smelt_items")) || text.matches(NUMBER)) return decoded;
         List<PlannedAction> result = decoded.actions().stream().map(step -> step.type().equals("smelt_items") && step.count() != PlannedAction.ALL_CARRIED
                 ? new PlannedAction(step.type(), step.seconds(), PlannedAction.ALL_CARRIED, step.item(), step.slot(), step.location()) : step).toList();
         return result.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), result, decoded.repeat());
@@ -176,7 +181,7 @@ public final class CompanionPlanRequirements {
      * Asked to smelt and given ore to dig but no furnace step: smelt all of that raw ore after digging it.
      */
     static CompanionReply smeltAfterOre(String text, CompanionReply decoded) {
-        if (!text.matches("(?sU).*(переплав|расплав|переплави|сплавь|в печ|пережги).*") || text.matches("(?sU).*\\b(не\\s+(переплавляй|плавь|сплавь|сплавляй|надо)|почему|зачем)\\b.*")
+        if (!text.matches("(?sU).*(переплав|расплав|переплави|в печ|пережги).*") || text.matches("(?sU).*\\b(не\\s+(переплавляй|плавь|надо)|почему|зачем)\\b.*")
                 || decoded.actions().stream().anyMatch(step -> step.type().equals("smelt_items"))) return decoded;
         int last = -1;
         for (int i = 0; i < decoded.actions().size(); i++) if (decoded.actions().get(i).type().equals("mine_ore")) last = i;

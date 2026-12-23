@@ -122,6 +122,7 @@ public final class CompanionActionExecutor {
     public static synchronized void cancelPendingPlans(String trace, String reason) {
         if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();
         planGeneration.incrementAndGet();
+        CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), reason.equals(CompanionLocalCommands.URGENT_ORDER));
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
     }

@@ -7,7 +7,9 @@ import net.minecraft.tags.FluidTags;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -56,6 +58,8 @@ final class CompanionExpeditionStairsUp {
     private int index, steps, stepTicks, seals, stuck;
     private boolean moved;
     private CompanionExpeditionFloor laying;
+    /** The rule that closed each side at the stand he is planning from, for the diagnostics when none is left. */
+    private final Map<String, String> shutBy = new LinkedHashMap<>();
     /** A side was left for want of a block to lay its floor, at the stand he is planning from: said as the reason if no side is left. */
     private boolean noFloor;
     private String why = "";
@@ -128,8 +132,10 @@ final class CompanionExpeditionStairsUp {
     private boolean plan(ServerLevel level, BlockPos here) {
         boolean up = here.getY() < goal.getY();
         noFloor = false;
+        shutBy.clear();
         if (step(level, here, up, false)) return true;
         if (up && step(level, here, false, true)) return true;
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_shut", "entity", owner.getUUID(), "from", here, "goal", goal, "sides", shutBy);
         why = closed();
         return false;
     }
@@ -139,34 +145,37 @@ final class CompanionExpeditionStairsUp {
         Set<BlockPos> waded = waded(level, here);
         Set<BlockPos> shut = new HashSet<>(own.forbidden());
         shut.addAll(kept);
-        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR);
+        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner::placedByMe);
         for (Set<BlockPos> forbidden : List.of(shut, kept)) {
             CompanionShaftPlan.Avoid avoid = new CompanionShaftPlan.Avoid(forbidden, own.refused(), built, waded);
             for (Direction d : order(here)) {
-                if (refused.contains(key(here, d)) || sideways && dir != null && d == dir.getOpposite()) continue;
+                String side = d.getName() + (up ? "_up" : "_level");
+                if (refused.contains(key(here, d))) { shutBy.put(side, "given_up_here"); continue; }
+                if (sideways && dir != null && d == dir.getOpposite()) { shutBy.put(side, "back"); continue; }
                 BlockPos step = up ? here.relative(d).above() : here.relative(d);
-                if (!up && stood.contains(step)) continue;
+                if (!up && stood.contains(step)) { shutBy.put(side, "stood"); continue; }
                 List<BlockPos> column = up ? List.of(here.above(2), step, step.above()) : List.of(step, step.above());
                 // The floor of a step of his stairs, or a step over one of them (its floor would be laid into it): see keepsStairs.
-                if (keepsStairs && (column.stream().anyMatch(w.mine::carriesStand) || w.mine.carriesStand(step.below(2)))) continue;
+                if (keepsStairs && (column.stream().anyMatch(w.mine::carriesStand) || w.mine.carriesStand(step.below(2)))) { shutBy.put(side, "own_stairs"); continue; }
                 CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, here, column, List.of(step.below()), w.mine.seals(), avoid, true);
                 switch (hazard.kind()) {
-                    case BLOCKED -> { continue; }
+                    case BLOCKED -> { shutBy.put(side, hazard.rule().equals("shunned") ? "built_near" : hazard.rule()); continue; }
                     case SEAL -> {
                         // The liquid is sealed from where he stands, and the side looked at again next tick.
-                        if (seals >= MAX_SEALS) continue;
+                        if (seals >= MAX_SEALS) { shutBy.put(side, "seals_spent"); continue; }
                         CompanionSeal.Result placed = CompanionSeal.place(owner, hazard.cell());
                         if (placed.placed()) { w.mine.sealed(hazard.cell()); seals++; return true; }
                         if (placed == CompanionSeal.Result.NO_BLOCK) { stop("жидкость на пути наверх надо заделать, а блоков для этого в сумке нет"); return false; }
                         refused.add(key(here, d));
+                        shutBy.put(side, "seal_failed");
                         continue;
                     }
                     case FLOOR -> {
                         // A floor fills a gap of one block over a block that bears it (a sturdy top: not air, not water or lava), never a bridge.
                         BlockPos under = hazard.cell().below();
-                        if (!level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)) continue;
+                        if (!level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)) { shutBy.put(side, "floor_on_nothing"); continue; }
                         // With no block to lay, the side that needs none comes first (the rock cut at a wall is the floor blocks of the next steps).
-                        if (CompanionSeal.available(owner) == 0) { noFloor = true; continue; }
+                        if (CompanionSeal.available(owner) == 0) { noFloor = true; shutBy.put(side, "no_floor_block"); continue; }
                         laying = new CompanionExpeditionFloor(hazard.cell());
                     }
                     case OK -> laying = null;
@@ -239,7 +248,7 @@ final class CompanionExpeditionStairsUp {
             if (placed.placed()) { w.mine.sealed(flowed.cell()); seals++; return Result.WORKING; }
             return placed == CompanionSeal.Result.NO_BLOCK ? stop("жидкость на пути наверх надо заделать, а блоков для этого в сумке нет") : giveUp(level, "seal");
         }
-        switch (dig.dig(level, cell)) {
+        switch (dig.digUp(level, cell)) {
             case DONE -> index++;
             // An ore the pickaxe in the bag cannot take (a diamond with a stone one) shuts that side, not the climb; rock he cannot dig ends it.
             case NO_TOOL -> {

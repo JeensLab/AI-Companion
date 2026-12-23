@@ -455,7 +455,7 @@ public final class CompanionAutonomy {
             case FISH -> 3;
             case WOOD -> Math.max(1, Math.min(WOOD_BATCH, WOOD_RESERVE - reserve(ItemTags.LOGS)));
             case STONE -> Math.max(1, Math.min(STONE_BATCH, STONE_RESERVE - reserve(ItemTags.STONE_TOOL_MATERIALS)));
-            case COOK, SMELT_IRON -> CompanionWork.ALL_CARRIED;
+            case COOK, SMELT_IRON -> CompanionWork.WHOLE_STOCK;
         };
         String item = forcedItem != null ? forcedItem : switch (next) {
             case STORE -> CompanionWork.SURPLUS;

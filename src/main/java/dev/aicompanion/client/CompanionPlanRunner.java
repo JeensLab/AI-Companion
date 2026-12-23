@@ -152,7 +152,8 @@ public final class CompanionPlanRunner {
         }
         if (run.replan) return replan(run, index);
         // «Продолжай»: the rest of the plan an urgent order put aside takes the place of the step, as an obtain_item's chain does.
-        if ("goal_resume".equals(action.type()) && !run.resumed) return port.resume().thenCompose(rest -> {
+        // The words that name the goal are not about that plan: it stays aside.
+        if ("goal_resume".equals(action.type()) && !run.resumed && !"long".equals(action.item())) return port.resume().thenCompose(rest -> {
             run.resumed = true;
             if (rest.isEmpty()) return step(run, index, action, retried);
             run.fromRest = true;
@@ -357,7 +358,7 @@ public final class CompanionPlanRunner {
      * {@code smelt}: the step that loaded that batch, or was collecting it.
      */
     private static void keepRest(Run run, int from, long batch, PlannedAction smelt) {
-        boolean everything = from < run.plan.size() && "smelt_items".equals(run.plan.get(from).type()) && run.plan.get(from).count() == PlannedAction.ALL_CARRIED;
+        boolean everything = from < run.plan.size() && "smelt_items".equals(run.plan.get(from).type()) && run.plan.get(from).count() == PlannedAction.WHOLE_STOCK;
         if (run.rest != null || run.plan.size() < 2 && run.obtain == null && !run.fromRest && !everything) return;
         List<PlannedAction> rest = new ArrayList<>();
         if (batch > 0) rest.add(collectLater(batch, smelt));
@@ -374,13 +375,13 @@ public final class CompanionPlanRunner {
     }
 
     /**
-     * The collect step of a smelt still out. A «всё» one says so (count 0, its raw material in the slot): the batch may be gone by
+     * The collect step of a smelt still out. A «всё» one says so (its count, its raw material in the slot): the batch may be gone by
      * «продолжай», with a further round not parked yet, and what is left in the bag is then smelt anew (CompanionParkedOrder).
      */
     private static PlannedAction collectLater(long batch, PlannedAction smelt) {
-        boolean all = smelt.count() == PlannedAction.ALL_CARRIED && ("smelt_items".equals(smelt.type()) || "collect_smelt".equals(smelt.type()));
+        boolean all = smelt.count() == PlannedAction.WHOLE_STOCK && ("smelt_items".equals(smelt.type()) || "collect_smelt".equals(smelt.type()));
         String raw = !all ? "auto" : "smelt_items".equals(smelt.type()) ? smelt.item() : smelt.slot();
-        return new PlannedAction("collect_smelt", 0, all ? PlannedAction.ALL_CARRIED : 1, String.valueOf(batch), raw);
+        return new PlannedAction("collect_smelt", 0, all ? PlannedAction.WHOLE_STOCK : 1, String.valueOf(batch), raw);
     }
 
     private static void leftInFurnace(Run run) {
