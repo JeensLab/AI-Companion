@@ -485,7 +485,7 @@ public final class CompanionMineAllTests {
         }
         // A number that is not the model's is of something else, whatever that is.
         for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
-                "и сплавь 5", "5 сплавь", "в радиусе 10 блоков", "и 5 листвы", "для 2 кирок", "и один алмаз",
+                "и сплавь 5", "в радиусе 10 блоков", "и один алмаз",
                 "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг", "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
             exact("добудь всё железо " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
         }
@@ -494,9 +494,15 @@ public final class CompanionMineAllTests {
             var steps = modelPlan(said, "[" + iron + "," + coal + "]");
             if (steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
         }
-        for (String said : new String[]{"добудь всё железо и уголь, 5 штук", "добудь весь уголь и всё железо, не больше 5 блоков", "добудь всё железо, уголь, по 5 блоков"}) {
+        for (String said : new String[]{"добудь всё железо, уголь, по 5 блоков"}) {
             var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + coal.replace(":2}", ":5}") + "]");
             if (steps.size() != 2 || steps.stream().anyMatch(step -> step.count() != 5)) wrong.add("«" + said + "» -> " + steps);
+        }
+        // A number that may or may not be of the ore, or of which ore: he asks.
+        for (String said : new String[]{"добудь всё железо 5 сплавь", "добудь всё железо и 5 листвы", "добудь всё железо для 2 кирок",
+                "добудь всё железо и уголь, 5 штук", "добудь весь уголь и всё железо, не больше 5 блоков"}) {
+            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
+            if (!steps.isEmpty()) wrong.add("«" + said + "» is not asked about: " + steps);
         }
         for (String said : new String[]{"добудь всё золото и 5 железа", "добудь 5 железа и всё золото"}) {
             var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + iron.replace("iron_ore", "gold_ore") + "]");
@@ -574,7 +580,7 @@ public final class CompanionMineAllTests {
         }
         String water = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":3}]";
         if (!modelPlan("набери всю воду в 3 ведра", water).getFirst().type().equals("obtain_item")) wrong.add("a number of buckets is not said over «всю»");
-        if (!modelPlan("не набирай всю воду, хватит трех ведер", water).getFirst().type().equals("obtain_item")) wrong.add("forbidden water is taken");
+        if (!modelPlan("не набирай всю воду, хватит трех ведер", water).isEmpty()) wrong.add("forbidden water is taken");
         var carefully = modelPlan("набери всю воду, только не утони", water);
         if (!carefully.getFirst().type().equals("fill_bucket")) wrong.add("«не утони» takes «всю» from the water: " + carefully);
         for (String said : new String[]{"Олег, наполни все вёдра", "наполни все вёдра водой", "набери воды во все вёдра", "заполни все пустые вёдра"}) {
@@ -588,7 +594,7 @@ public final class CompanionMineAllTests {
             String route = CompanionLocalCommands.route(said, "Олег");
             if (route != null && route.contains("fill_bucket 0")) wrong.add("«" + said + "» -> " + route);
         }
-        if (!modelPlan("не наполняй все ведра", water).getFirst().type().equals("obtain_item")) wrong.add("forbidden filling is taken");
+        if (!modelPlan("не наполняй все ведра", water).isEmpty()) wrong.add("forbidden filling is taken");
         // The codec splits a long order for water: it is still one order for all.
         var many = modelPlan("набери, пожалуйста, всю воду", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":100}]");
         if (!many.equals(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")))) wrong.add("long order for water: " + many);

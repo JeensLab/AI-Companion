@@ -126,6 +126,43 @@ public final class CompanionMineAllSaidTests {
                 {"добудь все железо и весь уголь и оставь себе", "0 0"}});
     }
 
+    /**
+     * Third review: the model's number becomes «всё» only when every word of the order is known; an unknown word leaves it,
+     * and an unknown word beside one of restriction is asked about. Without «всё» nothing is read at all.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void onlyAWholeUnderstoodOrderIsMadeAll(GameTestHelper h) {
+        check(h, new String[][] {
+                {"добудь всю руду, уголь мне не нужен", "0 -"},
+                {"добудь всю руду, не трогай уголь, золото", "0 -"},
+                {"добудь всю руду, уголь, золото не трогай", "0 -"},
+                {"накопай все, кроме угля", "0 -"},
+                {"добудь всю руду, уголь игнорируй", "ask"},
+                {"добудь всю руду, помимо угля", "ask"},
+                {"добудь всю руду, угля хватает", "ask"},
+                {"добудь всю руду, уголь я сам добуду", "ask"},
+                {"добудь всю руду, уголь трогать не надо", "ask"},
+                {"добудь все железо, чуток оставь", "ask"},
+                {"добудь все железо, не трогай 5", "ask"},
+                {"добудь все железо, остальное не трогай", "ask"},
+                {"добудь все железо, не выше 5", "ask"},
+                {"добудь все железо, но не больше 5шт", "5 -"},
+                {"добудь все железо, не больше 5-ти штук", "5 -"},
+                {"добудь все железо, не больше восьми", "8 -"},
+                {"добудь все железо, хватит и пяти", "5 -"},
+                {"добудь все железо, остановись на 5", "5 -"},
+                {"добудь все железо и оставь в сундуке", "0 -"},
+                {"добудь все железо, потом переплавь его", "0 -"},
+                {"добудь все железо, не отходи далеко", "0 -"},
+                {"добудь все железо, только осторожно", "0 -"},
+                {"добудь весь уголь и все железо, переплавь только железо", "0 0"},
+                // Unknown words and no restriction, or no «всё»: the number is what it would be without this order.
+                {"добудь все железо для кузницы", "16 -"},
+                {"у меня только уголь, добудь железо", "4 4"},
+                {"добудь железо и оставь в сундуке", "4 -"},
+                {"я вижу только уголь, добудь алмазы", "4 4"}});
+    }
+
     private static void check(GameTestHelper h, String[][] cases) {
         String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
         List<String> wrong = new ArrayList<>();
