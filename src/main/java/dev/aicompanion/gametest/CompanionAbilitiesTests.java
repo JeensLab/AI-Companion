@@ -98,6 +98,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
+        String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var gone = new HashSet<>(enabled);
+        gone.removeAll(disabled);
+        h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
+        h.assertTrue(enabled.containsAll(disabled), "the switch adds a phrase");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void tenAbilitiesOnRequest(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи 10 умений", "Олег");
         h.assertTrue("companion abilities 10".equals(command), "«расскажи 10 умений» -> " + command);
