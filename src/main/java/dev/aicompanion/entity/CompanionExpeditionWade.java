@@ -137,7 +137,7 @@ final class CompanionExpeditionWade {
                 if (supply.craftStonePickaxe()) return Result.WORKING;
                 if (dig.ironLeft(0) || dig.hardPickaxe() != null) { dig.ironForRock(0); return Result.WORKING; }
                 over();
-                end.accept(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + " Из воды наверх не выбраться.");
+                end.accept(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(dig, false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + " Из воды наверх не выбраться.");
             }
             case STUCK -> { over(); restart.accept("Из воды наверх не выбрался: " + stairs.why() + "."); }
         }
