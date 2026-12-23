@@ -214,6 +214,18 @@ final class CompanionExpeditionRetreat {
         return text.toString();
     }
 
+    /**
+     * The plug of a retreat is still the top of his closed stairs (ticket 159): he stands outside the mine's column below it, in the Overworld where the mine
+     * is, the plug block itself is not gone (a broken one is air, and the record keeps it until the next trip: not cleared here), and {@code pos} lies
+     * below the plug in that column ({@link CompanionMineSite#belowPlug}). Whoever is there is shut out by the plug: not walked down to, not fetched.
+     */
+    static boolean shutOut(CompanionEntity c, BlockPos pos) {
+        CompanionMineSite mine = c.work.mine;
+        BlockPos plug = mine.plug();
+        if (plug == null || c.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || mine.belowPlug(c.blockPosition()) || !mine.belowPlug(pos)) return false;
+        return !(c.level().hasChunkAt(plug) && c.level().getBlockState(plug).isAir());
+    }
+
     void reset() {
         walk.clear();
         phase = Phase.REST;
