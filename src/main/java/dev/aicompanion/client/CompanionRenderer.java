@@ -46,6 +46,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                 int campfire = entity.campfirePose();
                 // By the fire he sits on the ground (the game's own seated legs) with both hands on the guitar.
                 if (campfire != CompanionCampfire.STANDING) { riding = true; rightArmPose = leftArmPose = ArmPose.EMPTY; }
+                // The model is one for every companion: set each time (CompanionAttention crouches him).
+                crouching = entity.isCrouching();
                 super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
                 skin.animate(entity.expression(), CompanionVoiceAudio.mouthOpen(entity), ageInTicks + entity.getId() * 17);
                 if (entity.actionAnimation() != 0) {
@@ -116,6 +118,12 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                     pose, buffers, entity.level(), entity.getId());
             pose.popPose();
         }
+    }
+
+    /** Crouched, the whole model sits two pixels lower, as the game draws a crouching player (PlayerRenderer). */
+    @Override
+    public net.minecraft.world.phys.Vec3 getRenderOffset(CompanionEntity entity, float partialTick) {
+        return entity.isCrouching() ? new net.minecraft.world.phys.Vec3(0, -.125, 0) : super.getRenderOffset(entity, partialTick);
     }
 
     /** The fast stroke lying flat, as the game turns a swimming player (PlayerRenderer); the arms are the model's own crawl. */
@@ -211,7 +219,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         buffers.endBatch();
     }
 
-    private static float distanceFactor(CompanionEntity entity) {
+    static float distanceFactor(CompanionEntity entity) {
         var camera = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         return (float) Math.min(Math.max(Math.sqrt(camera.distanceToSqr(entity.getX(), entity.getY(), entity.getZ())) / 6.0D, 0.55D), 3.0D);
     }

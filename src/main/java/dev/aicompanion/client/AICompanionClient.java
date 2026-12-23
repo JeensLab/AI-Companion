@@ -75,7 +75,7 @@ public final class AICompanionClient {
     private long recordedActivityQuestion;
     private String recordingKey = "";
     private int preferenceSyncTicks;
-    private Object previousWorld;
+    private Object previousWorld, previousServer;
     static boolean recordingSpeech() { return PUSH_TO_TALK.isDown(); }
 
     public AICompanionClient(IEventBus modEventBus, ModContainer modContainer) {
@@ -181,7 +181,12 @@ public final class AICompanionClient {
             previousWorld = minecraft.level; preferenceSyncTicks = 0;
             dev.aicompanion.CompanionDiagnostics.event("", "world_changed", "dimension",
                     minecraft.level == null ? "disconnected" : minecraft.level.dimension().location());
-            CompanionActionExecutor.cancelPendingPlans("", "world_changed"); CompanionSpeech.resetPlaybackQueue();
+            var server = minecraft.getSingleplayerServer();
+            // Through a portal the orders go on (the server works on with the player elsewhere); only leaving the world drops them.
+            if (CompanionParkLink.leavesWorld(previousServer, server, minecraft.level != null))
+                CompanionActionExecutor.cancelPendingPlans("", "world_changed");
+            previousServer = server;
+            CompanionSpeech.resetPlaybackQueue();
             CompanionCampfireAudio.forget();
             if (recordingListener != null) {
                 MicrophoneRecorder.stop();
