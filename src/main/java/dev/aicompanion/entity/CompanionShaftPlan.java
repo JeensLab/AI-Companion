@@ -19,7 +19,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
@@ -220,24 +219,26 @@ public final class CompanionShaftPlan {
     /**
      * Tells of a cell whether a block of a player's making (see {@link #built}) lies within {@code reach} blocks of it (a box, the diagonals too). The blocks
      * are looked for once, round the cells from {@code min} to {@code max}, and the test is then a look through the few found (none in open nature).
-     * The timber of a mineshaft inside a piece of one is nobody's (ticket 186: it shut every staircase up beside an abandoned mine), unless the mod knows
-     * {@code player} set it there or has a home there; it is still not cut, nor a cell right against it ({@link #classify}).
+     * The timber of a mineshaft inside a piece of one is nobody's (ticket 186: it shut every staircase up beside an abandoned mine), unless it is
+     * {@code ownWork} of the companion, or the mod knows a player set it there or has a home there; it is still not cut, nor a cell right against it
+     * ({@link #classify}). Where timber is let be, the cells a player filled himself (a plug of dirt or stone) are told as his too: nothing else shields them.
      */
-    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, UUID player) {
+    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, Predicate<BlockPos> ownWork) {
         List<BlockPos> found = new ArrayList<>(), timber = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(min.offset(-reach, -reach, -reach), max.offset(reach, reach, reach))) {
             if (level.hasChunkAt(pos) && built(level, pos)) (mineshaftMade(level.getBlockState(pos)) ? timber : found).add(pos.immutable());
         }
+        Predicate<BlockPos> filled = cell -> false;
         if (!timber.isEmpty()) {
             List<BoundingBox> pieces = mineshaftPieces(level, timber);
-            Predicate<BlockPos> his = pos -> false;
-            if (player != null) {
-                CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
-                his = builds.placedNatural(player, level).or(builds.sites(player, level));
+            CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+            Predicate<BlockPos> placed = builds.anyonesPlaced(level), theirs = ownWork.or(placed).or(builds.anyonesSites(level));
+            for (BlockPos block : timber) {
+                if (theirs.test(block) || pieces.stream().noneMatch(piece -> piece.isInside(block))) found.add(block);
+                else filled = cell -> placed.test(cell) && !level.getBlockState(cell).isAir();
             }
-            for (BlockPos block : timber) if (his.test(block) || pieces.stream().noneMatch(piece -> piece.isInside(block))) found.add(block);
         }
-        return cell -> found.stream().anyMatch(block -> Math.abs(block.getX() - cell.getX()) <= reach && Math.abs(block.getY() - cell.getY()) <= reach && Math.abs(block.getZ() - cell.getZ()) <= reach);
+        return filled.or(cell -> found.stream().anyMatch(block -> Math.abs(block.getX() - cell.getX()) <= reach && Math.abs(block.getY() - cell.getY()) <= reach && Math.abs(block.getZ() - cell.getZ()) <= reach));
     }
 
     /** What {@link #built} counts that the game itself puts into a mineshaft: its planks and fences (the badlands' are dark oak) and the cave spiders' spawner. */
@@ -245,8 +246,12 @@ public final class CompanionShaftPlan {
         return state.is(Blocks.OAK_PLANKS) || state.is(Blocks.OAK_FENCE) || state.is(Blocks.DARK_OAK_PLANKS) || state.is(Blocks.DARK_OAK_FENCE) || state.is(Blocks.SPAWNER);
     }
 
-    static boolean inMineshaft(ServerLevel level, BlockPos pos) {
-        return mineshaftPieces(level, List.of(pos)).stream().anyMatch(piece -> piece.isInside(pos));
+    /** Whether a mineshaft reaches the chunk of this cell: known from the chunk itself, whether or not the chunk that keeps its pieces is loaded. */
+    static boolean mineshaftReaches(ServerLevel level, BlockPos pos) {
+        var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        var chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        return chunk != null && chunk.getAllReferences().entrySet().stream()
+                .anyMatch(refs -> !refs.getValue().isEmpty() && registry.wrapAsHolder(refs.getKey()).is(StructureTags.MINESHAFT));
     }
 
     /**

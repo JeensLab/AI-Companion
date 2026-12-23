@@ -145,7 +145,7 @@ final class CompanionExpeditionStairsUp {
         Set<BlockPos> waded = waded(level, here);
         Set<BlockPos> shut = new HashSet<>(own.forbidden());
         shut.addAll(kept);
-        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner.getOwnerId());
+        Predicate<BlockPos> built = CompanionShaftPlan.nearBuilt(level, here.offset(-1, 0, -1), here.offset(1, 3, 1), BUILT_NEAR, owner::placedByMe);
         for (Set<BlockPos> forbidden : List.of(shut, kept)) {
             CompanionShaftPlan.Avoid avoid = new CompanionShaftPlan.Avoid(forbidden, own.refused(), built, waded);
             for (Direction d : order(here)) {

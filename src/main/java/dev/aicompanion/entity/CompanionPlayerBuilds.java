@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -118,7 +119,7 @@ public final class CompanionPlayerBuilds extends SavedData {
     public void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
         // A mineshaft's own kinds of block set inside one are told from its timber only by this record (CompanionShaftPlan.nearBuilt).
         if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())
-                || CompanionShaftPlan.mineshaftMade(state) && CompanionShaftPlan.inMineshaft(level, pos)) {
+                || CompanionShaftPlan.mineshaftMade(state) && CompanionShaftPlan.mineshaftReaches(level, pos)) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);
             if (cells == null) cells = new LinkedHashSet<>();
@@ -213,6 +214,19 @@ public final class CompanionPlayerBuilds extends SavedData {
     public java.util.function.Predicate<BlockPos> placedNatural(UUID player, ServerLevel level) {
         LinkedHashSet<Long> cells = placed.get(new Placed(player, level.dimension().location().toString()));
         return cells == null ? pos -> false : pos -> cells.contains(pos.asLong());
+    }
+
+    /** As {@link #placedNatural}, of every player: on a shared world another's work is no more Oleg's to cut than his owner's. */
+    Predicate<BlockPos> anyonesPlaced(ServerLevel level) {
+        String dimension = level.dimension().location().toString();
+        List<LinkedHashSet<Long>> cells = placed.entrySet().stream().filter(entry -> entry.getKey().dimension().equals(dimension)).map(Map.Entry::getValue).toList();
+        return pos -> cells.stream().anyMatch(set -> set.contains(pos.asLong()));
+    }
+
+    /** As {@link #sites}, of every player. */
+    Predicate<BlockPos> anyonesSites(ServerLevel level) {
+        List<Predicate<BlockPos>> homes = List.copyOf(owners.keySet()).stream().map(player -> sites(player, level)).toList();
+        return pos -> homes.stream().anyMatch(home -> home.test(pos));
     }
 
     /** A support the companion set here itself replaces the player's earlier block at this cell. */

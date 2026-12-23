@@ -114,7 +114,12 @@ final class CompanionExpeditionDig {
         if (!level.getFluidState(pos).isEmpty()) return stuck("fluid");
         BlockState state = level.getBlockState(pos);
         Item tool = toolFor(state);
-        if (up && (tool == null || tool == Items.IRON_PICKAXE && !ironLeft(SPARE_DURABILITY)) && surfaceSoil(level, pos, state)) tool = Items.AIR;
+        if (up && (tool == null || tool == Items.IRON_PICKAXE && !ironLeft(SPARE_DURABILITY)) && surfaceSoil(level, pos, state)) {
+            // A full bag does not free the hand: the pickaxe digs the soil after all, or with none a spare stack is thrown out.
+            if (holdTool(Items.AIR)) tool = Items.AIR;
+            else if (tool == null && makeRoom(level)) tool = Items.AIR;
+            else if (tool == null) return Status.NO_HAND;
+        }
         lackedOre = tool == null && state.is(Tags.Blocks.ORES);
         if (tool == null) return Status.NO_TOOL;
         if (sparing && tool == Items.STONE_PICKAXE && pickaxesLeft() <= 1) {
