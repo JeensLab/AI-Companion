@@ -387,8 +387,9 @@ public final class CompanionPortalTests {
     }
 
     /** He followed the player away from a cooking batch: the order that waited for it says so, and the batch is his to fetch later. */
-    @GameTest(template = "empty", timeoutTicks = 2400, batch = "empty_nether_left_batch")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "empty_nether_left_batch")
     public static void aBatchHeWalkedAwayFromHoldsNothing(GameTestHelper h) {
+        ground(h);
         Away away = away(h, 6);
         var report = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
         away.whenHeStands(() -> report.set(away.link.submit(java.util.List.of(new PlannedAction("smelt_items", 0, 6, "minecraft:raw_iron")), "test", () -> false)));
@@ -397,12 +398,14 @@ public final class CompanionPortalTests {
             if (left[0] || away.companion.batches().summaries().isEmpty()) return;
             left[0] = true;
             away.goHome();
-            BlockPos home = h.absolutePos(new BlockPos(1, 2, 1));
-            away.companion.teleportTo(h.getLevel(), home.getX() + .5, home.getY(), home.getZ() + .5, java.util.Set.of(), 0, 0);
+            BlockPos home = h.absolutePos(new BlockPos(8, GROUND + 1, 8));
+            away.owner.teleportTo(home.getX() + .5, home.getY(), home.getZ() + .5);
+            h.getLevel().getServer().getCommands().performPrefixedCommand(away.owner.createCommandSourceStack(), "companion summon");
         });
         h.succeedWhen(() -> {
             h.assertTrue(left[0] && report.get().isDone(), "Still waiting for the furnace in the other world");
             CompanionEntity now = CompanionEvents.getOwnedCompanion(away.owner);
+            h.assertTrue(now.level() == h.getLevel(), "He was not summoned");
             var batches = now.batches().summaries();
             h.assertTrue(batches.size() == 1 && batches.getFirst().orphan(), "The batch: " + batches + " after: " + report.get().join());
             h.assertTrue(report.get().join().contains("в другом измерении"), "Said " + report.get().join());
@@ -454,6 +457,88 @@ public final class CompanionPortalTests {
             var waits = CompanionEvents.executeAction(owner, "wait", "", 1);
             h.succeedIf(() -> h.assertTrue(waits.success(), "Wait: " + waits.message()));
         });
+    }
+
+    /** An order he refuses from another dimension costs him nothing: the dig goes on and the queue keeps its orders. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "portal")
+    public static void aRefusedCallDropsNeitherTheDigNorTheQueue(GameTestHelper h) {
+        ground(h);
+        for (int x = 8; x <= 20; x++) h.setBlock(new BlockPos(x, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var server = h.getLevel().getServer();
+        var owner = server.getPlayerList().getPlayer(companion.getOwnerId());
+        var link = new CompanionParkLink();
+        link.bind(server, owner.getUUID());
+        link.submit(java.util.List.of(new PlannedAction("gather_dirt", 0, 12)), "test", () -> false);
+        link.submit(java.util.List.of(new PlannedAction("gather_wood", 0, 1)), "test", () -> false);
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(companion.busyForOrders(), "No dig to lose: " + companion.getLastTaskResult());
+            h.assertTrue(link.interrupt(java.util.List.of(new PlannedAction("follow", 0, 1)), () -> {}) == null, "Refused in one world");
+        });
+        h.runAfterDelay(6, () -> owner.teleportTo(server.getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAfterDelay(12, () -> {
+            for (String phrase : new String[] {"иди за мной", "иди ко мне", "защищай меня"}) {
+                String command = CompanionLocalCommands.route(phrase, "Олег");
+                h.assertTrue(command != null && CompanionLocalCommands.cancelsPlans(command), "«" + phrase + "» went to " + command);
+                String said = link.interrupt(CompanionLocalCommands.actions(command), () -> link.cancelAll(false, false, true));
+                h.assertTrue(said != null && said.startsWith("Я сейчас в другом измерении"), "«" + phrase + "»: " + said);
+            }
+            var where = CompanionEvents.executeAction(owner, "where_going", "", 1);
+            h.assertTrue(where.message().startsWith("Я сейчас в другом измерении"), "Where: " + where.message());
+        });
+        h.runAfterDelay(16, () -> {
+            h.assertTrue(companion.busyForOrders(), "The dig was dropped: " + companion.getLastTaskResult());
+            h.assertTrue(link.tasks().stream().filter(task -> task.open()).count() == 2, "The queue: " + link.tasks());
+            boolean[] ran = {false};
+            h.assertTrue(link.interrupt(java.util.List.of(new PlannedAction("stop", 0, 1)), () -> ran[0] = true) == null && ran[0], "«Стоп» was held back");
+            link.close();
+            companion.stopGatheringForPlayer();
+            h.succeed();
+        });
+    }
+
+    /** With «Работа вдали от игрока» off a remote order would hang unticked: it is refused at once. «Стоп» is still taken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void withNoWorkFarAwayARemoteOrderIsRefusedAtOnce(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(9, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(5, () -> {
+            var dig = CompanionEvents.executeAction(owner, "gather_dirt", "", 1);
+            h.assertTrue(!dig.success() && dig.message().contains("«Работа вдали от игрока» выключена"), "Dig: " + dig.message());
+            h.succeedIf(() -> h.assertTrue(CompanionEvents.executeAction(owner, "stop", "", 1).success(), "Stop refused"));
+        });
+    }
+
+    /** «Продолжай» for a long goal from another dimension promises only what happens. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void aGoalResumedFromAnotherDimensionSaysItWaits(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "pursue_goal", "gear_up", 1).success(), "Goal not accepted");
+        h.runAtTickTime(3, () -> CompanionEvents.executeAction(owner, "stop", "", 1));
+        h.runAtTickTime(5, () -> owner.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAtTickTime(10, () -> {
+            var resumed = CompanionEvents.executeAction(owner, "goal_resume", "", 1);
+            CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+            h.succeedIf(() -> h.assertTrue(resumed.message().contains("когда окажемся в одном мире"), "Resumed: " + resumed.message()));
+        });
+    }
+
+    /** Wood too is cut with no player in this world. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "portal")
+    public static void theWoodIsCutWhenThePlayerLeaves(GameTestHelper h) {
+        ground(h);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(10, GROUND + y, 14), Blocks.OAK_LOG);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_wood", "", 2).success(), "Order not accepted");
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.succeedWhen(() -> h.assertTrue(count(companion, Items.OAK_LOG) >= 2, "Cut " + count(companion, Items.OAK_LOG) + ": " + companion.getLastTaskResult()));
     }
 
     private record Away(GameTestHelper h, ServerLevel nether, BlockPos floor, CompanionEntity companion,
