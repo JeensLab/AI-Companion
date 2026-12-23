@@ -168,6 +168,7 @@ final class CompanionParkedOrder {
     void drop() { parked = null; plan = null; epoch++; }
 
     boolean hasRest() { return parked != null || plan != null; }
+    boolean hasDig() { return parked != null; }
 
     long epoch() { return epoch; }
 

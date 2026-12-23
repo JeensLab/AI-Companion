@@ -415,8 +415,8 @@ public final class CompanionAgendaTests {
         String cancel = "companion goal cancel", defer = "companion goal defer", stop = "companion stop";
         String[][] routes = {{"Олег, отмени цель", cancel}, {"забудь про цель", cancel}, {"Олег, забудь про дракона", cancel}, {"отмени эту долгую цель", cancel},
                 {"отмени, пожалуйста, цель", cancel}, {"отмени пожалуйста эту большую цель", cancel},
-                {"отложи цель", defer}, {"отложи пока нашу цель", defer}, {"вернись к цели", "companion goal resume"}, {"как там цель", "companion goal status"},
-                {"отмени и вернись к цели", "companion goal resume"}, {"отмени бег до цели", stop},
+                {"отложи цель", defer}, {"отложи пока нашу цель", defer}, {"вернись к цели", "companion goal resume long"}, {"как там цель", "companion goal status"},
+                {"отмени и вернись к цели", "companion goal resume long"}, {"отмени бег до цели", stop},
                 {"продолжай", "companion goal resume"}, {"Олег, продолжай!", "companion goal resume"}, {"давай продолжай", "companion goal resume"},
                 {"стоп", stop}, {"Олег, отмени задачу", stop}, {"отмена", stop}};
         for (String[] route : routes) {
