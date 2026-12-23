@@ -73,6 +73,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action); }
         /** A new obtain_item begins: the bag as it is now is not part of what this order brings. */
         default CompletableFuture<Void> beginObtain(PlannedAction action) { return CompletableFuture.completedFuture(null); }
+        /** The same, with whether this order counts only what it brings (a craft turned into «get» counts the bag it has). */
+        default CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) { return beginObtain(action); }
         /** True when the queue lets this plan's long smelt park; a port without a queue never parks, so everything stands at the furnace as before. */
         default boolean parkable() { return false; }
         /** The plan owns the parked batch from now on, even if it is cancelled before it ever waits for it. */
@@ -167,7 +169,9 @@ public final class CompanionPlanRunner {
         });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
-        if ("obtain_item".equals(action.type())) return port.beginObtain(action).thenCompose(began -> port.expand(action, run.obtain == null)).thenCompose(expansion -> {
+        if ("obtain_item".equals(action.type())) {
+            boolean newOnly = run.obtain == null && run.craftRequested == null;
+            return port.beginObtain(action, newOnly).thenCompose(began -> port.expand(action, newOnly)).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_planned", "step", number, "action", action, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) {
                 run.obtain = action; run.obtainEnd = index + 1;
@@ -183,6 +187,7 @@ public final class CompanionPlanRunner {
             run.gathered.clear();
             return step(run, index, run.plan.get(index), false);
         });
+        }
         // A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint).
         if (checkpointOpen(run, index, action, retried))
             return port.checkpoint().exceptionally(error -> {
@@ -454,7 +459,7 @@ public final class CompanionPlanRunner {
         String message = run.lastMessage;
         rememberHelp(run, message);
         run.before = null;
-        return port.expand(run.obtain, true).thenCompose(expansion -> {
+        return port.expand(run.obtain, run.craftRequested == null).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
             // The same steps as before the one that just ran: it gained nothing, success or not. One such step may be chance (a cow that

@@ -336,10 +336,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) {
+    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) { return beginObtain(action, true); }
+
+    @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            if (companion != null) companion.beginObtain(action.item());
+            if (companion != null) companion.beginObtain(action.item(), newOnly);
             return null;
         });
     }
