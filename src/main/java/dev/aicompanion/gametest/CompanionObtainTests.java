@@ -89,6 +89,46 @@ public final class CompanionObtainTests {
         h.succeed();
     }
 
+    /**
+     * A long goal's top-up has to hold the stock in all: fifteen cobblestone in the bag and a goal asking for thirty-two leaves
+     * seventeen to dig, ending with thirty-two, not forty-seven (review).
+     */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void aGoalTopUpNeedsOnlyTheCobblestoneTheBagLacks(GameTestHelper h) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 15));
+        companion.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        var future = runGoal(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 32, "The goal top-up overshot the stock: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /**
+     * A heard «добудь 32» counts new ones: fifteen cobblestone in the bag and thirty-two dug gives forty-seven; the carried bag is
+     * no answer for the new order (review).
+     */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void aHeardOrderForCobblestoneBringsNewOnesOverTheBag(GameTestHelper h) {
+        ground(h);
+        for (int x = 5; x <= 24; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 15));
+        companion.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 47, "A new order counted the old bag: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     /** Plan only: a flint and steel from an empty bag is iron ore, the furnace, flint dug out of gravel, then the craft. */
     @GameTest(template = "empty")
     public static void flintAndSteelIsPlannedFromOreAndGravel(GameTestHelper h) {
@@ -423,6 +463,11 @@ public final class CompanionObtainTests {
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity companion, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
         return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain", () -> false));
+    }
+
+    private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> runGoal(GameTestHelper h, CompanionEntity companion, String json) {
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
+        return CompanionPlanRunner.run(plan, CompanionServerPlanPort.forGoal(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain-goal", () -> false));
     }
 
     private static void ground(GameTestHelper h) {

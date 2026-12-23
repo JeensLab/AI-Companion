@@ -149,7 +149,7 @@ public final class CompanionReachTests {
         CompanionEntity c = camera(h, false, false, 0);
         BlockPos plant = h.absolutePos(new BlockPos(14, 1, 8));
         h.succeedWhen(() -> {
-            if (h.getTick() < 5) return;
+            h.assertTrue(h.getTick() >= 5, "Wait for tick 5");
             var how = CompanionReach.how(c, h.getLevel(), plant, 4, true, false, 16);
             if (how.pending()) h.fail("The dive to the water plant is still searched: " + how);
             h.assertTrue(how.way() == CompanionReach.Way.NONE, "A sealed camera promised a dive to a water plant outside: " + how);
@@ -164,7 +164,7 @@ public final class CompanionReachTests {
         CompanionEntity c = camera(h, false, false, 0);
         BlockPos pumpkin = h.absolutePos(PUMPKIN);
         h.succeedWhen(() -> {
-            if (h.getTick() < 5) return;
+            h.assertTrue(h.getTick() >= 5, "Wait for tick 5");
             c.setOnGround(false);
             var how = CompanionReach.how(c, h.getLevel(), pumpkin, 4, true, false, 16);
             h.assertTrue(how.way() == CompanionReach.Way.WAIT, "A body in the air got a way before the search: " + how);
