@@ -641,6 +641,8 @@ public final class CompanionDialogue {
                 String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
                 return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
             }
+            // «Погоди, доделаю …» names the work that turned the order away: the lines below would say «не нашёл камня» while he digs it.
+            if (failure.startsWith("Погоди, ")) return speakable(failure);
             // A hand-over with nothing to give is said as it is: «нет дерева» below reads as a felling that found no tree.
             if (!actions.isEmpty() && "give_items".equals(actions.getLast().type()) && (failure.startsWith("У меня нет ") || failure.startsWith("Лишнего ") || failure.startsWith("Твои вещи "))) return speakable(failure);
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.

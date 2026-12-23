@@ -434,17 +434,33 @@ public final class CompanionGiveOrderTests {
         });
     }
 
-    /** A dig taken up by «продолжай» is the companion's own work, not a plan of the queue: the wait is said all the same, once. */
-    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    /**
+     * A dig taken up by «продолжай» is the companion's own work, not a plan of the queue: the wait is said all the same, once, and the
+     * promise holds however long he digs (here over the runner's 20 seconds).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void aResumedDigSaysTheHandOverWaits(GameTestHelper h) {
+        longResumedDig(h, false);
+    }
+
+    /** The long wait is not for ever: «стой» drops the hand-over with the dig. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aStopDropsTheHandOverThatWaits(GameTestHelper h) {
+        longResumedDig(h, true);
+    }
+
+    /** 36 stones, «стой», «продолжай», «дай кирку» while he digs; {@code stopped}: «стой» again, 25 seconds into the wait. */
+    private static void longResumedDig(GameTestHelper h, boolean stopped) {
         CompanionEntity c = digger(h);
+        for (int x = 21; x < 24; x++) for (int z = 16; z < 26; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
         CompanionParkLink link = link(h, c);
-        link.submit(List.of(new PlannedAction("gather_stone", 0, 6)), "give-resumed", () -> false);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 36)), "give-resumed", () -> false);
         List<String> busy = new ArrayList<>();
-        long[] stoppedAt = {-1}, askedAt = {-1};
+        var give = CompanionLocalCommands.actions(route("дай мне кирку"));
+        long[] stoppedAt = {-1}, askedAt = {-1}, endedAt = {-1};
         int[] dug = {0};
         boolean[] resumed = {false};
-        CompletableFuture<?>[] gave = {null};
+        List<CompletableFuture<String>> gave = new ArrayList<>();
         h.onEachTick(() -> {
             if (stoppedAt[0] < 0) {
                 if (carried(c, Items.COBBLESTONE) < 2) return;
@@ -456,18 +472,52 @@ public final class CompanionGiveOrderTests {
                 resumed[0] = true;
                 dug[0] = carried(c, Items.COBBLESTONE);
                 link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "give-resumed-on", () -> false);
-            } else if (gave[0] == null) {
+            } else if (gave.isEmpty()) {
                 if (!c.isWorking() || carried(c, Items.COBBLESTONE) <= dug[0]) return;
                 askedAt[0] = h.getTick();
-                gave[0] = link.submit(CompanionLocalCommands.actions(route("дай мне кирку")), "give-resumed-ask", () -> false, null, busy::add);
-            } else if (h.getTick() - askedAt[0] >= 5) {
+                gave.add(link.submit(give, "give-resumed-ask", () -> false, null, busy::add));
+            } else if (h.getTick() - askedAt[0] >= 5 && endedAt[0] < 0) {
                 h.assertTrue(busy.equals(List.of("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.")), "Said over the resumed dig: " + busy);
+                if (stopped && h.getTick() - askedAt[0] >= 500) {
+                    h.assertTrue(!gave.getFirst().isDone() && c.isWorking(), "Not waiting 25 s later: " + gave.getFirst().getNow("") + " " + c.getLastTaskResult());
+                    endedAt[0] = h.getTick();
+                    link.cancelAll(false, false, true);
+                    command(h, c, "companion stay");
+                } else if (!stopped && gave.getFirst().isDone()) {
+                    String report = gave.getFirst().join();
+                    h.assertTrue(!c.isWorking(), "Answered while he still digs: «" + CompanionDialogue.summarize(give, report) + "», " + report);
+                    endedAt[0] = h.getTick();
+                }
             }
         });
         h.succeedWhen(() -> {
-            h.assertTrue(gave[0] != null && gave[0].isDone() && h.getTick() - askedAt[0] >= 5, "Still running: " + c.getLastTaskResult());
-            h.assertTrue(pickaxesGiven(h, c) == 1 && carried(c, Items.COBBLESTONE) == 6, "Not handed over after the dig: " + gave[0].join());
+            h.assertTrue(endedAt[0] >= 0 && h.getTick() - endedAt[0] >= (stopped ? 200 : 5), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(gave.getFirst().isDone(), "The hand-over is still waiting: " + c.getLastTaskResult());
+            if (stopped) {
+                h.assertTrue(!c.isWorking() && pickaxesGiven(h, c) == 0 && carried(c, Items.STONE_PICKAXE) + carried(c, Items.IRON_PICKAXE) == 2,
+                        "«Стой» did not drop it: " + gave.getFirst().join() + ", " + c.getStoredItemsSummary());
+            } else {
+                h.assertTrue(endedAt[0] - askedAt[0] > 20 * CompanionPlanRunner.IDLE_WAIT_SECONDS, "Too short a dig to prove it: " + (endedAt[0] - askedAt[0]));
+                h.assertTrue(pickaxesGiven(h, c) == 1 && carried(c, Items.STONE_PICKAXE) + carried(c, Items.IRON_PICKAXE) == 1 && carried(c, Items.COBBLESTONE) == 36,
+                        "Not handed over after the dig: " + gave.getFirst().join());
+            }
         });
+    }
+
+    /** Turned away twice, the refusal is heard as it is, whatever was asked: «не нашёл камня» while he digs stone is untrue. */
+    @GameTest(template = "empty")
+    public static void theBusyRefusalIsSpokenAsItIs(GameTestHelper h) {
+        List<PlannedAction> asked = List.of(new PlannedAction("give_items", 0, 1, "pickaxe"), new PlannedAction("gather_stone", 0, 6),
+                new PlannedAction("gather_wood", 0, 4), new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe"));
+        for (String deed : List.of("добычу камня (14 из 34)", "рубку дерева")) {
+            String refusal = "Погоди, доделаю " + deed + " — потом.";
+            for (PlannedAction action : asked) {
+                String spoken = CompanionDialogue.summarize(List.of(action),
+                        "Повтор шага: дождался конца предыдущей работы и начал снова.\nПлан остановлен: " + refusal);
+                h.assertTrue(refusal.equals(spoken), action.type() + " over «" + deed + "» is answered «" + spoken + "»");
+            }
+        }
+        h.succeed();
     }
 
     /** The player's own things, picked up at his death, are not «нет»: they go back once the player is near. */
