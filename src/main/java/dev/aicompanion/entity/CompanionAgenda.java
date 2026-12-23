@@ -15,6 +15,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
@@ -58,7 +60,7 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     private static final int SAFE_TICKS = 100, LEASE_TICKS = 100;
     /** A fight or a fire that does not let go for this long stops the goal: waiting longer would not change anything. */
-    private static final int PAUSE_LIMIT_TICKS = 20 * 60;
+    private static final int PAUSE_LIMIT_TICKS = 20 * 60, FOE_MEMORY_TICKS = 20 * 15;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
     /**
@@ -373,6 +375,13 @@ public final class CompanionAgenda {
         RUNS.clear(); LEASES.clear(); REQUESTS.clear();
     }
 
+    /** A foe that falls by his hand is progress in the fight, the one he was on or not (his sweep, one between two looks). */
+    static void foeFell(LivingEntity victim, Entity killer) {
+        if (!(victim instanceof Enemy) || !(killer instanceof CompanionEntity c) || c.getOwnerId() == null) return;
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        if (goal != null) goal.pausedTicks = 0;
+    }
+
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
         Run run = RUNS.get(owner);
         if (goal.companion != null && !goal.companion.equals(c.getUUID())) {
@@ -386,7 +395,13 @@ public final class CompanionAgenda {
         if (goal.companion == null) { goal.companion = c.getUUID(); data.setDirty(); }
         // The same companion loaded again (a reload, a chunk): the run waits on the work of an entity that is gone.
         if (run != null && run.entity != c.getId()) { cancelRun(owner, null); run = null; }
+        // A crowd cut down one by one is not a danger that never passes: with a foe he fought of late gone the minute starts over,
+        // whether he has turned to the next one or not. Turning between living ones starts nothing over.
+        long now = c.level().getGameTime();
+        if (goal.foes.keySet().removeIf(id -> !(c.level().getEntity(id) instanceof LivingEntity foe && foe.isAlive()))) goal.pausedTicks = 0;
+        goal.foes.values().removeIf(seen -> now - seen > FOE_MEMORY_TICKS);
         if (danger(c, player) && !ownsExpedition(run, c)) {
+            if (c.getTarget() instanceof Enemy && c.getTarget().isAlive()) goal.foes.put(c.getTarget().getId(), now);
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
