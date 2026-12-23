@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionFailureMessages;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
@@ -652,6 +653,43 @@ public final class CompanionSmeltAllTests {
         h.succeedWhen(() -> {
             done(h, companion);
             h.assertTrue(taken[0] && companion.didLastTaskSucceed() && companion.getLastTaskResult().contains(said), companion.getLastTaskResult());
+        });
+    }
+
+    /** «Сплавь всё железо и золото» with no iron: the gold is smelted and the missing one is said; refused only with neither carried. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_one_absent", timeoutTicks = 4800)
+    public static void aMissingThingDoesNotStopTheOthers(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_GOLD, 3)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("сплавь всё железо и золото", "Олег"));
+        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-one-absent", () -> false));
+        List<CompletableFuture<CompanionPlanRunner.Outcome>> neither = new ArrayList<>();
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome.isDone(), "Still running: " + companion.getLastTaskResult());
+            String report = outcome.join().report(), said = CompanionDialogue.summarize(plan, report);
+            h.assertTrue(count(companion, Items.GOLD_INGOT) == 3 && count(companion, Items.RAW_GOLD) == 0, "The gold: " + companion.getStoredItemsSummary() + " " + report);
+            h.assertTrue(outcome.join().skipped().isEmpty() && !report.contains("План остановлен"), report);
+            h.assertTrue(said.startsWith("Готово") && said.endsWith("У меня нет «" + name(Items.RAW_IRON) + "» для печи."), "Said: " + said);
+            if (neither.isEmpty()) neither.add(CompanionPlanRunner.run(plan,
+                    new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-neither", () -> false)));
+            h.assertTrue(neither.getFirst().isDone(), "Second plan still running");
+            h.assertTrue(neither.getFirst().join().report().contains("План остановлен: У меня нет «" + name(Items.RAW_GOLD) + "»"), neither.getFirst().join().report());
+        });
+    }
+
+    /** From the spoken words to the bag: the thing told to be left is raw in the bag and in no furnace. */
+    @GameTest(template = "tall_tree", batch = "smelt_all_spoken", timeoutTicks = 4800)
+    public static void theThingToldToBeLeftStaysRaw(GameTestHelper h) {
+        CompanionEntity companion = setup(h, Blocks.BLAST_FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 3)); companion.setItem(1, new ItemStack(Items.RAW_GOLD, 2));
+        companion.setItem(2, new ItemStack(Items.RAW_COPPER, 4)); companion.setItem(3, new ItemStack(Items.COAL, 3));
+        var plan = CompanionLocalCommands.actions(CompanionLocalCommands.route("сплавь всё железо и золото, медь не трогай", "Олег"));
+        var outcome = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smelt-all-spoken", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(outcome.isDone(), "Still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.IRON_INGOT) == 3 && count(companion, Items.GOLD_INGOT) == 2, outcome.join().report());
+            h.assertTrue(count(companion, Items.RAW_COPPER) == 4 && count(companion, Items.COPPER_INGOT) == 0
+                    && inFurnaces(h, Items.RAW_COPPER) == 0, "The copper: " + companion.getStoredItemsSummary());
         });
     }
 

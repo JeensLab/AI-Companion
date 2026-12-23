@@ -158,9 +158,11 @@ public final class CompanionMineAllEndTests {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         setWork(companion, "woodAttempts", 2);
+        setWork(companion, "orePickaxeAttempts", 3);
         h.succeedWhen(() -> {
             done(h, companion);
             h.assertTrue(Integer.valueOf(0).equals(work(companion, "woodAttempts")), "Wood trips still counted: " + work(companion, "woodAttempts"));
+            h.assertTrue(Integer.valueOf(0).equals(work(companion, "orePickaxeAttempts")), "Pickaxe tries still counted: " + work(companion, "orePickaxeAttempts"));
         });
     }
 

@@ -233,9 +233,13 @@ public final class CompanionPlanRunner {
         return port.state(action).thenCompose(now -> {
             List<PlannedAction> later = run.plan.subList(index + 1, run.plan.size());
             Verdict judged = decide(action, attempt, before, now, later, retried, run.recoveries, port.cancelled());
-            Verdict verdict = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
-                    && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports)
-                    ? new Verdict(Decision.CONTINUE, null, "no_ore_of_this_kind") : judged;
+            // «Сплавь всё железо и золото» with no iron carried: the gold is smelted all the same; refused only when none of them is.
+            boolean noneOfThis = judged.decision() == Decision.STOP && parked.status() == Status.SHORTAGE && wholeSmelt(action)
+                    && ++run.absent < run.plan.stream().filter(CompanionPlanRunner::wholeSmelt).count();
+            // So with «всю руду»: a kind with no ore in sight or no room for it does not stop the others.
+            boolean noneOfOre = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
+                    && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports);
+            Verdict verdict = noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
             if (verdict.decision() == Decision.PARK) {
                 PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                 boolean inChain = run.obtain != null && index < run.obtainEnd;
@@ -348,6 +352,10 @@ public final class CompanionPlanRunner {
         });
     }
 
+    private static boolean wholeSmelt(PlannedAction step) {
+        return "smelt_items".equals(step.type()) && step.count() == PlannedAction.WHOLE_STOCK;
+    }
+
     private static long batchOf(Attempt parked) {
         return parked.result().evidence() == null ? 0 : parked.result().evidence().workId();
     }
@@ -361,7 +369,7 @@ public final class CompanionPlanRunner {
      * {@code smelt}: the step that loaded that batch, or was collecting it.
      */
     private static void keepRest(Run run, int from, long batch, PlannedAction smelt) {
-        boolean everything = from < run.plan.size() && "smelt_items".equals(run.plan.get(from).type()) && run.plan.get(from).count() == PlannedAction.WHOLE_STOCK;
+        boolean everything = from < run.plan.size() && wholeSmelt(run.plan.get(from));
         if (run.rest != null || run.plan.size() < 2 && run.obtain == null && !run.fromRest && !everything) return;
         List<PlannedAction> rest = new ArrayList<>();
         if (batch > 0) rest.add(collectLater(batch, smelt));
@@ -639,6 +647,8 @@ public final class CompanionPlanRunner {
         /** Given-up obtain_item orders and the later steps skipped with them. */
         final List<PlannedAction> dropped = new ArrayList<>();
         int recoveries;
+        /** «Всё» smelts of this plan that found nothing of theirs carried. */
+        int absent;
         boolean cancelled;
         /** The obtain_item being run, where its unfinished steps end in the plan, and what the replan after the last step must know. */
         PlannedAction obtain;

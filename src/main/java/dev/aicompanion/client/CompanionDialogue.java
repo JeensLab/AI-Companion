@@ -333,7 +333,7 @@ public final class CompanionDialogue {
         List<String> parts = new java.util.ArrayList<>();
         List<String> stored = new java.util.ArrayList<>();
         int storeAt = -1;
-        boolean kinds = CompanionOreReport.manyKinds(steps);
+        String kinds = CompanionOreReport.allKinds(steps);
         for (PlannedAction step : steps) {
             if ("store_items".equals(step.type()) && step.item().contains(":")) {
                 if (storeAt < 0) { storeAt = parts.size(); parts.add(""); }
@@ -341,7 +341,7 @@ public final class CompanionDialogue {
                 if (!stored.contains(name)) stored.add(name);
                 continue;
             }
-            String said = kinds && CompanionOreReport.forAll(step) ? "добыть руду (всё, что вижу)" : describe(step);
+            String said = kinds != null && CompanionOreReport.forAll(step) ? kinds : describe(step);
             if (!parts.contains(said)) parts.add(said);
         }
         if (storeAt >= 0) parts.set(storeAt, "сложить в сундук " + String.join(", ", stored));
@@ -662,7 +662,7 @@ public final class CompanionDialogue {
             // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
             if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             // «Всю руду» names no kind: the last one that gave nothing is not the whole answer.
-            if (CompanionOreReport.manyKinds(actions) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
+            if (CompanionOreReport.toldByKind(actions, report) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
             String partial = partialGather(actions, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
@@ -717,8 +717,9 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
             // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
-            var burnt = Pattern.compile("\\d+ ушло на растопку\\.").matcher(report);
-            return "Готово, переплавил и забрал из печи." + (burnt.find() ? " " + burnt.group() : "");
+            // So is a thing of his «всё» he had none of, the others smelted.
+            var said = Pattern.compile("\\d+ ушло на растопку\\.|У меня нет (?:«[^»]*» для печи|сырого мяса, жарить нечего)\\.").matcher(report);
+            return "Готово, переплавил и забрал из печи." + said.results().map(found -> " " + found.group()).distinct().collect(java.util.stream.Collectors.joining());
         }
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         if (ore.isPresent()) {

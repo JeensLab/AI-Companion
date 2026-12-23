@@ -142,6 +142,48 @@ public final class CompanionMineAllTests {
         });
     }
 
+    /** No room for one kind of «всю руду»: the kinds that still fit are mined, and he says what he got and what stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aFullBagForOneKindDoesNotStopTheOthers(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        List<BlockPos> iron = face(h, 2, 2, 11, 13), copper = face(h, Blocks.COPPER_ORE, 2, 2, 15, 16),
+                lapis = face(h, Blocks.LAPIS_ORE, 2, 2, 19, 20);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
+        companion.setItem(1, new ItemStack(Items.LAPIS_LAZULI, 10));
+        for (int slot = 2; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        PlannedAction[] steps = {all("iron"), all("copper"), all("lapis")};
+        var plan = plan(h, companion, steps);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = plan.join().report();
+            h.assertTrue(!report.contains("План остановлен") && lapis.stream().allMatch(ore -> h.getBlockState(ore).isAir()), "Report: " + report);
+            h.assertTrue(copper.stream().allMatch(ore -> h.getBlockState(ore).is(Blocks.COPPER_ORE))
+                    && iron.stream().filter(ore -> h.getBlockState(ore).isAir()).count() == 2, "Wrong ore taken: " + report);
+            String heard = CompanionDialogue.summarize(List.of(steps), report);
+            h.assertTrue("Готово, накопал железа и лазурита: 4 блока руды. Сумка забита, остальную оставил.".equals(heard), "Heard: " + heard);
+        });
+    }
+
+    /** No room for the first kind and none of the second in sight: the refusal still names the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aFullBagIsSaidWhenTheOtherKindIsNotThere(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        face(h, 2, 2, 14, 16);
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        PlannedAction[] steps = {all("iron"), all("coal")};
+        var plan = plan(h, companion, steps);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = plan.join().report();
+            String heard = CompanionDialogue.summarize(List.of(steps), report);
+            h.assertTrue(report.contains("План остановлен") && heard.contains("Сумка забита") && heard.contains("Угля не нашёл."), heard + " | " + report);
+        });
+    }
+
     /** «Ко мне» in the middle: the rest put aside is still all of it, through a save and a load too. */
     @GameTest(template = "tall_tree", timeoutTicks = 3600)
     public static void anOrderForAllPutAsideResumesAsAll(GameTestHelper h) {
@@ -175,6 +217,38 @@ public final class CompanionMineAllTests {
             h.assertTrue(stage[0] == 2, "Not reloaded yet");
             done(h, current[0]);
             h.assertTrue(count(current[0], Items.RAW_IRON) == ores.size(), count(current[0], Items.RAW_IRON) + " of " + ores.size() + " | " + current[0].getLastTaskResult());
+            // The blocks mined before the save are counted with the rest.
+            h.assertTrue(current[0].getLastTaskResult().startsWith("Добыл " + ores.size() + " блок"), "Count: " + current[0].getLastTaskResult());
+        });
+    }
+
+    /** Put aside and resumed, and nothing of the resumed part reaches the bag: said so, whatever the first part brought. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void aLostDropOfAResumedOrderForAllIsNotDone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        List<BlockPos> ores = face(h, 2, 2, 11, 21);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
+        int[] stage = {0};
+        long[] order = {0};
+        h.onEachTick(() -> {
+            if (stage[0] == 0 && count(companion, Items.RAW_IRON) >= 1 && ores.stream().anyMatch(ore -> !h.getBlockState(ore).isAir())
+                    && companion.parkWork(false)) stage[0] = 1;
+            else if (stage[0] == 1 && !companion.isWorking() && CompanionEvents.executeAction(player, "goal_resume", "", 1).success()) {
+                stage[0] = 2;
+                order[0] = companion.activeWorkId();
+            } else if (stage[0] == 2) {
+                for (var drop : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(12)))
+                    if (drop.getItem().is(Items.RAW_IRON)) drop.discard();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stage[0] == 2, "Not resumed: " + stage[0] + " " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(order[0]);
+            h.assertTrue(result != null && !result.success() && result.message().contains("Выпавшее не достал"), "Result: " + result);
+            h.assertTrue(ores.stream().allMatch(ore -> h.getBlockState(ore).isAir()), "Ore left: " + result);
         });
     }
 
@@ -289,11 +363,14 @@ public final class CompanionMineAllTests {
     public static void noKindInSightIsStillARefusal(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        var plan = plan(h, companion, all("iron"), all("coal"));
+        PlannedAction[] steps = {all("iron"), all("coal"), all("copper"), all("lapis")};
+        var plan = plan(h, companion, steps);
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             String report = plan.join().report();
-            h.assertTrue(report.contains("План остановлен: Добыл 0 блоков «угольная руда»") && report.contains("«железная руда»"), "Report: " + report);
+            h.assertTrue(report.contains("План остановлен: Добыл 0 блоков «лазуритовая руда»") && report.contains("«железная руда»"), "Report: " + report);
+            String heard = CompanionDialogue.summarize(List.of(steps), report);
+            h.assertTrue("Не нашёл руды поблизости.".equals(heard), "Heard: " + heard);
         });
     }
 
@@ -447,6 +524,12 @@ public final class CompanionMineAllTests {
         h.assertTrue(CompanionServerPlanPort.limitSeconds(all) == 0, "The plan cuts an order for all after " + CompanionServerPlanPort.limitSeconds(all) + " s");
         String told = CompanionDialogue.describeAll(List.of(all));
         h.assertTrue(!told.contains("0") && told.contains("всё"), "Described as «" + told + "»");
+        List<PlannedAction> butCoal = List.of(all("iron"), all("copper"), all("lapis"), all("gold"), all("redstone"), all("diamond"),
+                all("emerald"), all("quartz"));
+        h.assertTrue("добыть руду (всё, что вижу, кроме угля)".equals(CompanionDialogue.describeAll(butCoal)), CompanionDialogue.describeAll(butCoal));
+        List<PlannedAction> every = new ArrayList<>(butCoal);
+        every.add(all("coal"));
+        h.assertTrue("добыть руду (всё, что вижу)".equals(CompanionDialogue.describeAll(every)), CompanionDialogue.describeAll(every));
         String water = CompanionDialogue.describeAll(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")));
         h.assertTrue(!water.contains("0"), "Described as «" + water + "»");
         h.succeed();

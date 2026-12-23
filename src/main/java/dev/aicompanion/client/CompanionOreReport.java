@@ -4,11 +4,13 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionOre;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** What the reports of ore steps mean (ticket 52): why nothing more was dug, and the kinds of «всю руду» that gave nothing. */
 final class CompanionOreReport {
@@ -21,12 +23,31 @@ final class CompanionOreReport {
     /** «Добудь всю руду»: so many kinds that they are not told one by one. */
     static boolean manyKinds(List<PlannedAction> steps) { return steps.stream().filter(CompanionOreReport::forAll).count() > 3; }
 
+    /** «Всю руду» told as one, with the kinds it leaves out; null when fewer are ordered than left out: those are told one by one. */
+    static String allKinds(List<PlannedAction> steps) {
+        var named = steps.stream().filter(CompanionOreReport::forAll).map(step -> CompanionOre.Kind.of(step.item())).distinct().toList();
+        var left = Arrays.stream(CompanionOre.Kind.values()).filter(kind -> !named.contains(kind)).map(kind -> kind.genitive).toList();
+        if (named.size() <= left.size()) return null;
+        return "добыть руду (всё, что вижу" + (left.isEmpty() ? ")" : ", кроме " + String.join(", ", left) + ")");
+    }
+
+    /** The line of an ore step that got nothing for want of room (CompanionOreMining). */
+    private static boolean noRoom(String line) { return line.contains("В сумке нет места для добычи"); }
+
+    /**
+     * Whether a stopped plan is told from all its lines and not from the last one: «всю руду» names no kind, and the full bag an
+     * earlier kind met is not lost behind a later one that was not in sight.
+     */
+    static boolean toldByKind(List<PlannedAction> steps, String report) {
+        return manyKinds(steps) || steps.stream().anyMatch(CompanionOreReport::forAll) && report.lines().anyMatch(CompanionOreReport::noRoom);
+    }
+
     /**
      * «Всю руду» is an order for each kind: one that gave nothing does not stop the plan while another kind is still to come or has
      * already brought ore. {@code reports}: the lines of the steps before, a null where one is still awaited.
      */
     static boolean oneKindGaveNothing(PlannedAction action, CompanionActionResult result, List<PlannedAction> later, List<String> reports) {
-        return forAll(action) && (result.message().startsWith("Добыл 0 блоков «") || noIronFor(result.message()) != null)
+        return forAll(action) && (result.message().startsWith("Добыл 0 блоков «") || noRoom(result.message()) || noIronFor(result.message()) != null)
                 && (later.stream().anyMatch(CompanionOreReport::forAll) || reports.stream().anyMatch(CompanionOreReport::broughtOre));
     }
 
@@ -59,10 +80,11 @@ final class CompanionOreReport {
     /** The spoken end of a plan with an order for all the ore that went through: what was dug, why nothing more, what gave nothing. */
     static String ofAll(String report) {
         int blocks = 0;
-        boolean noMore = false;
+        boolean noMore = false, full = false;
         Set<String> mined = new LinkedHashSet<>(), reasons = new LinkedHashSet<>();
         List<String> missing = new ArrayList<>(), unseen = new ArrayList<>();
         for (String line : report.split("\n")) {
+            full |= noRoom(line);
             var unmade = noIronFor(line);
             if (unmade != null) { missing.add("Для " + unmade.genitive + " нужна железная кирка, а железа я не набрал."); continue; }
             var dug = DUG.matcher(line);
@@ -91,6 +113,9 @@ final class CompanionOreReport {
         // «Всю руду» names no kind: many of them not seen are said together.
         if (unseen.size() > 2) unseen = List.of(blocks == 0 && missing.isEmpty() ? "Не нашёл руды поблизости." : "Другой руды не нашёл.");
         missing.addAll(unseen);
+        // A kind that got nothing for want of room has no count of its own to say it with.
+        if (full && blocks > 0) reasons.add("Сумка забита, остальную оставил.");
+        else if (full) missing.addFirst("Сумка забита, нужно освободить место.");
         if (blocks == 0) return (missing.isEmpty() ? "С рудой закончил." : String.join(" ", missing)) + still;
         String what = String.join(" и ", mined);
         List<String> spoken = new ArrayList<>();

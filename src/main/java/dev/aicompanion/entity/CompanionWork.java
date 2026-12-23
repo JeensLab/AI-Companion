@@ -610,10 +610,10 @@ public final class CompanionWork {
             }
             case "smelt_items" -> {
                 smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
-                if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.failed("У меня нет сырого мяса, жарить нечего.");
+                if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.shortage("У меня нет сырого мяса, жарить нечего.");
                 if (smelt == null) return CompanionActionResult.failed("Это в печи не переплавляется: в рецептах мира такой плавки нет.");
                 int carried = CompanionSmelting.count(items.carriedItems(), smelt.input());
-                if (carried == 0) return CompanionActionResult.failed("У меня нет «" + new ItemStack(smelt.input()).getHoverName().getString() + "» для печи.");
+                if (carried == 0) return CompanionActionResult.shortage("У меня нет «" + new ItemStack(smelt.input()).getHoverName().getString() + "» для печи.");
                 // Like a player: what is in the bag goes in; a shortfall is said at the end, not hidden.
                 whole = count == WHOLE_STOCK;
                 smeltAll = whole || count == ALL_CARRIED;
