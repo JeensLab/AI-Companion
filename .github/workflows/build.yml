@@ -104,7 +104,7 @@ jobs:
             local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
             local rc=0
             ./gradlew runGameTestServer -PgameTestMethods=twoHoursForestToolsStorageAndReturningPlayer,ninetyMinutesCaveFoodOreLightAndChangingPassage,hundredMinutesFullBagOrdersCancellationAndReloads --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | grep -q "All 3 required tests passed" && [ "$rc" -eq 0 ]
+            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc" 3
           }
           run_long || { echo "::warning::the long scenarios failed once, retrying"; rm -rf run/world; run_long; }
       - name: Upload endurance log
@@ -147,7 +147,7 @@ jobs:
             local from=$(( $( [ -f "$log" ] && wc -l < "$log" || echo 0 ) + 1 ))
             local rc=0
             ./gradlew runGameTestShard${{ matrix.shard }} -PgameTestShards=${{ strategy.job-total }} --console=plain 2>&1 | tee -a "$log" || rc=$?
-            tail -n +"$from" "$log" | grep -Eq "All ([0-9]+ )?required tests passed" && [ "$rc" -eq 0 ]
+            tail -n +"$from" "$log" | python3 scripts/check-gametest-attempt.py "$rc"
           }
           run_shard || { echo "::warning::GameTests shard ${{ matrix.shard }} failed once, retrying"; rm -rf "run/shard-${{ matrix.shard }}/world" "run/shard-${{ matrix.shard }}/logs/latest.log"; run_shard; }
       - name: Upload shard log
