@@ -110,8 +110,15 @@ final class CompanionPortals {
         BlockPos taken = portalNear(level, playerSeen);
         playerSeen = null;
         // Dead, or sent by a command: there is no way to walk after him.
-        if (taken == null || c.autonomy.staysAtWork() || !c.following && !c.protecting) return;
-        if (c.busyForOrders()) { tell(owner, "Закончу начатое и останусь здесь. Позови через /companion summon."); return; }
+        if (taken == null) return;
+        if (c.busyForOrders()) {
+            // The promise holds only while his chunks and this world are kept (CompanionChunks).
+            // A mine holds its own chunks, and a forced chunk keeps the world awake whatever the switch says.
+            tell(owner, (CompanionErrand.holdsChunks(c, level) || CompanionChunkTicket.holds(c) ? "Закончу начатое и останусь здесь."
+                    : "«Работа вдали от игрока» выключена: без тебя я здесь остановлюсь, и начатое может прерваться.") + " Позови через /companion summon.");
+            return;
+        }
+        if (c.autonomy.staysAtWork() || !c.following && !c.protecting) return;
         if (c.blockPosition().distSqr(taken) > WALKS_FROM * WALKS_FROM) { tell(owner, "Я слишком далеко от портала. Позови через /companion summon."); return; }
         // As on «иди за мной»: what he did here stays here, a long goal waits for «продолжай».
         c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow"); CompanionAgenda.playerOrder(owner, c, "follow");

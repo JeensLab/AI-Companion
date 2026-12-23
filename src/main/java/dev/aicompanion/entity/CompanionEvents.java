@@ -324,11 +324,11 @@ public final class CompanionEvents {
         if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
-    /** «Продолжай»: a long goal first, then the pickaxe order, then the dig that an urgent order put aside. */
-    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion) {
-        CompanionActionResult resumed = CompanionAgenda.resume(player, companion);
+    /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
+    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
+        CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
-        CompanionActionResult back = companion.goals().outstanding() ? null : companion.parked.resume();
+        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resume();
         return back != null ? back : companion.goals().resume();
     }
 
@@ -365,12 +365,9 @@ public final class CompanionEvents {
         }
         if (CompanionBoatCrossing.TURN.equals(action)) return CompanionBoatCrossing.turn(player, item, count, slot, location);
         CompanionEntity companion = resolveCanonical(player, true);
-        // On the errand in the Nether the plan's own steps reach him there with the player in the overworld (CompanionErrand); any other order is answered there.
-        if (companion != null && companion.level() != player.level() && companion.errand.away() && !companion.errand.runs(action)) return companion.errand.orderAway(action);
-        if (companion == null || companion.level() != player.level() && !companion.errand.runs(action)) {
-            dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", "companion_unloaded_or_other_dimension");
-            return CompanionActionResult.failed("Компаньон не загружен рядом с тобой.");
-        }
+        // Said from another world than his: only what needs no player near him is done.
+        CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
+        if (away != null) return away;
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
@@ -452,7 +449,7 @@ public final class CompanionEvents {
             case "goal_pickaxes" -> CompanionAgenda.working(player)
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
-            case "goal_resume" -> resumeGoalOrParked(player, companion);
+            case "goal_resume" -> resumeGoalOrParked(player, companion, item.equals("long"));
             case "goal_cancel" -> {
                 CompanionActionResult cancelled = CompanionAgenda.cancel(player, companion);
                 if (cancelled != null) yield cancelled;
@@ -719,7 +716,7 @@ public final class CompanionEvents {
         var data = owner.getPersistentData();
         if (data.hasUUID(CANONICAL_COMPANION) && data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) data.remove(CANONICAL_COMPANION);
         owner.sendSystemMessage(Component.literal(companion.getName().getString() + " погиб на " + where
-                + (dropped ? ". Все его вещи выпали там и не пропадут — их можно забрать." : ".")
+                + CompanionDeathTrip.fellNote(companion.level(), companion.blockPosition(), dropped)
                 + " Через " + RETURN_TICKS / 20 + " секунд он вернётся к тебе."));
     }
 
@@ -783,7 +780,7 @@ public final class CompanionEvents {
         CompanionEntity companion = spawnFor(player, player.serverLevel());
         if (companion != null && returning) {
             companion.inheritMemory(memorial.returned(player.getUUID()));
-            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой. Вещи, что были у него, лежат там, где он погиб."));
+            player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой."));
         }
         return companion;
     }
