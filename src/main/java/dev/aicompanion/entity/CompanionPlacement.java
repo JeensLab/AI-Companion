@@ -90,7 +90,7 @@ final class CompanionPlacement {
         return craftFromBag(requestedItemId, requestedCount, gridCell, null);
     }
 
-    private CompanionActionResult craftFromBag(String requestedItemId, int requestedCount, boolean gridCell, CompanionCrafting.Plan ready) {
+    CompanionActionResult craftFromBag(String requestedItemId, int requestedCount, boolean gridCell, CompanionCrafting.Plan ready) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return CompanionActionResult.failed("Крафт доступен только в загруженном мире.");
         BlockPos cutter = inReach(Blocks.STONECUTTER);
         java.util.List<ItemStack> bag = new java.util.ArrayList<>(c.companionInventory);
@@ -140,7 +140,7 @@ final class CompanionPlacement {
     }
 
     private CompanionActionResult recordCraftResult(CompanionActionResult result) {
-        return c.sleep.preparingAutomatically() ? result : recordActionResult(result);
+        return c.sleep.preparingAutomatically() || c.work.crafting.whole.running() ? result : recordActionResult(result);
     }
 
     public CompanionActionResult placeBlockResult(String requestedBlockId) {

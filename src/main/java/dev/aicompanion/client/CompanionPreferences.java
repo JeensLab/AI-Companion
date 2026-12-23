@@ -110,6 +110,7 @@ public final class CompanionPreferences {
                 CompanionEvents.setSleep(companion, OpenRouterConfig.SLEEP.get(), OpenRouterConfig.SLEEP_WITH_PLAYER.get());
                 companion.setFenceGates(OpenRouterConfig.FENCE_GATES.get());
                 companion.setBuildWay(OpenRouterConfig.BUILD_WAY.get());
+                dev.aicompanion.entity.CompanionIronDoors.setOn(companion, OpenRouterConfig.IRON_DOORS.get());
                 CompanionEvents.setRoomEntry(companion, OpenRouterConfig.ROOM_ENTRY.get());
                 dev.aicompanion.entity.CompanionMakeRoom.setOn(companion, OpenRouterConfig.MAKE_ROOM.get());
                 companion.setHighGround(OpenRouterConfig.HIGH_GROUND.get());

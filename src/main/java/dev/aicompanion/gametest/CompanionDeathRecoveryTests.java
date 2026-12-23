@@ -564,30 +564,113 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** Another dimension is crossed only for a place that is really dear, and only when there is a portal to cross by. */
+    /** Things in another dimension: he does not go there alone, he tells the player once where they lie and keeps the place. */
     @GameTest(template = "empty")
-    public static void anotherDimensionNeedsAPortalAndAWorthwhilePlace(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
-        BlockPos place = c.blockPosition();
-        var dear = stack(h, place, new ItemStack(Items.DIAMOND, 4));
-        var cheap = stack(h, place.offset(2, 0, 0), new ItemStack(Items.IRON_INGOT, 2));
-        var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place, 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
-        store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place.offset(0, 0, 2), 8, 1, CompanionDeathSpots.manifestOf(List.of(cheap)));
-        h.assertTrue(!c.deathTrip.begin(), "He set out across dimensions with no portal");
-        h.assertTrue(store.all(c.getOwnerId()).size() == 1,
-                "A dear place across dimensions was forgotten without a portal: " + store.all(c.getOwnerId()));
+    public static void thingsInAnotherDimensionAreToldOfAndNotWalkedTo(GameTestHelper h) {
+        var lines = java.util.Map.of(Level.NETHER, "Мои вещи остались в Незере, пойдём — заберу.",
+                Level.END, "Мои вещи остались в Крае, пойдём — заберу.");
+        for (var dimension : List.of(Level.NETHER, Level.END)) {
+            CompanionEntity c = spawn(h);
+            settle(c);
+            yard(h, c, 8);
+            // A portal at his side changes nothing: it is the player's to decide.
+            h.getLevel().setBlock(c.blockPosition().offset(3, 0, 0), Blocks.NETHER_PORTAL.defaultBlockState(), 2);
+            BlockPos far = new BlockPos(6000, 64, 6000);
+            var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+            var store = CompanionDeathSpots.get(h.getLevel().getServer());
+            UUID spotId = UUID.randomUUID();
+            store.died(c.getOwnerId(), spotId, dimension, far, 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+            store.died(c.getOwnerId(), UUID.randomUUID(), dimension, far.offset(0, 0, 2), 8, 1, CompanionDeathSpots.manifestOf(List.of(dear)));
+            h.assertTrue(!c.deathTrip.begin(), "He set out for another dimension by himself");
+            h.assertTrue(c.deathTrip.lastLine().equals(lines.get(dimension)), "He did not say where his things are: " + c.deathTrip.lastLine());
+            h.assertTrue(store.all(c.getOwnerId()).stream().map(CompanionDeathSpots.Spot::id).toList().equals(List.of(spotId)),
+                    "Only the dear place is to be kept: " + store.all(c.getOwnerId()));
+            h.assertTrue(store.byId(c.getOwnerId(), spotId).attempts() == 0, "Telling of the place spent a try of it");
+            int said = c.autonomyLineSerial();
+            h.assertTrue(!c.deathTrip.begin() && c.autonomyLineSerial() == said, "He tells of the same place again");
+            h.getLevel().setBlock(c.blockPosition().offset(3, 0, 0), Blocks.AIR.defaultBlockState(), 2);
+            c.discard();
+            dear.discard();
+        }
         h.succeed();
     }
 
-    /**
-     * The crossing is both ways: a place in the Overworld is kept while he stands in the Nether, and walked back to
-     * through the portal at hand. Only a place in the End, which needs its own portal, is forgotten.
-     */
+    /** With things here too he goes for those first; the line about the others waits its turn, and a new body does not repeat it. */
+    @GameTest(template = "empty")
+    public static void theLineAboutAnotherDimensionIsNotLostNorRepeated(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        yard(h, c, 8);
+        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        UUID far = UUID.randomUUID();
+        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        BlockPos place = c.blockPosition().offset(6, 0, 0);
+        UUID here = place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        h.assertTrue(c.deathTrip.begin() && c.deathTrip.lastLine().equals("Иду за вещами №2."), "He did not go for the things here: " + c.deathTrip.lastLine());
+        h.assertTrue(!store.told(far), "The line about the Nether was spent under another one");
+        store.taken(c.getOwnerId(), here);
+        // What he is after a death, a portal or an unload: a new entity of the same owner.
+        for (String line : new String[] {"Мои вещи остались в Незере, пойдём — заберу.", ""}) {
+            var again = new CompanionEntity(AICompanionMod.COMPANION.get(), h.getLevel());
+            again.moveTo(c.getX(), c.getY(), c.getZ(), 0, 0);
+            again.setOwnerId(c.getOwnerId());
+            h.assertTrue(!again.deathTrip.begin() && again.deathTrip.lastLine().equals(line), "«" + line + "» expected: " + again.deathTrip.lastLine());
+        }
+        h.succeed();
+    }
+
+    /** A line said out of earshot never reaches the player: it waits for him, and is said once. */
     @GameTest(template = "empty", timeoutTicks = 400)
-    public static void anOverworldPlaceIsCrossedBackToFromTheNether(GameTestHelper h) {
+    public static void aPlayerOutOfEarshotIsToldOnHisReturn(GameTestHelper h) { toldOnce(h, 192); }
+
+    /** The counter-case: a player at his side is told at once, and once. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aPlayerAtHisSideIsToldAtOnce(GameTestHelper h) { toldOnce(h, 4); }
+
+    private static void toldOnce(GameTestHelper h, int away) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        yard(h, c, 8);
+        c.setFollowing(false);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        Vec3 home = c.position().add(-4, 0, 0);
+        owner.teleportTo(home.x + 4 - away, home.y, home.z);
+        var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+        var store = CompanionDeathSpots.get(h.getLevel().getServer());
+        UUID far = UUID.randomUUID();
+        store.died(c.getOwnerId(), far, Level.NETHER, new BlockPos(6000, 64, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        String line = "Мои вещи остались в Незере, пойдём — заберу.";
+        int[] heard = {0, 0}; // in earshot, out of it
+        int[] serial = {c.autonomyLineSerial()};
+        Runnable listen = () -> {
+            if (c.autonomyLineSerial() == serial[0]) return;
+            serial[0] = c.autonomyLineSerial();
+            if (c.autonomyLine().equals(line)) heard[c.distanceTo(owner) <= 32 ? 0 : 1]++;
+        };
+        h.onEachTick(listen);
+        c.deathTrip.begin();
+        listen.run();
+        h.startSequence()
+                .thenExecuteAfter(225, () -> {
+                    owner.teleportTo(home.x, home.y, home.z);
+                    c.deathTrip.begin();
+                    listen.run();
+                })
+                .thenExecuteAfter(50, () -> {
+                    h.assertTrue(heard[0] == 1 && heard[1] == 0, "Lines in earshot " + heard[0] + ", out of it " + heard[1]);
+                    h.assertTrue(store.told(far), "The place is not marked as told of");
+                    store.taken(c.getOwnerId(), far);
+                    h.assertTrue(!store.told(far), "The mark outlived the place");
+                    c.discard();
+                    dear.discard();
+                })
+                .thenSucceed();
+    }
+
+    /** In the Nether without the player: the place in the Overworld is kept, and the line is not spent on nobody. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void withoutThePlayerHeSaysNothing(GameTestHelper h) {
         CompanionEntity c = spawn(h);
         settle(c);
         yard(h, c, 8);
@@ -595,48 +678,19 @@ public final class CompanionDeathRecoveryTests {
         var item = stack(h, place, new ItemStack(Items.DIAMOND, 4));
         UUID spotId = place(h, c, place, 40, item);
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
-        h.assertTrue(nether != null, "No Nether to test with");
-        // Him in the Nether, his place in the Overworld: far from every portal another test lit, so no crossing is at hand.
         BlockPos away = new BlockPos(2000, 64, 2000);
         nether.setBlockAndUpdate(away.below(), Blocks.NETHERRACK.defaultBlockState());
-        // The world outlives a test: the portal this test lit last time is put out, so the first look has none at hand.
-        nether.setBlockAndUpdate(away.offset(2, 0, 0), Blocks.AIR.defaultBlockState());
-        nether.setBlockAndUpdate(away.offset(2, 1, 0), Blocks.AIR.defaultBlockState());
         nether.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(away), 1, away);
         var inNether = new CompanionEntity(AICompanionMod.COMPANION.get(), nether);
         inNether.moveTo(away.getX() + .5, away.getY(), away.getZ() + .5, 0, 0);
         inNether.setOwnerId(c.getOwnerId());
         nether.addFreshEntity(inNether);
-        h.assertTrue(inNether.level() == nether, "He is not in the Nether: " + inNether.level().dimension().location());
-        h.assertTrue(!inNether.deathTrip.begin(), "He set out with no portal at hand");
-        h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) != null,
-                "An Overworld place was forgotten because he stood in the Nether");
-        // A portal of his own: the way back is walked, and the place across the worlds is what he goes for.
-        nether.setBlockAndUpdate(away.offset(2, 0, 0), Blocks.NETHER_PORTAL.defaultBlockState());
-        nether.setBlockAndUpdate(away.offset(2, 1, 0), Blocks.NETHER_PORTAL.defaultBlockState());
-        h.assertTrue(inNether.deathTrip.begin(), "He did not set out through the portal at hand");
-        h.assertTrue(inNether.deathTrip.dimension().equals(Level.OVERWORLD),
-                "He set out for another place: " + inNether.deathTrip.dimension().location());
-        h.assertTrue(inNether.deathTrip.lastLine().equals("Иду за вещами №1 через портал."),
-                "He did not say he was crossing, with the place's number: " + inNether.deathTrip.lastLine());
-        h.succeed();
-    }
-
-    /** A place in the End is forgotten: it needs a portal of its own, and no walk crosses to it on foot. */
-    @GameTest(template = "empty")
-    public static void aPlaceInTheEndIsForgotten(GameTestHelper h) {
-        CompanionEntity c = spawn(h);
-        settle(c);
-        yard(h, c, 8);
+        h.assertTrue(!inNether.deathTrip.begin() && inNether.deathTrip.lastLine().isEmpty(),
+                "He set out or spoke to nobody: " + inNether.deathTrip.lastLine());
         var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        var item = stack(h, c.blockPosition().offset(4, 0, 0), new ItemStack(Items.DIAMOND, 4));
-        BlockPos far = new BlockPos(6000, 64, 6000);
-        UUID spotId = UUID.randomUUID();
-        store.died(c.getOwnerId(), spotId, Level.END, far, 40, 0,
-                List.of(new CompanionDeathSpots.Entry(item.getUUID(), far.getCenter(), "minecraft:diamond", 4)));
-        h.assertTrue(!c.deathTrip.begin(), "He set out for the End");
-        h.assertTrue(store.byId(c.getOwnerId(), spotId) == null,
-                "A place in the End is kept: " + store.all(c.getOwnerId()));
+        h.assertTrue(store.byId(c.getOwnerId(), spotId) != null && !store.told(spotId),
+                "An Overworld place was forgotten, or counted as told of, because he stood in the Nether");
+        h.assertTrue(setOut(h, c), "In the world of his things he did not go for them");
         h.succeed();
     }
 
@@ -1174,7 +1228,7 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
-    /** A place across dimensions with a manifest is kept for a portal, not judged empty from here. */
+    /** A place across dimensions with a manifest is kept, not judged empty from here. */
     @GameTest(template = "empty")
     public static void aPlaceAcrossDimensionsWithAManifestIsKept(GameTestHelper h) {
         CompanionEntity c = spawn(h);
@@ -1184,7 +1238,7 @@ public final class CompanionDeathRecoveryTests {
         var dear = stack(h, place, new ItemStack(Items.DIAMOND, 4));
         var store = CompanionDeathSpots.get(h.getLevel().getServer());
         store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place, 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
-        h.assertTrue(!c.deathTrip.begin(), "He set out across dimensions with no portal");
+        h.assertTrue(!c.deathTrip.begin(), "He set out across dimensions");
         h.assertTrue(store.all(c.getOwnerId()).size() == 1, "The dear place across dimensions was forgotten");
         h.succeed();
     }
