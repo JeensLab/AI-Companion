@@ -567,7 +567,8 @@ public final class CompanionGiveOrderTests {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         for (int z = 16; z < 26; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
         CompanionEntity c = spawn(h, new BlockPos(16, 1, 16), new BlockPos(11, 1, 11));
-        c.setSearchRadius(16);
+        // He strolls by the player while the dig waits: the vein stays in reach from any side of the scene.
+        c.setSearchRadius(24);
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         return c;
