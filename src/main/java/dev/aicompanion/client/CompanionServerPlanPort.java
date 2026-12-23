@@ -200,6 +200,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (server.getTickCount() - haltedSince < (link == null ? CompanionParkLink.MISSING_COMPANION_TICKS : link.haltedCapTicks())) return false;
         } else haltedSince = -1;
         var state = companion.batchState(batchId);
+        // He followed the player away from the furnaces: the collection says so at once, instead of holding the queue in silence.
+        if (state != null && !state.here() && companion.level() == player.level()) return true;
         return state == null || state.status() != CompanionFurnaceBatches.Status.WAITING && state.here();
     }
 
@@ -442,6 +444,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer current = event.getServer();
+        CompanionParkLink.watchAll(current);
         if (current.getTickCount() % 20 == 0) CompanionParkLink.tickAll(current);
         for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
             Sleeper sleeper = iterator.next();
