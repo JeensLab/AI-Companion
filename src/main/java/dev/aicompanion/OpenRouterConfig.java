@@ -117,6 +117,10 @@ public final class OpenRouterConfig {
             .comment("Pause between two such calls, in seconds, however many monsters come. Under ten seconds it would be chatter; over ten minutes the switch is the better choice.")
             .translation("config.aicompanion.foe_call_seconds")
             .defineInRange("foeCallSeconds", 60, 10, 600);
+    public static final ModConfigSpec.BooleanValue BUILDING_CALL = BUILDER
+            .comment("A ready word on a building he first sees (a village, a temple, a wreck), with no model request. Off: he does not look for buildings, and each first sight stays ahead.")
+            .translation("config.aicompanion.building_call")
+            .define("buildingCall", true);
     public static final ModConfigSpec.BooleanValue HIT_GRUMBLE = BUILDER
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
@@ -348,6 +352,14 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.room_entry")
             .define("roomEntry", true);
 
+    /**
+     * Whether he builds a way up to a block no walk reaches (PATH7, #105): a short column of his own soil when the target stands
+     * above him and the route search has proven there is no path. On unless the player turns it off.
+     */
+    public static final ModConfigSpec.BooleanValue BUILD_WAY = BUILDER
+            .comment("Build a way up to a block no walk reaches: a column of his own soil, taken back afterwards. Off: such a block is refused as before.")
+            .translation("config.aicompanion.build_way")
+            .define("buildWay", true);
     /** Whether three zombies after him (two when he is hurt) are met from a column of blocks out of his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue HIGH_GROUND = BUILDER
             .comment("Against three zombies after him (two when he is hurt) he lays two or three blocks from his bag under his feet, strikes from above and takes the blocks back after the fight. Off: he fights them on the ground.")

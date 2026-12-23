@@ -101,9 +101,9 @@ public final class CompanionAbilitiesTests {
     public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
         String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
         var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, true)));
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
         var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
-                true, true, true, true, true, true, true, true, true, true, true, true, false)));
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
         var gone = new HashSet<>(enabled);
         gone.removeAll(disabled);
         h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
@@ -255,6 +255,20 @@ public final class CompanionAbilitiesTests {
         List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(aimed)).toList();
         h.assertTrue(items(CompanionAbilities.answer(command, true, true, true)).contains(aimed), "Enabled aimed block is missing");
         h.assertTrue(new HashSet<>(items(disabled)).equals(new HashSet<>(expected)), "Switched off, the aimed block is still offered: " + disabled);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String buildWay = "строю себе столб к недоступному блоку";
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove(buildWay) && enabled.equals(disabled),
+                "The switch must remove only the build-way phrase: " + disabled);
         h.succeed();
     }
 
@@ -415,6 +429,26 @@ public final class CompanionAbilitiesTests {
         h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
                 "Switched off, only the help must go: " + disabled);
         h.assertTrue(disabled.contains("из " + expected.size()), "The count includes the switched-off help: " + disabled);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fourSwitchesHideOnlyTheAbilitiesSwitchedOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
+        String buildWay = "строю себе столб к недоступному блоку";
+        for (boolean chop : new boolean[]{false, true}) for (boolean way : new boolean[]{false, true}) {
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                    true, true, true, true, true, true, true, true, true, true, true, chop, way);
+            Set<String> expected = new HashSet<>(CompanionAbilities.phrases());
+            if (!chop) expected.remove(help);
+            if (!way) expected.remove(buildWay);
+            Set<String> actual = new HashSet<>(items(answer));
+            h.assertTrue(actual.equals(expected), "chop=" + chop + " way=" + way + " listed wrong abilities: " + answer);
+            h.assertTrue(actual.size() == expected.size() && answer.contains("из " + expected.size()),
+                    "chop=" + chop + " way=" + way + " gave a wrong count: " + answer);
+        }
         h.succeed();
     }
 

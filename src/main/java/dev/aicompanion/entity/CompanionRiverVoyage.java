@@ -77,6 +77,10 @@ final class CompanionRiverVoyage {
         Vec3 offset = seen.position.getCenter().subtract(boat.position());
         double side = forward.x * offset.z - forward.z * offset.x;
         String where = Math.abs(side) < offset.horizontalDistance() * .25 ? "впереди" : side > 0 ? "справа" : "слева";
+        // Named now, so no first sight of it later (CompanionBuildingSight). A portal that is no ruin names none.
+        if (seen.kind == Landmark.VILLAGE) owner.social.buildingSight.named(CompanionBuildingSight.Kind.VILLAGE);
+        else if (seen.kind == Landmark.PORTAL && structureAt((ServerLevel) owner.level(), seen.position, StructureTags.RUINED_PORTAL))
+            owner.social.buildingSight.named(CompanionBuildingSight.Kind.RUINED_PORTAL);
         owner.getLookControl().setLookAt(seen.position.getX() + .5, seen.position.getY() + .5, seen.position.getZ() + .5);
         owner.autonomySay("Вижу " + seen.kind.name + " " + where + (docking ? ". Ищу, где рядом причалить." : "."), false);
     }
