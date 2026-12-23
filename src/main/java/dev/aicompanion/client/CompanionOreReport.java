@@ -18,6 +18,9 @@ final class CompanionOreReport {
 
     static boolean forAll(PlannedAction action) { return action.type().equals("mine_ore") && action.count() == PlannedAction.ALL_CARRIED; }
 
+    /** «Добудь всю руду»: so many kinds that they are not told one by one. */
+    static boolean manyKinds(List<PlannedAction> steps) { return steps.stream().filter(CompanionOreReport::forAll).count() > 3; }
+
     /**
      * «Всю руду» is an order for each kind: one that gave nothing does not stop the plan while another kind is still to come or has
      * already brought ore. {@code reports}: the lines of the steps before, a null where one is still awaited.
@@ -58,7 +61,7 @@ final class CompanionOreReport {
         int blocks = 0;
         boolean noMore = false;
         Set<String> mined = new LinkedHashSet<>(), reasons = new LinkedHashSet<>();
-        List<String> missing = new ArrayList<>();
+        List<String> missing = new ArrayList<>(), unseen = new ArrayList<>();
         for (String line : report.split("\n")) {
             var unmade = noIronFor(line);
             if (unmade != null) { missing.add("Для " + unmade.genitive + " нужна железная кирка, а железа я не набрал."); continue; }
@@ -73,7 +76,8 @@ final class CompanionOreReport {
             String said = bag < 0 ? line : line.substring(0, bag), why = why(said, kind);
             boolean nothingElse = why.startsWith("больше");
             if (count == 0) {
-                missing.add(nothingElse ? capital(kind.genitive) + " не нашёл." : capital(kind.word) + " нашёл, но " + why + ".");
+                if (nothingElse) unseen.add(capital(kind.genitive) + " не нашёл.");
+                else missing.add(capital(kind.word) + " нашёл, но " + why + ".");
                 continue;
             }
             blocks += count;
@@ -84,7 +88,10 @@ final class CompanionOreReport {
             else noMore |= said.contains("Больше доступной руды");
         }
         String still = report.contains("Наверх пока не выбрался") ? " Я пока внизу, в своём ходе." : "";
-        if (blocks == 0) return "С рудой закончил." + still;
+        // «Всю руду» names no kind: many of them not seen are said together.
+        if (unseen.size() > 2) unseen = List.of(blocks == 0 && missing.isEmpty() ? "Не нашёл руды поблизости." : "Другой руды не нашёл.");
+        missing.addAll(unseen);
+        if (blocks == 0) return (missing.isEmpty() ? "С рудой закончил." : String.join(" ", missing)) + still;
         String what = String.join(" и ", mined);
         List<String> spoken = new ArrayList<>();
         spoken.add(blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + CompanionDialogue.blocks(blocks) + " руды.");

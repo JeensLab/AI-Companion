@@ -1,14 +1,10 @@
 package dev.aicompanion.gametest;
 
-import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
-import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
-import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -444,184 +440,15 @@ public final class CompanionMineAllTests {
         });
     }
 
-    /** PR #472 review: a number said of another part of a compound order leaves «всё» of this one alone. */
-    @GameTest(template = "empty", timeoutTicks = 100)
-    public static void aNumberOfAnotherPartLeavesAllAlone(GameTestHelper h) {
-        String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
-        String coal = "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\",\"count\":2}";
-        String water = "{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}";
-        List<String> wrong = new java.util.ArrayList<>();
-        for (String said : new String[]{"добудь всё железо, потом добудь 2 угля", "Добудь ВСЁ железо, затем добудь два угля", "добудь всё железо и добудь пару угля",
-                "добудь всё железо, добудь 2 угля", "добудь 2 угля, потом добудь всё железо", "добудь всё железо и 2 угля", "добудь всё железо. добудь стак угля"}) {
-            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
-            if (steps.size() != 2 || steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
-        }
-        for (String said : new String[]{"наполни все вёдра, потом добудь 2 угля", "наполни все ведра и добудь 2 угля", "добудь 2 угля, потом набери всю воду"}) {
-            var steps = modelPlan(said, "[" + water + "," + coal + "]");
-            if (steps.size() != 2 || !steps.getFirst().type().equals("fill_bucket") || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
-        }
-        // A number of the model's that he said himself stays exactly, however he put the words around it.
-        for (String said : new String[]{"5 штук", "пять", "накопай только 5", "5 блоков руды хватит", "5 блока железной руды", "пять блоков мне хватит",
-                "5 блоков нам хватит", "5 блоков вполне хватит", "5 блоков пока хватит", "5 блоков будет достаточно", "5 мне хватит", "мне хватит 5 блоков",
-                "но не больше 5 блоков", "где-то до 5 блоков", "штук 5", "блоков пять хватит", "не больше, чем 5", "5 максимум", "5 блоков не больше",
-                "5 блоков и хватит", "5 блоков - достаточно", "5 блоков нужно", "больше 5 не надо", "достаточно 5", "достаточно пяти", "лимит 5",
-                "лимит 5 блоков", "остановись на 5", "остановись на 5 блоках", "пока не будет 5 блоков", "5 блочков", "5 руд хватит",
-                "хватит и 5", "мне надо 5 блоков", "накопай пару|2", "десяти блоков хватит|10", "до десяти блоков|10", "шести хватит|6",
-                "не больше пятнадцати|15", "хватит двадцати|20", "не больше восьми|8", "не больше двадцати пяти|25", "не больше стака|48", "два стака хватит|48"}) {
-            String[] c = said.split("\\|");
-            exact("добудь всё железо, " + c[0], c.length > 1 ? Integer.parseInt(c[1]) : 5, c.length > 1 ? Integer.parseInt(c[1]) : 5, wrong);
-        }
-        for (String said : new String[]{"добудь всё железо (5 блоков)", "добудь 5 блоков, всё железо", "добудь всё железо 5 блоков",
-                "добудь всё железо, 5 блоков хватит, а потом добудь 2 угля"}) exact(said, 5, 5, wrong);
-        // A number of the model's that he did not say takes nothing from «всё»: distances, heights and other things' numbers.
-        for (String tail : new String[]{"в радиусе 20 блоков", "в 20 блоках", "не дальше 20 блоков", "но не дальше чем на 20 блоков",
-                "не отходи больше чем на 20 блоков", "отходи максимум на 20 блоков", "глубина 20 блоков", "радиусом 20 блоков", "пройди 20 блоков",
-                "отойди на 20 блоков", "спустись до 20", "копай до 20", "на высоте до 20", "на 20 блоков вниз", "и поставь 5 блоков", "за 5 минут"}) {
-            exact("добудь всё железо, " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
-        }
-        for (String said : new String[]{"набери всю воду в 3 ведра", "набери всю воду, в 3 ведра", "набери всю воду и хватит 3"}) {
-            var steps = modelPlan(said, "[" + water.replace("\"count\":1", "\"count\":3") + "]");
-            if (!steps.getFirst().type().equals("obtain_item") || steps.getFirst().count() != 3) wrong.add("«" + said + "» -> " + steps);
-        }
-        // A number that is not the model's is of something else, whatever that is.
-        for (String tail : new String[]{"и дай мне 5 факелов", "и дай мне 5", "и отдай мне 5 железа", "и убей 2 зомби", "и иди на 100 64 200",
-                "и сплавь 5", "в радиусе 10 блоков", "и один алмаз",
-                "и сломай 5 блоков земли", "в 10 блоках отсюда", "на расстоянии 10 блоков", "10 блоков вокруг", "до заката", "до 5 утра", "и дойди до 100 64 200"}) {
-            exact("добудь всё железо " + tail, 4, PlannedAction.ALL_CARRIED, wrong);
-        }
-        // «2 штуки» is of the ore named before it.
-        for (String said : new String[]{"добудь уголь, 2 штуки, потом всё железо добудь", "добудь всё железо, потом добудь уголь, 2 штуки"}) {
-            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
-            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED || steps.getLast().count() != 2) wrong.add("«" + said + "» -> " + steps);
-        }
-        for (String said : new String[]{"добудь всё железо, уголь, по 5 блоков"}) {
-            var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + coal.replace(":2}", ":5}") + "]");
-            if (steps.size() != 2 || steps.stream().anyMatch(step -> step.count() != 5)) wrong.add("«" + said + "» -> " + steps);
-        }
-        // A number that may or may not be of the ore, or of which ore: he asks.
-        for (String said : new String[]{"добудь всё железо 5 сплавь", "добудь всё железо и 5 листвы", "добудь всё железо для 2 кирок",
-                "добудь всё железо и уголь, 5 штук", "добудь весь уголь и всё железо, не больше 5 блоков"}) {
-            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
-            if (!steps.isEmpty()) wrong.add("«" + said + "» is not asked about: " + steps);
-        }
-        for (String said : new String[]{"добудь всё золото и 5 железа", "добудь 5 железа и всё золото"}) {
-            var steps = modelPlan(said, "[" + iron.replace(":4}", ":5}") + "," + iron.replace("iron_ore", "gold_ore") + "]");
-            if (steps.size() != 2 || steps.getFirst().count() != 5 || steps.getLast().count() != PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» -> " + steps);
-        }
-        // Another thing has the very number of the model's default: the number is of that thing, not of the ore.
-        String four = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
-        String torches = "{\"action\":\"craft_item\",\"item\":\"minecraft:torch\",\"count\":4}";
-        String pickaxe = "{\"action\":\"craft_item\",\"item\":\"minecraft:iron_pickaxe\",\"count\":1}";
-        String[][] equal = {
-                {"добудь всё железо, потом добудь 4 угля", four + "," + coal.replace(":2}", ":4}"), "0 4"},
-                {"добудь всё железо и 4 алмаза", four + "," + four.replace("iron_ore", "diamond_ore"), "0 4"},
-                {"сделай 4 факела и добудь всё железо", torches + "," + four, "4 0"},
-                {"добудь 4 железа и весь уголь", four + "," + coal.replace(":2}", ":4}"), "4 0"},
-                {"наполни все вёдра и сделай одну кирку", water + "," + pickaxe, "0 1"},
-                {"добудь всё железо и один алмаз", four.replace(":4}", ":1}") + "," + four.replace("iron_ore", "diamond_ore").replace(":4}", ":1}"), "0 1"},
-                {"добудь всё железо, 4 штуки, и сделай 4 факела", four + "," + torches, "4 4"},
-                {"добудь всё железо, 4 блоков хватит, и 4 факела сделай", four + "," + torches, "4 4"},
-                {"добудь всё железо, не больше 4, и сделай 4 факела", four + "," + torches, "4 4"}};
-        for (String[] c : equal) {
-            var steps = modelPlan(c[0], "[" + c[1] + "]");
-            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
-            if (!counts.equals(c[2])) wrong.add("«" + c[0] + "» -> " + steps);
-        }
-        var buckets = modelPlan("наполни все вёдра и отдай мне 2 ведра", "[" + water + "]");
-        if (!buckets.getFirst().type().equals("fill_bucket")) wrong.add("the buckets handed over -> " + buckets);
-        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
-        h.succeed();
-    }
-
-    /** One iron step of the model's with {@code count}: what the words leave of it, a long one summed over its pieces. */
-    static void exact(String said, int count, int expected, List<String> wrong) {
-        var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":" + count + "}]");
-        int left = steps.stream().mapToInt(PlannedAction::count).sum();
-        if (left != expected || expected == PlannedAction.ALL_CARRIED && steps.size() != 1) wrong.add("«" + said + "» " + count + " -> " + steps);
-    }
-
-    /** The words: «всю», «всё» make the ore step one order for all of it, by a direct command or the model's plan; nothing else does. */
+    /** An order for all is not cut by the clock of a plan and is told as «всё», never as a count of none. */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void onlyTheWordAllTakesTheCountOffAnOreOrder(GameTestHelper h) {
-        List<String> wrong = new ArrayList<>();
-        Object[][] direct = {
-                {"добудь всё железо, что видишь", "mine_ore", 0}, {"Олег, выкопай весь уголь", "mine_ore", 0}, {"накопай всю медь рядом", "mine_ore", 0},
-                {"добудь железо всё", "mine_ore", 0}, {"добудь все алмазы рядом", "mine_ore", 0},
-                {"добудь железо", "mine_ore", 4}, {"добудь 5 железа", "mine_ore", 5}, {"добудь железо сколько сможешь", "mine_ore", 16},
-                {"добудь все алмазы", "pursue_goal", 16}};
-        for (Object[] phrase : direct) {
-            String route = CompanionLocalCommands.route((String) phrase[0], "Олег");
-            PlannedAction step = route == null ? null : CompanionLocalCommands.actions(route).getFirst();
-            if (step == null || !step.type().equals(phrase[1]) || step.count() != (int) phrase[2]) wrong.add("«" + phrase[0] + "» -> " + route);
-        }
-        String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\"}", coal = "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\"}";
-        for (String said : new String[]{"выкопай всю руду", "Выкопай, пожалуйста, всю руду", "добудь всё железо и уголь всё", "там руда, выкопай всё",
-                "добудь всю железную руду и уголь, что видишь, весь уголь", "накопай всё, что видишь"}) {
-            var steps = modelPlan(said, "[" + iron + "," + coal + "]");
-            if (!steps.stream().allMatch(step -> step.count() == PlannedAction.ALL_CARRIED) || steps.size() != 2) wrong.add("«" + said + "» -> " + steps);
-        }
-        // A clause that forbids something else does not take «всё» from the ore.
-        for (String said : new String[]{"выкопай всё железо, только не уходи далеко", "выкопай всё железо, только не трогай алмазы",
-                "выкопай всю руду, не трогай алмазы", "не копай уголь, добудь всё железо", "не уходи далеко, выкопай всё железо",
-                "нужно всю железную руду выкопать", "давай выкопаем всё железо", "добудь-ка всё железо"}) {
-            var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}]");
-            if (steps.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("«" + said + "» -> " + steps);
-        }
-        // «Всю» of what is made of it, of a time, of a purpose, a remark on the past, a forbidding: no order for all.
-        for (String said : new String[]{"добудь железа на всю железную броню", "накопай железа на все железные инструменты",
-                "добудь железо, чтобы сделать всю железную броню", "добудь золота на всю золотую броню", "накопай угля на все железные руды",
-                "добудь угля на всю руду в сундуке", "ты уже выкопал все? добудь еще железа", "копай железо всю ночь", "добывай уголь весь день",
-                "не надо копать всю руду, добудь железа", "копай не всю руду", "всю руду не копай, добудь железа",
-                "добудь еще железа, я потратил все железо", "добудь железа, все железо кончилось"}) {
-            var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4},"
-                    + "{\"action\":\"mine_ore\",\"item\":\"minecraft:coal_ore\",\"count\":4},"
-                    + "{\"action\":\"mine_ore\",\"item\":\"minecraft:gold_ore\",\"count\":4}]");
-            if (steps.stream().anyMatch(step -> step.count() == PlannedAction.ALL_CARRIED)) wrong.add("«" + said + "» takes all: " + steps);
-        }
-        String water = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":3}]";
-        if (!modelPlan("набери всю воду в 3 ведра", water).getFirst().type().equals("obtain_item")) wrong.add("a number of buckets is not said over «всю»");
-        if (!modelPlan("не набирай всю воду, хватит трех ведер", water).isEmpty()) wrong.add("forbidden water is taken");
-        var carefully = modelPlan("набери всю воду, только не утони", water);
-        if (!carefully.getFirst().type().equals("fill_bucket")) wrong.add("«не утони» takes «всю» from the water: " + carefully);
-        for (String said : new String[]{"Олег, наполни все вёдра", "наполни все вёдра водой", "набери воды во все вёдра", "заполни все пустые вёдра"}) {
-            String route = CompanionLocalCommands.route(said, "Олег");
-            // «Набери воды во все вёдра» stays the model's (CompanionWaterFillTests); its plan is made the order for all below.
-            if (!said.startsWith("набери") && !"companion work fill_bucket 0 minecraft:water_bucket".equals(route)) wrong.add("«" + said + "» -> " + route);
-            var filled = modelPlan(said.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'), water);
-            if (!filled.getFirst().type().equals("fill_bucket")) wrong.add("«" + said + "» by the model -> " + filled);
-        }
-        for (String said : new String[]{"наполни все 3 ведра водой", "не наполняй все ведра", "заполни все ведра лавой"}) {
-            String route = CompanionLocalCommands.route(said, "Олег");
-            if (route != null && route.contains("fill_bucket 0")) wrong.add("«" + said + "» -> " + route);
-        }
-        if (!modelPlan("не наполняй все ведра", water).isEmpty()) wrong.add("forbidden filling is taken");
-        // The codec splits a long order for water: it is still one order for all.
-        var many = modelPlan("набери, пожалуйста, всю воду", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":100}]");
-        if (!many.equals(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")))) wrong.add("long order for water: " + many);
-        // A long list of one kind is one order for all of it.
-        var long40 = modelPlan("добудь всё железо", "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":40}]");
-        if (long40.size() != 1 || long40.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("one kind is not one order: " + long40);
-        // Not the word «all», or not of the ore: the count stays what it was.
-        for (String said : new String[]{"добудь железо", "ну всё, накопай железа", "накопай железа и всё", "накопай железа, это всё", "все равно накопай железа",
-                "добудь железо, пока все спят", "добудь всё железо, 4 штуки", "не выкапывай всю руду, добудь железа"}) {
-            var steps = modelPlan(said, "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}]");
-            if (steps.stream().anyMatch(step -> step.type().equals("mine_ore") && step.count() == PlannedAction.ALL_CARRIED)) wrong.add("«" + said + "» takes all");
-        }
-        var smelting = modelPlan("добудь руду железа и переплавь всё железо",
-                "[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4},{\"action\":\"smelt_items\",\"item\":\"minecraft:raw_iron\"}]");
-        if (smelting.getFirst().count() == PlannedAction.ALL_CARRIED) wrong.add("«всё» of the smelting took the ore: " + smelting);
-        var coalOnly = modelPlan("выкопай весь уголь и железо", "[" + iron + "," + coal + "]");
-        if (coalOnly.getFirst().count() == PlannedAction.ALL_CARRIED || coalOnly.getLast().count() != PlannedAction.ALL_CARRIED) wrong.add("«весь уголь»: " + coalOnly);
-        // The model itself still cannot write it: its count is checked as before.
-        try {
-            CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":0}]"));
-            wrong.add("the codec takes count 0 for ore from the model");
-        } catch (IllegalStateException expected) { }
-        PlannedAction all = new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:iron_ore");
-        if (CompanionServerPlanPort.limitSeconds(all) != 0) wrong.add("the plan cuts an order for all after " + CompanionServerPlanPort.limitSeconds(all) + " s");
+    public static void anOrderForAllIsNotTimedAndIsToldAsAll(GameTestHelper h) {
+        PlannedAction all = all("iron");
+        h.assertTrue(CompanionServerPlanPort.limitSeconds(all) == 0, "The plan cuts an order for all after " + CompanionServerPlanPort.limitSeconds(all) + " s");
         String told = CompanionDialogue.describeAll(List.of(all));
-        if (told.contains("0") || !told.contains("всё")) wrong.add("described as «" + told + "»");
-        h.assertTrue(wrong.isEmpty(), "Wrong: " + wrong);
+        h.assertTrue(!told.contains("0") && told.contains("всё"), "Described as «" + told + "»");
+        String water = CompanionDialogue.describeAll(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket")));
+        h.assertTrue(!water.contains("0"), "Described as «" + water + "»");
         h.succeed();
     }
 
@@ -644,28 +471,19 @@ public final class CompanionMineAllTests {
         });
     }
 
-    /** No empty bucket: the refusal of today, by the direct order and by the model's plan alike; nothing is made for it. */
+    /** No empty bucket: the refusal of today; nothing is made for it. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void allTheWaterWithNoEmptyBucketIsRefused(GameTestHelper h) {
         CompanionEntity companion = shore(h);
         companion.setItem(0, new ItemStack(Items.WATER_BUCKET));
         companion.setItem(1, new ItemStack(Items.IRON_INGOT, 3));
-        var steps = modelPlan("набери всю воду", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}]");
-        h.assertTrue(steps.equals(List.of(new PlannedAction("fill_bucket", 0, PlannedAction.ALL_CARRIED, "minecraft:water_bucket"))), "Plan: " + steps);
-        h.assertTrue(!CompanionDialogue.describeAll(steps).contains("0"), "Described as «" + CompanionDialogue.describeAll(steps) + "»");
-        // Without the word the model's plan is left alone.
-        h.assertTrue(modelPlan("набери воды", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}]").getFirst().type().equals("obtain_item"),
-                "A plain order for water changed");
+        var steps = CompanionLocalCommands.actions(CompanionLocalCommands.route("набери всю воду", "Олег"));
         var plan = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-water-none", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
             h.assertTrue(plan.join().report().contains("Нет пустого ведра."), plan.join().report());
             h.assertTrue(count(companion, Items.IRON_INGOT) == 3 && count(companion, Items.WATER_BUCKET) == 1, "Bag: " + companion.getStoredItemsSummary());
         });
-    }
-
-    static List<PlannedAction> modelPlan(String said, String json) {
-        return CompanionPlanRequirements.apply(said, new CompanionReply("ок", CompanionPlanCodec.parsePlan(JsonParser.parseString(json)))).actions();
     }
 
     static CompanionEntity flat(GameTestHelper h) {

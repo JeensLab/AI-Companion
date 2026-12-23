@@ -128,6 +128,7 @@ public final class OpenRouterClient {
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
         synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
+        CompanionWholeStockQuestion.forget();
     }
 
     /**
@@ -227,6 +228,7 @@ public final class OpenRouterClient {
      * keeps the reply to a request begun before from being stored again, and the saved talk is gone too, so it is not restored.
      */
     static void forgetTalk() {
+        CompanionWholeStockQuestion.forget();
         synchronized (HISTORY) {
             HISTORY.removeIf(entry -> !"system".equals(entry.get("role").getAsString()));
             generation++;
@@ -388,7 +390,7 @@ public final class OpenRouterClient {
             // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
             return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
-                return retried.actions().isEmpty() ? honest : retried;
+                return retried.actions().isEmpty() && !CompanionWholeWork.answers(retried.text()) ? honest : retried;
             }).exceptionally(error -> {
                 Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                 if (cause instanceof CancellationException cancelled) throw cancelled;
@@ -403,6 +405,7 @@ public final class OpenRouterClient {
         }).whenComplete((reply, error) -> {
             if (error != null) {
                 CompanionDiagnostics.failure(trace, "model_request_or_decode", error);
+                CompanionWholeStockQuestion.forget();
                 String why = CompanionPlanCodec.reason(error);
                 if (why != null) CompanionDiagnostics.event(trace, "plan_rejected", "reason", why);
                 synchronized (HISTORY) { HISTORY.removeIf(entry -> entry == userMessage); }
@@ -417,7 +420,7 @@ public final class OpenRouterClient {
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         // Our own question about the amount is not the model's words: it must reach the player.
-        return forcePlan && reply.actions().isEmpty() && !CompanionAllOrders.ASK.equals(reply.text())
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text()) && !CompanionWholeWork.answers(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
@@ -522,6 +525,7 @@ public final class OpenRouterClient {
      * against it and not against an older offer of a walk (#264, stream 29.11: «давай, давай» after «сыграй» started the walk).
      */
     public static void recordPlayerOrder(String userText) {
+        CompanionWholeStockQuestion.forget(); // an order obeyed without the model is a new talk
         synchronized (HISTORY) {
             if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("user", userText)); trimHistory();
@@ -529,6 +533,7 @@ public final class OpenRouterClient {
     }
 
     public static void recordLocalExchange(String userText, String reply) {
+        CompanionWholeStockQuestion.talked();
         synchronized (HISTORY) {
             // A dedicated-server GameTest has no client config to build the seed prompt from: the exchange is recorded
             // without it, so the local answers can be walked where the screen cannot be loaded.
@@ -754,6 +759,7 @@ public final class OpenRouterClient {
                 + "Раненый ты сам ешь еду из своей сумки; если погибнешь, твои вещи останутся лежать на месте гибели, а ты вернёшься к игроку. "
                 + "give_items — подойти к игроку и бросить ему к ногам предмет из своей сумки: item — точный ID (или logs; food — любая еда из сумки; all — вся сумка, count не нужен), count — сколько. "
                 + "«Отдай мне все свои вещи», «отдай всё, что у тебя есть» — give_items с item=all, а не store_items в сундук; вещи в руках и надетое остаются у тебя. "
+                + "«Всё/все/всю» без числа («из всех брёвен сделай доски», «отдай всё железо») — craft_item, give_items или take_items с этим предметом и count=0: крафт из всего в сумке, ничего не добывая; выдача и взятие — весь этот предмет. Брёвна разных пород в сумке — отдельный craft_item с count=0 на каждую породу досок. "
                 + "«Дай всё» сразу после разговора о каком-то предмете — весь этот предмет, а не вся сумка. "
                 + "Если просят сделать вещь для игрока («мне», «себе и мне», «нам обоим»), после craft_item добавь give_items с этой вещью; для обоих делай count=2 и отдай одну. "
                 + "smelt_items — переплавить в печи: item — точный ID сырья из своей сумки (например minecraft:raw_iron, minecraft:cobblestone, minecraft:sand, minecraft:oak_log) или ID нужного результата (minecraft:iron_ingot, minecraft:glass, minecraft:charcoal); minecraft:meat — любое сырое мясо из сумки («пожарь мясо»; рыбу и картофель — своим ID); count — сколько штук, 1–64, только если игрок назвал число. "
@@ -1225,6 +1231,7 @@ public final class OpenRouterClient {
         itemId.addProperty("type", "string");
         itemId.addProperty("description", "Для предметов — полный minecraft ID, например minecraft:oak_planks. Для recall_landmark и guide_landmark — вид находки (например iron, ore, cave) или last для обсуждаемого места. Для pursue_goal — gear_up, prepare_nether, defeat_ender_dragon или find_diamonds.");
         itemProperties.add("item", itemId);
+        count.addProperty("description", count.get("description").getAsString() + " 0 — всё: craft_item, give_items и take_items с предметом.");
         JsonObject slot = new JsonObject();
         slot.addProperty("type", "string");
         JsonArray slotNames = new JsonArray();

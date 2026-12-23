@@ -12,6 +12,104 @@ public final class CompanionWorkCommands {
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
+    /** What «сплавь всё» takes; a thing with no item is known to the question only (CompanionWholeWork). */
+    static final CompanionWholeWork SMELT = new CompanionWholeWork(
+            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|сплавим|переплавим|расплавим|пожарь|зажарь|поджарь|жарь|пожарим",
+            "сплавить|переплавить|расплавить|выплавить|плавить|переплавлять|пережечь|пожарить|зажарить|поджарить|жарить",
+            // «Закинь всё железо в печку», «поставь жариться всё мясо»: putting into a furnace orders the same.
+            "(?:закинь|кинь|положи|брось|поставь)(?=[^,]* (?:в (?:\\p{L}+ ){0,2}?(?:печь|печку|печки)|плавиться|жариться) )",
+            // «Не пережарь», «не сожги» ask for care, they forbid nothing.
+            "\\p{L}*плав(?:ь|ьте|ить|ляй\\p{L}*)|(?:по|под|за)?жар(?:ь|ьте|ить)|жги(?:те)?",
+            "(?!)", "(?!)", CompanionWholeWork.SMELT_STOPPED,
+            java.util.List.of(
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|(?:железную|железной) (?:руду|руды)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)"
+                            + "|железн\\p{L}*(?= (?:$|, |не |оставь |пока |потом ))", ".*iron.*", "raw_iron", "железом", "переплавь всё железо", "переплавь 5 железа"),
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|(?:золотую|золотой) (?:руду|руды)|золот(?:у|ом|е|ишк\\p{L}+)"
+                            + "|золот(?:ую|ой|ые|ых)(?= (?:$|, |не |оставь |пока |потом ))", ".*gold.*", "raw_gold", "золотом", "переплавь всё золото", "переплавь 5 золота"),
+                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|(?:медную|медной) (?:руду|руды)|медью|медн\\p{L}*(?= (?:$|, |не |оставь |пока |потом ))",
+                            ".*copper.*", "raw_copper", "медью", "переплавь всю медь", "переплавь 5 меди"),
+                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "sand", "песком", "переплавь весь песок", "переплавь 5 песка"),
+                    smelted("булыжник\\p{L}*", "cobblestone|stone", "cobblestone", "булыжником", "переплавь весь булыжник", "переплавь 5 булыжника"),
+                    new CompanionWholeWork.Thing("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
+                            java.util.List.of(dev.aicompanion.entity.CompanionGame.ANY_MEAT), "мясом", "пожарь всё мясо", "пожарь 5 мяса"),
+                    // Known to the question, never taken whole without the model: the ores together and the kinds of one thing.
+                    // Stone is not cobblestone: smooth stone is made of it, so which one is meant is the model's.
+                    known("камень|камня|камнем", "cobblestone|stone", "камнем", "переплавь 5 булыжника"),
+                    known("руд\\p{L}+", "raw_.*|.*_ore|.*_ingot", "рудой", "переплавь 5 железа"),
+                    known("говядин\\p{L}+|стейк\\p{L}*", ".*beef", "говядиной", "пожарь 5 говядины"),
+                    known("свинин\\p{L}+", ".*porkchop", "свининой", "пожарь 5 свинины"),
+                    known("куриц\\p{L}+|курятин\\p{L}+", ".*chicken", "курятиной", "пожарь 5 курятины"),
+                    known("баранин\\p{L}+", ".*mutton", "бараниной", "пожарь 5 баранины"),
+                    known("рыб\\p{L}+", ".*(cod|salmon)", "рыбой", "пожарь 5 рыбы"),
+                    known("бревн\\p{L}+|бревен|дерев(?:о|а|у|ом)|древесин\\p{L}+", ".*(log|wood|stem|hyphae)|charcoal", "деревом", "переплавь 5 брёвен")));
+
+    private static CompanionWholeWork.Thing smelted(String named, String planned, String item, String about, String all, String some) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of("minecraft:" + item), about, all, some);
+    }
+
+    private static CompanionWholeWork.Thing known(String named, String planned, String about, String way) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(), about, way, way);
+    }
+
+    /**
+     * What «всю руду» takes: the kinds as they are named, and «руда», all of them. «Собери», «набери», «достань» are no orders here:
+     * «всё железо» after them may lie on the ground or in a chest.
+     */
+    static final CompanionWholeWork ORE = new CompanionWholeWork(
+            "добудь|добудьте|дабудь|добывай|добывайте|накопай|накопайте|выкопай|выкопайте|копай|копайте|покопай|копни|вскопай|откопай|выкапывай|накапывай"
+                    + "|наковыряй|выковыряй|наколи|наколите|выруби|вырубай|выдолби|долби|добудем|накопаем|выкопаем|копаем|добудешь|накопаешь|выкопаешь",
+            "добыть|добуть|добывать|накопать|выкопать|копать|покопать|выкапывать|накапывать|наковырять|выковырять|наколоть|вырубить|вырубать|выдолбить|долбить",
+            "(?!)",
+            "(?:вы|на|по|с|вс)?копа(?:й|йте|ть)|копни|копните|(?:вы|на)капыва(?:й|йте|ть)|добудь|добудьте|добыть|добывай|добывайте|добывать"
+                    + "|(?:вы|на)ковыря(?:й|йте|ть)|долби|долбите|долбить|выруби|вырубить|вырубай|вырубать",
+            // Where it lies and what he sees of it, and cautions: none changes what or how much is dug.
+            "(?:что|какую|какая|какое|какие|которую|которая|которое|которые|сколько)(?: только)?(?: ты)?(?: (?:тут|здесь|там|рядом))? (?:видишь|увидишь|найдешь|видно|есть)"
+                    + "(?: (?:тут|здесь|там|рядом|поблизости|вокруг))?|там лава(?: осторожно)?|осторожно лава|берегись лавы|не лезь в лаву|не упади(?: в лаву)?"
+                    + "|не сгори|не умри|не стой|хватит стоять|не спеши|не ленись|(?:своей |каменной |железной )?киркой|кирка у тебя есть|(?:только )?(?:быстро|аккуратно|осторожно)|поаккуратнее|аккуратнее|осторожнее"
+                    + "|рядом|поблизости|вокруг|в округе|тут|здесь|вон там|вон|там|отсюда|со стен|в (?:этой )?(?:пещере|шахте|стене)"
+                    + "|до последнего блока|до единого|без исключения|ничего не (?:оставь|оставляй|пропусти|пропускай)"
+                    + "|эту|ту|ближайш\\p{L}+|доступн\\p{L}+|видим\\p{L}+|ты|олежка|олежек",
+            "переплавь|сплавь|расплавь|пережги|пожарь|зажарь|переплавить|сплавить|расплавить|пережечь|пожарить", CompanionWholeWork.DIG_STOPPED,
+            java.util.List.of(
+                    ore("coal", "уголь|угля|уголек|уголька|угольки|угольков", "угольн", "угля", "углём", "весь уголь"),
+                    ore("iron", "железо|железа", "железн", "железа", "железом", "всё железо"),
+                    ore("copper", "медь|меди", "медн", "меди", "медью", "всю медь"),
+                    ore("lapis", "лазурит|лазурита|лазуриты|лазуритов", "лазуритов", "лазурита", "лазуритом", "весь лазурит"),
+                    ore("gold", "золото|золота", "золот", "золота", "золотом", "всё золото"),
+                    ore("redstone", "редстоун|редстоуна|редстоуны|(?:красный|красного) (?:камень|камня)", "редстоунов", "редстоуна", "редстоуном", "весь редстоун"),
+                    // «Добудь все алмазы» alone is the long goal of diamonds: the way out names the ore in sight.
+                    ore("diamond", "алмаз|алмаза|алмазы|алмазов|алмазики|алмазиков", "алмазн", "алмазов", "алмазами", "все алмазы рядом"),
+                    ore("emerald", "изумруд|изумруда|изумруды|изумрудов", "изумрудн", "изумрудов", "изумрудами", "все изумруды"),
+                    ore("quartz", "кварц|кварца", "кварцев", "кварца", "кварцем", "весь кварц"),
+                    // «Руду» of no kind, after the kinds: «руду железа», «угольную руду» are theirs.
+                    new CompanionWholeWork.Thing("(?:полезные )?ископаемые|руду|руды|руда", ".*_ore",
+                            java.util.Arrays.stream(dev.aicompanion.entity.CompanionOre.Kind.values()).map(kind -> "minecraft:" + kind.key() + "_ore").toList(),
+                            "рудой", "добудь всю руду", "добудь 5 железа")));
+
+    /** A kind of ore: its own names, its adjective with «руда», «руда» with its genitive, and the words of the question. */
+    private static CompanionWholeWork.Thing ore(String kind, String names, String adjective, String genitive, String about, String all) {
+        String ore = "(?:руду|руды|руда)", endings = adjective + "(?:ую|ой|ая|ые|ых)";
+        // «Всю железную и медную руду»: the first adjective shares the «руду» of the second.
+        String named = endings + " " + ore + "|" + ore + " " + genitive + "|" + endings + "(?= и (?:всю )?\\p{L}+ " + ore + " )|" + names;
+        return new CompanionWholeWork.Thing(named, kind + "_ore", java.util.List.of("minecraft:" + kind + "_ore"), about,
+                "добудь " + all, "добудь 5 " + genitive, "добудь всю руду, кроме " + genitive);
+    }
+
+    /** «Добудь всю руду», understood whole: all of each kind named, without the model; null for any other phrase. */
+    static String mineAll(String text, String name) {
+        var items = ORE.whole(text, name);
+        // «Добудь все алмазы» stays the long goal of diamonds, down the mine; «все алмазы рядом» is the ore in sight.
+        if (items.isEmpty() || items.equals(java.util.List.of("minecraft:diamond_ore"))
+                && parse(text, name) instanceof PlannedAction goal && "pursue_goal".equals(goal.type())) return null;
+        return "companion work mine_ore " + PlannedAction.ALL_CARRIED + " " + String.join(",", items);
+    }
+
+    /** «Сплавь всё железо», understood whole: every stack of it, without the model; null for any other phrase. */
+    static String smeltAll(String text, String name) {
+        var items = SMELT.whole(text, name);
+        return items.isEmpty() ? null : "companion work smelt_items " + PlannedAction.WHOLE_STOCK + " " + String.join(",", items);
+    }
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
@@ -471,19 +569,13 @@ public final class CompanionWorkCommands {
             int count = amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
-        var oreOrder = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
-                + "|алмазов|алмазы|алмаз|изумрудов|изумруды|изумруд|лазурита|лазурит|редстоуна|редстоун)(?:\\s+(?:руды|руда|руду))?(?:\\s+(?:рядом|поблизости))?$");
-        // The same order with «всю», «всё» and «что видишь» taken out: whether they were said of the ore is CompanionAllOrders' to tell.
-        var ore = oreOrder.matcher(bare.replaceAll("(?U)\\b(?:всю|все|весь)\\b|,?\\s*что\\s+(?:ты\\s+)?(?:видишь|увидишь|найдешь)$", " ").replaceAll("\\s+", " ").trim());
+        var ore = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
+                + "|алмазов|алмазы|алмаз|изумрудов|изумруды|изумруд|лазурита|лазурит|редстоуна|редстоун)(?:\\s+(?:руды|руда|руду))?(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
         if (ore.matches()) {
             String word = ore.group(1);
             String kind = word.startsWith("угл") || word.equals("уголь") ? "coal" : word.startsWith("желез") ? "iron" : word.startsWith("мед") ? "copper"
                     : word.startsWith("золот") ? "gold" : word.startsWith("алмаз") ? "diamond" : word.startsWith("изумруд") ? "emerald"
                     : word.startsWith("лазурит") ? "lapis" : "redstone";
-            if (CompanionAllOrders.wholeOf(value, dev.aicompanion.entity.CompanionOre.Kind.of("minecraft:" + kind + "_ore")))
-                return new PlannedAction("mine_ore", 0, PlannedAction.ALL_CARRIED, "minecraft:" + kind + "_ore");
-            // «Весь», «что видишь» said but not of the ore («добудь железо все равно»): the model reads it, as before.
-            if (!oreOrder.matcher(bare).matches()) return null;
             int max = dev.aicompanion.entity.CompanionWork.MAX_ORE;
             int count = amount(said.count(), CompanionPlanRequirements.DEFAULT_ORE, max, 8);
             // More than one order holds goes to the model, which splits it into several steps.

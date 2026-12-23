@@ -1,10 +1,5 @@
 package dev.aicompanion.gametest;
 
-import com.google.gson.JsonParser;
-import dev.aicompanion.client.CompanionLocalCommands;
-import dev.aicompanion.client.CompanionPlanRequirements;
-import dev.aicompanion.client.CompanionPlanCodec;
-import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionParkLink;
@@ -181,65 +176,5 @@ public final class CompanionMineAllEndTests {
             var field = work.get(companion).getClass().getDeclaredField(name); field.setAccessible(true);
             field.setInt(work.get(companion), value);
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
-    }
-
-    /** PR #472, third review: the player's limit holds whatever number the model gave; a number that cannot be placed is asked back. */
-    @GameTest(template = "empty", timeoutTicks = 100)
-    public static void aLimitOfThePlayerIsNeverAll(GameTestHelper h) {
-        String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
-        List<String> wrong = new ArrayList<>();
-        // The model's number, what he said, what is left.
-        for (String said : new String[]{"но не больше 5 блоков|4|5", "5 блоков хватит|4|5", "максимум 5|4|5", "не больше 5|40|5", "хватит пяти|1|5",
-                "тридцати хватит|4|30", "в радиусе 4 блоков|4|0", "за 10 блоков|10|0", "в 4 блоках|4|0",
-                "ни одного не оставляй|4|0", "ни одной не пропусти|4|0", "ни одного блока не оставляй|4|0",
-                "минимум 5|4|0", "хотя бы 5 блоков|4|0", "не меньше 5|4|0", "на высоте 12 блоков|4|0", "не отходи больше 20 блоков|4|0", "не уходи дальше 20 блоков|4|0",
-                "копай до 20|4|0", "на 100, 64, 200|4|0", "там 5 блоков|4|0",
-                "у меня 5 железа|4|0", "и немного угля|4|0", "там 3 паука|4|0",
-                "5|4|5", "железа 5|4|5", "5 штук|4|5", "мне нужно 5|4|5",
-                "не уходи далеко, максимум 20 блоков|4|0", "на 20 блоков не отходи|4|0", "больше 5 не бери|4|5", "около 10|4|10", "ну 10|4|10", "пары хватит|4|2"}) {
-            String[] c = said.split("\\|");
-            int expected = c[2].equals("0") ? PlannedAction.ALL_CARRIED : Integer.parseInt(c[2]);
-            CompanionMineAllTests.exact("добудь всё железо, " + c[0], Integer.parseInt(c[1]), expected, wrong);
-        }
-        for (String[] c : new String[][]{{"добудь всё железо, потом добудь 4 блока угля", "0 4"}, {"добудь всё железо, потом добудь 4 штуки угля", "0 4"},
-                {"добудь всё железо и 4 блока угля", "0 4"}, {"добудь всё железо в радиусе 4 блоков и 4 угля", "0 4"}}) {
-            var steps = CompanionMineAllTests.modelPlan(c[0], "[" + iron + "," + iron.replace("iron_ore", "coal_ore") + "]");
-            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
-            if (!counts.equals(c[1])) wrong.add("«" + c[0] + "» -> " + steps);
-        }
-        // Which of two ores the number is of: {said, the other ore, its count of the model, what is left of both}.
-        for (String[] c : new String[][]{{"добудь всё железо и угля 5", "coal", "5", "0 5"}, {"добудь всё железо и золото, но золота не больше 5", "gold", "5", "0 5"},
-                {"добудь всю руду, но угля только 5", "coal", "4", "0 5"}}) {
-            var steps = CompanionMineAllTests.modelPlan(c[0], "[" + iron + "," + iron.replace("iron_ore", c[1] + "_ore").replace(":4}", ":" + c[2] + "}") + "]");
-            String counts = steps.stream().map(step -> String.valueOf(step.count())).collect(java.util.stream.Collectors.joining(" "));
-            if (!counts.equals(c[3])) wrong.add("«" + c[0] + "» -> " + steps);
-        }
-        // Nothing to restore the amount from: he is asked and nothing runs, not even a placement read from the words.
-        for (String tail : new String[]{"кроме 5", "кроме последних 5", "оставь мне 5", "5 не трогай", "но немного", "половину хватит",
-                "пять шесть штук", "15 20 блоков хватит", "5 хватит, нет, 7 хватит", "кроме 5 и поставь сундук",
-                // A number or a word of restriction that may be of the ore: asked about, not guessed (third review).
-                "5 уж точно не больше", "y 12", "на слое 12 только", "не выше 5 блоков", "ниже 5 блоков", "глубже 5 не надо", "в пределах 20 блоков",
-                "пока я тут один", "возле дома 3", "в шахте 2", "немного подожди", "половину отдай мне", "за один раз", "5 мин",
-                "на два нагрудника", "найди 2 коровы", "5 свечей", "мне нужно на 2 кирки", "мне надо сделать 2 кирки", "нужно 2 нагрудника",
-                "хватит на 2 кирки", "только возьми 2 факела", "только на 16 слое", "до 20 слоя", "осталось 5 слитков", "не бери больше 5",
-                "когда будет 10, остановись", "5 железа на кирку и меч"}) {
-            var reply = CompanionPlanRequirements.apply("добудь всё железо, " + tail,
-                    new CompanionReply("ок", CompanionPlanCodec.parsePlan(JsonParser.parseString("[" + iron + "]"))));
-            if (!reply.actions().isEmpty() || !reply.text().startsWith("Не понял, сколько")) wrong.add("«" + tail + "» -> " + reply.actions());
-            // His question is not the model's words: an order answered by it is not refused.
-            else if (dev.aicompanion.client.OpenRouterClient.wordsRefused("добудь всё железо, " + tail, true, reply)) wrong.add("«" + tail + "»: the question is lost");
-        }
-        // A thing not known here is the plan's other step's; and the two answers the question asks for run with no model.
-        var candles = CompanionMineAllTests.modelPlan("добудь всё железо и 5 свечей", "[" + iron + ",{\"action\":\"craft_item\",\"item\":\"minecraft:candle\",\"count\":5}]");
-        if (candles.size() != 2 || candles.getFirst().count() != PlannedAction.ALL_CARRIED) wrong.add("candles -> " + candles);
-        for (String[] answer : new String[][]{{"добудь 5 железа", "companion work mine_ore 5 minecraft:iron_ore"},
-                {"добудь всё железо", "companion work mine_ore 0 minecraft:iron_ore"}}) {
-            String route = CompanionLocalCommands.route(answer[0], "Олег");
-            if (!answer[1].equals(route)) wrong.add("«" + answer[0] + "» -> " + route);
-        }
-        var water = CompanionMineAllTests.modelPlan("набери всю воду в 3 ведра", "[{\"action\":\"obtain_item\",\"item\":\"minecraft:water_bucket\",\"count\":1}]");
-        if (!water.equals(List.of(new PlannedAction("obtain_item", 0, 3, "minecraft:water_bucket")))) wrong.add("three buckets -> " + water);
-        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
-        h.succeed();
     }
 }

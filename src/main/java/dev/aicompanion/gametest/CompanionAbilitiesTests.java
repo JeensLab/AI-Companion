@@ -98,6 +98,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
+        String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var gone = new HashSet<>(enabled);
+        gone.removeAll(disabled);
+        h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
+        h.assertTrue(enabled.containsAll(disabled), "the switch adds a phrase");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void tenAbilitiesOnRequest(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи 10 умений", "Олег");
         h.assertTrue("companion abilities 10".equals(command), "«расскажи 10 умений» -> " + command);
@@ -154,6 +168,24 @@ public final class CompanionAbilitiesTests {
         String longDigits = "9".repeat(30);
         h.assertTrue(("companion abilities " + CompanionAbilities.size()).equals(CompanionLocalCommands.route("расскажи " + longDigits + " умений", "Олег")),
                 "«расскажи " + longDigits + " умений» was not answered with the whole list");
+        h.succeed();
+    }
+
+    /** «Бить Дракона Края мечом» off: only the sword at the sitting dragon leaves the list. */
+    @GameTest(template = "empty")
+    public static void theSwordAtTheDragonIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        Set<String> enabled, disabled;
+        try {
+            enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+            CompanionAbilities.swordAtDragon(false);
+            disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+        } finally {
+            CompanionAbilities.swordAtDragon(true);
+        }
+        h.assertTrue(enabled.remove("рублю севшего на портал дракона, когда все кристаллы разбиты") && enabled.equals(disabled),
+                "The switch must hide only the sword at the dragon: " + disabled);
         h.succeed();
     }
 

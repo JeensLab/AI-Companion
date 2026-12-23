@@ -1,8 +1,14 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.core.BlockPos;
@@ -16,199 +22,195 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static dev.aicompanion.gametest.CompanionMineAllTests.*;
 
-/** What the player said against an order for all (PR #472 review): a total, a remainder to leave and an ore not to touch. */
+/**
+ * «Всю руду» is taken only from an order understood whole (R1); a doubt about an ore the model's plan digs is asked, a bare ban
+ * drops the step (R2); every other phrase keeps the plan it had without this order (R3). Ores are written by letter: «k» coal,
+ * «i» iron, «c» copper, «l» lapis, «g» gold, «r» redstone, «d» diamond, «e» emerald, «q» quartz; a plan «i4 k» is four iron and
+ * a coal step with no count.
+ */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineAllSaidTests {
-    /**
-     * The model's plan of four iron, and four coal where the words speak of coal or of ore: «iron coal» is what is left of it,
-     * 0 an order for all, «-» no such step, «ask» the question before any work.
-     */
-    @GameTest(template = "empty", timeoutTicks = 20)
-    public static void aTotalARemainderAndAnOreNotToTouchAreKept(GameTestHelper h) {
-        String[][] cases = {
-                // A total said beside a limit keeps the limit.
-                {"добудь все железо, но не больше 5 блоков всего", "5 -"},
-                {"добудь все железо, всего не больше 5", "5 -"},
-                {"добудь все железо, всего 5", "5 -"},
-                {"добудь все железо, 5 блоков всего", "5 -"},
-                {"добудь все железо, не больше 5 в сумме", "5 -"},
-                {"добудь все железо, максимум 5 на все", "5 -"},
-                {"добудь все железо и весь уголь: не больше 5 в общей сложности", "ask"},
-                // One total over two ores: how to share it is his to say.
-                {"добудь все железо и весь уголь, всего не больше 5 блоков", "ask"},
-                {"добудь все железо и весь уголь, не больше 5 блоков всего", "ask"},
-                {"всего не больше 5 блоков: все железо и весь уголь добудь", "ask"},
-                {"добудь все железо и весь уголь, вместе не больше пяти", "ask"},
-                {"добудь всю руду, в сумме 5 штук", "ask"},
-                {"добудь все железо и уголь, всего 5", "ask"},
-                {"добудь все железо и весь уголь, всего по 5 блоков", "5 5"},
-                {"добудь всего 4 железа и весь уголь", "4 0"},
-                // A remainder to be left, whatever the bound is called.
-                {"добудь все железо, но оставь хотя бы 5", "ask"},
-                {"добудь все железо, оставь минимум 5 блоков", "ask"},
-                {"добудь все железо, оставь не менее пяти", "ask"},
-                {"добудь все железо, оставь мне хотя бы 5", "ask"},
-                {"добудь все железо, оставь, пожалуйста, не меньше 5", "ask"},
-                {"добудь все железо, хотя бы 5 оставь", "ask"},
-                {"добудь все железо, чтобы осталось не меньше 5", "ask"},
-                {"добудь все железо, пусть хотя бы 5 останется", "ask"},
-                {"добудь все железо, минимум 5 не трогай", "ask"},
-                // An ore he said not to touch: its step is dropped, the rest stays all.
-                {"добудь всю руду, но не трогай уголь", "0 -"},
-                {"добудь всю руду кроме угля", "0 -"},
-                {"добудь всю руду, без угля", "0 -"},
-                {"добудь всю руду, уголь не надо", "0 -"},
-                {"добудь всю руду, только не копай уголь", "0 -"},
-                {"добудь всю руду, уголь не трогай", "0 -"},
-                {"добудь всю руду, а уголь оставь", "0 -"},
-                {"кроме угля добудь всю руду", "0 -"},
-                {"накопай все, кроме угля", "0 -"},
-                {"не бери уголь, выкопай всю руду", "0 -"},
-                {"добудь всю руду, за исключением угольной руды", "0 -"},
-                {"добудь всю руду, не трогай железо", "- 0"},
-                {"добудь все железо, а не уголь", "0 -"},
-                {"добудь всю руду, кроме угля и железа", "ask"},
-                {"добудь всю руду, не больше 5 блоков, уголь не нужен", "5 -"},
-                {"добудь все железо и уголь не трогай", "0 -"},
-                // Words that only look like it.
-                {"добудь всю руду, уголь не забудь", "0 0"},
-                {"добудь всю руду, не только уголь", "0 0"},
-                {"добудь все железо и весь уголь, уголь не надо плавить", "0 0"},
-                {"добудь все железо и весь уголь, без угля не переплавить", "0 0"},
-                {"добудь все железо и весь уголь, угля не нужно больше 5", "0 5"}};
-        check(h, cases);
-    }
+    private static final String WHOLE = "companion work mine_ore " + PlannedAction.ALL_CARRIED + " ";
+    private static final String WATER = "companion work fill_bucket " + PlannedAction.ALL_CARRIED + " minecraft:water_bucket";
+    private static final String ALL = "k i c l g r d e q", BUT_COAL = "i c l g r d e q";
 
-    /**
-     * Second review: an ore put off for later is not dug now, in whatever words; where the words do not say whether it is
-     * only the order of the work or a thing to leave, he asks. Written as in {@link #aTotalARemainderAndAnOreNotToTouchAreKept}.
-     */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void anOrePutOffIsNotDugNow(GameTestHelper h) {
-        check(h, new String[][] {
-                {"добудь всю руду, уголь оставь на потом", "0 -"},
-                {"Добудь Всю Руду, Уголь Оставь На Потом", "0 -"},
-                {"добудь всю руду уголь оставь на потом", "0 -"},
-                {"добудь всю руду, оставь уголь на потом", "0 -"},
-                {"добудь всю руду, оставь на потом уголь", "0 -"},
-                {"добудь всю руду, уголь на потом", "0 -"},
-                {"добудь всю руду, уголь - на потом", "0 -"},
-                {"добудь всю руду, а уголь потом оставь", "0 -"},
-                {"добудь всю руду, уголь отложи", "0 -"},
-                {"добудь всю руду, отложи пока уголь", "0 -"},
-                {"добудь всю руду, уголь подождет", "0 -"},
-                {"добудь всю руду, пока не трогай уголь", "0 -"},
-                {"добудь всю руду, уголь пока не трогай", "0 -"},
-                {"добудь всю руду, уголь не трогай пока что", "0 -"},
-                {"добудь всю руду, уголь пока не надо", "0 -"},
-                {"добудь всю руду, уголь не надо пока", "0 -"},
-                {"добудь всю руду, уголь пока оставь", "0 -"},
-                {"добудь всю руду, кроме угля пока", "0 -"},
-                {"добудь всю руду, но не уголь", "0 -"},
-                {"добудь всю руду, только не уголь", "0 -"},
-                {"добудь всю руду, только железо", "0 -"},
-                {"добудь всю руду, но только железо.", "0 -"},
-                {"добудь только все железо и весь уголь", "0 0"},
-                {"добудь всю руду, не только железо", "0 0"},
-                {"добудь всю руду, уголь потом", "ask"},
-                {"добудь всю руду, а уголь позже", "ask"},
-                {"добудь всю руду, с углем подожди", "ask"},
-                {"добудь всю руду, уголь в следующий раз", "0 -"},
-                {"добудь всю руду, уголь в стене оставь там", "ask"},
-                {"добудь все железо, а потом весь уголь", "0 4"},
-                {"добудь все железо и весь уголь, потом вернись", "0 0"},
-                {"добудь все железо и весь уголь и оставь себе", "0 0"}});
-    }
-
-    /**
-     * Third review: the model's number becomes «всё» only when every word of the order is known; an unknown word leaves it,
-     * and an unknown word beside one of restriction is asked about. Without «всё» nothing is read at all.
-     */
-    @GameTest(template = "empty", timeoutTicks = 20)
-    public static void onlyAWholeUnderstoodOrderIsMadeAll(GameTestHelper h) {
-        check(h, new String[][] {
-                {"добудь всю руду, уголь мне не нужен", "0 -"},
-                {"добудь всю руду, не трогай уголь, золото", "0 -"},
-                {"добудь всю руду, уголь, золото не трогай", "0 -"},
-                {"накопай все, кроме угля", "0 -"},
-                {"добудь всю руду, уголь игнорируй", "ask"},
-                {"добудь всю руду, помимо угля", "ask"},
-                {"добудь всю руду, угля хватает", "ask"},
-                {"добудь всю руду, уголь я сам добуду", "ask"},
-                {"добудь всю руду, уголь трогать не надо", "ask"},
-                {"добудь все железо, чуток оставь", "ask"},
-                {"добудь все железо, не трогай 5", "ask"},
-                {"добудь все железо, остальное не трогай", "ask"},
-                {"добудь все железо, не выше 5", "ask"},
-                {"добудь все железо, но не больше 5шт", "5 -"},
-                {"добудь все железо, не больше 5-ти штук", "5 -"},
-                {"добудь все железо, не больше восьми", "8 -"},
-                {"добудь все железо, хватит и пяти", "5 -"},
-                {"добудь все железо, остановись на 5", "5 -"},
-                {"добудь все железо и оставь в сундуке", "0 -"},
-                {"добудь все железо, потом переплавь его", "0 -"},
-                {"добудь все железо, не отходи далеко", "0 -"},
-                {"добудь все железо, только осторожно", "0 -"},
-                {"добудь весь уголь и все железо, переплавь только железо", "0 0"},
-                // Unknown words and no restriction, or no «всё»: the number is what it would be without this order.
-                {"добудь все железо для кузницы", "16 -"},
-                {"у меня только уголь, добудь железо", "4 4"},
-                {"добудь железо и оставь в сундуке", "4 -"},
-                {"я вижу только уголь, добудь алмазы", "4 4"}});
-    }
-
-    private static void check(GameTestHelper h, String[][] cases) {
-        String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
+    public static void theWholeOrderIsTakenWithoutTheModel(GameTestHelper h) {
+        String[][] cases = {{"добудь всё железо, что видишь", "i"}, {"Олег, выкопай весь уголь", "k"}, {"накопай всю медь рядом", "c"},
+                {"добудь все алмазы рядом", "d"}, {"нужно всю железную руду выкопать", "i"}, {"можешь добыть всё железо и уголь?", "i k"},
+                {"добудь все алмазы и изумруды", "d e"}, {"добудь всю руду", ALL}, {"Олег, выкопай, пожалуйста, всю руду", ALL},
+                {"накопай все ископаемые в пещере", ALL},
+                {"добудь всю руду, кроме угля", BUT_COAL}, {"кроме угля добудь всю руду", BUT_COAL}, {"уголь не трогай, всю руду добудь", BUT_COAL},
+                {"добудь всю руду, уголь не надо", BUT_COAL}, {"добудь всю руду, а уголь оставь", BUT_COAL}, {"добудь всю руду, но не уголь", BUT_COAL},
+                {"добудь всю руду, кроме угля и железа", "c l g r d e q"}, {"добудь всё золото, только не уголь", "g"}};
         List<String> wrong = new ArrayList<>();
         for (String[] c : cases) {
-            var steps = modelPlan(c[0], c[0].toLowerCase(java.util.Locale.ROOT).matches(".*(уг[ол]|руд).*") ? "[" + iron + "," + iron.replace("iron", "coal") + "]" : "[" + iron + "]");
-            String left = steps.isEmpty() ? "ask" : List.of("minecraft:iron_ore", "minecraft:coal_ore").stream()
-                    .map(item -> steps.stream().filter(step -> step.item().equals(item)).map(step -> String.valueOf(step.count())).findFirst().orElse("-"))
-                    .collect(Collectors.joining(" "));
-            if (!left.equals(c[1])) wrong.add("«" + c[0] + "» -> " + left + ", not " + c[1]);
+            String routed = CompanionLocalCommands.route(c[0], "Олег");
+            List<PlannedAction> steps = plan(c[1]);
+            if (!(WHOLE + steps.stream().map(PlannedAction::item).collect(Collectors.joining(","))).equals(routed)) wrong.add("«" + c[0] + "» -> " + routed);
+            else if (!CompanionLocalCommands.actions(routed).equals(steps)) wrong.add("«" + c[0] + "» runs " + CompanionLocalCommands.actions(routed));
+        }
+        for (String said : new String[] {"Олег, наполни все вёдра", "наполни все вёдра водой", "заполни все пустые вёдра", "набери всю воду"})
+            if (!WATER.equals(CompanionLocalCommands.route(said, "Олег"))) wrong.add("«" + said + "» -> " + CompanionLocalCommands.route(said, "Олег"));
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void anOrderNotUnderstoodWholeTakesNothingWhole(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String order : new String[] {"добудь железо", "добудь 5 железа", "не добудь всё железо", "не копай всю руду", "всю руду копаем?",
+                "добудь всё железо, потом добудь 2 угля", "добудь все железо, всего 5", "добудь все железо, чуток оставь",
+                "накопай железа на все железные инструменты", "добудь всё железо из сундука", "собери всю руду",
+                "добудь всю руду, не трогай уголь", "добудь всю руду, уголь оставь на потом", "добудь всю руду, уголь потом",
+                "добудь всю руду, без угля", "наполни все 3 ведра водой", "не наполняй все ведра", "заполни все ведра лавой"}) {
+            String routed = CompanionLocalCommands.route(order, "Олег");
+            if (routed != null && (routed.startsWith(WHOLE) || routed.equals(WATER))) wrong.add("«" + order + "» -> " + routed);
+        }
+        // Diamonds with no «рядом» stay the long search for them.
+        String search = CompanionLocalCommands.route("добудь все алмазы", "Олег");
+        if (!"companion work pursue_goal 16 find_diamonds".equals(search)) wrong.add("«добудь все алмазы» -> " + search);
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aDoubtAboutAPlannedOreIsAsked(GameTestHelper h) {
+        String[][] cases = {{"добудь всю руду, уголь оставь на потом", "углём"}, {"Добудь Всю Руду, Уголь Оставь На Потом", "углём"},
+                {"добудь всю руду уголь оставь на потом", "углём"}, {"добудь всю руду, оставь уголь на потом", "углём"},
+                {"добудь всю руду, оставь на потом уголь", "углём"}, {"добудь всю руду, уголь на потом", "углём"},
+                {"добудь всю руду, отложи пока уголь", "углём"}, {"добудь всю руду, не трогай уголь", "углём"},
+                {"добудь всю руду, а уголь позже", "углём"}, {"добудь всю руду, без угля", "углём"}, {"добудь всю руду, помимо угля", "углём"},
+                {"добудь всю руду, уголь я сам добуду", "углём"}, {"добудь всю руду, не трогай железо", "железом"},
+                {"уголь не копай, накопай 5 железа", "углём"}};
+        List<String> wrong = new ArrayList<>();
+        for (String[] c : cases) {
+            var reply = said(c[0], "i4 k4");
+            // The question is our own answer: no retry of the model and no «не понял» takes its place.
+            if (!reply.actions().isEmpty() || !reply.text().startsWith("Не понял, что с " + c[1] + ".") || OpenRouterClient.wordsRefused(c[0], true, reply))
+                wrong.add("«" + c[0] + "» -> " + reply);
+        }
+        String asked = said("добудь всю руду, уголь оставь на потом", "i4 k4").text();
+        if (!asked.equals("Не понял, что с углём. Скажи одной фразой: «добудь всю руду, кроме угля» или «добудь 5 железа».")) wrong.add(asked);
+        // Both ways out run without the model.
+        for (String[] answer : new String[][] {{"добудь всю руду, кроме угля", WHOLE}, {"добудь 5 железа", "companion work mine_ore 5 "}}) {
+            String routed = CompanionLocalCommands.route(answer[0], "Олег");
+            if (routed == null || !routed.startsWith(answer[1])) wrong.add("«" + answer[0] + "» -> " + routed);
         }
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
     }
 
-    /** Eight iron in the wall, «не больше 5 блоков всего»: five are mined. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400)
-    public static void aLimitCalledATotalIsTheNumberMined(GameTestHelper h) {
-        mined(h, "добудь все железо, но не больше 5 блоков всего", 5, 0);
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aBanWithNoOrderBesideItDropsTheDig(GameTestHelper h) {
+        String[][] cases = {{"не копай уголь", "k4"}, {"не копай всю руду", "i4 k4"}, {"не добудь всю руду", "i4 k4"}, {"не добудь всё железо", "i4"}};
+        List<String> wrong = new ArrayList<>();
+        for (String[] c : cases) {
+            var reply = said(c[0], c[1]);
+            if (!reply.actions().isEmpty() || !reply.text().startsWith("Копать не начинаю.") || OpenRouterClient.wordsRefused(c[0], true, reply))
+                wrong.add("«" + c[0] + "» -> " + reply);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
     }
 
-    /** Eight iron and eight coal, «всю руду, но не трогай уголь»: all the iron, not one coal. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400)
-    public static void anOreNotToTouchStaysInTheWall(GameTestHelper h) {
-        mined(h, "добудь всю руду, но не трогай уголь", 8, 0);
+    /** The counts are those the phrase had without an order for all; the model can not send «всё». */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void everyOtherPhraseKeepsTheModelsPlan(GameTestHelper h) {
+        String[][] cases = {{"добудь всё железо из сундука", "i4", "i16"}, {"добудь все железо, всего 5", "i4", "i5"},
+                {"добудь железо для кузницы", "i4", "i4"}, {"накопай железа на все железные инструменты", "i4", "i16"},
+                {"добудь все железо, чуток оставь", "i4", "i16"}, {"всю руду копаем?", "i4 k4", "i4 k4"},
+                {"у меня только уголь, добудь железо", "i4 k4", "i4 k4"}, {"добудь железо и оставь в сундуке", "i4", "i4"},
+                {"добудь всю руду, только железо", "i4 k4", "i4 k4"}, {"добудь все железо и весь уголь, потом вернись", "i4 k4", "i4 k4"}};
+        List<String> wrong = new ArrayList<>();
+        for (String[] c : cases) {
+            var reply = said(c[0], c[1]);
+            if (!reply.actions().equals(plan(c[2]))) wrong.add("«" + c[0] + "» -> " + reply);
+        }
+        for (String all : new String[] {"mine_ore\",\"item\":\"minecraft:iron_ore", "fill_bucket\",\"item\":\"minecraft:water_bucket"}) {
+            try {
+                CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"" + all + "\",\"count\":" + PlannedAction.ALL_CARRIED + "}]"));
+                wrong.add("the model sent «всё»: " + all);
+            } catch (RuntimeException expected) { }
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
     }
 
-    /** The reviewer's scene: «уголь оставь на потом» takes all the iron and not one coal. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    /** The reviewer's scene: «уголь оставь на потом» and the model's four iron, four coal. Not one coal block leaves the wall. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void anOreLeftForLaterStaysInTheWall(GameTestHelper h) {
-        mined(h, "добудь всю руду, уголь оставь на потом", 8, 0);
-    }
-
-    private static void mined(GameTestHelper h, String said, int iron, int coal) {
         CompanionEntity companion = flat(h);
         wall(h);
-        List<BlockPos> ores = face(h, 2, 2, 11, 18), dark = face(h, Blocks.COAL_ORE, 3, 3, 11, 18);
+        List<BlockPos> iron = face(h, 2, 2, 11, 18), coal = face(h, Blocks.COAL_ORE, 3, 3, 11, 18);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        String step = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
-        List<PlannedAction> steps = modelPlan(said, said.contains("уг") ? "[" + step + "," + step.replace("iron", "coal") + "]" : "[" + step + "]");
-        var plan = CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-said", () -> false));
+        String said = "добудь всю руду, уголь оставь на потом";
+        String routed = CompanionLocalCommands.route(said, "Олег");
+        List<PlannedAction> steps = routed != null ? CompanionLocalCommands.actions(routed) : said(said, "i4 k4").actions();
+        if (!steps.isEmpty()) run(h, companion, steps);
+        h.runAfterDelay(400, () -> {
+            h.assertTrue(coal.stream().allMatch(ore -> h.getBlockState(ore).is(Blocks.COAL_ORE)) && count(companion, Items.COAL) == 0, "Coal was dug: " + steps);
+            h.assertTrue(iron.stream().allMatch(ore -> h.getBlockState(ore).is(Blocks.IRON_ORE)), "Dug before the answer: " + steps);
+            h.succeed();
+        });
+    }
+
+    /**
+     * «Всю руду, кроме угля» with only iron and coal in sight: all the iron and not one coal, and no iron pickaxe made of his
+     * ingots for the gold or diamonds that are not there.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void anOreExceptedStaysAndNoPickaxeIsMadeForWhatIsNotThere(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        List<BlockPos> iron = face(h, 2, 2, 11, 18), coal = face(h, Blocks.COAL_ORE, 3, 3, 11, 18);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.IRON_INGOT, 3));
+        companion.setItem(1, new ItemStack(Items.STICK, 2));
+        companion.setItem(2, new ItemStack(Items.CRAFTING_TABLE));
+        String routed = CompanionLocalCommands.route("добудь всю руду, кроме угля", "Олег");
+        h.assertTrue(routed != null && routed.startsWith(WHOLE), "Not a direct order: " + routed);
+        var plan = run(h, companion, CompanionLocalCommands.actions(routed));
         h.succeedWhen(() -> {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
-            long gone = ores.stream().filter(ore -> h.getBlockState(ore).isAir()).count();
-            long coalGone = dark.stream().filter(ore -> h.getBlockState(ore).isAir()).count();
-            h.assertTrue(gone == iron && coalGone == coal && count(companion, Items.RAW_IRON) == iron && count(companion, Items.COAL) == coal,
-                    "Mined " + gone + " iron, " + coalGone + " coal: " + companion.getStoredItemsSummary());
+            String report = plan.join().report();
+            h.assertTrue(iron.stream().allMatch(ore -> h.getBlockState(ore).isAir()) && count(companion, Items.RAW_IRON) == 8, "Iron left: " + report);
+            h.assertTrue(coal.stream().allMatch(ore -> h.getBlockState(ore).is(Blocks.COAL_ORE)) && count(companion, Items.COAL) == 0, "Coal dug: " + report);
+            h.assertTrue(count(companion, Items.IRON_PICKAXE) == 0 && count(companion, Items.IRON_INGOT) == 3, "A pickaxe for nothing: " + report);
         });
+    }
+
+    private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity companion, List<PlannedAction> steps) {
+        return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-mine-said", () -> false));
+    }
+
+    /** The reply to the player's words when the model answered them with this plan. */
+    private static CompanionReply said(String said, String modelPlan) {
+        return CompanionPlanRequirements.apply(said, new CompanionReply("ок", plan(modelPlan)));
+    }
+
+    private static List<PlannedAction> plan(String steps) {
+        return Arrays.stream(steps.split(" ")).map(step -> {
+            String count = step.substring(1);
+            String ore = switch (step.charAt(0)) {
+                case 'k' -> "coal";
+                case 'i' -> "iron";
+                case 'c' -> "copper";
+                case 'l' -> "lapis";
+                case 'g' -> "gold";
+                case 'r' -> "redstone";
+                case 'd' -> "diamond";
+                case 'e' -> "emerald";
+                default -> "quartz";
+            };
+            return new PlannedAction("mine_ore", 0, count.isEmpty() ? PlannedAction.ALL_CARRIED : Integer.parseInt(count), "minecraft:" + ore + "_ore");
+        }).toList();
     }
 }

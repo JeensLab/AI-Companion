@@ -117,6 +117,7 @@ final class CompanionOreMining {
             w.phase = CompanionWork.Phase.ORE; w.resetTarget();
             return;
         }
+        if (nothingToMine((ServerLevel) w.owner.level())) return;
         if (++w.orePickaxeAttempts > 3) { w.finish(false, "Не получилось подготовить кирку для «" + w.ore.oreName + "». Вещи у меня."); return; }
         if (w.ore.pickaxeIn(w.owner.level()) == Items.IRON_PICKAXE && w.items.countCarried(Items.IRON_INGOT) < CompanionCraftCosts.ingotCost("minecraft:iron_pickaxe")) {
             // Like a player: iron first, smelted, then the pickaxe, then back to this ore.
@@ -128,6 +129,20 @@ final class CompanionOreMining {
         w.owner.workStatus("Для «" + w.ore.oreName + "» нужна " + CompanionWork.itemName(w.ore.pickaxeIn(w.owner.level())).toLowerCase(java.util.Locale.ROOT) + ", сначала сделаю её.");
         w.requestedItem = BuiltInRegistries.ITEM.getKey(w.ore.pickaxeIn(w.owner.level())).toString(); w.requestedCount = 1; w.craftAttempts = 0;
         w.phase = CompanionWork.Phase.CRAFT;
+    }
+
+    /**
+     * «Всю руду» is an order for every kind: no pickaxe is made, nor iron got for one, for a kind that is not in sight as the order
+     * starts. True while the look is still going; a look that saw none leaves the order to end as any that found nothing.
+     */
+    private boolean nothingToMine(ServerLevel level) {
+        if (w.oreWanted != ALL || w.goalOre != null || w.ironPrep || w.oreMined > 0 || w.oreCandidates != null) return false;
+        if (w.oreSearch == null) w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
+        if (!w.oreSearch.scan(level)) return true;
+        if (!w.oreSearch.results(level).isEmpty()) { w.oreSearch = null; return false; } // the mining takes its own look
+        w.oreCandidates = new ArrayList<>();
+        w.phase = CompanionWork.Phase.ORE; w.resetTarget();
+        return true;
     }
 
     /**
@@ -151,7 +166,7 @@ final class CompanionOreMining {
             if (++w.ironSmelts > 3) { w.finish(false, "Для " + tool + " не хватает железных слитков: печь не отдала нужное. Вещи у меня."); return; }
             w.smelt = CompanionSmelting.resolve(level, "minecraft:raw_iron", w.items.carriedItems());
             if (w.smelt == null) { w.finish(false, "В этом мире нет рецепта плавки сырого железа."); return; }
-            w.smeltCount = Math.min(raw, missing); w.requestedCount = w.smeltCount; w.smeltAll = false;
+            w.smeltCount = Math.min(raw, missing); w.requestedCount = w.smeltCount; w.smeltAll = w.whole = false;
             w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null; w.ownFurnaceFailed = w.furnacesShort = false; w.furnacesPlaced = 0; w.craftAttempts = 0;
             w.ironPrep = true; w.phase = CompanionWork.Phase.FURNACE; w.resetTarget();
             w.owner.workStatus("Для " + tool + " переплавлю " + w.smeltCount + " сырого железа.");

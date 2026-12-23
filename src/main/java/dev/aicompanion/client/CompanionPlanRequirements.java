@@ -31,11 +31,20 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        var whole = CompanionWholeStockOrder.apply(text, decoded);
+        // A question about the amount is the whole answer: no later rule adds a step beside it.
+        if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
+        decoded = whole;
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
+        var doubted = CompanionWorkCommands.SMELT.doubt(text, decoded, "smelt_items");
+        // A question, or a ban with no order beside it, is the whole answer: no later rule adds a step.
+        if (doubted.actions().isEmpty() && !decoded.actions().isEmpty()) return doubted;
+        decoded = doubted;
+        doubted = CompanionWorkCommands.ORE.doubt(text, decoded, "mine_ore");
+        if (doubted.actions().isEmpty() && !decoded.actions().isEmpty()) return doubted;
+        decoded = doubted;
         decoded = spokenQuantity(text, decoded);
-        decoded = CompanionAllOrders.apply(text, decoded); // after the count: «всю» takes it off the ore step
-        if (CompanionAllOrders.ASK.equals(decoded.text())) return decoded; // nothing runs: no step read from the words either
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
                 || !text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
@@ -142,7 +151,7 @@ public final class CompanionPlanRequirements {
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
     }
 
-    private static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
+    static final String NUMBER = "(?sU).*(\\d|\\b(одну|один|одного|одна|пару|пара|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять"
             + "|несколько|половину|кусок|штук[уи]?)\\b).*";
 
     /**
