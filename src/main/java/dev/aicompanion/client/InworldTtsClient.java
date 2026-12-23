@@ -21,6 +21,7 @@ final class InworldTtsClient {
     private InworldTtsClient() { }
 
     static CompletableFuture<byte[]> synthesize(String line, String credential, String voiceId, String trace) {
+        if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject body = new JsonObject();
         body.addProperty("text", line);
         body.addProperty("voiceId", voiceId.isEmpty() ? "Ashley" : voiceId);

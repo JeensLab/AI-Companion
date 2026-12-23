@@ -101,12 +101,12 @@ public final class CompanionCraftBatchTests {
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void getItOverCarriedPlanksCraftsOnlyWhatIsMissing(GameTestHelper h) {
         var planks = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_PLANKS, 64), new ItemStack(Items.OAK_LOG, 4)), false, "minecraft:oak_planks", 128);
-        h.assertTrue(planks.steps().equals(List.of(new Step("gather_wood", "", 12), new Step("craft_item", "minecraft:oak_planks", 64))), "Planks: " + planks);
+        h.assertTrue(planks.steps().equals(List.of(new Step("gather_wood", "minecraft:oak_log", 12), new Step("craft_item", "minecraft:oak_planks", 64))), "Planks: " + planks);
         var sticks = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.STICK, 64), new ItemStack(Items.OAK_PLANKS, 40)), false, "minecraft:stick", 128);
         h.assertTrue(sticks.steps().equals(List.of(new Step("craft_item", "minecraft:stick", 64))), "Sticks: " + sticks);
         // More than a stack missing is a craft a stack a step, as the server takes it.
         var bare = CompanionObtain.plan(h.getLevel(), List.of(), false, "minecraft:oak_planks", 128);
-        h.assertTrue(bare.steps().equals(List.of(new Step("gather_wood", "", 32), new Step("craft_item", "minecraft:oak_planks", 64),
+        h.assertTrue(bare.steps().equals(List.of(new Step("gather_wood", "minecraft:oak_log", 32), new Step("craft_item", "minecraft:oak_planks", 64),
                 new Step("craft_item", "minecraft:oak_planks", 64))), "From nothing: " + bare);
         h.succeed();
     }

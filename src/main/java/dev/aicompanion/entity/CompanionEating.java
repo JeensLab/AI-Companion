@@ -75,7 +75,7 @@ final class CompanionEating {
         return CompanionActionResult.accepted("Ем: " + c.eating.getHoverName().getString() + ".");
     }
 
-    private static String health(float value) {
+    static String health(float value) {
         float half = Math.round(value * 2) / 2F;
         return half == (int) half ? String.valueOf((int) half) : String.valueOf(half).replace('.', ',');
     }

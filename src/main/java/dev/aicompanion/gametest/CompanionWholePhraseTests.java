@@ -102,7 +102,7 @@ public final class CompanionWholePhraseTests {
                 {"расскажи 10 умений", "companion abilities 10"}, {"что ты помнишь", "companion memory show"},
                 {"забудь всё", "companion memory forget"}, {"включи самостоятельность", "companion autonomy on"},
                 {"хватит, просто будь рядом", "companion autonomy off"}, {"отложи цель", "companion goal defer"},
-                {"вернись к цели", "companion goal resume"}, {"как там цель", "companion goal status"},
+                {"вернись к цели", "companion goal resume long"}, {"как там цель", "companion goal status"},
                 {"отмени цель", "companion goal cancel"}, {"продолжай", "companion goal resume"},
                 {"продолжай работу", "companion goal resume"}, {"что ты делаешь?", "companion where_going now"},
                 {"иди на север 50 блоков", "companion work walk_heading 50 north"},
