@@ -28,13 +28,15 @@ final class CompanionWholeWork {
     private static final Pattern BREAKS = Pattern.compile("(?<![\\p{L}\\p{N}])(?<!(?:а|но) )(?=(?:а|но|только|кроме)(?![\\p{L}\\p{N}]))");
     private static final Pattern DONT_TOUCH = word("не (?:трогай|трожь)"), LEAVE = word("оставь(?: на потом| пока)?|не надо");
     private static final Pattern BUT = word("а|но|только"), EXCEPT = word("кроме"), ALL = word("все|всю|весь"), AND = word("и");
-    private static final Pattern NUMBER = word("\\d+|пару|стак\\p{L}*|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять");
+    private static final Pattern NUMBER = word("\\d+|пару|стак\\p{L}*|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять");
     private static final Pattern NEED = word("надо|нужно");
     /** After these the order is an infinitive: «можешь сплавить», «надо бы переплавить». */
     private static final Pattern MODAL = word("(?:мне |ты )?(?:можешь|сможешь|(?:не )?мог бы|(?<!не )(?:надо|нужно)(?: бы)?)(?: ты)?(?: мне| нам)?");
+    /** A filler between them does not bring «всё» to its thing; «всё моё железо» does. */
+    private static final Pattern APART = Pattern.compile(" \\* (?!(?:свое|наше|мое|свою|нашу|мою) [A-Z] )\\p{Ll}[^A-Z!*]* [A-Z] ");
     /** «Моё» only right before its thing, «давай» right before the order, «мне» right after it: anywhere else they give or keep. */
     private static final Pattern MY = Pattern.compile("(?<= )(?:свое|наше|мое|свою|нашу|мою) (?=[A-Z] )");
-    private static final Pattern URGE = Pattern.compile("(?<= )давай(?:те)? (?=! )"), TO_ME = Pattern.compile("(?<=! )(?:мне|нам) ");
+    private static final Pattern URGE = Pattern.compile("(?<= )давай(?:те)? (?=(?:\\$ )?! )"), TO_ME = Pattern.compile("(?<=! )(?:мне|нам) ");
 
     private final Pattern orders, infinitives, ban, fillers, polite;
     private final String stopped;
@@ -106,13 +108,17 @@ final class CompanionWholeWork {
             // «А теперь …»: nothing is excepted at the very start. «Только» stays, it narrows.
             if (parts.stream().allMatch(String::isEmpty)) words = words.replaceFirst("^ (?:а|но) ", " ");
             words = LEAVE.matcher(DONT_TOUCH.matcher(ban.matcher(words).replaceAll("~")).replaceAll("-")).replaceAll("=");
-            words = modal ? infinitives.matcher(MODAL.matcher(words).replaceAll("")).replaceAll("!") : orders.matcher(words).replaceAll("!");
+            words = modal ? infinitives.matcher(MODAL.matcher(words).replaceAll("\\$")).replaceAll("!") : orders.matcher(words).replaceAll("!");
             words = EXCEPT.matcher(BUT.matcher(words).replaceAll("%")).replaceAll("^");
             for (int i = 0; i < things.size(); i++) words = said.get(i).matcher(words).replaceAll(String.valueOf((char) ('A' + i)));
             words = NUMBER.matcher(AND.matcher(ALL.matcher(words).replaceAll("*")).replaceAll("&")).replaceAll("#").replaceAll(" +", " ");
+            if (APART.matcher(words).find()) return null;
             String kept = filler.matcher(words).replaceAll("").replaceAll(" +", " ");
             kept = TO_ME.matcher(URGE.matcher(MY.matcher(kept).replaceAll("")).replaceAll("")).replaceAll("");
             String signs = kept.replace(" ", "");
+            // «Нужно», «можешь» («$») are dropped only at the start of an order or an exception and beside its verb or «не»:
+            // said of a thing («золото нужно мне», «нужно мне золото») they keep it.
+            if (signs.matches(".*[!^~=-].*") || !signs.matches(".*[A-Z].*")) signs = signs.replaceAll("^(%*)\\$|(?<=[!~])\\$|\\$(?=[!~])", "$1");
             if (!signs.matches("[A-Z!*&#^%~=-]*")) return null;
             // «…, медь ладно», «…, моё золото»: a thing with a word beside it and no order or exception is not one of the list.
             if (!kept.equals(words) && signs.matches(".*[A-Z].*") && !signs.matches(".*[!^~=-].*")) return null;
