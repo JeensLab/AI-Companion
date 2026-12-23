@@ -430,6 +430,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer current = event.getServer();
+        CompanionParkLink.watchAll(current);
         if (current.getTickCount() % 20 == 0) CompanionParkLink.tickAll(current);
         for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
             Sleeper sleeper = iterator.next();

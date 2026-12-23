@@ -105,7 +105,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
-            if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+            if (refusedAway(text, action, trace)) return;
             OpenRouterClient.recordPlayerOrder(text);
             runLocalCommand(action, trace);
             return;
@@ -148,7 +148,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionMemoryFlow.companionSaid("model", replyText);
                 CompanionDiagnostics.event(trace, "companion_reply", "source", "model", "text", replyText);
                 CompanionAmbientClient.replyDelivered(replyText);
-                if (!reply.actions().isEmpty()) {
+                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
                     long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
                     CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
@@ -678,7 +678,7 @@ public final class CompanionChatScreen extends Screen {
         if (answerPlaceForget(action, text, trace)) return;
         if (action != null && minecraft.getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return;
-            if (CompanionLocalCommands.cancelsPlans(action)) CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+            if (refusedAway(text, action, trace)) return;
             if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration()) {
                 OpenRouterClient.recordPlayerOrder(text);
                 runLocalCommand(action, trace, aimed, askedAt);
@@ -722,7 +722,7 @@ public final class CompanionChatScreen extends Screen {
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
-            if (!reply.actions().isEmpty()) {
+            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
                 long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
                 CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
@@ -749,11 +749,27 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static long actionGeneration(List<PlannedAction> actions, long captured, String trace) {
-        if (CompanionLocalCommands.priorityOrder(actions)) {
-            CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.priorityReason(actions));
-            return CompanionActionExecutor.currentPlanGeneration();
-        }
-        return captured;
+        // A priority order has dropped the plans before (refusedAway): its own plan goes in the generation after that.
+        return CompanionLocalCommands.priorityOrder(actions) ? CompanionActionExecutor.currentPlanGeneration() : captured;
+    }
+
+    /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
+    private static boolean refusedAway(String text, String command, String trace) {
+        if (!CompanionLocalCommands.cancelsPlans(command)) return false;
+        return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
+    }
+
+    /** The same for the model's plan that starts with a priority order. */
+    private static boolean refusedAway(List<PlannedAction> actions, String trace) {
+        if (!CompanionLocalCommands.priorityOrder(actions)) return false;
+        return said(CompanionActionExecutor.interrupt(actions, trace, CompanionLocalCommands.priorityReason(actions)), trace);
+    }
+
+    private static boolean said(String refusal, String trace) {
+        if (refusal == null) return false;
+        OpenRouterClient.recordSpokenLine(refusal);
+        addVoiceReply(refusal, trace, "away_refusal");
+        return true;
     }
 
     /**
@@ -1025,7 +1041,7 @@ public final class CompanionChatScreen extends Screen {
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");
                 }, () -> {
-                    CompanionActionExecutor.cancelPendingPlans(trace, CompanionLocalCommands.cancelReason(text, action));
+                    if (refusedAway(text, action, trace)) return;
                     OpenRouterClient.recordPlayerOrder(text);
                     runLocalCommand(action, trace);
                 });
