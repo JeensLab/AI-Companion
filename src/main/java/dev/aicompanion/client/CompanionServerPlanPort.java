@@ -240,6 +240,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    private Runnable handOverWaits = () -> {};
+    void onHandOverWaits(Runnable say) { handOverWaits = say; }
+    @Override public void handOverWaits() { handOverWaits.run(); }
+
     @Override public String trace() { return trace; }
     @Override public boolean cancelled() { return cancelled.getAsBoolean(); }
 

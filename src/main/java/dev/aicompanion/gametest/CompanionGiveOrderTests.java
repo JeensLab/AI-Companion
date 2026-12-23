@@ -18,6 +18,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -381,6 +382,122 @@ public final class CompanionGiveOrderTests {
             }
             h.assertTrue(idle.isEmpty(), "Said with nothing to do: " + idle);
         });
+    }
+
+    /** A dig of one step put aside by «стой» does not go on by itself after a hand-over: «за мной» sends him back to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aSingleDigWaitsForItsWordAfterAHandOver(GameTestHelper h) {
+        singleDigWaits(h, "дай мне кирку", 1, false);
+    }
+
+    /** Nor after a hand-over that finds nothing, nor after a reload that follows it: «продолжай» does. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aSingleDigWaitsForItsWordAfterARefusedHandOver(GameTestHelper h) {
+        singleDigWaits(h, "дай алмаз", 0, true);
+    }
+
+    private static void singleDigWaits(GameTestHelper h, String asked, int given, boolean reloaded) {
+        CompanionEntity c = digger(h);
+        CompanionParkLink link = link(h, c);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 6)), "give-single", () -> false);
+        long[] stoppedAt = {-1}, answeredAt = {-1};
+        boolean[] sentOn = {false};
+        CompletableFuture<?>[] gave = {null};
+        int[] vein = {-1};
+        h.onEachTick(() -> {
+            if (stoppedAt[0] < 0) {
+                if (carried(c, Items.COBBLESTONE) < 2) return;
+                stoppedAt[0] = h.getTick();
+                link.cancelAll(false, false, true);
+                command(h, c, "companion stay");
+            } else if (gave[0] == null) {
+                if (h.getTick() - stoppedAt[0] < 40) return;
+                vein[0] = veinLeft(h);
+                h.assertTrue(!c.isWorking() && vein[0] > 4, "«Стой» did not stop the dig: " + vein[0] + " stone left");
+                gave[0] = link.submit(CompanionLocalCommands.actions(route(asked)), "give-single-ask", () -> false);
+            } else if (answeredAt[0] < 0) {
+                if (!gave[0].isDone()) return;
+                answeredAt[0] = h.getTick();
+                if (reloaded) c.load(c.saveWithoutId(new CompoundTag()));
+            } else if (!sentOn[0] && h.getTick() - answeredAt[0] >= 200) {
+                h.assertTrue(!c.isWorking() && veinLeft(h) == vein[0], "He went back to dig by himself: " + vein[0] + " -> " + veinLeft(h));
+                h.assertTrue(pickaxesGiven(h, c) == given, "Pickaxes thrown: " + pickaxesGiven(h, c));
+                sentOn[0] = true;
+                if (reloaded) link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "give-single-on", () -> false);
+                else command(h, c, "companion follow");
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(sentOn[0], "Not sent on yet");
+            h.assertTrue(!c.isWorking() && carried(c, Items.COBBLESTONE) == 6 && veinLeft(h) == 4, "The rest was not dug: " + carried(c, Items.COBBLESTONE)
+                    + " cobblestone, " + veinLeft(h) + " stone left, " + c.getLastTaskResult());
+        });
+    }
+
+    /** A dig taken up by «продолжай» is the companion's own work, not a plan of the queue: the wait is said all the same, once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aResumedDigSaysTheHandOverWaits(GameTestHelper h) {
+        CompanionEntity c = digger(h);
+        CompanionParkLink link = link(h, c);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 6)), "give-resumed", () -> false);
+        List<String> busy = new ArrayList<>();
+        long[] stoppedAt = {-1}, askedAt = {-1};
+        int[] dug = {0};
+        boolean[] resumed = {false};
+        CompletableFuture<?>[] gave = {null};
+        h.onEachTick(() -> {
+            if (stoppedAt[0] < 0) {
+                if (carried(c, Items.COBBLESTONE) < 2) return;
+                stoppedAt[0] = h.getTick();
+                link.cancelAll(false, false, true);
+                command(h, c, "companion stay");
+            } else if (!resumed[0]) {
+                if (h.getTick() - stoppedAt[0] < 40) return;
+                resumed[0] = true;
+                dug[0] = carried(c, Items.COBBLESTONE);
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "give-resumed-on", () -> false);
+            } else if (gave[0] == null) {
+                if (!c.isWorking() || carried(c, Items.COBBLESTONE) <= dug[0]) return;
+                askedAt[0] = h.getTick();
+                gave[0] = link.submit(CompanionLocalCommands.actions(route("дай мне кирку")), "give-resumed-ask", () -> false, null, busy::add);
+            } else if (h.getTick() - askedAt[0] >= 5) {
+                h.assertTrue(busy.equals(List.of("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.")), "Said over the resumed dig: " + busy);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(gave[0] != null && gave[0].isDone() && h.getTick() - askedAt[0] >= 5, "Still running: " + c.getLastTaskResult());
+            h.assertTrue(pickaxesGiven(h, c) == 1 && carried(c, Items.COBBLESTONE) == 6, "Not handed over after the dig: " + gave[0].join());
+        });
+    }
+
+    /** The player's own things, picked up at his death, are not «нет»: they go back once the player is near. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void thePlayersOwnThingsAreNotSaidToBeNone(GameTestHelper h) {
+        CompanionEntity c = scene(h);
+        BlockPos far = h.absolutePos(new BlockPos(13, 1, 13));
+        owner(h, c).teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        c.playersThings.keep(new ItemStack(Items.DIAMOND, 3));
+        String theirs = "Твои вещи у меня, подойди — отдам.";
+        String[][] asked = {{"верни алмазы", theirs}, {"верни мне алмазы", theirs}, {"отдай мне все вещи", theirs}, {"дай факел", "У меня нет факела."}};
+        List<String> spoken = new ArrayList<>();
+        CompletableFuture<String> chain = CompletableFuture.completedFuture("");
+        for (String[] one : asked) chain = chain.thenCompose(before -> {
+            var actions = CompanionLocalCommands.actions(route(one[0]));
+            return play(h, c, actions).thenApply(report -> {
+                spoken.add(CompanionDialogue.summarize(actions, report));
+                return report;
+            });
+        });
+        var told = chain;
+        done(h, told, () -> {
+            for (int i = 0; i < asked.length; i++) h.assertTrue(asked[i][1].equals(spoken.get(i)), "«" + asked[i][0] + "» is answered «" + spoken.get(i) + "»");
+            h.assertTrue(c.keptForPlayer(Items.DIAMOND) == 3 && around(h, c).isEmpty(), "The diamonds: " + c.keptForPlayer(Items.DIAMOND) + " kept, " + around(h, c));
+        });
+    }
+
+    private static void command(GameTestHelper h, CompanionEntity c, String command) {
+        var player = owner(h, c);
+        player.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), command);
     }
 
     private static int pickaxesGiven(GameTestHelper h, CompanionEntity c) {

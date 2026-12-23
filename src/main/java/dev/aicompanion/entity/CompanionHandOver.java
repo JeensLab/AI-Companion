@@ -152,7 +152,10 @@ final class CompanionHandOver {
             if (giftMatches(held)) carried += held.getCount();
         }
         if (carried == 0) {
-            w.finish(false, all() ? "Сумка пуста, отдавать нечего." : bundled() ? "У меня нет того, что нужно отдать." : CompanionGiftKind.none(w.requestedItem));
+            // What he picked up at the player's death is not in the bag, and goes back by itself once the player is near.
+            boolean theirs = !bundled() && w.owner.playersThings.held().stream().anyMatch(this::giftMatches);
+            w.finish(false, theirs ? "Твои вещи у меня, подойди — отдам." : all() ? "Сумка пуста, отдавать нечего."
+                    : bundled() ? "У меня нет того, что нужно отдать." : CompanionGiftKind.none(w.requestedItem));
             return;
         }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }

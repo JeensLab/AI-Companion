@@ -30,6 +30,8 @@ final class CompanionParkedOrder {
     private long parkedAt;
     /** The dig was put aside with a plan: it waits for «продолжай» and gives the plan's first step its count. */
     private boolean forPlan;
+    /** A hand-over lifted a «стой» over the dig and leaves him following at its end: the dig waits for «продолжай» or «за мной». */
+    private boolean waits;
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
@@ -60,6 +62,7 @@ final class CompanionParkedOrder {
         owner.noteDeed(line, false);
         parked = rest;
         this.forPlan = forPlan;
+        waits = false;
         parkedAt = owner.level().getGameTime();
         owner.gathering.stopGathering();
         if (!forPlan) owner.autonomySay(line);
@@ -103,7 +106,13 @@ final class CompanionParkedOrder {
             if (plan != null) owner.autonomySay("Отложил: " + CompanionDialogue.describeAll(plan) + ". Скажи «продолжай» — доделаю.", false);
             announceAt = 0;
         }
-        if (parked != null && !forPlan && free()) resume();
+        if (parked != null && !forPlan && !waits && free()) resume();
+    }
+
+    /** An order of the player as the autonomy hears it; {@code halted}: it finds him standing after «стой». */
+    void heard(String action, boolean halted) {
+        if (halted && "give_items".equals(action)) waits = true;
+        else if ("follow".equals(action)) waits = false;
     }
 
     /** Every hold ends in following the player, so this is also what «за мной», the end of a walk to the player and of a guard mean. */
@@ -266,6 +275,7 @@ final class CompanionParkedOrder {
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
         tag.putString("ParkedDimension", parked.dimension());
+        tag.putBoolean("ParkedWaits", waits);
     }
 
     /** A save from before this existed has none of the tags: nothing is parked. */
@@ -273,6 +283,7 @@ final class CompanionParkedOrder {
         enabled = !tag.contains("UrgentOrder") || tag.getBoolean("UrgentOrder");
         parked = null;
         resumedTask = 0;
+        waits = tag.getBoolean("ParkedWaits");
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");
