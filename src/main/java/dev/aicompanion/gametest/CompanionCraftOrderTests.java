@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -35,7 +36,10 @@ public final class CompanionCraftOrderTests {
             Map.entry("tripwire_hook", "Крюк"), Map.entry("bowl", "Миска"), Map.entry("anvil", "Наковальня"), Map.entry("cauldron", "Котёл"),
             Map.entry("stone", "Камень"), Map.entry("rail", "Рельсы"), Map.entry("shield", "Щит"), Map.entry("iron_sword", "Железный меч"),
             Map.entry("iron_boots", "Железные ботинки"), Map.entry("shears", "Ножницы"), Map.entry("coal", "Уголь"), Map.entry("clock", "Часы"),
-            Map.entry("music_disc_5", "Пластинка"), Map.entry("music_disc_13", "Пластинка"));
+            Map.entry("music_disc_5", "Пластинка"), Map.entry("music_disc_13", "Пластинка"),
+            Map.entry("iron_ingot", "Железный слиток"), Map.entry("firework_rocket", "Фейерверк"), Map.entry("red_dye", "Красный краситель"),
+            Map.entry("light_gray_carpet", "Светло-серый ковёр"), Map.entry("light_gray_stained_glass", "Светло-серое стекло"),
+            Map.entry("light_gray_dye", "Светло-серый краситель"));
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"));
@@ -48,16 +52,18 @@ public final class CompanionCraftOrderTests {
                 {"изготовь 5 вёдер", "5 minecraft:bucket"}, {"сделай 8 палок", "8 minecraft:stick"}, {"сделай печку", "1 minecraft:furnace"},
                 {"создай новую печь", "1 minecraft:furnace"}, {"сделай ещё 2 печи, пожалуйста", "2 minecraft:furnace"},
                 {"сделай верстак", "1 minecraft:crafting_table"}, {"сделай себе кирку каменную", "1 minecraft:stone_pickaxe"},
-                {"скрафти стак факелов", "64 minecraft:torch"}, {"сделай факелы", "4 minecraft:torch"}, {"сделай палки", "4 minecraft:stick"}, {"сделай рельсы", "16 minecraft:rail"},
+                {"скрафти стак факелов", "64 minecraft:torch"}, {"сделай факелы", "1 minecraft:torch"}, {"сделай палки", "1 minecraft:stick"}, {"сделай рельсы", "1 minecraft:rail"},
                 {"сделай уголь", "1 minecraft:coal"}, {"сделай камень", "1 minecraft:stone"}, {"сделай 2 железных меча", "2 minecraft:iron_sword"},
                 {"сделай щит", "1 minecraft:shield"}, {"сделай 2 щита", "2 minecraft:shield"}, {"сделай пару факелов", "2 minecraft:torch"},
                 {"сделай железные ботинки", "1 minecraft:iron_boots"}, {"сделай часы", "1 minecraft:clock"},
-                {"сделай мне факелы", "4 minecraft:torch give"}, {"сделай мне каменную кирку", "1 minecraft:stone_pickaxe give"},
+                {"сделай мне факелы", "-1 minecraft:torch give"}, {"сделай мне каменную кирку", "-1 minecraft:stone_pickaxe give"},
                 {"сделай 3 штуки стекла", "3 minecraft:glass"}, {"сделай луки", "1 minecraft:bow"},
                 {"сделай 2 наковальни", "2 minecraft:anvil"}, {"сделай 3 котла", "3 minecraft:cauldron"},
                 {"сделай кирпич", "1 minecraft:brick"}, {"сделай кирпичи", "1 minecraft:bricks"},
-                {"сделай мне ведро", "1 minecraft:bucket give"}, {"скрафти для меня железную кирку", "1 minecraft:iron_pickaxe give"},
-                {"Сделай каменный меч и дай его мне", "1 minecraft:stone_sword give"}, {"создай 2 факела, отдай мне", "2 minecraft:torch give"}}) {
+                {"сделай мне ведро", "-1 minecraft:bucket give"}, {"скрафти для меня железную кирку", "-1 minecraft:iron_pickaxe give"},
+                {"Сделай каменный меч и дай его мне", "-1 minecraft:stone_sword give"}, {"создай 2 факела, отдай мне", "2 minecraft:torch give"}, {"сделай мне один факел", "1 minecraft:torch give"},
+                {"сделай светло-серый ковёр", "1 minecraft:light_gray_carpet"}, {"сделай светло-серое стекло", "1 minecraft:light_gray_stained_glass"},
+                {"сделай мне светло-серый краситель", "-1 minecraft:light_gray_dye give"}}) {
             String command = route(said[0]);
             h.assertTrue(("companion work craft_item " + said[1]).equals(command), "«" + said[0] + "» became " + command);
         }
@@ -69,7 +75,7 @@ public final class CompanionCraftOrderTests {
         for (String phrase : List.of("сделай дверь", "сделай доски", "сделай меч", "сделай кирку", "сделай маску", "сделай полку", "сделай седло", "сделай компот",
                 "сделай пластинку", "сделай крюк", "сделай угол", "сделай час", "сделай ещё один щит", "сделай новый щит", "сделай пару железных ботинок", "сделай пару ножниц",
                 "сделай красивый сундук", "сделай ведро воды", "сделай печь и верстак", "создай печь и приготовь в ней мясо", "сделай ведро, потом сходи за водой",
-                "сделай 0 вёдер", "скрафти 100 факелов", "сделай все факелы", "сделай 2 ведра и 3 факела", "сделай ведро?", "не делай ведро",
+                "сделай 0 вёдер", "сделай светло-серый ковёр?", "сделай -серый краситель", "скрафти 100 факелов", "сделай все факелы", "сделай 2 ведра и 3 факела", "сделай ведро?", "не делай ведро",
                 "сделай сундук у дома", "сделай что-нибудь", "ты сделал ведро", "сделай", "сделай мне")) {
             String command = route(phrase);
             h.assertTrue(command == null || !command.contains("craft_item"), "«" + phrase + "» became " + command);
@@ -93,11 +99,55 @@ public final class CompanionCraftOrderTests {
         run(h, "сделай мне факелы", Items.TORCH, 0, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK));
     }
 
+    /** No number said: all one craft of the recipe the materials allow makes, not the count of the thing's usual recipe (review of #495). */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void allTheIngotsOfABlockAreHandedOverAndTheOldOnesStay(GameTestHelper h) {
+        run(h, "Сделай мне железные слитки", Items.IRON_INGOT, 2, 9, new ItemStack(Items.IRON_BLOCK), new ItemStack(Items.IRON_INGOT, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void allTheRocketsOfACraftAreHandedOver(GameTestHelper h) {
+        run(h, "Сделай мне фейерверки", Items.FIREWORK_ROCKET, 0, 3, new ItemStack(Items.PAPER), new ItemStack(Items.GUNPOWDER));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void allTheDyeOfARoseBushIsHandedOver(GameTestHelper h) {
+        run(h, "Сделай мне красный краситель", Items.RED_DYE, 0, 2, new ItemStack(Items.ROSE_BUSH));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void twoBambooMakeTheStickWithNoTreeSought(GameTestHelper h) {
+        run(h, "Сделай мне палки", Items.STICK, 0, 1, new ItemStack(Items.BAMBOO, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void aNumberSaidStaysExact(GameTestHelper h) {
+        run(h, "сделай мне три факела", Items.TORCH, 1, 3, new ItemStack(Items.COAL), new ItemStack(Items.STICK));
+    }
+
+    /** No recipe fits the bag: the craft becomes «get it», here a smelt, and what that made is handed over. */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void anIngotSmeltedForWantOfABlockIsHandedOver(GameTestHelper h) {
+        h.setBlock(new BlockPos(3, 1, 6), Blocks.FURNACE);
+        run(h, "Сделай мне железные слитки", Items.IRON_INGOT, 2, 1,
+                new ItemStack(Items.RAW_IRON), new ItemStack(Items.COAL), new ItemStack(Items.IRON_INGOT, 2));
+    }
+
+    /** An urgent order put the plan aside before the craft: «продолжай» still hands over the whole craft. */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void aPlanPutAsideStillHandsTheWholeCraft(GameTestHelper h) {
+        run(h, "сделай мне факелы", true, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
+    }
+
     private static void run(GameTestHelper h, String phrase, int kept) {
         run(h, phrase, Items.BUCKET, kept, 1 - kept, new ItemStack(Items.IRON_INGOT, 3));
     }
 
     private static void run(GameTestHelper h, String phrase, Item made, int kept, int given, ItemStack... bag) {
+        run(h, phrase, false, made, kept, given, bag);
+    }
+
+    private static void run(GameTestHelper h, String phrase, boolean putAside, Item made, int kept, int given, ItemStack... bag) {
         for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         BlockPos at = new BlockPos(4, 1, 4);
         h.setBlock(new BlockPos(5, 1, 6), Blocks.CRAFTING_TABLE);
@@ -109,12 +159,17 @@ public final class CompanionCraftOrderTests {
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
         for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot].copy());
-        var future = CompanionPlanRunner.run(CompanionLocalCommands.actions(route(phrase)),
+        var plan = CompanionLocalCommands.actions(route(phrase));
+        if (putAside) {
+            c.deferPlan(plan, c.planDeferToken());
+            plan = List.of(new PlannedAction("goal_resume", 0, 1, ""));
+        }
+        var future = CompanionPlanRunner.run(plan,
                 new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-craft-order", () -> false));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
             String report = future.join().report();
-            for (ItemStack part : bag) h.assertTrue(count(c, part.getItem()) == 0, "Not used: " + c.getStoredItemsSummary() + ", " + report);
+            for (ItemStack part : bag) h.assertTrue(part.is(made) || count(c, part.getItem()) == 0, "Not used: " + c.getStoredItemsSummary() + ", " + report);
             h.assertTrue(count(c, made) == kept, "Bag: " + c.getStoredItemsSummary() + ", " + report);
             int got = owner.getInventory().countItem(made) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     owner.getBoundingBox().inflate(6), drop -> drop.getItem().is(made)).stream().mapToInt(drop -> drop.getItem().getCount()).sum();

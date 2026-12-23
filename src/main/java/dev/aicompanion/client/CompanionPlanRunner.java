@@ -142,6 +142,23 @@ public final class CompanionPlanRunner {
         if (index >= run.plan.size() && !run.replan) return CompletableFuture.completedFuture(index);
         Port port = run.port;
         int number = index + 1;
+        // «Сделай мне факелы» (PlannedAction.JUST_MADE): the bag is counted before the craft, and the hand-over is of what it added.
+        // Put as a number before the cancel check, so a plan put aside at the hand-over keeps the number.
+        if (action != null && action.count() == PlannedAction.JUST_MADE) return port.carried(action.item()).thenCompose(have -> {
+            // Nothing added is «one is enough, I have just made it» (CompanionEntity.alreadyMade): that one is handed over.
+            PlannedAction give = new PlannedAction(action.type(), action.seconds(), run.stock == null ? 1 : Math.max(1, have - run.stock),
+                    action.item(), action.slot(), action.location());
+            run.stock = null;
+            run.plan.set(index, give);
+            return step(run, index, give, retried);
+        });
+        if (run.stock == null && (action == null || !"give_items".equals(action.type()))) {
+            var whole = run.plan.stream().skip(index).filter(later -> later.count() == PlannedAction.JUST_MADE).findFirst();
+            if (whole.isPresent()) return port.carried(whole.get().item()).thenCompose(have -> {
+                run.stock = have;
+                return step(run, index, action, retried);
+            });
+        }
         port.progress(List.copyOf(run.plan), index);
         if (port.cancelled()) {
             CompanionDiagnostics.event(port.trace(), "step_cancelled", "step", number, "reason", "generation_changed");
@@ -510,6 +527,7 @@ public final class CompanionPlanRunner {
             if (at >= 0) same.add(run.plan.remove(from + at));
             run.builtAfter = null;
         }
+        run.stock = null; // its hand-over went with it
         boolean earlier = !run.dropped.isEmpty();
         run.dropped.add(obtain);
         run.dropped.addAll(same);
@@ -662,6 +680,8 @@ public final class CompanionPlanRunner {
          * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
          * to keep it, put the craft into the obtain_item that keepRest puts aside.
          */
+        /** How many of the thing to be handed over whole he had before it was made (PlannedAction.JUST_MADE); null until counted. */
+        Integer stock;
         String craftRequested;
         int craftCount;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }

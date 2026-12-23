@@ -37,7 +37,8 @@ final class CompanionCraftOrder {
 
     /**
      * "companion work craft_item N id", with " give" when the thing is for the player («мне», «…и дай»). Short of materials, the step
-     * gets them itself (CompanionPlanRunner). With no number said it is one craft: «сделай мне факелы» makes and hands over four.
+     * gets them itself (CompanionPlanRunner). With no number said it is one craft of whatever recipe the materials allow, and
+     * N = {@link PlannedAction#JUST_MADE} hands all of it over: «сделай мне факелы» makes and hands over four.
      * Null for the model: a name several things or none have («дверь», «пластинка»), a thing with no recipe, several orders in one
      * phrase, more than a stack.
      */
@@ -53,38 +54,25 @@ final class CompanionCraftOrder {
         var said = CompanionNumbers.parse(wanted);
         boolean counted = !said.rest().equals(wanted);
         String noun = said.rest().replaceAll("(?U)\\bпечк\\p{L}*", "печь");
-        if (OTHER_SENSE.contains(noun) || !noun.matches("(?U)\\p{L}+(?: \\p{L}+)*")) return null;
+        if (OTHER_SENSE.contains(noun) || !noun.matches("(?U)\\p{L}+(?:[ -]\\p{L}+)*")) return null;
         List<Item> found = CompanionItemLookup.exactly(noun, names);
         if (found.size() != 1) return null;
         Item item = found.getFirst();
         ItemStack one = new ItemStack(item);
         if (AGAIN.matcher(rest).find() && one.getMaxStackSize() == 1
                 || PAIR.matcher(rest).find() && (one.is(ItemTags.FOOT_ARMOR) || one.is(ItemTags.LEG_ARMOR) || one.is(Items.SHEARS))) return null;
-        int batch = batch(item), count = counted ? said.count() : batch;
         // A «0» or a number no order holds is the model's.
-        return batch == 0 || count < 1 || count > MOST ? null
-                : "companion work craft_item " + count + " " + BuiltInRegistries.ITEM.getKey(item) + (give ? " give" : "");
+        if (!hasRecipe(item) || counted && (said.count() < 1 || said.count() > MOST)) return null;
+        int count = counted ? said.count() : give ? PlannedAction.JUST_MADE : 1;
+        return "companion work craft_item " + count + " " + BuiltInRegistries.ITEM.getKey(item) + (give ? " give" : "");
     }
 
-    /**
-     * How many one craft makes, 0 when neither a bench nor a furnace makes it: a thing with no recipe («седло») is for the model to
-     * explain. The recipe named as the thing is its usual one (four sticks of planks, not one of bamboo); what a furnace gives comes
-     * one by one, though a block of it breaks into nine.
-     */
-    private static int batch(Item item) {
+    /** Whether a bench or a furnace makes it: a thing with no recipe («седло») is for the model to explain. */
+    private static boolean hasRecipe(Item item) {
         var server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) return 0;
-        int batch = 0;
-        boolean smelted = false;
-        for (var holder : server.getRecipeManager().getRecipes()) {
-            var recipe = holder.value();
-            if (recipe.getType() != RecipeType.CRAFTING && recipe.getType() != RecipeType.SMELTING) continue;
-            ItemStack result = result(recipe, server.registryAccess());
-            if (!result.is(item)) continue;
-            smelted |= recipe.getType() == RecipeType.SMELTING;
-            batch = Math.max(batch, holder.id().equals(BuiltInRegistries.ITEM.getKey(item)) ? result.getCount() : 1);
-        }
-        return smelted ? 1 : batch;
+        return server != null && server.getRecipeManager().getRecipes().stream().map(holder -> holder.value())
+                .anyMatch(recipe -> (recipe.getType() == RecipeType.CRAFTING || recipe.getType() == RecipeType.SMELTING)
+                        && result(recipe, server.registryAccess()).is(item));
     }
 
     /** The recipe of another mod may have no result to show, or fail on asking: the chat goes on without it. */
