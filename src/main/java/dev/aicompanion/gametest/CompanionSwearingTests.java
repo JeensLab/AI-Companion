@@ -44,7 +44,7 @@ public final class CompanionSwearingTests {
 
     @GameTest(template = "empty")
     public static void aSwearWithNoMildWordTakesOnlyItsSentence(GameTestHelper h) {
-        for (String bad : new String[]{"Пиздуй отсюда.", "Они выебываются.", "Опять проебали кирку.", "Хуярь скелета!", "Распиздяй ты.", "Подзаебался я.", "Сьебался зомби.", "Х*й там."}) {
+        for (String bad : new String[]{"Пиздуй отсюда.", "Они выебываются.", "Опять проебали кирку.", "Распиздяй ты.", "Подзаебался я.", "Х*й там."}) {
             String said = CompanionDecency.clean("Лава рядом. " + bad, false);
             h.assertTrue(said.equals("Лава рядом."), "Passed: " + said);
         }
@@ -58,12 +58,38 @@ public final class CompanionSwearingTests {
         h.succeed();
     }
 
+    /** A warning keeps its words whatever stands beside it: only the swear word goes. */
+    @GameTest(template = "empty")
+    public static void aWarningBesideOtherSentencesIsNeverLost(GameTestHelper h) {
+        String[][] pairs = {{"Уёбывай, крипер сзади! Я прикрою.", "Крипер сзади! Я прикрою."}, {"Ладно. Не подходи к ёбнутому криперу!", "Ладно. Не подходи к криперу!"},
+                {"Не лезь, там ёбнутая лава! Я за тобой.", "Не лезь, там лава! Я за тобой."}, {"Я тут. Уёбывай, крипер сзади!", "Я тут. Крипер сзади!"},
+                {"Осторожно, ебейший обрыв! Ладно.", "Осторожно, обрыв! Ладно."}, {"Ладно. Там охуеть сколько пауков, назад, распиздяй!", "Ладно. Там офигеть сколько пауков, назад!"},
+                {"Съёбывай от крипера! Я прикрою.", "Беги от крипера! Я прикрою."}, {"Я тут. Уёбывайте отсюда!", "Я тут. Бегите отсюда!"}, {"Съебись!", "Беги!"},
+                {"Пиздуй от лавы.", "Беги от лавы."}, {"Хуярь скелета! Я прикрою.", "Бей скелета! Я прикрою."}, {"Сьебался зомби.", "Сбежал зомби."}};
+        for (String[] pair : pairs) {
+            String said = CompanionDecency.clean(pair[0], false);
+            h.assertTrue(said.equals(pair[1]), "«" + pair[0] + "» became «" + said + "»");
+            h.assertTrue(CompanionDecency.clean(pair[0], true).equals(pair[0]), "Changed with the switch on: " + pair[0]);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aMaskedSwearWithAPrefixIsSeen(GameTestHelper h) {
+        for (String bad : new String[]{"Пошёл ты нах*й!", "Совсем ох*ел?", "Мне пох@й.", "Он меня за*бал.", "Вот п*здец.", "Ты распи#дяй.", "Пи*дец кирке.", "Какая х**ня.", "Ни х#я себе.", "Ах*енно вышло."}) {
+            String said = CompanionDecency.clean("Ладно. " + bad, false);
+            h.assertTrue(said.equals("Ладно."), "Passed: " + said);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void ordinaryWordsStayAsTheyAre(GameTestHelper h) {
         for (String good : new String[]{"Подстрахую тебя у лавы.", "Художник из меня худой.", "Бляха на ремне.", "Мандарины и хлеб.", "Небо чистое, тебе видно?",
                 "Сук на дереве, сучок и сучья.", "Психую у костра.", "Похудел без еды.", "Требуется железо.", "Учебный бой, себе потребуется щит.",
                 "Мудрый житель.", "Сухарь и сухой куст.", "Блин, капец как темно.", "Ухудшилось.", "Колебался у обрыва.", "Мебель в доме.", "Рубль и рублю дуб.",
-                "Употреблять в пищу.", "Оскорблять не буду.", "Стебель бамбука.", "Обрубаю сухие суки.", "Слез с сука на землю.", "Блямба на стене.", "Подебоширить бы.", "**Хлеб** и *блок*."})
+                "Употреблять в пищу.", "Оскорблять не буду.", "Стебель бамбука.", "Обрубаю сухие суки.", "Слез с сука на землю.", "Блямба на стене.", "Подебоширить бы.", "**Хлеб** и *блок*.",
+                "Лезь по суку наверх.", "Повис на толстом суку.", "Ползи по этому суку.", "**Бабочка** и *буквы*.", "Считаю: 2*2, x*y."})
             h.assertTrue(CompanionDecency.clean(good, false).equals(good), "Changed: " + CompanionDecency.clean(good, false));
         h.succeed();
     }

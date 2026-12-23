@@ -4,6 +4,7 @@ import dev.aicompanion.OpenRouterConfig;
 
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -27,17 +28,22 @@ public final class CompanionDecency {
     }
 
     public static String clean(String text, boolean swearing) {
-        String decent = without(text, CompanionDecency::foul);
+        String decent = without(text, CompanionDecency::foul, sentence -> "");
         if (swearing) return decent;
-        String soft = CompanionSwearing.soften(decent), kept = without(soft, CompanionSwearing::left);
+        String soft = CompanionSwearing.soften(decent);
+        // A warning of danger is never lost: it gives up the swear word alone, any other sentence goes whole.
+        String kept = without(soft, CompanionSwearing::left, sentence -> CompanionSwearing.warns(sentence) ? CompanionSwearing.cut(sentence) : "");
         return kept.isBlank() ? CompanionSwearing.cut(soft) : kept;
     }
 
-    private static String without(String text, Predicate<String> bad) {
+    private static String without(String text, Predicate<String> bad, UnaryOperator<String> rest) {
         if (!bad.test(text)) return text;
         StringBuilder kept = new StringBuilder();
         for (String sentence : text.split("(?<=[.!?…])\\s+|\\R+"))
-            if (!sentence.isBlank() && !bad.test(sentence)) kept.append(kept.isEmpty() ? "" : " ").append(sentence.trim());
+        {
+            String said = bad.test(sentence) ? rest.apply(sentence) : sentence.trim();
+            if (!said.isBlank()) kept.append(kept.isEmpty() ? "" : " ").append(said);
+        }
         return kept.toString();
     }
 
