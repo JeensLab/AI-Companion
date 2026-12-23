@@ -86,8 +86,7 @@ final class CompanionExpeditionClimb {
     /** What ran out, for the report. With an iron pickaxe in the bag the rock is not shut to him for want of a stone one: it is the iron he keeps from it. */
     static String shortage(CompanionExpeditionDig dig, boolean lackedOre, boolean hadStone) {
         if (lackedOre) return "Эту руду на пути нечем взять: нужна кирка покрепче, чем у меня.";
-        if (dig.ironLeft(0)) return "Железную кирку берегу для руды и дороги наверх, а другой для камня нет.";
-        if (!hadStone) return "Каменной кирки у меня нет, а камень копаю только ею.";
+        if (!hadStone) return dig.ironLeft(0) ? "Железную кирку берегу для руды и дороги наверх, а другой для камня нет." : "Каменной кирки у меня нет, а камень копаю только ею.";
         return "Подходящих кирок не осталось: для камня нужна каменная или алмазная, для алмазов железная.";
     }
 

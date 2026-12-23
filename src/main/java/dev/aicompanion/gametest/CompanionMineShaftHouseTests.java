@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
+import dev.aicompanion.entity.CompanionPlayerBuilds;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -112,6 +113,17 @@ public final class CompanionMineShaftHouseTests {
         staysShut(h, c, mineshaft(h, c.blockPosition()));
     }
 
+    /** Planks and fences the player set down himself in a mineshaft, too few for a home: known by the record of his hand, block by block. */
+    @GameTest(batch = "mine_shaft_house", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void planksThePlayerSetInAMineshaftStayHis(GameTestHelper h) {
+        CompanionEntity c = pit(h, PIT_EAST, PIT_FEET, IRON_LEFT);
+        List<BlockPos> timber = corridors(h, c.blockPosition());
+        Runnable forget = mineshaft(h, c.blockPosition());
+        CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(h.getLevel().getServer());
+        for (BlockPos pos : timber) builds.record(c.getOwnerId(), h.getLevel(), pos, h.getLevel().getBlockState(pos));
+        staysShut(h, c, forget);
+    }
+
     /** A block of a player's making with no block entity, of no kind a mineshaft is made of. */
     @GameTest(batch = "mine_shaft_house", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void aCraftingTableInAMineshaftStaysThePlayers(GameTestHelper h) {
@@ -194,8 +206,8 @@ public final class CompanionMineShaftHouseTests {
     }
 
     /**
-     * Two corridors two wide, {@link #CORRIDOR} blocks north and south of him, each with a mineshaft's support in it: two fences and the plank beam over
-     * them. Returns the timber.
+     * Two corridors two wide, {@link #CORRIDOR} blocks north and south of him, each with a mineshaft's support in it (two fences and the plank beam over
+     * them) and a plank floor under it. Returns the timber.
      */
     private static List<BlockPos> corridors(GameTestHelper h, BlockPos stand) {
         var level = h.getLevel();
@@ -209,6 +221,11 @@ public final class CompanionMineShaftHouseTests {
                 BlockPos post = stand.offset(x, y, side);
                 level.setBlock(post, Blocks.OAK_FENCE.defaultBlockState(), 2 | 16);
                 timber.add(post);
+            }
+            for (int x = -2; x <= 2; x++) {
+                BlockPos floor = stand.offset(x, -1, side);
+                level.setBlock(floor, Blocks.OAK_PLANKS.defaultBlockState(), 2 | 16);
+                timber.add(floor);
             }
             for (int x = -1; x <= 1; x++) {
                 BlockPos beam = stand.offset(x, 2, side);
@@ -225,7 +242,7 @@ public final class CompanionMineShaftHouseTests {
         Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.MINESHAFT);
         List<StructurePiece> pieces = new ArrayList<>();
         for (int side : SIDES) {
-            BoundingBox box = BoundingBox.fromCorners(stand.offset(-2, -1, side), stand.offset(2, 3, side + 2 * Integer.signum(side)));
+            BoundingBox box = BoundingBox.fromCorners(stand.offset(-2, 0, side), stand.offset(2, 2, side + Integer.signum(side)));
             pieces.add(new MineshaftPieces.MineShaftCorridor(0, RandomSource.create(0), box, Direction.EAST, MineshaftStructure.Type.NORMAL));
         }
         LevelChunk home = level.getChunkAt(stand);

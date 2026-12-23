@@ -19,6 +19,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
@@ -219,34 +220,58 @@ public final class CompanionShaftPlan {
     /**
      * Tells of a cell whether a block of a player's making (see {@link #built}) lies within {@code reach} blocks of it (a box, the diagonals too). The blocks
      * are looked for once, round the cells from {@code min} to {@code max}, and the test is then a look through the few found (none in open nature).
-     * The timber of a mineshaft inside a piece of one is nobody's (ticket 186: it shut every staircase up beside an abandoned mine); it is still not cut,
-     * nor a cell right against it ({@link #classify}).
+     * The timber of a mineshaft inside a piece of one is nobody's (ticket 186: it shut every staircase up beside an abandoned mine), unless the mod knows
+     * {@code player} set it there or has a home there; it is still not cut, nor a cell right against it ({@link #classify}).
      */
-    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach) {
+    static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach, UUID player) {
         List<BlockPos> found = new ArrayList<>(), timber = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(min.offset(-reach, -reach, -reach), max.offset(reach, reach, reach))) {
             if (level.hasChunkAt(pos) && built(level, pos)) (mineshaftMade(level.getBlockState(pos)) ? timber : found).add(pos.immutable());
         }
         if (!timber.isEmpty()) {
             List<BoundingBox> pieces = mineshaftPieces(level, timber);
-            for (BlockPos block : timber) if (pieces.stream().noneMatch(piece -> piece.isInside(block))) found.add(block);
+            Predicate<BlockPos> his = pos -> false;
+            if (player != null) {
+                CompanionPlayerBuilds builds = CompanionPlayerBuilds.get(level.getServer());
+                his = builds.placedNatural(player, level).or(builds.sites(player, level));
+            }
+            for (BlockPos block : timber) if (his.test(block) || pieces.stream().noneMatch(piece -> piece.isInside(block))) found.add(block);
         }
         return cell -> found.stream().anyMatch(block -> Math.abs(block.getX() - cell.getX()) <= reach && Math.abs(block.getY() - cell.getY()) <= reach && Math.abs(block.getZ() - cell.getZ()) <= reach);
     }
 
     /** What {@link #built} counts that the game itself puts into a mineshaft: its planks and fences (the badlands' are dark oak) and the cave spiders' spawner. */
-    private static boolean mineshaftMade(BlockState state) {
+    static boolean mineshaftMade(BlockState state) {
         return state.is(Blocks.OAK_PLANKS) || state.is(Blocks.OAK_FENCE) || state.is(Blocks.DARK_OAK_PLANKS) || state.is(Blocks.DARK_OAK_FENCE) || state.is(Blocks.SPAWNER);
     }
 
-    /** The pieces of every mineshaft that reaches the chunks of these blocks, asked once a chunk. */
+    static boolean inMineshaft(ServerLevel level, BlockPos pos) {
+        return mineshaftPieces(level, List.of(pos)).stream().anyMatch(piece -> piece.isInside(pos));
+    }
+
+    /**
+     * The boxes of the pieces of every mineshaft that reaches the chunks of these blocks, asked once a chunk, each one block deeper than the piece: the game
+     * lays the floor planks of a corridor or a crossing under its box. Nothing is loaded for it.
+     */
     private static List<BoundingBox> mineshaftPieces(ServerLevel level, List<BlockPos> blocks) {
         var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         List<BoundingBox> pieces = new ArrayList<>();
-        for (ChunkPos chunk : blocks.stream().map(ChunkPos::new).distinct().toList()) {
-            for (var start : level.structureManager().startsForStructure(chunk, kind -> registry.wrapAsHolder(kind).is(StructureTags.MINESHAFT))) {
-                for (var piece : start.getPieces()) pieces.add(piece.getBoundingBox());
-            }
+        for (ChunkPos at : blocks.stream().map(ChunkPos::new).distinct().toList()) {
+            var chunk = level.getChunkSource().getChunkNow(at.x, at.z);
+            if (chunk == null) continue;
+            chunk.getAllReferences().forEach((structure, starts) -> {
+                if (!registry.wrapAsHolder(structure).is(StructureTags.MINESHAFT)) return;
+                for (long ref : starts) {
+                    // ponytail: the pieces are kept in the start's chunk (up to 5 chunks off); while it is not loaded the timber stays a house, as before the fix.
+                    var home = level.getChunkSource().getChunkNow(ChunkPos.getX(ref), ChunkPos.getZ(ref));
+                    var start = home == null ? null : home.getStartForStructure(structure);
+                    if (start == null || !start.isValid()) continue;
+                    for (var piece : start.getPieces()) {
+                        BoundingBox box = piece.getBoundingBox();
+                        pieces.add(new BoundingBox(box.minX(), box.minY() - 1, box.minZ(), box.maxX(), box.maxY(), box.maxZ()));
+                    }
+                }
+            });
         }
         return pieces;
     }
