@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +50,10 @@ public final class CompanionAgendaData extends SavedData {
         final Map<String, int[]> counters = new LinkedHashMap<>();
         final List<CompoundTag> results = new ArrayList<>();
         int safeTicks;
-        /** Time spent paused by danger, so a fight that never ends stops the goal and asks for help. */
+        /** Time spent paused by danger since the last foe fell, so a fight that never ends stops the goal and asks for help. */
         int pausedTicks;
+        /** Foes he was seen fighting of late: entity id to the game time he was last on it. Not saved: a reload ends the pause. */
+        final Map<Integer, Long> foes = new HashMap<>();
         /** Time the goal has waited without a step, and whether the player was already told: a goal that waits in silence looks dead. */
         long idleTicks;
         boolean idleSaid;
@@ -93,6 +96,8 @@ public final class CompanionAgendaData extends SavedData {
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
         public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
+        /** The goal by what is really made: diamond gear that fell back to iron is not called diamond. */
+        String title() { return fallback && playbook.equals("gear_up") ? "железное снаряжение вместо алмазного, алмазы добыть не вышло" : book().title(); }
 
         void thrown(CompanionActionResult result) {
             long work = result.evidence().workId();

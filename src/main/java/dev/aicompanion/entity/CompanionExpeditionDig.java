@@ -34,6 +34,8 @@ final class CompanionExpeditionDig {
     private static final int CELL_PATIENCE = 400, UNSEEN_PATIENCE = 40, WALK_PATIENCE = 100, SETTLED = 40, PATH_AFTER = 20;
     /** Wear of the iron pickaxe kept for ore while it digs rock. */
     static final int SPARE_DURABILITY = 60;
+    /** How deep under the open sky soil is still near the surface. */
+    private static final int SOIL_DEPTH = 8;
     /** The end of a trip that had a block of ore to take and nothing spare to throw out for it; the goal does not send him down again with it. */
     static final String BAG_FULL = "Сумка полна, добытое некуда класть.";
     /** {@link #ironReserve} when nothing set it: the wear kept for ore and the way out, see {@link #reserve}. */
@@ -96,7 +98,15 @@ final class CompanionExpeditionDig {
      * As above; {@code sparing}: for a tunnel or ore, which the way up does not need, the last pickaxe is not worn by it, nor the materials of the last one.
      * The cell is left shut and {@link #reserved} says why.
      */
-    Status dig(ServerLevel level, BlockPos pos, boolean sparing) {
+    Status dig(ServerLevel level, BlockPos pos, boolean sparing) { return dig(level, pos, sparing, false); }
+
+    /**
+     * As {@link #dig}, for a step of a staircase up: soil near the surface goes by hand where no pickaxe may dig it, or only the iron one into the wear
+     * kept from the rock. A pickaxe is no faster on soil than a hand, so nothing is lost but the wear (ticket 186).
+     */
+    Status digUp(ServerLevel level, BlockPos pos) { return dig(level, pos, false, true); }
+
+    private Status dig(ServerLevel level, BlockPos pos, boolean sparing, boolean up) {
         reserved = false;
         if (CompanionShaftPlan.open(level, pos)) return done();
         if (!pos.equals(cell)) { cell = pos.immutable(); cellTicks = unseen = 0; }
@@ -104,6 +114,12 @@ final class CompanionExpeditionDig {
         if (!level.getFluidState(pos).isEmpty()) return stuck("fluid");
         BlockState state = level.getBlockState(pos);
         Item tool = toolFor(state);
+        if (up && (tool == null || tool == Items.IRON_PICKAXE && !ironLeft(SPARE_DURABILITY)) && surfaceSoil(level, pos, state)) {
+            // A full bag does not free the hand: the pickaxe digs the soil after all, or with none a spare stack is thrown out.
+            if (holdTool(Items.AIR)) tool = Items.AIR;
+            else if (tool == null && makeRoom(level)) tool = Items.AIR;
+            else if (tool == null) return Status.NO_HAND;
+        }
         lackedOre = tool == null && state.is(Tags.Blocks.ORES);
         if (tool == null) return Status.NO_TOOL;
         if (sparing && tool == Items.STONE_PICKAXE && pickaxesLeft() <= 1) {
@@ -232,7 +248,14 @@ final class CompanionExpeditionDig {
         }
     }
 
+    /** Soil (what a hand digs and gets its drop from, a shovel's kind) with the open sky no more than {@link #SOIL_DEPTH} blocks over it. */
+    private static boolean surfaceSoil(ServerLevel level, BlockPos pos, BlockState state) {
+        return state.is(BlockTags.MINEABLE_WITH_SHOVEL) && !state.requiresCorrectToolForDrops() && CompanionExpeditionRecord.underSky(level, pos.above(SOIL_DEPTH));
+    }
+
+    /** {@code Items.AIR} is the bare hand: whatever he holds goes into the bag. */
     private boolean holdTool(Item tool) {
+        if (tool == Items.AIR) return owner.unequipForSupport("mainhand").success();
         return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success();
     }
 
