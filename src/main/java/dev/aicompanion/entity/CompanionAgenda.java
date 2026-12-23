@@ -386,7 +386,9 @@ public final class CompanionAgenda {
         if (goal.companion == null) { goal.companion = c.getUUID(); data.setDirty(); }
         // The same companion loaded again (a reload, a chunk): the run waits on the work of an entity that is gone.
         if (run != null && run.entity != c.getId()) { cancelRun(owner, null); run = null; }
+        CompanionAgendaFoes.sweep(c, goal);
         if (danger(c, player) && !ownsExpedition(run, c)) {
+            CompanionAgendaFoes.watch(c, goal);
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
@@ -791,10 +793,8 @@ public final class CompanionAgenda {
     private static boolean danger(CompanionEntity c, ServerPlayer player) {
         return c.getTarget() instanceof Enemy && c.getTarget().isAlive() || c.isOnFire() || c.isInLava() || c.getHealth() <= 6 && CompanionEating.hasFood(c) || player.hurtTime > 0;
     }
-
     /** For GameTests: the goal of the player as the engine sees it. */
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
-
     /** For GameTests: whether a step of the goal is running for the player. */
     public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
 }
