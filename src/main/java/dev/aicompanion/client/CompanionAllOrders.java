@@ -105,13 +105,21 @@ final class CompanionAllOrders {
     private static final String FORBID = "не\\s+(?:(?:трогай|трожь|бери|копай|добывай|выкапывай|собирай)(?:те)?"
             + "|(?:надо|нужно|нужен|нужны|нужна|стоит|трогать|брать|копать|добывать)(?:\\s+(?:копать|добывать|выкапывать|брать|трогать|собирать))?"
             + "(?!\\s+\\p{L}+(?:ть|ти|чь)\\b))";
-    private static final Pattern EXCLUDED = Pattern.compile("(?U)\\b(?:(?:кроме|без|за исключением|исключая|только не|а не|оставь(?:те)?|не трогай(?:те)? (?:весь|всю|все)"
-            + "|не(?=\\s+" + ANY_NAME + "\\s*,?\\s*а\\b)|" + FORBID + "(?:\\s+(?:только|этот|эту|тот|ту|тоже|пока|пожалуйста))*)\\s+(?<before>" + LIST + ")"
+    /** «Пока», «на потом»: said beside a ban, it changes nothing. */
+    private static final String LATER = "(?:пока(?:\\s+что)?|сейчас|потом|на потом|на после|на (?:другой|следующий) раз|в (?:другой|следующий) раз)";
+    private static final Pattern EXCLUDED = Pattern.compile("(?U)\\b(?:(?:кроме|без|за исключением|исключая|только не|а не|но не|(?:оставь|отложи)(?:те)?(?:\\s+" + LATER + ")?"
+            + "|не трогай(?:те)? (?:весь|всю|все)|не(?=\\s+" + ANY_NAME + "\\s*,?\\s*а\\b)|" + FORBID + "(?:\\s+(?:только|этот|эту|тот|ту|тоже|пока|пожалуйста))*)\\s+(?<before>" + LIST + ")"
             // «Угля не надо много», «без угля не переплавить», «оставь уголь себе»: not an ore left alone.
-            + "(?!\\s+(?:не|больше|много|столько|хотя|минимум|себе|мне|нам|\\d))"
-            // «Уголь не надо», «а уголь оставь»: said after the ore only where the clause ends with it.
-            + "|(?<after>" + LIST + ")(?:\\s+(?:тоже|пока|вообще|мне|нам|сейчас|пожалуйста|только|лучше))*\\s+(?:" + FORBID + "|не в счет|оставь(?:те)?)"
+            + "(?!\\s+(?:не|больше|много|столько|хотя|минимум|себе|мне|нам|\\d))(?:\\s+" + LATER + ")*"
+            // «Уголь не надо», «а уголь оставь», «уголь на потом»: said after the ore only where the clause ends with it.
+            + "|(?<after>" + LIST + ")(?:\\s*[—-])?(?:\\s+(?:тоже|вообще|мне|нам|пожалуйста|только|лучше|" + LATER + "))*?\\s+(?:" + FORBID + "|не в счет"
+            + "|(?:оставь|отложи)(?:те)?|подождет|подождут|на потом|на после|на (?:другой|следующий) раз|в (?:другой|следующий) раз)(?:\\s+" + LATER + ")*"
             + "(?=\\s*(?:$|[,.!?;:)—-]|(?:пожалуйста|вообще|совсем|тоже|а|но|и)\\b)))");
+    /** «Только железо», said to the end of its clause: every other ore is left alone. */
+    private static final Pattern ONLY = Pattern.compile("(?U)(?<!\\bне )\\bтолько\\s+(?<only>" + LIST + ")(?=\\s*(?:$|[,.!?;:)]))");
+    /** An ore put off in words {@link #EXCLUDED} does not know, or «уголь потом»: whether to dig it now is his to say. */
+    private static final Pattern PUT_OFF = Pattern.compile("(?U)\\b(?:на потом|на после|позже|попозже|(?:на|в) (?:другой|следующий) раз|не сейчас|отлож\\p{L}*|подожд\\p{L}*"
+            + "|не трога\\p{L}*|не трожь|(?<!\\bне )остав(?:ь|ьте|ить|им|ляй|ляем)(?!\\s+(?:себе|мне|нам))|потом(?=\\s*$))\\b");
     private static final Pattern MINE_BEFORE = Pattern.compile("(?U)\\b" + MINE + "(?:\\s+(?:мне|нам|все|всю|весь))?\\s+$");
     /** No limit on it, and a limit that cannot be told. */
     private static final int NONE = 0, UNCLEAR = -1;
@@ -127,6 +135,7 @@ final class CompanionAllOrders {
     static CompanionReply apply(String text, CompanionReply decoded) {
         Set<CompanionOre.Kind> excluded = new HashSet<>();
         text = leftAlone(text, excluded);
+        if (putOff(text, decoded.actions(), excluded)) return new CompanionReply(ASK, List.of());
         String value = digits(text);
         boolean several = decoded.actions().stream().filter(step -> step.type().equals("mine_ore")
                 && !excluded.contains(CompanionOre.Kind.of(step.item()))).map(PlannedAction::item).distinct().count() > 1;
@@ -159,6 +168,9 @@ final class CompanionAllOrders {
 
     /** {@code text} without the words that leave an ore alone; those kinds go into {@code excluded}. */
     private static String leftAlone(String text, Set<CompanionOre.Kind> excluded) {
+        var only = ONLY.matcher(text);
+        if (only.find()) for (var kind : CompanionOre.Kind.values())
+            if (!Pattern.compile("(?U)\\b" + noun(kind) + "\\b").matcher(only.group("only")).find()) excluded.add(kind);
         var found = EXCLUDED.matcher(text);
         StringBuilder rest = new StringBuilder();
         int copied = 0;
@@ -182,6 +194,15 @@ final class CompanionAllOrders {
             copied = found.end();
         }
         return rest.append(text.substring(copied)).toString();
+    }
+
+    /** A clause that names an ore still to be dug and puts it off. */
+    private static boolean putOff(String text, List<PlannedAction> plan, Set<CompanionOre.Kind> excluded) {
+        var kinds = plan.stream().filter(step -> step.type().equals("mine_ore")).map(step -> CompanionOre.Kind.of(step.item()))
+                .filter(kind -> !excluded.contains(kind)).distinct().toList();
+        return Pattern.compile("[.!?;,]").splitAsStream(text).anyMatch(clause -> PUT_OFF.matcher(clause).find()
+                && kinds.stream().anyMatch(kind -> Pattern.compile("(?U)\\b(?:" + noun(kind) + (kind == CompanionOre.Kind.COAL ? "|угл(?:ем|ю)" : "") + ")\\b")
+                        .matcher(clause).find()));
     }
 
     /**

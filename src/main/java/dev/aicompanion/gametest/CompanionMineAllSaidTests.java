@@ -82,10 +82,55 @@ public final class CompanionMineAllSaidTests {
                 {"добудь все железо и весь уголь, уголь не надо плавить", "0 0"},
                 {"добудь все железо и весь уголь, без угля не переплавить", "0 0"},
                 {"добудь все железо и весь уголь, угля не нужно больше 5", "0 5"}};
+        check(h, cases);
+    }
+
+    /**
+     * Second review: an ore put off for later is not dug now, in whatever words; where the words do not say whether it is
+     * only the order of the work or a thing to leave, he asks. Written as in {@link #aTotalARemainderAndAnOreNotToTouchAreKept}.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void anOrePutOffIsNotDugNow(GameTestHelper h) {
+        check(h, new String[][] {
+                {"добудь всю руду, уголь оставь на потом", "0 -"},
+                {"Добудь Всю Руду, Уголь Оставь На Потом", "0 -"},
+                {"добудь всю руду уголь оставь на потом", "0 -"},
+                {"добудь всю руду, оставь уголь на потом", "0 -"},
+                {"добудь всю руду, оставь на потом уголь", "0 -"},
+                {"добудь всю руду, уголь на потом", "0 -"},
+                {"добудь всю руду, уголь - на потом", "0 -"},
+                {"добудь всю руду, а уголь потом оставь", "0 -"},
+                {"добудь всю руду, уголь отложи", "0 -"},
+                {"добудь всю руду, отложи пока уголь", "0 -"},
+                {"добудь всю руду, уголь подождет", "0 -"},
+                {"добудь всю руду, пока не трогай уголь", "0 -"},
+                {"добудь всю руду, уголь пока не трогай", "0 -"},
+                {"добудь всю руду, уголь не трогай пока что", "0 -"},
+                {"добудь всю руду, уголь пока не надо", "0 -"},
+                {"добудь всю руду, уголь не надо пока", "0 -"},
+                {"добудь всю руду, уголь пока оставь", "0 -"},
+                {"добудь всю руду, кроме угля пока", "0 -"},
+                {"добудь всю руду, но не уголь", "0 -"},
+                {"добудь всю руду, только не уголь", "0 -"},
+                {"добудь всю руду, только железо", "0 -"},
+                {"добудь всю руду, но только железо.", "0 -"},
+                {"добудь только все железо и весь уголь", "0 0"},
+                {"добудь всю руду, не только железо", "0 0"},
+                {"добудь всю руду, уголь потом", "ask"},
+                {"добудь всю руду, а уголь позже", "ask"},
+                {"добудь всю руду, с углем подожди", "ask"},
+                {"добудь всю руду, уголь в следующий раз", "0 -"},
+                {"добудь всю руду, уголь в стене оставь там", "ask"},
+                {"добудь все железо, а потом весь уголь", "0 4"},
+                {"добудь все железо и весь уголь, потом вернись", "0 0"},
+                {"добудь все железо и весь уголь и оставь себе", "0 0"}});
+    }
+
+    private static void check(GameTestHelper h, String[][] cases) {
         String iron = "{\"action\":\"mine_ore\",\"item\":\"minecraft:iron_ore\",\"count\":4}";
         List<String> wrong = new ArrayList<>();
         for (String[] c : cases) {
-            var steps = modelPlan(c[0], c[0].matches(".*(уг[ол]|руд).*") ? "[" + iron + "," + iron.replace("iron", "coal") + "]" : "[" + iron + "]");
+            var steps = modelPlan(c[0], c[0].toLowerCase(java.util.Locale.ROOT).matches(".*(уг[ол]|руд).*") ? "[" + iron + "," + iron.replace("iron", "coal") + "]" : "[" + iron + "]");
             String left = steps.isEmpty() ? "ask" : List.of("minecraft:iron_ore", "minecraft:coal_ore").stream()
                     .map(item -> steps.stream().filter(step -> step.item().equals(item)).map(step -> String.valueOf(step.count())).findFirst().orElse("-"))
                     .collect(Collectors.joining(" "));
@@ -105,6 +150,12 @@ public final class CompanionMineAllSaidTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void anOreNotToTouchStaysInTheWall(GameTestHelper h) {
         mined(h, "добудь всю руду, но не трогай уголь", 8, 0);
+    }
+
+    /** The reviewer's scene: «уголь оставь на потом» takes all the iron and not one coal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void anOreLeftForLaterStaysInTheWall(GameTestHelper h) {
+        mined(h, "добудь всю руду, уголь оставь на потом", 8, 0);
     }
 
     private static void mined(GameTestHelper h, String said, int iron, int coal) {
