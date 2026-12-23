@@ -64,6 +64,10 @@ public final class OpenRouterConfig {
             .comment("Minimum active minutes between Oleg's offers of work.")
             .translation("config.aicompanion.activity_offer_minutes")
             .defineInRange("activityOfferMinutes", 10, 1, 60);
+    public static final ModConfigSpec.BooleanValue CHOP_HELP = BUILDER
+            .comment("While the player fells a tree, Oleg fells the tree beside it and tosses him the logs he gathered. Off: he only follows.")
+            .translation("config.aicompanion.chop_help")
+            .define("chopHelp", true);
     public static final ModConfigSpec.BooleanValue FISHING_INVITATIONS = BUILDER
             .comment("Let Oleg invite the player to fish in quiet moments near water.")
             .define("fishingInvitations", true);
@@ -75,6 +79,10 @@ public final class OpenRouterConfig {
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
     public static final ModConfigSpec.BooleanValue SLEEP = BUILDER.define("companionSleep", true);
     public static final ModConfigSpec.BooleanValue SLEEP_WITH_PLAYER = BUILDER.define("sleepWithPlayer", true);
+    public static final ModConfigSpec.BooleanValue LIVELY_HABITS = BUILDER
+            .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
+            .translation("config.aicompanion.lively_habits")
+            .define("livelyHabits", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -97,6 +105,10 @@ public final class OpenRouterConfig {
             .comment("How long he waits between remarks of his own, in percent of the usual pause (100 = as designed, 200 = twice as rare).")
             .translation("config.aicompanion.murmur_interval_percent")
             .defineInRange("murmurIntervalPercent", 100, 25, 400);
+    public static final ModConfigSpec.BooleanValue WORLD_COMMENTS = BUILDER
+            .comment("A ready word on rain, snow, a thunderstorm, lightning, its end and a blast nearby, with no model request. Off: none of these, nor the rain as a topic for the model; the fuse warnings stay.")
+            .translation("config.aicompanion.world_comments")
+            .define("worldComments", true);
     public static final ModConfigSpec.BooleanValue FOE_CALL = BUILDER
             .comment("Call out a monster he newly sees by name («Зомби!») and glance at it, with no model request. Off: neither the word nor the glance; «Сзади!» and the fuse warnings stay.")
             .translation("config.aicompanion.foe_call")
@@ -105,6 +117,14 @@ public final class OpenRouterConfig {
             .comment("Pause between two such calls, in seconds, however many monsters come. Under ten seconds it would be chatter; over ten minutes the switch is the better choice.")
             .translation("config.aicompanion.foe_call_seconds")
             .defineInRange("foeCallSeconds", 60, 10, 600);
+    public static final ModConfigSpec.BooleanValue BUILDING_CALL = BUILDER
+            .comment("A ready word on a building he first sees (a village, a temple, a wreck), with no model request. Off: he does not look for buildings, and each first sight stays ahead.")
+            .translation("config.aicompanion.building_call")
+            .define("buildingCall", true);
+    public static final ModConfigSpec.BooleanValue HIT_GRUMBLE = BUILDER
+            .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
+            .translation("config.aicompanion.hit_grumble")
+            .define("hitGrumble", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
@@ -114,6 +134,11 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
+            .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
+            .translation("config.aicompanion.speech_bubble")
+            .define("speechBubble", true);
     public static final ModConfigSpec.BooleanValue CHUNK_LOADING = BUILDER.define("companionChunkLoading", true);
     public static final ModConfigSpec.BooleanValue DIAGNOSTICS = BUILDER
             .comment("Write local diagnostic events, dialogue and game state to logs/aicompanion. May include private conversations and coordinates.")
@@ -126,6 +151,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue MACOS_VOICE = BUILDER
             .comment("Without a key for the selected speech provider, speak with an installed Russian macOS voice.")
             .define("macosVoice", true);
+    public static final ModConfigSpec.BooleanValue THINKING_SOUND = BUILDER
+            .comment("While the model is slow to answer (over 0.7 s), he says a short «Хм.» or «Так…» in his own voice, never over his speech. With a cloud voice each of the four lines is synthesized once per game, one after another; after an error not again until the voice or key changes, or 10 minutes pass.")
+            .translation("config.aicompanion.thinking_sound")
+            .define("thinkingSound", true);
 
     /** Whether the microphone may go to OpenRouter when the selected voice service has no key. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OPENROUTER_MICROPHONE = BUILDER
@@ -318,6 +347,14 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.room_entry")
             .define("roomEntry", true);
 
+    /**
+     * Whether he builds a way up to a block no walk reaches (PATH7, #105): a short column of his own soil when the target stands
+     * above him and the route search has proven there is no path. On unless the player turns it off.
+     */
+    public static final ModConfigSpec.BooleanValue BUILD_WAY = BUILDER
+            .comment("Build a way up to a block no walk reaches: a column of his own soil, taken back afterwards. Off: such a block is refused as before.")
+            .translation("config.aicompanion.build_way")
+            .define("buildWay", true);
     /** Whether three zombies after him (two when he is hurt) are met from a column of blocks out of his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue HIGH_GROUND = BUILDER
             .comment("Against three zombies after him (two when he is hurt) he lays two or three blocks from his bag under his feet, strikes from above and takes the blocks back after the fight. Off: he fights them on the ground.")
@@ -330,6 +367,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.creeper_wall")
             .define("creeperWall", true);
 
+    /** Whether he shoots the End's dragon itself once its crystals are down. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_ARROWS = BUILDER
+            .comment("In the fight with the Ender Dragon, with no crystal left standing, his arrows go at the flying dragon and hurt it as a player's do; he may kill it. Off: the dragon is the player's alone, he only shoots the crystals.")
+            .translation("config.aicompanion.dragon_arrows")
+            .define("dragonArrows", true);
+
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
             .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
@@ -341,6 +384,12 @@ public final class OpenRouterConfig {
             .comment("A wall of earth, sand or stone on his way to the player or to work: if the way round is at least twice as long, he digs through it (stone with a pickaxe he has), never what was built by hand and never near a door, bed or glass. Off: he only walks round, as before.")
             .translation("config.aicompanion.dig_through")
             .define("digThrough", true);
+
+    /** Whether he steps out of the cell his owner puts a block in. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MAKE_ROOM = BUILDER
+            .comment("You put a block where the free companion stands: he steps to a cell beside it, over safe floor only, and the block goes in. Off: he stays where he is.")
+            .translation("config.aicompanion.make_room")
+            .define("makeRoom", true);
 
     /** Whether he remembers the last way down into a cave with the player and leads him back out by it («найди выход из пещеры»). */
     public static final ModConfigSpec.BooleanValue CAVE_EXIT = BUILDER

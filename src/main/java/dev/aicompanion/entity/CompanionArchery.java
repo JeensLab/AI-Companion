@@ -121,6 +121,15 @@ final class CompanionArchery {
         return drawn() && c.tickCount >= notBefore && loose(target, aim, flight.path());
     }
 
+    /** A shot at what flies past: drawn and held until {@code flight} (worked out anew each tick, null for none) leads an arrow to it. True when the arrow left. */
+    boolean shootMoving(Entity target, CompanionArrowFlight.Flight flight) {
+        if (flight != null) return shootStill(target, flight, 0);
+        c.getLookControl().setLookAt(target, 30F, 30F);
+        if (!(c.getMainHandItem().getItem() instanceof BowItem)) c.equipForSupport("minecraft:bow");
+        else drawn();
+        return false;
+    }
+
     /** The bow drawn full in the main hand: the arrow may leave now. */
     private boolean drawn() {
         if (!c.isUsingItem()) {

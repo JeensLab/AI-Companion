@@ -37,10 +37,17 @@ public final class CompanionPortalTests {
     public static void afterPortal(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
-    public static void heGoesThroughANetherPortalAfterThePlayer(GameTestHelper h) {
+    public static void heGoesThroughANetherPortalAfterThePlayer(GameTestHelper h) { followThroughNether(h, 0); }
+
+    /** Fresh from a crossing (he followed, and the player peeked back): the game's wait must not hold him in the portal for good. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void freshFromACrossingHeStillFollowsBack(GameTestHelper h) { followThroughNether(h, 300); }
+
+    private static void followThroughNether(GameTestHelper h, int cooldown) {
         ground(h);
         netherPortal(h);
         CompanionEntity companion = spawn(h, 6, 16);
+        companion.setPortalCooldown(cooldown);
         companion.setItem(0, new ItemStack(Items.DIAMOND, 5));
         UUID id = companion.getUUID();
         var server = h.getLevel().getServer();
@@ -76,6 +83,26 @@ public final class CompanionPortalTests {
         h.succeedWhen(() -> {
             h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()));
             h.assertTrue(h.getLevel().getEntity(id) == null, "He is in two worlds");
+        });
+    }
+
+    /** The first way out of the End: the player watches the poem, out of the world but still in it by the list, and the End must not freeze him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void heLeavesTheEndWhileThePlayerWatchesTheCredits(GameTestHelper h) {
+        ground(h);
+        for (int x = 14; x <= 18; x++) for (int z = 14; z <= 18; z++) {
+            boolean rim = x == 14 || x == 18 || z == 14 || z == 18;
+            h.setBlock(new BlockPos(x, GROUND + 1, z), rim ? Blocks.END_PORTAL_FRAME : Blocks.END_PORTAL);
+        }
+        CompanionEntity companion = spawn(h, 9, 16); // Near enough that following him does not walk him into the portal by itself.
+        UUID id = companion.getUUID();
+        var server = h.getLevel().getServer();
+        var end = server.getLevel(Level.END);
+        var owner = (net.minecraft.server.level.ServerPlayer) stepInto(h, companion, new BlockPos(16, GROUND + 2, 16));
+        h.runAfterDelay(2, owner::showEndCredits);
+        h.succeedWhen(() -> {
+            h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()));
+            server.getPlayerList().remove(owner);
         });
     }
 
