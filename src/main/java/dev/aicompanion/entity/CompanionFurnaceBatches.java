@@ -160,6 +160,11 @@ public final class CompanionFurnaceBatches {
                 && CompanionFurnaceReader.ticking(level, lot) && !CompanionFurnaceReader.stalled(level, batch.recipe, lot)));
     }
 
+    /** A batch still cooking in this world, which goes on as long as the world ticks. */
+    boolean cooking(ServerLevel level) {
+        return batches.values().stream().anyMatch(batch -> batch.status == Status.WAITING && canProgress(batch, level));
+    }
+
     /**
      * A cooked batch of his own waits here and he is free for it: true while a new deed would only come before it. The furnaces are read
      * afresh, since the once-a-second reading may come after the decision for the same second.

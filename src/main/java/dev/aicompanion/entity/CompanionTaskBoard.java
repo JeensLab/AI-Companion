@@ -9,16 +9,19 @@ public final class CompanionTaskBoard {
     public record Snapshot(UUID companion, String name, String activity, String detail, long work,
                            UUID goal, CompanionGoals.State goalState, String goalStatus, String goalNext,
                            boolean autonomous, boolean autonomyHeld, String autonomyTask, CompanionAgendaView.View agenda,
-                           String recovery) { }
+                           String recovery, String where, String needs) { }
     public static Snapshot read(ServerPlayer player) {
         var c = CompanionEvents.getOwnedCompanion(player);
         if (c == null) return null;
+        var agenda = CompanionAgendaView.of(c);
         return new Snapshot(c.getUUID(), c.getName().getString(), c.taskActivity(), c.getLastTaskResult(), c.activeWorkId(),
                 c.goals().id(), c.goals().state(), c.goals().status(), c.goals().nextTask(),
-                c.autonomy().enabled(), c.autonomy().held(), c.autonomy().taskPreview(), CompanionAgendaView.of(c),
-                c.deathTrip.active() ? c.deathTrip.describe() : "");
+                c.autonomy().enabled(), c.autonomy().held(), c.autonomy().taskPreview(), agenda,
+                c.deathTrip.active() ? c.deathTrip.describe() : "",
+                CompanionWhereabouts.line(c, player), CompanionWhereabouts.needs(c, agenda));
     }
     public static void control(ServerPlayer player, Snapshot shown, String command) {
+        dev.aicompanion.client.CompanionGoOnMark.heard();
         var c = CompanionEvents.getOwnedCompanion(player);
         if (c == null || shown == null || !c.getUUID().equals(shown.companion())) return;
         switch (command) {
@@ -46,7 +49,7 @@ public final class CompanionTaskBoard {
                 // A cancel of this work: a «всё» smelt it cuts only collects what is in the furnaces.
                 c.batches().endChain();
                 if (c.goals().ownsWork(shown.work())) c.goals().cancel();
-                else if (c.autonomy().running()) c.autonomy().setEnabled(false);
+                else if (c.autonomy().running()) c.autonomy().cancelDeed();
                 else c.stopGatheringForPlayer();
             }
             case "cancel_autonomy" -> { if (shown.autonomous()) c.autonomy().setEnabled(false); }
