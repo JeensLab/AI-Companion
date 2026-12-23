@@ -140,6 +140,37 @@ public final class CompanionReachTests {
         });
     }
 
+    /** A camera sealed in bedrock drinks no water: the plant outside is NONE, not a dive. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void aSealedCameraDoesNotPromiseADiveToAWaterPlantOutside(GameTestHelper h) {
+        arena(h);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(14, y, 8), Blocks.WATER);
+        h.setBlock(new BlockPos(14, 1, 8), Blocks.SEAGRASS);
+        CompanionEntity c = camera(h, false, false, 0);
+        BlockPos plant = h.absolutePos(new BlockPos(14, 1, 8));
+        h.succeedWhen(() -> {
+            if (h.getTick() < 5) return;
+            var how = CompanionReach.how(c, h.getLevel(), plant, 4, true, false, 16);
+            if (how.pending()) h.fail("The dive to the water plant is still searched: " + how);
+            h.assertTrue(how.way() == CompanionReach.Way.NONE, "A sealed camera promised a dive to a water plant outside: " + how);
+        });
+    }
+
+    /** A body in a jump asks again next tick: a camera sealed in bedrock is WAIT while the navigation may not search. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void aSealedCameraInTheAirPromisesNoWalkYet(GameTestHelper h) {
+        arena(h);
+        h.setBlock(PUMPKIN, Blocks.PUMPKIN);
+        CompanionEntity c = camera(h, false, false, 0);
+        BlockPos pumpkin = h.absolutePos(PUMPKIN);
+        h.succeedWhen(() -> {
+            if (h.getTick() < 5) return;
+            c.setOnGround(false);
+            var how = CompanionReach.how(c, h.getLevel(), pumpkin, 4, true, false, 16);
+            h.assertTrue(how.way() == CompanionReach.Way.WAIT, "A body in the air got a way before the search: " + how);
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void aPumpkinOverAShaftOfFourIsNoWalk(GameTestHelper h) {
         // A platform of stone with a shaft of four through it: the pumpkin plugs its top, and the drop falls to a bottom four

@@ -140,20 +140,7 @@ public final class CompanionReach {
                 }
             }
         }
-        if (stands.contains(feet)) {
-            // He already stands in a cell that reaches it: no search is needed to know that he is there.
-            return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
-        }
-        if (!stands.isEmpty() && (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch())) {
-            // A navigation that cannot search now has not refused the stands: the walk may still be there.
-            return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
-        }
-        if (wet && !stands.isEmpty()) {
-            // On the bed of the water the water cells over it are the way itself: he swims to the surface and dives, so there is
-            // no walk search to ask — a plant under the water is no «вижу, но не достать» over the column that is not there.
-            return new How(block.distSqr(feet) > (double) c.getSearchRadius() * c.getSearchRadius() ? Way.ACROSS : Way.WALK, 0);
-        }
-        if (!wet && !stands.isEmpty()) {
+        if (!stands.isEmpty()) {
             // A cell beside the block is a way only if he can walk to it from where he is now: a camera sealed in bedrock has
             // stands beside the pumpkin outside, but no path to any of them. A search that is still running is not an answer.
             for (int asked = 0; asked < STAND_TRIES && !stands.isEmpty(); asked++) {
