@@ -83,9 +83,10 @@ final class CompanionExpeditionClimb {
     static final String NO_TORCHES = "Факелы кончились, а сделать их не из чего: копать в темноте не буду.";
     static final String TO_WAY = "До своей лестницы не дойти, прокапываю к ней ступени.";
 
-    /** What ran out, for the report. */
-    static String shortage(boolean lackedOre, boolean hadStone) {
+    /** What ran out, for the report. With an iron pickaxe in the bag the rock is not shut to him for want of a stone one: it is the iron he keeps from it. */
+    static String shortage(CompanionExpeditionDig dig, boolean lackedOre, boolean hadStone) {
         if (lackedOre) return "Эту руду на пути нечем взять: нужна кирка покрепче, чем у меня.";
+        if (dig.ironLeft(0)) return "Железную кирку берегу для руды и дороги наверх, а другой для камня нет.";
         if (!hadStone) return "Каменной кирки у меня нет, а камень копаю только ею.";
         return "Подходящих кирок не осталось: для камня нужна каменная или алмазная, для алмазов железная.";
     }
@@ -408,7 +409,7 @@ final class CompanionExpeditionClimb {
                 stretchEnd = toWayCell;
                 yield crossed();
             }
-            case NO_TOOL -> makeTool() ? Result.WORKING : finish(" " + shortage(false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + CLOSED);
+            case NO_TOOL -> makeTool() ? Result.WORKING : finish(" " + shortage(dig, false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + CLOSED);
             case STUCK -> noWay();
         };
     }
@@ -474,7 +475,7 @@ final class CompanionExpeditionClimb {
                 yield onSurface() ? cutOutOnStairs() : Result.WORKING;
             }
             case ARRIVED -> cutOutOnStairs();
-            case NO_TOOL -> makeTool() ? Result.WORKING : finish(" " + shortage(false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + CLOSED);
+            case NO_TOOL -> makeTool() ? Result.WORKING : finish(" " + shortage(dig, false, w.items.countCarried(Items.STONE_PICKAXE) > 0) + CLOSED);
             case STUCK -> finish(stairs.why().equals("путь наверх закрыт") ? CLOSED : " Подняться не вышло: " + stairs.why() + ", остался где стою.");
         };
     }

@@ -2,12 +2,16 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.StructureTags;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -34,11 +38,15 @@ public final class CompanionShaftPlan {
 
     public enum Kind { OK, SEAL, FLOOR, BLOCKED }
 
-    /** What stands before opening a cell: nothing, a liquid cell to seal first, a floor cell to lay, or no way through. {@code cell} is null unless SEAL or FLOOR. */
-    public record Hazard(Kind kind, BlockPos cell) {
-        public static final Hazard OK = new Hazard(Kind.OK, null), BLOCKED = new Hazard(Kind.BLOCKED, null);
-        public static Hazard seal(BlockPos cell) { return new Hazard(Kind.SEAL, cell); }
-        public static Hazard floor(BlockPos cell) { return new Hazard(Kind.FLOOR, cell); }
+    /**
+     * What stands before opening a cell: nothing, a liquid cell to seal first, a floor cell to lay, or no way through. {@code cell} is null unless SEAL or FLOOR,
+     * {@code rule} is null unless BLOCKED: the rule that shut the way, for the diagnostics.
+     */
+    public record Hazard(Kind kind, BlockPos cell, String rule) {
+        public static final Hazard OK = new Hazard(Kind.OK, null, null);
+        public static Hazard blocked(String rule) { return new Hazard(Kind.BLOCKED, null, rule); }
+        public static Hazard seal(BlockPos cell) { return new Hazard(Kind.SEAL, cell, null); }
+        public static Hazard floor(BlockPos cell) { return new Hazard(Kind.FLOOR, cell, null); }
     }
 
     /**
@@ -211,13 +219,36 @@ public final class CompanionShaftPlan {
     /**
      * Tells of a cell whether a block of a player's making (see {@link #built}) lies within {@code reach} blocks of it (a box, the diagonals too). The blocks
      * are looked for once, round the cells from {@code min} to {@code max}, and the test is then a look through the few found (none in open nature).
+     * The timber of a mineshaft inside a piece of one is nobody's (ticket 186: it shut every staircase up beside an abandoned mine); it is still not cut,
+     * nor a cell right against it ({@link #classify}).
      */
     static Predicate<BlockPos> nearBuilt(ServerLevel level, BlockPos min, BlockPos max, int reach) {
-        List<BlockPos> found = new ArrayList<>();
+        List<BlockPos> found = new ArrayList<>(), timber = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(min.offset(-reach, -reach, -reach), max.offset(reach, reach, reach))) {
-            if (level.hasChunkAt(pos) && built(level, pos)) found.add(pos.immutable());
+            if (level.hasChunkAt(pos) && built(level, pos)) (mineshaftMade(level.getBlockState(pos)) ? timber : found).add(pos.immutable());
+        }
+        if (!timber.isEmpty()) {
+            List<BoundingBox> pieces = mineshaftPieces(level, timber);
+            for (BlockPos block : timber) if (pieces.stream().noneMatch(piece -> piece.isInside(block))) found.add(block);
         }
         return cell -> found.stream().anyMatch(block -> Math.abs(block.getX() - cell.getX()) <= reach && Math.abs(block.getY() - cell.getY()) <= reach && Math.abs(block.getZ() - cell.getZ()) <= reach);
+    }
+
+    /** What {@link #built} counts that the game itself puts into a mineshaft: its planks and fences (the badlands' are dark oak) and the cave spiders' spawner. */
+    private static boolean mineshaftMade(BlockState state) {
+        return state.is(Blocks.OAK_PLANKS) || state.is(Blocks.OAK_FENCE) || state.is(Blocks.DARK_OAK_PLANKS) || state.is(Blocks.DARK_OAK_FENCE) || state.is(Blocks.SPAWNER);
+    }
+
+    /** The pieces of every mineshaft that reaches the chunks of these blocks, asked once a chunk. */
+    private static List<BoundingBox> mineshaftPieces(ServerLevel level, List<BlockPos> blocks) {
+        var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        List<BoundingBox> pieces = new ArrayList<>();
+        for (ChunkPos chunk : blocks.stream().map(ChunkPos::new).distinct().toList()) {
+            for (var start : level.structureManager().startsForStructure(chunk, kind -> registry.wrapAsHolder(kind).is(StructureTags.MINESHAFT))) {
+                for (var piece : start.getPieces()) pieces.add(piece.getBoundingBox());
+            }
+        }
+        return pieces;
     }
 
     private static boolean builtBeside(ServerLevel level, BlockPos cell) {
@@ -253,26 +284,28 @@ public final class CompanionShaftPlan {
 
     /** As above; a forbidden cell is blocked, and hidden liquid exactly at {@code laid} (a floor cell to lay) is left to the floor laying. */
     static Hazard classify(ServerLevel level, BlockPos stand, BlockPos cell, Set<BlockPos> own, Avoid avoid, BlockPos laid) {
-        if (avoid.forbidden().contains(cell) || avoid.shunned().test(cell)) return Hazard.BLOCKED;
-        if (!level.hasChunkAt(cell) || !level.getWorldBorder().isWithinBounds(cell) || level.isOutsideBuildHeight(cell)) return Hazard.BLOCKED;
+        if (avoid.forbidden().contains(cell)) return Hazard.blocked("forbidden");
+        if (avoid.shunned().test(cell)) return Hazard.blocked("shunned");
+        if (!level.hasChunkAt(cell) || !level.getWorldBorder().isWithinBounds(cell) || level.isOutsideBuildHeight(cell)) return Hazard.blocked("outside");
         BlockPos liquid = null;
         for (BlockPos pos : around(cell)) {
-            if (!level.hasChunkAt(pos)) return Hazard.BLOCKED;
+            if (!level.hasChunkAt(pos)) return Hazard.blocked("outside");
             if (level.getFluidState(pos).isEmpty() || avoid.waded().contains(pos)) continue;
             if (!sealable(level, stand, pos)) {
                 if (pos.equals(laid)) continue;
-                return Hazard.BLOCKED;
+                return Hazard.blocked("liquid");
             }
             if (liquid == null) liquid = pos;
         }
         BlockState state = level.getBlockState(cell);
         // Leaves a player set (persistent ones) are his building, not a tree's: never cut.
-        if (state.is(BlockTags.LEAVES) && state.hasProperty(net.minecraft.world.level.block.LeavesBlock.PERSISTENT) && state.getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)) return Hazard.BLOCKED;
+        if (state.is(BlockTags.LEAVES) && state.hasProperty(net.minecraft.world.level.block.LeavesBlock.PERSISTENT) && state.getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)) return Hazard.blocked("placed_leaves");
         boolean mine = own.contains(cell);
-        if (!open(level, cell) && !mine && !CompanionOre.tunnelable(state) && !state.is(BlockTags.LEAVES)) return Hazard.BLOCKED;
-        if (level.getBlockEntity(cell) != null || !mine && builtBeside(level, cell)) return Hazard.BLOCKED;
+        if (!open(level, cell) && !mine && !CompanionOre.tunnelable(state) && !state.is(BlockTags.LEAVES)) return Hazard.blocked("not_rock");
+        if (level.getBlockEntity(cell) != null) return Hazard.blocked("block_entity");
+        if (!mine && builtBeside(level, cell)) return Hazard.blocked("built_beside");
         BlockPos above = cell.above();
-        if (level.hasChunkAt(above) && level.getBlockState(above).getBlock() instanceof FallingBlock) return Hazard.BLOCKED;
+        if (level.hasChunkAt(above) && level.getBlockState(above).getBlock() instanceof FallingBlock) return Hazard.blocked("falling_above");
         return liquid == null ? Hazard.OK : Hazard.seal(liquid);
     }
 
@@ -292,10 +325,10 @@ public final class CompanionShaftPlan {
         }
         if (seal.kind() == Kind.SEAL) return seal;
         for (BlockPos under : floor) {
-            if (!level.hasChunkAt(under)) return Hazard.BLOCKED;
+            if (!level.hasChunkAt(under)) return Hazard.blocked("outside");
             BlockState state = level.getBlockState(under);
             if (state.isFaceSturdy(level, under, Direction.UP)) continue;
-            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) && !overChasm(level, under) ? Hazard.floor(under) : Hazard.BLOCKED;
+            return under.equals(laid) && (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty()) && !overChasm(level, under) ? Hazard.floor(under) : Hazard.blocked("floor");
         }
         return Hazard.OK;
     }
