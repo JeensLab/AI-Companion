@@ -152,7 +152,8 @@ public final class CompanionPlanRunner {
         }
         if (run.replan) return replan(run, index);
         // «Продолжай»: the rest of the plan an urgent order put aside takes the place of the step, as an obtain_item's chain does.
-        if ("goal_resume".equals(action.type()) && !run.resumed) return port.resume().thenCompose(rest -> {
+        // The words that name the goal are not about that plan: it stays aside.
+        if ("goal_resume".equals(action.type()) && !run.resumed && !"long".equals(action.item())) return port.resume().thenCompose(rest -> {
             run.resumed = true;
             if (rest.isEmpty()) return step(run, index, action, retried);
             run.fromRest = true;
@@ -251,6 +252,7 @@ public final class CompanionPlanRunner {
                 });
             }
             CompanionActionResult result = attempt.result();
+            rememberHelp(run, result.message());
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;
             List<PlannedAction> layout = inObtain ? List.copyOf(run.plan.subList(index, Math.min(run.obtainEnd, run.plan.size()))) : List.of();
@@ -447,6 +449,7 @@ public final class CompanionPlanRunner {
         List<PlannedAction> before = run.before;
         boolean failed = run.lastFailed;
         String message = run.lastMessage;
+        rememberHelp(run, message);
         run.before = null;
         return port.expand(run.obtain).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
@@ -522,6 +525,7 @@ public final class CompanionPlanRunner {
         String name = obtain.item() == null ? "" : "«" + CompanionDialogue.itemName(obtain.item()) + "»: ";
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made.
         String why = rodShortage ? run.builtBecause : reason;
+        if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning))) why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
         if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
         run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
@@ -589,6 +593,12 @@ public final class CompanionPlanRunner {
                 : port.pause(1).thenCompose(unused -> idle(port, action, seconds - 1)));
     }
 
+    private static void rememberHelp(Run run, String message) {
+        if (message == null) return;
+        int at = message.indexOf(dev.aicompanion.entity.CompanionPillar.DESCENT_HELP);
+        if (at >= 0) run.helpWarning = message.substring(at).trim();
+    }
+
     private static String retryNote(Verdict verdict) {
         return "companion_busy".equals(verdict.reason()) ? "дождался конца предыдущей работы и начал снова."
                 : "не успел вовремя, добираю оставшиеся " + verdict.retry().count() + ".";
@@ -623,6 +633,7 @@ public final class CompanionPlanRunner {
         int obtainEnd, obtainSteps, noGain;
         /** The last failure message among the no-gain steps in a row, if any of them failed. */
         String noGainFailure;
+        String helpWarning = "";
         /** The message of a wood search that found no tree (status NO_TREE: not a chance to repeat, the same for every part that needs wood): later parts that need wood give up with it at once. */
         String noTree;
         /** Whether the search for wood of no species in particular found none (then no wood step runs), else the species it found none of (only their steps give up). */

@@ -2,6 +2,8 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -37,10 +39,17 @@ public final class CompanionPortalTests {
     public static void afterPortal(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
-    public static void heGoesThroughANetherPortalAfterThePlayer(GameTestHelper h) {
+    public static void heGoesThroughANetherPortalAfterThePlayer(GameTestHelper h) { followThroughNether(h, 0); }
+
+    /** Fresh from a crossing (he followed, and the player peeked back): the game's wait must not hold him in the portal for good. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void freshFromACrossingHeStillFollowsBack(GameTestHelper h) { followThroughNether(h, 300); }
+
+    private static void followThroughNether(GameTestHelper h, int cooldown) {
         ground(h);
         netherPortal(h);
         CompanionEntity companion = spawn(h, 6, 16);
+        companion.setPortalCooldown(cooldown);
         companion.setItem(0, new ItemStack(Items.DIAMOND, 5));
         UUID id = companion.getUUID();
         var server = h.getLevel().getServer();
@@ -76,6 +85,26 @@ public final class CompanionPortalTests {
         h.succeedWhen(() -> {
             h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()));
             h.assertTrue(h.getLevel().getEntity(id) == null, "He is in two worlds");
+        });
+    }
+
+    /** The first way out of the End: the player watches the poem, out of the world but still in it by the list, and the End must not freeze him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void heLeavesTheEndWhileThePlayerWatchesTheCredits(GameTestHelper h) {
+        ground(h);
+        for (int x = 14; x <= 18; x++) for (int z = 14; z <= 18; z++) {
+            boolean rim = x == 14 || x == 18 || z == 14 || z == 18;
+            h.setBlock(new BlockPos(x, GROUND + 1, z), rim ? Blocks.END_PORTAL_FRAME : Blocks.END_PORTAL);
+        }
+        CompanionEntity companion = spawn(h, 9, 16); // Near enough that following him does not walk him into the portal by itself.
+        UUID id = companion.getUUID();
+        var server = h.getLevel().getServer();
+        var end = server.getLevel(Level.END);
+        var owner = (net.minecraft.server.level.ServerPlayer) stepInto(h, companion, new BlockPos(16, GROUND + 2, 16));
+        h.runAfterDelay(2, owner::showEndCredits);
+        h.succeedWhen(() -> {
+            h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()));
+            server.getPlayerList().remove(owner);
         });
     }
 
@@ -255,6 +284,324 @@ public final class CompanionPortalTests {
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
     public static void stoppedByTheTypedCommandHeStaysOut(GameTestHelper h) {
         stopOnTheWay(h, 20, owner -> owner.getServer().getCommands().performPrefixedCommand(owner.createCommandSourceStack(), "companion stay"));
+    }
+
+    /** The client drops every plan only on the way out of a world: a portal gives it a new level on the same server. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void onlyLeavingTheWorldDropsThePlans(GameTestHelper h) {
+        Object world = new Object(), other = new Object();
+        h.assertTrue(!CompanionParkLink.leavesWorld(world, world, true), "Another dimension of the same world dropped the plans");
+        h.assertTrue(!CompanionParkLink.leavesWorld(null, null, true), "A guest's portal dropped the plans");
+        h.assertTrue(CompanionParkLink.leavesWorld(world, world, false), "Leaving for the menu kept the plans");
+        h.assertTrue(CompanionParkLink.leavesWorld(world, other, true), "Another world kept the plans");
+        h.succeed();
+    }
+
+    /** An order in hand when the player goes: «я закончу» is said once, and only what will happen. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
+    public static void busyWithAnOrderHeSaysHeWillFinishIt(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь"); }
+
+    /** With «Работа вдали от игрока» off nothing holds him: he must not promise to finish. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
+    public static void busyWithNoWorkFarAwayHeSaysItMayBreakOff(GameTestHelper h) { leftAtWork(h, false, "начатое может прерваться"); }
+
+    private static void leftAtWork(GameTestHelper h, boolean worksAway, String words) {
+        ground(h);
+        netherPortal(h);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 6, GROUND + 1, 16);
+        var server = h.getLevel().getServer();
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
+        var owner = new net.minecraft.server.level.ServerPlayer(server, h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, owner, cookie);
+        owner.setInvulnerable(true);
+        BlockPos stand = h.absolutePos(new BlockPos(7, GROUND + 1, 17));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
+        CompanionEvents.getOwnedCompanion(owner);
+        h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
+        companion.setItem(1, new ItemStack(Items.COAL, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner, "smelt_items", "minecraft:raw_iron", 2).success(), "Smelt order not accepted");
+        h.runAfterDelay(2, () -> stepInto(h, companion, new BlockPos(15, GROUND + 1, 16)));
+        h.runAfterDelay(4, () -> owner.teleportTo(server.getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAtTickTime(100, () -> {
+            var heard = new java.util.ArrayList<String>();
+            for (Object packet : channel.outboundMessages())
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) heard.add(chat.content().getString());
+            h.succeedIf(() -> h.assertTrue(heard.stream().filter(line -> line.contains(words)).count() == 1, "Said " + heard));
+        });
+    }
+
+    /**
+     * The player leaves the Nether for home while Oleg stands at a furnace there on a plan: with no player that world stops ticking its
+     * entities after 300 ticks. The step in hand is finished, so is the craft after it, the one that needs the player near is refused
+     * aloud, and the world sleeps again once he is idle. Alone in its batch: no other test may keep a player in the Nether.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2400, batch = "empty_nether_order")
+    public static void theOrderInHandGoesOnInAWorldThePlayerLeft(GameTestHelper h) {
+        Away away = away(h, 2);
+        away.companion.setItem(2, new ItemStack(Items.OAK_PLANKS, 4));
+        var report = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        away.whenHeStands(() -> {
+            report.set(away.link.submit(java.util.List.of(new PlannedAction("smelt_items", 0, 2, "minecraft:raw_iron"),
+                    new PlannedAction("craft_item", 0, 1, "minecraft:crafting_table"), new PlannedAction("give_items", 0, 1, "minecraft:iron_ingot")), "test", () -> false));
+            h.runAfterDelay(30, away::goHome);
+        });
+        long[] still = {-1, 0};
+        h.succeedWhen(() -> {
+            h.assertTrue(report.get() != null && report.get().isDone(), "Still waiting; his ticks " + away.companion.tickCount);
+            String said = report.get().join();
+            h.assertTrue(away.furnace().getItem(0).isEmpty() && count(away.companion, Items.IRON_INGOT) == 2, "The step was not finished: " + said);
+            h.assertTrue(count(away.companion, Items.CRAFTING_TABLE) == 1, "The craft that needs no player was refused: " + said);
+            h.assertTrue(said.contains("Я сейчас в другом измерении"), "The step that needs the player was not refused aloud: " + said);
+            if (still[0] != away.companion.tickCount) {
+                still[0] = away.companion.tickCount;
+                still[1] = h.getTick();
+            }
+            h.assertTrue(h.getTick() - still[1] >= 100, "The idle companion still keeps the world awake");
+            away.close();
+        });
+    }
+
+    /** A batch he has left in the furnaces cooks on the same way, is collected and reported. */
+    @GameTest(template = "empty", timeoutTicks = 2400, batch = "empty_nether_batch")
+    public static void aParkedBatchCooksOnInAWorldThePlayerLeft(GameTestHelper h) {
+        Away away = away(h, 6);
+        var report = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        away.whenHeStands(() -> report.set(away.link.submit(java.util.List.of(new PlannedAction("smelt_items", 0, 6, "minecraft:raw_iron")), "test", () -> false)));
+        boolean[] left = {false};
+        h.onEachTick(() -> {
+            if (left[0] || away.companion.batches().summaries().isEmpty()) return;
+            left[0] = true;
+            away.goHome();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(left[0] && report.get().isDone(), "Cooked " + away.furnace().getItem(2) + ", his ticks " + away.companion.tickCount);
+            h.assertTrue(count(away.companion, Items.IRON_INGOT) == 6 && away.furnace().getItem(2).isEmpty(), "Not collected: " + report.get().join());
+            away.close();
+        });
+    }
+
+    /** He followed the player away from a cooking batch: the order that waited for it says so, and the batch is his to fetch later. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "empty_nether_left_batch")
+    public static void aBatchHeWalkedAwayFromHoldsNothing(GameTestHelper h) {
+        ground(h);
+        Away away = away(h, 6);
+        var report = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        away.whenHeStands(() -> report.set(away.link.submit(java.util.List.of(new PlannedAction("smelt_items", 0, 6, "minecraft:raw_iron")), "test", () -> false)));
+        boolean[] left = {false};
+        h.onEachTick(() -> {
+            if (left[0] || away.companion.batches().summaries().isEmpty()) return;
+            left[0] = true;
+            away.goHome();
+            BlockPos home = h.absolutePos(new BlockPos(8, GROUND + 1, 8));
+            away.owner.teleportTo(home.getX() + .5, home.getY(), home.getZ() + .5);
+            h.getLevel().getServer().getCommands().performPrefixedCommand(away.owner.createCommandSourceStack(), "companion summon");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(left[0] && report.get().isDone(), "Still waiting for the furnace in the other world");
+            CompanionEntity now = CompanionEvents.getOwnedCompanion(away.owner);
+            h.assertTrue(now.level() == h.getLevel(), "He was not summoned");
+            var batches = now.batches().summaries();
+            h.assertTrue(batches.size() == 1 && batches.getFirst().orphan(), "The batch: " + batches + " after: " + report.get().join());
+            h.assertTrue(report.get().join().contains("в другом измерении"), "Said " + report.get().join());
+            now.discard();
+            away.close();
+        });
+    }
+
+    /** Soil is dug with no player in this world: a portal is not a lost player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "portal")
+    public static void theDigGoesOnWhenThePlayerLeaves(GameTestHelper h) {
+        ground(h);
+        for (int x = 8; x <= 10; x++) h.setBlock(new BlockPos(x, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_dirt", "", 2).success(), "Dig not accepted");
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.succeedWhen(() -> h.assertTrue(count(companion, Items.DIRT) >= 2, "Dug " + count(companion, Items.DIRT) + ": " + companion.getLastTaskResult()));
+    }
+
+    /** Leading the player somewhere, he does not walk on without him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void heStopsLeadingAPlayerWhoLeftTheWorld(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 16, 28);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "walk_heading", "north", 20).success(), "Walk not accepted");
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(40, () -> h.succeedIf(() -> h.assertTrue(!companion.busyForOrders() && companion.getLastTaskResult().contains("в разных местах"),
+                "Walked on: " + companion.getLastTaskResult())));
+    }
+
+    /** From another dimension «стоп» and «стой» stop him and say so; what needs the player near is refused with the true reason. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void stopFromAnotherDimensionStopsHim(GameTestHelper h) {
+        ground(h);
+        for (int x = 8; x <= 20; x++) h.setBlock(new BlockPos(x, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_dirt", "", 12).success(), "Dig not accepted");
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(5, () -> {
+            var called = CompanionEvents.executeAction(owner, "come", "", 1);
+            h.assertTrue(!called.success() && called.message().startsWith("Я сейчас в другом измерении и сам к тебе не приду"), "Called: " + called.message());
+            h.assertTrue(dev.aicompanion.CompanionFailureMessages.explain("come", "План остановлен: " + called.message()).equals(called.message()),
+                    "Spoken as " + dev.aicompanion.CompanionFailureMessages.explain("come", called.message()));
+            var stopped = CompanionEvents.executeAction(owner, "stop", "", 1);
+            h.assertTrue(stopped.success() && !companion.busyForOrders(), "Stop: " + stopped.message());
+            var waits = CompanionEvents.executeAction(owner, "wait", "", 1);
+            h.succeedIf(() -> h.assertTrue(waits.success(), "Wait: " + waits.message()));
+        });
+    }
+
+    /** An order he refuses from another dimension costs him nothing: the dig goes on and the queue keeps its orders. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "portal")
+    public static void aRefusedCallDropsNeitherTheDigNorTheQueue(GameTestHelper h) {
+        ground(h);
+        for (int x = 8; x <= 20; x++) h.setBlock(new BlockPos(x, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var server = h.getLevel().getServer();
+        var owner = server.getPlayerList().getPlayer(companion.getOwnerId());
+        var link = new CompanionParkLink();
+        link.bind(server, owner.getUUID());
+        link.submit(java.util.List.of(new PlannedAction("gather_dirt", 0, 12)), "test", () -> false);
+        link.submit(java.util.List.of(new PlannedAction("gather_wood", 0, 1)), "test", () -> false);
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(companion.busyForOrders(), "No dig to lose: " + companion.getLastTaskResult());
+            h.assertTrue(link.interrupt(java.util.List.of(new PlannedAction("follow", 0, 1)), () -> {}) == null, "Refused in one world");
+        });
+        h.runAfterDelay(6, () -> owner.teleportTo(server.getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAfterDelay(12, () -> {
+            for (String phrase : new String[] {"иди за мной", "иди ко мне", "защищай меня"}) {
+                String command = CompanionLocalCommands.route(phrase, "Олег");
+                h.assertTrue(command != null && CompanionLocalCommands.cancelsPlans(command), "«" + phrase + "» went to " + command);
+                String said = link.interrupt(CompanionLocalCommands.actions(command), () -> link.cancelAll(false, false, true));
+                h.assertTrue(said != null && said.startsWith("Я сейчас в другом измерении"), "«" + phrase + "»: " + said);
+            }
+            var where = CompanionEvents.executeAction(owner, "where_going", "", 1);
+            h.assertTrue(where.message().startsWith("Я сейчас в другом измерении"), "Where: " + where.message());
+        });
+        h.runAfterDelay(16, () -> {
+            h.assertTrue(companion.busyForOrders(), "The dig was dropped: " + companion.getLastTaskResult());
+            h.assertTrue(link.tasks().stream().filter(task -> task.open()).count() == 2, "The queue: " + link.tasks());
+            boolean[] ran = {false};
+            h.assertTrue(link.interrupt(java.util.List.of(new PlannedAction("stop", 0, 1)), () -> ran[0] = true) == null && ran[0], "«Стоп» was held back");
+            link.close();
+            companion.stopGatheringForPlayer();
+            h.succeed();
+        });
+    }
+
+    /** With «Работа вдали от игрока» off a remote order would hang unticked: it is refused at once. «Стоп» is still taken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void withNoWorkFarAwayARemoteOrderIsRefusedAtOnce(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(9, GROUND + 1, 14), Blocks.DIRT);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(5, () -> {
+            var dig = CompanionEvents.executeAction(owner, "gather_dirt", "", 1);
+            h.assertTrue(!dig.success() && dig.message().contains("«Работа вдали от игрока» выключена"), "Dig: " + dig.message());
+            h.succeedIf(() -> h.assertTrue(CompanionEvents.executeAction(owner, "stop", "", 1).success(), "Stop refused"));
+        });
+    }
+
+    /** «Продолжай» for a long goal from another dimension promises only what happens. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void aGoalResumedFromAnotherDimensionSaysItWaits(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "pursue_goal", "gear_up", 1).success(), "Goal not accepted");
+        h.runAtTickTime(3, () -> CompanionEvents.executeAction(owner, "stop", "", 1));
+        h.runAtTickTime(5, () -> owner.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAtTickTime(10, () -> {
+            var resumed = CompanionEvents.executeAction(owner, "goal_resume", "", 1);
+            CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+            h.succeedIf(() -> h.assertTrue(resumed.message().contains("когда окажемся в одном мире"), "Resumed: " + resumed.message()));
+        });
+    }
+
+    /** Wood too is cut with no player in this world. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "portal")
+    public static void theWoodIsCutWhenThePlayerLeaves(GameTestHelper h) {
+        ground(h);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(10, GROUND + y, 14), Blocks.OAK_LOG);
+        CompanionEntity companion = spawn(h, 6, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_wood", "", 2).success(), "Order not accepted");
+        leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.succeedWhen(() -> h.assertTrue(count(companion, Items.OAK_LOG) >= 2, "Cut " + count(companion, Items.OAK_LOG) + ": " + companion.getLastTaskResult()));
+    }
+
+    private record Away(GameTestHelper h, ServerLevel nether, BlockPos floor, CompanionEntity companion,
+                        net.minecraft.server.level.ServerPlayer owner, CompanionParkLink link) {
+        /** A fresh Nether chunk takes a while to take him in: the order waits until he ticks there. */
+        void whenHeStands(Runnable order) {
+            boolean[] given = {false};
+            h.onEachTick(() -> {
+                // A test server ticks far faster than the chunk's entities are read: the ticks are held back, not spent on the wait.
+                if (!given[0] && companion.tickCount == 0) java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
+                if (given[0] || companion.tickCount < 5 || !companion.onGround()) return;
+                given[0] = true;
+                order.run();
+            });
+        }
+        net.minecraft.world.Container furnace() { return (net.minecraft.world.Container) nether.getBlockEntity(floor.offset(1, 1, 0)); }
+        void goHome() {
+            BlockPos home = h.absolutePos(BlockPos.ZERO);
+            owner.teleportTo(h.getLevel(), home.getX(), home.getY() + 2, home.getZ(), 0, 0);
+            h.assertTrue(nether.getForcedChunks().isEmpty(), "A forced chunk holds the Nether awake");
+        }
+        void close() {
+            link.close();
+            dev.aicompanion.entity.CompanionChunks.release(companion.getUUID());
+            companion.discard();
+            h.getLevel().getServer().getPlayerList().remove(owner);
+        }
+    }
+
+    /** Oleg with raw iron and coal beside a furnace in a closed room of the Nether, his player with him. */
+    private static Away away(GameTestHelper h, int iron) {
+        var server = h.getLevel().getServer();
+        var nether = server.getLevel(Level.NETHER);
+        h.assertTrue(nether != null, "No Nether to test with");
+        BlockPos origin = h.absolutePos(BlockPos.ZERO);
+        BlockPos floor = new BlockPos(origin.getX(), 70, origin.getZ());
+        var centre = new net.minecraft.world.level.ChunkPos(floor);
+        for (int x = -LANDING_CHUNKS; x <= LANDING_CHUNKS; x++) for (int z = -LANDING_CHUNKS; z <= LANDING_CHUNKS; z++) nether.getChunk(centre.x + x, centre.z + z);
+        nether.getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.PORTAL, centre, 3, floor);
+        for (BlockPos pos : BlockPos.betweenClosed(floor.offset(-3, 0, -3), floor.offset(3, 4, 3)))
+            nether.setBlockAndUpdate(pos, Math.abs(pos.getX() - floor.getX()) == 3 || Math.abs(pos.getZ() - floor.getZ()) == 3
+                    || pos.getY() == floor.getY() || pos.getY() == floor.getY() + 4 ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        nether.setBlockAndUpdate(floor.offset(1, 1, 0), Blocks.FURNACE.defaultBlockState());
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(nether, floor.getX() - 1.5, floor.getY() + 1, floor.getZ() + .5, 0, 0);
+        CompanionEntity companion = AICompanionMod.COMPANION.get().create(nether);
+        companion.moveTo(floor.getX() + .5, floor.getY() + 1, floor.getZ() + .5);
+        companion.setOwnerId(owner.getUUID());
+        // Registered before he joins: the mock player's login has already given him a companion of its own.
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        h.assertTrue(nether.addFreshEntity(companion), "He was not let into the Nether");
+        companion.setLifestyle(true, false); // Work away from the player on, no lines of his own.
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, iron));
+        companion.setItem(1, new ItemStack(Items.COAL, 2));
+        var link = new CompanionParkLink();
+        link.bind(server, owner.getUUID());
+        return new Away(h, nether, floor, companion, owner, link);
+    }
+
+    private static int count(CompanionEntity companion, net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(item)) count += companion.getItem(slot).getCount();
+        return count;
     }
 
     private static void stopOnTheWay(GameTestHelper h, int stopAt, java.util.function.Consumer<net.minecraft.server.level.ServerPlayer> stop) {

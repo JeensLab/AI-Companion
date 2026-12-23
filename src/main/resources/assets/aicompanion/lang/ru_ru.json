@@ -46,6 +46,7 @@
   "config.aicompanion.make_room": "Уступает место",
   "config.aicompanion.landscape_understanding": "Понимание ландшафта",
   "config.aicompanion.activity_offers": "Предлагать дела",
+  "config.aicompanion.chop_help": "Помогает рубить",
   "config.aicompanion.activity_offer_minutes": "Пауза между предложениями дел, мин.",
   "config.aicompanion.short_murmurs": "Короткие самостоятельные реплики",
   "config.aicompanion.listen_normal_chat": "Слушать обычный чат",
@@ -62,5 +63,7 @@
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Саженцы на месте срубленных деревьев",
   "config.aicompanion.right_tool_for_block": "Инструмент под блок при ломании",
-  "config.aicompanion.players_chests": "Класть в сундуки игрока"
+  "config.aicompanion.build_way": "Строить себе путь к недоступному",
+  "config.aicompanion.players_chests": "Класть в сундуки игрока",
+  "config.aicompanion.thinking_sound": "«Хм», пока думает"
 }

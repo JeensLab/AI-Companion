@@ -263,6 +263,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void onlyTheBuildWayPhraseDisappearsWhenTheWayIsOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String buildWay = "строю себе столб к недоступному блоку";
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove(buildWay) && enabled.equals(disabled),
+                "The switch must remove only the build-way phrase: " + disabled);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void onlyTheActivityOfferDisappearsWhenErrandsAreOff(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
@@ -404,6 +418,42 @@ public final class CompanionAbilitiesTests {
             if (!item.isEmpty()) items.add(item);
         }
         return items;
+    }
+
+    /** «Помогает рубить» off: the help with chopping leaves the list and its count; felling and giving on a command stay. */
+    @GameTest(template = "empty")
+    public static void theChopHelpIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
+        String enabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true);
+        String disabled = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, false, true);
+        List<String> expected = CompanionAbilities.phrases().stream().filter(item -> !item.equals(help)).toList();
+        h.assertTrue(items(enabled).contains(help) && enabled.contains("из " + CompanionAbilities.size()), "Enabled help is missing: " + enabled);
+        h.assertTrue(items(disabled).size() == expected.size() && new HashSet<>(items(disabled)).equals(new HashSet<>(expected)),
+                "Switched off, only the help must go: " + disabled);
+        h.assertTrue(disabled.contains("из " + expected.size()), "The count includes the switched-off help: " + disabled);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fourSwitchesHideOnlyTheAbilitiesSwitchedOff(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        String help = CompanionAbilities.all().stream().filter(ability -> ability.deeds().contains("HELP_CHOP")).findFirst().orElseThrow().phrase();
+        String buildWay = "строю себе столб к недоступному блоку";
+        for (boolean chop : new boolean[]{false, true}) for (boolean way : new boolean[]{false, true}) {
+            String answer = CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                    true, true, true, true, true, true, true, true, true, true, true, chop, way);
+            Set<String> expected = new HashSet<>(CompanionAbilities.phrases());
+            if (!chop) expected.remove(help);
+            if (!way) expected.remove(buildWay);
+            Set<String> actual = new HashSet<>(items(answer));
+            h.assertTrue(actual.equals(expected), "chop=" + chop + " way=" + way + " listed wrong abilities: " + answer);
+            h.assertTrue(actual.size() == expected.size() && answer.contains("из " + expected.size()),
+                    "chop=" + chop + " way=" + way + " gave a wrong count: " + answer);
+        }
+        h.succeed();
     }
 
     @GameTest(template = "empty")
