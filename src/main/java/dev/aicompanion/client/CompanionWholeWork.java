@@ -87,7 +87,8 @@ final class CompanionWholeWork {
         boolean modal = MODAL.matcher(words).find();
         words = (modal ? infinitive : order).matcher(MODAL.matcher(words).replaceAll("")).replaceAll("!");
         words = ALL.matcher(words).replaceAll("*").replaceAll(" +", " ");
-        if (words.endsWith(" и * ")) return null;
+        // «…и», «…и всё»: the order is not finished, or «всё» is of something unnamed.
+        if (words.endsWith(" и ") || words.endsWith(" и * ")) return null;
         words = word("и").matcher(words).replaceAll("").replace(" ", "");
         Set<Thing> left = new LinkedHashSet<>();
         // «Кроме X»; «X не трогай» takes the things that no «всё» stands before.
