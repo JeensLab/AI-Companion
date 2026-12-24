@@ -8,14 +8,16 @@ import net.minecraft.client.Minecraft;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicLong;
 
 /** Observable request queue; the server owns physical actions and results. */
 public final class CompanionActionExecutor {
     private static final CompanionParkLink link = new CompanionParkLink();
-    private static final AtomicLong planGeneration = new AtomicLong();
+    private static final CompanionPlanGenerations planGeneration = new CompanionPlanGenerations();
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
+    /** See {@link CompanionPlanGenerations}: {@code asked} is the generation the message for the model was sent in. */
+    static boolean stands(long asked) { return planGeneration.stands(asked); }
+    static String dropped(long asked, boolean promised, String text) { return planGeneration.dropped(asked, promised, text); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
@@ -116,6 +118,10 @@ public final class CompanionActionExecutor {
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
     static String interrupt(List<PlannedAction> actions, String trace, String reason) {
         return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+    }
+    /** The same for the model's plan: the messages sent after the one it answers stay to be answered. */
+    static String interruptByModel(List<PlannedAction> actions, String trace, String reason) {
+        return link.interrupt(actions, () -> planGeneration.byModel(() -> cancelPendingPlans(trace, reason)));
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }

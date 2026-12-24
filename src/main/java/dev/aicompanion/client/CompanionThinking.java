@@ -26,10 +26,10 @@ final class CompanionThinking {
 
     /**
      * A request in the model queue, with what decides whether its answer will be heard: one asked before leaving the world
-     * or «забудь всё», or before «стоп» or another order that drops pending plans, is thrown away when it comes.
+     * or «забудь всё», or before «стоп» or another order of the player's that drops pending plans, is thrown away when it comes.
      */
     private record Asked(long at, long session, long plans) {
-        boolean heard() { return session == OpenRouterClient.generation() && plans == CompanionActionExecutor.currentPlanGeneration(); }
+        boolean heard() { return session == OpenRouterClient.generation() && CompanionActionExecutor.stands(plans); }
     }
 
     private static final ArrayDeque<Asked> ASKED = new ArrayDeque<>();
