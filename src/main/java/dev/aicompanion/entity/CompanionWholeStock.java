@@ -64,7 +64,7 @@ final class CompanionWholeStock {
         }
         Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(w.requestedItem));
         int before = w.items.countCarried(item);
-        CompanionActionResult result = w.owner.placement.craftFromBag(w.requestedItem, size, false, plan);
+        CompanionActionResult result = w.owner.forPlayer.making(() -> w.owner.placement.craftFromBag(w.requestedItem, size, false, plan));
         if (!result.success()) {
             if (made == 0) w.finish(false, result.message());
             else end(". " + result.message());
