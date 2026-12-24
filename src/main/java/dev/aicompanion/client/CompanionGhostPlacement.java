@@ -375,7 +375,8 @@ final class CompanionGhostPlacement {
             if (pending == null) { hiddenRequest = null; return; }
             if (pending.equals(hiddenRequest)) return;
             var screen = Minecraft.getInstance().screen;
-            if (screen == null || screen instanceof CompanionChatScreen || screen instanceof CompanionTasksScreen) show(pending);
+            // Over a half-typed line it would take the text and turn the next letters into its own keys: asked again in half a second.
+            if (screen == null || screen instanceof CompanionChatScreen chat && !chat.typing() || screen instanceof CompanionTasksScreen) show(pending);
         });
     }
 
