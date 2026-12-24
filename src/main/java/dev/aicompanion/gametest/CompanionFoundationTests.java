@@ -296,6 +296,29 @@ public final class CompanionFoundationTests {
         });
     }
 
+    /** He dies and comes back: the surface he finished before is still his foundation, and the house may stand on it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "foundation_death")
+    public static void aHouseIsAcceptedOnTheFoundationFinishedBeforeHisDeath(GameTestHelper h) {
+        var setup = setup(h);
+        var preview = CompanionBuildPlacement.preview(h.getLevel(), HOUSE, 1);
+        h.assertTrue(preview != null, "No house preview");
+        h.setBlock(BASE.offset(firstInteriorFloor(preview)), Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT, 32));
+        var house = new CompanionBuildPlacement.Site(HOUSE, h.absolutePos(BASE).above(), 1);
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), preview.sizeX(), preview.sizeZ(), Material.DIRT), house);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.startSequence().thenWaitUntil(() -> assertFinished(h, setup, order)).thenExecute(() -> {
+            setup.companion().clearContent();
+            setup.companion().kill();
+        }).thenWaitUntil(() -> {
+            var back = CompanionEvents.getOwnedCompanion(setup.player());
+            h.assertTrue(back != null && back.isAlive(), "Not back yet");
+        }).thenExecute(() -> {
+            var placed = CompanionBuildPlacement.settle(setup.player(), HOUSE, 1, house.corner());
+            h.assertTrue(placed.why() == null, "House refused its finished foundation: " + placed.why());
+        }).thenSucceed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void foundationScaffoldIsNotRefusedByTheWaySwitch(GameTestHelper h) {
         var setup = setup(h);
