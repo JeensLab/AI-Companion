@@ -203,8 +203,8 @@ public final class CompanionHousePlaceTests {
     }
 
     /**
-     * An unfinished house the player has begun to live in: the andesite he set inside and the flower by the wall stand after «Продолжить»,
-     * a stone nobody set there is cleared away as before.
+     * An unfinished house the player has begun to live in: the andesite he set inside, the flower in a planter there and the ones by the wall, under
+     * the eaves and a step further, stand after «Продолжить»; a stone nobody set there is cleared away as before.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void whatThePlayerSetInsideTheUnfinishedHouseIsNotDugOut(GameTestHelper h) {
@@ -220,8 +220,12 @@ public final class CompanionHousePlaceTests {
         }
         List<BlockPos> inside = new ArrayList<>();
         for (int x = 1; x < read.sizeX() - 1; x++) for (int z = 1; z < read.sizeZ() - 1; z++) if (!own.contains(new BlockPos(x, 1, z))) inside.add(site.corner().offset(x, 1, z));
-        BlockPos his = inside.getFirst(), nobodys = inside.getLast(), flower = site.corner().offset(-1, 1, 3);
-        h.assertTrue(!his.equals(nobodys), "The premise: a room of two free cells");
+        BlockPos his = inside.getFirst(), nobodys = inside.getLast(), planter = inside.get(2);
+        h.assertTrue(inside.size() > 3, "The premise: a room of more than three free cells");
+        // The walls of the template stand a cell inside its box: the first one is right by the wall and inside the box, the second outside it.
+        List<BlockPos> flowers = List.of(site.corner().offset(6, 1, 3), site.corner().offset(-1, 1, 3), planter.above());
+        for (BlockPos flower : flowers) h.assertTrue(!own.contains(flower.subtract(site.corner())), "The premise: the building goes where the flower is: " + flower);
+        h.assertTrue(own.contains(new BlockPos(5, 1, 3)), "The premise: the wall is not beside the flower");
         oleg.work.buildPlans.confirm(site);
         h.assertTrue(oleg.startWork("build_house", site.item(), 1).success(), "Order rejected");
         // He may set a block of his own (a step, a table) on the cell he has cleared, so it counts once it was free.
@@ -235,15 +239,16 @@ public final class CompanionHousePlaceTests {
             oleg.stopGathering();
             for (var step : house.steps) if (step.pos().getY() <= site.corner().getY() + 1 && step.second() == null) level.setBlock(step.pos(), step.state(), 2);
             level.setBlock(his, Blocks.ANDESITE.defaultBlockState(), 3); level.setBlock(nobodys, Blocks.ANDESITE.defaultBlockState(), 3);
-            CompanionPlayerBuilds.get(level.getServer()).record(oleg.getOwnerId(), level, his, level.getBlockState(his));
-            level.setBlock(flower.below(), Blocks.DIRT.defaultBlockState(), 3); level.setBlock(flower, Blocks.DANDELION.defaultBlockState(), 3);
+            for (BlockPos flower : flowers) { level.setBlock(flower.below(), Blocks.DIRT.defaultBlockState(), 3); level.setBlock(flower, Blocks.DANDELION.defaultBlockState(), 3); }
+            for (BlockPos set : List.of(his, planter)) CompanionPlayerBuilds.get(level.getServer()).record(oleg.getOwnerId(), level, set, level.getBlockState(set));
             h.assertTrue(oleg.startWork("build_house", site.item(), 1).success(), "Not gone on with");
         });
         h.succeedWhen(() -> {
             h.assertTrue(resumed[0] && !oleg.isWorking(), "Not stopped and ended yet: " + oleg.getLastTaskResult());
             h.assertTrue(freed[0], "The premise: the stone nobody set was not cleared: " + oleg.getLastTaskResult());
             h.assertTrue(level.getBlockState(his).is(Blocks.ANDESITE), "The stone the player set inside his house was dug out");
-            h.assertTrue(level.getBlockState(flower).is(Blocks.DANDELION), "The flower by the wall was dug out");
+            List<BlockPos> dug = flowers.stream().filter(flower -> !level.getBlockState(flower).is(Blocks.DANDELION)).map(flower -> flower.subtract(site.corner())).toList();
+            h.assertTrue(dug.isEmpty(), "Flowers the player planted were dug out, by the corner of the house: " + dug);
         });
     }
 }
