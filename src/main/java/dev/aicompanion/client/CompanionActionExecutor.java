@@ -17,10 +17,12 @@ public final class CompanionActionExecutor {
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
+    static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
     public static boolean cancelTask(long id) {
         var task = tasks().stream().filter(t -> t.id() == id).findFirst().orElse(null);
         if (!link.cancel(id)) return false;
+        CompanionGoOnMark.heard();
         if (task != null) for (var step : task.steps()) {
             if (!"build_house".equals(step.type())) continue;
             var site = Site.parse(step.item());
@@ -111,10 +113,16 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
+    static String interrupt(List<PlannedAction> actions, String trace, String reason) {
+        return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+    }
+
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static synchronized void cancelPendingPlans(String trace, String reason) {
         if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();
         planGeneration.incrementAndGet();
+        CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), reason.equals(CompanionLocalCommands.URGENT_ORDER));
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
     }

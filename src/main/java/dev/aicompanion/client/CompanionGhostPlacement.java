@@ -509,6 +509,7 @@ final class CompanionGhostPlacement {
     private static void message(String text) {
         String companion = CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get());
         Minecraft.getInstance().gui.getChat().addMessage(Component.literal(companion + ": " + text).withStyle(ChatFormatting.AQUA));
+        CompanionSpeechBubble.said(text);
     }
 
     static String keyName(KeyMapping key) {

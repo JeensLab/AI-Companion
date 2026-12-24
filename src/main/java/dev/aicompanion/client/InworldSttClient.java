@@ -21,6 +21,7 @@ final class InworldSttClient {
     }
 
     static CompletableFuture<String> transcribe(byte[] audio, String credential) {
+        if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject config = new JsonObject();
         config.addProperty("modelId", "inworld/inworld-stt-1");
         config.addProperty("audioEncoding", "AUTO_DETECT");

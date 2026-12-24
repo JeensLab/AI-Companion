@@ -351,6 +351,8 @@ public final class CompanionCourse {
 
     void tick(ServerLevel level) {
         var owner = w.owner;
+        // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
+        if (CompanionAway.playerElsewhere(owner)) { w.finish(false, "Мы в разных местах. Остановился."); return; }
         long now = level.getGameTime();
         double along = along(owner.getX(), owner.getZ());
         if (along > best + 1) failed = 0;
