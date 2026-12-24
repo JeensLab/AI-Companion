@@ -114,6 +114,10 @@ public final class CompanionLocalCommands {
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
+        // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
+        if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
+                && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
@@ -267,7 +271,9 @@ public final class CompanionLocalCommands {
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
                 || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|прыгай|пройди|проходи|иди)(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*|(край|энд)(\\s+первым)?[\\s.!]*)"))
+            // Which one, when it is said: the way into the End is not taken for the Nether's, nor the other way round.
+            return "companion enter_portal" + (normalized.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : normalized.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
         normalized = normalized.replaceAll("(?U)\\bне\\s+(стой|останься|жди|защищай|защити|прикрывай|помогай|(?:пре)?следуй(?:те)?|иди|пойдем|пошли|приди|подойди|вернись|появись|телепортируйся)\\b", " ");
         if (normalized.matches("(?sU).*\\b(стой|останься|жди)\\b.*")
@@ -362,6 +368,7 @@ public final class CompanionLocalCommands {
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "eat" -> new PlannedAction("eat_food", 0, 1);
+            case "enter_portal" -> new PlannedAction("enter_portal", 0, 1, parts.length > 2 ? parts[2] : "");
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
             case "work" -> {

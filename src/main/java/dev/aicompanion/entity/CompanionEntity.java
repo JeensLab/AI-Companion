@@ -144,7 +144,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCombat combat = new CompanionCombat(this);
     final CompanionArchery archery = new CompanionArchery(this);
     final CompanionEndCrystals endCrystals = new CompanionEndCrystals(this);
-    final CompanionPortals portals = new CompanionPortals(this);
+    final CompanionPortals portals = new CompanionPortals(this); final CompanionFirstThrough firstThrough = new CompanionFirstThrough(this);
     /** The errand into the Nether: its record, and the crossing that keeps the work that walked in (CompanionErrand). */
     final CompanionErrand errand = new CompanionErrand(this);
     final CompanionEating meals = new CompanionEating(this);
@@ -457,7 +457,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
         this.goalSelector.addGoal(2, new CompanionEntityGoals.PickupLootGoal(this));
         this.goalSelector.addGoal(3, new CompanionEndCrystals.CrystalGoal(this));
-        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this));
+        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this)); this.goalSelector.addGoal(3, new CompanionFirstThrough.HoldGoal(this));
         this.goalSelector.addGoal(3, new CompanionGatherGoals.GatherLogsGoal(this));
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
@@ -1217,7 +1217,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         social.tick();
         lighting.tick();
         campfire.tick();
-        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); errand.tick(serverLevel); }
+        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
         // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
@@ -1377,8 +1377,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         gateGoal.removed();
-        boolean marked = errand.crossing(transition.newLevel());
-        try { return super.changeDimension(transition); } finally { errand.crossed(marked); }
+        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing();
+        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); }
     }
 
     ServerPlayer getOwnerPlayer() {

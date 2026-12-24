@@ -65,7 +65,7 @@ final class CompanionEntityNbt {
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
         c.social.save(tag); c.social.world.save(tag);
-        c.errand.save(tag);
+        c.errand.save(tag); c.firstThrough.save(tag);
     }
 
     void load(CompoundTag tag) {
@@ -133,7 +133,7 @@ final class CompanionEntityNbt {
         c.batches().load(tag);
         c.setCanPickUpLoot(false);
         // The work that walked into a portal is not lost: the new entity finishes it (CompanionErrand); a world loaded is another thing.
-        boolean crossed = c.errand.load(tag);
+        boolean crossed = c.errand.load(tag); c.firstThrough.load(tag);
         boolean continuingBuild = !crossed && c.work.buildPlans.restoreOrder(tag);
         if (!continuingBuild && (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask"))) {
             boolean rowing = tag.getBoolean("BoatCrossingWork");

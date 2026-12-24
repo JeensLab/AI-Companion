@@ -202,7 +202,7 @@ public final class CompanionAutonomy {
         idleTicks = 0;
         if ("verify_item".equals(action) || "autonomy".equals(action)) return;
         owner.sleep.giveWayToOrder();
-        owner.portals.stop();
+        owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action);
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
