@@ -11,6 +11,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.FlatLevelSource;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.HitResult;
@@ -64,10 +65,18 @@ public final class CompanionShaftPlan {
 
     /** Cost added to a turn whose first step along is blocked: the landing is reachable, but it only moves the dead end aside. */
     static final int FALLBACK_TURN = 100;
+    static final String NO_DEPTH = "Мир плоский, глубины для шахты здесь нет.";
     public static final int NO_TURN = Integer.MAX_VALUE;
 
     /** Feet height of the tunnel floor: six above the world bottom, never deeper than the diamond layer at -58. */
     public static int targetFeetY(int minBuildHeight) { return Math.max(minBuildHeight + FEET_ABOVE_BOTTOM, DEEPEST_FEET_Y); }
+
+    /** A flat world whose own ground ends at the tunnel's depth or below it (the default one: feet at -60, the tunnel at -58), entered from that ground: there is nothing to dig down into. */
+    static boolean noDepth(ServerLevel level, BlockPos entrance) {
+        int target = targetFeetY(level.getMinBuildHeight());
+        return entrance.getY() <= target && level.getChunkSource().getGenerator() instanceof FlatLevelSource flat
+                && level.getMinBuildHeight() + flat.settings().getLayers().size() <= target;
+    }
 
     public static Direction left(Direction d) { return d.getCounterClockWise(); }
 
