@@ -169,7 +169,7 @@ public final class CompanionDangerStairsTests {
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, ItemStack.EMPTY);
         CompanionDanger.configure(c, true);
         var zombies = new java.util.ArrayList<Zombie>();
-        long[] woke = {-1};
+        long[] woke = {-1}, over = {-1};
         start(h, c, 1);
         h.onEachTick(() -> {
             String stage = c.expeditionStage(), trace = " | stage " + stage + ", he at " + c.blockPosition().toShortString() + ", health " + c.getHealth() + " | " + CompanionMineArena.report(c);
@@ -190,14 +190,19 @@ public final class CompanionDangerStairsTests {
                 }
             }
             for (Zombie zombie : zombies) zombie.setTarget(c);
+            if (over[0] >= 0) {
+                // On the turns of the stairs he sees one or two of them at a moment.
+                if (CompanionDanger.dangerous(c)) h.succeed();
+                else h.assertTrue(h.getTick() - over[0] <= WATCH, "The trip over, the crowd is no danger: " + java.util.Arrays.toString(CompanionDanger.scales(c)) + trace);
+                return;
+            }
             long since = h.getTick() - woke[0];
             h.assertTrue(c.isAlive() && !stage.isEmpty(), "The trip ended " + since + " ticks after the crowd came" + trace);
             h.assertTrue(!"RETREAT".equals(stage) && !CompanionDanger.dangerous(c), "The crowd was weighed on a trip, " + since + " ticks after it came" + trace);
             if (since < WATCH) return;
             h.assertTrue(CompanionDangerTests.hurt(zombies), "No zombie struck in " + WATCH + " ticks" + trace);
             dev.aicompanion.entity.CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
-            h.assertTrue(CompanionDanger.dangerous(c), "The trip over, the crowd is no danger: " + java.util.Arrays.toString(CompanionDanger.scales(c)) + trace);
-            h.succeed();
+            over[0] = h.getTick();
         });
     }
 
