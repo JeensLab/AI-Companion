@@ -409,7 +409,7 @@ public final class CompanionAgenda {
                 c.setTarget(enemy);
                 goal.pausedTicks = 0;
                 data.setDirty();
-            } else goal.pausedTicks += 20;
+            } else goal.pausedTicks += c.combat.danger.holdsOff() ? 4 : 20; // only running from a crowd, the minute goes five times slower
             goal.safeTicks = 0;
             if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) blockDanger(data, owner, goal, c);
             return;
