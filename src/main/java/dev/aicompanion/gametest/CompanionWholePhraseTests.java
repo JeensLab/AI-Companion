@@ -385,6 +385,13 @@ public final class CompanionWholePhraseTests {
         routes(h, List.of("остров", "острова"), "companion place go острова", "иди на острова");
         for (String said : List.of("иди к колодцу", "забудь метку колодца", "охраняй колодцев"))
             h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, wells, true)), "Not asked which one: " + said);
+        h.assertTrue(asks(CompanionLocalCommands.route("дойди до лагеря", "Олег", RU, List.of("лагерь", "лагеря"), true)), "Not asked which camp");
+        // In a boat «тому» is the island under the crosshair and «другому» one that has no name: he does not sail back to the marker.
+        List<String> shores = List.of("остров", "ручей", "другой берег");
+        routes(h, shores, "companion work row_boat 1 ride:landmark", "плыви к тому острову", "греби к этому острову");
+        routes(h, shores, null, "плыви к другому острову", "отвези меня к соседнему острову");
+        routes(h, shores, "companion work row_boat 1 ride:marker:острову", "плыви к острову");
+        routes(h, shores, "companion work row_boat 1 ride:marker:другому берегу", "плыви к другому берегу");
         // «Шахты» after «до» and «метку» is «шахта» as well: it is asked about, and nothing is forgotten by a guess.
         List<String> pits = List.of("шахта", "шахты", "остров", "острова", "дача");
         for (String said : List.of("дойди до шахты", "доберись до острова", "отнеси ресы до шахты", "охраняй вход у шахты", "забудь метку шахты", "удали точку острова",

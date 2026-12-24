@@ -28,7 +28,7 @@ public final class CompanionMarkerNames {
     private static final Pattern LEAD = Pattern.compile("(?iU)^(?:(?:это|вот|тут|здесь|там|теперь|есть(?!\\s+ли\\b)|будет|находится|называется|назови"
             + "|(?:под|с)\\s+(?:названием|именем))\\b[\\s,:;—–-]*)+");
     /** How the genitive of a word is spelled when its plural is spelled the same: «шахта» and «шахты», «дача» and «дачи», «остров» and «острова». */
-    private static final Set<String> GENITIVES = Set.of(">а", "а>ы", "а>и", "я>и", "о>а", "е>а", "е>я", "ь>и");
+    private static final Set<String> GENITIVES = Set.of(">а", "а>ы", "а>и", "я>и", "о>а", "е>а", "е>я", "ь>и", "ь>я");
     /** «Наш дом» and «моя шахта» are the places «дом» and «шахта»: so they are asked for later. */
     private static final Pattern OURS = Pattern.compile("(?iU)^(?:наш(?:а|е|и|у|его|ей|ему|им|их|ем|ими)?|мо(?:й|я|е|ё|и|ю|его|ей|ему|им|их|ем|ём|ими))\\b[\\s,:;—–-]*");
 
