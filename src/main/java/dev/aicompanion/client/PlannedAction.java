@@ -18,4 +18,6 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     }
     /** The root obtain_item put aside by an urgent order: resumed later with the stock and mode it started with. */
     public PlannedAction asInterrupted() { return interrupted ? this : new PlannedAction(type, seconds, count, item, slot, location, true); }
+    /** smelt_items of «всё»: the whole stock, a stack a round. Never the model's: the codec refuses a count below 1. */
+    public static final int WHOLE_STOCK = dev.aicompanion.entity.CompanionWork.WHOLE_STOCK;
 }
