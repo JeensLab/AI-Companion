@@ -637,6 +637,112 @@ public final class CompanionObtainTests {
         });
     }
 
+    /**
+     * Review 6490526051 (1): a cobblestone wall of the player is not broken while stone lies about: the order digs the
+     * natural stone, and the goal's own top-up never takes the player's building.
+     */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void aDirectCobblestoneOrderLeavesThePlayersWallStanding(GameTestHelper h) {
+        cobblestoneOrderAndAPlayersWall(h, false);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void aGoalCobblestoneTopUpLeavesThePlayersWallStanding(GameTestHelper h) {
+        cobblestoneOrderAndAPlayersWall(h, true);
+    }
+
+    private static void cobblestoneOrderAndAPlayersWall(GameTestHelper h, boolean goal) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        List<BlockPos> wall = new java.util.ArrayList<>();
+        placedByPlayer(h, companion, new BlockPos(12, GROUND + 1, 20), Blocks.CHEST);
+        for (int x = 8; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) {
+            BlockPos cell = new BlockPos(x, y, 22);
+            placedByPlayer(h, companion, cell, Blocks.COBBLESTONE);
+            wall.add(cell);
+        }
+        // The review's 24x2 row, nineteen blocks from the wall: outside the player's build site.
+        for (int x = 4; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 3), Blocks.STONE);
+        var future = goal ? runGoal(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]")
+                : run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":32}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 32, "Not thirty-two cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            for (BlockPos cell : wall) h.assertBlockPresent(Blocks.COBBLESTONE, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 6490526051 (1): fences of the player's pen stay whole while trees give the planks and sticks. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void fencesOfAPlayersPenAreCraftedNotBroken(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        List<BlockPos> pen = new java.util.ArrayList<>();
+        for (int x = 8; x <= 13; x++) for (int z = 22; z <= 27; z++) {
+            if (x != 8 && x != 13 && z != 22 && z != 27) continue;
+            BlockPos cell = new BlockPos(x, GROUND + 1, z);
+            placedByPlayer(h, companion, cell, Blocks.OAK_FENCE);
+            pen.add(cell);
+        }
+        placedByPlayer(h, companion, new BlockPos(10, GROUND + 1, 24), Blocks.CHEST);
+        for (BlockPos tree : List.of(new BlockPos(18, GROUND + 1, 4), new BlockPos(21, GROUND + 1, 3), new BlockPos(24, GROUND + 1, 4)))
+            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_fence\",\"count\":4}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_FENCE) >= 4, "Not four fences: " + count(companion, Items.OAK_FENCE) + ", " + report);
+            for (BlockPos cell : pen) h.assertBlockPresent(Blocks.OAK_FENCE, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 6490526051 (1): a door of the player's house is crafted from trees, not taken out of its frame. */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void aPlayersDoorIsCraftedNotBroken(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        BlockPos door = new BlockPos(18, GROUND + 1, 20);
+        placedByPlayer(h, companion, new BlockPos(17, GROUND + 1, 20), Blocks.CHEST);
+        placedByPlayer(h, companion, door, Blocks.OAK_DOOR);
+        for (BlockPos tree : List.of(new BlockPos(11, GROUND + 1, 3), new BlockPos(19, GROUND + 1, 3), new BlockPos(23, GROUND + 1, 4)))
+            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_door\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_DOOR) >= 1, "No door crafted: " + count(companion, Items.OAK_DOOR) + ", " + report);
+            h.assertBlockPresent(Blocks.OAK_DOOR, door);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /**
+     * Review 6490526051 (2): a block that enters the plan through identity (cobblestone) asks for the pickaxe it wants;
+     * an empty bag with trees and stone makes the pickaxe first and brings all eight.
+     */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void oneCobblestoneBlockAndStoneAndTreesBringEightWithAPickaxe(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(15, GROUND + 1, 18), Blocks.COBBLESTONE);
+        for (int x = 4; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
+        for (BlockPos tree : List.of(new BlockPos(18, GROUND + 1, 6), new BlockPos(21, GROUND + 1, 7)))
+            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":8}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 8, "Not eight cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            h.assertTrue(count(companion, Items.WOODEN_PICKAXE) + count(companion, Items.STONE_PICKAXE)
+                    + count(companion, Items.IRON_PICKAXE) + count(companion, Items.DIAMOND_PICKAXE) >= 1, "No pickaxe was made: " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     private static int indexOf(CompanionObtain.Plan plan, String type, String item) {
         for (int i = 0; i < plan.steps().size(); i++) if (plan.steps().get(i).type().equals(type) && plan.steps().get(i).item().equals(item)) return i;
         return -1;

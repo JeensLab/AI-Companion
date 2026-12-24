@@ -93,7 +93,7 @@ public final class CompanionPicking {
     /** The cells he takes the target from, his way to them and the walks so far. */
     private Set<BlockPos> stands = Set.of();
     /** A leaf order is the leaves of any kind: the species it named first, the leaves of any tree or hedge about after it (any #minecraft:leaves). */
-    private boolean leafOrder;
+    private boolean leafOrder; private Predicate<BlockPos> naturalSite = pos -> false, ownSite = pos -> false; // natural sites first, the player's own blocks of the item last
     /** The sources of the species the order named: tried before the leaves of other kinds. */
     private List<CompanionPickable.Source> speciesSources = List.of();
     /** Every leaf block about, whatever species: what a leaf order falls through to when the tree it named cannot give it. */
@@ -126,7 +126,7 @@ public final class CompanionPicking {
         sources = leafOrder ? leafSources : speciesSources;
         shearsGather = leafOrder || asked != null && level != null && CompanionPickable.shorn(level, asked);
         if (sources.isEmpty()) return CompanionActionResult.failed("Такое я с земли не собираю: " + id + ".");
-        item = asked; wanted = count; before = leafOrder ? CompanionLeaves.carried(c) : w.items.countCarried(item); due = 0; settleAt = 0; retried = false;
+        item = asked; wanted = count; before = leafOrder ? CompanionLeaves.carried(c) : w.items.countCarried(item); due = 0; settleAt = 0; retried = false; naturalSite = level == null ? pos -> false : kept(c, level); ownSite = asked == null || level == null ? naturalSite : CompanionPickingSearch.keptUnlessOwn(c, level, asked);
         stone = sources.stream().allMatch(source -> CompanionPickable.stone(source.block()));
         missed = 0;
         release();
@@ -638,7 +638,7 @@ public final class CompanionPicking {
         int got = got();
         if (got >= wanted) { end(true, "Собрал: «" + name() + "», " + got + " шт."); return; }
         if (due >= wanted) { down(); collect(level, got); return; }
-        Predicate<BlockPos> site = item == null ? kept(c, level) : CompanionPickingSearch.keptUnlessOwn(c, level, item);
+        Predicate<BlockPos> site = ownSite;
         if (target != null && (gives(sources, level.getBlockState(target)) == 0 || !takes(level, target, site) || lavaBeside(level, target))) release();
         if (target == null) {
             boolean dug = soilAbout(level);
@@ -652,9 +652,9 @@ public final class CompanionPicking {
                 if (target == null) target = pick(level, site, speciesSources, dug, false);
                 if (target == null) target = pick(level, site, leafSources, dug, false);
             } else {
-                // A block of the kind he may take: from a stand he can walk to first, then up a column of his own soil.
-                // Stone dug by name: from the ground only, and not after the hollows it showed in had no way to them (#197).
-                if (!(stone && missed >= STONE_TRIES)) target = pick(level, site, speciesSources, dug && !stone, false);
+                // A block of the kind he may take: natural blocks first, the player's own blocks of the item last; stone by name from the ground only (#197).
+                if (!(stone && missed >= STONE_TRIES)) target = pick(level, naturalSite, speciesSources, dug && !stone, false);
+                if (target == null && !(stone && missed >= STONE_TRIES)) target = pick(level, ownSite, speciesSources, dug && !stone, false);
             }
         }
         if (target == null) {
