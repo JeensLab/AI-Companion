@@ -43,7 +43,7 @@ def check(lines, exit_code, expected=None):
     if failures:
         print("Replay the failed scenarios locally:")
         methods = ",".join(failures)
-        print(f'./gradlew runGameTestServer "-PgameTestMethods={methods}" "-PgameTestDirectory=build/repro"')
+        print(f'./gradlew runGameTestServer "-PgameTestMethods={methods}" "-PgameTestRepeat=16" "-PgameTestDirectory=build/repro"')
     return False
 
 

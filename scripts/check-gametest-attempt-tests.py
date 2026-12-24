@@ -49,6 +49,7 @@ class AttemptTests(unittest.TestCase):
         self.assertIn("passed 2/3", result.stdout)
         self.assertIn("Target was null", result.stdout)
         self.assertIn('"-PgameTestMethods=guard"', result.stdout)
+        self.assertIn('"-PgameTestRepeat=16"', result.stdout)
         self.assertNotIn("-PgameTestMethods=guard#", result.stdout)
 
 
