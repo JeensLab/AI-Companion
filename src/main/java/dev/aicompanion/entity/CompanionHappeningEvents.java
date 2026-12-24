@@ -57,7 +57,10 @@ public final class CompanionHappeningEvents {
         ENDANGERED.clear();
     }
 
-    public static void onServerStopped(ServerStoppedEvent event) { clear(); }
+    public static void onServerStopped(ServerStoppedEvent event) {
+        clear();
+        CompanionChunks.stop(); // again: the last save of the world, after ServerStoppingEvent, has filled it with its levels
+    }
 
     /** The event a companion that just appeared should say, if its owner has one waiting. */
     static Waiting claim(UUID owner) { return owner == null ? null : WAITING.remove(owner); }
