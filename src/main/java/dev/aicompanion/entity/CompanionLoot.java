@@ -746,6 +746,16 @@ final class CompanionLoot {
         return found;
     }
     private final Map<UUID, Long> reclaimedAt = new HashMap<>();
+    /** What lies round him with his tag on it, as far off as his pickup looks. */
+    List<ItemEntity> tagged() {
+        return owner.level().getEntitiesOfClass(ItemEntity.class, owner.getBoundingBox().inflate(32), item -> item.getPersistentData().hasUUID(HARVESTER)
+                && owner.getUUID().equals(item.getPersistentData().getUUID(HARVESTER)));
+    }
+    /** His tag comes off it for good. True: it was still his to go for. */
+    boolean untag(ItemEntity item) {
+        item.getPersistentData().remove(HARVESTER);
+        return !item.getPersistentData().getBoolean(CompanionPickUp.LEFT) && !unreachable.contains(item.getUUID()) && !underPlug(item);
+    }
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
     private final Map<UUID, Long> shunned = new HashMap<>();
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }

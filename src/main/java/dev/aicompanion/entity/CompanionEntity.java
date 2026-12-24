@@ -1244,7 +1244,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             String where = blockPosition().toShortString();
             String cause = source.getLocalizedDeathMessage(this).getString();
             diagnostics.died(source);
-            work.cancel(); gatheringLogs = gatheringDirt = false; loot.cancel();
+            work.cancel(); gatheringLogs = gatheringDirt = false;
             if (deathTrip.active() && getOwnerId() != null)
                 CompanionDeathSpots.get(((ServerLevel) level()).getServer()).deathOnTheWay(getOwnerId(), deathTrip.spotId());
             deathTrip.stop();
@@ -1252,7 +1252,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             java.util.UUID spotId = java.util.UUID.randomUUID();
             // What falls is the manifest of the place: the entity, the exact point and the count of every stack, so the walk
             // fetches exactly these and judges each of them by its own existence.
-            java.util.List<ItemEntity> fallen = new java.util.ArrayList<>(bag.dropBelongings(spotId));
+            java.util.List<ItemEntity> fallen = bag.leaveHarvest(spotId);
+            for (ItemEntity harvest : fallen) worth += CompanionBelongings.worth(harvest.getItem());
+            fallen.addAll(bag.dropBelongings(spotId));
             fallen.addAll(playersThings.drop(spotId));
             boolean dropped = !fallen.isEmpty();
             // Every fall is remembered with its price; the walk back is decided when he is back on his feet.
