@@ -332,7 +332,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 if (fallback) {
                     if (!result.message().isBlank() && !message.contains(result.message())) message = result.message() + " " + message;
                     if (note && !message.contains(CompanionDialogue.BAG_NOTE)) message = message + " " + CompanionDialogue.BAG_NOTE;
-                    return new Attempt(new CompanionActionResult(true, message, CompanionActionResult.Status.ACCEPTED, done.evidence()), true);
+                    return new Attempt(new CompanionActionResult(done.success(), message, done.status(), done.evidence()), true, true);
                 }
                 return new Attempt(!note || message.contains(CompanionDialogue.BAG_NOTE) ? done
                         : new CompanionActionResult(done.success(), message + " " + CompanionDialogue.BAG_NOTE, done.status(), done.evidence()), true);
