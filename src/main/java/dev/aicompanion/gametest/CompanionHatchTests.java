@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Path;
@@ -49,7 +50,7 @@ public final class CompanionHatchTests {
         box(h, 12, FEET, MIDDLE + 2, 24, FEET + 2, MIDDLE + 2, Blocks.AIR);
         box(h, 24, FEET, MIDDLE - 1, 24, FEET + 2, MIDDLE + 2, Blocks.AIR);
         shaft(h, 15, true);
-        CompanionEntity c = spawn(h);
+        CompanionEntity c = spawn(h, new BlockPos(8, FEET, MIDDLE));
         BlockPos goal = h.absolutePos(new BlockPos(18, FEET, MIDDLE - 1)), hatch = h.absolutePos(new BlockPos(15, FEET, MIDDLE));
         // The search answers null while it is still going on: asked again every tick until it has an answer.
         h.succeedWhen(() -> {
@@ -110,6 +111,75 @@ public final class CompanionHatchTests {
         comesWithoutFalling(h, 22, MIDDLE);
     }
 
+    /** A flight one block wide under three open hatches sunk in the floor, to a cellar four deep: down it to the player, no step of it a hole. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void takesTheStairsDownUnderOpenHatches(GameTestHelper h) {
+        stairsUnderHatches(h);
+        comes(h, new BlockPos(8, FEET, MIDDLE), new BlockPos(22, FEET - 4, MIDDLE));
+    }
+
+    /** The same flight up out of the cellar. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void takesTheStairsUpUnderOpenHatches(GameTestHelper h) {
+        stairsUnderHatches(h);
+        comes(h, new BlockPos(22, FEET - 4, MIDDLE), new BlockPos(8, FEET, MIDDLE));
+    }
+
+    /** A cellar as deep as he may fall, with no ladder: he drops into it through the open hatch, unhurt. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void dropsThroughAnOpenHatchIntoAShallowCellar(GameTestHelper h) {
+        rock(h);
+        box(h, 14, FEET - 3, 13, 22, FEET - 2, 17, Blocks.AIR);
+        hatch(h, MIDDLE, FEET - 1, true);
+        CompanionEntity c = comes(h, new BlockPos(8, FEET, MIDDLE), new BlockPos(20, FEET - 3, MIDDLE));
+        h.onEachTick(() -> h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt by the fall: " + c.getHealth()));
+    }
+
+    /** An open hatch over the top of a ladder is a rung to the game: down to the player in the cellar, and up again to him when he has left it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void climbsTheLadderDownAndUpThroughAnOpenHatch(GameTestHelper h) {
+        rock(h);
+        box(h, 14, FEET - 6, 13, 22, FEET - 4, 17, Blocks.AIR);
+        box(h, MIDDLE, FEET - 6, 16, MIDDLE, FEET - 4, 16, Blocks.BEDROCK);
+        box(h, MIDDLE, FEET - 6, MIDDLE, MIDDLE, FEET - 2, MIDDLE, Blocks.LADDER);
+        hatch(h, MIDDLE, FEET - 1, true);
+        CompanionEntity c = spawn(h, new BlockPos(8, FEET, MIDDLE));
+        ServerPlayer player = player(h, c);
+        put(h, player, new BlockPos(20, FEET - 6, MIDDLE));
+        order(h, c);
+        boolean[] down = {false};
+        h.succeedWhen(() -> {
+            arrived(h, c, player);
+            if (!down[0]) {
+                down[0] = true;
+                put(h, player, new BlockPos(8, FEET, MIDDLE));
+                order(h, c);
+            }
+            h.assertTrue(c.getY() > h.absolutePos(new BlockPos(0, FEET, 0)).getY() - .9, "Down the ladder, not up yet: at " + at(h, c));
+        });
+    }
+
+    /** In a corridor one block wide with no way round, a pit no deeper than a safe fall under the open hatch is jumped like any other. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void jumpsOverAnOpenHatchWithAShallowPitUnderIt(GameTestHelper h) {
+        rock(h);
+        corridor(h);
+        box(h, MIDDLE, FEET - 3, MIDDLE, MIDDLE, FEET - 2, MIDDLE, Blocks.AIR);
+        hatch(h, MIDDLE, FEET - 1, true);
+        comesWithoutFalling(h, 22, MIDDLE);
+    }
+
+    /** Steps down to the east from x 15, the middle one a whole block, the others stairs; each under an open hatch in the floor. */
+    private static void stairsUnderHatches(GameTestHelper h) {
+        rock(h);
+        box(h, 18, FEET - 4, 14, 24, FEET - 2, 16, Blocks.AIR);
+        for (int i = 0; i < 3; i++) {
+            box(h, 15 + i, FEET - 1 - i, MIDDLE, 15 + i, FEET - 1, MIDDLE, Blocks.AIR);
+            h.setBlock(new BlockPos(15 + i, FEET - 2 - i, MIDDLE), i == 1 ? Blocks.BEDROCK.defaultBlockState() : Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.WEST));
+            hatch(h, 15 + i, FEET - 1, true);
+        }
+    }
+
     /** From x 8 to the player, never lower than the floor. */
     private static void comesWithoutFalling(GameTestHelper h, int x, int z) {
         CompanionEntity c = comes(h, x, z);
@@ -117,13 +187,21 @@ public final class CompanionHatchTests {
         h.onEachTick(() -> h.assertTrue(c.getY() > floor - .9, "Fell into the hatch: at " + at(h, c)));
     }
 
-    private static CompanionEntity comes(GameTestHelper h, int x, int z) {
-        CompanionEntity c = spawn(h);
+    private static CompanionEntity comes(GameTestHelper h, int x, int z) { return comes(h, new BlockPos(8, FEET, MIDDLE), new BlockPos(x, FEET, z)); }
+
+    private static CompanionEntity comes(GameTestHelper h, BlockPos from, BlockPos to) {
+        CompanionEntity c = spawn(h, from);
         ServerPlayer player = player(h, c);
-        put(h, player, x, z);
-        h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
-        h.succeedWhen(() -> h.assertTrue(!c.isWorking() && c.didLastTaskSucceed() && c.distanceToSqr(player) <= 25, "Not come: " + c.getLastTaskResult() + ", at " + at(h, c)));
+        put(h, player, to);
+        order(h, c);
+        h.succeedWhen(() -> arrived(h, c, player));
         return c;
+    }
+
+    private static void order(GameTestHelper h, CompanionEntity c) { h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted"); }
+
+    private static void arrived(GameTestHelper h, CompanionEntity c, ServerPlayer player) {
+        h.assertTrue(!c.isWorking() && c.didLastTaskSucceed() && c.distanceToSqr(player) <= 25 && Math.abs(c.getY() - player.getY()) < 1.5, "Not come: " + c.getLastTaskResult() + ", at " + at(h, c));
     }
 
     private static void rock(GameTestHelper h) {
@@ -149,11 +227,11 @@ public final class CompanionHatchTests {
                 .setValue(TrapDoorBlock.OPEN, open).setValue(TrapDoorBlock.FACING, Direction.NORTH));
     }
 
-    private static CompanionEntity spawn(GameTestHelper h) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, FEET, MIDDLE);
+    private static CompanionEntity spawn(GameTestHelper h, BlockPos at) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), at);
         ServerPlayer owner = h.makeMockServerPlayerInLevel();
         c.setOwnerId(owner.getUUID());
-        put(h, owner, 8, MIDDLE);
+        put(h, owner, at);
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
         c.setSearchRadius(32);
@@ -162,8 +240,8 @@ public final class CompanionHatchTests {
 
     private static ServerPlayer player(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
 
-    private static void put(GameTestHelper h, ServerPlayer player, int x, int z) {
-        BlockPos stand = h.absolutePos(new BlockPos(x, FEET, z));
+    private static void put(GameTestHelper h, ServerPlayer player, BlockPos at) {
+        BlockPos stand = h.absolutePos(at);
         player.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
     }
 
