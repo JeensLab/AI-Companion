@@ -30,9 +30,11 @@ final class CompanionHunting {
         }
         if (w.huntTargets.isEmpty()) {
             // Not «закончил»: nothing was fought (stream 29.11, endermen stood by untouched).
-            boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(w.placementAnchor).inflate(18),
+            var near = new AABB(w.placementAnchor).inflate(18);
+            boolean kept = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, near, mob -> mob.isAlive() && CompanionCombat.hostile(mob) && w.owner.combat.kept(mob)).isEmpty();
+            boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, near,
                     mob -> mob.isAlive() && (mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)).isEmpty();
-            w.finish(true, "Монстров рядом не нашёл." + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
+            w.finish(true, (kept ? "Рядом только монстры, которых не трогаю: с биркой, в лодке, в вагонетке или на лечении." : "Монстров рядом не нашёл.") + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.

@@ -72,6 +72,22 @@ public final class CompanionStemTests {
         });
     }
 
+    /** A row of five tiles the player tilled waits empty by the pond: the three stems go on it, and no grass is dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "farm")
+    public static void stemsGoOnTheBedTilledAlready(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(14, GROUND, z), Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7));
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.PUMPKIN_SEEDS, 3));
+        long id = order(h, companion, "farm_crops", "minecraft:pumpkin_seeds", 3);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            List<BlockPos> land = blocks(h, GROUND, Blocks.FARMLAND), stems = blocks(h, GROUND + 1, Blocks.PUMPKIN_STEM);
+            h.assertTrue(result.success() && stems.size() == 3, "Stems " + stems.size() + ": " + result.message());
+            h.assertTrue(land.size() == 5 && stems.stream().allMatch(stem -> land.contains(stem.below()) && roomBeside(h, stem)), "Farmland " + land + ", stems " + stems);
+        });
+    }
+
     /** No seeds, two pumpkins: one is made into four seeds for the four stems, the other stays a pumpkin. */
     @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "farm")
     public static void pumpkinSeedsAreMadeOfAPumpkinHeCarries(GameTestHelper h) {
