@@ -64,6 +64,8 @@ final class CompanionHouseMaterials {
     /** A gathering round is under way: a failure of the work in that time is the round's, not the building's. */
     boolean gathering() { return last != null; }
     boolean cannotGet(Item item) { return unobtainable.contains(item); }
+    /** The gatherings that found nothing: what needs them is the player's to bring. */
+    Set<String> exhausted() { return Set.copyOf(exhausted); }
     boolean decided() { return decided; }
     /** The species the log gathering in progress is after, null for any log. */
     CompanionWoodKind logKind() { return logKind; }
@@ -303,15 +305,16 @@ final class CompanionHouseMaterials {
     static CompanionCrafting.Plan craftMost(ServerLevel level, List<ItemStack> bag, String id, int want, boolean table) {
         var all = CompanionCrafting.plan(level, bag, id, want, table);
         if (all.success() || want == 1) return all;
-        var failure = all;
-        CompanionCrafting.Plan best = null;
-        int low = 0, high = want - 1;
+        // Most kinds the bag makes none of: one plan says so before the largest number is searched for.
+        var best = CompanionCrafting.plan(level, bag, id, 1, table);
+        if (!best.success()) return best;
+        int low = 1, high = want - 1;
         while (low < high) {
             int middle = (low + high + 1) / 2;
             var plan = CompanionCrafting.plan(level, bag, id, middle, table);
-            if (plan.success()) { best = plan; low = middle; } else { failure = plan; high = middle - 1; }
+            if (plan.success()) { best = plan; low = middle; } else high = middle - 1;
         }
-        return best != null ? best : failure;
+        return best;
     }
 
     private List<ItemStack> bag() {
