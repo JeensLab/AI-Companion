@@ -197,9 +197,11 @@ public final class CompanionWorkCommands {
                 .replaceFirst("(?: (?:" + interjection + "))+$", "");
     }
 
+    /** «Собери», «добудь ресурсы» and nothing more: what and how much is asked back. With a purpose, a condition or a second order the phrase is the model's. */
     public static boolean asksToCollectWithoutItem(String text, String name) {
         return plain(text, name).replaceAll("[,!.?]+", " ").strip().replaceAll("\\s+", " ")
-                .matches("(?:собери|добудь)(?: пожалуйста)?");
+                .matches("(?:собери|добудь)(?: пожалуйста)?|(?:(?:давай|надо|нужно|можешь|иди) )?(?:собери|добудь|накопай|добывай|добыть|собрать)"
+                        + "(?: (?:мне|нам|еще|больше|побольше|немного|как(?:их|ие)[- ]нибудь))* ресурс(?:ы|ов)(?: пожалуйста)?");
     }
 
     public static String petTripAnswer(String text, String name) {

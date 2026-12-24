@@ -11,6 +11,13 @@ import java.util.List;
  */
 public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
+    /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
+    private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
+            "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
+    /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
+    private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
+            + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
+            + "|(?:иди|сходи|сбегай)\\s+(?:в|во|на|к|ко|за)\\b)");
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
@@ -29,6 +36,16 @@ public final class CompanionLocalCommands {
         CompanionMarkerView.Snapshot known = CompanionMarkerView.snapshot();
         // The names the player's own language gives the game's things: a client showing en_us must still know «тыкву».
         return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled());
+    }
+
+    /**
+     * The same for a game where he has the guitar out or not. A phrase that names neither the playing nor the music («повеселее», «ещё одну») changes the tune
+     * he plays; with the guitar away «копай бодрее» is a word of cheer for the model, and the work goes on.
+     */
+    public static String route(String text, String companionName, boolean guitarOut) {
+        String command = route(text, companionName);
+        return guitarOut || command == null || !command.startsWith("companion campfire") || text.toLowerCase(java.util.Locale.ROOT)
+                .matches("(?s).*([иы]гра|гыра|сбацай|забацай|слабай|гитар|песн|песен|мелоди|музык|кост[её]?р|майнкрафт|minecraft).*") ? command : null;
     }
 
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
@@ -101,9 +118,11 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\bчем[- ]?(нибудь|то)\\s+займись\\b.*")
                 || normalized.matches("(?sU).*\\b(продолжай\\s+)?занимайся\\b.{0,18}\\b(чем|своими\\s+делами)\\b.*")
                 || normalized.matches("(?sU).*\\bпродолжай\\s+заниматься\\s+(чем|своими\\s+делами)\\b.*")
-                || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам")))
-            // «Займись чем-нибудь, но сначала добудь камня» is a request with steps: the model plans it.
+                || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам"))) {
+            // «Займись чем-нибудь, но сначала добудь камня» is a request with steps, «займись делом, накопай угля» an order: the model plans it.
+            if (ANOTHER_ORDER.matcher(normalized).find()) return null;
             if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
+        }
         // The long goal is named before «стоп» and «отмени»: «отмени цель» ends the goal, while «отмени задачу» stays a stop of the work.
         if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return "companion goal defer";
         if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
@@ -119,10 +138,13 @@ public final class CompanionLocalCommands {
         // «брось око» is the eye's whatever the markers.
         if (heading != null && !(heading.endsWith(" stronghold") && normalized.contains("крепост") && markersEnabled
                 && markers.stream().anyMatch(CompanionPlaceSpeech::fortress))) return heading;
+        normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
                 || normalized.contains("хватит рубить") || normalized.contains("брось рубить")
-                || normalized.contains("положи топор") || normalized.contains("останови добычу")
+                // «Положи топор» is «stop chopping»; with a place in the same clause («в сундук») it is the axe that is to be put there.
+                || normalized.matches("(?sU).*\\bположи\\s+топор\\b(?!(?:[^,.!?;]|,\\s*пожалуйста,?)*\\b(?:в|во|на|к|ко|у|под|возле|рядом|сюда|туда|обратно|мне|нам)\\b).*")
+                || normalized.contains("останови добычу")
                 || normalized.contains("прекрати добычу") || normalized.contains("отмени задачу")
                 || normalized.contains("перестань добывать") || normalized.contains("хватит копать") || normalized.contains("прекрати копать")
                 || normalized.contains("перестань строить") || normalized.contains("хватит строить") || normalized.contains("прекрати строить")
@@ -241,7 +263,7 @@ public final class CompanionLocalCommands {
                 || normalized.contains("перестань атаковать")) {
             return "companion unguard";
         }
-        if (normalized.contains("следуй") || normalized.contains("иди за мной")
+        if (normalized.matches("(?sU).*\\b(?:по|про)?следуй(?:те)?\\b.*") || normalized.contains("иди за мной")
                 || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной")) {
             return "companion follow";
         }
