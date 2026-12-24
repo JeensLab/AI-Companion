@@ -118,8 +118,8 @@ public final class CompanionChatScreen extends Screen {
         if (hushInFight(text, trace)) return;
         addLine(Component.literal("...").withStyle(ChatFormatting.GRAY));
         String context = GameContext.snapshot(text);
-        announceThinking(OpenRouterClient.isBusy());
-        long planGeneration = CompanionActionExecutor.currentPlanGeneration();
+        boolean promised = announceThinking(OpenRouterClient.isBusy());
+        long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
         var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
@@ -132,11 +132,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 dropThinkingLine();
             } else if (error == null) {
-                if (planGeneration != CompanionActionExecutor.currentPlanGeneration()) {
-                    CompanionDiagnostics.event(trace, "reply_discarded", "reason", "generation_changed");
-                    dropThinkingLine();
-                    return;
-                }
+                if (answerDropped(sent, promised, text, trace)) { dropThinkingLine(); return; }
                 if (runDeathModelAction(reply, trace, deathTurn)) {
                     dropThinkingLine();
                     return;
@@ -152,9 +148,9 @@ public final class CompanionChatScreen extends Screen {
                 CompanionMemoryFlow.companionSaid("model", replyText);
                 CompanionDiagnostics.event(trace, "companion_reply", "source", "model", "text", replyText);
                 CompanionAmbientClient.replyDelivered(replyText);
-                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
-                    long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                    CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
+                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
+                    long executionGeneration = CompanionActionExecutor.currentPlanGeneration(); // since the message was sent its own priority order (refusedAway) or an earlier message's may have replaced the plans
+                    CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
@@ -172,7 +168,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A plan the codec rejected must not dead-end for a «подбери» phrase: the ground is taken locally instead.
-                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) {
+                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) {
                     dropThinkingLine();
                     return;
                 }
@@ -500,13 +496,13 @@ public final class CompanionChatScreen extends Screen {
             return true;
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_pickup_meaning", "noun", ask.noun(), "drops", drops);
-        announceThinking(OpenRouterClient.isBusy());
-        long generation = CompanionActionExecutor.currentPlanGeneration();
+        boolean promised = announceThinking(OpenRouterClient.isBusy());
+        long sent = CompanionActionExecutor.messageSent();
         OpenRouterClient.ask("Ты выбираешь, что подобрать с земли. Ответь только одним id предмета из списка, без пояснений.",
                 CompanionPickUpCommands.prompt(ask, drops), 60, trace).whenComplete((answer, error) -> Minecraft.getInstance().execute(() -> {
             CompanionThinking.answered();
             dropThinkingLine();
-            if (generation != CompanionActionExecutor.currentPlanGeneration()) return;
+            if (answerDropped(sent, promised, text, trace)) return;
             PlannedAction action = error == null ? CompanionPickUpCommands.chosen(ask, drops, answer) : null;
             if (action == null) {
                 String line = "Не понял, что подобрать: «" + ask.noun() + "». Лежит рядом: " + lying(drops) + ".";
@@ -515,7 +511,7 @@ public final class CompanionChatScreen extends Screen {
                 return;
             }
             CompanionPickUpCommands.remember(action);
-            runLocalActions(List.of(action), trace);
+            runPickup(action, trace);
         }));
         return true;
     }
@@ -543,12 +539,17 @@ public final class CompanionChatScreen extends Screen {
         PlannedAction fallback = CompanionPickUpCommands.fallback(text, companionName());
         if (fallback == null) return false;
         CompanionDiagnostics.event(trace, "message_route", "route", "local_pickup_fallback", "action", fallback);
-        List<PlannedAction> actions = List.of(fallback);
+        runPickup(fallback, trace);
+        return true;
+    }
+
+    /** What a message to the model came to: its turn is that of the model's own plans. */
+    private static void runPickup(PlannedAction action, String trace) {
+        List<PlannedAction> actions = List.of(action);
         long generation = CompanionActionExecutor.currentPlanGeneration();
-        CompanionActionExecutor.execute(actions, generation, trace).whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
+        CompanionActionExecutor.executeByModel(actions, 1, generation, trace, CompanionActionExecutor.askedNow()).whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
             if (generation == CompanionActionExecutor.currentPlanGeneration()) finishActions(actions, report, error, true, trace);
         }));
-        return true;
     }
 
     static void processVoiceInBackground(java.util.concurrent.CompletableFuture<String> transcript, long heardActivity) {
@@ -708,14 +709,14 @@ public final class CompanionChatScreen extends Screen {
         if (pickupByMeaning(text, trace)) return;
         if (hushInFight(text, trace)) return;
 
-        long planGeneration = CompanionActionExecutor.currentPlanGeneration();
+        long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
         if (!CompanionAmbientClient.transcribing() && !AICompanionClient.recordingSpeech()) minecraft.gui.setOverlayMessage(Component.empty(), false);
         String context = GameContext.snapshot(text);
-        announceThinking(OpenRouterClient.isBusy());
+        boolean promised = announceThinking(OpenRouterClient.isBusy());
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> minecraft.execute(() -> {
             CompanionThinking.answered();
@@ -727,24 +728,21 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "voice_chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A rejected plan for a «подбери» phrase is taken from the ground locally, not left as a red error.
-                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) return;
+                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) return;
                 Component message = Component.literal("Не удалось получить ответ: " + cause.getMessage()).withStyle(ChatFormatting.RED);
                 appendHistory(message);
                 minecraft.gui.getChat().addMessage(message);
                 return;
             }
-            if (planGeneration != CompanionActionExecutor.currentPlanGeneration()) {
-                CompanionDiagnostics.event(trace, "reply_discarded", "reason", "generation_changed");
-                return;
-            }
+            if (answerDropped(sent, promised, text, trace)) return;
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
-            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
-                long executionGeneration = actionGeneration(reply.actions(), planGeneration, trace);
-                CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
+            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
+                long executionGeneration = CompanionActionExecutor.currentPlanGeneration();
+                CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
                 }));
             }
@@ -757,20 +755,27 @@ public final class CompanionChatScreen extends Screen {
 
     /**
      * The model can take a minute or more to answer. {@link CompanionThinking} shows it until the answer comes, and when an
-     * earlier one is still being answered say that this one comes next, so the player does not repeat it (game log 22.10).
+     * earlier one is still being answered say that this one comes next, so the player does not repeat it (game log 22.10). Returns whether it was said.
      */
-    private static void announceThinking(boolean earlierStillAnswering) {
-        Minecraft minecraft = Minecraft.getInstance();
+    private static boolean announceThinking(boolean earlierStillAnswering) {
         CompanionThinking.asked();
-        if (!earlierStillAnswering) return;
-        Component line = Component.literal(companionName() + " ещё отвечает на прошлую просьбу. Эту услышал — сделает следом.").withStyle(ChatFormatting.GRAY);
-        appendHistory(line);
-        minecraft.gui.getChat().addMessage(line);
+        if (earlierStillAnswering) grayLine(companionName() + " ещё отвечает на прошлую просьбу. Эту услышал — сделает следом.");
+        return earlierStillAnswering;
     }
 
-    private static long actionGeneration(List<PlannedAction> actions, long captured, String trace) {
-        // A priority order has dropped the plans before (refusedAway): its own plan goes in the generation after that.
-        return CompanionLocalCommands.priorityOrder(actions) ? CompanionActionExecutor.currentPlanGeneration() : captured;
+    private static void grayLine(String text) {
+        Component line = Component.literal(text).withStyle(ChatFormatting.GRAY);
+        appendHistory(line);
+        Minecraft.getInstance().gui.getChat().addMessage(line);
+    }
+
+    /** The answer to a message is thrown away after a newer order of the player's own: not in silence when it was promised to be done next. */
+    private static boolean answerDropped(long sent, boolean promised, String text, String trace) {
+        String line = CompanionActionExecutor.dropped(sent, promised, text);
+        if (line == null) return false;
+        CompanionDiagnostics.event(trace, "reply_discarded", "reason", "generation_changed");
+        if (!line.isEmpty()) grayLine(line);
+        return true;
     }
 
     /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
@@ -779,10 +784,10 @@ public final class CompanionChatScreen extends Screen {
         return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
     }
 
-    /** The same for the model's plan that starts with a priority order. */
-    private static boolean refusedAway(List<PlannedAction> actions, String trace) {
+    /** The same for the model's plan that starts with a priority order; {@code sent}: when the message was (CompanionPlanGenerations). */
+    private static boolean refusedAway(List<PlannedAction> actions, long sent, String trace) {
         if (!CompanionLocalCommands.priorityOrder(actions)) return false;
-        return said(CompanionActionExecutor.interrupt(actions, trace, CompanionLocalCommands.priorityReason(actions)), trace);
+        return said(CompanionActionExecutor.interruptByModel(actions, sent, trace), trace);
     }
 
     private static boolean said(String refusal, String trace) {
@@ -830,7 +835,7 @@ public final class CompanionChatScreen extends Screen {
         String decent = CompanionDecency.clean(text);
         if (!decent.equals(text)) {
             CompanionDiagnostics.event(trace, "reply_filtered", "source", source, "keptCharacters", decent.length());
-            if (decent.isBlank() || "joke".equals(source)) return;
+            if (decent.isBlank() || "joke".equals(source) && !decent.equals(CompanionSwearing.soften(text))) return;
             text = decent;
         }
         CompanionMemoryFlow.companionSaid(source, text);

@@ -85,7 +85,7 @@ public final class CompanionPlanRecoveryTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Runner did not finish");
             Outcome outcome = future.join();
             h.assertTrue(port.calls.equals(List.of("gather_stone:4", "gather_stone:1", "craft_item:1", "craft_item:1")), "Wrong step sequence: " + port.calls);
-            h.assertTrue(outcome.recoveries() == 1 && outcome.skipped().equals(plan.subList(3, 4)), "Wrong recovery accounting: " + outcome);
+            h.assertTrue(outcome.recoveries() == 1 && outcome.skipped().equals(plan.subList(3, 4)) && !outcome.completed(), "Wrong recovery accounting: " + outcome);
             h.assertTrue(outcome.report().contains("Повтор шага") && outcome.report().contains("План остановлен: Не хватает материалов.")
                     && outcome.report().endsWith(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describe(plan.get(3))), outcome.report());
             String spoken = CompanionDialogue.summarize(plan, outcome.report());
@@ -123,6 +123,24 @@ public final class CompanionPlanRecoveryTests {
         });
     }
 
+    /** The steps after a parked smelt came out, its product did not: the order is not done. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void aParkedSmeltThatCannotBeCollectedLeavesTheOrderNotDone(GameTestHelper h) {
+        var plan = List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef"), new PlannedAction("gather_stone", 0, 4));
+        var port = new ScriptedPort();
+        port.parks = true;
+        port.add(CompanionActionResult.parked("Заложил.", new CompanionActionResult.Evidence(7, "smelt_items", "minecraft:beef", 4, null, null, null)), true, 0);
+        port.add(CompanionActionResult.ok("Добыл 4 камня."), true, 4);
+        port.add(CompanionActionResult.failed("Печь сломали."), true, 0);
+        var future = CompanionPlanRunner.run(plan, port);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Runner did not finish");
+            Outcome outcome = future.join();
+            h.assertTrue(port.calls.equals(List.of("smelt_items:4", "gather_stone:4", "collect_smelt:1")) && !outcome.completed()
+                    && outcome.report().equals("План остановлен: Печь сломали.\nДобыл 4 камня."), port.calls + " " + outcome);
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void busyCompanionFinishesEarlierWorkThenRunsWholeRealChain(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
@@ -141,7 +159,7 @@ public final class CompanionPlanRecoveryTests {
             h.assertTrue(future.isDone(), "Chain still running: " + c.getLastTaskResult());
             h.assertTrue(!future.isCompletedExceptionally(), "Chain failed with exception");
             Outcome outcome = future.join();
-            h.assertTrue(outcome.recoveries() == 1 && outcome.skipped().isEmpty() && !outcome.report().contains("План остановлен"), outcome.toString());
+            h.assertTrue(outcome.recoveries() == 1 && outcome.skipped().isEmpty() && !outcome.report().contains("План остановлен") && outcome.completed(), outcome.toString());
             int tables = 0; for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(31, 5, 31))) if (h.getBlockState(pos).is(Blocks.CRAFTING_TABLE)) tables++;
             h.assertTrue(tables == 1 && count(c, Items.WOODEN_PICKAXE) == 1, "Real postconditions failed: tables=" + tables + " pickaxes=" + count(c, Items.WOODEN_PICKAXE) + " bag=" + c.getStoredItemsSummary());
             h.assertTrue(h.getBlockState(new BlockPos(19, 1, 16)).isAir(), "Earlier work was cancelled instead of finished");
@@ -211,7 +229,7 @@ public final class CompanionPlanRecoveryTests {
             Outcome outcome = future.join();
             h.assertTrue(port.calls.equals(List.of("mine_ore:2", "mine_ore:2", "follow:1")) && outcome.skipped().equals(List.of(OBTAIN_HELMET, equip))
                     && outcome.report().contains(CompanionDialogue.PARTIAL_PREFIX + "«" + CompanionDialogue.itemName("minecraft:iron_helmet") + "»: Руды рядом нет.") && !outcome.report().contains("План остановлен")
-                    && outcome.report().endsWith(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(List.of(OBTAIN_HELMET, equip))), port.calls + " " + outcome);
+                    && outcome.report().endsWith(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(List.of(OBTAIN_HELMET, equip))) && !outcome.completed(), port.calls + " " + outcome);
             String said = CompanionDialogue.summarize(List.of(OBTAIN_HELMET, equip, follow), outcome.report());
             h.assertTrue(said.contains("Остальное сделал") && said.contains(CompanionDialogue.itemName("minecraft:iron_helmet")) && said.contains("руды") && !said.contains("Пропустил"), said);
         });
@@ -733,9 +751,11 @@ public final class CompanionPlanRecoveryTests {
         private record Answer(CompanionActionResult result, boolean started, int gained) { }
         private final Deque<Answer> answers = new ArrayDeque<>();
         final List<String> calls = new ArrayList<>();
+        boolean parks;
         private int progress;
         void add(CompanionActionResult result, boolean started, int gained) { answers.add(new Answer(result, started, gained)); }
         @Override public String trace() { return "gametest-scripted"; }
+        @Override public boolean parkable() { return parks; }
         @Override public boolean cancelled() { return false; }
         @Override public CompletableFuture<State> state(PlannedAction action) { return CompletableFuture.completedFuture(new State(false, progress)); }
         @Override public CompletableFuture<Attempt> run(PlannedAction action) {
