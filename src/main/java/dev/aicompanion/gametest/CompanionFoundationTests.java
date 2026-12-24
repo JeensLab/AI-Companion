@@ -19,9 +19,11 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -310,6 +312,42 @@ public final class CompanionFoundationTests {
         h.assertTrue(!setup.companion().temporaryPillar().failureReason().contains("switch off"),
                 "The foundation scaffold was refused by the way switch: " + outcome + " " + setup.companion().temporaryPillar().failureReason());
         h.succeed();
+    }
+
+    /**
+     * Somebody stands in a hole of the plot: the fill goes into neither him nor his cell. The rest is laid, he waits past the minute and a half
+     * after which a work that stands still is stopped, gives up after five minutes naming who is there, and finishes the same plot once he is gone.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 8000, batch = "foundation_occupied")
+    public static void theFillGoesIntoNobodyStandingInTheHole(GameTestHelper h) {
+        var setup = setup(h);
+        var other = BASE.offset(0, 0, 2);
+        h.setBlock(HOLE, Blocks.AIR);
+        h.setBlock(other, Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT, 2));
+        var chicken = h.spawn(EntityType.CHICKEN, HOLE);
+        chicken.setNoAi(true);
+        chicken.setNoGravity(true);
+        var plan = new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT);
+        CompanionBuildPlacement.FoundationOrder[] order = {CompanionBuildPlacement.startFoundation(setup.player(), plan, null)};
+        h.assertTrue(order[0].workId() != 0, "Foundation was refused: " + order[0].refusal());
+        h.onEachTick(() -> {
+            if (chicken.isRemoved()) return;
+            chicken.setPos(Vec3.atBottomCenterOf(h.absolutePos(HOLE)));
+            h.assertTrue(h.getBlockState(HOLE).isAir(), "The fill was put into the chicken");
+            var result = CompanionBuildPlacement.foundationResult(setup.player(), order[0].workId());
+            if (result == null) return;
+            h.assertTrue(!result.success() && result.message().contains("Жду уже 5 минут") && result.message().contains(chicken.getName().getString()), result.message());
+            h.assertBlockPresent(Blocks.DIRT, other);
+            chicken.discard();
+            order[0] = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+            h.assertTrue(order[0].workId() != 0, "The same plot was refused: " + order[0].refusal());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(chicken.isRemoved(), "He has not given up yet: " + setup.companion().getLastTaskResult());
+            assertFinished(h, setup, order[0]);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+        });
     }
 
     private static void assertFinished(GameTestHelper h, Setup setup, CompanionBuildPlacement.FoundationOrder order) {

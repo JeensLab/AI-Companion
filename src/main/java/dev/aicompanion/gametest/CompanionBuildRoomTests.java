@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -115,6 +117,43 @@ public final class CompanionBuildRoomTests {
             done(h, s.companion);
             h.assertTrue(s.companion.didLastTaskSucceed(), s.companion.getLastTaskResult());
             assertLooksLikeReference(h, s.corner);
+        });
+    }
+
+    /**
+     * The plain 5×5 house waits too (ticket 191, 19): no plank goes into the chicken in its wall or above it and no door shuts the house, he
+     * waits past the minute and a half after which a work that stands still is stopped, and finishes the house once it has gone.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 7000)
+    public static void thePlainHouseWaitsForWhoeverStandsInItsWall(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        Chicken[] chicken = {null};
+        BlockPos[] cell = {null};
+        long[] waiting = {-1};
+        h.onEachTick(() -> {
+            if (cell[0] == null) {
+                if (!saved(companion).getCompound("SmallHouse").contains("Base")) return;
+                cell[0] = base(companion).offset(0, 1, 2);
+                chicken[0] = h.spawn(EntityType.CHICKEN, h.relativePos(cell[0]));
+                chicken[0].setNoAi(true); chicken[0].setNoGravity(true);
+            }
+            if (chicken[0].isRemoved()) return;
+            chicken[0].setPos(Vec3.atBottomCenterOf(cell[0])); chicken[0].setDeltaMovement(Vec3.ZERO);
+            for (int up = 0; up <= 3; up++) h.assertTrue(h.getLevel().getBlockState(cell[0].above(up)).isAir(), up == 0 ? "A plank was put into the chicken" : "The chicken was built over");
+            if (waiting[0] < 0 && companion.getLastTaskResult().startsWith("Жду, пока освободится")) {
+                h.assertTrue(companion.getLastTaskResult().contains(chicken[0].getName().getString()), "He did not name who stands there: " + companion.getLastTaskResult());
+                waiting[0] = h.getTick();
+            }
+            if (waiting[0] < 0 || h.getTick() - waiting[0] < 1900) return;
+            h.assertTrue(companion.isWorking() && countBlocks(h, Blocks.OAK_DOOR) == 0, "He stopped waiting or shut the house: " + companion.getLastTaskResult());
+            chicken[0].discard();
+        });
+        start(h, companion);
+        h.succeedWhen(() -> {
+            h.assertTrue(cell[0] != null && chicken[0].isRemoved(), "He has not waited for the chicken yet: " + companion.getLastTaskResult());
+            done(h, companion);
+            complete(h, companion, "oak");
         });
     }
 

@@ -9,12 +9,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -85,6 +85,8 @@ public final class CompanionFoundation {
     private record Supply(Material material, boolean scaffold, int before) { }
     private Supply supply;
     private boolean noMaterial, noScaffoldSoil;
+    /** Since when he waits for a cell somebody stands in; -1 when he has not since the last block. */
+    private long waitSince = -1;
 
     static int headroom(int buildingHeight) {
         return Math.max(buildingHeight, 11) + CompanionSiteClearing.HEADROOM;
@@ -273,6 +275,7 @@ public final class CompanionFoundation {
         target = null;
         supply = null;
         noMaterial = noScaffoldSoil = false;
+        waitSince = -1;
     }
 
     void tick(ServerLevel level) {
@@ -307,11 +310,12 @@ public final class CompanionFoundation {
             var ready = candidates.stream().filter(pos -> cutting || attached(level, pos)).toList();
             int lowest = cutting ? Integer.MIN_VALUE : ready.stream().mapToInt(BlockPos::getY).min().orElse(Integer.MAX_VALUE);
             target = ready.stream()
-                    .filter(pos -> cutting || pos.getY() == lowest && level.noCollision(new AABB(pos)))
+                    .filter(pos -> cutting || pos.getY() == lowest && occupant(level, pos) == null)
                     .min(Comparator.<BlockPos, Boolean>comparing(pos -> !inReach(level, pos))
                             .thenComparingDouble(pos -> owner.distanceToSqr(pos.getCenter()))).orElse(null);
             if (target == null) {
                 if (!cutting && ready.isEmpty()) work.finish(false, "Не нашёл, от какого края начать настил. Сдвинь площадку к берегу или к выступу.");
+                else waitForRoom(level, ready.stream().filter(pos -> pos.getY() == lowest).findFirst().orElseThrow());
                 return;
             }
             exactApproach = target.getY() < plan.corner().getY();
@@ -345,6 +349,26 @@ public final class CompanionFoundation {
         }
         work.route.stop();
         if (cutting) cut(level); else place(level);
+    }
+
+    /** Whoever stands in the cell (the fill goes into neither the player nor a mob), or null. */
+    private Entity occupant(ServerLevel level, BlockPos pos) { return work.templateHouse.site.occupant(level, pos, pos); }
+
+    /**
+     * Of the lowest layer only cells somebody stands in are left: he says so and waits, five minutes at most since the last block. The layer
+     * above waits too: laid round him it would make a pit he cannot get out of.
+     */
+    private void waitForRoom(ServerLevel level, BlockPos pos) {
+        if (waitSince < 0) waitSince = level.getGameTime();
+        String where = CompanionHouseRoom.where(pos, occupant(level, pos));
+        if (level.getGameTime() - waitSince > CompanionHouseRoom.WAIT_TICKS) {
+            work.finish(false, "Жду уже " + CompanionHouseRoom.WAIT_TICKS / 1200 + " минут, блок на " + where + ". Когда место освободится, подтверди ту же площадку.");
+            return;
+        }
+        owner.workStatus("Жду, пока освободится место для блока на " + where + ".");
+        // Neither standing idle nor worth a look over the whole layer every tick.
+        work.stallTicks = 0;
+        work.cooldown = 20;
     }
 
     private void startSupply(Material material, int count, boolean scaffold) {
@@ -461,7 +485,7 @@ public final class CompanionFoundation {
             work.finish(false, "Площадка изменилась у " + target.toShortString() + ". Подтверди место заново.");
             return;
         }
-        if (!level.noCollision(new AABB(target))) { target = null; return; }
+        if (occupant(level, target) != null) { target = null; return; }
         if (!level.setBlockAndUpdate(target, plan.material().state())) {
             work.finish(false, "Не получилось уложить фундамент у " + target.toShortString() + ".");
             return;
@@ -477,6 +501,7 @@ public final class CompanionFoundation {
     private void complete(List<BlockPos> pending) {
         pending.remove(target);
         target = null;
+        waitSince = -1;
         work.breaking.reset();
         work.progressed();
     }
