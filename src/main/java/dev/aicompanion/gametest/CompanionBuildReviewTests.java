@@ -261,6 +261,39 @@ public final class CompanionBuildReviewTests {
     }
 
     /**
+     * The plain 5×5 house at night with torches to spare: no path light of his goes into its cells, neither while he builds it nor while it is
+     * left unfinished and he stands on its floor, or the torch would end the order as a block of somebody else's.
+     */
+    @GameTest(template = "tall_tree", batch = "house_night", timeoutTicks = 4200)
+    public static void hisPathTorchDoesNotStandOnTheSiteOfThePlainHouse(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32)); companion.setItem(1, new ItemStack(Items.TORCH, 8));
+        double speed = companion.getAttribute(Attributes.MOVEMENT_SPEED).getBaseValue();
+        long[] stopped = {-1};
+        h.onEachTick(() -> {
+            if (stopped[0] < 0 && countBlocks(h, Blocks.OAK_PLANKS) >= 25) {
+                companion.stopGathering(); stopped[0] = h.getTick();
+                // The lights beside the site go, or they would light its floor too.
+                for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 1, 0), new BlockPos(31, 8, 31))) if (h.getBlockState(pos).is(Blocks.TORCH)) h.setBlock(pos, Blocks.AIR);
+                BlockPos floor = base(companion).offset(2, 1, 2);
+                companion.teleportTo(floor.getX() + .5, floor.getY(), floor.getZ() + .5);
+                companion.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            }
+            if (stopped[0] < 0 || h.getTick() - stopped[0] != 200) return;
+            h.assertTrue(countBlocks(h, Blocks.TORCH) == 0, "He lit the floor of the unfinished house");
+            companion.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(speed);
+            start(h, companion);
+        });
+        start(h, companion);
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0] >= 0 && h.getTick() - stopped[0] > 220, "Not stopped and resumed yet: " + companion.getLastTaskResult());
+            done(h, companion);
+            complete(h, companion, "oak");
+            h.assertTrue(count(companion, Items.TORCH) < 8, "He lit nothing: it is not night");
+        });
+    }
+
+    /**
      * A stone round with a full bag: the bag is what he says, not that stone cannot be got, and the order is saved as it stands.
      * The bag holds everything the log house takes but the stone; once he goes for the stone no slot stays free (what he takes out of
      * a slot is filled again at once).

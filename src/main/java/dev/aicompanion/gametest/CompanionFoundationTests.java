@@ -15,9 +15,11 @@ import dev.aicompanion.entity.CompanionFoundation.Material;
 import dev.aicompanion.entity.CompanionFoundation.Plan;
 import dev.aicompanion.entity.CompanionPillar;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
@@ -35,6 +37,8 @@ public final class CompanionFoundationTests {
     private static final BlockPos BASE = new BlockPos(16, 2, 14);
     private static final BlockPos HOLE = BASE.offset(2, 0, 1);
     private static final String HOUSE = "компактный дом";
+
+    @BeforeBatch(batch = "foundation_night") public static void night(ServerLevel level) { level.setDayTime(18000); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2000, batch = "foundation_cobblestone")
     public static void fillsAHoleCutsATreeAndSpendsRealCobblestone(GameTestHelper h) {
@@ -389,6 +393,22 @@ public final class CompanionFoundationTests {
         h.succeedWhen(() -> {
             assertFinished(h, setup, order);
             h.assertBlockPresent(Blocks.DIRT, HOLE);
+        });
+    }
+
+    /** A dark night and torches in the bag: he lights his way beside the plot, and none of his torches stands on it when it is done. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "foundation_night")
+    public static void hisPathTorchDoesNotStandOnThePlot(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        setup.companion().setItem(1, new ItemStack(Items.TORCH, 4));
+        setup.companion().setItem(2, new ItemStack(Items.IRON_SHOVEL));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 7, 7, Material.COBBLESTONE), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (BlockPos pos : BlockPos.betweenClosed(BASE, BASE.offset(6, 2, 6))) h.assertTrue(!h.getBlockState(pos).is(Blocks.TORCH), "His torch stands on the plot");
+            h.assertTrue(CompanionHouseTests.count(setup.companion(), Items.TORCH) < 4, "He lit nothing: it is not night");
         });
     }
 

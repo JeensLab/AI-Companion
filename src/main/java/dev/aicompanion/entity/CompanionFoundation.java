@@ -432,6 +432,13 @@ public final class CompanionFoundation {
                 + ". Положи их в мою сумку и подтверди ту же площадку.");
     }
 
+    /** The plot under way, from the fill beneath it to the room over it: a path torch of his there would end the order as somebody's block. */
+    boolean holds(BlockPos pos) {
+        if (plan == null) return false;
+        int x = pos.getX() - plan.corner().getX(), y = pos.getY() - plan.corner().getY(), z = pos.getZ() - plan.corner().getZ();
+        return x >= 0 && x < plan.width() && z >= 0 && z < plan.depth() && y >= -MAX_GRADE && y <= headroom;
+    }
+
     boolean allowsDig(ServerLevel level, BlockPos pos) {
         if (supply == null) return true;
         long x = (long) pos.getX() - plan.corner().getX(), z = (long) pos.getZ() - plan.corner().getZ();
