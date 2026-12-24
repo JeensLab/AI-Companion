@@ -84,6 +84,21 @@ public final class CompanionBonds extends SavedData {
         return slot == null ? new CompanionHappenings() : slot.happenings.copy();
     }
 
+    /**
+     * The stored memory itself, to read and never to change. A copy goes through a save, a load and every secret filter, too much for
+     * {@link CompanionMemoryDigest}, which is made every two seconds.
+     */
+    CompanionMemory storedMemory(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionMemory() : slot.memory;
+    }
+
+    /** The stored happenings themselves, like {@link #storedMemory}. */
+    CompanionHappenings storedHappenings(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionHappenings() : slot.happenings;
+    }
+
     /** Real-time millis of the last moment the player was seen in the world; empty when never recorded. */
     public OptionalLong lastSeen(UUID owner) {
         Slot slot = slots.get(owner);
