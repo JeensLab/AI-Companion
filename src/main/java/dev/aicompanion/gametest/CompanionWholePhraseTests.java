@@ -107,7 +107,13 @@ public final class CompanionWholePhraseTests {
     public static void aWordOfCheerIsNoTuneWithoutTheGuitar(GameTestHelper h) {
         assertRoutes(h, false, new String[][]{
                 {"Копай бодрее!", null}, {"С тобой веселее!", null}, {"Вдвоём веселее", null}, {"Ещё одну", null}, {"давай ещё одну", null}, {"бодрее!", null},
+                // «Играть» and «игра» are the game, and the music may be named in praise.
+                {"С тобой играть веселее!", null}, {"Вдвоём играть веселее", null}, {"Играть стало веселее", null}, {"копай бодрее, игра ждёт", null},
+                {"В майнкрафт вдвоём веселее", null}, {"с тобой поиграть веселее", null}, {"копай быстрее, я хочу поиграть", null}, {"дай спокойно поиграть", null},
+                {"поиграй с нами, так веселее", null}, {"давай поиграем во что-нибудь повеселее", null}, {"с музыкой веселее", null}, {"у костра веселее!", null},
                 {"сыграй повеселее", "companion campfire happier"}, {"сгырай повеселее", "companion campfire happier"}, {"играй погрустнее", "companion campfire sadder"},
+                {"играй веселее", "companion campfire happier"}, {"можешь сыграть повеселее?", "companion campfire happier"}, {"можешь что-нибудь поиграть?", "companion campfire"},
+                {"посидим у костра, так веселее", "companion campfire happier"}, {"песню повеселее", "companion campfire happier"},
                 {"самую грустную песню", "companion campfire saddest"}, {"ещё песню", "companion campfire next"},
                 {"давай другую мелодию", "companion campfire next"}, {"посидим у костра", "companion campfire"},
                 {"включи майнкрафт", "companion campfire vanilla"}, {"сыграй", "companion campfire"}});

@@ -18,6 +18,16 @@ public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
             + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
             + "|(?:иди|сходи|сбегай)\\s+(?:в|во|на|к|ко|за)\\b)");
+    /**
+     * With the guitar away the music is asked for only so: he is told to play, called to sit by the fire, or a tune or the guitar is named. A plain
+     * «веселее» or «быстрее» beside anything but the order to play is praise or haste: «с тобой играть веселее», «в майнкрафт вдвоём веселее», «с музыкой веселее».
+     */
+    private static final java.util.regex.Pattern MUSIC_ASKED = java.util.regex.Pattern.compile("(?sU)"
+            + "\\b(?:сыграй|сгырай|згырай|поиграй|играй|сбацай|забацай|слабай|сыграешь|поиграешь)(?:те)?\\b(?!\\s+(?:в|во|сам|сама|со\\s+мной|с\\s+нами)\\b)"
+            + "|\\b(?:посидим|посиди|сядь|садись|присядь|присядем)\\b.{0,20}\\bу\\s+костр"
+            + "|^(?!.*\\b(?:(?:весел|бодр|радостн|грустн|печальн|тосклив|быстр|медленн)ее|во\\s+что)\\b).*(?:\\bсыграть\\b|\\bпоиграть\\s+что\\b|\\bчто[- ]?(?:нибудь|то)\\s+поиграть\\b"
+            + "|(?<!\\bпод\\s)\\b(?:песню|песенку|мелодию|музыку|гитару|гитаре)\\b"
+            + "|\\b(?:включи|включай|вруби|поставь)\\b.*(?:майнкрафт|minecraft)|(?:майнкрафт|minecraft).*\\b(?:включи|включай|вруби|поставь)\\b)");
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
@@ -39,13 +49,13 @@ public final class CompanionLocalCommands {
     }
 
     /**
-     * The same for a game where he has the guitar out or not. A phrase that names neither the playing nor the music («повеселее», «ещё одну») changes the tune
-     * he plays; with the guitar away «копай бодрее» is a word of cheer for the model, and the work goes on.
+     * The same for a game where he has the guitar out or not. A phrase that does not ask for the music in so many words («повеселее», «ещё одну») changes the
+     * tune he plays; with the guitar away «копай бодрее» is a word of cheer for the model, and the work goes on.
      */
     public static String route(String text, String companionName, boolean guitarOut) {
         String command = route(text, companionName);
-        return guitarOut || command == null || !command.startsWith("companion campfire") || text.toLowerCase(java.util.Locale.ROOT)
-                .matches("(?s).*([иы]гра|гыра|сбацай|забацай|слабай|гитар|песн|песен|мелоди|музык|кост[её]?р|майнкрафт|minecraft).*") ? command : null;
+        return guitarOut || command == null || !command.startsWith("companion campfire")
+                || MUSIC_ASKED.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find() ? command : null;
     }
 
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
