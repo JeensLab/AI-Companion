@@ -142,7 +142,7 @@ final class CompanionEntityNbt {
             c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, c.temporaryPillar.isRecovering()
                     ? "Добыча была прервана выходом из мира. Сначала спущусь и уберу свою опору."
                     : rowing ? "Переправа прервалась выходом из мира. Остановился."
-                    : "Работа прервалась выходом из мира. Вещи остались у меня.");
+                    : "Работа прервалась выходом из мира." + (tag.contains(CompanionFurnaceBatchNbt.CUT_NOTE) ? tag.getString(CompanionFurnaceBatchNbt.CUT_NOTE) : " Вещи остались у меня."));
             // Pickup/navigation statuses soon replace the visible line. Keep the interruption in saved factual memory too.
             c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);
             // The plan that polls the work's id is told the same: a world loaded in the middle of the errand's crossing, not another command.

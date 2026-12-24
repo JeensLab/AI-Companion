@@ -474,19 +474,37 @@ public final class CompanionFurnaceBatches {
         if (batch != null) batch.failures++;
     }
 
-    /** The batches, those in the hands of the collecting work too, for the save of the companion and for what he remembers after his death. */
+    /**
+     * The batches, those in the hands of the work too, for the save of the companion and for what he remembers after his death; and where the
+     * work a load cuts off has its things, for what he says then.
+     */
     void save(CompoundTag tag) {
         ListTag list = new ListTag();
         batches.values().forEach(batch -> list.add(CompanionFurnaceBatchNbt.save(batch)));
         Batch held = held();
-        if (held != null) list.add(CompanionFurnaceBatchNbt.save(held));
+        if (held != null) {
+            list.add(CompanionFurnaceBatchNbt.save(held));
+            tag.putString(CompanionFurnaceBatchNbt.CUT_NOTE, CompanionFurnaceReader.note(held.lots));
+        }
         if (!list.isEmpty()) tag.put(CompanionFurnaceBatchNbt.KEY, list);
     }
 
-    /** What the work in hand holds with something still in its furnaces: a round it is loading, else the batch it collects; null when neither. */
+    /** What the work in hand holds with something still in its furnaces: a round it is loading, the batch it collects or the smelt it stands at; null when none. */
     private Batch held() {
         Batch round = loadingRound(false), held = round != null ? round : inFlight;
-        return held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open) ? held : null;
+        return held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open) ? held : standing();
+    }
+
+    /**
+     * A smelt the work stands at, a counted one too short to park or the iron step of a tool: the work names its furnaces only while it lives, so
+     * the save makes a batch of it. The iron step is part of another order, and the fields of a smelt may still be those of the one before.
+     */
+    private Batch standing() {
+        CompanionWork w = owner.work;
+        if (w.lots.stream().noneMatch(CompanionWork.Lot::open)) return null;
+        List<CompanionWork.Lot> loaded = w.lots.stream().filter(lot -> lot.loaded).toList();
+        return w.ironPrep ? new Batch(w.taskId, owner.level().dimension(), w.smelt, w.requestedCount, loaded.stream().mapToInt(lot -> lot.count).sum(),
+                false, false, false, w.furnacesShort, 0, 0, 0, 0, 0, Set.of(), loaded) : new Batch(w.taskId, owner.level().dimension(), w, loaded);
     }
 
     /** Every batch read is an orphan; one whose recipe the world lost is told to the player instead. An older save has no batches. */
