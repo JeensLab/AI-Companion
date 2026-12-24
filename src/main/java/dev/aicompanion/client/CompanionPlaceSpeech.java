@@ -69,6 +69,8 @@ public final class CompanionPlaceSpeech {
             + "(?:\\s+\\p{L}+){0,4}?\\s+(?:в|во|к|ко|до|на)\\s+(.+)$");
     /** «Отвези меня», «отвези нас»: the player rides along, nothing is carried. */
     private static final Pattern RIDE = Pattern.compile("(?U)^(?:отвези|отвезите|отвезти)(?:\\s+\\p{L}+){0,2}?\\s+(?:меня|нас)\\b");
+    /** «Дойди до шахты», «иди к базе у шахты»: the place is asked for in the genitive, where «шахты» may be «шахта» too. */
+    private static final Pattern GENITIVE = Pattern.compile("(?U)\\b(?:до|у)\\b");
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
     /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
@@ -175,7 +177,7 @@ public final class CompanionPlaceSpeech {
         boolean asMarker = named.matches();
         if (!asMarker && !bare.matches()) return null;
         String target = (asMarker ? named.group(1) : bare.group("name")).strip();
-        List<String> words = CompanionMarkerNames.tokens(target), matches = CompanionMarkerNames.named(knownNames, target);
+        List<String> words = CompanionMarkerNames.tokens(target), matches = CompanionMarkerNames.named(knownNames, target, asMarker);
         // «Забудь», «забудь, я сам», «забудь, дачу потом достроим» drop the subject: without «метку» the phrase is about the list only
         // when it names a marker right after the verb, or is one word that may be a name («забудь озеро»).
         boolean more = !asMarker && !namesOnly(matches, target);
@@ -194,8 +196,9 @@ public final class CompanionPlaceSpeech {
         }
         if (matches.size() == 1) return new Result(Kind.FORGET, matches.getFirst(), null);
         // One place that several markers fit is a question; names that take different words are different markers, and
-        // both go («забудь дачу и колодец»), never a question.
-        if (sameWords(matches, target)) return new Result(Kind.AMBIGUOUS, target, ambiguous(target, matches));
+        // both go («забудь дачу и колодец»), never a question. «Метку шахты и дачу» with «шахта» and «шахты» is one all the same.
+        if (sameWords(matches, target) || matches.size() > CompanionMarkerNames.named(knownNames, target).size())
+            return new Result(Kind.AMBIGUOUS, target, ambiguous(target, matches));
         return new Result(Kind.FORGET, CompanionMarkerNames.clean(target), null);
     }
 
@@ -213,7 +216,7 @@ public final class CompanionPlaceSpeech {
         String target = tail.strip();
         List<String> words = CompanionMarkerNames.tokens(target);
         if (words.isEmpty() || personWord(words)) return Result.none();
-        List<String> matches = CompanionMarkerNames.named(knownNames, target);
+        List<String> matches = CompanionMarkerNames.named(knownNames, target, GENITIVE.matcher(said).find());
         if (matches.size() == 1) return new Result(kind, matches.getFirst(), null, CompanionMarkerNames.without(matches.getFirst(), target));
         if (matches.size() > 1) {
             // Two markers named as two legs are no ambiguity: with a step word («потом», «и», «обратно», «так 5 раз») the

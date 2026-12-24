@@ -166,8 +166,10 @@ public final class CompanionMarkerBoard {
             if (hit == null) return new AddResult(null, "Наведи прицел на воду или точку на берегу.");
             pos = hit.getBlockPos();
         }
-        CompanionMarkers.Added added = CompanionMarkers.get(server)
-                .add(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime());
+        // A name typed on the screen beside the list is that name; one said to him also knows the marker of an older build.
+        CompanionMarkers store = CompanionMarkers.get(server);
+        CompanionMarkers.Added added = pointed ? store.addSaid(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime())
+                : store.add(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime());
         // The store answers the cause itself: an empty, long or coordinate name is said as it refused it.
         if (added.refused()) return new AddResult(null, added.refusal());
         List<Place> places = places(player);

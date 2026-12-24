@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -26,6 +27,8 @@ public final class CompanionMarkerNames {
     /** What stands between «это место» and its name: «тут», «здесь будет», «под названием». */
     private static final Pattern LEAD = Pattern.compile("(?iU)^(?:(?:это|вот|тут|здесь|там|теперь|есть(?!\\s+ли\\b)|будет|находится|называется|назови"
             + "|(?:под|с)\\s+(?:названием|именем))\\b[\\s,:;—–-]*)+");
+    /** How the genitive of a word is spelled when its plural is spelled the same: «шахта» and «шахты», «дача» and «дачи», «остров» and «острова». */
+    private static final Set<String> GENITIVES = Set.of(">а", "а>ы", "а>и", "я>и", "о>а", "е>а", "е>я", "ь>и");
     /** «Наш дом» and «моя шахта» are the places «дом» and «шахта»: so they are asked for later. */
     private static final Pattern OURS = Pattern.compile("(?iU)^(?:наш(?:а|е|и|у|его|ей|ему|им|их|ем|ими)?|мо(?:й|я|е|ё|и|ю|его|ей|ему|им|их|ем|ём|ими))\\b[\\s,:;—–-]*");
 
@@ -85,7 +88,7 @@ public final class CompanionMarkerNames {
 
     /** The same among all the names he knows: words that a longer name or the exact one takes are not this name's ({@link #named}). */
     public static int[] span(String markerName, List<String> names, String said) {
-        return span(tokens(markerName), names.stream().map(CompanionMarkerNames::tokens).toList(), tokens(said));
+        return span(tokens(markerName), names.stream().map(CompanionMarkerNames::tokens).toList(), tokens(said), false);
     }
 
     /**
@@ -94,26 +97,46 @@ public final class CompanionMarkerNames {
      * not «остров». Two names that fit the same words equally well («колодец» and «колодцы» for «к колодцу») stay two.
      */
     public static List<String> named(List<String> names, String said) {
+        return named(names, said, false);
+    }
+
+    /**
+     * The same for a phrase that asks in the genitive («до шахты», «метку шахты»): there «шахты» is «шахта» as much as «шахты», so
+     * being one of them word for word decides nothing and both are named. «До колодца» and «метку колодцы» leave no such doubt.
+     */
+    public static List<String> named(List<String> names, String said, boolean genitive) {
         List<List<String>> known = names.stream().map(CompanionMarkerNames::tokens).toList();
         List<String> words = tokens(said), found = new ArrayList<>();
-        for (int at = 0; at < names.size(); at++) if (span(known.get(at), known, words) != null) found.add(names.get(at));
+        for (int at = 0; at < names.size(); at++) if (span(known.get(at), known, words, genitive) != null) found.add(names.get(at));
         return found;
     }
 
-    private static int[] span(List<String> name, List<List<String>> known, List<String> words) {
+    private static int[] span(List<String> name, List<List<String>> known, List<String> words, boolean genitive) {
         for (int from = 0; !name.isEmpty() && from + name.size() <= words.size(); from++) {
             int first = from, last = from + name.size() - 1;
-            if (standsAt(name, words, from) && known.stream().noneMatch(other -> beats(other, name, words, first, last))) return new int[]{first, last};
+            if (standsAt(name, words, from) && known.stream().noneMatch(other -> beats(other, name, words, first, last, genitive))) return new int[]{first, last};
         }
         return null;
     }
 
     /** True when these words of the phrase are rather the other name's: it holds them and more, or is the one said word for word. */
-    private static boolean beats(List<String> other, List<String> name, List<String> words, int first, int last) {
-        if (other.size() == name.size()) return !other.equals(name) && other.equals(words.subList(first, last + 1));
+    private static boolean beats(List<String> other, List<String> name, List<String> words, int first, int last, boolean genitive) {
+        if (other.size() == name.size())
+            return !other.equals(name) && other.equals(words.subList(first, last + 1)) && !(genitive && genitiveOf(name, other));
         for (int from = Math.max(0, last - other.size() + 1); other.size() > name.size() && from <= first && from + other.size() <= words.size(); from++)
             if (standsAt(other, words, from)) return true;
         return false;
+    }
+
+    /** True when the other name is this one in the genitive, word by word: «дачи 2» of «дача 2», but no «колодцы» of «колодец». */
+    private static boolean genitiveOf(List<String> name, List<String> other) {
+        for (int at = 0; at < name.size(); at++) {
+            String word = name.get(at), said = other.get(at);
+            int alike = 0;
+            while (alike < Math.min(word.length(), said.length()) && word.charAt(alike) == said.charAt(alike)) alike++;
+            if (!word.equals(said) && !GENITIVES.contains(word.substring(alike) + ">" + said.substring(alike))) return false;
+        }
+        return true;
     }
 
     private static boolean standsAt(List<String> name, List<String> words, int from) {
@@ -155,8 +178,8 @@ public final class CompanionMarkerNames {
         if (a.equals(b)) return true;
         int shorter = Math.min(a.length(), b.length()), alike = 0;
         while (alike < shorter && a.charAt(alike) == b.charAt(alike)) alike++;
-        // One beginning, and nothing but an ending after it in both; a word of three letters («яма», «дно») begins with two.
-        for (int at = alike; at >= (shorter == 3 ? 2 : 3); at--) if (ending(a.substring(at)) && ending(b.substring(at))) return true;
+        // One beginning, and nothing but an ending after it in both; a word of two or three letters («ад», «яма») begins with two.
+        for (int at = alike; at >= (shorter <= 3 ? 2 : 3); at--) if (ending(a.substring(at)) && ending(b.substring(at))) return true;
         String left = stem(a), right = stem(b);
         String longer = left.length() > right.length() ? left : right, brief = longer == left ? right : left;
         int vowel = longer.length() - 2;

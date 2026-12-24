@@ -126,7 +126,8 @@ final class CompanionPlaces {
         if (owner.getOwnerId() != null && owner.level() instanceof ServerLevel level) {
             var markers = CompanionMarkers.get(level.getServer());
             var marked = markers.matching(owner.getOwnerId(), "дом");
-            if (marked.size() == 1) markers.add(owner.getOwnerId(), marked.getFirst().name(), level.dimension(), pos, level.getGameTime());
+            var marker = marked.size() == 1 ? marked.getFirst() : markers.stored(owner.getOwnerId(), "дом");
+            if (marker != null) markers.addSaid(owner.getOwnerId(), marker.name(), level.dimension(), pos, level.getGameTime());
         }
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension(), "position", pos);
     }

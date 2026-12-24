@@ -338,7 +338,7 @@ public final class CompanionWholePhraseTests {
                 {"руины", "иди к руинам", "сходи на руины", "доберись до руин"}, {"горы", "иди к горам", "сходи в горы"}, {"скалы", "проведи меня к скалам"},
                 {"острова", "отведи меня к островам", "иди на острова"}, {"поля", "иди к полям"}, {"грядки", "подойди к грядкам"}, {"колодцы", "иди к колодцам"},
                 {"остров", "иди к острову", "доберись до острова"}, {"сарай", "иди к сараю", "дойди до сарая"}, {"ручей", "иди к ручью", "дойди до ручья"},
-                {"яма", "иди к яме", "иди в яму"}, {"дно", "сходи на дно", "иди ко дну"},
+                {"яма", "иди к яме", "иди в яму", "дойди до ям"}, {"ад", "иди в ад", "дойди до ада", "иди к аду"}, {"дно", "сходи на дно", "иди ко дну"},
                 {"старая шахта", "сходи в старую шахту", "иди к старой шахте", "дойди до старой шахты"}, {"новая база", "беги на новую базу"},
                 {"верхняя дача", "иди на верхнюю дачу"}, {"большое озеро", "иди к большому озеру", "сходи на большое озеро"},
                 {"старые ворота", "иди к старым воротам"}, {"база2", "иди на базу2"}, {"дом2", "иди к дому2"},
@@ -385,6 +385,22 @@ public final class CompanionWholePhraseTests {
         routes(h, List.of("остров", "острова"), "companion place go острова", "иди на острова");
         for (String said : List.of("иди к колодцу", "забудь метку колодца", "охраняй колодцев"))
             h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, wells, true)), "Not asked which one: " + said);
+        // «Шахты» after «до» and «метку» is «шахта» as well: it is asked about, and nothing is forgotten by a guess.
+        List<String> pits = List.of("шахта", "шахты", "остров", "острова", "дача");
+        for (String said : List.of("дойди до шахты", "доберись до острова", "отнеси ресы до шахты", "охраняй вход у шахты", "забудь метку шахты", "удали точку острова",
+                "забудь метку шахты и дачу")) {
+            var place = CompanionPlaceSpeech.parse(said, "Олег", pits, true);
+            String both = said.contains("шахты") ? "«шахта», «шахты»" : "«остров», «острова»";
+            h.assertTrue(place.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS && place.question().contains(both), "Not asked which one: " + said + " → " + place);
+        }
+        routes(h, pits, "companion place go шахты", "иди на шахты");
+        routes(h, pits, "companion place go остров", "иди на остров");
+        routes(h, pits, "companion place forget шахты", "забудь шахты");
+        routes(h, pits, "companion place forget шахта", "забудь метку шахта");
+        routes(h, wells, "companion place forget колодцы", "забудь метку колодцы");
+        routes(h, List.of("шахта", "дача"), "companion place go шахта", "дойди до шахты");
+        routes(h, List.of("шахты", "дача"), "companion place forget шахты", "забудь метку шахты");
+        routes(h, pits, null, "дойди до шахты, потом до дачи");
         h.succeed();
     }
 
