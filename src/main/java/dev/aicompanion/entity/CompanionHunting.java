@@ -108,7 +108,7 @@ final class CompanionHunting {
     /**
      * hunt_animals, like a player: the nearest grown animal on foot, chased and hit with the best weapon; the meat, leather,
      * wool and feathers fall into the world and are picked up. With «any» the herd of the first kill is kept to while it lasts,
-     * so the meat goes into one furnace. Calves and somebody's animals (named, leashed) are spared, and the report says so.
+     * so the meat goes into one furnace. Calves and somebody's animals (named, leashed, shut in a pen) are spared, and the report says so.
      */
     void hunt(ServerLevel level) {
         if (w.gameKills >= w.gameWanted) { w.finish(true, gameReport(true)); return; }
@@ -134,6 +134,7 @@ final class CompanionHunting {
                 for (var animal : any.stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).toList()) {
                     Boolean none = w.route.provenNoWay(animal.blockPosition());
                     if (none == null) return;
+                    if (!none && inPen(level, animal, any)) return;
                     if (!none) { to = animal.blockPosition(); break; }
                     w.gameSkipped.put(animal.getUUID(), level.getGameTime() + 20 * 30);
                 }
@@ -192,7 +193,7 @@ final class CompanionHunting {
         List<net.minecraft.world.entity.animal.Animal> found = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,
                 new AABB(w.owner.autonomy().running() ? w.gameAnchor : w.owner.blockPosition()).inflate(radius, 12, radius), animal -> {
                     var kind = CompanionGame.Kind.of(animal);
-                    return kind != null && (w.game == null || kind == w.game) && !w.gameSkipped.containsKey(animal.getUUID())
+                    return kind != null && (w.game == null || kind == w.game) && !w.gameSkipped.containsKey(animal.getUUID()) && !penned.contains(animal.getUUID())
                             && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind);
                 });
         // A food run accepts every kind. An unreachable member of the previous herd must not hide reachable food.
@@ -221,9 +222,60 @@ final class CompanionHunting {
                 w.gameSkipped.put(animal.getUUID(), w.owner.level().getGameTime() + 20 * 10);
             }
         }
+        if (best != null && w.owner.level() instanceof ServerLevel level && inPen(level, best, game)) { gameBusy = true; return null; }
         // Beyond one search: not lost but far, walked to in legs (travelToGame), then chosen again from close by.
         if (best != null && reach.kind() == CompanionRoute.Kind.FAR) { w.gameTravel = best.blockPosition(); gameTravelFar = true; return null; }
         return best;
+    }
+
+    /** Shut in a pen: somebody's, left alone for the whole order. The next one looks again, and a gate left open is the player's leave to take them. */
+    final java.util.Set<java.util.UUID> penned = new java.util.HashSet<>();
+    // ponytail: longer or with more ground than this counts as the open field; a wider pen would need its fence followed round, not its ground walked.
+    private static final int PEN_LENGTH = 32, PEN_CELLS = 512;
+
+    /** The animal chosen stands in a pen: it and all the game in there with it are noted, and the choice is made again next tick. */
+    private boolean inPen(ServerLevel level, net.minecraft.world.entity.animal.Animal chosen, List<net.minecraft.world.entity.animal.Animal> game) {
+        var ground = pen(level, chosen.blockPosition());
+        if (ground.isEmpty()) return false;
+        for (var animal : game) if (animal == chosen || ground.contains(animal.blockPosition())) penned.add(animal.getUUID());
+        return true;
+    }
+
+    /** All the ground an animal can walk to from the cell, if it is shut in there and a fence, a wall, a gate or a door helps to; else empty. In the open it is left after a straight run of cells. */
+    private static java.util.Set<BlockPos> pen(ServerLevel level, BlockPos from) {
+        java.util.Set<BlockPos> ground = new java.util.HashSet<>(List.of(from));
+        var next = new java.util.ArrayDeque<>(ground);
+        boolean fenced = false;
+        while (!next.isEmpty()) {
+            BlockPos at = next.pop();
+            double feet = at.getY() + top(level, at);
+            for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                BlockPos beside = at.relative(side);
+                if (!level.isLoaded(beside)) return java.util.Set.of();
+                double top = top(level, beside);
+                BlockPos to = top < 1 ? beside : beside.above();
+                // An animal jumps a block and a little over: no fence from the ground.
+                if (beside.getY() + top - feet > 1.25 || top(level, to) >= 1 || top(level, to.above()) > 0) {
+                    var wall = level.getBlockState(beside);
+                    fenced |= wall.is(net.minecraft.tags.BlockTags.FENCES) || wall.is(net.minecraft.tags.BlockTags.FENCE_GATES) || wall.is(net.minecraft.tags.BlockTags.WALLS)
+                            || wall.is(net.minecraft.tags.BlockTags.DOORS);
+                    continue;
+                }
+                for (int fall = 0; fall < 4 && top(level, to) == 0 && top(level, to.below()) == 0; fall++) to = to.below();
+                if (!ground.add(to)) continue;
+                if (ground.size() > PEN_CELLS || to.distSqr(from) > PEN_LENGTH * PEN_LENGTH) return java.util.Set.of();
+                next.push(to);
+            }
+        }
+        return fenced ? ground : java.util.Set.of();
+    }
+
+    /** How high what stands in the cell is: nought for air and an open gate or door, one and a half for a fence. */
+    private static double top(ServerLevel level, BlockPos cell) {
+        var state = level.getBlockState(cell);
+        if (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock && state.getValue(net.minecraft.world.level.block.DoorBlock.OPEN)) return 0;
+        var shape = state.getCollisionShape(level, cell);
+        return shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y);
     }
 
     /** Nothing more to take here: an honest account of who was left and why. */
@@ -247,11 +299,12 @@ final class CompanionHunting {
         // «Любые», but all of one kind: say which («добыл 1 свинью», not «1 животное»).
         var named = w.game != null ? w.game : w.gameKinds.size() == 1 ? w.gameKinds.iterator().next() : null;
         String animals = named != null ? named.count(w.gameKills) : w.gameKills + " " + (last == 1 && tens != 11 ? "животное" : "животных");
-        if (w.gameKills == 0) return CompanionWork.NOTHING_HUNTED + " из " + w.gameWanted + ".";
+        String shut = all || penned.isEmpty() ? "" : " В загоне " + penned.size() + " — не трогаю, пока калитка закрыта.";
+        if (w.gameKills == 0) return CompanionWork.NOTHING_HUNTED + " из " + w.gameWanted + "." + shut;
         java.util.Map<net.minecraft.world.item.Item, Integer> now = new java.util.LinkedHashMap<>();
         for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty()) now.merge(stack.getItem(), stack.getCount(), Integer::sum);
         List<String> gained = new ArrayList<>();
         now.forEach((item, count) -> { int more = count - w.gameBagBefore.getOrDefault(item, 0); if (more > 0) gained.add(more + " «" + new ItemStack(item).getHoverName().getString() + "»"); });
-        return (all ? "Готово, добыл " : "Добыл ") + animals + (all ? "" : " из " + w.gameWanted) + (gained.isEmpty() ? "." : ": в сумке прибавилось " + String.join(", ", gained) + ".");
+        return (all ? "Готово, добыл " : "Добыл ") + animals + (all ? "" : " из " + w.gameWanted) + (gained.isEmpty() ? "." : ": в сумке прибавилось " + String.join(", ", gained) + ".") + shut;
     }
 }

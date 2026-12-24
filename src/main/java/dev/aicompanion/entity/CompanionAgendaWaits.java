@@ -30,7 +30,8 @@ final class CompanionAgendaWaits {
         if (outcome.report().contains(NO_GAME) && !hurt) {
             // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
             if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
-            CompanionAgenda.block(data, owner, goal, c, "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
+            CompanionAgenda.block(data, owner, goal, c, outcome.report().contains("В загоне") ? "нет еды, а животные рядом только в загоне. Открой калитку или принеси еды, и я пойду вниз."
+                    : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
             return true;
         }
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а без неё вниз не пойду: подожду и поищу еду снова.");
