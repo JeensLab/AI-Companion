@@ -103,11 +103,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         return !hasLevel || serverBefore != server;
     }
 
-    public boolean contains(List<PlannedAction> actions) { return queue.contains(actions); }
+    public boolean contains(List<PlannedAction> actions) { return queue.contains(CompanionServerPlanPort.unplaced(actions)); }
     /** A sorting asked at another place than the queued one is not a repeat of it. */
     public boolean contains(List<PlannedAction> actions, CompanionAskedPoint asked) {
         boolean sorts = asked != null && actions.stream().anyMatch(action -> "sort_chests".equals(action.type()));
-        return queue.contains(actions, task -> !sorts || task.asked() == null || !asked.elsewhere(task.asked()));
+        return queue.contains(CompanionServerPlanPort.unplaced(actions), task -> !sorts || task.asked() == null || !asked.elsewhere(task.asked()));
     }
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
@@ -120,9 +120,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void cancelAll(boolean clearHistory, boolean byPlayer) { queue.cancelAll(clearHistory, byPlayer); }
     /**
      * {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended, and the orders in line
-     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does.
-     * ponytail: a sorting put aside is done around the place «продолжай» is said at, as one in a cut plan is; to do it where it was asked, keep
-     * the task's asked point with the steps.
+     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does. A sorting keeps the place it was asked at.
      */
     public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         var line = queue.cancelAll(clearHistory, byPlayer, urgent);
@@ -164,7 +162,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         return enqueue(actions, trace, stale, null, null);
     }
 
-    private CompanionTaskQueue.Task enqueue(List<PlannedAction> actions, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
+    private CompanionTaskQueue.Task enqueue(List<PlannedAction> request, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
+        List<PlannedAction> actions = CompanionServerPlanPort.unplaced(request);
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
             if (bound.server() == null || bound.playerId() == null)
@@ -183,7 +182,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                     // this before the cancel's own server check and the token would turn the rest away.
                     if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
                         CompanionEntity companion = companion(server, bound.playerId());
-                        if (companion != null) companion.deferPlan(outcome.rest(), port.deferToken());
+                        if (companion != null) companion.deferPlan(CompanionServerPlanPort.askedAt(outcome.rest(), asked), port.deferToken());
                     }));
                 }
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());

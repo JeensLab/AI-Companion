@@ -116,8 +116,18 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** The point the player asked at, for the steps done around him (sort_chests). Returns this. */
     CompanionServerPlanPort askedAt(CompanionAskedPoint point) { asked = point; return this; }
 
-    /** What a sort_chests step carries as its item: the point it was asked at (the sorting checks it), never what the model wrote. */
-    private String sortItem() { return asked == null ? "" : asked.encode(); }
+    /** What a sort_chests step carries as its item: the point it was asked at (the sorting checks it). One that was put aside has its own. */
+    private String sortItem(PlannedAction action) { return CompanionAskedPoint.parse(action.item()) != null || asked == null ? action.item() : asked.encode(); }
+    /** The steps to be put aside, with the place of a sorting: «продолжай» is said elsewhere. */
+    static java.util.List<PlannedAction> askedAt(java.util.List<PlannedAction> steps, CompanionAskedPoint asked) {
+        return asked == null ? steps : placed(steps, step -> step.item().isEmpty() ? asked.encode() : step.item());
+    }
+    /** The steps of a new request: what the model wrote as the place of a sorting is none. */
+    static java.util.List<PlannedAction> unplaced(java.util.List<PlannedAction> steps) { return placed(steps, step -> ""); }
+    private static java.util.List<PlannedAction> placed(java.util.List<PlannedAction> steps, java.util.function.Function<PlannedAction, String> place) {
+        return steps.stream().map(step -> "sort_chests".equals(step.type())
+                ? new PlannedAction(step.type(), step.seconds(), step.count(), place.apply(step), step.slot(), step.location()) : step).toList();
+    }
 
     @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
 
@@ -296,7 +306,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             try {
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
-                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem() : action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), action.slot(), trace, action.location());
             } finally {
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }

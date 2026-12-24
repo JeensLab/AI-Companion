@@ -16,8 +16,10 @@ public final class CompanionActionExecutor {
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
     /** See {@link CompanionPlanGenerations}: {@code asked} is the generation the message for the model was sent in. */
-    static boolean stands(long asked) { return planGeneration.stands(asked); }
-    static String dropped(long asked, boolean promised, String text) { return planGeneration.dropped(asked, promised, text); }
+    static boolean stands(long sent) { return planGeneration.stands(sent); }
+    static String dropped(long sent, boolean promised, String text) { return planGeneration.dropped(sent, promised, text); }
+    /** The moment a message to the model is sent at (CompanionPlanGenerations). */
+    static long messageSent() { return planGeneration.sent(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
@@ -96,6 +98,12 @@ public final class CompanionActionExecutor {
         }));
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
+    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal goes beside the queue, so nothing waits for it. */
+    static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
+        var plan = execute(actions, repeat, generation, trace, asked);
+        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()))) planGeneration.taken(plan);
+        return plan;
+    }
 
     static synchronized CompanionTaskQueue.Task executeFoundation(CompanionFoundationOrder order) {
         var client = Minecraft.getInstance();
@@ -120,8 +128,8 @@ public final class CompanionActionExecutor {
         return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
-    static String interruptByModel(List<PlannedAction> actions, long asked, String trace, String reason) {
-        return link.interrupt(actions, () -> planGeneration.byModel(asked, actions.getFirst().type(), () -> cancelPendingPlans(trace, reason)));
+    static String interruptByModel(List<PlannedAction> actions, long sent, String trace, String reason) {
+        return link.interrupt(actions, () -> planGeneration.byModel(sent, actions.getFirst().type(), () -> cancelPendingPlans(trace, reason)));
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }

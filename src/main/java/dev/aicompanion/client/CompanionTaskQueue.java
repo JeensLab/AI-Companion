@@ -370,7 +370,7 @@ public final class CompanionTaskQueue {
         List<Long> queued;
         List<List<PlannedAction>> line;
         synchronized (this) {
-            line = waiting.stream().sorted(ORDER).map(task -> task.original).toList();
+            line = waiting.stream().sorted(ORDER).map(task -> CompanionServerPlanPort.askedAt(task.original, task.asked)).toList();
             queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id));
         }
         for (long id : queued) cancel(id, byPlayer, urgent);
