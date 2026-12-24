@@ -2,11 +2,18 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionMusicPack;
 import dev.aicompanion.entity.CompanionMusicLibrary;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -15,8 +22,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -197,6 +206,69 @@ public final class CompanionGuitarBuiltinTests {
                 h.assertTrue(credits.contains(name + ".ogg"), "The credits do not name " + name + ".ogg");
             h.assertTrue(List.of("CC BY-SA 3.0", "CC BY-SA 4.0", "CC BY 4.0", "CC0 1.0", "Bert Alink", "Aitua").stream().allMatch(credits::contains),
                     "The licences or authors are missing in the credits");
+        } finally {
+            CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * A recording is read from disk once: the list of them goes into every message to the model, and it is looked through on the
+     * client's own thread. The bytes are swapped for junk here with the size and the time kept, so only a scan that opened the file
+     * again can notice. A file replaced for real is read again at once, and one added is found.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anUnchangedRecordingIsNotReadFromDiskAgain(GameTestHelper h) {
+        Path dir = tempFolder();
+        try {
+            CompanionMusicLibrary.readFrom(dir);
+            Path first = dir.resolve("150_first.ogg");
+            // Whole seconds: every file system gives the time back as it was set.
+            var time = FileTime.fromMillis(1_700_000_000_000L);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 100);
+            Files.setLastModifiedTime(first, time);
+            String line = CompanionMusicLibrary.recordingsLine();
+            h.assertTrue("150 First".equals(line), "The recording was not found: " + line);
+            Files.write(first, new byte[(int) Files.size(first)]);
+            Files.setLastModifiedTime(first, time);
+            line = CompanionMusicLibrary.recordingsLine();
+            h.assertTrue("150 First".equals(line), "An unchanged recording was opened again: " + line);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 40);
+            CompanionCampfireTests.writeOgg(dir, "300_second.ogg", 30);
+            var tracks = CompanionMusicLibrary.available();
+            h.assertTrue(tracks.size() == 2 && tracks.getFirst().ticks() == 800 && tracks.getLast().ticks() == 600,
+                    "The replaced or the added recording was not read: " + tracks);
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
+        } finally {
+            CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * A recording put into the folder while the game runs still waits to be loaded after a look at the game's resource pack list:
+     * that screen builds the folder's pack anew for its description and its icon, but the sound engine has read nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLookAtTheResourcePacksDoesNotPassForLoadingANewRecording(GameTestHelper h) {
+        Path dir = tempFolder();
+        var location = new PackLocationInfo("aicompanion_music_test", Component.literal("test"), PackSource.BUILT_IN, Optional.empty());
+        var sounds = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "sounds.json");
+        try {
+            CompanionMusicLibrary.readFrom(dir);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 100);
+            // The sound engine asks every pack for its sounds.json, on each resource reload and only then.
+            new CompanionMusicPack(location).getResource(PackType.CLIENT_RESOURCES, sounds);
+            h.assertTrue(!CompanionMusicPack.folderChanged(), "The folder just loaded counts as changed");
+            CompanionCampfireTests.writeOgg(dir, "300_new.ogg", 30);
+            new CompanionMusicPack(location).getMetadataSection(PackMetadataSection.TYPE);
+            new CompanionMusicPack(location).getRootResource("pack.png");
+            h.assertTrue(CompanionMusicPack.folderChanged(), "The new recording passes for loaded after a look at the pack list");
+            new CompanionMusicPack(location).getResource(PackType.CLIENT_RESOURCES, sounds);
+            h.assertTrue(!CompanionMusicPack.folderChanged(), "The new recording was loaded and still counts as new");
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
         } finally {
             CompanionCampfireTests.deleteTree(dir);
         }
