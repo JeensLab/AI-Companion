@@ -689,6 +689,8 @@ public final class CompanionDialogue {
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
                 || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
+        String refused = CompanionStepReport.refusedCrafts(actions, report, CompanionDialogue::summarizeSteps);
+        if (refused != null) return refused;
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
         if (!crafted.isEmpty() && actions.stream().anyMatch(action -> "give_items".equals(action.type()) || "give_wood".equals(action.type())))
             return actions.stream().anyMatch(action -> "equip_item".equals(action.type())) ? "Готово: сделал, своё надел, твоё отдал." : "Готово, сделал и отдал тебе.";

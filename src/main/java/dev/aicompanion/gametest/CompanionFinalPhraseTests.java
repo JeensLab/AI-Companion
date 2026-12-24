@@ -4,13 +4,20 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -21,7 +28,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
-/** What he says at the end of a plan of several steps (ticket 222). */
+/** What he says at the end of a plan of several steps, and what he hands over by a plan of the model (ticket 222). */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFinalPhraseTests {
@@ -102,10 +109,87 @@ public final class CompanionFinalPhraseTests {
         });
     }
 
+    /** «Сделай ещё одну кирку» right after the first is refused as a repeat: he says so, not «Кирка готова». */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aPickaxeRefusedAsARepeatIsNotSaidToBeReady(GameTestHelper h) {
+        Scene s = scene(h, Items.IRON_INGOT, 6, Items.STICK, 4);
+        var one = CompanionPlanRequirements.apply("сделай железную кирку", reply("craft_item iron_pickaxe 1")).actions();
+        var more = CompanionPlanRequirements.apply("сделай ещё одну железную кирку", reply("craft_item iron_pickaxe 1")).actions();
+        var played = play(h, s.c(), one).thenCompose(first -> play(h, s.c(), more));
+        h.succeedWhen(() -> {
+            ends(h, s, played, Items.IRON_PICKAXE, 1, 0);
+            String said = CompanionDialogue.summarize(more, played.join().report());
+            h.assertTrue(said.contains("только что сделал") && said.contains("не делаю") && !said.contains("готова"), "Said: " + said);
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void whatElseThePlanDidIsSaidWithTheRefusal(GameTestHelper h) {
+        String again = "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже.", pickaxe = "«" + name("stone_pickaxe") + again,
+                sword = "Скрафтил 1 " + name("stone_sword") + ".", both = "«" + name("stone_pickaxe") + "», «" + name("stone_axe") + "» я только что сделал, они у меня. Ещё раз не делаю";
+        says(h, plan("craft_item stone_pickaxe 1", "craft_item stone_sword 1"), pickaxe + "\n" + sword, "Меч готов. " + pickaxe);
+        says(h, plan("craft_item stone_pickaxe 1", "give_items cobblestone 5"), pickaxe + "\nБросил тебе 5 «Булыжник» — подбери у ног.", "Бросил тебе 5 «Булыжник» — подбери у ног. " + pickaxe);
+        String said = CompanionDialogue.summarize(plan("craft_item stone_pickaxe 1", "craft_item stone_axe 1", "equip_item stone_axe 1"),
+                pickaxe + "\n" + pickaxe.replace(name("stone_pickaxe"), name("stone_axe")) + "\nУже экипирован: " + name("stone_axe"));
+        h.assertTrue(said.startsWith(both), "Said: " + said);
+        h.succeed();
+    }
+
+    /** «Себе», then «мне» by the model's plan: the hand-over added to it is of a new pickaxe, his own stays with him. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aPickaxeForThePlayerByTheModelsPlanIsANewOne(GameTestHelper h) {
+        oneEach(h, Items.IRON_PICKAXE, "сделай мне железную кирку", reply("craft_item iron_pickaxe 1"), Items.IRON_INGOT, 6, Items.STICK, 4);
+    }
+
+    /** The model's own hand-over, in words that name no craft, and of a thing that is no tool. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aShieldTheModelHandsOverIsANewOne(GameTestHelper h) {
+        oneEach(h, Items.SHIELD, "мне нужен ещё один щит", reply("craft_item shield 1", "give_items shield 1"), Items.IRON_INGOT, 2, Items.OAK_PLANKS, 12);
+    }
+
+    @GameTest(template = "empty")
+    public static void onlyWhatThePlanMakesBeforeItIsHandedOverAsNew(GameTestHelper h) {
+        for (String[] order : new String[][]{
+                {"сделай себе и мне каменную кирку", "for_player", "craft_item stone_pickaxe 1"},
+                {"сделай железный меч и отдай мне", "for_player", "craft_item iron_sword 1", "give_items iron_sword 1"},
+                {"отдай мне свою кирку и сделай себе новую", "auto", "give_items iron_pickaxe 1", "craft_item iron_pickaxe 1"},
+                {"дай мне железную кирку", "auto", "give_items iron_pickaxe 1"},
+                {"сделай меч и отдай мне 3 меча", "auto", "craft_item iron_sword 1", "give_items iron_sword 3"},
+                {"сделай меч и отдай мне все мечи", "auto", "craft_item iron_sword 1", "give_items iron_sword 0"},
+                {"сделай доски и сундук, дай мне 4 доски", "auto", "craft_item oak_planks 12", "craft_item chest 1", "give_items oak_planks 4"}}) {
+            var steps = CompanionPlanRequirements.apply(order[0], reply(java.util.Arrays.copyOfRange(order, 2, order.length))).actions();
+            var gives = steps.stream().filter(step -> step.type().equals("give_items")).map(PlannedAction::slot).toList();
+            h.assertTrue(gives.equals(List.of(order[1])), "«" + order[0] + "»: " + steps);
+        }
+        h.succeed();
+    }
+
+    /** One of the thing for himself, then the player's order: one stays, one new is given. */
+    private static void oneEach(GameTestHelper h, Item made, String phrase, CompanionReply model, Item part, int parts, Item other, int others) {
+        Scene s = scene(h, part, parts, other, others);
+        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(made).getPath();
+        var order = CompanionPlanRequirements.apply(phrase, model).actions();
+        var played = play(h, s.c(), plan("craft_item " + id + " 1")).thenCompose(own -> play(h, s.c(), order));
+        h.succeedWhen(() -> {
+            ends(h, s, played, made, 1, 1);
+            says(h, order, played.join().report(), "Готово, сделал и отдал тебе.");
+        });
+    }
+
+    private static void ends(GameTestHelper h, Scene s, CompletableFuture<CompanionPlanRunner.Outcome> played, Item made, int kept, int given) {
+        h.assertTrue(played.isDone() && !played.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+        int got = Stream.concat(s.owner().getInventory().items.stream(), h.getLevel().getEntitiesOfClass(ItemEntity.class, s.owner().getBoundingBox().inflate(6)).stream()
+                .map(ItemEntity::getItem)).filter(stack -> stack.is(made)).mapToInt(ItemStack::getCount).sum();
+        h.assertTrue(CompanionMineAllTests.count(s.c(), made) == kept && got == given, "He has " + CompanionMineAllTests.count(s.c(), made) + " of " + kept
+                + ", the player got " + got + " of " + given + ": " + played.join().report());
+    }
+
     private static void says(GameTestHelper h, List<PlannedAction> steps, String report, String expected) {
         String said = CompanionDialogue.summarize(steps, report);
         h.assertTrue(expected.equals(said), "Said: " + said + " | " + report);
     }
+
+    private static String name(String item) { return new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.withDefaultNamespace(item))).getHoverName().getString(); }
 
     /** Steps as the model writes them («action item count», the item without «minecraft:»), through its codec. */
     private static List<PlannedAction> plan(String... steps) {
@@ -113,7 +197,27 @@ public final class CompanionFinalPhraseTests {
                 + (part.length < 3 ? "" : ",\"item\":\"minecraft:" + part[1] + "\"") + "}").collect(java.util.stream.Collectors.joining(",", "[", "]"))));
     }
 
+    private static CompanionReply reply(String... steps) { return new CompanionReply("", plan(steps)); }
+
     private static CompletableFuture<CompanionPlanRunner.Outcome> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> steps) {
         return CompanionPlanRunner.run(steps, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-final-phrase", () -> false));
+    }
+
+    private record Scene(CompanionEntity c, ServerPlayer owner) { }
+
+    /** He at a workbench with the parts in his bag, the player two blocks away. */
+    private static Scene scene(GameTestHelper h, Item part, int parts, Item other, int others) {
+        for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        h.setBlock(new BlockPos(5, 1, 6), Blocks.CRAFTING_TABLE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new BlockPos(4, 1, 4));
+        ServerPlayer owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(6, 1, 4));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setItem(0, new ItemStack(part, parts));
+        c.setItem(1, new ItemStack(other, others));
+        return new Scene(c, owner);
     }
 }

@@ -3,10 +3,14 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionGame;
 import dev.aicompanion.entity.CompanionOre;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -20,6 +24,8 @@ final class CompanionStepReport {
     /** «Добыл 16 блоков «железная руда»», «Добыл 5 из 8 блоков «железная руда»», «выпало 8 кремня», «Выпало 3 из 8 кремня». */
     private static final Pattern DUG = Pattern.compile("(?iu)(?:добыл|выпало) (\\d+)(?: из (\\d+))? (?:блок\\p{L}* «([^»]+)»|кремня)");
     private static final String FLINT = "кремня";
+    /** The line of a craft refused as a repeat (CompanionEntity.alreadyMade). */
+    private static final Pattern REPEAT = Pattern.compile("^«([^»]+)» я только что сделал");
 
     private CompanionStepReport() { }
 
@@ -71,4 +77,22 @@ final class CompanionStepReport {
     }
 
     private static int sum(Stream<MatchResult> lines) { return lines.mapToInt(line -> Integer.parseInt(line.group(1))).sum(); }
+
+    /**
+     * «Сделай ещё одну кирку» right after the first is refused, yet its step counts as done, so that a longer plan goes on with the one he has.
+     * What the other steps did is told by {@code tell}, then the refusal: nothing was made. Null when no craft was refused.
+     */
+    static String refusedCrafts(List<PlannedAction> actions, String report, BiFunction<List<PlannedAction>, String, String> tell) {
+        Set<String> names = new LinkedHashSet<>();
+        List<String> refusals = new ArrayList<>(), others = new ArrayList<>();
+        for (String line : report.split("\n")) {
+            var refused = REPEAT.matcher(line);
+            if (refused.find()) { names.add(refused.group(1)); refusals.add(line); } else others.add(line);
+        }
+        if (names.isEmpty()) return null;
+        var rest = actions.stream().filter(step -> !"craft_item".equals(step.type()) || !names.contains(CompanionDialogue.itemName(step.item()))).toList();
+        String refusal = names.size() == 1 ? refusals.getFirst() : names.stream().map(name -> "«" + name + "»").collect(Collectors.joining(", "))
+                + " я только что сделал, они у меня. Ещё раз не делаю — если нужны вторые, попроси отдельно чуть позже.";
+        return (tell.apply(rest, String.join("\n", others)) + " " + CompanionDialogue.speakable(refusal)).strip();
+    }
 }
