@@ -64,7 +64,9 @@ final class CompanionPickingSearch {
      */
     static Set<Block> ownBlocks(ServerLevel level, Item item) {
         Set<Block> blocks = new HashSet<>();
-        for (CompanionPickable.Source source : CompanionPickable.identity(level, item)) blocks.add(source.block());
+        // Stone dug by name (a player's path of granite) stays his: its own record keeps it, never the target exemption.
+        for (CompanionPickable.Source source : CompanionPickable.identity(level, item))
+            if (!CompanionPickable.stone(source.block())) blocks.add(source.block());
         for (CompanionPickable.Source source : CompanionPickable.storage(level, item)) blocks.add(source.block());
         return blocks;
     }

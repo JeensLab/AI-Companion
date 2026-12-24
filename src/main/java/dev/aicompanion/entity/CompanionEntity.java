@@ -1000,6 +1000,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void beginObtain(String item) { bag.beginObtain(item); }
     public void beginObtain(String item, boolean newOnly) { bag.beginObtain(item, newOnly); }
     public void beginObtain(String item, boolean newOnly, boolean keepBaseline) { bag.beginObtain(item, newOnly, keepBaseline); }
+    public void endObtain(String item) { bag.endObtain(item); }
     /** Whether an obtain order for the item has a starting count recorded: an interrupted order resumes with it. */
     public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */

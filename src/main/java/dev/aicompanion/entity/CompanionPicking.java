@@ -638,7 +638,7 @@ public final class CompanionPicking {
         int got = got();
         if (got >= wanted) { end(true, "Собрал: «" + name() + "», " + got + " шт."); return; }
         if (due >= wanted) { down(); collect(level, got); return; }
-        Predicate<BlockPos> site = kept(c, level);
+        Predicate<BlockPos> site = item == null ? kept(c, level) : CompanionPickingSearch.keptUnlessOwn(c, level, item);
         if (target != null && (gives(sources, level.getBlockState(target)) == 0 || !takes(level, target, site) || lavaBeside(level, target))) release();
         if (target == null) {
             boolean dug = soilAbout(level);

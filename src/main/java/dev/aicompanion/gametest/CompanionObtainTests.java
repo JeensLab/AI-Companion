@@ -22,6 +22,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -502,6 +503,140 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** Review 6481785237 (1): one baseline for the whole split order: 70 is seventy new, never 64 + 70. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void seventyBlocksOfStoneAreSeventyCobblestone(GameTestHelper h) {
+        bigOrderOfCobblestone(h, Blocks.STONE, 70);
+    }
+
+    /** Review 6481785237 (1): the second split target of 128 is 128 in all, never 64 + 128. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void aHundredAndTwentyEightStoneBlocksAreOneHundredTwentyEight(GameTestHelper h) {
+        bigOrderOfCobblestone(h, Blocks.STONE, 128);
+    }
+
+    /** Review 6481785237 (4): the search promises 24 standing blocks at a time; a bag that grew is progress, not «ничего не прибавилось». */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void aHundredAndTwentyEightStandingCobblestoneBlocksAreCountedByTheBag(GameTestHelper h) {
+        bigOrderOfCobblestone(h, Blocks.COBBLESTONE, 128);
+    }
+
+    private static void bigOrderOfCobblestone(GameTestHelper h, Block block, int count) {
+        ground(h);
+        stoneRows(h, block);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":" + count + "}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == count, "Order " + count + " ended with " + count(companion, Items.COBBLESTONE) + ": " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 6481785237 (1): one starting count and mode even across stop and resume of an order above 64. */
+    @GameTest(template = "empty", timeoutTicks = 8000)
+    public static void aStoppedSeventyBlockOrderEndsWithSeventy(GameTestHelper h) {
+        ground(h);
+        stoneRows(h, Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        CompanionParkLink link = CompanionMultitaskSupport.link(h, companion);
+        link.submit(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":70}]")),
+                "gametest-obtain-seventy-stop", () -> false);
+        long[] at = {-1, -1};
+        var resumed = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        h.onEachTick(() -> {
+            if (at[0] < 0 && count(companion, Items.COBBLESTONE) >= 20) {
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-obtain-seventy-stay", () -> false);
+                at[0] = h.getTick();
+            } else if (at[0] >= 0 && at[1] < 0 && h.getTick() - at[0] >= 40) {
+                resumed.set(link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-obtain-seventy-resume", () -> false));
+                at[1] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(at[1] >= 0 && resumed.get() != null && resumed.get().isDone(), "The resumed order is not done: " + companion.getLastTaskResult());
+            String report = resumed.get().join();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 70, "A stopped split order ended with " + count(companion, Items.COBBLESTONE) + ": " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+            link.close();
+        });
+    }
+
+    /** Review 6481785237 (2): a block of the ordered item itself is taken by plan and picking alike, even on the player's site. */
+    @GameTest(template = "empty", timeoutTicks = 2000)
+    public static void planksOfAPlayersWallAreTakenWhenNoTreeIsAbout(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        placedByPlayer(h, companion, new BlockPos(13, GROUND + 1, 15), Blocks.CHEST);
+        placedByPlayer(h, companion, new BlockPos(17, GROUND + 1, 14), Blocks.OAK_PLANKS);
+        placedByPlayer(h, companion, new BlockPos(18, GROUND + 1, 14), Blocks.OAK_PLANKS);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_planks\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_PLANKS) == 2, "Not two planks: " + count(companion, Items.OAK_PLANKS) + ", " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 6481785237 (2, 5): a player's wall of planks is not broken while there are trees to saw. */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void planksOfTheWoodAreSawedBeforeAPlayersPlankWall(GameTestHelper h) {
+        planksComeFromWoodNotWall(h, true);
+    }
+
+    /** The same for a wall no player placed: a house built before the companion was called is no source of planks. */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void planksOfTheWoodAreSawedBeforeAForeignPlankWall(GameTestHelper h) {
+        planksComeFromWoodNotWall(h, false);
+    }
+
+    private static void planksComeFromWoodNotWall(GameTestHelper h, boolean playerPlaced) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        BlockPos chest = new BlockPos(23, GROUND + 1, 20);
+        List<BlockPos> wall = new java.util.ArrayList<>();
+        for (int x = 18; x <= 29; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) wall.add(new BlockPos(x, y, 22));
+        if (playerPlaced) placedByPlayer(h, companion, chest, Blocks.CHEST); else h.setBlock(chest, Blocks.CHEST);
+        for (BlockPos cell : wall) if (playerPlaced) placedByPlayer(h, companion, cell, Blocks.OAK_PLANKS); else h.setBlock(cell, Blocks.OAK_PLANKS);
+        for (BlockPos tree : List.of(new BlockPos(8, GROUND + 1, 6), new BlockPos(11, GROUND + 1, 5),
+                new BlockPos(14, GROUND + 1, 5), new BlockPos(17, GROUND + 1, 5), new BlockPos(20, GROUND + 1, 6),
+                new BlockPos(12, GROUND + 1, 8), new BlockPos(10, GROUND + 1, 9), new BlockPos(8, GROUND + 1, 10)))
+            h.setBlock(tree, Blocks.OAK_LOG);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_planks\",\"count\":16}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.OAK_PLANKS) >= 16, "Not sixteen planks: " + count(companion, Items.OAK_PLANKS) + ", " + report);
+            for (BlockPos cell : wall) h.assertBlockPresent(Blocks.OAK_PLANKS, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 6481785237 (3): without Silk Touch the standing glass block is not gathered; sand is smelted as on main. */
+    @GameTest(template = "empty", timeoutTicks = 2000)
+    public static void glassIsSmeltedWithoutSilkTouch(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        BlockPos glass = new BlockPos(15, GROUND + 1, 16);
+        h.setBlock(glass, Blocks.GLASS);
+        companion.setItem(0, new ItemStack(Items.FURNACE, 1));
+        companion.setItem(1, new ItemStack(Items.COAL, 2));
+        companion.setItem(2, new ItemStack(Items.SAND, 2));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:glass\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.GLASS) == 1, "Not one glass: " + count(companion, Items.GLASS) + ", " + report);
+            h.assertBlockPresent(Blocks.GLASS, glass);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     private static int indexOf(CompanionObtain.Plan plan, String type, String item) {
         for (int i = 0; i < plan.steps().size(); i++) if (plan.steps().get(i).type().equals(type) && plan.steps().get(i).item().equals(item)) return i;
         return -1;
@@ -516,6 +651,19 @@ public final class CompanionObtainTests {
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> runGoal(GameTestHelper h, CompanionEntity companion, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
         return CompanionPlanRunner.run(plan, CompanionServerPlanPort.forGoal(h.getLevel().getServer(), companion.getOwnerId(), "gametest-obtain-goal", () -> false));
+    }
+
+    private static void stoneRows(GameTestHelper h, Block block) {
+        for (int row = 0; row < 4; row++) for (int x = 4; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++)
+            h.setBlock(new BlockPos(x, y, 18 + row * 4), block);
+    }
+
+    private static void placedByPlayer(GameTestHelper h, CompanionEntity c, BlockPos cell, Block block) {
+        h.setBlock(cell, block);
+        var player = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)),
+                Blocks.GRASS_BLOCK.defaultBlockState(), player));
     }
 
     private static void ground(GameTestHelper h) {

@@ -237,12 +237,21 @@ public final class CompanionObtain {
         // drops it, is taken as it lies.
         boolean asItself = !CompanionPickable.identity(level, item).isEmpty();
         boolean blockItself = asItself || !CompanionPickable.sources(level, item).isEmpty();
+        // Planks are sawed from wood as on main: a player's wall of planks is not broken while trees are about to cut.
+        if (lying != null && (lying.some() || lying.pending()) && blockItself && asItself && new ItemStack(item).is(ItemTags.PLANKS)) {
+            Saved saved = planner.save();
+            boolean crafted = planner.need(key(item), count, 1)
+                    && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64);
+            if (crafted && planner.woodAbout()) return new Plan(List.copyOf(merged(planner.steps)), null);
+            planner.restore(saved);
+        }
         // A block that IS the item gives one of it per block, so the blocks that stand are the whole promise: they are taken
         // up to the count asked, and the promise is what stands (CompanionServerPlanPort) — the recipe of another material is
         // never asked for the part the world cannot give. A block that only DROPS the item (a snow layer, an ore) may give
         // more per block than the search's least count, so there the gather takes the whole count and reports what it got
         // («Собрал 1 из 3», as the chain's own pick does).
-        if (lying != null && (lying.some() || lying.pending()) && blockItself && (asItself || lying.count() >= count || lying.pending())) {
+        boolean silkReady = !planner.silked(item) || CompanionObtainRecipes.carriesSilk(planner, item);
+        if (lying != null && (lying.some() || lying.pending()) && blockItself && silkReady && (asItself || lying.count() >= count || lying.pending())) {
             // What the order still lacks is taken: the blocks that stand, less what the bag already holds, but never none —
             // a block that stands is taken even where the bag meets a count that was not said (the owner, 28.11).
             int standing = lying.some() ? lying.count() : count;
@@ -597,8 +606,21 @@ public final class CompanionObtain {
     record Storage(Item block, int yield) { }
 
 
+    /** Whether the wood a craft chain asks for is really about him (the chain otherwise only promises a tree). */
+    private boolean woodAbout() {
+        if (grows == null) return true;
+        for (Step step : steps) if ("gather_wood".equals(step.type()) && step.item() != null && !step.item().isBlank()) {
+            var log = ResourceLocation.tryParse(step.item());
+            var kind = log == null ? null : BuiltInRegistries.ITEM.getOptional(log).orElse(null);
+            if (kind != null && !about(kind)) return false;
+        }
+        return true;
+    }
+
     /** gather_block with the tool the block wants: his shears, pickaxe or shovel, else one made by the whole chain first. */
     boolean gather(Item item, String key, int count, int depth) {
+        if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item))
+            return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
         return (!CompanionPickable.shorn(level, item) || hasShears() || need("minecraft:shears", 1, depth + 1))
                 && (!CompanionPickable.mined(level, item) || hasPickaxe() || need("minecraft:wooden_pickaxe", 1, depth + 1))
                 && (!CompanionPickable.shoveled(level, item) || hasShovel() || need("minecraft:wooden_shovel", 1, depth + 1)) && addSplit("gather_block", key, count, 64);
@@ -646,9 +668,10 @@ public final class CompanionObtain {
 
     boolean hasShovel() { return hasTool(ItemTags.SHOVELS); }
 
-    /** Whether every block that gives the item gives it only to Silk Touch (a coral, its fan, a live coral block). */
+    /** Whether every block that gives the item gives it only to Silk Touch (a coral, its fan, a live coral block, glass). */
     boolean silked(Item item) {
-        List<CompanionPickable.Source> all = CompanionPickable.sources(level, item);
+        List<CompanionPickable.Source> all = new ArrayList<>(CompanionPickable.sources(level, item));
+        all.addAll(CompanionPickable.identity(level, item));
         return !all.isEmpty() && all.stream().allMatch(CompanionPickable.Source::silk);
     }
 

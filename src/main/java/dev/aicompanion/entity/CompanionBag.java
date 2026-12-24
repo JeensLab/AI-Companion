@@ -218,6 +218,9 @@ final class CompanionBag {
         obtainBaselines.put(id, id.startsWith("#") ? groupCarried(id) : carriedCount(id));
     }
 
+    /** The obtain order for this item is over: its starting count is no longer kept. */
+    public void endObtain(String item) { obtainBaselines.remove(item == null ? "" : item.trim()); }
+
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
      * kind order («добудь калитку» takes one gate of the tag) is counted as the kind: the order asked for one more of it, and
@@ -377,7 +380,6 @@ final class CompanionBag {
         String name = new ItemStack(wanted).getHoverName().getString();
         decide(item, count, have, name);
         if (have >= count) {
-            obtainBaselines.remove(item);
             return CompanionActionResult.ok("Готово: «" + name + "» у меня, " + total + " шт.");
         }
         return CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");

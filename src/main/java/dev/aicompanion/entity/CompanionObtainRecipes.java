@@ -221,10 +221,12 @@ final class CompanionObtainRecipes {
 
     /** Whether he carries a tool with Silk Touch that takes one of the blocks giving the item as it stands (silk is never made). */
     static boolean carriesSilk(CompanionObtain planner, Item item) {
+        java.util.List<CompanionPickable.Source> all = new java.util.ArrayList<>(CompanionPickable.sources(planner.level, item));
+        all.addAll(CompanionPickable.identity(planner.level, item));
         for (ItemStack stack : planner.carried) {
             if (stack.isEmpty() || !planner.his.test(stack) || net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
                     planner.level.registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), stack) <= 0) continue;
-            for (CompanionPickable.Source source : CompanionPickable.sources(planner.level, item)) {
+            for (CompanionPickable.Source source : all) {
                 var state = source.block().defaultBlockState();
                 if (!state.requiresCorrectToolForDrops() || stack.isCorrectToolForDrops(state)) return true;
             }

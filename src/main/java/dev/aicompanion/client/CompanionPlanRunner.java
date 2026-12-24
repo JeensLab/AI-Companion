@@ -79,6 +79,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
             return beginObtain(action, newOnly).thenApply(unused -> newOnly);
         }
+        /** The obtain order for this item is over: its starting count is no longer kept. */
+        default void endObtain(String item) { }
         /** A long goal's top-up or a shortage insert: obtain_item counts what he should hold in all, not only what it brings. */
         default boolean wholeBagObtains() { return false; }
         /** True when the queue lets this plan's long smelt park; a port without a queue never parks, so everything stands at the furnace as before. */
@@ -144,6 +146,7 @@ public final class CompanionPlanRunner {
     private static CompletableFuture<Integer> step(Run run, int index, PlannedAction action, boolean retried) {
         // The step as it runs now (a retry asks only for what is left): the rest of a cancel starts with it.
         if (action != null) { run.running = action; run.runningAt = index; }
+        if (action != null && run.obtain == null && !"obtain_item".equals(action.type())) run.lastObtain = null;
         // The first step that needs the product of the parked batch, or the end of the plan, waits for it and collects it.
         if (settleFirst(run, index, action))
             return settle(run, false).thenCompose(goesOn -> {
@@ -178,12 +181,14 @@ public final class CompanionPlanRunner {
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
             boolean first = run.obtain == null;
-            boolean requested = first
-                    ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
+            boolean continuing = first && run.lastObtain != null && run.lastObtain.item() != null
+                    && run.lastObtain.item().equals(action.item()) && action.count() > run.lastObtain.count();
+            boolean requested = continuing ? !run.obtainTotal
+                    : first ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
                     : !run.obtainTotal;
-            boolean resumed = first && action.interrupted();
+            boolean resumed = first && (action.interrupted() || continuing);
             return port.beginObtain(action, requested, resumed).thenCompose(newOnly -> {
-                if (first) { run.obtainTotal = !newOnly; run.obtainTotalPending = false; }
+                if (first) { run.obtainTotal = !newOnly; run.obtainTotalPending = false; run.obtainBag = null; }
                 return port.expand(action, newOnly).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_planned", "step", number, "action", action, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) {
@@ -198,7 +203,10 @@ public final class CompanionPlanRunner {
             run.plan.addAll(index, expansion.steps());
             run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
             run.gathered.clear();
-            return step(run, index, run.plan.get(index), false);
+            return port.carried(action.item()).thenCompose(have -> {
+                run.obtainBag = have;
+                return step(run, index, run.plan.get(index), false);
+            });
                 });
             });
         }
@@ -338,7 +346,15 @@ public final class CompanionPlanRunner {
                     run.reports.add(result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
-                        else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }
+                        else {
+                            PlannedAction finished = run.obtain;
+                            PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
+                            boolean split = finished != null && next != null && "obtain_item".equals(next.type())
+                                    && finished.item() != null && finished.item().equals(next.item()) && next.count() > finished.count();
+                            run.obtain = null; run.gathered.clear(); run.craftRequested = null;
+                            run.lastObtain = split ? finished : null;
+                            if (!split && finished != null) port.endObtain(finished.item());
+                        }
                     }
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
                 }
@@ -389,6 +405,12 @@ public final class CompanionPlanRunner {
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
         // The interrupted step as it ran: a retry asks only for what is left of it.
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
+        if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
+            PlannedAction next = tail.getFirst();
+            if ("obtain_item".equals(next.type()) && run.lastObtain.item() != null && run.lastObtain.item().equals(next.item())
+                    && next.count() > run.lastObtain.count()) tail.set(0, next.asInterrupted());
+        }
         rest.addAll(tail);
         run.rest = List.copyOf(rest);
     }
@@ -474,12 +496,17 @@ public final class CompanionPlanRunner {
         String message = run.lastMessage;
         rememberHelp(run, message);
         run.before = null;
-        return port.expand(run.obtain, !run.obtainTotal).thenCompose(expansion -> {
-            CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
+        PlannedAction obtain = run.obtain;
+        String item = obtain.item();
+        return port.expand(obtain, !run.obtainTotal).thenCompose(expansion -> port.carried(item).thenCompose(have -> {
+            CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
-            // The same steps as before the one that just ran: it gained nothing, success or not. One such step may be chance (a cow that
-            // dropped no leather); the same twice in a row is given up, with the failure's own message or, if both succeeded, a reason of ours.
-            if (before != null && before.equals(expansion.steps())) {
+            // The same steps as before the one that just ran and nothing more in the bag: it gained nothing, success or not. One such step
+            // may be chance (a cow that dropped no leather); the same twice in a row is given up, with the failure's own message or, if
+            // both succeeded, a reason of ours. A bag that grew is progress even when the next step asks the same 24 again.
+            boolean gained = run.obtainBag != null && have > run.obtainBag;
+            run.obtainBag = have;
+            if (before != null && before.equals(expansion.steps()) && !gained) {
                 if (failed) run.noGainFailure = message;
                 if (++run.noGain >= NO_GAIN_LIMIT) return giveUpObtain(run, index, run.noGainFailure != null ? run.noGainFailure : "Два раза подряд ничего не прибавилось.");
             } else { run.noGain = 0; run.noGainFailure = null; }
@@ -489,7 +516,7 @@ public final class CompanionPlanRunner {
             run.plan.addAll(index, expansion.steps());
             run.obtainEnd = index + expansion.steps().size();
             return step(run, index, run.plan.get(index), false);
-        });
+        }));
     }
 
     /**
@@ -511,6 +538,8 @@ public final class CompanionPlanRunner {
                     .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
         PlannedAction obtain = run.obtain;
+        run.lastObtain = null;
+        if (obtain != null) run.port.endObtain(obtain.item());
         // A fish order short of its rod speaks the shortage itself, whatever kept the rod from being made. Read before builtAfter is cleared below.
         boolean rodShortage = obtain != null && run.builtBecause != null && run.builtAfter != null && "fish".equals(run.builtAfter.type())
                 && obtain.item() != null && obtain.item().equals(run.builtFor);
@@ -649,6 +678,10 @@ public final class CompanionPlanRunner {
         PlannedAction obtain;
         /** Whether the running obtain counts the whole bag (a shortage insert, a craft turned into «get», a long goal's top-up). */
         boolean obtainTotal, obtainTotalPending;
+        /** The obtain_item root whose chain just finished: a split order's cumulative next step continues its count. */
+        PlannedAction lastObtain;
+        /** How many of the obtain item were in the bag when the running chain was last planned: progress is the bag, not the step list. */
+        Integer obtainBag;
         /** The lines of a leaf order's partial gathers, kept for the report in case the replan gives the order up. */
         final List<String> gathered = new ArrayList<>();
         /** The unfinished steps before the step that ran last, whether it failed, and its message. */
