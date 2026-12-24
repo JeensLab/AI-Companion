@@ -112,7 +112,10 @@ final class CompanionSiteClearing {
         return false;
     }
 
-    /** Why the block at {@code pos} is not his to break, in words for the player; null for air and for what he may dig out. */
+    /**
+     * Why the block at {@code pos} is not his to break, in words for the player; null for air and for what he may dig out. Snow asks for no
+     * shovel: it comes off by hand in a second, only the snowballs are lost.
+     */
     String obstruction(ServerLevel level, BlockPos pos) { return obstruction(level, pos, playerSites(level)); }
     String obstruction(ServerLevel level, BlockPos pos, Predicate<BlockPos> players) {
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || level.isOutsideBuildHeight(pos))
@@ -123,7 +126,7 @@ final class CompanionSiteClearing {
                 : level.getBlockEntity(pos) != null ? "это не моё, ломать не буду."
                 : state.getDestroySpeed(level, pos) < 0 ? "его не сломать."
                 : !natural(state) || state.is(BlockTags.LOGS) && (players.test(pos) || builtLog(level, pos)) ? "это не выросло само, похоже на постройку игрока; ломать не буду."
-                : state.requiresCorrectToolForDrops() && !hasTool(state) ? "мне нечем его сломать, нужен подходящий инструмент."
+                : state.requiresCorrectToolForDrops() && !state.is(BlockTags.SNOW) && !hasTool(state) ? "мне нечем его сломать, нужен подходящий инструмент."
                 : null;
         return why == null ? null : "Мешает «" + state.getBlock().getName().getString() + "» на " + pos.toShortString() + ": " + why + FREE_IT;
     }

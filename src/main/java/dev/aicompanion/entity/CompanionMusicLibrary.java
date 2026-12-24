@@ -12,6 +12,8 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -507,11 +509,33 @@ public final class CompanionMusicLibrary {
         return candidate;
     }
 
+    /** The length read from a file, and the size and the time the file had then. */
+    private record Length(long size, FileTime time, int ticks) { }
+
+    /** The lengths already read, by file: the folder is scanned for every message to the model, on the thread that draws the game. */
+    private static final java.util.Map<Path, Length> LENGTHS = new java.util.concurrent.ConcurrentHashMap<>();
+
     /**
      * The length of an Ogg Vorbis recording in ticks, read from its identification header (sample rate) and its last page (granule
-     * position, the samples played); -1 when the file is not readable Ogg Vorbis.
+     * position, the samples played); -1 when the file is not readable Ogg Vorbis. A file is opened again only when its size or its
+     * time has changed.
      */
     public static int ticks(Path file) {
+        try {
+            BasicFileAttributes now = Files.readAttributes(file, BasicFileAttributes.class);
+            Length known = LENGTHS.get(file);
+            if (known == null || known.size() != now.size() || !known.time().equals(now.lastModifiedTime())) {
+                known = new Length(now.size(), now.lastModifiedTime(), readTicks(file));
+                LENGTHS.put(file, known);
+            }
+            return known.ticks();
+        } catch (IOException error) {
+            // Not remembered: a file another program holds now is tried again on the next scan.
+            return -1;
+        }
+    }
+
+    private static int readTicks(Path file) throws IOException {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
             long size = channel.size();
             if (size < 64) return -1;
@@ -521,8 +545,6 @@ public final class CompanionMusicLibrary {
             ByteBuffer tail = ByteBuffer.allocate(tailLength);
             readFully(channel, tail, size - tailLength);
             return ticks(head.array(), tail.array());
-        } catch (IOException error) {
-            return -1;
         }
     }
 

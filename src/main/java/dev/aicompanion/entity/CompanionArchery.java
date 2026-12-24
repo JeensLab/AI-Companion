@@ -32,7 +32,7 @@ final class CompanionArchery {
     /** A full draw of a player's bow. */
     private static final int DRAW_TICKS = 20, BETWEEN_SHOTS = 6;
     /** Inside this the sword comes out; back to the bow only from farther off, so the two do not change hands at one distance. */
-    private static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
+    static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
     private static final double FARTHEST = 32, WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
@@ -198,7 +198,7 @@ final class CompanionArchery {
     static final class BowAttackGoal extends Goal {
         final CompanionEntity c;
         BowAttackGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.archery.wants(c.getTarget()) && !c.work.hunting.retreats(); }
+        @Override public boolean canUse() { return c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && !c.combat.danger.retreats(false); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.selectWeaponForCombat(); }

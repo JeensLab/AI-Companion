@@ -36,6 +36,9 @@ public final class MicrophoneRecorder {
         return result;
     }
 
+    /** The key is held and the microphone listens; one that did not open is not a recording. */
+    static synchronized boolean recording() { return activeRecording != null && !activeRecording.isDone(); }
+
     /** Ends the held recording; it completes after its tail. A new press may start the next one meanwhile. */
     public static synchronized CompletableFuture<byte[]> stop() {
         if (activeRecording == null) return CompletableFuture.completedFuture(new byte[0]);
