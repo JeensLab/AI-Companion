@@ -259,11 +259,15 @@ final class CompanionCombat {
     static final class HitBackGoal extends net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal {
         final CompanionEntity c;
         HitBackGoal(CompanionEntity c) { super(c); this.c = c; }
-        @Override public boolean canUse() { return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()); }
-        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159). */
+        /** A snow golem's stray snowball is no attack: whoever is no monster is hit back only while it goes for him or the player, as his own dog does (CompanionPetBonds). */
+        @Override public boolean canUse() {
+            return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob())
+                    && (c.getLastHurtByMob() instanceof net.minecraft.world.entity.monster.Enemy || c.combat.provokes(c.getLastHurtByMob()));
+        }
+        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe)) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe))) && super.canContinueToUse();
         }
     }
 
@@ -289,7 +293,7 @@ final class CompanionCombat {
         @Override public boolean canContinueToUse() {
             var player = c.getOwnerPlayer();
             return player != null && attacker != null && attacker.isAlive() && c.getTarget() == attacker
-                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker);
+                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker) && !c.combat.kept(attacker);
         }
         @Override public void stop() { if (c.getTarget() == attacker) c.setTarget(null); attacker = null; c.combat.defended = null; }
     }
@@ -313,8 +317,20 @@ final class CompanionCombat {
         if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) return false;
         // Nobody but a player hurts the dragon (EnderDragon.hurt): a blade of his is spent for nothing. His arrows and its crystals are CompanionEndCrystals.
         if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) return false;
-        if (wakesLava(entity)) return false;
+        if (wakesLava(entity) || kept(entity)) return false;
         return !neutral(entity) || provoked;
+    }
+
+    /**
+     * Somebody's monster: a zombie villager being cured, or held in a boat or a cart for it, and one with a name tag. In its cell it is after the
+     * player all the same, so a target is no attack: only a named one that has struck him or the player is answered.
+     */
+    boolean kept(LivingEntity entity) {
+        if (entity instanceof net.minecraft.world.entity.monster.ZombieVillager villager && (villager.isConverting() || villager.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS)
+                || villager.getVehicle() instanceof net.minecraft.world.entity.vehicle.VehicleEntity)) return true;
+        if (!entity.hasCustomName() || entity == c.getLastHurtByMob()) return false;
+        ServerPlayer player = c.getOwnerPlayer();
+        return player == null || entity != player.getLastHurtByMob();
     }
 
     /** Endermen, (zombified) piglins and spiders: fought, and named as a foe (CompanionFoeSight), only once they attack. */
@@ -325,10 +341,10 @@ final class CompanionCombat {
 
     /**
      * An enderman or a zombified piglin angry at nobody and set on neither him nor the owner: no danger to put his deed off for, as he
-     * would not fight it either (PEACE). A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
+     * would not fight it either (PEACE); nor is somebody's monster. A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
      */
     boolean calm(LivingEntity entity) {
-        return (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
+        return kept(entity) || (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
                 && ((net.minecraft.world.entity.NeutralMob) entity).getPersistentAngerTarget() == null && !provokes(entity);
     }
 

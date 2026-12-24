@@ -769,7 +769,7 @@ public final class CompanionDialogue {
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))
                 && (last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED) || !CompanionStepReport.hunted(last).isEmpty())) {
             String got = CompanionStepReport.hunted(report);
-            String why = last.contains("детёныш") ? "остальные — детёныши"
+            String why = last.contains(dev.aicompanion.entity.CompanionGame.PENNED) ? "остальные в загоне. Открой калитку, если их можно брать" : last.contains("детёныш") ? "остальные — детёныши"
                     : last.contains("чьи-то") ? "остальные чьи-то, с именем или на поводке" : last.contains("не нашёл пути") ? "до остальных не добраться" : "больше рядом не нашёл";
             return got.isEmpty() ? "Никого не добыл — " + why + "." : "Добыл только " + got + " — " + why + ".";
         }
