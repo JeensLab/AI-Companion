@@ -64,6 +64,9 @@ public final class CompanionGame {
     /** A food run searches for up to its batch size and can cook a smaller real catch when no more eligible game exists. */
     public static boolean foodRun(String item) { return "food".equals(item) || item != null && item.startsWith("food:") && Kind.of(item) != null; }
 
+    /** How a hunt's report names the game it left in a shut pen (CompanionHunting); the goal and his words look for it. */
+    public static final String PENNED = "В загоне";
+
     /** «any» and the like: whatever game is nearest. */
     public static boolean anyKind(String item) {
         String id = item == null ? "" : item.trim().toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", "");

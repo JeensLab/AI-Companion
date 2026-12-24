@@ -132,7 +132,10 @@ public final class CompanionGoalResumeAndPitTests {
         });
     }
 
-    /** The only cows about stand in the player's pen, its gate shut: they are not the food for the way down, and the goal stops saying where they are. */
+    /**
+     * The only cows about stand in the player's pen, a calf with them, its gate shut: they are not the food for the way down, and the goal stops saying where
+     * they are. Waiting opens no gate, for a hurt one neither.
+     */
     @GameTest(template = "marathon_cave", batch = "kit_penned", timeoutTicks = HUNT_TICKS + 300)
     public static void cowsInThePlayersPenAreNoFoodForTheMine(GameTestHelper h) {
         ItemStack[] bag = supplies(32, 4);
@@ -143,11 +146,13 @@ public final class CompanionGoalResumeAndPitTests {
                     .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING, Direction.WEST) : Blocks.OAK_FENCE.defaultBlockState());
         var cows = java.util.List.of(h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 7, GROUND + 1, CENTER + 2),
                 h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 8, GROUND + 1, CENTER + 3));
+        h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 8, GROUND + 1, CENTER + 1).setAge(-24000);
+        r.c().setHealth(r.c().getMaxHealth() - 6);
         start(h, r, 1);
         h.onEachTick(() -> {
             h.assertTrue(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "He slaughtered the player's cows | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
-            h.assertTrue(goal(h, r).reason().contains("только в загоне"), "Not said where the game is: " + goal(h, r).reason());
+            h.assertTrue(goal(h, r).reason().contains("в загоне. Открой калитку"), "Not said where the game is: " + goal(h, r).reason());
             h.succeed();
         });
     }
