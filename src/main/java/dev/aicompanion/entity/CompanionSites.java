@@ -187,10 +187,12 @@ public final class CompanionSites {
         for (; been.size() < TRIES && group < WAYS.length; group++, asked = null) {
             if (asked == null) asked = floors(level, WAYS[group]);
             if (asked.isEmpty()) continue;
-            var reach = course.w.route.cells(asked.keySet(), 1);
-            if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { waits = true; return null; }
-            if (!reach.found()) continue;
-            BlockPos to = reach.path().getTarget();
+            var nav = (CompanionNavigation) course.w.owner.getNavigation();
+            var search = nav.advance(asked.keySet(), 1, nav.followRange(1));
+            if (search == null || search.state() == CompanionSearch.State.RUNNING) { waits = true; return null; }
+            var path = search.from(course.w.owner.position());
+            if (path == null || !path.canReach()) continue;
+            BlockPos to = path.getTarget();
             int aside = asked.getOrDefault(to, 0);
             if (aside != 0) side = Integer.signum(aside);
             group = 0; asked = null;
