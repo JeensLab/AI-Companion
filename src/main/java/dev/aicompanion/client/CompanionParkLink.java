@@ -9,6 +9,7 @@ import dev.aicompanion.entity.CompanionAway;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
+import dev.aicompanion.entity.CompanionGoOn;
 import dev.aicompanion.entity.CompanionPet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -41,6 +42,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
     private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
     private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
+    /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай». */
+    private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume");
 
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
     private volatile Binding binding = new Binding(null, null);
@@ -115,8 +118,18 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void cancelAll(boolean clearHistory) { queue.cancelAll(clearHistory, false); }
     /** {@code byPlayer}: the player's cancel, which releases the smelts the tasks held; otherwise they are orphaned. */
     public void cancelAll(boolean clearHistory, boolean byPlayer) { queue.cancelAll(clearHistory, byPlayer); }
-    /** {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended. */
-    public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) { queue.cancelAll(clearHistory, byPlayer, urgent); }
+    /**
+     * {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended, and the orders in line
+     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does.
+     * ponytail: a sorting put aside is done around the place «продолжай» is said at, as one in a cut plan is; to do it where it was asked, keep
+     * the task's asked point with the steps.
+     */
+    public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
+        var line = queue.cancelAll(clearHistory, byPlayer, urgent);
+        if (!urgent) return;
+        List<PlannedAction> orders = line.stream().filter(steps -> steps.size() != 1 || !FOR_NOW.contains(steps.getFirst().type())).flatMap(List::stream).toList();
+        if (!orders.isEmpty()) onServer(companion -> CompanionGoOn.keepLine(companion, orders));
+    }
     /** Before the plans go stale for an urgent order: the running plan reads urgent and its token is taken on the server. */
     public void markUrgent() { queue.markUrgent(); }
 

@@ -251,7 +251,7 @@ public final class CompanionTaskQueue {
             active = back; back.status = Status.RUNNING;
             return () -> back.resume.complete(null);
         }
-        Task task = waiting.stream().filter(candidate -> !isHeld(candidate)).min(ORDER).orElse(null);
+        Task task = waiting.stream().filter(candidate -> !candidate.urgent && !isHeld(candidate)).min(ORDER).orElse(null);
         if (task == null) return null;
         waiting.remove(task); active = task; task.status = Status.RUNNING;
         return () -> {
@@ -362,16 +362,23 @@ public final class CompanionTaskQueue {
             task.urgent = true;
             task.urgentMark.run();
         });
+        // The orders in line do not begin any more: one that did would end at once on its stale plan, before the cancel puts it aside.
+        waiting.forEach(task -> task.urgent = true);
     }
-    public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
+    /** Returns the orders it took out of the line, in their turn: they never began, so only the caller can put their steps aside. */
+    public List<List<PlannedAction>> cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         List<Long> queued;
-        synchronized (this) { queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id)); }
+        List<List<PlannedAction>> line;
+        synchronized (this) {
+            line = waiting.stream().sorted(ORDER).map(task -> task.original).toList();
+            queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id));
+        }
         for (long id : queued) cancel(id, byPlayer, urgent);
         Long running;
         synchronized (this) { running = active == null ? null : active.id; }
         if (running != null) cancel(running, byPlayer, urgent);
-        if (!clearHistory) return;
-        synchronized (this) { history.clear(); if (active != null) active.hidden = true; }
+        if (clearHistory) synchronized (this) { history.clear(); if (active != null) active.hidden = true; }
+        return line;
     }
     /** Ids of the batches the tasks still own; a copy. */
     public synchronized Set<Long> ownedBatches() {
