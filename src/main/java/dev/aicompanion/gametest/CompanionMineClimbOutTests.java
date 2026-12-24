@@ -232,7 +232,7 @@ public final class CompanionMineClimbOutTests {
     /**
      * Ticket 187, runs p161rb/restart (seed 7) and h2b/void-4 (seed 20261031): a cave under his old stairs, their foot four blocks up across the air, and a stone and
      * an iron pickaxe in the bag but not one block. The floors to the foot had nothing to be laid of, no stone was to be cut where he stood (air round him, a crack
-     * behind the wall), and every order ended at once: «в пути наверх нет пола, а блоков, чтобы его настелить, нет». The wall is rock: he cuts a few steps up to the foot.
+     * behind the wall, feet and head), and every order ended at once: «в пути наверх нет пола, а блоков, чтобы его настелить, нет». The wall is rock: he cuts a few steps up to the foot.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsStepsToHisOldStairsOutOfACaveWithNoBlockInTheBag(GameTestHelper h) { outOfTheCave(h, CENTER, NEAR_PASSAGE, TO_WAY, NEW_STAIRS); }
@@ -249,7 +249,7 @@ public final class CompanionMineClimbOutTests {
         BlockPos foot = stairs.get(OLD_STEPS), stand = foot.east(passage + 1 + CAVE_HALF).below(UNDER_FOOT);
         for (int k = 1; k <= passage; k++) for (int y = 0; y <= 1; y++) h.setBlock(foot.east(k).above(y), Blocks.AIR);
         for (int x = -CAVE_HALF; x <= CAVE_HALF; x++) for (int z = -CAVE_HALF; z <= CAVE_HALF; z++) for (int y = 0; y <= UNDER_FOOT + 2; y++) h.setBlock(stand.offset(x, y, z), Blocks.AIR);
-        for (int z = -CAVE_HALF; z <= CAVE_HALF; z++) h.setBlock(stand.offset(-CAVE_HALF - 2, 0, z), Blocks.AIR);
+        for (int z = -CAVE_HALF; z <= CAVE_HALF; z++) for (int y = 0; y <= 1; y++) h.setBlock(stand.offset(-CAVE_HALF - 2, y, z), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
         c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
