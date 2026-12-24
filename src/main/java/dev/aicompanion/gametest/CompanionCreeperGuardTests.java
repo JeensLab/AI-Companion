@@ -681,7 +681,7 @@ public final class CompanionCreeperGuardTests {
     }
 
     /** Whether the journal holds a line of the creeper guard with this action for him. */
-    private static boolean journal(CompanionEntity c, String action) {
+    static boolean journal(CompanionEntity c, String action) {
         CompanionDiagnostics.flush();
         var directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
         List<String> lines = new ArrayList<>();
