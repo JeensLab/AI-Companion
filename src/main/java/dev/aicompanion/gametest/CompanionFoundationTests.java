@@ -257,6 +257,19 @@ public final class CompanionFoundationTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void theHouseOfAReadyFoundationWaitsForThePlayerAndAFreeScreen(GameTestHelper h) {
+        var order = new CompanionFoundationOrder(new Plan(BlockPos.ZERO, 5, 5, Material.DIRT),
+                new CompanionBuildPlacement.Site(HOUSE, BlockPos.ZERO.above(), 1), "minecraft:overworld");
+        var next = new CompanionFoundationOrder.NextHouse();
+        next.ready(order);
+        h.assertTrue(next.take("minecraft:the_nether", false) == null, "The house was offered in another dimension");
+        h.assertTrue(next.take("minecraft:overworld", true) == null, "The house was offered over an open window");
+        h.assertTrue(next.take("minecraft:overworld", false) == order, "The house was dropped instead of waiting");
+        h.assertTrue(next.take("minecraft:overworld", false) == null, "The house was offered twice");
+        h.succeed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "foundation_queue_cancel")
     public static void foundationReleasesTheWaitingHouseAndCanBeCancelledFromTasks(GameTestHelper h) {
         var setup = setup(h);
