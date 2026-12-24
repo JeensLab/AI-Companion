@@ -382,6 +382,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean hasKnownCraftingTable() { return !places.tables(false).isEmpty(); }
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
     final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
+    /** What he crafted for the player and has not handed over yet. */
+    final CompanionForPlayer forPlayer = new CompanionForPlayer(this);
     static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 
@@ -1004,10 +1006,14 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (level().getGameTime() - at > REPEAT_WINDOW) return null;
         boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
         for (ItemStack stack : companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
+        if (!carried || forPlayer.kept(itemId) >= carriedCount(itemId)) return null;
         return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
                 + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }
+    /** Of those he crafted for the player: how many he still owes them (CompanionForPlayer), {@code unknown} when none was crafted by an order. */
+    public int leftForPlayer(String itemId, int unknown) { return forPlayer.left(itemId, unknown); }
+    public int owed(String itemId) { return forPlayer.owed(itemId); }
+    @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }

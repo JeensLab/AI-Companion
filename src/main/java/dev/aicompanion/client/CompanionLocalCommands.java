@@ -197,6 +197,9 @@ public final class CompanionLocalCommands {
         // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
+        // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
+        String made = CompanionCraftOrder.route(text, companionName, names);
+        if (made != null) return made;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -351,6 +354,9 @@ public final class CompanionLocalCommands {
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);
+        // No number said (CompanionCraftOrder): the craft is one, and the hand-over is of all it makes.
+        boolean whole = give && action.count() == PlannedAction.JUST_MADE;
+        if (whole) action = new PlannedAction(action.type(), 0, 1, action.item(), action.slot(), action.location());
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
@@ -366,7 +372,8 @@ public final class CompanionLocalCommands {
         // «Добудь листву» ends with the shears in his hand: the gather puts the tool away after every cut, the leaves stay in the bag.
         if ("obtain_item".equals(action.type()) && dev.aicompanion.entity.CompanionLeaves.isFamily(action.item()))
             steps.add(new PlannedAction("equip_item", 0, 1, "minecraft:shears", "mainhand"));
-        if (give) steps.add(new PlannedAction("give_items", 0, action.count(), action.item()));
+        if (give) steps.add(new PlannedAction("give_items", 0, whole ? PlannedAction.JUST_MADE : action.count(), action.item(),
+                "craft_item".equals(action.type()) ? PlannedAction.FOR_PLAYER : "auto"));
         return java.util.List.copyOf(steps);
     }
 
