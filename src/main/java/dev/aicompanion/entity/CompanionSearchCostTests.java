@@ -59,15 +59,7 @@ public final class CompanionSearchCostTests {
 
     /** The one way round the wall leads away from the player: at tick {@code crosses} he comes through it. */
     private static void throughTheWall(GameTestHelper h, int crosses) {
-        box(h, 39, 0, 0, 72, 14, 122, Blocks.AIR);
-        box(h, 39, 1, 0, 39, 14, 122, Blocks.BARRIER);
-        box(h, 61, 1, 0, 61, 14, 122, Blocks.BARRIER);
-        box(h, 40, 1, 0, 60, 14, 0, Blocks.BARRIER);
-        box(h, 40, 1, 121, 60, 14, 121, Blocks.BARRIER);
-        box(h, 40, 1, 1, 60, 2, 120, Blocks.STONE);
-        box(h, 50, 3, 1, 50, 6, 110, Blocks.OAK_PLANKS);
-        CompanionEntity c = spawn(h, 55, 3, 32);
-        c.setSearchRadius(64);
+        CompanionEntity c = byTheWall(h);
         var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         double[] apart = {0};
         h.onEachTick(() -> {
@@ -77,14 +69,57 @@ public final class CompanionSearchCostTests {
             if (t == 0) c.setFollowing(true);
             if (t < crosses) return;
             if (t == crosses) {
-                var way = c.getNavigation().getPath();
-                h.assertTrue(crosses < 20 || way != null && way.canReach() && way.getNodeCount() > 100, "Not on the way round yet: nothing is shown");
+                h.assertTrue(onTheWayRound(c) == crosses > 20, (crosses > 20 ? "Not on the way round yet" : "On the way round already") + ": nothing is shown");
                 apart[0] = c.distanceTo(player);
             }
             if (c.distanceTo(player) < 5) { h.succeed(); return; }
             h.assertTrue(c.distanceTo(player) < apart[0] + 12, "He walks away from the player on his side: " + c.distanceTo(player) + " blocks, " + apart[0] + " when he came, " + (t - crosses) + " ticks ago");
             h.assertTrue(t < crosses + 200, "Not by the player " + (t - crosses) + " ticks after he came to his side: " + c.distanceTo(player) + " blocks");
         });
+    }
+
+    /** The player behind the wall comes up to it and steps off again while he walks the way round: the cells on this side of it are not where the player is. */
+    @GameTest(template = "marathon_far", batch = "longwall", timeoutTicks = 300)
+    public static void thePlayerTouchingTheWallFromBehindDoesNotTurnHimBack(GameTestHelper h) {
+        CompanionEntity c = byTheWall(h);
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        int[] round = {-1};
+        double[] z = {0, 0};
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0) return;
+            if (t % 4 == 0) stand(h, player, round[0] >= 0 && t / 4 % 4 < 2 ? 49 : 48, 3, 12 + t / 4 % 2);
+            if (t == 0) c.setFollowing(true);
+            if (round[0] < 0) {
+                if (onTheWayRound(c)) { round[0] = t; z[0] = z[1] = c.getZ(); }
+                else h.assertTrue(t <= FOUND_WITHIN, "Not on the way round after " + t + " ticks: nothing is shown");
+                return;
+            }
+            z[1] = Math.max(z[1], c.getZ());
+            h.assertTrue(c.getZ() > z[1] - 2, "He turns back from the way round " + (t - round[0]) + " ticks after he set out: " + (z[1] - c.getZ()) + " blocks back");
+            if (t < round[0] + 150) return;
+            h.assertTrue(z[1] - z[0] > 20, "He does not walk the way round: " + (z[1] - z[0]) + " blocks in 150 ticks");
+            h.succeed();
+        });
+    }
+
+    /** Oleg on one side of a wall 110 blocks long, a passage between its far end and the barriers. */
+    private static CompanionEntity byTheWall(GameTestHelper h) {
+        box(h, 39, 0, 0, 72, 14, 122, Blocks.AIR);
+        box(h, 39, 1, 0, 39, 14, 122, Blocks.BARRIER);
+        box(h, 61, 1, 0, 61, 14, 122, Blocks.BARRIER);
+        box(h, 40, 1, 0, 60, 14, 0, Blocks.BARRIER);
+        box(h, 40, 1, 121, 60, 14, 121, Blocks.BARRIER);
+        box(h, 40, 1, 1, 60, 2, 120, Blocks.STONE);
+        box(h, 50, 3, 1, 50, 6, 110, Blocks.OAK_PLANKS);
+        CompanionEntity c = spawn(h, 55, 3, 32);
+        c.setSearchRadius(64);
+        return c;
+    }
+
+    private static boolean onTheWayRound(CompanionEntity c) {
+        var way = c.getNavigation().getPath();
+        return way != null && way.canReach() && way.getNodeCount() > 100;
     }
 
     /** The player paces on a rock no way leads up to, then steps down from it: seen within a second, not once the searches for the rock have ended. */

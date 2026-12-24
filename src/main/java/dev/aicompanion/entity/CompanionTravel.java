@@ -286,7 +286,8 @@ final class CompanionTravel {
         // Over the edge of a roof, or falling: the ground far under him is not where he is.
         if (cells == null || goal.getY() - cells.iterator().next().getY() > 1) return null;
         lookAgain = now + LOOK_EVERY;
-        Path way = nav().glance(cells, near < 2 ? 1 : 2);
+        // Two blocks off, a cell on this side of a wall the player stands against would do.
+        Path way = nav().glance(cells, 1);
         if (way == null || way.getNodeCount() < 2 || way.getNodeCount() > (walked == null ? straight : left / 2)) return null;
         drop();
         aim = goal;
