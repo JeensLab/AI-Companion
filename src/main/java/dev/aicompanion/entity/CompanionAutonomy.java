@@ -182,6 +182,7 @@ public final class CompanionAutonomy {
         }
         idleTicks = 0;
         boolean dropped = deed != null;
+        owner.batches().endOwnChains();
         if (dropped) drop("autonomy_disabled");
         event("autonomy_disabled");
         return CompanionActionResult.ok(dropped ? "Понял, бросаю своё дело и просто буду рядом." : "Понял, просто буду рядом.");
@@ -200,6 +201,8 @@ public final class CompanionAutonomy {
         owner.parked.heard(action, halted);
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
+        // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
+        if ("stop".equals(action)) owner.batches().endChains();
         boolean wasHeld = held;
         held = switch (action) {
             case "stop", "wait", "follow", "come", "enter_room", "walk_heading", "protect", "wander", "enter_portal" -> true;
@@ -453,7 +456,7 @@ public final class CompanionAutonomy {
             case FISH -> 3;
             case WOOD -> Math.max(1, Math.min(WOOD_BATCH, WOOD_RESERVE - reserve(ItemTags.LOGS)));
             case STONE -> Math.max(1, Math.min(STONE_BATCH, STONE_RESERVE - reserve(ItemTags.STONE_TOOL_MATERIALS)));
-            case COOK, SMELT_IRON -> CompanionWork.ALL_CARRIED;
+            case COOK, SMELT_IRON -> CompanionWork.WHOLE_STOCK;
         };
         String item = forcedItem != null ? forcedItem : switch (next) {
             case STORE -> CompanionWork.SURPLUS;
@@ -481,7 +484,7 @@ public final class CompanionAutonomy {
         event("autonomy_deed_started", "deed", next.action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
         if (!result.success() || id == 0) { if (next != Deed.COLLECT) finished(next, result); return; }
         deed = next; deedWorkId = id;
-        if (next == Deed.COOK || next == Deed.SMELT_IRON) owner.markDeedParkable(id);
+        if (next == Deed.COOK || next == Deed.SMELT_IRON) { owner.markDeedParkable(id); owner.work.ownChain = true; }
     }
 
     /** Observe this workId. Distance to the owner never cancels work. */
@@ -518,6 +521,8 @@ public final class CompanionAutonomy {
         // What did not work out in the help is not explained aloud: nobody asked for it.
         if (was == Deed.HELP_CHOP || was == Deed.HELP_GIVE) { chopHelp.finished(was, result); return; }
         if (result.status() == CompanionActionResult.Status.CANCELLED) return;
+        // A further round of «всё» he parks himself is no news each time: the status says it, the end is told.
+        if (was == Deed.COLLECT && result.status() == CompanionActionResult.Status.PARKED) return;
         if (was == Deed.COLLECT) { report(result.message()); return; }
         if (was == Deed.FISH && result.success()) { report(result.message()); return; }
         if (result.status() == CompanionActionResult.Status.PARKED) { reportedFailures.remove(was); report(result.message()); return; }

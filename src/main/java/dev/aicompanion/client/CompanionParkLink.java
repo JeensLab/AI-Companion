@@ -49,6 +49,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
     private volatile Binding binding = new Binding(null, null);
+    /** Queued requests he has already said to wait with. */
+    private final Set<Long> toldWaiting = new HashSet<>();
     private volatile List<Parked> parked = List.of();
     /** Where the leftovers of each batch are, as of the last publish; kept past the batch itself, for the release of a collection that was cancelled. */
     private final Map<Long, String> notes = new ConcurrentHashMap<>();
@@ -204,7 +206,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                     }));
                 }
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
-                return new CompanionTaskQueue.Result(outcome.report(), !outcome.report().contains("План остановлен:") && !outcome.report().contains(CompanionDialogue.PARTIAL_PREFIX));
+                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed());
             }).whenComplete((report, error) -> {
                 if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
                 CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
@@ -292,8 +294,19 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         Set<Long> live = queue.ownedBatches();
         batches.forEach(batch -> live.add(batch.id()));
         notes.keySet().retainAll(live);
-        parked = batches.stream().filter(batch -> !batch.orphan()).map(batch -> new Parked(batch.input(), batch.output())).toList();
+        // A further round of «всё» holds only what would take its raw material or more of its product than the bag has: the chain is no short wait.
+        // Furnaces in another dimension hold nothing: he cannot get to them, and the wait would have no end.
+        parked = batches.stream().filter(batch -> !batch.orphan() && batch.here())
+                .map(batch -> new Parked(batch.input(), batch.output(), batch.further(), batch.inBag())).toList();
         if (!parked.isEmpty() && recipes == null) recipes = recipesOf(current);
+        // A «дай» that waits for the further rounds is said so, once: otherwise the order seems not heard.
+        for (var task : queue.snapshot()) {
+            if (task.status() != CompanionTaskQueue.Status.QUEUED || task.steps().isEmpty()) continue;
+            PlannedAction first = task.steps().getFirst();
+            if (first.type().equals("give_items") && parked.stream().anyMatch(batch -> batch.further() && CompanionParkHold.held(List.of(first), List.of(batch))
+                    && CompanionParkHold.id(first.item()).equals(CompanionParkHold.id(batch.output()))) && toldWaiting.add(task.id()))
+                companion.batches().tell("Отдам, когда доплавлю: столько ещё не готово.");
+        }
     }
 
     /** Once a second on the server thread: refresh every link of this server, then let its queue resume what is ready. */

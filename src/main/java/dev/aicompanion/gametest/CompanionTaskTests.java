@@ -75,6 +75,16 @@ public final class CompanionTaskTests {
         h.assertTrue(q.snapshot().getLast().status()==CompanionTaskQueue.Status.BLOCKED,"Failure shown as completion");
         h.succeed();
     }
+    /** A plan made stale from outside before its first step did nothing: it is not «Завершено», though its report has no «План остановлен:» (issue #479). */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void aPlanCutBeforeItsStepIsNotCompleted(GameTestHelper h) {
+        var link = new CompanionParkLink(); link.bind(h.getLevel().getServer(), java.util.UUID.randomUUID());
+        var report = link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stale-plan", () -> true);
+        var status = link.tasks().getFirst().status();
+        link.close();
+        h.assertTrue(report.isDone() && status == CompanionTaskQueue.Status.BLOCKED, "The cut plan is " + status + ": " + report.getNow("still running"));
+        h.succeed();
+    }
     @GameTest(template="tall_tree", timeoutTicks=100)
     public static void boardIsLiveAndRejectsStaleOrForeignCancellation(GameTestHelper h) {
         var c=h.spawn(AICompanionMod.COMPANION.get(),16,1,16);var p=h.makeMockServerPlayerInLevel();
