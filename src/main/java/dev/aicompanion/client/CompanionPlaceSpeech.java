@@ -234,7 +234,7 @@ public final class CompanionPlaceSpeech {
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
-        if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
