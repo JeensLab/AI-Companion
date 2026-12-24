@@ -82,8 +82,10 @@ public final class CompanionAgendaDiamonds {
         // The step of the mine under way counts what it dug, not what is left of it in the bag.
         c.work.expedition.startDiamonds -= counted;
         goal.bagTouched = true;
-        goal.counters.remove(CompanionAgenda.HAND_OVER); goal.counters.remove(CompanionAgenda.STORE_HOME);
+        // That a hand-over was begun stays known: a throw of the rest the player asks for by word counts by it.
+        goal.counter(CompanionAgenda.HAND_OVER)[1] = 0; goal.counters.remove(CompanionAgenda.STORE_HOME);
         goal.handOverSince = -1; goal.handOverSpent = 0;
+        if (CompanionFacts.of(c).carried(Items.DIAMOND) == 0) goal.handOverShort = false;
         if (goal.handed >= goal.tier() && CompanionFacts.of(c).carried(Items.DIAMOND) == 0)
             goal.record(CompanionAgenda.HAND_OVER, 0, c.level().getGameTime(), c.getUUID(), HAND);
         CompanionDiagnostics.event(c.diagnosticTrace(), "diamonds_taken_by_hand", "goal", goal.playbook(), "taken", taken, "handed", goal.handed, "asked", goal.tier());
