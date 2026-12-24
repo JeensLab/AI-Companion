@@ -28,4 +28,6 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     public PlannedAction(String type, int seconds, int count) {
         this(type, seconds, count, "", "auto");
     }
+    /** smelt_items of «всё»: the whole stock, a stack a round. Never the model's: the codec refuses a count below 1. */
+    public static final int WHOLE_STOCK = dev.aicompanion.entity.CompanionWork.WHOLE_STOCK;
 }
