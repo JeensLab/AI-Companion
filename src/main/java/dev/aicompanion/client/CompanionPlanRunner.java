@@ -211,7 +211,7 @@ public final class CompanionPlanRunner {
             }
             run.plan.remove(index);
             run.plan.addAll(index, expansion.steps());
-            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
+            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null; run.lastFailed = false;
             run.gathered.clear();
             return step(run, index, run.plan.get(index), false);
         });
@@ -340,7 +340,8 @@ public final class CompanionPlanRunner {
                 run.noTree = result.message();
                 var kind = CompanionWoodKind.of(action.item());
                 if (kind == null) run.noTreeAny = true; else run.noTreeKinds.add(kind);
-                return giveUpObtain(run, index, result.message());
+                // The wood stood in for what had just failed (charcoal for coal none was found of): both are said, not the tree alone.
+                return giveUpObtain(run, index, run.lastFailed ? run.lastMessage + " " + result.message() : result.message());
             }
             // A step of an obtain chain that did not succeed is planned around, even a partial gather the plan would go on after:
             // the stop comes only if the new plan is the same as before the step (nothing was gained).

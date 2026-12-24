@@ -270,11 +270,19 @@ public final class CompanionCraftShortageTests {
         h.succeed();
     }
 
-    /** The line the player hears for the wall: the cobblestone, no number, through the plan runner. */
+    /** The line the player hears for the wall: it takes cobblestone only, so all six are lacking whatever blackstone he has, through the plan runner. */
     @GameTest(template = "empty", timeoutTicks = 1200)
-    public static void wallWithBlackstoneInTheBagSaysTheStoneWithoutCount(GameTestHelper h) {
+    public static void wallWithBlackstoneInTheBagCountsTheCobblestone(GameTestHelper h) {
         shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:cobblestone_wall"), "gametest-wall-blackstone",
-                named("Не хватает «" + CompanionDialogue.itemName("minecraft:cobblestone") + "»."), new ItemStack(Items.BLACKSTONE, 3));
+                counted("Не хватает булыжника: нужно ещё 6."), new ItemStack(Items.BLACKSTONE, 3));
+    }
+
+    /** No coal ore and no trees about: neither coal nor charcoal, and the coal is still what is named. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void torchesWithNeitherCoalNorTreesNameTheCoal(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 8, TORCH), "gametest-torch-no-coal",
+                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает «" + CompanionDialogue.itemName(COAL) + "»"), report),
+                new ItemStack(Items.OAK_PLANKS, 12), new ItemStack(Items.WOODEN_PICKAXE), new ItemStack(Items.WOODEN_AXE));
     }
 
     private static final String BLACKSTONE_LACK = "Не хватает «" + CompanionDialogue.itemName("minecraft:blackstone") + "».";
@@ -455,7 +463,7 @@ public final class CompanionCraftShortageTests {
         return (h, report) -> h.assertTrue(report.contains("План остановлен: " + line), report);
     }
 
-    /** A bench by, no trees about, the bag as given: the craft is refused, gets nothing, and the report is judged; the bag is not spent (an axe is only there to be held). */
+    /** A bench by, no trees about, the bag as given: the craft is refused, gets nothing, and the report is judged; the bag is not spent (a tool is only there to be held). */
     private static void shortageWith(GameTestHelper h, PlannedAction craft, String trace, java.util.function.BiConsumer<GameTestHelper, String> judge, ItemStack... bag) {
         shortageWith(h, true, craft, trace, judge, bag);
     }
@@ -472,7 +480,7 @@ public final class CompanionCraftShortageTests {
             String report = run.join().report();
             judge.accept(h, report);
             h.assertTrue(CompanionDialogue.summarize(plan, report).toLowerCase().contains("не хватает"), "Not spoken: " + CompanionDialogue.summarize(plan, report));
-            for (ItemStack kept : bag) if (!kept.is(Items.WOODEN_AXE)) h.assertTrue(count(companion, kept.getItem()) == kept.getCount(), "The bag was spent: " + companion.getStoredItemsSummary());
+            for (ItemStack kept : bag) if (kept.isStackable()) h.assertTrue(count(companion, kept.getItem()) == kept.getCount(), "The bag was spent: " + companion.getStoredItemsSummary());
         });
     }
 

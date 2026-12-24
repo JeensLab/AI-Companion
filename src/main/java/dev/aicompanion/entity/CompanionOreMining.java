@@ -38,6 +38,10 @@ final class CompanionOreMining {
     /** Whether no walk leads from where he is to {@link #home} (the order ended in a pit); null while that is not known. */
     private Boolean noWalkHome;
     private long homeWork = -1;
+    /** The ores an order came back without, by the game time and the place: {@link #barren}. */
+    private final Map<CompanionOre.Kind, Look> looks = new java.util.EnumMap<>(CompanionOre.Kind.class);
+    private record Look(long time, BlockPos at) { }
+    private static final int LOOK_TICKS = 6000, LOOK_NEAR = 16;
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
     /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
     static final String NOT_SEEN = "Не вижу рядом руды";
@@ -529,12 +533,19 @@ final class CompanionOreMining {
         w.route.walk(w.path);
     }
 
+    /** Whether an order for the ore about here in the last five minutes brought none of it: the plan makes charcoal then. Not saved. */
+    boolean barren(CompanionOre.Kind ore) {
+        Look look = looks.get(ore);
+        return look != null && w.owner.level().getGameTime() - look.time() < LOOK_TICKS && w.owner.blockPosition().closerThan(look.at(), LOOK_NEAR);
+    }
+
     private void finishOre() {
         BlockPos exit = exitCell();
         w.route.legsEnd(exit == null || w.owner.getY() >= exit.getY() - .5); w.route.abandon();
         int gained = Math.max(0, w.items.countCarried(w.ore.drop) - w.oreDropsBefore);
         // Whether the surface has coal for torches is kept with the mine: out of light below, he climbs for coal only where some was found.
         if (w.ore == CompanionOre.Kind.COAL && CompanionExpeditionRecord.underSky(w.owner.level(), w.owner.blockPosition().above())) w.mine.coalAbove(gained > 0);
+        if (gained > 0) looks.remove(w.ore); else looks.put(w.ore, new Look(w.owner.level().getGameTime(), w.owner.blockPosition()));
         String got = "«" + w.ore.oreName + "»: в сумке прибавилось " + gained + " «" + CompanionWork.itemName(w.ore.drop) + "».";
         String below = exit != null && w.owner.getY() < exit.getY() - .5
                 ? " Наверх пока не выбрался: стою на " + w.owner.blockPosition().toShortString() + "." : "";
