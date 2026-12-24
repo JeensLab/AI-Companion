@@ -240,11 +240,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
-        // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
-        if (!seen.near(pos) && !seenBefore.near(pos)) { elsewhere++; return super.shouldRecomputePath(pos); }
-        for (CompanionSearch search : searches.values()) search.touched = true;
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
+            // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
+            if (!seen.near(pos) && !seenBefore.near(pos)) { elsewhere++; return super.shouldRecomputePath(pos); }
+            for (CompanionSearch search : searches.values()) search.touched = true;
             changes++;
             searches.values().removeIf(old -> old.state() != CompanionSearch.State.RUNNING);
             explored.clear();
