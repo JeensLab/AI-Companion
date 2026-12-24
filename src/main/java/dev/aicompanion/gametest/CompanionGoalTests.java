@@ -140,6 +140,26 @@ public final class CompanionGoalTests {
         h.succeedWhen(f::done);
     }
 
+    /** Coming to the player after his respawn is not an order of his. */
+    @GameTest(template="tall_tree",timeoutTicks=200)
+    public static void respawnOfThePlayerDoesNotPauseTheOrder(GameTestHelper h) {
+        var f=fixture(h); materials(f,h); f.start();
+        h.runAfterDelay(10,()->{
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent(f.p,false));
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.ACTIVE,"The respawn paused the order: "+f.c.goals().status());h.succeed();
+        });
+    }
+
+    @GameTest(template="tall_tree",timeoutTicks=200)
+    public static void onlyAHitNearHimPausesTheOrder(GameTestHelper h) {
+        var f=fixture(h); materials(f,h); f.start(); double y=f.p.getY(); f.p.teleportTo(f.p.getX(),y+60,f.p.getZ());
+        h.onEachTick(()->{
+            f.p.hurtTime=10; if(h.getTick()==40)f.p.teleportTo(f.p.getX(),y,f.p.getZ());
+            if(h.getTick()<=40)h.assertTrue(f.c.goals().state()==CompanionGoals.State.ACTIVE,"A hit 60 blocks away paused the order: "+f.c.goals().status());
+            else if(f.c.goals().state()==CompanionGoals.State.PAUSED_COMBAT)h.succeed();
+        });
+    }
+
     @GameTest(template="tall_tree",timeoutTicks=1600)
     public static void temporaryCombatThenSafeResumeFinishesRealItems(GameTestHelper h) {
         var f=fixture(h); materials(f,h); f.start();
