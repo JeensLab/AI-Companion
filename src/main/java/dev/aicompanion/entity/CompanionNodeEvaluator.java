@@ -26,6 +26,10 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         if (state.is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL) && !mob.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)))
             return net.minecraft.world.level.pathfinder.PathType.BLOCKED;
         var type = super.getPathType(context, x, y, z);
+        if (type == net.minecraft.world.level.pathfinder.PathType.RAIL) return underRail(context, state, x, y, z);
+        // The cell over a rail is air over air: the game takes the rail for its floor.
+        if (type != net.minecraft.world.level.pathfinder.PathType.OPEN && context.getPathTypeFromState(x, y - 1, z) == net.minecraft.world.level.pathfinder.PathType.RAIL
+                && context.getPathTypeFromState(x, y, z) == net.minecraft.world.level.pathfinder.PathType.OPEN) return net.minecraft.world.level.pathfinder.PathType.OPEN;
         if (type == net.minecraft.world.level.pathfinder.PathType.DOOR_IRON_CLOSED) return ironDoor(context, cell, state, type);
         if (type == net.minecraft.world.level.pathfinder.PathType.DANGER_TRAPDOOR && openHatch(context, cell.below())
                 || type == net.minecraft.world.level.pathfinder.PathType.TRAPDOOR && openHatch(context, cell) && !holds(context, cell.below())) return net.minecraft.world.level.pathfinder.PathType.OPEN;
@@ -36,6 +40,17 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         return state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock
                 && !state.getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN) && !mob.level().hasNeighborSignal(cell)
                 ? net.minecraft.world.level.pathfinder.PathType.WALKABLE_DOOR : type;
+    }
+    /**
+     * A rail is nothing to his body and lies on a solid block: its cell is what it would be without it. The game shuts it to a mob that does not
+     * stand on a rail already, and a line of rails from wall to wall was a wall to him (ticket 226). Not by a malus: a rail over a block a step up
+     * would then hide the block from the search.
+     */
+    private static net.minecraft.world.level.pathfinder.PathType underRail(net.minecraft.world.level.pathfinder.PathfindingContext context,
+            net.minecraft.world.level.block.state.BlockState state, int x, int y, int z) {
+        if (state.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return net.minecraft.world.level.pathfinder.PathType.WATER;
+        if (context.getPathTypeFromState(x, y - 1, z) == net.minecraft.world.level.pathfinder.PathType.DAMAGE_FIRE) return net.minecraft.world.level.pathfinder.PathType.DAMAGE_FIRE;
+        return checkNeighbourBlocks(context, x, y, z, net.minecraft.world.level.pathfinder.PathType.WALKABLE);
     }
     /**
      * An open hatch is air, and what is under it his floor. The game calls the cell of any trapdoor and the one over it safe, open or shut, and takes the
