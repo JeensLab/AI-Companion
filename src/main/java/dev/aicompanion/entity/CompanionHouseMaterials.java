@@ -5,6 +5,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -18,7 +19,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +37,8 @@ final class CompanionHouseMaterials {
     private static final Set<String> LOOSE = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel");
     /** Kinds of things one round plans for: the building starts soon, and the next round sees the real bag. */
     private static final int MAX_KINDS = 4, MAX_ROUNDS = 60;
+    /** A log is worth four planks, and more trees than this are not counted ({@link #cuttable}). */
+    private static final int LOG_PLANKS = 4, MAX_LOGS = 64;
 
     /** What to get: {@code logs:<species>}, {@code stone}, {@code dirt} or the id of a loose block, and how many. */
     record Gather(String raw, int count) { }
@@ -106,36 +108,47 @@ final class CompanionHouseMaterials {
     }
 
     /**
-     * The species the building is made of, before its first block: each one the template wants that is neither in the bag nor
-     * in a tree he would cut within his search is replaced by the species he has most of (the bag and the trees together), the same
-     * for every part. A species whose round came back empty counts as having no trees. Once a block stands the choice is kept.
+     * The species the building is made of, before its first block: each one the template wants that does not suffice for its parts, by what he
+     * carries and the trees he would cut within his search, is replaced by the species he has most of, the same for every part. A leftover (three
+     * planks, a sapling, one small tree) decides nothing. A species whose round came back empty counts as having no trees. Once a block of wood
+     * stands the choice is kept.
+     * ponytail: all is counted in planks, a part that is no log as one. Ceiling: a wood that covers the count by a hair may fall a few stairs
+     * short, which the player is told as ever. Upgrade: ask the recipes.
      */
     void chooseWoods(ServerLevel level, List<CompanionTemplates.Cell> cells) {
         decided = true; woods.clear();
-        Set<String> wanted = new LinkedHashSet<>();
+        Map<String, Integer> need = new LinkedHashMap<>(), have = new HashMap<>();
+        // The parts by their name without the species: a boat or a sapling is no part of a house.
+        Set<String> parts = new HashSet<>();
         for (var cell : cells) {
-            String wood = species(BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).getPath());
-            if (wood != null) wanted.add(wood);
+            String path = BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).getPath(), wood = species(path);
+            if (wood == null) continue;
+            need.merge(wood, cell.state().is(BlockTags.LOGS) ? LOG_PLANKS : 1, Integer::sum);
+            parts.add(path.replace(wood, ""));
         }
-        Map<String, Integer> have = new HashMap<>();
-        for (ItemStack stack : bag()) {
-            String wood = species(path(stack.getItem()));
-            if (wood != null) have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? 4 : 1), Integer::sum);
+        List<ItemStack> carried = bag();
+        carried.add(owner.getMainHandItem()); carried.add(owner.getOffhandItem());
+        for (ItemStack stack : carried) {
+            String path = path(stack.getItem()), wood = species(path);
+            if (wood != null && (stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS) || parts.contains(path.replace(wood, ""))))
+                have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? LOG_PLANKS : 1), Integer::sum);
         }
-        Map<String, Integer> around = new HashMap<>();
-        for (String wood : WOODS) around.put(wood, exhausted.contains("logs:" + wood) ? 0 : cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT))));
-        List<String> absent = wanted.stream().filter(wood -> have.getOrDefault(wood, 0) + around.get(wood) == 0).toList();
         String best = null;
         int most = 0;
         for (String wood : WOODS) {
-            int amount = have.getOrDefault(wood, 0) + around.get(wood);
+            int around = exhausted.contains("logs:" + wood) ? 0 : cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT)));
+            int amount = have.merge(wood, around * LOG_PLANKS, Integer::sum);
             if (amount > most) { most = amount; best = wood; }
         }
-        if (best != null) for (String wood : absent) woods.put(wood, best);
+        // A wood whose trees reach the limit of the count grows all round him: it is enough for any house.
+        for (var wanted : need.entrySet()) {
+            int amount = have.get(wanted.getKey());
+            if (amount < Math.min(wanted.getValue(), MAX_LOGS * LOG_PLANKS) && amount < most) woods.put(wanted.getKey(), best);
+        }
     }
 
     /**
-     * How many logs of the species the gathering would cut within his search (at most 64): not a player's log walls or the logs of the
+     * How many logs of the species the gathering would cut within his search (at most {@link #MAX_LOGS}): not a player's log walls or the logs of the
      * building itself, which it leaves standing (CompanionBuildings), so such a wall is no tree that «grows nearby».
      */
     private int cuttable(ServerLevel level, CompanionWoodKind kind) {
@@ -147,7 +160,7 @@ final class CompanionHouseMaterials {
             seen.addAll(group);
             if (CompanionBuildings.builtLogs(level, owner, group) || owner.ownPlacesOnly() && CompanionBuildings.decorated(level, group)) continue;
             count += group.size();
-            if (count >= 64) return 64;
+            if (count >= MAX_LOGS) return MAX_LOGS;
         }
         return count;
     }
