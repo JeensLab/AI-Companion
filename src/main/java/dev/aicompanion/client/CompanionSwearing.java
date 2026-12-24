@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -77,13 +78,23 @@ final class CompanionSwearing {
 
     static boolean warns(String text) { return WARNING.matcher(CompanionDecency.look(text)).find(); }
 
-    /** A swear word set off by signs, a call: «TNT под дверью, распиздяй!» says the same without it. */
-    private static final Pattern CALL = Pattern.compile("(?<=^|[,(«—:;]|[,—:;] )[\\p{L}*@#]+(?=\\s*(?:[,.!?…)»—:;]|$))");
+    /**
+     * A swear word the sentence still makes sense without, matched on {@link CompanionDecency#look}: a call set off by signs
+     * («TNT под дверью, распиздяй!»), or a word said of the next one («ёбнутая ловушка», «пиздецки холодно»). Any other one is
+     * what the sentence says or names, and «Они выебываются» leaves only «Они».
+     */
+    private static final Pattern SPARE = Pattern.compile("(?<=^|[,(«—:;]|[,—:;] )[\\p{L}*@#]+(?=\\s*(?:[,.!?…)»—:;]|$))"
+            // Not after «он», «ты» and the like: «Он ёбнутый совсем» says it of him.
+            + "|(?<![\\p{L}*@#-])(?<!(?:^|\\P{L})(?:я|ты|он|она|оно|они|мы|вы) )[\\p{L}*@#]*(?:тельно|[сц]ки|(?:нут|ат|ейш|ущ|ющ|щн|шн|лив|тельн|нн|ан|ов|ев|ск|цк|[*@#]+\\p{L}{0,3})"
+            + "(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ого|его|ому|ему|ым|им|ом|ем|ых|их|ую|юю|ей|ыми|ими))(?= +\\p{L})");
 
-    /** What is left to say of a sentence with a swear word: all but the call, or but the word in a warning; else nothing. */
+    /** What is left to say of a sentence with a swear word: all but the words it can do without, or but the word in a warning; else nothing. */
     static String rest(String sentence) {
-        String called = CALL.matcher(sentence).replaceAll(word -> left(word.group()) ? "" : Matcher.quoteReplacement(word.group()));
-        return !left(called) || warns(sentence) ? cut(called) : "";
+        char[] said = sentence.toCharArray();
+        for (Matcher spare = SPARE.matcher(CompanionDecency.look(sentence)); spare.find(); )
+            if (left(spare.group())) Arrays.fill(said, spare.start(), spare.end(), ' ');
+        String bare = new String(said);
+        return !left(bare) || warns(sentence) ? cut(bare) : "";
     }
 
     /** The text without the swear words themselves: a warning of one sentence must not become silence. */

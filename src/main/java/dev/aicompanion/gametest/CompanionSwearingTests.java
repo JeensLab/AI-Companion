@@ -44,7 +44,7 @@ public final class CompanionSwearingTests {
 
     @GameTest(template = "empty")
     public static void aSwearWithNoMildWordTakesOnlyItsSentence(GameTestHelper h) {
-        for (String bad : new String[]{"Они выебываются.", "Опять проебали кирку.", "Распиздяй ты.", "Подзаебался я.", "Х*й там."}) {
+        for (String bad : new String[]{"Они выебываются.", "Опять проебали кирку.", "Распиздяй ты.", "Подзаебался я.", "Х*й там.", "Он ёбнутый совсем.", "Это охуительно."}) {
             String said = CompanionDecency.clean("Лава рядом. " + bad, false);
             h.assertTrue(said.equals("Лава рядом."), "Passed: " + said);
         }
@@ -68,6 +68,21 @@ public final class CompanionSwearingTests {
                 {"Пиздуй от лавы.", "Беги от лавы."}, {"Хуярь скелета! Я прикрою.", "Бей скелета! Я прикрою."}, {"TNT под дверью, распиздяй! Я снаружи.", "TNT под дверью! Я снаружи."}, {"Обернись, еблан! Он за тобой.", "Обернись! Он за тобой."}, {"Пиздуй в дом! Ночь.", "Беги в дом! Ночь."}, {"Не наебнись с обрыва! Держись левее.", "Не свались с обрыва! Держись левее."},
                 {"Съёбывайся оттуда! Я жду.", "Беги оттуда! Я жду."}, {"Хуячь блок под себя, лава! Я рядом.", "Блок под себя, лава! Я рядом."}, {"Крипер щас ебанёт! Отходи.", "Крипер щас долбанёт! Отходи."},
                 {"Хуячьте его, распиздяи, крипер рядом! Ладно.", "Бейте его, крипер рядом! Ладно."}, {"Сьебался зомби.", "Сбежал зомби."}};
+        for (String[] pair : pairs) {
+            String said = CompanionDecency.clean(pair[0], false);
+            h.assertTrue(said.equals(pair[1]), "«" + pair[0] + "» became «" + said + "»");
+            h.assertTrue(CompanionDecency.clean(pair[0], true).equals(pair[0]), "Changed with the switch on: " + pair[0]);
+        }
+        h.succeed();
+    }
+
+    /** What was cut decides, not a word of danger: without a word said of the next one the sentence still stands. */
+    @GameTest(template = "empty")
+    public static void aSwearSaidOfAWordLeavesItsSentence(GameTestHelper h) {
+        String[][] pairs = {{"Там ёбнутая ловушка!", "Там ловушка!"}, {"Там ёбнутая ловушка! Я за тобой.", "Там ловушка! Я за тобой."}, {"Я здесь. Там ёбнутая ловушка!", "Я здесь. Там ловушка!"},
+                {"Не открывай этот ёбнутый сундук-ловушку! Я снаружи.", "Не открывай этот сундук-ловушку! Я снаружи."}, {"Я прикрою. Впереди ёбнутая растяжка!", "Я прикрою. Впереди растяжка!"},
+                {"Ёбнутая растяжка впереди! Стою.", "Растяжка впереди! Стою."}, {"Я у ёбнутого сундука. Жду.", "Я у сундука. Жду."}, {"Тут пиздецки холодно. Я к печке.", "Тут холодно. Я к печке."},
+                {"Тут уёбищная растяжка. Я за тобой.", "Тут растяжка. Я за тобой."}, {"Там ёбн*тая ловушка! Жду.", "Там ловушка! Жду."}};
         for (String[] pair : pairs) {
             String said = CompanionDecency.clean(pair[0], false);
             h.assertTrue(said.equals(pair[1]), "«" + pair[0] + "» became «" + said + "»");
