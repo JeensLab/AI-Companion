@@ -909,6 +909,27 @@ public final class CompanionPlaceMarkerTests {
     }
 
     @GameTest(template = "empty")
+    public static void aMarkedChestKeepsCountsWhenThePlanReordersItems(GameTestHelper h) {
+        var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"logs","count":3},{"action":"store_items","item":"stone"}]
+                """)));
+        for (String order : List.of("Сложи камень и 3 бревна в сундук у метки склад",
+                "Сложи в сундук у метки «склад» камень и три бревна")) {
+            var steps = CompanionPlanRequirements.apply(order, plan).actions();
+            h.assertTrue(steps.size() == 2 && steps.getFirst().item().equals("logs") && steps.getFirst().count() == 3
+                    && steps.getLast().item().equals("stone") && steps.getLast().count() == PlannedAction.ALL_CARRIED,
+                    "Applied the quantity by step position: " + steps);
+        }
+        var other = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:lantern","count":1},{"action":"store_items","item":"stone"}]
+                """)));
+        var one = CompanionPlanRequirements.apply("Сложи камень и один фонарь в сундук у метки склад", other).actions();
+        h.assertTrue(one.getFirst().count() == 1 && one.getLast().count() == PlannedAction.ALL_CARRIED,
+                "Lost an explicit one for an unfamiliar name: " + one);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aStopBeforeAMarkedChestStillStops(GameTestHelper h) {
         h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Стоп, не складывай вещи в сундук у метки склад", "Олег", List.of("склад"), true)),
                 "A deposit hid the stop");
@@ -925,9 +946,9 @@ public final class CompanionPlaceMarkerTests {
         c.setItem(1, new ItemStack(Items.COBBLESTONE, 7));
         CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад 2", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
         var steps = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
-                [{"action":"store_items","item":"minecraft:iron_ingot"},{"action":"store_items","item":"stone","count":3}]
+                [{"action":"store_items","item":"stone","count":3},{"action":"store_items","item":"minecraft:iron_ingot"}]
                 """));
-        var plan = CompanionPlanRequirements.apply("Сложи железо и 3 камня в сундук у метки склад 2", new CompanionReply("", steps));
+        var plan = CompanionPlanRequirements.apply("Сложи в сундук у метки «склад 2» железо и 3 камня", new CompanionReply("", steps));
         var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-marker-count", () -> false);
         var result = CompanionPlanRunner.run(plan.actions(), port);
         h.succeedWhen(() -> {

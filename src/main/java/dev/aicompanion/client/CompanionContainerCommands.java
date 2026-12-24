@@ -5,8 +5,10 @@ import dev.aicompanion.entity.CompanionMarkerNames;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -117,7 +119,7 @@ final class CompanionContainerCommands {
     }
 
     /** After the name, «и» or a comma can join two items or start another order. */
-    private static String itemsAfterName(String rest, long remaining) {
+    private static String itemsAfterName(String rest, int remaining) {
         Matcher joint = CONTINUATION.matcher(rest);
         while (joint.find()) {
             String separator = joint.group().strip();
@@ -129,12 +131,36 @@ final class CompanionContainerCommands {
         return rest.strip();
     }
 
+    /** Match amounts to things, not step positions: the model may put «3 бревна» before «камень». */
+    private static Set<String> countedItems(List<String> items, List<PlannedAction> deposits) {
+        var counted = new HashSet<String>();
+        var unmentioned = new HashSet<String>();
+        for (var step : deposits) unmentioned.add(step.item());
+        boolean unmatchedCount = false;
+        for (String words : items) {
+            var said = CompanionNumbers.parse(words);
+            boolean limited = said.count() != 0 || words.matches(CompanionPlanRequirements.NUMBER);
+            var mentions = CompanionThingAmounts.mentions(said.rest(), false);
+            boolean matched = false;
+            for (var step : deposits) {
+                if (CompanionThingAmounts.said(mentions, step.item()).isEmpty()) continue;
+                matched = true;
+                unmentioned.remove(step.item());
+                if (limited) counted.add(step.item());
+            }
+            if (limited && !matched) unmatchedCount = true;
+        }
+        // For unfamiliar names, keep the validated limits rather than emptying the bag on a guess.
+        if (unmatchedCount) counted.addAll(unmentioned);
+        return counted;
+    }
+
     /** Only the player's words can narrow a validated chest order. Preserve the other steps in their original order. */
     static CompanionReply storeAtMarker(String text, CompanionReply decoded) {
         Matcher marked = MARKED_CHEST.matcher(text);
         if (!marked.find()) return decoded;
-        long deposits = decoded.actions().stream().filter(CompanionContainerCommands::chestOrder).count();
-        if (deposits == 0) return decoded;
+        var deposits = decoded.actions().stream().filter(CompanionContainerCommands::chestOrder).toList();
+        if (deposits.isEmpty()) return decoded;
         List<String> names = CompanionMarkerView.names();
         String name = null;
         List<String> items = new ArrayList<>();
@@ -153,21 +179,18 @@ final class CompanionContainerCommands {
             if (what.isEmpty()) {
                 Matcher quoted = QUOTED.matcher(tail);
                 String rest = tail.substring(quoted.find() ? quoted.end() : name.length());
-                what = itemsAfterName(rest, deposits - items.size());
+                what = itemsAfterName(rest, deposits.size() - items.size());
             }
             items.addAll(List.of(what.split("(?U)\\s+и\\s+|,\\s*")));
             start = marked.end();
         } while (marked.find());
 
         var actions = new ArrayList<>(decoded.actions());
-        String together = items.size() == deposits ? null : String.join(" ", items);
-        int item = 0;
+        var counted = countedItems(items, deposits);
         for (int i = 0; i < actions.size(); i++) {
             PlannedAction step = actions.get(i);
             if (!chestOrder(step)) continue;
-            String words = together == null ? items.get(item++) : together;
-            boolean counted = CompanionNumbers.parse(words).count() != 0 || words.matches(CompanionPlanRequirements.NUMBER);
-            actions.set(i, atMarker(step, name, counted ? step.count() : PlannedAction.ALL_CARRIED));
+            actions.set(i, atMarker(step, name, counted.contains(step.item()) ? step.count() : PlannedAction.ALL_CARRIED));
         }
         return new CompanionReply("", List.copyOf(actions), decoded.repeat());
     }
