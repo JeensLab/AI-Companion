@@ -37,6 +37,13 @@ public final class CompanionPlanRequirements {
         decoded = whole;
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
+        var unbanned = CompanionWorkCommands.SMELT.ban(text, decoded, "smelt_items");
+        // A ban that left nothing is the whole answer: no later rule adds a step.
+        if (unbanned.actions().isEmpty() && !decoded.actions().isEmpty()) return unbanned;
+        decoded = unbanned;
+        unbanned = CompanionWorkCommands.ORE.ban(text, decoded, "mine_ore");
+        if (unbanned.actions().isEmpty() && !decoded.actions().isEmpty()) return unbanned;
+        decoded = unbanned;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")

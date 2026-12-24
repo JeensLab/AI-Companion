@@ -54,7 +54,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final CompanionParkLink link;
     private final Offer offer;
     private long ownedWorkId;
-    /** The work of a goal's collection that stands by its furnace to the end instead of parking again. Server thread only. */
+    /** The work of a collection asked for by name: it stands by that batch's furnaces instead of parking; a further round of «всё» parks itself. Server thread only. */
     private long standByWork;
     /** Server tick at which the companion was first missing in a row; -1 while he is there. Written by the queue's tick only. */
     private long missingSince = -1;
@@ -134,7 +134,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A dig in a plan of several steps is put aside with the plan: it waits for «продолжай», not for «за мной».
             if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork(plan.size() > 1 || resumedRest))) {
                 // Only the player's own cancel ends the dig that was put aside; another order on the way («иди за мной») leaves it for later.
-                if (byPlayer && !urgent) companion.stopGatheringForPlayer();
+                // The cancel releases the order's smelt too: a round of «всё» this work was loading has just become a batch.
+                // A collection asked for by name goes back to him as his own batch, so its chain ends first.
+                if (byPlayer && !urgent) { companion.batches().endChain(); companion.stopGatheringForPlayer(); companion.releaseBatch(ownedWorkId); }
                 else companion.stopGathering();
             }
         });
@@ -168,6 +170,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
+    boolean resumedRest() { return resumedRest; }
 
     @Override public boolean parkable() { return task != null || goal; }
     @Override public void own(long batchId) { if (task != null) task.own(batchId); }
@@ -454,8 +457,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** Smelting waits for the recipe time on top of the preparation: ten seconds an item, so the server ends it first. */
     public static int limitSeconds(PlannedAction action) {
+        // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
+        if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.WHOLE_STOCK) return 0;
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
+        // All the ore in sight has no number to time by: the server's deadline is renewed by every block mined, as for a build.
+        if ("mine_ore".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
         if ("build_house".equals(action.type())) return 0;
         // A field of all the seeds in the bag is the same: every planted tile renews the server's deadline.
@@ -521,6 +528,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionActionResult result = companion.workResult(workId);
             if (result != null) {
                 if (result.status() == CompanionActionResult.Status.PARKED) parkedSeen(result);
+                // The bag as this work left it, before the task frees the slot: the next order is judged by it (a hand-over empties it).
+                else if (link != null) link.publish(server);
                 return result;
             }
             if (limitSeconds == 0 && companion.activeWorkId() != workId) return CompanionActionResult.cancelled("Поручение уже остановлено.");
