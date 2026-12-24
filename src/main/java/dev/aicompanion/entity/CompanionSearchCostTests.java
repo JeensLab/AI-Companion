@@ -125,6 +125,30 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /** Somebody out of reach paces to and fro on wide ground: looked for once a second, not at each step (a whole search is some six thousand cells). */
+    @GameTest(template = "marathon_far", timeoutTicks = 200)
+    public static void aGoalPacingOutOfReachIsNotSearchedForAtEachStep(GameTestHelper h) {
+        box(h, 0, 0, 0, 111, 0, 119, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 111, 1, 119, Blocks.STONE);
+        CompanionEntity c = spawn(h, 56, 2, 60);
+        c.setSearchRadius(64);
+        long[] before = {-1};
+        int[] stood = {0};
+        h.onEachTick(() -> {
+            if (before[0] < 0) {
+                if (!c.onGround()) return;
+                c.setNoAi(true); c.gatheringDirt = true; before[0] = CompanionNavigation.meterOf(c).nodes();
+            }
+            c.movementIntent(h.absolutePos(new BlockPos(61 + stood[0] / 6 % 4, 8, 60 + stood[0] / 24 % 3)));
+            c.recovery.observe();
+            if (++stood[0] < 64) return;
+            long cells = CompanionNavigation.meterOf(c).nodes() - before[0];
+            h.assertTrue(cells > 0 && cells <= 4 * CompanionSearch.BUDGET, "Cells searched in three seconds: " + cells + ", the rescue due: " + c.recovery.canStart());
+            h.assertTrue(c.recovery.canStart(), "The rescue is not due after three seconds with no way");
+            h.succeed();
+        });
+    }
+
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);
