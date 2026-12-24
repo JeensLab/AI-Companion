@@ -226,7 +226,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean parkWork(boolean forPlan) { return parked.park(forPlan); }
     /** Server thread: the mark a rest of a plan put aside later must still find (CompanionParkedOrder#epoch). */
     public long planDeferToken() { return parked.epoch(); }
-    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferPlan(rest, token); }
+    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferCut(rest, token); }
     public java.util.List<dev.aicompanion.client.PlannedAction> takeDeferredPlan() { return parked.takePlan(); }
     /** Whether an urgent order of the player puts the dig aside (the setting); off, it stops the dig as before. */
     public boolean urgentOrder() { return parked.enabled(); }
