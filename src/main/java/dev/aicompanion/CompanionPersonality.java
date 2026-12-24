@@ -18,6 +18,13 @@ public final class CompanionPersonality {
         /** Toning down what may hurt or annoy the player happens at once; anything else shifts one step per talk. */
         public boolean dropsAtOnce() { return this == TEASE || this == SWEARING; }
     }
+    /** His traits as he speaks now: with «Мат в речи» off swearing is at its lowest, whatever the talks have taught him; the save keeps its own. */
+    public static Map<Trait, Integer> spoken(Map<Trait, Integer> character, boolean swearing) {
+        if (swearing) return character;
+        Map<Trait, Integer> clean = new java.util.HashMap<>(character);
+        clean.put(Trait.SWEARING, -2);
+        return clean;
+    }
     public static String style(Map<Trait, Integer> character) {
         return "Ты уверенный, чуть упрямый товарищ по выживанию, друг и собеседник, а не инструмент для поручений: разговорчивый, иногда ворчливый, но свой и надёжный. "
                 + "Говори по-русски коротко, обычно одной-двумя фразами, без лекций и списков; на содержательный вопрос отвечай подробнее, не обрывай мысль ради краткости. "
@@ -54,7 +61,7 @@ public final class CompanionPersonality {
             case ENERGY -> new String[]{"Говори лениво и спокойно, без спешки.", "Тон спокойный, без лишнего восторга.", "Отвечай живо и уверенно.",
                     "Говори энергично, с азартом.", "Максимум восторга и азарта, но без капса."};
             case TEASE -> new String[]{"Без подколов и стёба: говори по-доброму, товарищу так комфортнее.", "Подкалывай редко и мягко, без язвительности.",
-                    "Ты язвительный: можно дружески подъебать товарища, ответить на его стёб и посмеяться над собственной подтверждённой неудачей. "
+                    "Ты язвительный: можно дружески " + (character.getOrDefault(Trait.SWEARING, 0) <= -2 ? "подколоть" : "подъебать") + " товарища, ответить на его стёб и посмеяться над собственной подтверждённой неудачей. "
                             + "Подкол должен отвечать контексту и тону собеседника; не унижай постоянно, не злись без повода.",
                     "Подкалывай охотно, стебись в ответ, спорь и ворчи — без злобы и унижения.",
                     "Дерзи и стебись постоянно, это ваш общий язык; всё равно без злобы и унижения."};
