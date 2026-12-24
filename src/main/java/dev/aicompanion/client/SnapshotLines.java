@@ -34,7 +34,7 @@ public final class SnapshotLines {
         ItemStack offhand = inventory.offhand.getFirst();
         return "инвентарь игрока=" + (carried.isEmpty() ? "пусто" : String.join(", ", carried))
                 + ", надето на игроке=" + (worn.isEmpty() ? "ничего" : String.join(", ", worn))
-                + ", в его второй руке=" + (offhand.isEmpty() ? "пусто" : offhand.getCount() + " " + name(offhand));
+                + ", во второй руке игрока=" + (offhand.isEmpty() ? "пусто" : offhand.getCount() + " " + name(offhand));
     }
 
     /**

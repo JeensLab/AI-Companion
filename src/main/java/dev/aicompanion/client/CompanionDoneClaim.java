@@ -90,7 +90,12 @@ final class CompanionDoneClaim {
             + "|не (?:хвата|мог|мож|смог|смож|уме|получ|выйдет|виж|наш|постро|стро|сдела|дела|скрафт|скрафч|крафч)[а-я]*)(?![а-я])");
     /** Beside such words the deed is said to go on or to be done: «Строю, дверей только нет». */
     private static final Pattern AT_IT = Pattern.compile("(?<![а-я])(?<!не )(?:стро(?:ю|им)|дела(?:ю|ем)|крафчу|крафтим|став(?:лю|им)|руб(?:лю|им)|копа(?:ю|ем)|добыва(?:ю|ем)|плав(?:лю|им)"
-            + "|начина(?:ю|ем)|погнали|готово|(?:по|до)строил[аи]?|сделал[аи]?|сделано|скрафтил[аи]?|поставил[аи]?|нарубил[аи]?|накопал[аи]?|добыл[аи]?|переплавил[аи]?)(?![а-я])");
+            + "|начина(?:ю|ем)|погнали|держи(?! карман)|лови|готово|(?:по|до)строил[аи]?|сделал[аи]?|сделано|скрафтил[аи]?|поставил[аи]?|нарубил[аи]?|накопал[аи]?|добыл[аи]?|переплавил[аи]?)(?![а-я])");
+    /** Promises that {@link OpenRouterClient#PROMISE} does not know: «щас накопаем», «ща скую». «Давай скрафтим» and «Построим бревенчатый?» are offers. */
+    private static final Pattern SOON = Pattern.compile("(?<![а-я])(?<!(?:не|давай|давай сначала) )(?:(?:по)?ищ(?:у|ем)|найд(?:у|ем)|добудем|(?:на|вы)копаем|выкопаю|(?:по|до)строим|(?:с|вы)ку(?:ю|ем)"
+            + "|(?:с|по)гоняю|сгоняем|сбегаем|сходим|(?:на|с)рубим|принесем|возьмем|соберем|поставим|раздобу(?:ду|дем))(?![а-я])");
+    /** «Построю, если дашь брёвен»: it is the player's turn. */
+    private static final Pattern IF = Pattern.compile("(?<![а-я])(?:если|когда|как только|как рассвет[а-я]*)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
     private static final Pattern NOT_NOW = Pattern.compile("(?<![а-я])(?:не|ни|уже|вчера|утром|вечером|ночью|днем|раньше|давно|тогда|прошл[а-я]+|последн[а-я]+|назад|всю|весь|почти|скоро|будет|ты|вы|сам|сама|меня|раз|если|когда|бы|пока|потом|чтобы|карман)(?![а-я])");
 
@@ -105,8 +110,12 @@ final class CompanionDoneClaim {
     /** An honest «такого нет», «не умею», «уже есть» to an order: no promise and no deed in it, so the player must hear it. */
     static boolean refuses(String reply) {
         String said = plain(reply);
-        return CANNOT.matcher(said).find() && !AT_IT.matcher(said).find()
-                && (said.matches(OpenRouterClient.PUT_OFF_PROMISE) || !OpenRouterClient.PROMISE.matcher(said).find());
+        if (!CANNOT.matcher(said).find() || AT_IT.matcher(said).find()) return false;
+        if (IF.matcher(said).find()) return true;
+        // «Добуду, потом построю»: put off is only the clause that says so.
+        for (String clause : said.split("[,.;!?]"))
+            if (!clause.matches(OpenRouterClient.PUT_OFF_PROMISE) && (OpenRouterClient.PROMISE.matcher(clause).find() || !said.contains("?") && SOON.matcher(clause).find())) return false;
+        return true;
     }
 
     static boolean without(String order, String reply, String name) {

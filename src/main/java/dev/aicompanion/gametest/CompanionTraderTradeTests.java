@@ -391,6 +391,34 @@ public final class CompanionTraderTradeTests {
         h.succeed();
     }
 
+    /**
+     * Any answer that opens with a yes is one («меняем, ага», «бери стрелы»), unless its rest orders another deal, asks, refuses or puts off: a yes that was
+     * missed costs one more question, a deal closed against his word costs the emeralds and fixes the villager's goods.
+     */
+    @GameTest(template = "empty")
+    public static void everyAnswerToWeTradeIsTakenAsItIsMeant(GameTestHelper h) {
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"trade_items\",\"item\":\"arrow\",\"consent\":true}]"));
+        var decoded = new dev.aicompanion.client.CompanionReply("Ага, схожу обменяюсь.", plan);
+        List<String> yes = List.of("меняем, ага", "меняй, я согласен", "давай, меняй быстрее", "давай обменяемся", "меняй на хлеб", "бери стрелы", "давай, бро", "меняем, спасибо", "меняй смело",
+                "да ладно, давай", "ну да ладно, меняй", "да, пошли", "да, бери стрелы", "да, давай купим", "меняй, а потом пойдём домой", "давай, только быстро", "давай купи их",
+                "давай, мне нужны стрелы", "бери, хватит изумрудов", "бери сколько дадут", "берём хлеб", "покупай стрелы", "покупай, я разрешаю", "продавай пшеницу", "можно",
+                "можно, я разрешаю", "ок, купи стрел", "окей, меняем", "хорошо, пусть закрепится", "согласна на стрелы", "конечно, друг", "ага, меняй", "меняем изумруд на стрелы",
+                "меняй сам", "да без проблем", "Олег, давай, меняй");
+        List<String> no = List.of("давай купим стрел", "давай стрел купим", "давай, купи стрел у лучника", "ок, давай купим стрел", "давай лучше хлеба", "давай обменяем пшеницу на изумруды",
+                "давай возьмём хлеба у фермера", "давай поищем другого", "бери у другого", "можно купить стрел", "меняем? а что он просит", "да? а зачем", "да, а сколько он просит",
+                "можно, а какая цена?", "да зачем", "да ну его, давай домой", "да ладно тебе", "да хватит уже", "да ни за что", "да я сам поменяю", "да, стой, передумал", "ага, щас",
+                "давай потом", "меняй потом", "да, но позже", "давай завтра", "давай сначала домой", "давай домой", "хорошо, подожди немного", "давай через минуту", "да рано ещё",
+                "давай подумаем", "хорошо было бы стрел купить");
+        List<String> lost = new ArrayList<>(), taken = new ArrayList<>();
+        for (String said : java.util.stream.Stream.concat(yes.stream(), no.stream()).toList()) {
+            var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(said, decoded).actions().getFirst().item());
+            boolean consent = order != null && order.consent();
+            if (consent != yes.contains(said)) (consent ? taken : lost).add(said);
+        }
+        h.assertTrue(lost.isEmpty() && taken.isEmpty(), "Yes that was lost: " + lost + ", no yes, but taken for one: " + taken);
+        h.succeed();
+    }
+
     /** Stopped on the way to the trader: nothing is paid, the trader is as he was. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "trade6")
     public static void stoppingOnTheWayCostsNothing(GameTestHelper h) {

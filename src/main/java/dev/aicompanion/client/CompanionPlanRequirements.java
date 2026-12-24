@@ -232,13 +232,6 @@ public final class CompanionPlanRequirements {
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;
-    /**
-     * A yes to «Меняем?». After a plain yes anything may follow. A word that opens an order just as well («давай купим стрел», «можно купить
-     * хлеба?», «ладно, потом») is one only when nothing but such words is said.
-     */
-    private static final Pattern TRADE_YES = Pattern.compile("(?sU)\\W*(?:ну\\W+)?(?:(?:да|ок|окей|хорошо(?!\\W+бы\\b)|согласен|согласна|конечно|ага|угу)\\b.*"
-            + "|(?:(?:да|ок|окей|хорошо|конечно|давай|давайте|ладно|договорились|можно|меняем|меняемся|меняй|меняйся|бери|берем|покупай|купи|продавай|продай"
-            + "|тогда|уже|пожалуйста)\\b\\W*)+)");
 
     /**
      * Game log 22.10: «добудь пять руды», «добудь 20», «сколько сможешь», «добывай бесконечно» — every time the model sent a
@@ -253,8 +246,7 @@ public final class CompanionPlanRequirements {
     static CompanionReply freshVillagerConsent(String text, CompanionReply decoded) {
         String name = CompanionIdentity.cleanName(OpenRouterConfig.SPEC.isLoaded() ? OpenRouterConfig.COMPANION_NAME.get() : OpenRouterConfig.COMPANION_NAME.getDefault());
         String said = text.replaceAll("(?U)\\b" + Pattern.quote(name.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "\\b", " ");
-        boolean yes = TRADE_YES.matcher(said).matches() && !said.matches("(?sU).*\\b(нет|не|да ладно)\\b.*");
-        if (yes) return decoded;
+        if (CompanionTradeYes.said(said)) return decoded;
         List<PlannedAction> result = new ArrayList<>();
         boolean dropped = false;
         for (PlannedAction step : decoded.actions()) {

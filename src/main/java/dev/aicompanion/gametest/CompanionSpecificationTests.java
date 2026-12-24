@@ -103,21 +103,23 @@ public final class CompanionSpecificationTests {
         for(int y=1;y<=4;y++) for(int z=13;z<=19;z++) h.setBlock(new BlockPos(18,y,z), Blocks.AIR);
         h.assertTrue(CompanionHostiles.observed(c,creeper,8), "Visible creeper not observed"); h.succeed();
     }
-    /** The game's class Monster has no slime, phantom or hoglin in it: the model was told «монстры не замечены» beside them. The nearest are told first. */
+    /**
+     * The game's class Monster has no slime, phantom or hoglin in it: the model was told «монстры не замечены» beside them. The nearest are told first:
+     * the farther zombies stand first in the game's own list (spawned before the others and at lower x and z), so without the sorting they would take all five places.
+     */
     @GameTest(template = "tall_tree", batch = "snapshotthreats")
     public static void theSnapshotNamesEveryFoeInSightTheNearestFirst(GameTestHelper h) {
         var c = setup(h); c.setNoAi(true);
+        for (int z = 10; z <= 14; z++) h.spawn(EntityType.ZOMBIE, 8, 1, z).setNoAi(true);
         var slime = h.spawn(EntityType.SLIME, 18, 1, 16); slime.setSize(2, true);
         var tiny = h.spawn(EntityType.SLIME, 16, 1, 18); tiny.setSize(1, true);
         var phantom = h.spawn(EntityType.PHANTOM, 16, 4, 20);
         var hoglin = h.spawn(EntityType.HOGLIN, 21, 1, 16);
         for (net.minecraft.world.entity.Mob mob : List.of(slime, tiny, phantom, hoglin)) mob.setNoAi(true);
         var told = SnapshotLines.threats(c);
-        h.assertTrue(told.size() == 3 && told.get(0).startsWith(slime.getName().getString() + " (") && told.stream().anyMatch(foe -> foe.startsWith(phantom.getName().getString()))
-                && told.stream().anyMatch(foe -> foe.startsWith(hoglin.getName().getString())), "Told of the foes: " + told);
-        for (int z = 10; z <= 14; z++) h.spawn(EntityType.ZOMBIE, 24, 1, z).setNoAi(true);
-        told = SnapshotLines.threats(c);
-        h.assertTrue(told.size() == 5 && told.get(0).startsWith(slime.getName().getString() + " (") && told.stream().anyMatch(foe -> foe.startsWith(hoglin.getName().getString())), "The nearest pushed out: " + told);
+        h.assertTrue(told.size() == 5 && told.get(0).startsWith(slime.getName().getString() + " (") && told.stream().filter(foe -> foe.startsWith(slime.getName().getString())).count() == 1
+                && told.subList(1, 3).stream().anyMatch(foe -> foe.startsWith(phantom.getName().getString()))
+                && told.subList(1, 3).stream().anyMatch(foe -> foe.startsWith(hoglin.getName().getString())), "Told of the foes: " + told);
         h.succeed();
     }
     /** The list ended after eight stacks, without a word of it: with a full hotbar he said «железа нет» of what lay in the bag. */
@@ -130,10 +132,10 @@ public final class CompanionSpecificationTests {
         bag.items.set(20, new ItemStack(Items.IRON_INGOT, 12)); bag.items.set(21, new ItemStack(Items.IRON_INGOT, 12)); bag.items.set(35, new ItemStack(Items.RED_BED));
         bag.armor.set(3, new ItemStack(Items.IRON_HELMET)); bag.offhand.set(0, new ItemStack(Items.SHIELD));
         String told = SnapshotLines.playerItems(player);
-        for (String part : List.of("24 " + shown(Items.IRON_INGOT), "1 " + shown(Items.RED_BED), "1 " + shown(Items.OAK_LOG), "надето на игроке=" + shown(Items.IRON_HELMET), "второй руке=1 " + shown(Items.SHIELD)))
+        for (String part : List.of("24 " + shown(Items.IRON_INGOT), "1 " + shown(Items.RED_BED), "1 " + shown(Items.OAK_LOG), "надето на игроке=" + shown(Items.IRON_HELMET), ", во второй руке игрока=1 " + shown(Items.SHIELD)))
             h.assertTrue(told.contains(part), "Not told: " + part + " in " + told);
         bag.clearContent();
-        h.assertTrue(SnapshotLines.playerItems(player).equals("инвентарь игрока=пусто, надето на игроке=ничего, в его второй руке=пусто"), "An empty bag: " + SnapshotLines.playerItems(player));
+        h.assertTrue(SnapshotLines.playerItems(player).equals("инвентарь игрока=пусто, надето на игроке=ничего, во второй руке игрока=пусто"), "An empty bag: " + SnapshotLines.playerItems(player));
         h.succeed();
     }
     private static String shown(net.minecraft.world.item.Item item) { return new ItemStack(item).getHoverName().getString(); }
