@@ -338,6 +338,10 @@ public final class CompanionLocalCommands {
         };
     }
 
+    private static java.util.List<PlannedAction> eachItem(PlannedAction step) {
+        return java.util.Arrays.stream(step.item().split(",")).map(item -> new PlannedAction(step.type(), 0, step.count(), item)).toList();
+    }
+
     /** The plan a local command runs: its step, and for «принеси воды» the hand-over of what it got after it. */
     public static java.util.List<PlannedAction> actions(String command) {
         if (command.startsWith("companion place guard "))
@@ -351,8 +355,7 @@ public final class CompanionLocalCommands {
         if (give && "break_block".equals(action.type()))
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
         // «Сплавь всё железо и золото», «добудь всю руду» name several things in one command: a step each.
-        if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(","))
-            return java.util.Arrays.stream(action.item().split(",")).map(item -> new PlannedAction(action.type(), 0, action.count(), item)).toList();
+        if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(",")) return eachItem(action);
         java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
         // A leaf order of several stacks («добудь 500 листвы») is taken as growing targets of a stack each, as the model's plan
         // is split: the bag is checked against the whole count, and no order is refused for being longer than a stack (19.11).
