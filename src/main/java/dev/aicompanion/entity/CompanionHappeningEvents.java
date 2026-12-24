@@ -34,13 +34,15 @@ public final class CompanionHappeningEvents {
 
     private static final long ABSENCE_MILLIS = 30L * 60_000;
     private static final int STAMP_TICKS = 1200, DANGER_TICKS = 20, RESCUE_WINDOW_TICKS = 100, FIGHT_RADIUS = 8, DEED_RADIUS = 32;
+    private static final int REJOIN_TICKS = 20 * 30;
     private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
     private static final float DANGER_BELOW = 6, SAFE_ABOVE = 12;
     private static final Set<String> BIG_ADVANCEMENTS = Set.of("minecraft:story/mine_diamond", "minecraft:story/enter_the_nether",
             "minecraft:story/enter_the_end", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
 
     private static final Map<UUID, String> DEATHS = new HashMap<>();
-    private static final Set<UUID> REJOIN_AFTER_RESPAWN = new HashSet<>();
+    /** Owners whose companion is still to come to them after a respawn, and the game time the order is forgotten at. */
+    private static final Map<UUID, Long> REJOIN_AFTER_RESPAWN = new HashMap<>();
     private static final Map<UUID, Waiting> WAITING = new HashMap<>();
     private static final Set<UUID> PRESENT = new HashSet<>();
     private static final Set<UUID> ENDANGERED = new HashSet<>();
@@ -119,14 +121,18 @@ public final class CompanionHappeningEvents {
         if (event.isEndConquered()) return;
         if (text != null) handOver(player, "player_death", text);
         if (player.getServer().isHardcore() || !player.getPersistentData().hasUUID(CANONICAL_COMPANION)) return;
-        REJOIN_AFTER_RESPAWN.add(player.getUUID());
+        REJOIN_AFTER_RESPAWN.put(player.getUUID(), now(player) + REJOIN_TICKS);
         rejoinRespawnedPlayer(player);
     }
 
     private static void rejoinRespawnedPlayer(ServerPlayer player) {
         UUID owner = player.getUUID();
-        if (!REJOIN_AFTER_RESPAWN.contains(owner) || !player.isAlive() || player.isSpectator()) return;
-        // A companion whose chunk is loading can rejoin on a later tick through the normal chunk lease.
+        Long until = REJOIN_AFTER_RESPAWN.get(owner);
+        if (until == null) return;
+        // An old order is dropped: met an hour later he would leave the «жди» or «охраняй» he was given.
+        if (now(player) > until) { REJOIN_AFTER_RESPAWN.remove(owner); return; }
+        if (!player.isAlive() || player.isSpectator()) return;
+        // A companion whose chunk is loading can rejoin on a later tick through the normal chunk lease, within that time.
         if (CompanionEvents.loadedCompanion(player.serverLevel(), owner, null) == null) return;
         REJOIN_AFTER_RESPAWN.remove(owner);
         CompanionEvents.executeAction(player, "come", "", 1);
