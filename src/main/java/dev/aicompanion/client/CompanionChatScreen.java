@@ -219,7 +219,7 @@ public final class CompanionChatScreen extends Screen {
         discussedDeaths = null;
         if (death != null) return death;
         var speaker = CompanionVoiceAudio.speaker();
-        boolean companionAtHelm = false;
+        boolean companionAtHelm = false, guitarOut = speaker != null && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING;
         if (speaker != null) {
             if (dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(speaker, Minecraft.getInstance().player)) {
                 String answer = CompanionHeadingCommands.boardingAnswer(text, companionName());
@@ -241,7 +241,7 @@ public final class CompanionChatScreen extends Screen {
                     case BAIT, BAIT_PERMISSION -> CompanionWorkCommands.petAnswer(text, kind, companionName(), speaker.awaitsPetSearchPermission());
                 };
                 if (question == CompanionPet.Question.HABITAT_PERMISSION && answer.isEmpty()) {
-                    String local = CompanionLocalCommands.route(text, companionName());
+                    String local = CompanionLocalCommands.route(text, companionName(), guitarOut);
                     if (local != null && !local.startsWith("companion work walk_heading ")) return local;
                     answer = "clarify";
                 }
@@ -254,7 +254,7 @@ public final class CompanionChatScreen extends Screen {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
             case OTHER -> dev.aicompanion.CompanionFishingInvitation.asksAboutTrip(text)
-                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName());
+                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName(), guitarOut);
         };
         return companionAtHelm && "companion stop".equals(command)
                 && !CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason(text, command))
@@ -814,12 +814,8 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static boolean clarifyResources(String text, String trace) {
-        String value = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        boolean bare = CompanionWorkCommands.asksToCollectWithoutItem(text, companionName());
-        if (!bare && (!value.matches("(?s).*(добудь|собери|накопай|добывай|добыть|собрать).*ресурс.*")
-                || value.matches("(?s).*(дерев|бревн|камень|камня|камен|булыж|земл).*"))) return false;
+        if (!CompanionWorkCommands.asksToCollectWithoutItem(text, companionName())) return false;
         String answer = "Что добыть и сколько — дерево, землю или камень?";
-        if (value.matches("(?s).*(моб|монстр).*")) answer += " С монстрами рядом тоже могу разобраться.";
         CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "unspecified_resource");
         OpenRouterClient.recordLocalExchange(text, answer); addVoiceReply(answer, trace, "clarification"); return true;
     }
@@ -1142,9 +1138,11 @@ public final class CompanionChatScreen extends Screen {
         if (Minecraft.getInstance().screen instanceof CompanionChatScreen chat) chat.scrollOffset = 0;
     }
 
+    /** The answer to a typed message, also in the game chat: he was asked there, or his window is closed by now. */
     private static void replaceThinkingLine(Component replacement) {
         dropThinkingLine();
         addLine(replacement);
+        Minecraft.getInstance().gui.getChat().addMessage(replacement);
     }
 
     /**

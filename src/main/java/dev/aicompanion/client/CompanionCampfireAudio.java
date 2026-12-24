@@ -102,6 +102,9 @@ final class CompanionCampfireAudio {
             }
             // The tune that is wanted sounds on: nothing to do while it does.
             case KEEP_SOUNDING -> {
+                // Read once the recording sounds, not when it is started: with the volume at zero the engine refuses it and it is
+                // started again on every tick, and the length takes a look through the whole folder.
+                if (sounded == 0) length = lengthOf(tune);
                 // The engine said the sound is active; that alone does not prove it opened the recording, so the stream is checked
                 // once: a recording the engine could not open sounds nothing at all.
                 if (sounded == 20 && isGuitarTune(tune) && !tune.equals(streaming))
@@ -130,7 +133,6 @@ final class CompanionCampfireAudio {
             }
         }
         reported = "";
-        length = lengthOf(wanted);
         sounded = 0;
         // The guitar is the music of the evening: the game's own background music does not sound over it, or a tune that changed
         // would be heard under an unchanged track of the game and seem not to have changed at all. The track sounding now is
@@ -141,8 +143,8 @@ final class CompanionCampfireAudio {
                 companion.getRandom().nextLong());
         client.getSoundManager().play(playing);
         tune = wanted;
-        note("play:" + wanted + ":" + start, "playing «" + wanted + "» from him: start counter " + start + ", length " + length
-                + " ticks, the sound engine knows the id, «Jukebox/Note Blocks» volume "
+        note("play:" + wanted + ":" + start, "playing «" + wanted + "» from him: start counter " + start
+                + ", the sound engine knows the id, «Jukebox/Note Blocks» volume "
                 + client.options.getSoundSourceVolume(SoundSource.RECORDS)
                 + ", the game's own music stopped and kept stopped while the guitar sounds");
     }
@@ -165,6 +167,8 @@ final class CompanionCampfireAudio {
                     : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/aicompanion/music — нет.";
             client.gui.getChat().addMessage(Component.literal(said + (tune.isEmpty() ? "" : " Пока звучит прежняя песня.")));
         }
+        // Asked on every tick while the server names that tune, and the line below looks through the whole folder.
+        if (("unknown:" + wanted).equals(noted.get("unknown"))) return;
         note("unknown:" + wanted, "the sound engine does not know «" + wanted + "» (" + client.getSoundManager().getAvailableSounds().size()
                 + " ids known): " + (inClientFolder(wanted) ? "the recording is in this client's folder, the resources need a reload"
                 : "the recording is not in this client's folder either")

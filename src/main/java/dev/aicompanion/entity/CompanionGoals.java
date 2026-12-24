@@ -25,6 +25,8 @@ public final class CompanionGoals {
     public static final String OP = "aicompanion:delivery";
     private static final String RECEIPTS = "aicompanion:delivery_receipts";
     public static final int MAX_ATTEMPTS = 12, MAX_FAILURES = 3;
+    /** Wider than the 24 blocks he defends the player within (CompanionCombat.OwnerDefenseGoal). */
+    private static final int PLAYER_HURT_RADIUS = 32;
     public enum State { ACTIVE, PAUSED_PLAYER, PAUSED_COMBAT, BLOCKED, COMPLETED, CANCELLED, UNSUPPORTED }
     private final CompanionEntity owner;
     private UUID id, playerId, operation, giftEntity;
@@ -196,7 +198,11 @@ public final class CompanionGoals {
     private void invalid(String why) { state = State.UNSUPPORTED; reason = why; workId = 0; }
     private boolean danger(ServerPlayer player) {
         return owner.getTarget() != null && owner.getTarget().isAlive() || owner.isOnFire() || owner.isInLava()
-                || owner.getHealth() <= 6 || player.hurtTime > 0;
+                || owner.getHealth() <= 6 || playerHurtNear(owner, player);
+    }
+    /** A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself. */
+    static boolean playerHurtNear(CompanionEntity c, ServerPlayer player) {
+        return player.hurtTime > 0 && player.level() == c.level() && c.closerThan(player, PLAYER_HURT_RADIUS);
     }
     static boolean usable(ItemStack stack) { return stack.is(Items.STONE_PICKAXE) && stack.getDamageValue() < stack.getMaxDamage(); }
     public int countPicks() {

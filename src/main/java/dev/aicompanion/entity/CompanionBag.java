@@ -175,6 +175,30 @@ final class CompanionBag {
                 .map(entry -> entry.getValue() + "x " + entry.getKey()).collect(java.util.stream.Collectors.joining(", ")));
     }
 
+    /**
+     * He died, and the pickup ends: what it had still to take falls with his bag. The one who comes back is another entity, to whom the dead
+     * one's tag means somebody else's harvest for ever, so it comes off everything. What is worth something (raw iron and up) joins this
+     * fall; the rest lies like any drop, his if he comes by it. Things of an earlier fall, tagged when a goal sent him for them, are in the
+     * manifest of that fall already.
+     */
+    java.util.List<ItemEntity> leaveHarvest(java.util.UUID spot) {
+        java.util.List<ItemEntity> fallen = new java.util.ArrayList<>();
+        for (ItemEntity item : c.loot.tagged()) {
+            if (!c.loot.untag(item) || item.getPersistentData().hasUUID(BELONGINGS_SPOT) || CompanionBelongings.worth(item.getItem()) < 1) continue;
+            markFallen(item, spot);
+            fallen.add(item);
+        }
+        c.loot.cancel();
+        return fallen;
+    }
+
+    /** Part of his fall at this spot: it does not despawn, and whoever comes back in his place knows it for his. */
+    private void markFallen(ItemEntity item, java.util.UUID spot) {
+        item.setUnlimitedLifetime();
+        if (c.getOwnerId() != null) item.getPersistentData().putUUID(BELONGINGS, c.getOwnerId());
+        if (spot != null) item.getPersistentData().putUUID(BELONGINGS_SPOT, spot);
+    }
+
     /** Everything he carries falls where he died, marked with the fall it belongs to; the stacks themselves are the manifest. */
     java.util.List<ItemEntity> dropBelongings(java.util.UUID spot) {
         java.util.List<ItemEntity> fallen = new java.util.ArrayList<>();
@@ -184,9 +208,7 @@ final class CompanionBag {
         for (ItemStack stack : belongings) if (!stack.isEmpty()) {
             var item = c.spawnAtLocation(stack.copy(), 0.5F);
             if (item != null) {
-                item.setUnlimitedLifetime();
-                if (c.getOwnerId() != null) item.getPersistentData().putUUID(BELONGINGS, c.getOwnerId());
-                if (spot != null) item.getPersistentData().putUUID(BELONGINGS_SPOT, spot);
+                markFallen(item, spot);
                 fallen.add(item);
             }
         }
