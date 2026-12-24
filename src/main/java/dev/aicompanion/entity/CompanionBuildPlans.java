@@ -419,8 +419,7 @@ public final class CompanionBuildPlans {
     }
 
     /** A saved blueprint alone can also mean a manual pause, missing materials or a different order. */
-    boolean restoreOrder(CompoundTag tag) {
-        String order = tag.getString("ActiveBuildSite");
+    boolean restoreOrder(String order) {
         if (order.isEmpty() || !(order.equals(resumeItem(owner.work.templateHouse)) || order.equals(resumeItem(owner.work.house))))
             return false;
         owner.setFollowing(true);
