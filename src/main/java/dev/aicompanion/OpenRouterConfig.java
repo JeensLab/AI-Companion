@@ -128,6 +128,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
+    public static final ModConfigSpec.BooleanValue COMPANION_CAMERA = BUILDER
+            .comment("Allow the camera key to toggle a first-person view through your companion's eyes. Off returns to your view.")
+            .translation("config.aicompanion.companion_camera")
+            .define("companionCamera", true);
     public static final ModConfigSpec.BooleanValue MOOD_PANEL = BUILDER
             .comment("Show the companion's mood, bond and character as a thin panel on the right of the screen (toggled with the key N).")
             .define("moodPanel", true);
