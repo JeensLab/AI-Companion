@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionAbilities;
+import dev.aicompanion.client.CompanionCamera;
 import dev.aicompanion.client.CompanionVoiceAudio;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.settings.CompanionSettingsScreen;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.CameraType;
@@ -25,6 +27,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
@@ -100,6 +103,7 @@ public final class CompanionCameraClientProbe {
                 companion.moveTo(player.getX(), player.getY(), player.getZ() + 10, 180, 0);
                 companion.setYHeadRot(180);
                 companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+                player.serverLevel().setBlockAndUpdate(companion.blockPosition().offset(0, 1, -4), Blocks.GLASS.defaultBlockState());
             });
             mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
             advance();
@@ -108,7 +112,8 @@ public final class CompanionCameraClientProbe {
             start = oleg.position();
             KeyMapping.click(key.getKey());
             advance();
-        } else if (stage == 4 && frames >= 8) {
+        // An order by sight is about the glass before him, not the air before the player's own body.
+        } else if (stage == 4 && frames >= 8 && CompanionCamera.aimedBlock() instanceof PlannedAction order && "minecraft:glass".equals(order.item())) {
             shot(mc, "companion-view");
             mc.options.keyUp.setDown(true);
             mc.options.keyAttack.setDown(true);
@@ -158,7 +163,7 @@ public final class CompanionCameraClientProbe {
             server.execute(() -> CompanionEvents.getOwnedCompanion(server.getPlayerList().getPlayer(owner)).discard());
             advance();
         } else if (stage == 15 && frames >= 3) {
-            AICompanionMod.LOGGER.info("CAMERA_CLIENT_PASS: search, toggle, first person, motion, input, restore, rebind, disabled, F5, damage, removal");
+            AICompanionMod.LOGGER.info("CAMERA_CLIENT_PASS: search, toggle, first person, order by sight, motion, input, restore, rebind, disabled, F5, damage, removal");
             mc.stop();
             advance();
         }

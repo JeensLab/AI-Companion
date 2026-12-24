@@ -140,23 +140,24 @@ public final class CompanionMarkerBoard {
 
     /** Adds a marker where the player stands; {@code place} is null when nothing was added, and the line says the cause. */
     public static AddResult addHere(ServerPlayer player, String name) {
-        return addAt(player, name, false);
+        return addAt(player, name, null);
     }
 
-    public static AddResult addPointed(ServerPlayer player, String name) {
-        return addAt(player, name, true);
+    /** {@code slot}: the picture the order was given over (CompanionOrderSight), or «auto» for the player's own look. */
+    public static AddResult addPointed(ServerPlayer player, String name, String slot) {
+        return addAt(player, name, slot);
     }
 
-    private static AddResult addAt(ServerPlayer player, String name, boolean pointed) {
+    private static AddResult addAt(ServerPlayer player, String name, String pointed) {
         if (player == null) return new AddResult(null, "Тебя нет на сервере — метку добавить не удалось.");
         var server = player.level().getServer();
         if (server == null) return new AddResult(null, "Мир не загружен — метку добавить не удалось.");
         String clean = CompanionMarkerNames.clean(name);
         BlockPos pos = player.blockPosition();
-        if (pointed) {
+        if (pointed != null) {
             var companion = CompanionEvents.getOwnedCompanion(player);
             if (companion != null && !companion.markersEnabled()) return new AddResult(null, "Метки на карте выключены.");
-            var hit = CompanionBoatRoute.aimedBlock(player, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY);
+            var hit = CompanionBoatRoute.aimedBlock(player, pointed, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY);
             if (hit == null) return new AddResult(null, "Наведи прицел на воду или точку на берегу.");
             pos = hit.getBlockPos();
         }
