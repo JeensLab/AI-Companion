@@ -284,7 +284,7 @@ public final class CompanionDialogue {
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
                     : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
-                    + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
+                    + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
             case "ride_horse" -> "сесть на лошадь и ехать за тобой";
             case "dismount_horse" -> "слезть с лошади";
@@ -621,6 +621,14 @@ public final class CompanionDialogue {
             String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
             if (receipt.startsWith("Переплавил ")) return speakable(receipt);
         }
+        // «Всё» cut short part way: how much is smelt and how much is left, with the server's own reason beside it. With nothing
+        // smelt there is no count, and the reason is said below.
+        var tally = Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.(?: \\d+ ушло на растопку\\.)?").matcher(lastLine);
+        if (tally.find()) {
+            String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
+            // The smelt's own report starts with the count and goes on with why; any other starts with why.
+            return speakable(receipt.startsWith("Переплавил всего ") ? receipt : receipt.split("(?<=[.!?]) ", 2)[0] + " " + tally.group());
+        }
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();
@@ -704,7 +712,12 @@ public final class CompanionDialogue {
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
             return (got.find() ? "Готово, добыл " + got.group(1) : "С охотой закончил") + (cooked ? " и пожарил мясо." : ".");
         }
-        if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) return "Готово, переплавил и забрал из печи.";
+        if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
+            // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
+            // So is a thing of his «всё» he had none of, the others smelted.
+            var said = Pattern.compile("\\d+ ушло на растопку\\.|У меня нет (?:«[^»]*» для печи|сырого мяса, жарить нечего)\\.").matcher(report);
+            return "Готово, переплавил и забрал из печи." + said.results().map(found -> " " + found.group()).distinct().collect(java.util.stream.Collectors.joining());
+        }
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         if (ore.isPresent()) {
             // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.

@@ -820,7 +820,7 @@ public final class CompanionChatScreen extends Screen {
         String decent = CompanionDecency.clean(text);
         if (!decent.equals(text)) {
             CompanionDiagnostics.event(trace, "reply_filtered", "source", source, "keptCharacters", decent.length());
-            if (decent.isBlank() || "joke".equals(source)) return;
+            if (decent.isBlank() || "joke".equals(source) && !decent.equals(CompanionSwearing.soften(text))) return;
             text = decent;
         }
         CompanionMemoryFlow.companionSaid(source, text);

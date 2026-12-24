@@ -54,7 +54,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final CompanionParkLink link;
     private final Offer offer;
     private long ownedWorkId;
-    /** The work of a goal's collection that stands by its furnace to the end instead of parking again. Server thread only. */
+    /** The work of a collection asked for by name: it stands by that batch's furnaces instead of parking; a further round of «всё» parks itself. Server thread only. */
     private long standByWork;
     /** Server tick at which the companion was first missing in a row; -1 while he is there. Written by the queue's tick only. */
     private long missingSince = -1;
@@ -144,7 +144,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A dig in a plan of several steps is put aside with the plan: it waits for «продолжай», not for «за мной».
             if (companion != null && ownedWorkId > 0 && companion.activeWorkId() == ownedWorkId && !(urgent && companion.parkWork(plan.size() > 1 || resumedRest))) {
                 // Only the player's own cancel ends the dig that was put aside; another order on the way («иди за мной») leaves it for later.
-                if (byPlayer && !urgent) companion.stopGatheringForPlayer();
+                // The cancel releases the order's smelt too: a round of «всё» this work was loading has just become a batch.
+                // A collection asked for by name goes back to him as his own batch, so its chain ends first.
+                if (byPlayer && !urgent) { companion.batches().endChain(); companion.stopGatheringForPlayer(); companion.releaseBatch(ownedWorkId); }
                 else companion.stopGathering();
             }
         });
@@ -340,7 +342,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 if (fallback) {
                     if (!result.message().isBlank() && !message.contains(result.message())) message = result.message() + " " + message;
                     if (note && !message.contains(CompanionDialogue.BAG_NOTE)) message = message + " " + CompanionDialogue.BAG_NOTE;
-                    return new Attempt(new CompanionActionResult(true, message, CompanionActionResult.Status.ACCEPTED, done.evidence()), true);
+                    return new Attempt(new CompanionActionResult(done.success(), message, done.status(), done.evidence()), true, true);
                 }
                 return new Attempt(!note || message.contains(CompanionDialogue.BAG_NOTE) ? done
                         : new CompanionActionResult(done.success(), message + " " + CompanionDialogue.BAG_NOTE, done.status(), done.evidence()), true);
@@ -422,6 +424,20 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    @Override public CompletableFuture<Integer> stock(String item) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? 0 : companion.carriedCount(item) - companion.owed(item);
+        });
+    }
+
+    @Override public CompletableFuture<Integer> made(String item, int stock) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? 0 : companion.leftForPlayer(item, companion.carriedCount(item) - stock);
+        });
+    }
+
     @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
@@ -464,6 +480,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** Smelting waits for the recipe time on top of the preparation: ten seconds an item, so the server ends it first. */
     public static int limitSeconds(PlannedAction action) {
+        // «Всё» takes as many rounds as the bag needs: the server's deadline, renewed by every load, ends it.
+        if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.WHOLE_STOCK) return 0;
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
@@ -531,6 +549,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionActionResult result = companion.workResult(workId);
             if (result != null) {
                 if (result.status() == CompanionActionResult.Status.PARKED) parkedSeen(result);
+                // The bag as this work left it, before the task frees the slot: the next order is judged by it (a hand-over empties it).
+                else if (link != null) link.publish(server);
                 return result;
             }
             if (limitSeconds == 0 && companion.activeWorkId() != workId) return CompanionActionResult.cancelled("Поручение уже остановлено.");
@@ -570,14 +590,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /**
      * A cancel can land right after the work parked its batch, or while it collected one: the result is still read once. A parked one
-     * must not become nobody's; a collection cancelled on its way tells where the product stayed.
+     * must not become nobody's; a collection cancelled on its way tells where the product stayed; a work already finished is done, and
+     * the rest of a plan starts after it (CompanionPlanRunner).
      */
     private CompletableFuture<CompanionActionResult> parkedBeforeCancel(long workId) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             CompanionActionResult result = companion == null ? null : companion.workResult(workId);
             if (result != null && result.status() == CompanionActionResult.Status.PARKED) parkedSeen(result);
-            return result != null && (result.status() == CompanionActionResult.Status.PARKED || result.status() == CompanionActionResult.Status.CANCELLED)
+            return result != null && (result.status() == CompanionActionResult.Status.PARKED || result.status() == CompanionActionResult.Status.CANCELLED || result.status() == CompanionActionResult.Status.SUCCESS)
                     ? result : CompanionActionResult.cancelled("План отменён.");
         }).exceptionally(error -> CompanionActionResult.cancelled("План отменён."));
     }
