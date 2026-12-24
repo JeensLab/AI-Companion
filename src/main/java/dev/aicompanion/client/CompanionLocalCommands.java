@@ -76,7 +76,9 @@ public final class CompanionLocalCommands {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
-            var deposit = CompanionContainerCommands.parse(CompanionWorkCommands.plain(text, companionName), markers);
+            String order = CompanionWorkCommands.plain(text, companionName);
+            if (order.matches("(?sU)^(стоп|отмена|отмени|остановись)\\b.*")) return "companion stop";
+            var deposit = CompanionContainerCommands.parse(order, markers);
             return deposit == null ? null : workCommand(deposit);
         }
         String death = CompanionDeathCommands.route(withoutAddress(normalized, companionName), List.of());

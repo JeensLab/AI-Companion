@@ -419,6 +419,7 @@ public final class OpenRouterClient {
      * «Можешь построить дом?» is an order, a mere promise to it is refused as before.
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
+        if (CompanionContainerCommands.WHICH_CHEST.equals(reply.text())) return false;
         // Our own question about the amount is not the model's words: it must reach the player.
         return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));

@@ -128,7 +128,7 @@ final class CompanionChests {
                 }
                 if (storeMarker != null) {
                     String why = "У метки «" + storeMarker.name() + "» нет доступного сундука с местом.";
-                    w.finish(false, w.transferred == 0 ? why + " Вещи остались в сумке." : "Сложил " + w.transferred + " предметов. " + why);
+                    w.finish(false, w.transferred == 0 ? why + " Вещи остались в сумке." : why);
                     return;
                 }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
@@ -586,7 +586,7 @@ final class CompanionChests {
 
     /** What this order may use at pos: a chest for an order that names no container, else the block of the kind it names, unless a smelting batch awaits it. */
     private Container containerAt(ServerLevel level, BlockPos pos) {
-        if (kind == null) return CompanionContainers.chestAt(level, pos);
+        if (kind == null || storeMarker != null) return CompanionContainers.chestAt(level, pos);
         Container named = CompanionContainers.containerAt(level, pos, kind);
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;
     }

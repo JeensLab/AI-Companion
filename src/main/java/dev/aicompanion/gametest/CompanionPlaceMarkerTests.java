@@ -11,6 +11,7 @@ import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -826,6 +827,117 @@ public final class CompanionPlaceMarkerTests {
     }
 
     @GameTest(template = "empty")
+    public static void aMarkedDepositCountsOnlyItsOwnItems(GameTestHelper h) {
+        var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:iron_ingot"}]
+                """)));
+        for (String order : List.of("Сложи железо в сундук у метки склад 2", "Отдай 3 камня, потом сложи железо в сундук у метки склад",
+                "Сложи железо в сундук у метки склад и отдай мне 3 камня")) {
+            var step = CompanionPlanRequirements.apply(order, plan).actions().getFirst();
+            h.assertTrue(step.count() == PlannedAction.ALL_CARRIED && step.location().equals(order.endsWith("2") ? "marker:склад 2" : "marker:склад"),
+                    "Count from the marker or another order: " + step);
+        }
+        var one = CompanionPlanRequirements.apply("Сложи один слиток железа в сундук у метки склад", plan);
+        h.assertTrue(one.actions().getFirst().count() == 1, "An explicit one became the whole bag");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void oneMarkedChestTakesBothOrdersAndTwoAskThePlayer(GameTestHelper h) {
+        var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"stone"},{"action":"store_items","item":"logs","count":1}]
+                """)));
+        var both = CompanionPlanRequirements.apply("Сложи камень и дерево в сундук у метки склад", plan);
+        h.assertTrue(both.actions().size() == 2 && both.actions().getFirst().item().equals("stone") && both.actions().getLast().item().equals("logs")
+                && both.actions().stream().allMatch(s -> s.location().equals("marker:склад") && s.count() == PlannedAction.ALL_CARRIED),
+                "The single destination did not reach both steps: " + both);
+        String split = "Сложи камень в сундук у метки склад и сложи дерево в сундук у метки дом";
+        var same = CompanionPlanRequirements.apply(split.replace("дом", "склад"), plan);
+        h.assertTrue(same.actions().equals(both.actions()), "The same name twice caused a question: " + same);
+        var question = CompanionPlanRequirements.apply(split, plan);
+        h.assertTrue(question.actions().isEmpty() && !question.text().isBlank() && !OpenRouterClient.wordsRefused(split, true, question),
+                "The player did not get the destination question: " + question);
+        h.assertTrue(OpenRouterClient.wordsRefused(split, true, new CompanionReply("Не знаю.", List.of())), "Accepted an unrelated refusal");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aMarkedDepositSeparatesTheNameFromTheItem(GameTestHelper h) {
+        var before = CompanionMarkerView.snapshot();
+        try {
+            var names = List.of("склад", "склад 2");
+            CompanionMarkerView.deliver(names, true);
+            var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                    [{"action":"store_items","item":"stone","count":3}]
+                    """)));
+            for (String order : List.of("Положи в сундук у метки склад камень", "Сложи в сундук у метки склад вещи",
+                    "Положи в сундук у метки склад камень, пожалуйста",
+                    "Убери в сундук у метки склад ресурсы", "Сложи камень в сундук у метки склад а потом иди домой")) {
+                h.assertTrue(CompanionLocalCommands.route(order, "Олег", names, true) == null, "Swallowed the rest of the order");
+                var step = CompanionPlanRequirements.apply(order, plan).actions().getFirst();
+                h.assertTrue(step.location().equals("marker:склад") && step.count() == PlannedAction.ALL_CARRIED, "Wrong name or count: " + step);
+            }
+            var longer = CompanionPlanRequirements.apply("Сложи камень в сундук у метки склад восток", plan);
+            h.assertTrue(longer.actions().getFirst().location().equals("marker:склад восток"), "Redirected an unknown longer name");
+            var counted = CompanionPlanRequirements.apply("Положи в сундук у метки склад 2 три камня", plan).actions().getFirst();
+            h.assertTrue(counted.location().equals("marker:склад 2") && counted.count() == 3, "Lost a trailing count: " + counted);
+        } finally {
+            CompanionMarkerView.deliver(before.names(), before.enabled());
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aStopBeforeAMarkedChestStillStops(GameTestHelper h) {
+        h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Стоп, не складывай вещи в сундук у метки склад", "Олег", List.of("склад"), true)),
+                "A deposit hid the stop");
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_whole")
+    public static void aModelDepositStoresAllIronAndOnlyTheRequestedStone(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos target = new BlockPos(12, 1, 8);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 40));
+        c.setItem(1, new ItemStack(Items.COBBLESTONE, 7));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад 2", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var steps = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:iron_ingot"},{"action":"store_items","item":"stone","count":3}]
+                """));
+        var plan = CompanionPlanRequirements.apply("Сложи железо и 3 камня в сундук у метки склад 2", new CompanionReply("", steps));
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-marker-count", () -> false);
+        var result = CompanionPlanRunner.run(plan.actions(), port);
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Waiting for both deposits");
+            Container chest = (Container) h.getBlockEntity(target);
+            h.assertTrue(count(chest, Items.IRON_INGOT) == 40 && count(c, Items.IRON_INGOT) == 0
+                    && count(chest, Items.COBBLESTONE) == 3 && count(c, Items.COBBLESTONE) == 4, "Wrong quotas: " + result.join().report());
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_partial")
+    public static void aMarkedTrappedChestReportsAPartialDepositOnce(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos target = new BlockPos(12, 1, 8);
+        placedByPlayer(h, player(h, c), target, Blocks.TRAPPED_CHEST);
+        Container chest = (Container) h.getBlockEntity(target);
+        for (int i = 0; i < chest.getContainerSize(); i++) chest.setItem(i, new ItemStack(Items.COBBLESTONE, i == 0 ? 61 : 64));
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var step = markedStore(h, "Сложи камень в сундук у метки склад");
+        h.assertTrue(c.startWork(step.type(), step.item(), step.count(), step.location()).success(), "Deposit refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.didLastTaskSucceed(), "The partial deposit must fail");
+            String result = c.getLastTaskResult();
+            h.assertTrue(chest.getItem(0).getCount() == 64 && count(c, Items.COBBLESTONE) == 4 && result.contains("Сложил 3 ")
+                    && result.indexOf("Сложил") == result.lastIndexOf("Сложил"), "Wrong transfer or repeated count: " + result);
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void aMarkedDepositKeepsTheValidatedPlan(GameTestHelper h) {
         var steps = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
                 [{"action":"store_items","item":"minecraft:diamond","count":3},{"action":"give_items","item":"minecraft:stone","count":1}]
@@ -845,7 +957,8 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(reversed.actions().getFirst().equals(steps.getLast())
                 && reversed.actions().getLast().location().equals("marker:сад и огород"), "Changed the wrong step: " + reversed);
         var placement = CompanionPlanRequirements.apply("Поставь печь внутри дома и сложи вещи в сундук у метки склад", single);
-        h.assertTrue(placement.actions().size() == 2 && placement.actions().getLast().equals(store)
+        h.assertTrue(placement.actions().size() == 2 && placement.actions().getLast().location().equals(store.location())
+                && placement.actions().getLast().count() == PlannedAction.ALL_CARRIED
                 && placement.actions().getFirst().location().equals("inside_house"), "The placement replaced the chest: " + placement);
         var ambiguous = CompanionPlanRequirements.apply("Сложи вещи в сундук у метки склад и сложи камень в сундук у метки дом",
                 new CompanionReply("", List.of(steps.getFirst(), steps.getFirst())));
