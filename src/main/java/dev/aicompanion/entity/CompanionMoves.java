@@ -56,6 +56,7 @@ final class CompanionMoves {
     CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs, CompanionDigging digging) { this.eval = eval; this.mob = mob; this.plugs = plugs; this.digging = digging; }
 
     void expand(Node from, Sink sink) {
+        eval.inFlames = from.type == PathType.DAMAGE_FIRE && eval.flame(from.x, from.y, from.z) != null;
         // Inside the rock only the next cell of the tunnel, or out of it (dig).
         if (from instanceof CompanionNodeEvaluator.Dug) { dig(from, sink); return; }
         int x = from.x, y = from.y, z = from.z;

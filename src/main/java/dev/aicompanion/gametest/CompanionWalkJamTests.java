@@ -28,6 +28,7 @@ import java.util.List;
 @PrefixGameTestTemplate(false)
 public final class CompanionWalkJamTests {
     private static final int FEET = 2, MIDDLE = 15;
+    private static final String NO_WAY = "Не могу пройти к тебе. Подожду, пока ты сдвинешься.";
 
     /**
      * Rails from wall to wall: on the level, on a bank a block high, powered and detector ones, up and down a slope. To the player beyond them, and
@@ -134,6 +135,58 @@ public final class CompanionWalkJamTests {
         h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the cell of the trapdoor, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
     }
 
+    /** Fire from wall to wall between him and the player: he says there is no way and waits unhurt, and goes on by himself once it is out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void waitsBeforeAFireAndGoesOnWhenItIsOut(GameTestHelper h) {
+        lane(h, 1);
+        for (int z = MIDDLE - 1; z <= MIDDLE + 1; z++) fire(h, 12, z);
+        CompanionEntity c = spawn(h, 4);
+        ServerPlayer player = stands(h, c, 24);
+        c.setHealth(8);
+        c.setFollowing(true);
+        h.onEachTick(() -> h.assertTrue(!c.isOnFire(), "Burns, at " + at(h, c)));
+        h.runAtTickTime(200, () -> {
+            h.assertTrue(NO_WAY.equals(c.autonomyLine()), "Not told there is no way: " + c.autonomyLine());
+            for (int z = MIDDLE - 1; z <= MIDDLE + 1; z++) h.setBlock(new BlockPos(12, FEET, z), Blocks.AIR);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 200, "The fire is still on");
+            h.assertTrue(c.distanceToSqr(player) <= 20, "The fire is out, not come: at " + at(h, c) + ", " + c.autonomyLine());
+        });
+    }
+
+    /** A way round the fire twenty-four blocks longer: he takes it and never burns. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void goesTheLongWayRoundAFire(GameTestHelper h) {
+        lane(h, 0);
+        box(h, 7, FEET, MIDDLE, 7, FEET + 2, MIDDLE + 12, Blocks.AIR);
+        box(h, 7, FEET, MIDDLE + 12, 19, FEET + 2, MIDDLE + 12, Blocks.AIR);
+        box(h, 19, FEET, MIDDLE, 19, FEET + 2, MIDDLE + 12, Blocks.AIR);
+        fire(h, 13, MIDDLE);
+        CompanionEntity c = comes(h, 4, 26);
+        h.onEachTick(() -> h.assertTrue(!c.isOnFire(), "Burns, at " + at(h, c)));
+    }
+
+    /** Magma and a campfire scorch, they do not set him alight: with no other way he goes over them, as before, and past a fire in a niche at his side. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void stillCrossesMagmaAndACampfire(GameTestHelper h) {
+        lane(h, 0);
+        box(h, 10, FEET - 1, MIDDLE, 11, FEET - 1, MIDDLE, Blocks.MAGMA_BLOCK);
+        h.setBlock(new BlockPos(16, FEET, MIDDLE), Blocks.CAMPFIRE);
+        fire(h, 20, MIDDLE + 1);
+        CompanionEntity c = comes(h, 4, 26);
+        h.onEachTick(() -> h.assertTrue(!c.isOnFire(), "Burns, at " + at(h, c)));
+    }
+
+    /** In the middle of a fire five blocks across he is not shut in by it: out through the flames and on to the player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void walksOutOfAFireHeStandsIn(GameTestHelper h) {
+        lane(h, 4);
+        for (int x = 8; x <= 12; x++) for (int z = MIDDLE - 2; z <= MIDDLE + 2; z++) fire(h, x, z);
+        CompanionEntity c = comes(h, 10, 24);
+        h.runAtTickTime(60, () -> h.assertTrue(!c.getInBlockState().is(Blocks.FIRE), "Still in the fire, at " + at(h, c)));
+    }
+
     /** Bedrock with a lane from x 2 to x 28 cut in it, four high and so many blocks to each side of the middle. */
     private static void lane(GameTestHelper h, int side) {
         box(h, 0, 0, 0, 31, FEET + 5, 31, Blocks.BEDROCK);
@@ -148,6 +201,11 @@ public final class CompanionWalkJamTests {
     /** An open trapdoor: its plate, a block high, stands on the edge of its cell opposite the side it faces. */
     private static BlockState plate(Direction facing) {
         return Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, facing);
+    }
+
+    private static void fire(GameTestHelper h, int x, int z) {
+        h.setBlock(new BlockPos(x, FEET - 1, z), Blocks.NETHERRACK);
+        h.setBlock(new BlockPos(x, FEET, z), Blocks.FIRE);
     }
 
     /** Along the lane to the player by «ко мне». */

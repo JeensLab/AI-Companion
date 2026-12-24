@@ -81,6 +81,26 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
                 && state.getValue(net.minecraft.world.level.block.TrapDoorBlock.FACING) == way;
     }
     boolean openHatch(int x, int y, int z) { return openHatch(currentContext, new net.minecraft.core.BlockPos(x, y, z)); }
+    /** The step looked for leaves a cell in flames (CompanionMoves.expand): out of them, through them, is a way. */
+    boolean inFlames;
+    /** The flames that shut a way of this search, no more than {@link #FLAMES}: with one of them out it is worth another search (CompanionNavigation.flameOut). */
+    final it.unimi.dsi.fastutil.longs.LongSet flames = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    private static final int FLAMES = 64;
+    /**
+     * What burns in the cell, at his feet or head, or right under it (the air over a fire is the fire's own cell to the game), and sets him alight for eight
+     * seconds, past his armour; null: nothing, or fire does him no harm. Magma and a campfire only scorch, and stay a price.
+     */
+    net.minecraft.core.BlockPos flame(int x, int y, int z) {
+        if (mob.fireImmune() || mob.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)) return null;
+        for (int up = 1; up >= -1; up--) {
+            var at = new net.minecraft.core.BlockPos(x, y + up, z);
+            if (burns(currentContext.getBlockState(at))) return at;
+        }
+        return null;
+    }
+    static boolean burns(net.minecraft.world.level.block.state.BlockState state) {
+        return state.is(net.minecraft.tags.BlockTags.FIRE) || state.is(net.minecraft.world.level.block.Blocks.LAVA_CAULDRON);
+    }
     /** What the search knows of each shut iron door cell it came to (CompanionIronDoors.verdict), by the cell of its lower half; one search's. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CompanionIronDoors.Verdict> ironDoors = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
     /**
@@ -101,10 +121,17 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
     // What the companion's own search (CompanionSearch) asks of the game's judgement of cells; a cell is one Node for the search.
     net.minecraft.world.level.pathfinder.PathType typeAt(int x, int y, int z) { return getCachedPathType(x, y, z); }
-    /** The mob's malus for the cell's type; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
+    /** The mob's malus for the cell's type, flames a wall; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
         if (ram != null && ram.hits(x + .5, y, z + .5, CompanionDragonRam.WALL)) return -1;
+        if (type == net.minecraft.world.level.pathfinder.PathType.DAMAGE_FIRE && !inFlames) {
+            var flame = flame(x, y, z);
+            if (flame != null) {
+                if (flames.size() < FLAMES) flames.add(flame.asLong());
+                return -1;
+            }
+        }
         float malus = mob.getPathfindingMalus(type);
         // An iron door passed by a button or the pickaxe costs what that takes, in the ticks a walked block costs (CompanionMoves.cost).
         if (type == net.minecraft.world.level.pathfinder.PathType.WALKABLE_DOOR && !ironDoors.isEmpty()) {
