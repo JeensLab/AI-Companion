@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.server.level.ServerLevel;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,8 +35,20 @@ final class CompanionHouseOrders {
             else if (!note.isEmpty()) owner.workStatus(note.trim());
             return new Order(true, note, null);
         }
-        if (resume == null) { plank.begin(); return new Order(false, "", null); }
+        if (resume == null) {
+            boolean finished = plank.sited() && !plank.blocksLeft();
+            if (finished && stands(owner, plank)) return refused("Простой дом 5×5 у нас уже стоит, вход с северной стороны: " + plank.base.offset(2, 1, 0).toShortString()
+                    + ". Второй такой не строю, но могу другой: " + String.join(", ", CompanionVillageBuildings.HOMES.stream().limit(3).map(CompanionVillageBuildings.Building::name).toList()) + ".");
+            if (finished) plank.repair = true;
+            plank.begin();
+            return new Order(false, "", null);
+        }
         return resume(owner, plank, built, resume.substring("resume".length()).trim());
+    }
+
+    /** Every block of the finished plank house is as it was set down; what is not loaded is taken on memory. */
+    private static boolean stands(CompanionEntity owner, CompanionHouse plank) {
+        return owner.level() instanceof ServerLevel level && plank.steps.stream().allMatch(step -> !level.hasChunkAt(step.pos()) || plank.site.matches(level, step));
     }
 
     /**
