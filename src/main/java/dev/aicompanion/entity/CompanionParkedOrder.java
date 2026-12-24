@@ -218,8 +218,10 @@ final class CompanionParkedOrder {
         boolean digging = resumedTask != 0 && resumedTask == owner.activeWorkId() && park(true);
         if (!digging && (parked == null || forPlan)) return;
         forPlan = true;
-        steps.addFirst(new PlannedAction(parked.action(), 0, parked.remaining(), parked.item(), "auto", parked.location()));
+        steps.addFirst(digStep());
     }
+
+    private PlannedAction digStep() { return new PlannedAction(parked.action(), 0, parked.remaining(), parked.item(), "auto", parked.location()); }
 
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
@@ -271,18 +273,16 @@ final class CompanionParkedOrder {
         return List.copyOf(steps);
     }
 
-    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
+    /** Any work order but the walk to the player and a fight replaces the rest: said once, in one line, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
-        if (plan != null) {
-            owner.autonomySay("Отложенное поручение отменяю.", false);
-            plan = null;
-        }
-        if (parked == null) return;
-        owner.autonomySay("Отложенную " + name(parked, false) + " отменяю.", false);
+        List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);
+        if (parked != null && (plan == null || !forPlan)) gone.addFirst(digStep());
+        plan = null;
         parked = null;
+        if (!gone.isEmpty()) owner.autonomySay("Отложенное отменяю: " + CompanionDialogue.describeAll(gone) + ".", false);
     }
 
     /** The refusal of a second work order: it names the deed he finishes first; with the setting off it is the plain refusal as before. */

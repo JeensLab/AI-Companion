@@ -99,7 +99,7 @@ public final class CompanionTaskTests {
         List<String> order = new ArrayList<>();
         q.submit(action("active"), t -> gate);
         q.submit(action("line"), t -> {order.add("line");return CompletableFuture.completedFuture(ok());});
-        q.markUrgent(); gate.complete(ok());
+        q.markUrgent(false); gate.complete(ok());
         h.assertTrue(order.isEmpty(), "The order in line began on a stale plan");
         q.cancelAll(false, false, true);
         q.submit(action("urgent"), t -> {order.add("urgent");return CompletableFuture.completedFuture(ok());});

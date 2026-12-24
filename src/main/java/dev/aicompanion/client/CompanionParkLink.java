@@ -45,6 +45,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай». */
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume");
 
+    private static final Set<String> HERE = Set.of("set_home", "remember_place");
+
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
     private volatile Binding binding = new Binding(null, null);
     private volatile List<Parked> parked = List.of();
@@ -120,16 +122,20 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void cancelAll(boolean clearHistory, boolean byPlayer) { queue.cancelAll(clearHistory, byPlayer); }
     /**
      * {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended, and the orders in line
-     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does. A sorting keeps the place it was asked at.
+     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does. A sorting keeps the place it was asked at; «тут наш дом»
+     * means where the player stood then, so it does not wait.
      */
     public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         var line = queue.cancelAll(clearHistory, byPlayer, urgent);
         if (!urgent) return;
-        List<PlannedAction> orders = line.stream().filter(steps -> steps.size() != 1 || !FOR_NOW.contains(steps.getFirst().type())).flatMap(List::stream).toList();
+        List<PlannedAction> orders = line.stream().filter(steps -> steps.size() != 1 || !FOR_NOW.contains(steps.getFirst().type())).flatMap(List::stream)
+                .filter(step -> !HERE.contains(step.type())).toList();
         if (!orders.isEmpty()) onServer(companion -> CompanionGoOn.keepLine(companion, orders));
     }
     /** Before the plans go stale for an urgent order: the running plan reads urgent and its token is taken on the server. */
-    public void markUrgent() { queue.markUrgent(); }
+    public void markUrgent() { markUrgent(false); }
+    /** {@code whole}: a plan of one step waits for «продолжай» too; a dig puts itself aside. */
+    public void markUrgent(boolean whole) { queue.markUrgent(whole); }
 
     /** Takes the plan into the queue; the future completes with the report. {@code stale} says the plan was invalidated from outside. */
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
@@ -176,13 +182,15 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
                 // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
                 // The token is read on the server, behind the urgent mark's and the cancel's own reads there.
-                if (offer == null && task.urgent() && !outcome.rest().isEmpty()) {
+                boolean whole = task.keptWhole() && outcome.cancelled() && actions.size() == 1 && CompanionPlanRunner.keptAlone(actions.getFirst().type());
+                List<PlannedAction> rest = outcome.rest().isEmpty() && whole ? actions : outcome.rest();
+                if (offer == null && task.urgent() && !rest.isEmpty()) {
                     MinecraftServer server = bound.server();
                     // Queued, never run in place: a plan cut between two steps ends on the server thread, where execute() would run
                     // this before the cancel's own server check and the token would turn the rest away.
                     if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
                         CompanionEntity companion = companion(server, bound.playerId());
-                        if (companion != null) companion.deferPlan(CompanionServerPlanPort.askedAt(outcome.rest(), asked), port.deferToken());
+                        if (companion != null) companion.deferPlan(CompanionServerPlanPort.askedAt(rest, asked), port.deferToken());
                     }));
                 }
                 CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());

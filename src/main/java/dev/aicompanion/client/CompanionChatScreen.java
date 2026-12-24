@@ -167,7 +167,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A plan the codec rejected must not dead-end for a «подбери» phrase: the ground is taken locally instead.
-                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) {
+                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) {
                     dropThinkingLine();
                     return;
                 }
@@ -713,7 +713,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "voice_chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A rejected plan for a «подбери» phrase is taken from the ground locally, not left as a red error.
-                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) return;
+                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) return;
                 Component message = Component.literal("Не удалось получить ответ: " + cause.getMessage()).withStyle(ChatFormatting.RED);
                 appendHistory(message);
                 minecraft.gui.getChat().addMessage(message);
@@ -772,7 +772,7 @@ public final class CompanionChatScreen extends Screen {
     /** The same for the model's plan that starts with a priority order; {@code sent}: when the message was (CompanionPlanGenerations). */
     private static boolean refusedAway(List<PlannedAction> actions, long sent, String trace) {
         if (!CompanionLocalCommands.priorityOrder(actions)) return false;
-        return said(CompanionActionExecutor.interruptByModel(actions, sent, trace, CompanionLocalCommands.priorityReason(actions)), trace);
+        return said(CompanionActionExecutor.interruptByModel(actions, sent, trace), trace);
     }
 
     private static boolean said(String refusal, String trace) {

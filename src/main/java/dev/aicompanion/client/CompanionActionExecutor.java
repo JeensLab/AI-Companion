@@ -128,16 +128,17 @@ public final class CompanionActionExecutor {
         return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
-    static String interruptByModel(List<PlannedAction> actions, long sent, String trace, String reason) {
-        return link.interrupt(actions, () -> planGeneration.byModel(sent, actions.getFirst().type(), () -> cancelPendingPlans(trace, reason)));
+    static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {
+        return link.interrupt(actions, () -> planGeneration.byModel(sent, actions, reason -> cancelPendingPlans(trace, reason)));
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static synchronized void cancelPendingPlans(String trace, String reason) {
-        if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();
+        boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
+        if (urgent) link.markUrgent(call);
         planGeneration.incrementAndGet();
         CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
-        link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), reason.equals(CompanionLocalCommands.URGENT_ORDER));
+        link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), urgent);
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
     }
 }

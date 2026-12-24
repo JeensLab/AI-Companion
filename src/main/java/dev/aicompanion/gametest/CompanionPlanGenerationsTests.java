@@ -35,14 +35,14 @@ public final class CompanionPlanGenerationsTests {
         long sent = plans.sent(); // both messages, and a third
         h.assertTrue(plans.stands(sent), "Nothing happened, yet the first message is dropped");
         var walk = new CompletableFuture<String>();
-        plans.byModel(sent, "come", plans::incrementAndGet); // the plan of the first message: «подойди»
+        plans.byModel(sent, List.of(COME, BREAD), why -> plans.incrementAndGet()); // the plan of the first message: «подойди и дай хлеба»
         plans.taken(walk);
         long first = plans.get();
         h.assertTrue(first != 0, "The plan of the first message did not replace the others");
         h.assertTrue(plans.stands(sent) && plans.dropped(sent, true, "") == null, "The answer to the first message dropped the ones sent after it");
-        plans.byModel(sent, "follow", plans::incrementAndGet); // the plan of the second: «иди за мной»
+        plans.byModel(sent, List.of(FOLLOW), why -> plans.incrementAndGet()); // the plan of the second: «иди за мной»
         h.assertTrue(plans.get() == first, "The plan of the second message replaced the first one's instead of going behind it");
-        plans.byModel(sent, "stop", plans::incrementAndGet); // the second says «не надо ничего»
+        plans.byModel(sent, List.of(new PlannedAction("stop", 0, 1)), why -> plans.incrementAndGet()); // the second says «не надо ничего»
         h.assertTrue(plans.get() != first, "A «стоп» of the model's waits for the plan it is to stop");
         h.assertTrue(plans.stands(sent), "The answer to the second message dropped the one sent after it");
         h.succeed();
@@ -55,13 +55,13 @@ public final class CompanionPlanGenerationsTests {
         long sent = plans.sent(); // both messages
         var bread = new CompletableFuture<String>();
         plans.taken(bread); // the plan of the first: «дай хлеба»
-        plans.byModel(sent, "equip_item", plans::incrementAndGet);
+        plans.byModel(sent, List.of(HELMET, FOLLOW), why -> plans.incrementAndGet());
         h.assertTrue(plans.get() == 0, "The second answer replaced the plan of the first");
         long later = plans.sent();
-        plans.byModel(later, "come", plans::incrementAndGet); // «иди ко мне», sent while he brings the bread
+        plans.byModel(later, List.of(COME, STICKS), why -> plans.incrementAndGet()); // «иди ко мне», sent while he brings the bread
         h.assertTrue(plans.get() == 1, "An order given after the first plan was taken up waits for it");
         bread.complete("");
-        plans.byModel(sent, "come", plans::incrementAndGet);
+        plans.byModel(sent, List.of(COME, STICKS), why -> plans.incrementAndGet());
         h.assertTrue(plans.get() == 2, "With the first plan over, the second is held back for whatever else he does");
         h.succeed();
     }
@@ -71,7 +71,7 @@ public final class CompanionPlanGenerationsTests {
     public static void thePlayersOwnOrderDropsWhatWasAskedBeforeItAndSaysSo(GameTestHelper h) {
         CompanionPlanGenerations plans = new CompanionPlanGenerations();
         long before = plans.sent();
-        plans.byModel(before, "come", plans::incrementAndGet);
+        plans.byModel(before, List.of(COME), why -> plans.incrementAndGet());
         plans.taken(new CompletableFuture<>());
         long after = plans.sent();
         plans.incrementAndGet(); // «стоп»
@@ -89,7 +89,7 @@ public final class CompanionPlanGenerationsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void theSecondAnswersPlanGoesBehindTheFirstOnes(GameTestHelper h) {
         CompanionEntity companion = away(h);
-        secondAnswer(h, companion, List.of(new PlannedAction("equip_item", 0, 1, "minecraft:iron_helmet"), new PlannedAction("follow", 0, 1)),
+        secondAnswer(h, companion, List.of(HELMET, FOLLOW),
                 () -> companion.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET) && companion.isFollowing());
     }
 
@@ -97,7 +97,7 @@ public final class CompanionPlanGenerationsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aSecondPlanWithAWalkFirstGoesBehindToo(GameTestHelper h) {
         CompanionEntity companion = away(h);
-        secondAnswer(h, companion, List.of(new PlannedAction("come", 0, 1), new PlannedAction("craft_item", 0, 4, "minecraft:stick")),
+        secondAnswer(h, companion, List.of(COME, STICKS),
                 () -> companion.carriedCount("minecraft:stick") == 4);
     }
 
@@ -105,11 +105,117 @@ public final class CompanionPlanGenerationsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void theFirstPlanNeedsNoWalkInItToGoFirst(GameTestHelper h) {
         CompanionEntity companion = away(h);
-        secondAnswer(h, companion, List.of(BREAD), List.of(new PlannedAction("equip_item", 0, 1, "minecraft:iron_helmet"), new PlannedAction("follow", 0, 1)),
+        secondAnswer(h, companion, List.of(BREAD), List.of(HELMET, FOLLOW),
                 () -> companion.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET) && companion.isFollowing());
     }
 
-    private static final PlannedAction BREAD = new PlannedAction("give_items", 0, 1, "minecraft:bread");
+    private static final PlannedAction BREAD = new PlannedAction("give_items", 0, 1, "minecraft:bread"), COME = new PlannedAction("come", 0, 1),
+            FOLLOW = new PlannedAction("follow", 0, 1), HELMET = new PlannedAction("equip_item", 0, 1, "minecraft:iron_helmet"),
+            STICKS = new PlannedAction("craft_item", 0, 4, "minecraft:stick");
+
+    /** «Помоги!», «иди сюда», «подожди», «убей зомби» are heeded at once whoever read them; an order with work in it is not such a call. */
+    @GameTest(template = "tall_tree", timeoutTicks = 20)
+    public static void aPlainCallDoesNotWaitForThePlanBeforeIt(GameTestHelper h) {
+        CompanionPlanGenerations plans = new CompanionPlanGenerations();
+        long sent = plans.sent();
+        plans.taken(new CompletableFuture<>()); // «построй загон»
+        for (String call : List.of("come", "protect", "wait", "hunt_mobs", "enter_room")) {
+            String[] why = {""};
+            plans.byModel(sent, List.of(new PlannedAction(call, 0, 1)), reason -> why[0] = reason);
+            h.assertTrue(why[0].equals(CompanionPlanGenerations.URGENT_CALL), "«" + call + "» waits for the plan before it");
+        }
+        plans.byModel(sent, List.of(new PlannedAction("equip_item", 0, 1, "minecraft:iron_sword"), new PlannedAction("hunt_mobs", 0, 1), FOLLOW), reason -> plans.incrementAndGet());
+        h.assertTrue(plans.get() == 1, "«Возьми меч и убей зомби» waits");
+        for (var work : List.of(List.of(COME, STICKS), List.of(FOLLOW), List.of(HELMET), List.of(new PlannedAction("protect", 0, 1), BREAD)))
+            plans.byModel(sent, work, reason -> h.fail(work + " did not go behind the plan before it"));
+        h.succeed();
+    }
+
+    /**
+     * «Дай мне хлеба», then «иди сюда» while he thinks: he comes at once, and the bread, a plan of one step, waits for «продолжай» instead of being
+     * lost (review of 24.12).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aCallPutsThePlanBeforeItAside(GameTestHelper h) {
+        callOverTheFirstPlan(h, List.of(BREAD), COME, "дать");
+    }
+
+    /** The same with a plan of two steps and «помоги!». */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aCallForHelpPutsALongerPlanAside(GameTestHelper h) {
+        callOverTheFirstPlan(h, List.of(COME, BREAD), new PlannedAction("protect", 0, 1), "дать");
+    }
+
+    /** «Убей зомби» is work that begins on the server: it does not cancel what was put aside for it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aFightLeavesWhatWasPutAsideForIt(GameTestHelper h) {
+        callOverTheFirstPlan(h, List.of(BREAD), new PlannedAction("hunt_mobs", 0, 1), "дать");
+    }
+
+    private static void callOverTheFirstPlan(GameTestHelper h, List<PlannedAction> first, PlannedAction call, String named) {
+        CompanionEntity companion = away(h);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        CompanionPlanGenerations plans = new CompanionPlanGenerations();
+        List<String> lines = CompanionStopResumeTests.spoken(h, companion);
+        long sent = plans.sent(); // both messages
+        var bread = answered(link, plans, sent, first);
+        long[] at = {-1, -1};
+        List<CompletableFuture<String>> second = new java.util.ArrayList<>();
+        h.succeedWhen(() -> {
+            long now = h.getTick();
+            if (at[0] < 0) {
+                h.assertTrue(companion.isWorking() && now >= 20, "Not on his way yet");
+                h.assertTrue(!bread.isDone(), "The call came too late for the scene");
+                second.add(answered(link, plans, sent, List.of(call)));
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                h.assertTrue(now - at[0] >= 60 && second.getFirst().isDone(), "The call is not answered yet: " + lines);
+                h.assertTrue(companion.carriedCount("minecraft:bread") == 1, "The bread was given before the call was heeded");
+                h.assertTrue(lines.stream().anyMatch(line -> line.startsWith("Отложил: ") && line.contains(named)), "What was put aside is not told: " + lines);
+                h.assertTrue(lines.stream().noneMatch(line -> line.contains("отменяю")), "The call cancelled what was put aside for it: " + lines);
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "gametest-call-go-on", () -> false);
+                at[1] = now;
+            }
+            h.assertTrue(companion.carriedCount("minecraft:bread") == 0, "«Продолжай» did not bring the bread: " + companion.getLastTaskResult() + " " + lines);
+            link.close();
+        });
+    }
+
+    /** «Построй загон» put aside with a dig, then an order with work: he names all he drops in the one line that is over his head. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void anOrderNamesAllItDropsInOneLine(GameTestHelper h) {
+        CompanionEntity companion = away(h);
+        companion.setItem(11, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 6; z < 14; z++) h.setBlock(new BlockPos(9, 1, z), Blocks.STONE);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        List<String> lines = CompanionStopResumeTests.spoken(h, companion);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 6)), "gametest-drops", () -> false);
+        link.submit(List.of(new PlannedAction("build_pen", 0, 1)), "gametest-drops", () -> false);
+        link.submit(List.of(new PlannedAction("set_home", 0, 1)), "gametest-drops", () -> false);
+        long[] at = {-1, -1};
+        h.succeedWhen(() -> {
+            if (at[0] < 0) {
+                h.assertTrue(companion.carriedCount("minecraft:cobblestone") >= 1, "Not digging yet: " + companion.getLastTaskResult());
+                link.markUrgent();
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-drops-wait", () -> false);
+                at[0] = h.getTick();
+            }
+            if (at[1] < 0) {
+                h.assertTrue(h.getTick() - at[0] >= 60, "Standing after «стой»");
+                String told = lines.stream().filter(line -> line.startsWith("Отложил: ")).findFirst().orElse("");
+                h.assertTrue(told.contains("загон") && !told.contains("дом"), "«Тут наш дом» waits for «продолжай», or the pen does not: " + lines);
+                link.submit(List.of(STICKS), "gametest-drops-order", () -> false);
+                at[1] = h.getTick();
+            }
+            var dropped = lines.stream().filter(line -> line.contains("отменяю")).toList();
+            h.assertTrue(dropped.size() == 1 && dropped.getFirst().contains("загон") && dropped.getFirst().contains("кам"), "Not all that is dropped is named: " + lines);
+            link.close();
+        });
+    }
 
     private static void secondAnswer(GameTestHelper h, CompanionEntity companion, List<PlannedAction> second, BooleanSupplier secondDone) {
         secondAnswer(h, companion, List.of(new PlannedAction("come", 0, 1), BREAD), second, secondDone);
@@ -144,9 +250,9 @@ public final class CompanionPlanGenerationsTests {
 
     /** The model's answer as the game takes it: a plan that starts with a priority order replaces the others first (CompanionChatScreen, CompanionActionExecutor). */
     private static CompletableFuture<String> answered(CompanionParkLink link, CompanionPlanGenerations plans, long sent, List<PlannedAction> plan) {
-        boolean urgent = CompanionLocalCommands.priorityReason(plan).equals(CompanionLocalCommands.URGENT_ORDER);
-        if (CompanionLocalCommands.priorityOrder(plan)) link.interrupt(plan, () -> plans.byModel(sent, plan.getFirst().type(), () -> {
-            if (urgent) link.markUrgent();
+        if (CompanionLocalCommands.priorityOrder(plan)) link.interrupt(plan, () -> plans.byModel(sent, plan, reason -> {
+            boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
+            if (urgent) link.markUrgent(call);
             plans.incrementAndGet();
             link.cancelAll(false, false, urgent);
         }));
