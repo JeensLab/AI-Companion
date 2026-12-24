@@ -4,11 +4,15 @@ import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -66,6 +70,32 @@ public final class CompanionSearchCostTests {
             var again = CompanionQuarry.find(c, 8);
             h.assertTrue(again != null && again.start().equals(free[0].start()) && again.cells().equals(free[0].cells()), "Another plan after the busy tick: " + again);
             h.succeed();
+        });
+    }
+
+    /** A tree on a rock no way leads up to, a cow walking about under it, through the cells he would chop from: the answer comes as if there were none. */
+    @GameTest(template = "marathon_far", timeoutTicks = 200)
+    public static void aCowAmongTheCellsATreeIsChoppedFromDoesNotHoldTheChoice(GameTestHelper h) {
+        box(h, 0, 0, 0, 50, 17, 50, Blocks.AIR);
+        box(h, 0, 1, 0, 50, 1, 50, Blocks.STONE);
+        for (int[] side : new int[][]{{0, 0, 50, 0}, {0, 50, 50, 50}, {0, 0, 0, 50}, {50, 0, 50, 50}}) box(h, side[0], 2, side[1], side[2], 7, side[3], Blocks.BARRIER);
+        box(h, 30, 2, 20, 39, 7, 29, Blocks.STONE);
+        box(h, 34, 8, 24, 34, 13, 24, Blocks.OAK_LOG);
+        CompanionEntity c = spawn(h, 6, 2, 24);
+        c.setSearchRadius(16);
+        List<BlockPos> logs = new ArrayList<>();
+        for (int y = 8; y <= 13; y++) logs.add(h.absolutePos(new BlockPos(34, y, 24)));
+        Cow cow = h.spawn(EntityType.COW, new BlockPos(33, 8, 24));
+        cow.setNoAi(true); cow.setNoGravity(true);
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 20;
+            if (t < 0) return;
+            BlockPos at = h.absolutePos(new BlockPos(32 + t % 5, 8, 22 + t / 5 % 2));
+            cow.setPos(at.getX() + .5, at.getY(), at.getZ() + .5);
+            var reach = c.work.route.nearest(logs, new CompanionRoute.Need(4, true, false, false));
+            h.assertTrue(!reach.found(), "A way up the rock");
+            if (!reach.busy()) { h.assertTrue(t > 0, "Answered in one tick: nothing is shown"); h.succeed(); return; }
+            h.assertTrue(t <= 20, "No answer in " + t + " ticks, cells searched " + CompanionNavigation.meterOf(c).nodes());
         });
     }
 
