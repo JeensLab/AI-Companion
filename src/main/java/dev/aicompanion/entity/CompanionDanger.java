@@ -56,6 +56,8 @@ public final class CompanionDanger {
     private static final double OVERWHELMING = 2;
     /** The player's own record of who struck him is asked about for this long, as the goal that answers for him does (CompanionCombat.OwnerDefenseGoal). */
     private static final int PLAYER_STRUCK = 100;
+    /** He stands up for a player no farther than this. */
+    private static final double PLAYER_BY = 24;
     /** With no way up ({@link #standFast}): this long with nobody near ends the fight. */
     private static final int CALM_TICKS = 100;
     /** This near a place he has gone up from a crowd at, a trip does not go up from one again ({@link #fledFrom}). */
@@ -176,17 +178,23 @@ public final class CompanionDanger {
     }
 
     /**
-     * The player is struck by one of the foes in sight: to the end of that fight he does not hold off, whoever the rest have turned on since, but for a hopeless one, twice his reserve. Wounds
-     * count here: he goes behind the player when he is down to his last, and comes back when he has eaten or the crowd is thinner.
+     * The player is struck by one of a crowd too many for him: to the end of that fight he does not hold off, whoever the rest have turned on since, but for a hopeless one, twice his
+     * reserve. Wounds count here: he goes behind the player when he is down to his last, and comes back when he has eaten or the crowd is thinner. The fight is over ten seconds after the
+     * last danger, or with the player dead or gone.
      */
     private boolean standsUp() { return playerStruck && weight < OVERWHELMING * reserve; }
 
     /** A foe of the last look has struck the player within {@link #PLAYER_STRUCK} ticks. */
     private boolean strikesPlayer() {
         var player = c.getOwnerPlayer();
-        if (player == null || player.level() != c.level() || !(player.getLastHurtByMob() instanceof Mob foe) || !foes.contains(foe)) return false;
+        if (!playerBy() || !(player.getLastHurtByMob() instanceof Mob foe) || !foes.contains(foe)) return false;
         int ago = player.tickCount - player.getLastHurtByMobTimestamp();
         return ago < PLAYER_STRUCK && c.level().getGameTime() - ago > calledOff;
+    }
+
+    private boolean playerBy() {
+        var player = c.getOwnerPlayer();
+        return player != null && player.isAlive() && player.level() == c.level() && c.distanceToSqr(player) <= PLAYER_BY * PLAYER_BY;
     }
 
     /**
@@ -316,7 +324,8 @@ public final class CompanionDanger {
             looks++;
             foes = c.level() instanceof ServerLevel level ? see(level) : List.of();
             // Ten seconds with no foe in sight since the last one end the fight he was ordered into; the next one is a new fight.
-            if (now - lastFoe > FIGHT_OVER) obeying = proposed = playerStruck = false;
+            if (now - lastFoe > FIGHT_OVER) obeying = proposed = false;
+            if (playerStruck && (now - holdUntil > FIGHT_OVER || !playerBy())) playerStruck = false;
             if (!foes.isEmpty() || !crowd.isEmpty()) {
                 gear = gear();
                 reserve = gear * Math.min(1, c.getHealth() / c.getMaxHealth() / HEALTHY);
@@ -326,7 +335,7 @@ public final class CompanionDanger {
                 lastFoe = now;
                 weight = 0;
                 for (Mob foe : foes) weight += weight(foe);
-                if (!playerStruck && strikesPlayer()) {
+                if (!playerStruck && reserve < weight && strikesPlayer()) {
                     playerStruck = true;
                     CompanionDiagnostics.event("", "danger_player_struck", "weight", weight, "reserve", reserve, "stands_up", standsUp());
                 }

@@ -184,7 +184,11 @@ public final class CompanionDangerCaveTests {
      * is a hundred ticks; on that code 110 to 235, over the limit in 30 copies of 32 (24.12). In the scene above his target is chance.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void aCrowdHeIsFightingBehindAWallIsLeftNotFought(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND, true); }
+    public static void aCrowdHeIsFightingBehindAWallIsLeftNotFought(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND, true, false); }
+
+    /** The same in the open chamber, struck a moment ago by one that is out of his reach now: then he goes straight for his stairs as from any foe ({@code struckFromAfar}), not by a way sought on foot. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void struckBeforeTheAlarmHeLeavesTheCrowdHeIsFightingToo(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_BEHIND, true, true); }
 
     /**
      * The crowd stands between him and his stairs: with no way back through its midst there is no retreat at all. Ending the trip there left him to step off deeper into
@@ -193,9 +197,9 @@ public final class CompanionDangerCaveTests {
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anOverwhelmingCrowdBetweenHimAndHisStairsIsFoughtAsOnAnyTrip(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_AHEAD); }
 
-    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt) { crowdOffHisStairs(h, wall, crowdAt, false); }
+    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt) { crowdOffHisStairs(h, wall, crowdAt, false, false); }
 
-    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt, boolean fighting) {
+    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt, boolean fighting, boolean struck) {
         mountain(h, false);
         CompanionEntity c = CompanionMineFightTests.armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
@@ -205,7 +209,7 @@ public final class CompanionDangerCaveTests {
             h.getLevel().setBlock(cell, Blocks.STONE.defaultBlockState(), 2 | 16);
         }
         // No blocks for a column (CompanionHighGround), which once begun is finished and holds the turn: here the way back alone is asked.
-        if (wall || crowdAt == CROWD_AHEAD) for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        if (wall || fighting || crowdAt == CROWD_AHEAD) for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
         if (wall) for (int dz = -OFF_HIS_STAIRS; dz <= WALL_TO; dz++) for (int dy = 0; dy < STEPS_CUT; dy++) h.getLevel().setBlock(foot.offset(WALL_AT, dy, dz), Blocks.STONE.defaultBlockState(), 2 | 16);
         CompanionMineFightTests.place(c, foot);
         CompanionDanger.configure(c, true);
@@ -228,7 +232,8 @@ public final class CompanionDangerCaveTests {
                     zombies.add(zombie);
                 }
                 // He looks at them now: in the second before his own look the fight would take him into their midst, one time in ten past the first of them.
-                if (wall || crowdAt == CROWD_AHEAD) CompanionDanger.dangerous(c);
+                if (struck) c.setLastHurtByMob(zombies.getFirst());
+                if (wall || fighting || crowdAt == CROWD_AHEAD) CompanionDanger.dangerous(c);
             }
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
             if (fighting && c.getTarget() == null) zombies.stream().filter(Zombie::isAlive).min(java.util.Comparator.comparingDouble(c::distanceToSqr)).ifPresent(c::setTarget);

@@ -404,6 +404,14 @@ public final class CompanionDangerBlowsTests {
         });
         h.runAfterDelay(LOOKED + 31, () -> {
             h.assertTrue(!CompanionDanger.dangerous(c), "A new strike did not bring him in");
+            // His wounds count: the same three are more than twice what is left of him.
+            c.setHealth(WOUNDED);
+            h.assertTrue(CompanionDanger.dangerous(c), "At eight health he still goes for them: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            c.setHealth(c.getMaxHealth());
+            h.assertTrue(!CompanionDanger.dangerous(c), "Whole again, he does not come back to the fight");
+            // The player is gone: nobody to stand up for.
+            rig.player().teleportTo(c.getX() + 40, c.getY(), c.getZ());
+            h.assertTrue(CompanionDanger.dangerous(c), "With the player gone he fights them alone");
             h.succeed();
         });
     }

@@ -288,8 +288,8 @@ final class CompanionExpeditionFight {
      * made him {@link #caught}, and he stood on one step under all of them (run t120o 20261031/mobs: four zombies and a skeleton killed at
      * full pace, dead on the step). Up his own stairs they follow one by one, and the one that reaches him alone is struck back. Not when
      * one of them is farther up his way than he is (over him on the stairs, ahead of him in the tunnel): the climb cannot pass it, and a
-     * blow unanswered is the old death (run ct68). On the walk back to his way that says nothing: off it one behind him may have a higher step
-     * for his nearest (24.12: he stood and struck in their midst five to twenty seconds after he had made up his mind to go). Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
+     * blow unanswered is the old death (run ct68). Off his way that says nothing: one behind him may have a higher step for his nearest
+     * (24.12: he stood and struck in their midst five to twenty seconds after he had made up his mind to go). Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
      * there he goes nowhere, and a caught man strikes back.
      */
     private boolean crowded() {
@@ -297,11 +297,12 @@ final class CompanionExpeditionFight {
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         if (!gettingAway(way)) return false;
         int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
+        boolean onWay = his >= 0 && way.get(his).distSqr(owner.blockPosition()) <= ON_WAY_SQR;
         for (Monster foe : onHim()) {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
             // Sheltering he goes down his stairs: the foe in his way is the one below him.
             int foes = CompanionExpeditionRetreat.closest(way, foe.blockPosition());
-            if (!w.expedition.retreat.walkingBack() && (w.expedition.retreat.sheltering() ? foes < his : foes > his)) return false;
+            if (onWay && (w.expedition.retreat.sheltering() ? foes < his : foes > his)) return false;
             near++;
         }
         return near > 1;
