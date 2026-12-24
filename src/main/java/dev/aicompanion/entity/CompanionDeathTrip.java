@@ -210,8 +210,11 @@ public final class CompanionDeathTrip {
         return false;
     }
 
-    /** «Стой» and «охраняй» hold him till the player's next order. «Стоп» does not: he follows the player on after it. */
-    private boolean toldToStay() { return c.isProtecting() || c.autonomy().playerStopped() && !c.isFollowing(); }
+    /**
+     * «Стой», «охраняй» and the end of «иди к даче» hold him until an order moves him: whether he stands there counts, not the last
+     * order («возьми меч» leaves him at his post). «Стоп» does not hold him, he follows on after it; nor does a goal's work under way.
+     */
+    private boolean toldToStay() { return c.isProtecting() || !c.isFollowing() && !c.isRoaming() && !c.hasActiveWorkOrder(); }
 
     private boolean inEarshot(ServerLevel level) {
         var owner = c.getOwnerPlayer();
