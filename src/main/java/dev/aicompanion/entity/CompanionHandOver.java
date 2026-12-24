@@ -266,6 +266,7 @@ final class CompanionHandOver {
         }
         // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
         w.owner.madeAt.remove(w.requestedItem);
+        w.owner.orderedForPlayer.remove(w.requestedItem);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

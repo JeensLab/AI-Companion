@@ -30,7 +30,7 @@ final class CompanionCraftOrder {
     /** «Пару ботинок» is one item of the game, «пару факелов» two. */
     private static final Pattern PAIR = Pattern.compile("(?U)\\bпар[ауы]\\b");
     /** Said of other things than the item: «сделай крюк», and forms that only sound like «Уголь» and «Часы». */
-    private static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "час");
+    private static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "угла", "углы", "час");
     private static final int MOST = 64;
 
     private CompanionCraftOrder() { }

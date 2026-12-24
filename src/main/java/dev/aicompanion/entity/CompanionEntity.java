@@ -383,7 +383,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
     final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
     /** Things last ordered for the player by name, each with when the one before that order was made (see {@link #owed}). */
-    private final java.util.Map<String, Long> orderedForPlayer = new java.util.HashMap<>();
+    final java.util.Map<String, Long> orderedForPlayer = new java.util.HashMap<>();
     static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 

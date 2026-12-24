@@ -75,7 +75,7 @@ public final class CompanionCraftOrderTests {
     @GameTest(template = "empty")
     public static void whatIsNoPlainOrderStaysWithTheModel(GameTestHelper h) {
         for (String phrase : List.of("сделай дверь", "сделай доски", "сделай меч", "сделай кирку", "сделай маску", "сделай полку", "сделай седло", "сделай компот",
-                "сделай пластинку", "сделай крюк", "сделай угол", "сделай час", "сделай ещё один щит", "сделай новый щит", "сделай пару железных ботинок", "сделай пару ножниц",
+                "сделай пластинку", "сделай крюк", "сделай угол", "сделай углы", "сделай 4 угла", "сделай час", "сделай ещё один щит", "сделай новый щит", "сделай пару железных ботинок", "сделай пару ножниц",
                 "сделай красивый сундук", "сделай ведро воды", "сделай печь и верстак", "создай печь и приготовь в ней мясо", "сделай ведро, потом сходи за водой",
                 "сделай 0 вёдер", "сделай светло-серый ковёр?", "сделай -серый краситель", "скрафти 100 факелов", "сделай все факелы", "сделай 2 ведра и 3 факела", "сделай ведро?", "не делай ведро",
                 "сделай сундук у дома", "сделай что-нибудь", "ты сделал ведро", "сделай", "сделай мне")) {
@@ -251,6 +251,19 @@ public final class CompanionCraftOrderTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
             check(h, s, Items.IRON_SWORD, 0, 1, future.join().report());
+        });
+    }
+
+    /** The order is over with the hand-over: the sword he then makes for his own work is not «already made» for the player. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void whatHeMakesForHisWorkAfterTheHandOverIsHis(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+        var future = play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне железный меч")), () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            if (count(s.c(), Items.IRON_SWORD) == 0) h.assertTrue(s.c().craftItemResult("minecraft:iron_sword", 1).success(), "No sword of his own");
+            check(h, s, Items.IRON_SWORD, 1, 1, future.join().report());
+            h.assertTrue(!s.c().owed("minecraft:iron_sword"), "His own sword is taken for the player's");
         });
     }
 
