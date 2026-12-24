@@ -57,7 +57,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.listen_normal_chat")
             .define("listenNormalChat", true);
     public static final ModConfigSpec.BooleanValue SWEARING = BUILDER
-            .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead (or its sentence is dropped).")
+            .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead or is cut out.")
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
