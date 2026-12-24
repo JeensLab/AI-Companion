@@ -688,8 +688,10 @@ public final class CompanionObtainTests {
             pen.add(cell);
         }
         placedByPlayer(h, companion, new BlockPos(10, GROUND + 1, 24), Blocks.CHEST);
-        for (BlockPos tree : List.of(new BlockPos(18, GROUND + 1, 4), new BlockPos(21, GROUND + 1, 3), new BlockPos(24, GROUND + 1, 4)))
-            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        for (BlockPos tree : List.of(new BlockPos(8, GROUND + 1, 4), new BlockPos(11, GROUND + 1, 3),
+                new BlockPos(14, GROUND + 1, 2), new BlockPos(17, GROUND + 1, 3), new BlockPos(20, GROUND + 1, 4),
+                new BlockPos(12, GROUND + 1, 5), new BlockPos(10, GROUND + 1, 5), new BlockPos(18, GROUND + 1, 5)))
+            h.setBlock(tree, Blocks.OAK_LOG);
         var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_fence\",\"count\":4}]");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
@@ -708,8 +710,10 @@ public final class CompanionObtainTests {
         BlockPos door = new BlockPos(18, GROUND + 1, 20);
         placedByPlayer(h, companion, new BlockPos(17, GROUND + 1, 20), Blocks.CHEST);
         placedByPlayer(h, companion, door, Blocks.OAK_DOOR);
-        for (BlockPos tree : List.of(new BlockPos(11, GROUND + 1, 3), new BlockPos(19, GROUND + 1, 3), new BlockPos(23, GROUND + 1, 4)))
-            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        for (BlockPos tree : List.of(new BlockPos(8, GROUND + 1, 2), new BlockPos(11, GROUND + 1, 3),
+                new BlockPos(14, GROUND + 1, 2), new BlockPos(17, GROUND + 1, 3), new BlockPos(20, GROUND + 1, 2),
+                new BlockPos(12, GROUND + 1, 3)))
+            h.setBlock(tree, Blocks.OAK_LOG);
         var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_door\",\"count\":1}]");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
