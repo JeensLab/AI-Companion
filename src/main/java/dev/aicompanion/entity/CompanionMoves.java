@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathType;
@@ -257,6 +258,8 @@ final class CompanionMoves {
         BlockPos pos = new BlockPos(x, y, z);
         if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty() && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) return false;
         if (eval.climbableAt(x, y, z) || level.getBlockState(pos).is(net.minecraft.tags.BlockTags.STAIRS)) return false;
+        // A shut gate he opens (one he may not is a fence to the search already): its cell is a door's by type only with nothing wet, hot or prickly beside.
+        if (level.getBlockState(pos).getBlock() instanceof FenceGateBlock || level.getBlockState(pos.above()).getBlock() instanceof FenceGateBlock) return false;
         // With nothing solid under it what lies in the cell is his floor (a lily pad, a shut trapdoor over a hole), not a block at his waist.
         boolean hole = level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty();
         double half = mob.getBbWidth() / 2, floor = hole ? y : eval.floorAt(x, y, z);

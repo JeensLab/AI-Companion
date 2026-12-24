@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
@@ -135,6 +136,20 @@ public final class CompanionWalkJamTests {
             if (path != null) c.getNavigation().moveTo(path, 1);
         });
         h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the cell of the trapdoor, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
+    }
+
+    /** A shut gate in a fence, behind it a path between rows of berry bushes, and a campfire by the gate: he opens it and comes. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void comesThroughAGateWithBushesBehindIt(GameTestHelper h) {
+        lane(h, 4);
+        for (int z = MIDDLE - 4; z <= MIDDLE + 4; z++) h.setBlock(new BlockPos(14, FEET, z), Blocks.OAK_FENCE);
+        h.setBlock(new BlockPos(14, FEET, MIDDLE), Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST));
+        h.setBlock(new BlockPos(13, FEET, MIDDLE + 1), Blocks.CAMPFIRE);
+        for (int x = 15; x <= 19; x++) for (int z : new int[] {MIDDLE - 1, MIDDLE + 1}) {
+            h.setBlock(new BlockPos(x, FEET - 1, z), Blocks.GRASS_BLOCK);
+            h.setBlock(new BlockPos(x, FEET, z), Blocks.SWEET_BERRY_BUSH);
+        }
+        comes(h, 6, 24);
     }
 
     /** Fire from wall to wall between him and the player: he says there is no way and waits unhurt, and goes on by himself once it is out. */

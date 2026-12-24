@@ -138,6 +138,12 @@ public final class CompanionPartialBlockTests {
         gates.add(new Gate("lily pad", () -> { gate(h, AIR, false); put(h, FLOOR, Blocks.WATER.defaultBlockState()); put(h, FEET, Blocks.LILY_PAD.defaultBlockState()); }));
         gates.add(new Gate("shut trapdoor over a hole", () -> { gate(h, AIR, false); put(h, FLOOR, AIR); put(h, FEET, Blocks.OAK_TRAPDOOR.defaultBlockState()); }));
         gates.add(new Gate("shut gate", () -> gate(h, Blocks.OAK_FENCE_GATE.defaultBlockState(), true)));
+        // The air over the gate is named after what stands beside it at the height of his feet.
+        for (Block beside : new Block[] {Blocks.WATER, Blocks.SWEET_BERRY_BUSH, Blocks.CACTUS, Blocks.CAMPFIRE, Blocks.MAGMA_BLOCK, Blocks.POINTED_DRIPSTONE, Blocks.FIRE})
+            gates.add(new Gate("shut gate, beside it " + beside, () -> {
+                gate(h, Blocks.OAK_FENCE_GATE.defaultBlockState(), false);
+                h.getLevel().setBlock(h.absolutePos(new BlockPos(GATE_X + 1, FEET, WALL_Z)), beside.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }));
         for (boolean open : new boolean[] {false, true}) gates.add(new Gate("door, open " + open, () -> {
             BlockState door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, open);
             gate(h, door, true);
