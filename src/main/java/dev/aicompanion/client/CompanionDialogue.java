@@ -321,7 +321,7 @@ public final class CompanionDialogue {
             case "goal_status" -> "проверить сохранённую цель";
             case "autonomy" -> "on".equals(action.item()) ? "заняться полезными делами" : "закончить самостоятельную работу";
             case "stop" -> "остановиться";
-            default -> action.type();
+            default -> dev.aicompanion.entity.CompanionPet.describe(action.type());
         };
     }
 
