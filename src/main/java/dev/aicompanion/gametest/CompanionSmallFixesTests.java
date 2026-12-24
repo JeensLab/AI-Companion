@@ -24,7 +24,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
 /** Review 22.10, М1 and М3; «/companion summon» from another dimension. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -171,7 +170,7 @@ public final class CompanionSmallFixesTests {
     /**
      * Task 204, a vanilla 1.21.1 hang on exit: the unload task of a chunk taken back into use queued itself again for as long as a
      * generation held the chunk. On stop that loop has no time limit, and the generation waits for this very thread. The task is put
-     * in as the game does it (the chunk released, then taken back), and the tick after it has time for 10 000 steps.
+     * in as the game does it (the chunk released, then taken back) and run once by itself: the queue is the whole level's.
      */
     @SuppressWarnings("unchecked")
     @GameTest(template = "tall_tree", timeoutTicks = 100)
@@ -184,19 +183,18 @@ public final class CompanionSmallFixesTests {
         h.assertTrue(holder != null && holder.getSaveSyncFuture().isDone(), "The chunk of the arena is not loaded and saved");
         var schedule = ChunkMap.class.getDeclaredMethod("scheduleUnload", long.class, ChunkHolder.class);
         schedule.setAccessible(true);
-        var tick = ChunkMap.class.getDeclaredMethod("tick", BooleanSupplier.class);
-        tick.setAccessible(true);
 
         int queued = queue.size();
         pending.put(pos, holder);
         schedule.invoke(map, pos, holder);
         pending.remove(pos);
         h.assertTrue(queue.size() == queued + 1, "The unload task of a released chunk was not queued");
+        Runnable task = queue.toArray(Runnable[]::new)[queued];
+        queue.remove(task);
         holder.increaseGenerationRefCount();
         try {
-            int[] steps = {10_000};
-            tick.invoke(map, (BooleanSupplier) () -> steps[0]-- > 0);
-            h.assertTrue(queue.isEmpty(), "The unload task of a chunk back in use queues itself again: queued " + queue.size() + ", steps left " + steps[0]);
+            task.run();
+            h.assertTrue(queue.size() == queued, "The unload task of a chunk back in use queued itself again");
         } finally {
             holder.decreaseGenerationRefCount();
         }
