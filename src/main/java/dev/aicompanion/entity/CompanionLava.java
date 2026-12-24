@@ -17,6 +17,8 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -249,6 +251,55 @@ final class CompanionLava {
             if (type == PathType.DAMAGE_FIRE || type == PathType.LAVA) return false;
         }
         return lava;
+    }
+
+    /** Looked down from an edge this far. ponytail: a floor deeper than that counts as a fatal fall, whatever his armour and boots. */
+    private static final int LOOK_DOWN = 72;
+
+    /**
+     * The step he makes this tick, held at the edge of a drop into lava or one that would kill him, as a player crouches there: his run
+     * carried him past the corner of a ledge into the sea of the Nether, six walks of eight (probe of ticket 69). No way leads over such an
+     * edge (CompanionMoves drops to a floor near or into water, and jumps only a safe pit); a step down to a floor is not held. Thrown up
+     * by a blow he flies off as a player would.
+     */
+    static Vec3 heldAtEdge(net.minecraft.world.entity.LivingEntity c, Vec3 step) {
+        boolean rises = step.y > 0;
+        if (rises && c.hurtTime > 0 || step.x == 0 && step.z == 0) return step;
+        AABB box = c.getBoundingBox().deflate(1e-3, 0, 1e-3);
+        if (!deadly(c, box.move(step.x, 0, step.z), rises) || deadly(c, box, rises)) return step;
+        if (!deadly(c, box.move(step.x, 0, 0), rises)) return new Vec3(step.x, step.y, 0);
+        return new Vec3(0, step.y, deadly(c, box.move(0, 0, step.z), rises) ? 0 : step.z);
+    }
+
+    /**
+     * He would touch lava here; or no floor within a drop he may take, no water and nothing to hold on to is under any part of him, and
+     * lava or a fatal fall under some. {@code rises}: he is jumping, a block a step high is a floor to him.
+     */
+    private static boolean deadly(net.minecraft.world.entity.LivingEntity c, AABB box, boolean rises) {
+        Level level = c.level();
+        boolean deadly = false;
+        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4);
+        for (int x = net.minecraft.util.Mth.floor(box.minX); x <= net.minecraft.util.Mth.floor(box.maxX); x++)
+            columns: for (int z = net.minecraft.util.Mth.floor(box.minZ); z <= net.minecraft.util.Mth.floor(box.maxZ); z++) {
+                BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, feet + 1, z);
+                if (at(level, pos)) return true;
+                if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
+                    if (rises && level.getBlockState(pos.setY(feet + 2)).getCollisionShape(level, pos).isEmpty()) return false;
+                    continue; // a wall he is pressed against is no floor
+                }
+                for (int y = feet; y > feet - LOOK_DOWN; y--) {
+                    BlockState state = level.getBlockState(pos.setY(y));
+                    if (state.isAir()) continue;
+                    if (state.getFluidState().is(FluidTags.LAVA)) { deadly = true; continue columns; }
+                    if (!state.getFluidState().isEmpty() || state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
+                    if (state.getCollisionShape(level, pos).isEmpty()) continue;
+                    if (feet - y < CompanionMoves.LAND_DROP) return false;
+                    if (feet - y - CompanionMoves.LAND_DROP >= c.getHealth()) deadly = true;
+                    continue columns;
+                }
+                deadly = true;
+            }
+        return deadly;
     }
 
     /** A steady flow or fall still makes the things beside it unsafe. Only a settled lake is a safe shore. */
