@@ -125,6 +125,7 @@ public final class AICompanionClient {
         CompanionCampfireAudio.forget();
         GameContext.forgetWorld();
         CompanionMoodPanel.forgetWorld();
+        CompanionCamera.forgetWorld();
         CompanionGhostPlacement.forgetWorld();
     }
 
@@ -134,6 +135,7 @@ public final class AICompanionClient {
         event.register(PUSH_TO_TALK);
         event.register(TOGGLE_MARKER);
         event.register(TOGGLE_MOOD);
+        event.register(CompanionCamera.KEY);
         CompanionGhostPlacement.KEYS.forEach(event::register);
     }
 

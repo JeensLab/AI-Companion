@@ -305,7 +305,7 @@ public final class CompanionMilestones {
 
         private static List<Step> foodSteps(CompanionFacts facts, int target) {
             int missing = target - facts.carried(READY_FOOD::contains), raw = facts.carried(RAW_MEAT::contains);
-            Step cook = new Step("smelt_items", CompanionGame.ANY_MEAT, CompanionWork.ALL_CARRIED, "auto");
+            Step cook = new Step("smelt_items", CompanionGame.ANY_MEAT, CompanionWork.WHOLE_STOCK, "auto");
             return raw >= missing ? List.of(cook)
                     : List.of(new Step("hunt_animals", "food", Math.min(CompanionWork.MAX_GAME, missing - raw), "auto"), cook);
         }
