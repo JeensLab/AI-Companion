@@ -108,12 +108,12 @@ public final class CompanionAgendaDimensionTests {
         });
     }
 
-    /** A question about the pets or a death, and naming the home or a place, are words: the goal's step runs on. Beside an order they do not change what the order does. */
+    /** A question about the pets, a death or the surroundings, and naming the home or a place, are words: the goal's step runs on. Beside an order they do not change what the order does. */
     @GameTest(template = "tall_tree", batch = "agenda_dimension", timeoutTicks = 600)
     public static void aQuestionOrANamedPlaceLeavesTheGoalAtWork(GameTestHelper h) {
         var s = scene(h); s.iron(); s.start(1);
         List<List<PlannedAction>> words = new ArrayList<>();
-        for (String phrase : List.of("Олег, как там наш кот?", "Олег, это наш дом", "Олег, запомни это место как дача")) {
+        for (String phrase : List.of("Олег, как там наш кот?", "Олег, это наш дом", "Олег, запомни это место как дача", "Олег, что ты видишь?")) {
             String route = CompanionLocalCommands.route(phrase, "Олег");
             h.assertTrue(route != null, "No local command for: " + phrase);
             words.add(CompanionLocalCommands.actions(route));
@@ -135,6 +135,23 @@ public final class CompanionAgendaDimensionTests {
             h.assertTrue(plans.isEmpty() || !plans.getLast().isCompletedExceptionally(), "Not answered: " + (plans.isEmpty() ? "" : words.get(plans.size() - 1)));
             plans.add(CompanionPlanRunner.run(plans.size() < words.size() ? words.get(plans.size()) : order,
                     new CompanionServerPlanPort(h.getLevel().getServer(), s.p().getUUID(), "agenda-words", () -> false)));
+        });
+    }
+
+    /** Asked between two steps, he looks round for a moment first: the goal is not interrupted by it and takes its step after the answer. */
+    @GameTest(template = "tall_tree", batch = "agenda_dimension", timeoutTicks = 600)
+    public static void aLookRoundBetweenStepsOnlyDelaysTheGoal(GameTestHelper h) {
+        var s = scene(h); s.iron(); s.start(1);
+        h.assertTrue(!s.working() && !s.c().hasActiveWorkOrder(), "The goal's first step runs already");
+        var look = CompanionPlanRunner.run(CompanionLocalCommands.actions(CompanionLocalCommands.route("Олег, что ты видишь?", "Олег")),
+                new CompanionServerPlanPort(h.getLevel().getServer(), s.p().getUUID(), "agenda-look", () -> false));
+        boolean[] looking = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() == CompanionAgenda.State.ACTIVE, "The look round stopped the goal: " + s.goal().state());
+            if (!look.isDone()) {
+                h.assertTrue(!CompanionAgenda.running(s.p().getUUID()), "The goal's step started before the answer");
+                looking[0] |= s.c().hasActiveWorkOrder();
+            } else if (s.working()) { h.assertTrue(looking[0], "He did not look round: " + look.join()); h.succeed(); }
         });
     }
 
