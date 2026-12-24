@@ -232,6 +232,12 @@ public final class CompanionPickUpCommands {
         lastPickUp = null;
     }
 
+    /** A look at a part of a phrase, which no one has ordered yet: the «ещё» window stays as it was. */
+    static <T> T keeping(java.util.function.Supplier<T> look) {
+        String item = lastPickUp;
+        try { return look.get(); } finally { lastPickUp = item; }
+    }
+
     /**
      * The order to run when the model's plan for a «подбери» phrase was rejected: the pickup the phrase names, or every
      * drop lying around when it names nothing this order knows. Null for a phrase that is no pickup at all.

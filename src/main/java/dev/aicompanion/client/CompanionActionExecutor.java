@@ -125,7 +125,7 @@ public final class CompanionActionExecutor {
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
     /**
-     * The order said in one breath after a «стоп» goes on when the stop is carried out: at once, an order that replaces the plans would drop the stop
+     * The order said in one breath after a «стоп» or a «стой» goes on when the stop is carried out: at once, an order that replaces the plans would drop the stop
      * before it reached the server. Not after a newer order or in another world.
      */
     static void afterStop(Runnable next) {

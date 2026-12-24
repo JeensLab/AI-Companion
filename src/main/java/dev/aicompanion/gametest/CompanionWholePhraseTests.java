@@ -5,7 +5,9 @@ import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.client.CompanionAfterStop;
 import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPickUpCommands;
 import dev.aicompanion.client.CompanionPlaceSpeech;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionWorkCommands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -190,12 +192,92 @@ public final class CompanionWholePhraseTests {
                 {"Стоп, а теперь давай построим дом", "давай построим дом", null}, {"Стоп. Теперь надо добыть железо", "надо добыть железо", null},
                 {"Стоп. А теперь можешь принести воды?", "можешь принести воды?", null}, {"Стоп. Дай мне кирку", "Дай мне кирку", null},
                 {"Стоп. Жди меня здесь", "Жди меня здесь", "companion stay"}, {"Стоп. Займись делом", "Займись делом", "companion autonomy on"},
-                {"Копай. Стоп. Копай. Теперь стоп. А теперь иди за мной", "иди за мной", "companion follow"}}) {
+                {"Копай. Стоп. Копай. Теперь стоп. А теперь иди за мной", "иди за мной", "companion follow"}, {"Стоп. Погуляй", "Погуляй", "companion roam"}}) {
             var said = CompanionAfterStop.split(row[0], "Олег");
             if (said == null || !said.order().equals(row[1]) || !Objects.equals(CompanionLocalCommands.route(said.order(), "Олег"), row[2])
                     || !"companion stop".equals(CompanionLocalCommands.route(said.stop(), "Олег"))) wrong.add(row[0] + " → " + said);
         }
         h.assertTrue(wrong.isEmpty(), "The order after the stop is lost or not the one said: " + wrong);
+        h.succeed();
+    }
+
+    /** An order is known by the form of its words, not by a list of works: whatever verb the player takes, the model is to hear it. */
+    @GameTest(template = "empty")
+    public static void anyVerbOfAnOrderIsHeardAfterAStop(GameTestHelper h) {
+        List<String> lost = new ArrayList<>();
+        for (String order : List.of("встань здесь", "стреляй в него!", "дерись", "сражайся с ним", "прогуляйся вокруг дома", "играй на гитаре", "вырой яму", "рой вниз", "постриги овцу", "греби к берегу", "разожги костёр",
+                "расскажи анекдот", "скажи, пожалуйста, анекдот", "скажи мне пароль", "поздоровайся со зрителями", "нарисуй карту", "открой дверь", "закрой за собой дверь", "подпрыгни", "присядь", "сядь в лодку", "оседлай лошадь",
+                "отвяжи собаку", "уворачивайся", "отступай!", "отойди от меня", "отправляйся домой", "спрячься в доме", "прикройся щитом", "переоденься в алмазку", "взорви тут всё", "возведи стену", "заточи меч", "замани крипера",
+                "поверни налево", "подплыви ко мне", "подъедь ко мне", "подвинься", "впусти меня", "очисти инвентарь", "верни кирку", "валите дерево", "дострой дом", "закончи дом", "брось мне кирку", "оставь вещи в сундуке",
+                "положи это в сундук", "посмотри в сундук", "держись рядом", "будь рядом", "овец постриги", "быстро развернись", "ты копай тут", "иди-ка сюда", "слушай, принеси воды", "если увидишь железо, добудь его",
+                // Not told to him alone, and the same work.
+                "давай погуляем", "давай поиграем в прятки", "давай подерёмся", "можешь открыть дверь?", "можешь помочь?", "можешь установить печку?", "надо осветить пещеру", "строим дом", "копаем вниз", "идём домой", "бежим!", "будем строить дом"))
+            for (String stop : List.of("Стоп. ", "Олег, стоп! А теперь ", "Остановись, лучше ")) {
+                var said = CompanionAfterStop.split(stop + order, "Олег");
+                if (said == null || !said.order().equals(order)) lost.add(stop + order + " → " + said);
+            }
+        h.assertTrue(lost.isEmpty(), "Orders lost after a stop: " + lost);
+        h.succeed();
+    }
+
+    /** The other side: talk, a question, a no, one more stop, and plain words that end like a verb told to him. */
+    @GameTest(template = "empty")
+    public static void talkAfterAStopIsNoOrder(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String talk : List.of("не стреляй", "больше не стреляй в меня", "никуда не ходи", "ничего не ломай", "пока не копай", "нельзя ломать мой дом", "попробуй не копать", "можешь не копать?",
+                "скажи, что ты делаешь", "скажи мне, зачем ты копаешь", "скажи", "объясни, почему ты там", "какой блок копаешь?", "как ты это сделал?", "что делаем?",
+                "хватит играть", "всё, хватит", "всё", "подожди", "замри", "тормози", "прекрати", "перестань ломать", "бросай копать", "закончи копать", "продолжай работу", "успокойся", "отстань", "отдохни", "помолчи",
+                "сделай перерыв", "можешь остановиться?", "давай остановимся", "давай сделаем паузу", "давай подождём", "давай подумаем", "давай закончим", "давай продолжим", "давай потом построим", "надо быть осторожнее", "лучше подождём",
+                "извини, это я случайно", "прости меня", "забудь про это", "оставь это", "оставь меня в покое", "смотри, крипер!", "смотри куда идёшь", "смотри не упади", "слушай меня", "берегись!", "будь осторожнее", "возьми себя в руки", "иди ты",
+                "мне надо отойти", "мне пора идти", "я сам построю", "потом построим", "умрём же", "посмотрим",
+                "мой дом горит", "большой дом получился", "камни кончились", "меди тут нет", "вещи мои где?", "это мои вещи", "двери закрыты", "люди, помощь нужна", "зомби сзади", "скорей!", "ночь уже", "очень темно", "здесь лава", "проблем нет", "шлем потерял"))
+            for (String stop : List.of("Стоп. ", "Олег, стоп! А теперь ", "Остановись, лучше ")) {
+                var said = CompanionAfterStop.split(stop + talk, "Олег");
+                if (said != null) wrong.add(stop + talk + " → " + said);
+            }
+        h.assertTrue(wrong.isEmpty(), "Talk taken for a new order: " + wrong);
+        h.succeed();
+    }
+
+    /** «Добудь 10 камня и остановись. Потом построй дом»: the stop ends another order or is for later, and cut there half of what was asked would be lost: he only stops. */
+    @GameTest(template = "empty")
+    public static void aStopThatEndsAnotherOrderIsNotCutOff(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String said : List.of("Добудь 10 камня и остановись. Потом построй дом", "Иди до реки и остановись. Потом построй дом", "Добудь камень, потом остановись. Затем построй дом", "Добудь камень. Потом остановись. Потом построй дом",
+                "Добудь камень. И остановись. Потом построй дом", "Когда дойдёшь, остановись. Потом построй дом", "Остановись у реки. Потом построй дом"))
+            if (CompanionAfterStop.split(said, "Олег") != null || !"companion stop".equals(CompanionLocalCommands.route(said, "Олег"))) wrong.add(said + " → " + CompanionAfterStop.split(said, "Олег"));
+        // Before the stop there is no order, or it has a stop of its own.
+        for (String said : List.of("Не копай, стоп. А теперь иди сюда", "Ты куда копаешь, стоп! Иди сюда", "Перестань копать и остановись. Теперь иди сюда", "Копай. Стоп. Иди сюда", "Добудь 10 камня и остановись. Потом построй дом. Стоп. Иди сюда")) {
+            var cut = CompanionAfterStop.split(said, "Олег");
+            if (cut == null || !cut.order().equalsIgnoreCase("иди сюда")) wrong.add(said + " → " + cut);
+        }
+        h.assertTrue(wrong.isEmpty(), "Cut at a stop that ends another order, or not cut at one that does not: " + wrong);
+        h.succeed();
+    }
+
+    /** «Стой. А теперь добудь камень, создай печь» lost the order as «стоп» did. What «стой» never swallowed goes its own way whole. */
+    @GameTest(template = "empty")
+    public static void anOrderAfterAStayIsHeard(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String[] row : new String[][]{{"Стой. А теперь добудь камень, создай печь", "добудь камень, создай печь"}, {"Олег, стой! Иди ко мне", "Иди ко мне"}, {"Стой, лучше построй дом", "построй дом"}, {"Стой. Встань здесь", "Встань здесь"}}) {
+            var said = CompanionAfterStop.split(row[0], "Олег");
+            if (said == null || !said.order().equals(row[1]) || !"companion stay".equals(CompanionLocalCommands.route(said.stop(), "Олег"))) wrong.add(row[0] + " → " + said);
+        }
+        for (String said : List.of("Стой! Не копай", "Стой. Ты что делаешь?", "Стой. Стой!", "Стой. Жди меня здесь", "Иди сюда. Стой", "Стой. Добудь камень. Стоп", "Стой здесь, а потом иди за мной",
+                "Добудь камень и стой. А теперь построй дом", "Не стой столбом. Копай"))
+            if (CompanionAfterStop.split(said, "Олег") != null) wrong.add(said + " → " + CompanionAfterStop.split(said, "Олег"));
+        h.assertTrue(wrong.isEmpty(), "«Стой» with an order after it: " + wrong);
+        h.succeed();
+    }
+
+    /** «Олег! Подбери ещё»: the look for a stop in the first half is no new order, and «ещё» is still the chicken he picked up. */
+    @GameTest(template = "empty")
+    public static void theLookForAStopKeepsWhatHePickedUp(GameTestHelper h) {
+        CompanionPickUpCommands.remember(new PlannedAction("pick_up", 0, 64, "minecraft:chicken"));
+        var said = CompanionAfterStop.split("Олег! Подбери ещё", "Олег");
+        String command = CompanionLocalCommands.route("Олег! Подбери ещё", "Олег");
+        CompanionPickUpCommands.forget();
+        h.assertTrue(said == null && "companion work pick_up 64 minecraft:chicken".equals(command), "«Ещё» is no more the chicken: " + said + ", " + command);
         h.succeed();
     }
 

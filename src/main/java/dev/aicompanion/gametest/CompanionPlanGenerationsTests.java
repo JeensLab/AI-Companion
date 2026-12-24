@@ -225,7 +225,13 @@ public final class CompanionPlanGenerationsTests {
      * and the goal would come back by itself: it goes on when the stop is carried out. The dig is over, the goal is held, the helmet is on.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void theOrderAfterAStopGoesOnWhenHeHasStopped(GameTestHelper h) {
+    public static void theOrderAfterAStopGoesOnWhenHeHasStopped(GameTestHelper h) { orderAfterAHalt(h, "Олег, стоп. А теперь надень шлем", "stop"); }
+
+    /** The same after a «стой»: he stands first, then the helmet, and the dig put aside for the word does not come back by itself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void theOrderAfterAStayGoesOnWhenHeStands(GameTestHelper h) { orderAfterAHalt(h, "Олег, стой. А теперь надень шлем", "wait"); }
+
+    private static void orderAfterAHalt(GameTestHelper h, String phrase, String halt) {
         CompanionEntity companion = away(h);
         var server = h.getLevel().getServer();
         companion.setItem(11, new ItemStack(Items.STONE_PICKAXE));
@@ -240,7 +246,7 @@ public final class CompanionPlanGenerationsTests {
         h.succeedWhen(() -> {
             if (!told[0]) {
                 h.assertTrue(companion.carriedCount("minecraft:cobblestone") >= 1, "Not digging yet: " + companion.getLastTaskResult());
-                var said = CompanionAfterStop.split("Олег, стоп. А теперь надень шлем", "Олег");
+                var said = CompanionAfterStop.split(phrase, "Олег");
                 h.assertTrue(said != null, "The order after the stop is not heard");
                 told[0] = true;
                 ordered(link, plans, said.stop());
@@ -248,8 +254,8 @@ public final class CompanionPlanGenerationsTests {
             }
             h.assertTrue(link.tasks().stream().anyMatch(task -> task.steps().getFirst().type().equals("equip_item") && task.status() == CompanionTaskQueue.Status.COMPLETED)
                     && companion.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "The helmet is not on: " + link.tasks());
-            h.assertTrue(link.tasks().stream().anyMatch(task -> task.steps().getFirst().type().equals("stop") && task.status() == CompanionTaskQueue.Status.COMPLETED), "The stop was dropped for the order after it: " + link.tasks());
-            h.assertTrue(CompanionAgenda.goal(server, companion.getOwnerId()).state() == CompanionAgenda.State.HELD, "The goal comes back by itself after a «стоп»: " + CompanionAgenda.goal(server, companion.getOwnerId()).state());
+            h.assertTrue(link.tasks().stream().anyMatch(task -> task.steps().getFirst().type().equals(halt) && task.status() == CompanionTaskQueue.Status.COMPLETED), "The stop was dropped for the order after it: " + link.tasks());
+            h.assertTrue(CompanionAgenda.goal(server, companion.getOwnerId()).state() == CompanionAgenda.State.HELD, "The goal comes back by itself after a halt: " + CompanionAgenda.goal(server, companion.getOwnerId()).state());
             h.assertTrue(h.getTick() - stopped[0] >= 40, "Whether he digs on");
             h.assertTrue(dig.isDone() && stones(h) == stopped[1] && stopped[1] >= 3, "He digs on after the stop: " + stopped[1] + " stones, then " + stones(h));
             link.close();
@@ -266,7 +272,8 @@ public final class CompanionPlanGenerationsTests {
     private static void ordered(CompanionParkLink link, CompanionPlanGenerations plans, String phrase) {
         String command = CompanionLocalCommands.route(phrase, "Олег");
         List<PlannedAction> plan = CompanionLocalCommands.actions(command);
-        if (CompanionLocalCommands.cancelsPlans(command)) link.interrupt(plan, () -> { plans.incrementAndGet(); link.cancelAll(false); });
+        boolean urgent = CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.cancelReason(phrase, command));
+        if (CompanionLocalCommands.cancelsPlans(command)) link.interrupt(plan, () -> { if (urgent) link.markUrgent(); plans.incrementAndGet(); link.cancelAll(false, false, urgent); });
         long generation = plans.get();
         link.submit(plan, "gametest-after-stop", () -> generation != plans.get());
     }
