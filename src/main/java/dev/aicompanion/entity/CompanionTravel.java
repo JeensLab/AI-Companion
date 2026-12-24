@@ -31,6 +31,14 @@ final class CompanionTravel {
     // The leg is only the best part found so far by a search that is still going (the whole route replaces it when found); the search running.
     private boolean legPartial;
     private CompanionSearch waiting;
+    /**
+     * Where the player was when the running search was begun. Half a second without an answer, and it goes on while he is within AIM_SHIFT
+     * blocks of that place: begun anew at every step of his, a search of more than a few ticks (a long wall, a ravine between them) never
+     * ended while he walked. Not from the first step: on a bump he only crosses there may be no way to him, and there is one a step on.
+     */
+    private BlockPos aim;
+    private long unanswered;
+    private static final int AIM_SHIFT = 8, AIM_AFTER = 10;
     // The last step was only waiting for a search (no leg is being walked): the walk makes no progress meanwhile.
     private boolean searchOnly;
     /** Nothing yet to walk: a search is under way (nextLeg's answer). */
@@ -147,7 +155,7 @@ final class CompanionTravel {
         // Across the ground and as far as the goal's own progress: jumping on the spot or tossing in a current is no walking (game 24.11:
         // pressed by a current against a trunk, he bobbed a block and a half up and down in the water for a minute; in the falling water
         // of a ravine he was tossed about a block to and fro; the walk never failed, and nothing else was tried).
-        if (leg != null && leg.canReach() && endDistance(leg) <= near + 2 && now < walkUntil
+        if (arrives(near) && now < walkUntil
                 && (legMoved == null || Math.hypot(owner.getX() - legMoved.x, owner.getZ() - legMoved.z) >= PROGRESS)) { legMoved = owner.position(); lastProgress = now; }
         if (now - lastProgress > PATIENCE) { owner.getNavigation().stop(); told("FAILED", "no progress for half a minute"); return Step.FAILED; }
         if (!owner.onGround() && !owner.isInWater()) return Step.WALKING;
@@ -178,18 +186,27 @@ final class CompanionTravel {
 
     /** A whole way to the goal that is longer than the straight line promised: walking it counts as progress for as long as it takes (else the walk bound cuts it off). */
     private long bound(long now, double near) {
-        return leg != null && leg.canReach() && endDistance(leg) <= near + 2 ? now + CompanionRoute.farLimit(CompanionMiningNavigation.length(owner, leg)) : 0;
+        return arrives(near) ? now + CompanionRoute.farLimit(CompanionMiningNavigation.length(owner, leg)) : 0;
     }
+
+    /** The leg comes all the way to the goal, or to where the player followed was when it was searched for ({@link #aim}). */
+    private boolean arrives(double near) { return leg != null && leg.canReach() && endDistance(leg) <= near + 2 + (following ? AIM_SHIFT : 0); }
 
     /**
      * The next leg, or WAIT while the search for it is going on. {@code wholeOnly}: a leg is being walked (the best part so far),
      * and only the whole route is wanted, no other kind of leg.
      */
     private Path nextLeg(ServerLevel level, double distance, boolean wholeOnly) {
+        boolean going = following && waiting != null && waiting.state() == CompanionSearch.State.RUNNING;
+        if (!going) unanswered = level.getGameTime();
+        if (!going || level.getGameTime() - unanswered < AIM_AFTER || aim.distSqr(goal) > AIM_SHIFT * AIM_SHIFT) {
+            if (!goal.equals(aim)) waiting = null;
+            aim = goal;
+        }
         // The whole way, or the part of it that ends nearer the goal: on rough ground the search runs out of steps before it arrives.
         if (!sideStep) {
-            Set<BlockPos> cells = nav().cellsOf(goal);
-            boolean wideGoing = nav().running(Set.of(goal), 2, nav().followRange(3));
+            Set<BlockPos> cells = nav().cellsOf(aim);
+            boolean wideGoing = nav().running(Set.of(aim), 2, nav().followRange(3));
             // Not coarser than the caller's «near»: two blocks along the axes counted him there already, a route of one cell was no leg,
             // and a walk asked to come within 1.5 (into a portal level with the floor) stopped two short for good (GameTest 09.11).
             CompanionSearch main = cells == null || wideGoing ? null : nav().advance(cells, near < 2 ? 1 : 2, nav().followRange(1));
@@ -203,8 +220,11 @@ final class CompanionTravel {
             boolean within = distance <= owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * 1.5;
             Path round = within || wholeOnly ? wideRound(level) : null;
             if (round != null) return round;
+            boolean part = !wholeOnly && route != null && route.getNodeCount() > 1 && endDistance(route) + 3 <= distance;
+            // No way to where he was a moment ago says nothing of where he is now: searched for anew. The leg towards one far off serves both.
+            if (!aim.equals(goal) && (within || !part)) { waiting = null; return nextLeg(level, distance, wholeOnly); }
             if (wholeOnly) return null;
-            if (route != null && route.getNodeCount() > 1 && endDistance(route) + 3 <= distance) return route;
+            if (part) return route;
             round = within ? null : wideRound(level);
             if (round != null) return round;
         }
@@ -245,11 +265,11 @@ final class CompanionTravel {
     private Path wideRound(ServerLevel level) {
         long now = level.getGameTime();
         if (now - wideFailedAt < 100) return null;
-        CompanionSearch wide = nav().advance(Set.of(goal), 2, nav().followRange(3));
+        CompanionSearch wide = nav().advance(Set.of(aim), 2, nav().followRange(3));
         if (wide != null && wide.state() == CompanionSearch.State.RUNNING) { waiting = wide; return WAIT; }
         Path round = wide == null ? null : wide.from(owner.position());
         if (round != null && round.getNodeCount() > 1 && round.canReach()) return round;
-        wideFailedAt = now;
+        if (aim.equals(goal)) wideFailedAt = now;
         return null;
     }
 
