@@ -277,7 +277,10 @@ public final class CompanionPlanRunner {
             // «Сплавь всё железо и золото» with no iron carried: the gold is smelted all the same; refused only when none of them is.
             boolean noneOfThis = judged.decision() == Decision.STOP && parked.status() == Status.SHORTAGE && wholeSmelt(action)
                     && ++run.absent < run.plan.stream().filter(CompanionPlanRunner::wholeSmelt).count();
-            Verdict verdict = noneOfThis ? new Verdict(Decision.CONTINUE, null, "none_carried") : judged;
+            // So with «всю руду»: a kind with no ore in sight or no room for it does not stop the others.
+            boolean noneOfOre = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
+                    && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports);
+            Verdict verdict = noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
             if (verdict.decision() == Decision.PARK) {
                 PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                 boolean inChain = run.obtain != null && index < run.obtainEnd;

@@ -106,6 +106,7 @@ final class CompanionLoot {
             item.getPersistentData().remove(GIVEN_UP);
             patience.restart(); patience.forget(item.getUUID());
             pending.add(item.getUUID()); born.put(item.getUUID(), level.getGameTime());
+            leftToFoes.remove(item.getUUID()); // asked for: let lie no longer
             sites.addLast(new Site(item.blockPosition(), List.of(item.getItem().copy()), level.getGameTime() + 20 * 300));
         }
         while (sites.size() > 256) sites.removeFirst();
@@ -135,7 +136,7 @@ final class CompanionLoot {
         patience.forget(id);
         pending.add(id);
         born.put(id, owner.level().getGameTime());
-        unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
+        leftToFoes.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
     }
 
     void releaseSampleDrop(UUID id) {
@@ -304,7 +305,7 @@ final class CompanionLoot {
     private boolean waits(ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
                 || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
-                && (chaseable(level, id) || !unreachable.contains(id) && shunned.getOrDefault(id, 0L) <= level.getGameTime() && settling(level, id, item)));
+                && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
     }
     private boolean settling(ServerLevel level, UUID id, ItemEntity item) {
         long age = level.getGameTime() - born.getOrDefault(id, 0L);
@@ -351,11 +352,34 @@ final class CompanionLoot {
             }
         }
     }
+    /** The drops he had to back off from (CompanionDanger), let lie until this game time or until those foes are no match for him. */
+    private final Map<UUID, Long> leftToFoes = new HashMap<>();
+    private static final int LEFT_TICKS = 20 * 30;
+    private int lookedForBackOff, brokenOffAt;
+    /** The drop he was after when the chase last broke off, and his tick count then. */
+    private UUID wentFor;
+    /** As with a tree (GatherLogsGoal.leaveToFoes): without it he walked up to the drop by the crowd and backed off again and again, and the work waited. */
+    private void leaveToFoes(ServerLevel level) {
+        if (owner.combat.danger.backedOffAt() > lookedForBackOff) {
+            lookedForBackOff = owner.tickCount;
+            boolean fromIt = owner.combat.danger.backedOffAt() == brokenOffAt;
+            for (UUID id : pending) if (fromIt && id.equals(wentFor) || level.getEntity(id) instanceof ItemEntity item && owner.combat.danger.guards(item.blockPosition()))
+                leftToFoes.put(id, level.getGameTime() + LEFT_TICKS);
+        } else if (!leftToFoes.isEmpty() && owner.combat.danger.overcome()) leftToFoes.clear();
+    }
+    /** Something of this kind lies by foes he backed off from. */
+    boolean leftToFoes(net.minecraft.tags.TagKey<net.minecraft.world.item.Item> kind) {
+        return owner.level() instanceof ServerLevel level && pending.stream().anyMatch(id -> leftToFoes.getOrDefault(id, 0L) > level.getGameTime()
+                && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && item.getItem().is(kind));
+    }
     boolean canChase() {
+        if (owner.level() instanceof ServerLevel level) leaveToFoes(level);
         // A cave guide stays on the way he is showing. Nearby drops still go into the bag on contact.
         if (owner.work.job == CompanionWork.Job.CAVE_EXIT || owner.work.roomEntry != null) return false;
         if (!hasPending() || !owner.canCollectItems() || owner.isRecoveringSupports() || owner.getTemporarySupportCount() > 0 && !owner.temporaryPillar.leftStanding()
-                || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)) return false;
+                || owner.isSwingingAtBlock() || foeOnHim() || owner.combat.waitsForDrops() || owner.creeperGuard.nearby(CREEPER_NEAR)
+                // The back-off has the pickup's priority and cannot take his legs from it: he walked on to a drop at the feet of the crowd.
+                || !owner.combat.unarmedOnTask() && owner.combat.danger.retreats(false)) return false;
         // On a trip at the cave's very low health the turn is the trip's: its danger check sends him up (a blast's drop held it ~30 ticks while a
         // skeleton came, ticket 138), or he eats and the drop waits; a chase would walk him off. Nor while the retreat is on its way up, mended by
         // a meal on it or not: the chase walked him back to the drop. Only in the trip's own phase: a trip ended in packing up its bench waits on it.
@@ -490,7 +514,10 @@ final class CompanionLoot {
         }
         if (path != null && path.canReach()) owner.work.route.walk(path);
     }
-    void pause() { target = null; path = null; pickupPoint = null; dropLeaf(); }
+    void pause() {
+        if (target != null) { wentFor = target.getUUID(); brokenOffAt = owner.tickCount; }
+        target = null; path = null; pickupPoint = null; dropLeaf();
+    }
     /** Only a leaf really under way is let go: the reset also clears the mining look the other work may be showing, and the hand the tool replaced comes back. */
     private void dropLeaf() { if (leaf != null) { leaf = null; leafBreaking.reset(); owner.putToolAway(); } }
 
@@ -643,7 +670,7 @@ final class CompanionLoot {
     int incoming(java.util.function.Predicate<ItemStack> matches) {
         if (!(owner.level() instanceof ServerLevel level)) return 0;
         int amount = 0;
-        for (UUID id : pending) if (!unreachable.contains(id) && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && matches.test(item.getItem())) amount += item.getItem().getCount();
+        for (UUID id : pending) if (!unreachable.contains(id) && leftToFoes.getOrDefault(id, 0L) <= level.getGameTime() && level.getEntity(id) instanceof ItemEntity item && item.isAlive() && matches.test(item.getItem())) amount += item.getItem().getCount();
         return amount;
     }
     private static final int FALL_SCAN = 8;
@@ -682,7 +709,7 @@ final class CompanionLoot {
     }
 
     private boolean chaseable(ServerLevel level, UUID id) {
-        if (shunned.getOrDefault(id, 0L) > level.getGameTime()) return false;
+        if (letLie(level, id)) return false;
         if (unreachable.contains(id)) {
             // Given up from one spot only: four blocks away the drop is tried again.
             BlockPos from = unreachableFrom.get(id);
@@ -748,10 +775,11 @@ final class CompanionLoot {
     private final Map<UUID, Long> reclaimedAt = new HashMap<>();
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
     private final Map<UUID, Long> shunned = new HashMap<>();
+    private boolean letLie(ServerLevel level, UUID id) { return Math.max(shunned.getOrDefault(id, 0L), leftToFoes.getOrDefault(id, 0L)) > level.getGameTime(); }
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
     void shun(UUID id, long until) { shunned.put(id, until); }
     void beginCollection() { collecting = true; shunned.clear(); leavesCleared.clear(); unreachable.clear(); unreachableFrom.clear(); attempts.clear(); retryAt.clear(); }
     void resumeCollection() { collecting = true; }
-    void cancel() { collecting = false; shunned.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; pause(); }
+    void cancel() { collecting = false; shunned.clear(); leftToFoes.clear(); leavesCleared.clear(); pending.clear(); unreachable.clear(); unreachableFrom.clear(); born.clear(); attempts.clear(); retryAt.clear(); sites.clear(); rescanUntil = 0; pause(); }
 }
