@@ -90,8 +90,8 @@ public final class CompanionObtain {
      */
     private final java.util.function.Function<Item, CompanionObsidian.Loose> loose;
     private final Map<Item, CompanionObsidian.Loose> loosened = new HashMap<>();
-    /** Whether he went for the ore about here a little while ago and brought none. */
-    private final java.util.function.Predicate<CompanionOre.Kind> barren;
+    /** The mine_ore steps the chain ran in vain: another way to the item goes first. */
+    private final Set<String> barren;
     /** A step of the chain is Nether-only and is fetched through the portal; and why the trip cannot be made (no portal, no chunk loading: said instead of any other refusal). */
     private boolean viaNether;
     private String errandRefusal;
@@ -108,7 +108,7 @@ public final class CompanionObtain {
     private static final double SPARE = 1.25;
 
     private CompanionObtain(ServerLevel level, List<ItemStack> carried, boolean bench, java.util.function.Predicate<Item> grows, java.util.function.Predicate<Item> roams, Trip trip,
-                            java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionObsidian.Loose> loose, java.util.function.Predicate<CompanionOre.Kind> barren) {
+                            java.util.function.Predicate<ItemStack> his, java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
         this.barren = barren; this.level = level; this.carried = carried; this.bench = bench; this.grows = grows; this.roams = roams; this.trip = trip; this.his = his; this.loose = loose;
         blade = carried.stream().anyMatch(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         for (ItemStack stack : carried) if (!stack.isEmpty()) bag.merge(key(stack.getItem()), stack.getCount(), Integer::sum);
@@ -141,24 +141,24 @@ public final class CompanionObtain {
      */
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his) {
-        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, item -> CompanionObsidian.Loose.NONE, ore -> false);
+        return plan(level, carried, benchNearby, requested, count, grows, roams, trip, his, item -> CompanionObsidian.Loose.NONE, Set.of());
     }
 
     /**
      * {@code loose}: what of the item lies on the ground about him within his hand, and whether any lie further off in his sight — a
-     * bucket of lava or water dropped beside him is a source for the obsidian as much as one in his bag. {@code barren}: whether he
-     * went for the ore here just now and brought none, so what is made another way (charcoal for coal) is made that way.
+     * bucket of lava or water dropped beside him is a source for the obsidian as much as one in his bag. {@code barren}: the mine_ore
+     * steps the same chain ran in vain, so what is made another way (charcoal for coal) is made that way.
      */
     public static Plan plan(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                             java.util.function.Predicate<Item> roams, Trip trip, java.util.function.Predicate<ItemStack> his,
-                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, java.util.function.Predicate<CompanionOre.Kind> barren) {
+                            java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
         boolean[] viaNether = {false};
         return errand(planned(level, carried, benchNearby, requested, count, grows, roams, trip, viaNether, his, loose, barren), level, trip, viaNether[0]);
     }
 
     private static Plan planned(ServerLevel level, List<ItemStack> carried, boolean benchNearby, String requested, int count, java.util.function.Predicate<Item> grows,
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
-                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, java.util.function.Predicate<CompanionOre.Kind> barren) {
+                                java.util.function.Function<Item, CompanionObsidian.Loose> loose, Set<String> barren) {
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
@@ -751,7 +751,7 @@ public final class CompanionObtain {
     private boolean refuse(String reason) { if (why == null) why = reason; return false; }
     private int cost() {
         int cost = 0;
-        for (Step step : steps) cost += switch (step.type()) { case "craft_item" -> 1; case "smelt_items" -> 2; case "mine_ore" -> barren.test(CompanionOre.Kind.of(step.item())) ? 9 : 3; default -> 3; };
+        for (Step step : steps) cost += switch (step.type()) { case "craft_item" -> 1; case "smelt_items" -> 2; case "mine_ore" -> barren.contains(step.item()) ? 9 : 3; default -> 3; };
         return cost;
     }
     private record Saved(int steps, Map<String, Integer> bag, String why, boolean viaNether, boolean bench) { }

@@ -216,6 +216,29 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** The coal is walled in and there is no tree: no torches. The player opens the wall and asks again at once: he looks anew and mines it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void torchesAskedAgainWithTheCoalInSight(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        for (int x = 19; x <= 21; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) for (int z = 14; z <= 17; z++)
+            h.setBlock(new BlockPos(x, y, z), x == 20 && y == GROUND + 1 && (z == 15 || z == 16) ? Blocks.COAL_ORE : Blocks.STONE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_AXE));
+        companion.setItem(0, new ItemStack(Items.WOODEN_PICKAXE)); companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 12));
+        String order = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:torch\",\"count\":8}]";
+        var first = run(h, companion, order);
+        var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.succeedWhen(() -> {
+            h.assertTrue(first.isDone() && !first.isCompletedExceptionally(), "First order still running: " + companion.getLastTaskResult());
+            if (second.get() == null) {
+                h.assertTrue(first.join().report().contains("Не вижу рядом руды «угольная руда»") && count(companion, Items.TORCH) == 0, first.join().report());
+                for (int z = 15; z <= 16; z++) h.setBlock(new BlockPos(19, GROUND + 1, z), Blocks.AIR);
+                second.set(run(h, companion, order));
+            }
+            h.assertTrue(second.get().isDone() && !second.get().isCompletedExceptionally(), "Second order still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.TORCH) == 8, second.get().join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
     private static void torches(GameTestHelper h, CompanionEntity companion) {
         for (int y = GROUND + 1; y <= GROUND + 5; y++) { h.setBlock(new BlockPos(20, y, 12), Blocks.OAK_LOG); h.setBlock(new BlockPos(20, y, 20), Blocks.OAK_LOG); }
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_AXE));

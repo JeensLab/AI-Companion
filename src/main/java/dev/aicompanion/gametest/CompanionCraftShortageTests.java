@@ -44,6 +44,11 @@ public final class CompanionCraftShortageTests {
         String spoken = CompanionDialogue.summarize(torches, report);
         h.assertTrue(report.contains("План остановлен: " + line), report);
         h.assertTrue(spoken.startsWith(line) && !spoken.contains("материал") && !spoken.contains("у меня"), spoken);
+        // Logs in the bag, so the chain makes charcoal: it does for the coal lacked and is its count.
+        var charcoalPort = new LackPort(TORCH_REFUSAL, new CompanionCrafting.Lack(Items.COAL, true, false),
+                steps(new PlannedAction("smelt_items", 0, 4, "minecraft:charcoal"), new PlannedAction("craft_item", 0, 16, TORCH), new PlannedAction("verify_item", 0, 16, TORCH)), Map.of());
+        String charcoalReport = CompanionPlanRunner.run(torches, charcoalPort).join().report();
+        h.assertTrue(charcoalReport.contains("План остановлен: " + line), charcoalReport);
         // A bucket, five ingots in the bag: the smelt counts (it makes ingots), the iron ore does not (it drops raw iron), so one more, and the five are said.
         var buckets = List.of(new PlannedAction("craft_item", 0, 2, "minecraft:bucket"));
         var ironPort = new LackPort("Не могу сделать «Ведро»: не хватает «Железный слиток». Материалы сохранены.", new CompanionCrafting.Lack(Items.IRON_INGOT, true, false),
@@ -277,12 +282,25 @@ public final class CompanionCraftShortageTests {
                 counted("Не хватает булыжника: нужно ещё 6."), new ItemStack(Items.BLACKSTONE, 3));
     }
 
-    /** No coal ore and no trees about: neither coal nor charcoal, and the coal is still what is named. */
+    /** No coal ore and no trees about: neither coal nor charcoal, and the coal is still what is named and counted. */
     @GameTest(template = "empty", timeoutTicks = 2400)
-    public static void torchesWithNeitherCoalNorTreesNameTheCoal(GameTestHelper h) {
-        shortageWith(h, new PlannedAction("craft_item", 0, 8, TORCH), "gametest-torch-no-coal",
-                (t, report) -> t.assertTrue(report.contains("План остановлен: Не хватает «" + CompanionDialogue.itemName(COAL) + "»"), report),
+    public static void torchesWithNeitherCoalNorTreesCountTheCoal(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 8, TORCH), "gametest-torch-no-coal", counted("Не хватает «" + CompanionDialogue.itemName(COAL) + "»: нужно ещё 2."),
                 new ItemStack(Items.OAK_PLANKS, 12), new ItemStack(Items.WOODEN_PICKAXE), new ItemStack(Items.WOODEN_AXE));
+    }
+
+    /** Stone is smelted of cobblestone, and he has no wood for the pickaxe: the stone is counted, though the smelt step names the cobblestone. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void stoneBricksWithNoPickaxeCountTheStone(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 16, "minecraft:stone_bricks"), "gametest-bricks-no-stone",
+                counted("Не хватает «" + CompanionDialogue.itemName("minecraft:stone") + "»: нужно ещё 16."));
+    }
+
+    /** A blast furnace is eight cobblestone for the furnace in it and three for its smooth stone: the three are dug once, not counted again as they are smelted. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void blastFurnaceCountsItsCobblestoneOnce(GameTestHelper h) {
+        shortageWith(h, new PlannedAction("craft_item", 0, 1, "minecraft:blast_furnace"), "gametest-blast-no-stone",
+                counted("Не хватает булыжника: нужно ещё 11."), new ItemStack(Items.IRON_INGOT, 5));
     }
 
     private static final String BLACKSTONE_LACK = "Не хватает «" + CompanionDialogue.itemName("minecraft:blackstone") + "».";
