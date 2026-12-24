@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,8 +48,10 @@ public final class CompanionCreeperWallTurnTests {
     private static final int OLD_FUSE = 70;
     private static final float FUSE_SEEN = .34F;
     private static final double RUN_FROM = .9;
-    /** Hurt so that he leaves the mine. */
-    private static final float HURT = 6;
+    /** Hurt so that he leaves the mine; and so that he leaves a lone zombie for his stairs. */
+    private static final float HURT = 6, WOUNDED = 4;
+    /** He holds behind the wall this long at the least; this far into it the zombie under the edge has struck him. */
+    private static final int HOLD_TICKS = 100, BLOW_AT = 20;
 
     private CompanionCreeperWallTurnTests() { }
 
@@ -105,7 +108,7 @@ public final class CompanionCreeperWallTurnTests {
             if (!s.walled()) return;
             if (s.zombies.isEmpty()) {
                 s.zombies(new int[][]{{26, 9}});
-                Zombie zombie = s.zombies.getFirst();
+                Monster zombie = s.zombies.getFirst();
                 zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
                 zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
                 zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
@@ -129,12 +132,67 @@ public final class CompanionCreeperWallTurnTests {
         });
     }
 
+    /**
+     * A zombie three blocks under the edge, whom he does not go down to (series s428a 20261031/descent: the pickup took the turn, and he walked off towards
+     * the creeper): neither its blow a moment ago nor its eyes on him take him from the wall, as no fight would have the turn.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aZombieUnderTheEdgeDoesNotTakeHimFromHisWall(GameTestHelper h) {
+        Scene s = new Scene(h, false);
+        h.onEachTick(() -> {
+            if (!s.walled()) return;
+            if (s.zombies.isEmpty()) {
+                s.pit(25, 28, 3);
+                s.still(CompanionMineFightTests.zombie(h, s.cell(27, -3, 7)));
+                start(h, s.c, 1);
+            }
+            Monster zombie = s.zombies.getFirst();
+            h.assertTrue(s.creeper.isAlive() && zombie.isAlive() && zombie.getTarget() == s.c && s.c.hasLineOfSight(zombie), "SETUP: the zombie does not go for him" + s.trace());
+            if (s.since() == BLOW_AT) h.assertTrue(s.c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1), "SETUP: the blow did not land" + s.trace());
+            h.assertTrue(s.inNook() && s.standing() == 2, "He left the wall for a mob he does not go down to, after " + s.since() + " ticks" + s.trace());
+            if (s.since() >= HOLD_TICKS) h.succeed();
+        });
+    }
+
+    /** Shot from eight blocks off by a skeleton too far down to go for: no fight has the turn, but behind the wall he would stand under its arrows. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void anArrowFromAfarTakesHimFromHisWall(GameTestHelper h) {
+        Scene s = new Scene(h, false);
+        h.onEachTick(() -> {
+            if (!s.walled()) return;
+            if (s.zombies.isEmpty()) {
+                s.pit(26, 31, 4);
+                s.still(CompanionMineFightTests.skeleton(h, s.cell(31, -4, 7)));
+                start(h, s.c, 1);
+                h.assertTrue(s.c.hurt(h.getLevel().damageSources().mobAttack(s.zombies.getFirst()), 1), "SETUP: the blow did not land" + s.trace());
+            }
+            if (!s.inNook()) { h.succeed(); return; }
+            h.assertTrue(s.since() <= TURN_TICKS, "Under a skeleton's arrows he stands behind the wall for " + s.since() + " ticks" + s.trace());
+        });
+    }
+
+    /** Wounded, his stairs a few steps off: the fight has let the zombie at him go, and the turn is the retreat's. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void woundedBehindHisWallHeBeginsTheRetreat(GameTestHelper h) {
+        Scene s = new Scene(h, false);
+        h.onEachTick(() -> {
+            if (!s.walled()) return;
+            if (s.zombies.isEmpty()) {
+                s.still(CompanionMineFightTests.zombie(h, s.cell(27, 0, 7)));
+                s.c.setHealth(WOUNDED);
+                start(h, s.c, 1);
+            }
+            if ("RETREAT".equals(s.c.expeditionStage())) { h.succeed(); return; }
+            h.assertTrue(s.since() <= TURN_TICKS, "Wounded, with a zombie at him, he stands behind the wall for " + s.since() + " ticks" + s.trace());
+        });
+    }
+
     /** The cave at the foot of his stairs, the nook in its west wall, the creeper's pocket behind the nook, and he in the nook. */
     private static final class Scene {
         final GameTestHelper h;
         final CompanionEntity c;
         Creeper creeper;
-        final List<Zombie> zombies = new ArrayList<>();
+        final List<Monster> zombies = new ArrayList<>();
         private final double speed;
         private final boolean hurt;
         /** The row of the nook: in the middle of the cave's west wall, or at the foot of his stairs for the way up. */
@@ -199,6 +257,19 @@ public final class CompanionCreeperWallTurnTests {
             }
         }
 
+        /** A mob that goes for him and stays where it is, and its own blows do no harm. */
+        void still(Monster mob) {
+            mob.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            mob.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(0);
+            mob.setTarget(c);
+            zombies.add(mob);
+        }
+
+        /** A pit in the floor of the cave along the row of the nook. */
+        void pit(int from, int to, int depth) {
+            for (int x = from; x <= to; x++) for (int down = 1; down <= depth; down++) air(cell(x, -down, row));
+        }
+
         /** The blocks of the wall that stand, in the two cells between the nook and the pocket. */
         int standing() {
             int blocks = 0;
@@ -207,7 +278,7 @@ public final class CompanionCreeperWallTurnTests {
         }
 
         String trace() {
-            return " | zombies alive " + zombies.stream().filter(Zombie::isAlive).count() + ", creeper " + (creeper == null ? "not yet" : creeper.isAlive() ? "alive, fuse " + creeper.getSwellDir() : "gone") + ", wall " + standing()
+            return " | zombies alive " + zombies.stream().filter(Monster::isAlive).count() + ", creeper " + (creeper == null ? "not yet" : creeper.isAlive() ? "alive, fuse " + creeper.getSwellDir() : "gone") + ", wall " + standing()
                     + ", cobblestone " + count(c, Items.COBBLESTONE) + " of " + BAG + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", stage " + c.expeditionStage() + " | " + report(c);
         }
 

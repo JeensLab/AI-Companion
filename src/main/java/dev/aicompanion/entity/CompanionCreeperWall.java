@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
@@ -108,15 +109,25 @@ final class CompanionCreeperWall {
     /**
      * The wall shuts out its creeper and nobody else: with another mob at him, or on the way up his stairs from one, and no fuse burning near, the
      * turn is the fight's or the retreat's (series h2c 20261031/descent: held behind it for 128 ticks under four zombies, dead there at twenty health).
+     * Not for a mob neither of them takes the turn for ({@link #met}), save one whose arrows reach him: behind the wall he would stand under them.
      */
     boolean pressed() {
         var by = c.getLastHurtByMob();
         boolean at = c.work.expedition.fleeing()
-                || !(by instanceof Creeper) && c.tickCount - c.getLastHurtByMobTimestamp() < STRUCK_TICKS && c.fairTarget(by, true)
+                || !(by instanceof Creeper) && c.tickCount - c.getLastHurtByMobTimestamp() < STRUCK_TICKS && c.fairTarget(by, true) && (CompanionCombat.shooter(by) || met(by))
                 || !c.level().getEntitiesOfClass(Monster.class, c.getBoundingBox().inflate(AT_HIM), foe -> !(foe instanceof Creeper) && foe.isAlive() && !foe.isNoAi()
-                        && foe.getTarget() == c && c.distanceTo(foe) <= AT_HIM && c.hasLineOfSight(foe)).isEmpty();
+                        && foe.getTarget() == c && c.distanceTo(foe) <= AT_HIM && c.hasLineOfSight(foe) && met(foe)).isEmpty();
         return at && c.level().getEntitiesOfClass(Creeper.class, c.getBoundingBox().inflate(CompanionCreeperGuard.FUSE_NEAR),
                 creeper -> creeper.isAlive() && c.creeperGuard.burns(creeper)).isEmpty();
+    }
+
+    /**
+     * The fight goes for this mob, or, wounded, he leaves it for his stairs. One he lets be on a trip (under an edge he does not go down, in the cave his
+     * mine has opened) gives the turn to neither, and the pickup or the work would walk him off by the creeper (series s428a 20261031/descent).
+     */
+    private boolean met(LivingEntity foe) {
+        var trip = c.work.expedition;
+        return !trip.shuns(foe) || !trip.retreating() && trip.fight.fleeable();
     }
 
     /** One tick behind the wall while a fuse burns: the cells not yet set are tried again. */
