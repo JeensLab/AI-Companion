@@ -78,8 +78,8 @@ public final class CompanionAgenda {
     static final String HAND_OVER = "handover:diamond";
     /** The walk to the home chest with the diamonds, when the hand-over ran out of time or tries (CompanionAgendaDiamonds): its tries are saved with the goal. */
     static final String STORE_HOME = "handover:chest";
-    /** Requests that leave the goal as it is: goals themselves, the bag check, the mode of his own deeds. */
-    private static final Set<String> NEUTRAL = Set.of("pursue_goal", "verify_item", "autonomy", "recall_landmark", "eat_food");
+    /** Requests that leave the goal as it is: goals themselves, the bag check, the mode of his own deeds, a question, the name of the home or a place. */
+    private static final Set<String> NEUTRAL = Set.of("pursue_goal", "verify_item", "autonomy", "recall_landmark", "recall_death", "pet_location", "cat_status", "dog_status", "parrot_status", "set_home", "remember_place", "survey_terrain", "eat_food");
     /** A request of only these (follow, stay, guard…) holds the goal until the player says to go on. */
     public static final Set<String> MODES = Set.of("follow", "wait", "come", "enter_room", "walk_heading", "protect", "stop_protect", "stop", "wander", "enter_portal", "campfire_song");
     private static final Map<UUID, Integer> LEASES = new ConcurrentHashMap<>();
@@ -409,7 +409,7 @@ public final class CompanionAgenda {
                 c.setTarget(enemy);
                 goal.pausedTicks = 0;
                 data.setDirty();
-            } else goal.pausedTicks += 20;
+            } else goal.pausedTicks += c.combat.danger.holdsOff() ? 4 : 20; // only running from a crowd, the minute goes five times slower
             goal.safeTicks = 0;
             if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) blockDanger(data, owner, goal, c);
             return;
@@ -805,7 +805,7 @@ public final class CompanionAgenda {
     }
 
     private static boolean danger(CompanionEntity c, ServerPlayer player) {
-        return c.getTarget() instanceof Enemy && c.getTarget().isAlive() || c.isOnFire() || c.isInLava() || c.getHealth() <= 6 && CompanionEating.hasFood(c) || player.hurtTime > 0;
+        return c.getTarget() instanceof Enemy && c.getTarget().isAlive() || c.isOnFire() || c.isInLava() || c.getHealth() <= 6 && CompanionEating.hasFood(c) || CompanionGoals.playerHurtNear(c, player);
     }
 
     /** For GameTests: the goal of the player as the engine sees it. */

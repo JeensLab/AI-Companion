@@ -111,7 +111,7 @@ public final class AICompanionClient {
 
     /**
      * Joining a world: the guitar folder is read again. A recording put there since the last resource reload needs the sound engine
-     * to see it, so the resources are reloaded once — only when the folder differs from what the last built pack declared, so an
+     * to see it, so the resources are reloaded once — only when the folder differs from what the sound engine read last, so an
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {

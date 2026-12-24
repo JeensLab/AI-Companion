@@ -13,15 +13,27 @@ import net.minecraft.nbt.CompoundTag;
  * interrupted ends as always; what is left is server work without a task of its own.
  * <p>The same order in a plan of several steps puts the rest of the plan aside instead (deferred plan): it waits for «продолжай», with the
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
+ * The orders that only waited in the queue behind the dig or the plan wait for «продолжай» the same way.
  */
 final class CompanionParkedOrder {
-    /** {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig. */
-    record Parked(String action, String item, int remaining, String location, String dimension, int picked) { }
+    /**
+     * {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig.
+     * {@code mined}, {@code dropsBefore}: of an order for all the ore, the blocks mined before the park and the drops carried at its start.
+     */
+    record Parked(String action, String item, int remaining, String location, String dimension, int picked, int mined, int dropsBefore) {
+        /** An order for all the ore stays one: no number is left of it. */
+        boolean all() { return remaining == PlannedAction.ALL_CARRIED; }
+    }
+
+    /** The rest of an order for all that has nothing left to dig: its plan drops the step. */
+    private static final int DONE = -1;
 
     private static final Set<String> ACTIONS = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_wood", "mine_ore");
     private static final int MAX_REMAINING = 64;
     /** Ticks after the park before he resumes: the urgent order that caused it is on its way to the server (up to a second in play) and must find him free of the dig. */
     private static final int PARK_GRACE_TICKS = 60;
+    /** Ticks before the orders in line are told as put aside: the rest of the plan before them comes up to a second later (its next poll). */
+    private static final int LINE_ANNOUNCE_TICKS = 40;
     private final CompanionEntity owner;
     private Parked parked;
     /** The work this order was resumed as, whose end he tells; 0 when none. */
@@ -30,9 +42,14 @@ final class CompanionParkedOrder {
     private long parkedAt;
     /** The dig was put aside with a plan: it waits for «продолжай» and gives the plan's first step its count. */
     private boolean forPlan;
+    /** The part of an order for all put aside that the next start of its ore goes on from. */
+    private Parked carried;
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
+    /** {@link #plan} as it was when orders that had only waited in the queue became its last {@link #inLine} steps: a rest that comes later goes before them. */
+    private List<PlannedAction> lined;
+    private int inLine;
     /** Game time of the «Отложил: …» line, a second after the last rest came, so the rests of one cancel are said once; 0 when none. */
     private long announceAt;
     /** Counts the stops and the player's work orders: a rest of a plan that arrives after one of them is stale. */
@@ -51,7 +68,7 @@ final class CompanionParkedOrder {
         CompanionWork work = owner.work;
         // A dig of the errand's world is not put aside: what is left of it belongs to a world he is about to leave (a stop ends it).
         if (!enabled || !work.isActive() || owner.errand.away() || owner.goals.ownsWork(owner.activeWorkId()) || owner.autonomy.running()) return false;
-        Parked rest = restOf(work);
+        Parked rest = restOf(work, forPlan);
         if (rest == null) return false;
         String line = "Отложил " + work.jobName() + " — вернусь после.";
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
@@ -67,14 +84,26 @@ final class CompanionParkedOrder {
     }
 
     /** What is left of the job, counted from the bag and the world as they are now; null for a job that is not put aside. */
-    private Parked restOf(CompanionWork work) {
+    private Parked restOf(CompanionWork work, boolean forPlan) {
         boolean digging = owner.gatheringLogs || owner.gatheringDirt;
         String location = work.insideHouse ? "inside_house" : "near_player";
         return switch (work.job) {
             // A broken block is not resumed after a reload: the player asks again for the block he means.
             case BREAK, FOUNDATION -> null;
             case STONE -> rest("gather_stone", "", work.wantedStone - (owner.collectedStone() - work.stoneCollectedBefore), location);
-            case ORE -> rest("mine_ore", work.requestedItem, work.oreWanted - work.oreMined, location);
+            case ORE -> {
+                // While iron is got for its pickaxe the order's own ore and numbers wait in goalOre.
+                boolean iron = work.goalOre != null;
+                // Not requestedItem: it holds the pickaxe once one was made for the order.
+                String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
+                int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
+                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location);
+                // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
+                // would; in a plan its step goes.
+                boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
+                yield over && !forPlan ? null : new Parked("mine_ore", item, over ? DONE : PlannedAction.ALL_CARRIED, location, dimension(),
+                        owner.planProgress("mine_ore"), mined, iron ? work.goalOreDropsBefore : work.oreDropsBefore);
+            }
             case WOOD -> rest("gather_wood", work.requestedItem, digging ? owner.logsRemaining : 0, location);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
                     digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location);
@@ -83,7 +112,17 @@ final class CompanionParkedOrder {
     }
 
     private Parked rest(String action, String item, int remaining, String location) {
-        return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action));
+        return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action), 0, 0);
+    }
+
+    /**
+     * The part of an order for all of this ore that was put aside, once; null when there is none. {@code item}: null for a numbered order.
+     * Any ore order that starts ends the wait for it.
+     */
+    Parked takeCarried(String item) {
+        Parked part = carried == null || !carried.item().equals(item) || !carried.dimension().equals(dimension()) ? null : carried;
+        carried = null;
+        return part;
     }
 
     /** What is left to dig now: the rest counted at the park less what he has picked up since (a drop that lay on the ground at the order). */
@@ -120,25 +159,37 @@ final class CompanionParkedOrder {
         return state == CompanionGoals.State.ACTIVE || state == CompanionGoals.State.PAUSED_COMBAT;
     }
 
-    /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
+    /** He takes the dig up again: the orders that waited behind it are not replaced by it, as they are by a new order of the player. */
     CompanionActionResult resume() {
+        if (forPlan) return takeUp(); // a dig of the plan itself: taken up alone, it takes the place of the plan
+        List<PlannedAction> behind = plan;
+        plan = null;
+        CompanionActionResult result = takeUp();
+        plan = behind;
+        return result;
+    }
+
+    /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
+    private CompanionActionResult takeUp() {
         if (parked == null) return collectOrphan(true, "");
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         Parked rest = parked;
         parked = null;
         int left = leftOf(rest);
-        if (left < 1) {
+        if (left < 1 && !rest.all()) {
             String line = "Отложенную " + name(rest, false) + " уже не нужно: остаток подобрал по дороге.";
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
         }
+        carried = rest.all() ? rest : null;
         CompanionActionResult result = owner.startWork(rest.action(), rest.item(), left, rest.location());
         if (!result.success()) {
+            carried = null;
             owner.autonomySay(result.message(), false);
             return result;
         }
         resumedTask = owner.activeWorkId();
-        String line = "Возвращаюсь к " + name(rest, true) + ", осталось " + left + ".";
+        String line = "Возвращаюсь к " + name(rest, true) + (rest.all() ? "." : ", осталось " + left + ".");
         owner.autonomySay(line, false);
         return CompanionActionResult.accepted(line);
     }
@@ -165,21 +216,65 @@ final class CompanionParkedOrder {
         if (result != null && result.status() != CompanionActionResult.Status.CANCELLED) owner.autonomySay(result.message(), false);
     }
 
-    void drop() { parked = null; plan = null; epoch++; }
+    void drop() { parked = carried = null; plan = null; epoch++; }
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }
 
     long epoch() { return epoch; }
 
+    /** The orders that waited in the queue when an urgent one came, in their turn. */
+    void deferLine(List<PlannedAction> orders) {
+        if (!enabled) return;
+        addLine(orders);
+        planDimension = dimension();
+        announceAt = owner.level().getGameTime() + LINE_ANNOUNCE_TICKS;
+    }
+
+    /** {@link #deferPlan}, ahead of the orders that only waited behind the plan. */
+    void deferCut(List<PlannedAction> rest, long token) {
+        if (plan == null || plan != lined) { deferPlan(rest, token); return; }
+        int before = plan.size() - inLine;
+        List<PlannedAction> orders = plan.subList(before, plan.size());
+        plan = before == 0 ? null : plan.subList(0, before);
+        deferPlan(rest, token);
+        addLine(orders);
+    }
+
+    private void addLine(List<PlannedAction> orders) {
+        List<PlannedAction> steps = new ArrayList<>(plan == null ? List.of() : plan);
+        steps.addAll(orders);
+        plan = lined = List.copyOf(steps);
+        inLine = orders.size();
+    }
+
+    /** A dig put aside on its own leads the orders that waited behind it, also when he has taken it up again himself; {@link #takePlan} gives it its count. */
+    private void digFirst(List<PlannedAction> steps) {
+        boolean digging = resumedTask != 0 && resumedTask == owner.activeWorkId() && park(true);
+        if (!digging && (parked == null || forPlan)) return;
+        forPlan = true;
+        steps.addFirst(digStep());
+    }
+
+    private PlannedAction digStep() { return new PlannedAction(parked.action(), 0, parked.remaining(), parked.item(), "auto", parked.location()); }
+
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
      * The same cancel may cut several plans (one at its furnace, one on the slot): their rests are kept one after another.
+     * A rest that is one «всё» smelt whose chain goes on in a batch of his is not kept: the batch is that order now, he collects it
+     * and goes on, and «продолжай» sends him for it as for any batch of his.
      */
     void deferPlan(List<PlannedAction> rest, long token) {
+        if (rest.isEmpty()) carried = null; // a resumed plan that is over: a part its ore step never took is nobody's
         if (!enabled || token != epoch || rest.isEmpty()) return;
+        String raw = rest.size() == 1 ? everythingOf(rest.getFirst()) : null;
+        if (raw != null && owner.batches().chainOf(raw) != null) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
         kept.addAll(rest);
+        // A dig that had nothing left to do when the plan was cut: its step goes now, and is not told as put aside.
+        for (int at = 0; parked != null && parked.remaining() == DONE && at < kept.size(); at++)
+            if (kept.get(at).type().equals(parked.action())) { kept.remove(at); parked = null; forPlan = false; }
+        if (kept.isEmpty()) return;
         plan = List.copyOf(kept);
         planDimension = dimension();
         announceAt = owner.level().getGameTime() + 20;
@@ -187,7 +282,10 @@ final class CompanionParkedOrder {
 
     /**
      * «Продолжай»: the rest of the plan put aside, once; empty when none. The dig he was in goes on with what is left of it (nothing left:
-     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here.
+     * the step goes), a smelt left in the furnace is collected by its product while it is still his orphan here. A «всё» collection, or
+     * a «всё» smelt that leads the rest, is first of all the batch that carries its chain on, which takes the bag too; with none, what
+     * the bag holds is smelt, also on a second cut, when the step already names the product; with an empty bag a smelt that leads the
+     * rest collects what is left of it in a furnace, or is done.
      */
     List<PlannedAction> takePlan() {
         if (plan == null) return List.of();
@@ -195,6 +293,7 @@ final class CompanionParkedOrder {
         owner.autonomy().playerOrder("goal_resume");
         List<PlannedAction> steps = new ArrayList<>(plan);
         plan = null;
+        digFirst(steps);
         if (parked != null && forPlan) {
             // The first step of the dig's kind: smelts to collect, or the rest of another plan the same «стой» cut, may come before it.
             int at = 0;
@@ -202,8 +301,11 @@ final class CompanionParkedOrder {
             PlannedAction first = at < steps.size() ? steps.get(at) : null;
             if (first != null) {
                 int left = leftOf(parked);
-                if (left < 1) steps.remove(at);
-                else steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
+                if (left < 1 && !parked.all()) steps.remove(at);
+                else {
+                    steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
+                    carried = parked.all() ? parked : null;
+                }
             }
             parked = null;
             forPlan = false;
@@ -211,28 +313,55 @@ final class CompanionParkedOrder {
         var batches = owner.batches().summaries();
         for (int i = steps.size() - 1; i >= 0; i--) {
             PlannedAction step = steps.get(i);
-            if (!"collect_smelt".equals(step.type()) || !step.item().matches("\\d+")) continue;
-            String output = batches.stream().filter(batch -> batch.orphan() && String.valueOf(batch.id()).equals(step.item()))
-                    .map(CompanionFurnaceBatches.Summary::output).findFirst().orElse(null);
-            if (output == null) steps.remove(i);
-            else steps.set(i, new PlannedAction("collect_smelt", 0, 1, output));
+            String raw = everythingOf(step);
+            boolean smelt = "smelt_items".equals(step.type()), numbered = "collect_smelt".equals(step.type()) && step.item().matches("\\d+");
+            // Only the smelt that leads the rest goes by the furnaces and the bag as they are now: a later one may get its raw material from those before.
+            if (smelt ? raw == null || i > 0 : raw == null && !numbered) continue;
+            String output = raw == null ? null : owner.batches().chainOf(raw);
+            // A batch number is not yet turned into its product.
+            if (output == null && !smelt)
+                output = orphanOutput(batches, batch -> (numbered ? String.valueOf(batch.id()) : batch.output()).equals(step.item()));
+            boolean bag = output == null && raw != null && carriesRaw(raw);
+            if (output == null && smelt && !bag) output = orphanOutput(batches, batch -> raw.equals(batch.input()) || raw.equals(batch.output())
+                    || CompanionGame.ANY_MEAT.equals(raw) && CompanionGame.Kind.of(batch.input()) != null);
+            if (output != null) steps.set(i, new PlannedAction("collect_smelt", 0, step.count(), output, raw != null ? raw : step.slot()));
+            else if (!bag) steps.remove(i);
+            else if (!smelt) steps.set(i, new PlannedAction("smelt_items", 0, PlannedAction.WHOLE_STOCK, raw));
         }
         if (!steps.isEmpty()) owner.autonomySay("Продолжаю: " + CompanionDialogue.describeAll(steps) + ".", false);
         return List.copyOf(steps);
     }
 
-    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
+    /** Any work order but the walk to the player and a fight replaces the rest: said once, in one line, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
-        if (plan != null) {
-            owner.autonomySay("Отложенное поручение отменяю.", false);
-            plan = null;
-        }
-        if (parked == null) return;
-        owner.autonomySay("Отложенную " + name(parked, false) + " отменяю.", false);
+        List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);
+        if (parked != null && (plan == null || !forPlan)) gone.addFirst(digStep());
+        plan = null;
         parked = null;
+        if (!gone.isEmpty()) owner.autonomySay("Отложенное отменяю: " + CompanionDialogue.describeAll(gone) + ".", false);
+    }
+
+    /** The raw material of a «всё» smelt step, or of the collection that stands for one (in its slot); null for any other step. */
+    private static String everythingOf(PlannedAction step) {
+        if (step.count() != PlannedAction.WHOLE_STOCK) return null;
+        if ("smelt_items".equals(step.type())) return step.item();
+        return "collect_smelt".equals(step.type()) && !"auto".equals(step.slot()) ? step.slot() : null;
+    }
+
+    /** The product of his first orphan batch that {@code wanted} accepts; null when none does. */
+    private static String orphanOutput(List<CompanionFurnaceBatches.Summary> batches, java.util.function.Predicate<CompanionFurnaceBatches.Summary> wanted) {
+        return batches.stream().filter(batch -> batch.orphan() && wanted.test(batch)).map(CompanionFurnaceBatches.Summary::output).findFirst().orElse(null);
+    }
+
+    /** Whether the bag holds raw material of a «всё» smelt ({@code raw}: its item, or any meat). */
+    private boolean carriesRaw(String raw) {
+        if (!(owner.level() instanceof net.minecraft.server.level.ServerLevel level)) return false;
+        var carried = owner.work.items.carriedItems();
+        var recipe = CompanionSmelting.resolve(level, raw, carried);
+        return recipe != null && CompanionSmelting.count(carried, recipe.input()) > 0;
     }
 
     /** The refusal of a second work order: it names the deed he finishes first; with the setting off it is the plain refusal as before. */
@@ -259,27 +388,33 @@ final class CompanionParkedOrder {
         // A dig put aside with a plan goes with the plan, which is not saved: after a reload it must not come back on its own.
         if (parked == null || forPlan) return;
         int left = Math.min(leftOf(parked), MAX_REMAINING);
-        if (left < 1) return;
+        if (left < 1 && !parked.all()) return;
         tag.putString("ParkedAction", parked.action());
         tag.putString("ParkedItem", parked.item());
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
         tag.putString("ParkedDimension", parked.dimension());
+        if (parked.all()) {
+            tag.putInt("ParkedMined", parked.mined());
+            tag.putInt("ParkedDropsBefore", parked.dropsBefore());
+        }
     }
 
     /** A save from before this existed has none of the tags: nothing is parked. */
     void load(CompoundTag tag) {
         enabled = !tag.contains("UrgentOrder") || tag.getBoolean("UrgentOrder");
-        parked = null;
+        parked = carried = null;
         resumedTask = 0;
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");
-        boolean known = ACTIONS.contains(action) && count >= 1 && count <= MAX_REMAINING
+        boolean all = count == PlannedAction.ALL_CARRIED && tag.contains("ParkedCount") && action.equals("mine_ore");
+        boolean known = ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING)
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();
-        if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action));
+        if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),
+                tag.getInt("ParkedMined"), tag.getInt("ParkedDropsBefore"));
         parkedAt = owner.level().getGameTime() - PARK_GRACE_TICKS;
     }
 }
