@@ -10,6 +10,7 @@ import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
@@ -36,6 +37,8 @@ final class CompanionArchery {
     private static final double FARTHEST = 32, WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
     private static final float ARROW_SPEED = 3F, SPREAD = 1F;
+    /** A stationary crystal gives him time to sight the bow. On a long lob the ordinary spread can carry the arrow three blocks wide. */
+    private static final float CRYSTAL_SPREAD = .3F;
     private static final double ARROW_GRAVITY = .05;
     /** Blocks of water over a foe's eyes an arrow still gets through to it. */
     private static final int ARROW_WATER_REACH = 4;
@@ -144,7 +147,7 @@ final class CompanionArchery {
     private boolean loose(Entity target, Vec3 aim, List<Vec3> line) {
         ServerLevel level = (ServerLevel) c.level();
         if (someoneOnTheLine(level, line, target)) return false;
-        shoot(level, c.getMainHandItem(), aim);
+        shoot(level, c.getMainHandItem(), aim, target instanceof EndCrystal ? CRYSTAL_SPREAD : SPREAD);
         c.stopUsingItem();
         pause = BETWEEN_SHOTS;
         return true;
@@ -168,7 +171,7 @@ final class CompanionArchery {
         return false;
     }
 
-    private void shoot(ServerLevel level, ItemStack bow, Vec3 aim) {
+    private void shoot(ServerLevel level, ItemStack bow, Vec3 aim, float spread) {
         ItemStack ammo = ItemStack.EMPTY;
         for (ItemStack stack : c.companionInventory) if (arrow(stack)) { ammo = stack; break; }
         if (ammo.isEmpty()) return;
@@ -177,7 +180,7 @@ final class CompanionArchery {
         // Lies where it fell for whoever picks it up, like a player's; an arrow of an Infinity bow left no gap in the bag to fill.
         arrow.pickup = spent > 0 ? AbstractArrow.Pickup.ALLOWED : AbstractArrow.Pickup.CREATIVE_ONLY;
         arrow.setCritArrow(true);
-        arrow.shoot(aim.x - arrow.getX(), aim.y - arrow.getY(), aim.z - arrow.getZ(), ARROW_SPEED, SPREAD);
+        arrow.shoot(aim.x - arrow.getX(), aim.y - arrow.getY(), aim.z - arrow.getZ(), ARROW_SPEED, spread);
         level.addFreshEntity(arrow);
         level.playSound(null, c.getX(), c.getY(), c.getZ(), SoundEvents.ARROW_SHOOT, c.getSoundSource(), 1F, 1F / (c.getRandom().nextFloat() * .4F + 1.2F) + .5F);
         bow.hurtAndBreak(1, c, EquipmentSlot.MAINHAND);

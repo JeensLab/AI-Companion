@@ -19,8 +19,10 @@ import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -49,6 +51,12 @@ public final class CompanionDeathSpots extends SavedData {
     }
 
     private final Map<UUID, List<Spot>> spots = new HashMap<>();
+    /** Places in another dimension the player has been told of since the world was opened (not saved): he himself is a new entity after every portal and death. */
+    private final Set<UUID> told = new HashSet<>();
+
+    public boolean told(UUID spotId) { return told.contains(spotId); }
+
+    void tell(UUID spotId) { told.add(spotId); }
 
     public static CompanionDeathSpots get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_death_spots");
@@ -73,7 +81,11 @@ public final class CompanionDeathSpots extends SavedData {
     public void died(UUID owner, UUID id, ResourceKey<Level> dimension, BlockPos pos, double worth, long tick, List<Entry> manifest) {
         List<Spot> list = spots.computeIfAbsent(owner, key -> new ArrayList<>());
         list.add(new Spot(id, dimension, pos.immutable(), worth, tick, 0, 0, manifest));
-        while (list.size() > MOST) list.remove(list.indexOf(list.subList(0, list.size() - 1).stream().min(Comparator.comparingDouble(Spot::worth)).get())); // the cheapest before this one, the older on a tie
+        while (list.size() > MOST) { // the cheapest before this one goes, the older on a tie
+            Spot cheapest = list.subList(0, list.size() - 1).stream().min(Comparator.comparingDouble(Spot::worth)).get();
+            list.remove(cheapest);
+            told.remove(cheapest.id());
+        }
         setDirty();
     }
 
@@ -200,6 +212,7 @@ public final class CompanionDeathSpots extends SavedData {
         if (list == null) return;
         boolean removed = list.removeIf(spot -> spot.id().equals(spotId));
         if (removed) {
+            told.remove(spotId);
             if (list.isEmpty()) spots.remove(owner);
             setDirty();
         }

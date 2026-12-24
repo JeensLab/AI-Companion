@@ -15,6 +15,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
@@ -58,7 +60,7 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     private static final int SAFE_TICKS = 100, LEASE_TICKS = 100;
     /** A fight or a fire that does not let go for this long stops the goal: waiting longer would not change anything. */
-    private static final int PAUSE_LIMIT_TICKS = 20 * 60;
+    private static final int PAUSE_LIMIT_TICKS = 20 * 60, FOE_MEMORY_TICKS = 20 * 15;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
     /**
@@ -234,7 +236,8 @@ public final class CompanionAgenda {
         }
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false;
         data.setDirty();
-        return CompanionActionResult.accepted("Продолжаю: " + title + ".");
+        // The goal waits for one world (tick): «продолжаю» would not be true across two.
+        return CompanionActionResult.accepted(c.level() == player.level() ? "Продолжаю: " + title + "." : "Продолжу «" + title + "», когда окажемся в одном мире.");
     }
 
     /**
@@ -324,7 +327,7 @@ public final class CompanionAgenda {
         var book = goal.book();
         CompanionFacts facts = CompanionFacts.of(c);
         Milestone next = next(goal, facts);
-        String title = "«" + book.title() + "»";
+        String title = "«" + goal.title() + "»";
         StringBuilder text = new StringBuilder(switch (goal.state) {
             case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
             case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
@@ -372,6 +375,13 @@ public final class CompanionAgenda {
         RUNS.clear(); LEASES.clear(); REQUESTS.clear();
     }
 
+    /** A foe that falls by his hand is progress in the fight, the one he was on or not (his sweep, one between two looks). */
+    static void foeFell(LivingEntity victim, Entity killer) {
+        if (!(victim instanceof Enemy) || !(killer instanceof CompanionEntity c) || c.getOwnerId() == null) return;
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        if (goal != null) goal.pausedTicks = 0;
+    }
+
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
         Run run = RUNS.get(owner);
         if (goal.companion != null && !goal.companion.equals(c.getUUID())) {
@@ -385,7 +395,13 @@ public final class CompanionAgenda {
         if (goal.companion == null) { goal.companion = c.getUUID(); data.setDirty(); }
         // The same companion loaded again (a reload, a chunk): the run waits on the work of an entity that is gone.
         if (run != null && run.entity != c.getId()) { cancelRun(owner, null); run = null; }
+        // A crowd cut down one by one is not a danger that never passes: with a foe he fought of late gone the minute starts over,
+        // whether he has turned to the next one or not. Turning between living ones starts nothing over.
+        long now = c.level().getGameTime();
+        if (goal.foes.keySet().removeIf(id -> !(c.level().getEntity(id) instanceof LivingEntity foe && foe.isAlive()))) goal.pausedTicks = 0;
+        goal.foes.values().removeIf(seen -> now - seen > FOE_MEMORY_TICKS);
         if (danger(c, player) && !ownsExpedition(run, c)) {
+            if (c.getTarget() instanceof Enemy && c.getTarget().isAlive()) goal.foes.put(c.getTarget().getId(), now);
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
@@ -523,6 +539,28 @@ public final class CompanionAgenda {
         goal.idleSaid = true;
         c.autonomySay("Цель «" + goal.book().title() + "» пока ждёт: " + why + ".");
     }
+
+    /**
+     * Taken up by «продолжай», the goal would not stop again at once: its next unmet milestone is one he can do, or none is left. Food and
+     * supplies do not count: a meal eaten on the way is no step on, he would fetch one more and stop where he stopped.
+     */
+    static boolean waitsForResume(Goal goal, CompanionEntity c) {
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        List<Milestone> all = goal.book().milestones();
+        for (Milestone milestone : all)
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)) return milestone.supported();
+        return true;
+    }
+
+    /** The standing goal that {@link #resume} would take up, the active one or else the one put aside; null for none or one at work. */
+    static Goal standing(ServerPlayer player) {
+        CompanionAgendaData data = CompanionAgendaData.get(player.server);
+        Goal goal = data.active(player.getUUID());
+        if (goal == null || !goal.state.outstanding()) return data.deferred(player.getUUID());
+        return goal.state.suppressesDeeds() ? null : goal;
+    }
+    /** The goal «продолжай» would take up would stop again at once: what else waits for the word goes first. */
+    static boolean stuck(ServerPlayer player, CompanionEntity c) { Goal goal = standing(player); return goal != null && !waitsForResume(goal, c); }
 
     private static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
@@ -686,7 +724,7 @@ public final class CompanionAgenda {
     private static void complete(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         goal.state = State.COMPLETED; goal.reason = "";
         data.setDirty();
-        String title = goal.book().title();
+        String title = goal.title();
         Goal deferred = data.deferred(owner);
         c.noteDeed("Долгая цель выполнена: " + title + ".", true);
         c.autonomySay("Готово: " + title + "." + CompanionAgendaDiamonds.where(goal) + (deferred == null ? "" : " Вернуться к цели «" + deferred.book().title() + "»? Скажи «продолжай»."));

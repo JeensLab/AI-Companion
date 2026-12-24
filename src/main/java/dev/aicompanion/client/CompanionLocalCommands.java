@@ -10,6 +10,7 @@ import java.util.List;
  * No client classes, so the chat screen and the GameTests route a phrase the same way.
  */
 public final class CompanionLocalCommands {
+    private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
@@ -83,6 +84,7 @@ public final class CompanionLocalCommands {
         if (abilities != null) return abilities;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
+        if (whereAreYou(normalized, companionName)) return "companion where_going here";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
@@ -104,7 +106,7 @@ public final class CompanionLocalCommands {
             if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
         // The long goal is named before «стоп» and «отмени»: «отмени цель» ends the goal, while «отмени задачу» stays a stop of the work.
         if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return "companion goal defer";
-        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume";
+        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
@@ -130,7 +132,9 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|кончай|заканчивай)\\s+(играть|бренчать|музыку)\\b.*") || normalized.contains("убери гитару")) {
             return "companion stop";
         }
-        if (normalized.matches("(?sU).*\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*")) return "companion goal resume";
+        // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
+        var goOn = GO_ON.matcher(normalized);
+        if (goOn.find()) return goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
@@ -260,6 +264,12 @@ public final class CompanionLocalCommands {
                 + "|куда\\s+ты|ты\\s+куда(?:\\s+(?:это|же|пошел|идешь))?)\\W*");
     }
 
+    /** «Где ты?», «ты где?»: only the whole message, «где ты видел железо» is the model's. */
+    private static boolean whereAreYou(String normalized, String companionName) {
+        return withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .matches("(?sU)(?:где\\s+(?:же\\s+)?ты|ты\\s+(?:сейчас\\s+)?где)(?:\\s+(?:сейчас|есть|там))?\\W*");
+    }
+
     private static boolean roomEntryCommand(String text, String companionName) {
         String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
         String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
@@ -301,7 +311,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place ")) return placeAction(command);
         String[] parts = command.split(" ");
         return switch (parts[1]) {
-            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1);
+            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1, parts.length > 3 ? parts[3] : "");
             case "equip" -> new PlannedAction("equip_item", 0, 1, parts[2], parts[3]);
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);

@@ -43,6 +43,9 @@ public final class CompanionChunks {
             Lease previous = LEASES.put(companion.getUUID(), new Lease(level, chunks));
             if (previous != null) for (long old : previous.chunks) if (previous.level != level || !chunks.contains(old))
                 previous.level.getChunkSource().removeRegionTicket(TYPE, new ChunkPos(old), 2, companion.getUUID(), true);
+            // A world with no player stops ticking entities and furnaces after 300 ticks, leased chunks or not: while there is
+            // something to finish in it, it is kept awake. An idle companion and a waiting long goal let it sleep.
+            if (companion.busyForOrders() || companion.batches().cooking(level)) level.resetEmptyTime();
             var data = player.getPersistentData();
             data.putString("aicompanion:last_dimension", level.dimension().location().toString());
             data.putLong("aicompanion:last_chunk", center.toLong());

@@ -200,6 +200,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (server.getTickCount() - haltedSince < (link == null ? CompanionParkLink.MISSING_COMPANION_TICKS : link.haltedCapTicks())) return false;
         } else haltedSince = -1;
         var state = companion.batchState(batchId);
+        // He followed the player away from the furnaces: the collection says so at once, instead of holding the queue in silence.
+        if (state != null && !state.here() && companion.level() == player.level()) return true;
         return state == null || state.status() != CompanionFurnaceBatches.Status.WAITING && state.here();
     }
 
@@ -410,6 +412,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? null : dev.aicompanion.entity.CompanionCrafting.lack(companion, requested, count, lacked -> CompanionPlanRunner.haul(chain, lacked));
+        });
+    }
+
     /** Pauses count server ticks: they stop while singleplayer is paused and follow the GameTest tick rate. */
     @Override public CompletableFuture<Void> pause(int seconds) {
         lease();
@@ -421,6 +430,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     public static void tick(ServerTickEvent.Post event) {
         MinecraftServer current = event.getServer();
+        CompanionParkLink.watchAll(current);
         if (current.getTickCount() % 20 == 0) CompanionParkLink.tickAll(current);
         for (var iterator = SLEEPERS.iterator(); iterator.hasNext(); ) {
             Sleeper sleeper = iterator.next();

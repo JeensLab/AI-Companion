@@ -40,7 +40,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
         if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
             if (mob.tickCount % 20 == 0) prune(server.getGameTime());
-            if (digger.tick(this, c, server, path)) return;
+            if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path)) return;
         }
         bridge();
         super.tick();
@@ -126,6 +126,9 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * below, all of them in a few ticks, so on a ladder he would be sent off it at once. Climbing is followed node by node.
      */
     @Override protected boolean canUpdatePath() { return super.canUpdatePath() || mob.onClimbable(); }
+
+    /** Whether a path search can begin this tick: in the air, below the world, or with path updates off it cannot. */
+    boolean canSearch() { return canUpdatePath(); }
 
     /** On a ladder or vine, or coming to one: walk, do not run. */
     boolean climbs() { return jumps.climbs(); }
