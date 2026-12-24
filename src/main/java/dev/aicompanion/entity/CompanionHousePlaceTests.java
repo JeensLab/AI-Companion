@@ -176,4 +176,29 @@ public final class CompanionHousePlaceTests {
             h.assertTrue(!planned[0].intersects(base.offset(-1, -1, -1), 7, 7, 7), "The house is to stand on the plot of the planned building: " + base + " and " + planned[0]);
         });
     }
+
+    /** Two buildings set down with the ghost and both left unfinished: «дострой» with the name of the one before finds it, and so does a bare «дострой» once the other is no more. */
+    @GameTest(template = "tall_tree")
+    public static void resumeFindsTheBuildingLeftAtAnotherPlace(GameTestHelper h) {
+        CompanionEntity oleg = arena(h);
+        Site first = new Site("деревенский дом", h.absolutePos(new BlockPos(3, 1, 21)), 0), second = new Site("компактный дом", h.absolutePos(new BlockPos(22, 1, 4)), 0);
+        for (Site site : List.of(first, second)) {
+            oleg.work.buildPlans.confirm(site);
+            var started = oleg.startWork("build_house", site.item(), 1);
+            h.assertTrue(started.success() && site.equals(oleg.work.templateHouse.siteId()), "The order at the set place was not begun: " + started.message());
+            oleg.stopGathering();
+        }
+        var named = oleg.startWork("build_house", "resume " + first.name(), 1);
+        h.assertTrue(named.success() && first.equals(oleg.work.templateHouse.siteId()) && named.message().contains("Продолжаю «" + first.name() + "»"), "«Дострой " + first.name() + "»: " + named.message());
+        oleg.stopGathering();
+        h.assertTrue(oleg.startWork("build_house", second.item(), 1).success(), "The second place was not gone on with");
+        oleg.stopGathering();
+        h.assertTrue(CompanionBuildPlans.remove(oleg.getOwnerPlayer() instanceof ServerPlayer player ? player : null, second), "The second plan was not cancelled");
+        var other = oleg.startWork("build_house", "resume кузница", 1);
+        h.assertTrue(!other.success() && other.message().contains("Нечего достраивать") && other.message().contains("Недостроено: «" + first.name() + "»"), "What is left unfinished is not named: " + other.message());
+        var bare = oleg.startWork("build_house", "resume", 1);
+        h.assertTrue(bare.success() && first.equals(oleg.work.templateHouse.siteId()), "«Дострой»: " + bare.message());
+        oleg.stopGathering();
+        h.succeed();
+    }
 }

@@ -70,6 +70,12 @@ public final class CompanionBuildPlans {
 
     boolean contains(Site site) { return plans.containsKey(key(site)); }
 
+    /** The sites of this dimension, the nearest to him first. A finished or cancelled building has none, so each is still to be built. */
+    List<Site> unfinished() {
+        return plans.keySet().stream().filter(location -> location.dimension().equals(dimension())).map(Location::site)
+                .sorted(java.util.Comparator.comparingDouble(site -> site.corner().distSqr(owner.blockPosition()))).toList();
+    }
+
     /** The client may still be waiting for its list of sites. Match solid cells, including both halves of beds and doors. */
     boolean overlaps(ServerLevel level, BlockPos corner, CompanionTemplates.Loaded read) {
         for (var entry : plans.entrySet()) {
