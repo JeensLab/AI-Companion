@@ -61,9 +61,11 @@ public final class CompanionAgendaData extends SavedData {
         boolean mineAsIs;
         /** The top-up for food found no game while diamonds are already in the bag: they go to the player and the goal ends with them. Not saved: a reload hunts once more. */
         boolean handOverShort;
-        /** Diamonds the confirmed throws of the hand-over gave the player, and the work of the last one counted (a throw counts once). Not saved: the short ending is judged within the session. */
+        /** Diamonds the player has from this goal, by the confirmed throws of the hand-over and by his own hand out of the bag, and the work of the last throw counted (it counts once). */
         int handed;
         long lastThrow = -1;
+        /** The player took diamonds out of the bag, or put some back, since the hand-over was planned: it is planned anew. Not saved: neither is a hand-over under way. */
+        boolean bagTouched;
         /**
          * The game time the first try to hand the diamonds over began (or the walk to the home chest, once it was the way), -1 before it; and the time the
          * hand-over has used since: the seconds the goal was active with the player in his world (CompanionAgendaDiamonds.tickClock). A «стоп», a goal held
@@ -95,7 +97,7 @@ public final class CompanionAgendaData extends SavedData {
         public int resultCount() { return results.size(); }
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
-        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
+        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier, handed); }
         /** The goal by what is really made: diamond gear that fell back to iron is not called diamond. */
         String title() { return fallback && playbook.equals("gear_up") ? "железное снаряжение вместо алмазного, алмазы добыть не вышло" : book().title(); }
 
@@ -147,6 +149,7 @@ public final class CompanionAgendaData extends SavedData {
             });
             tag.put("Counters", counterList);
             if (shieldTrek) tag.putBoolean("ShieldTrek", true);
+            if (handed > 0) { tag.putInt("Handed", handed); tag.putLong("LastThrow", lastThrow); }
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
@@ -169,6 +172,7 @@ public final class CompanionAgendaData extends SavedData {
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
             goal.workTicks = Math.max(0, tag.getLong("WorkTicks"));
             goal.shieldTrek = tag.getBoolean("ShieldTrek");
+            if (tag.contains("Handed", Tag.TAG_INT)) { goal.handed = Math.max(0, tag.getInt("Handed")); goal.lastThrow = tag.getLong("LastThrow"); }
             ResourceLocation deathDimension = tag.contains("DeathPos", Tag.TAG_LONG) && tag.contains("DeathDim", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("DeathDim")) : null;
             if (deathDimension != null) {
                 goal.deathPlace = BlockPos.of(tag.getLong("DeathPos")); goal.deathDimension = ResourceKey.create(Registries.DIMENSION, deathDimension);
