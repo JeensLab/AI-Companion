@@ -70,7 +70,7 @@ public final class CompanionRoute {
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
-        long now = owner.level().getGameTime(), changes = nav().changes();
+        long now = owner.level().getGameTime(), changes = changes();
         Set<BlockPos> asked = Set.copyOf(blocks);
         boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
@@ -123,7 +123,8 @@ public final class CompanionRoute {
             if (!reaches(path, cells, accuracy)) {
                 if (wideFailed.size() > 64) wideFailed.values().removeIf(old -> now - old.at() >= 100);
                 if (wideFailed.size() > 256) wideFailed.clear();
-                wideFailed.put(Set.copyOf(cells), new Wide(now, nav.lastSearchExhausted()));
+                // A block changed under it on the way: its failure holds for a second, not five.
+                wideFailed.put(Set.copyOf(cells), new Wide(nav.lastSearchTouched() ? now - 100 + CompanionNavigation.KEEP_TOUCHED : now, nav.lastSearchExhausted()));
                 // It went on while the short one was not asked: the short one, from here and in the world as it is now, first.
                 if (wideGoing) return new Reach(Kind.NONE, null, null, 0, BUSY);
                 return new Reach(Kind.NONE, null, null, 0, "no route");
@@ -216,7 +217,7 @@ public final class CompanionRoute {
     int busyAnswers() { return busyAnswers; }
 
     /** The block updates the navigation has seen: a cached search answer dies with them. */
-    long changes() { return nav().changes(); }
+    long changes() { return nav().changes() + nav().elsewhere(); }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 
