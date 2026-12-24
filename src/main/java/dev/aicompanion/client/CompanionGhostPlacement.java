@@ -310,7 +310,8 @@ final class CompanionGhostPlacement {
     static void tick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         CompanionBuildSites.tick(minecraft);
-        if (menu != null && (minecraft.level != world || minecraft.player == null)) close();
+        // The thumbnails too: one being read for the world left behind is never answered, and none would be read after it.
+        if (menu != null && (minecraft.level != world || minecraft.player == null)) { close(); CompanionBuildThumbnails.clear(); }
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
         if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get());
         if (menu == null) {
