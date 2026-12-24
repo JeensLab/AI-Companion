@@ -22,6 +22,8 @@ final class CompanionHunting {
             var entity = level.getEntity(id);
             if (entity == null) { unavailable = true; continue; }
             if (!(entity instanceof net.minecraft.world.entity.Mob monster) || !monster.isAlive()) w.huntDead.add(id);
+            // Splashed for a cure since the order: the player's, no target any more.
+            else if (w.owner.combat.kept(monster)) continue;
             // An enderman teleports away in rain or sun: not chased past the order's place (no leash otherwise, review 03.12).
             else if (monster.distanceToSqr(w.placementAnchor.getCenter()) > 32 * 32) unavailable = true;
             else remaining.add(monster);
