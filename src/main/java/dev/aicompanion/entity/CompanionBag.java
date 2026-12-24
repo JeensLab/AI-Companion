@@ -315,7 +315,7 @@ final class CompanionBag {
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false);
-        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(natural, grows))) return natural;
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return natural;
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true);
         return fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback;
     }
@@ -325,33 +325,31 @@ final class CompanionBag {
             CompanionObtain.Trip trip, net.minecraft.world.item.Item wanted0, boolean newOnly, boolean ownTargets) {
         Set<net.minecraft.world.item.Item> own = ownItems(serverLevel, wanted0);
         java.util.function.Predicate<net.minecraft.world.item.Item> targetOwn = ownTargets ? own::contains : wanted -> false;
+        // In the natural pass a standing block is taken only when it is a source the world grows or drops (a pumpkin, a flower,
+        // clay): identity and storage blocks (a wall, a pen, rails, a house of sandstone) wait for the direct-order fallback.
+        java.util.function.Predicate<net.minecraft.world.item.Item> standing = ownTargets
+                ? wanted -> true
+                : wanted -> !CompanionPickable.sources(serverLevel, wanted).isEmpty();
         return CompanionObtain.plan(serverLevel, carried, bench, item, count, grows, roams, trip,
                 stack -> !c.carriedForPlayer(stack),
-                wanted -> available(serverLevel, wanted, targetOwn.test(wanted)),
+                wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0),
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
                 newOnly);
     }
 
     /**
-     * Whether the resources an order names are really about him: a wood chain with no tree about, or an ore with no ore of
-     * its drop in sight, is no answer while the player's own block lies ready. Steps whose search is not already in the
-     * plan (stone, crops, animals) are left to the planner.
+     * Whether the resources an order names are really about him: wood, loose ground and ores are looked for the way the
+     * work itself finds them (not through the site check of {@code grows}, which misses trees beside a house and falling
+     * blocks the source table bans). Stone, crops and animals are left to the planner.
      */
-    private static boolean planResourcesAvailable(CompanionObtain.Plan plan, java.util.function.Predicate<net.minecraft.world.item.Item> grows) {
+    private boolean planResourcesAvailable(ServerLevel serverLevel, CompanionObtain.Plan plan, java.util.function.Predicate<net.minecraft.world.item.Item> grows) {
         for (CompanionObtain.Step step : plan.steps()) {
             switch (step.type()) {
-                case "gather_wood" -> {
-                    if (step.item() != null && !step.item().isBlank()) {
-                        var log = itemOf(step.item());
-                        if (log != null && !grows.test(log)) return false;
-                    } else if (!anyLogAbout(grows)) return false;
-                }
-                case "gather_dirt" -> { if (!grows.test(net.minecraft.world.item.Items.DIRT)) return false; }
-                case "gather_loose" -> {
-                    var item = itemOf(step.item());
-                    if (item == net.minecraft.world.item.Items.FLINT ? !grows.test(net.minecraft.world.item.Items.GRAVEL) : item != null && !grows.test(item)) return false;
-                }
+                case "gather_wood" -> { if (!woodAvailable(serverLevel, step.item())) return false; }
+                case "gather_dirt" -> { if (!dirtAvailable(serverLevel)) return false; }
+                case "gather_loose" -> { if (!looseAvailable(serverLevel, step.item())) return false; }
+                case "gather_stone" -> { if (!stoneAvailable(serverLevel)) return false; }
                 case "mine_ore" -> {
                     var kind = CompanionOre.Kind.of(step.item());
                     if (kind != null && !grows.test(kind.drop)) return false;
@@ -362,20 +360,57 @@ final class CompanionBag {
         return true;
     }
 
+    /** A tree the gather really chops stands in range: not only outside the house site, as the picking's search asks. */
+    private boolean woodAvailable(ServerLevel level, String id) {
+        net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> tag = net.minecraft.tags.BlockTags.LOGS;
+        if (id != null && !id.isBlank()) {
+            var log = itemOf(id);
+            if (log == null) return false;
+            var kind = CompanionWoodKind.of(BuiltInRegistries.ITEM.getKey(log).toString());
+            if (kind != null) tag = kind.blocks;
+        }
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        for (BlockPos seed : CompanionLogSearch.find(level, c.blockPosition(), CompanionLogSearch.radius(c), tag)) {
+            if (seen.contains(seed)) continue;
+            java.util.Set<BlockPos> tree = CompanionLogSearch.connected(level, seed, tag);
+            seen.addAll(tree);
+            if (!tree.isEmpty() && !CompanionBuildings.builtLogs(level, c, tree)
+                    && (!c.ownPlacesOnly() || !CompanionBuildings.decorated(level, tree))) return true;
+        }
+        return false;
+    }
+
+    /** Loose ground (sand, gravel and flint out of gravel), the way its dig finds it — not through CompanionPickable, which bans falling blocks. */
+    private boolean looseAvailable(ServerLevel level, String id) {
+        var ground = CompanionGround.of(id == null ? "" : id);
+        if (ground == null || !ground.isLoose()) return false;
+        return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), ground::matches, c::leashAllows) != null;
+    }
+
+    private boolean dirtAvailable(ServerLevel level) {
+        return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), CompanionGround.SOIL::matches, c::leashAllows) != null;
+    }
+
+    /** Natural stone the mine can come at: an exposed stone face that is safe to dig and not a block of the player's build. */
+    private boolean stoneAvailable(ServerLevel level) {
+        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c));
+        while (!search.scan(level)) { }
+        for (BlockPos pos : search.results()) {
+            // A face well below his own floor is no stone the walk about him sees: the stair down is the quarry's, not this search.
+            if (pos.getY() < c.blockPosition().getY() - 3) continue;
+            if (!c.leashAllows(pos) || !CompanionQuarry.safeCell(level, pos)) continue;
+            if (CompanionLighting.supportsLight(level, pos) || CompanionLava.at(level, pos)) continue;
+            if (!c.isInWater() && CompanionLava.floods(level, pos, List.of())) continue;
+            if (level.getBlockEntity(pos.above()) != null || level.getBlockState(pos.above()).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) continue;
+            if (CompanionBuildings.nearCrafted(level, pos)) continue;
+            return true;
+        }
+        return CompanionQuarry.find(c, 1) != null;
+    }
+
     private static net.minecraft.world.item.Item itemOf(String id) {
         var key = id == null ? null : ResourceLocation.tryParse(id);
         return key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
-    }
-
-    /** Any natural log about him, for a wood step that names no species. */
-    private static boolean anyLogAbout(java.util.function.Predicate<net.minecraft.world.item.Item> grows) {
-        for (var kind : CompanionWoodKind.values()) {
-            var id = CompanionWoodKeys.log("minecraft:" + kind.name().toLowerCase(java.util.Locale.ROOT));
-            var log = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-            if (log != null && grows.test(log)) return true;
-        }
-        for (var item : BuiltInRegistries.ITEM) if (new ItemStack(item).is(net.minecraft.tags.ItemTags.LOGS) && grows.test(item)) return true;
-        return false;
     }
 
     /** The bag as the order sees it: the item's old count is the baseline, and only what came after it is counted. */
@@ -461,8 +496,8 @@ final class CompanionBag {
         if (wanted == null) return CompanionActionResult.failed("Не понял, какой предмет проверить.");
         int total = 0;
         for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) total += stack.getCount();
-        // An explicit block order counts only what it brought: the bag before it is the baseline, not the answer.
-        boolean newOrder = hasObtainBaseline(item) && hasBlockItem(item) && !"minecraft:obsidian".equals(item);
+        // An explicit order counts only what it brought: the bag before it is the baseline, not the answer.
+        boolean newOrder = hasObtainBaseline(item) && !"minecraft:obsidian".equals(item);
         int have = newOrder ? obtainGathered(item) : total;
         String name = new ItemStack(wanted).getHoverName().getString();
         decide(item, count, have, name);

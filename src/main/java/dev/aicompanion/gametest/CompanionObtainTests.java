@@ -678,6 +678,16 @@ public final class CompanionObtainTests {
     /** Review 6490526051 (1): fences of the player's pen stay whole while trees give the planks and sticks. */
     @GameTest(template = "empty", timeoutTicks = 6000)
     public static void fencesOfAPlayersPenAreCraftedNotBroken(GameTestHelper h) {
+        fencePenAndTrees(h, true);
+    }
+
+    /** Review 6490526051 (1): a pen without a chest is no build site, and its fences are still left standing. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void fencesOfAPenWithoutAChestAreCraftedNotBroken(GameTestHelper h) {
+        fencePenAndTrees(h, false);
+    }
+
+    private static void fencePenAndTrees(GameTestHelper h, boolean withChest) {
         ground(h);
         CompanionEntity companion = spawn(h);
         List<BlockPos> pen = new java.util.ArrayList<>();
@@ -687,10 +697,11 @@ public final class CompanionObtainTests {
             placedByPlayer(h, companion, cell, Blocks.OAK_FENCE);
             pen.add(cell);
         }
-        placedByPlayer(h, companion, new BlockPos(10, GROUND + 1, 24), Blocks.CHEST);
-        for (BlockPos tree : List.of(new BlockPos(8, GROUND + 1, 4), new BlockPos(11, GROUND + 1, 3),
-                new BlockPos(14, GROUND + 1, 2), new BlockPos(17, GROUND + 1, 3), new BlockPos(20, GROUND + 1, 4),
-                new BlockPos(12, GROUND + 1, 5), new BlockPos(10, GROUND + 1, 5), new BlockPos(18, GROUND + 1, 5)))
+        if (withChest) placedByPlayer(h, companion, new BlockPos(10, GROUND + 1, 24), Blocks.CHEST);
+        // Five blocks from the pen or nearer: inside a house site, still the trees the wood gathering itself chops.
+        for (BlockPos tree : List.of(new BlockPos(15, GROUND + 1, 23), new BlockPos(16, GROUND + 1, 25),
+                new BlockPos(17, GROUND + 1, 22), new BlockPos(18, GROUND + 1, 24), new BlockPos(15, GROUND + 1, 26),
+                new BlockPos(12, GROUND + 1, 19), new BlockPos(10, GROUND + 1, 18), new BlockPos(14, GROUND + 1, 20)))
             h.setBlock(tree, Blocks.OAK_LOG);
         var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_fence\",\"count\":4}]");
         h.succeedWhen(() -> {
@@ -745,6 +756,95 @@ public final class CompanionObtainTests {
             h.assertTrue(count(companion, Items.COBBLESTONE) == 8, "Not eight cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
             h.assertTrue(count(companion, Items.WOODEN_PICKAXE) + count(companion, Items.STONE_PICKAXE)
                     + count(companion, Items.IRON_PICKAXE) + count(companion, Items.DIAMOND_PICKAXE) >= 1, "No pickaxe was made: " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review (1): a small wall of the player's without a chest is no build site, and stays whole while stone lies about. */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void aSmallCobblestoneWallWithoutAChestIsNotBroken(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        List<BlockPos> wall = new java.util.ArrayList<>();
+        for (int x = 8; x <= 22; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) {
+            BlockPos cell = new BlockPos(x, y, 22);
+            placedByPlayer(h, companion, cell, Blocks.COBBLESTONE);
+            wall.add(cell);
+        }
+        for (int x = 4; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 3), Blocks.STONE);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":16}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 16, "Not sixteen cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            for (BlockPos cell : wall) h.assertBlockPresent(Blocks.COBBLESTONE, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review (1): a player's track is not taken: rails are crafted from the iron, stick and bench in the bag. */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void railsOfAPlayersTrackAreNotTaken(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.IRON_INGOT, 6));
+        companion.setItem(1, new ItemStack(Items.STICK, 1));
+        companion.setItem(2, new ItemStack(Items.CRAFTING_TABLE, 1));
+        List<BlockPos> track = new java.util.ArrayList<>();
+        for (int x = 8; x <= 23; x++) {
+            BlockPos cell = new BlockPos(x, GROUND + 1, 22);
+            placedByPlayer(h, companion, cell, Blocks.RAIL);
+            track.add(cell);
+        }
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:rail\",\"count\":16}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.RAIL) >= 16, "Not sixteen rails: " + count(companion, Items.RAIL) + ", " + report);
+            for (BlockPos cell : track) h.assertBlockPresent(Blocks.RAIL, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review (2): sand nearby is dug for a sandstone house, not the house's own sandstone blocks. */
+    @GameTest(template = "empty", timeoutTicks = 4000)
+    public static void sandstoneOfAHouseIsCraftedFromSand(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.IRON_SHOVEL));
+        placedByPlayer(h, companion, new BlockPos(12, GROUND + 1, 20), Blocks.CHEST);
+        List<BlockPos> house = new java.util.ArrayList<>();
+        for (int x = 8; x <= 17; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) {
+            BlockPos cell = new BlockPos(x, y, 22);
+            placedByPlayer(h, companion, cell, Blocks.SANDSTONE);
+            house.add(cell);
+        }
+        for (int x = 8; x <= 11; x++) for (int z = 13; z <= 16; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.SAND);
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:sandstone\",\"count\":4}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.SANDSTONE) >= 4, "Not four sandstone: " + count(companion, Items.SANDSTONE) + ", " + report);
+            for (BlockPos cell : house) h.assertBlockPresent(Blocks.SANDSTONE, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review (3): an order for an item without a block counts only the new ones, like every other direct order. */
+    @GameTest(template = "empty", timeoutTicks = 1500)
+    public static void anOrderForTorchesCountsOnlyNewOnes(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.TORCH, 5));
+        companion.setItem(1, new ItemStack(Items.COAL, 1));
+        companion.setItem(2, new ItemStack(Items.STICK, 1));
+        companion.setItem(3, new ItemStack(Items.CRAFTING_TABLE, 1));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:torch\",\"count\":4}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.TORCH) == 9, "Old torches answered for the new order: " + count(companion, Items.TORCH) + ", " + report);
             h.assertTrue(report.contains("Готово"), "No success report: " + report);
         });
     }
