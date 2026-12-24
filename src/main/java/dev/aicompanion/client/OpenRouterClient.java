@@ -377,7 +377,7 @@ public final class OpenRouterClient {
             if (wordsRefused(userText, forcePlan, reply)) {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
-            if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
+            if (!promiseWithoutPlan(userText, forcePlan, reply, CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()))) return CompletableFuture.completedFuture(reply);
             CompanionReply honest = new CompanionReply(NOT_UNDERSTOOD, List.of());
             // A server without tools cannot be made to plan, and a slow first answer leaves no time for a second one: he says so at once.
             boolean late = System.nanoTime() - started > PROMISE_RETRY_WITHIN.toNanos();
@@ -390,7 +390,7 @@ public final class OpenRouterClient {
             // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
             return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
-                return retried.actions().isEmpty() ? honest : retried;
+                return retried.actions().isEmpty() && !CompanionWorkCommands.SMELT.answers(retried.text()) ? honest : retried;
             }).exceptionally(error -> {
                 Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                 if (cause instanceof CancellationException cancelled) throw cancelled;
@@ -421,7 +421,7 @@ public final class OpenRouterClient {
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         if (CompanionContainerCommands.WHICH_CHEST.equals(reply.text())) return false;
         // Our own question about the amount is not the model's words: it must reach the player.
-        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text())
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text()) && !CompanionWorkCommands.SMELT.answers(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
@@ -448,20 +448,23 @@ public final class OpenRouterClient {
     /** A question word among the first three words: voice input drops «?» and the comma after a name («олег что делаешь»). */
     private static final String QUESTION_START = "(?s)\\s*(?:[^\\s?]+\\s+){0,2}(?:что|как|где|куда|откуда|зачем|почему|сколько|когда|кто|какой|какая|какое|какие|чем|чего|ли|разве)(?![а-я]).*";
     /** A promise put off or on a condition is talk: «потом схожу», «как рассветёт — схожу», «сделаю, если дашь брёвен». */
-    private static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
+    static final String PUT_OFF_PROMISE = "(?s).*(?<![а-я])(?:если|когда|потом|позже|завтра|не сейчас|как только|как рассвет[а-я]*)(?![а-я]).*";
     /** A story or a joke may have anyone in it say «возьму». */
     private static final String TALK_ASKED = "(?s).*(?:расска|анекдот|шутк|шути|истори|байк|сказк).*";
 
     /**
      * Words that promise a deed («Щас схожу, заберу», «Отхожу, жду», «Сейчас сделаю») and no step to do it, to words that asked
      * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
-     * already required the plan is {@link #wordsRefused} instead.
+     * already required the plan is {@link #wordsRefused} instead. A deed said to be done already is {@link CompanionDoneClaim}.
      */
-    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
-        if (forcePlan || !reply.actions().isEmpty() || userText.contains("?") || reply.text().contains("?")) return false;
+    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply, String name) {
+        if (forcePlan || !reply.actions().isEmpty()) return false;
         String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
+        if (asked.matches(QUESTION_START) || asked.matches(TALK_ASKED)) return false;
+        if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
+        if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !asked.matches(QUESTION_START) && !asked.matches(TALK_ASKED) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        return !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
@@ -548,7 +551,9 @@ public final class OpenRouterClient {
      * A topic of his own from the bank (CompanionTopics), with a note that it was small talk: asked «к чему ты это вкинул»
      * mid-work, he had nothing to go on and invented a reason (30.11: «кирку и лопату переделал, глюкануло»).
      */
-    public static void recordOwnTopic(String text) {
+    public static void recordOwnTopic(String topic) {
+        String text = CompanionDecency.clean(topic);
+        if (text.isBlank()) return;
         synchronized (HISTORY) {
             if (HISTORY.isEmpty() && OpenRouterConfig.SPEC.isLoaded()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("assistant", text));
@@ -559,7 +564,9 @@ public final class OpenRouterClient {
     }
 
     /** A displayed question is his actual turn, not a user message disguised as an action result. */
-    public static void recordSpokenLine(String text) {
+    public static void recordSpokenLine(String line) {
+        String text = CompanionDecency.clean(line);
+        if (text.isBlank()) return;
         synchronized (HISTORY) {
             if (HISTORY.isEmpty()) HISTORY.add(message("system", systemPrompt()));
             HISTORY.add(message("assistant", text)); trimHistory();
@@ -578,7 +585,13 @@ public final class OpenRouterClient {
     }
     private static String personaPrompt() {
         return buildPersona(OpenRouterConfig.PERSONALITY.get(), CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()),
-                CompanionMemoryView.current().character());
+                CompanionMemoryView.current().character(), OpenRouterConfig.SWEARING.get());
+    }
+
+    /** With «Мат в речи» off the last word is the switch's: the player's own wishes, and their default, may ask him to swear. */
+    public static String buildPersona(String personality, String name, Map<dev.aicompanion.CompanionPersonality.Trait, Integer> character, boolean swearing) {
+        return buildPersona(personality, name, dev.aicompanion.CompanionPersonality.spoken(character, swearing))
+                + (swearing ? "" : "\nИгрок выключил мат: ни одного матерного слова, даже если его пожелания к характеру просят материться.");
     }
 
     /** The only place the prompt names the companion. {@code character} is his traits shifted towards the player; empty is his own. */

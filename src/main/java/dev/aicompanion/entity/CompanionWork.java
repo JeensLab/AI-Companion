@@ -257,6 +257,8 @@ public final class CompanionWork {
     boolean craftOnly;
     /** smelt_items without a number: everything of the raw material carried, at most a stack (client PlannedAction.ALL_CARRIED). */
     public static final int ALL_CARRIED = 0;
+    /** smelt_items «всё» said outright, never sent by the model (its codec takes no such count): the whole stock, a stack a round. */
+    public static final int WHOLE_STOCK = -1;
     /**
      * store_items of a deed of his own (CompanionAutonomy): like «resources» (tools, armour, food, bench and chest stay), and the
      * stock he keeps stays too — logs and stone up to his stock, soil for supports. Never sent by the model.
@@ -271,7 +273,7 @@ public final class CompanionWork {
     int smeltCount;
     boolean smeltAll;
     boolean mixedMeat;
-    int mixedCooked, mixedKinds;
+    int mixedCooked, mixedKinds, tookEarlier, goneEarlier, burntEarlier; boolean whole, lastRound, ownChain; // whole: a WHOLE_STOCK smelt; of earlier rounds: product (tookEarlier) and raw material (goneEarlier) someone else took out, raw burnt as fuel; lastRound: the chain is over; ownChain: his own idea, not an order
     final Set<net.minecraft.world.item.Item> mixedInputs = new HashSet<>();
     final List<Lot> lots = new ArrayList<>();
     final Set<BlockPos> triedFurnaces = new HashSet<>();
@@ -288,9 +290,9 @@ public final class CompanionWork {
     static final class Lot {
         final BlockPos pos;
         final boolean placed;
-        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut; // tookOut: ours taken out by someone else, smelt all the same
+        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel; // tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
         net.minecraft.world.item.Item fuelPut;
-        boolean loaded, emptied, gaveUp, stuck, stalled;
+        boolean loaded, emptied, gaveUp, stuck, stalled, again; // again: used by an earlier round of this work
         long progressTick;
         Lot(BlockPos pos, boolean placed) { this.pos = pos.immutable(); this.placed = placed; }
         boolean open() { return loaded && !emptied && !gaveUp; }
@@ -612,14 +614,15 @@ public final class CompanionWork {
             }
             case "smelt_items" -> {
                 smelt = CompanionSmelting.resolve(level, item, items.carriedItems());
-                if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.failed("У меня нет сырого мяса, жарить нечего.");
+                if (smelt == null && CompanionGame.ANY_MEAT.equals(item)) return CompanionActionResult.shortage("У меня нет сырого мяса, жарить нечего.");
                 if (smelt == null) return CompanionActionResult.failed("Это в печи не переплавляется: в рецептах мира такой плавки нет.");
                 int carried = CompanionSmelting.count(items.carriedItems(), smelt.input());
-                if (carried == 0) return CompanionActionResult.failed("У меня нет «" + new ItemStack(smelt.input()).getHoverName().getString() + "» для печи.");
+                if (carried == 0) return CompanionActionResult.shortage("У меня нет «" + new ItemStack(smelt.input()).getHoverName().getString() + "» для печи.");
                 // Like a player: what is in the bag goes in; a shortfall is said at the end, not hidden.
-                smeltAll = count == ALL_CARRIED;
+                whole = count == WHOLE_STOCK;
+                smeltAll = whole || count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = 0;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; lastRound = ownChain = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);

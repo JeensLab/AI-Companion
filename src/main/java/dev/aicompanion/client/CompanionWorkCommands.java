@@ -12,6 +12,44 @@ public final class CompanionWorkCommands {
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
+    /** Said for politeness or haste, they change neither an order nor a ban. */
+    private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
+
+    /** What «сплавь всё железо» and «не плавь» are said with (CompanionWholeWork). */
+    static final CompanionWholeWork SMELT = new CompanionWholeWork(
+            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|пожарь|зажарь|поджарь|жарь"
+                    // «Закинь всё железо в печку», «поставь жариться всё мясо»: putting into a furnace orders the same.
+                    + "|(?:закинь|кинь|положи|брось|поставь|загрузи|отправь)(?=.* (?:в (?:\\p{L}+ )?(?:печь|печку|печки)|плавиться|жариться) )",
+            "сплавить|переплавить|расплавить|выплавить|плавить|переплавлять|пережечь|пожарить|зажарить|поджарить|жарить",
+            // «Не пережарь», «не сожги» ask for care, they forbid nothing.
+            "\\p{L}*плав(?:ь|ьте|ить|ляй\\p{L}*)|(?:по|под|за)?жар(?:ь|ьте|ить)|жги(?:те)?",
+            "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом"
+                    + "|в (?:(?:большой|своей|ближайшей|доменной) )?(?:печь|печку|печи|печке|печах|печках)|из (?:сумки|инвентаря|рюкзака)"
+                    + "|(?:что|какое|которое|сколько) (?:у тебя(?: есть)?(?: (?:в сумке|в инвентаре))?|есть(?: (?:в сумке|в инвентаре))?|в сумке|в инвентаре)"
+                    + "|у тебя|в сумке|в инвентаре|плавиться|жариться|прямо сейчас|прямо|побыстрее|поскорее|дружище"
+                    + "|без остатка|целиком|полностью|подчистую|до конца|до последнего|в слитки|на слитки|в стекло|в камень"
+                    + "|" + POLITE + "|так|иди|пойди|сходи|быстро|быстренько|медленно|потихоньку|спокойно",
+            POLITE + "|олег",
+            "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».",
+            java.util.List.of(
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)", ".*iron.*", "minecraft:raw_iron"),
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|золот(?:у|ом|е|ишк\\p{L}+)", ".*gold.*", "minecraft:raw_gold"),
+                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|медью", ".*copper.*", "minecraft:raw_copper"),
+                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "minecraft:sand"),
+                    smelted("булыжник\\p{L}*", "cobblestone|stone", "minecraft:cobblestone"),
+                    smelted("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
+                            dev.aicompanion.entity.CompanionGame.ANY_MEAT)));
+
+    private static CompanionWholeWork.Thing smelted(String named, String planned, String item) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(item));
+    }
+
+    /** «Сплавь всё железо», understood whole: every stack of it, without the model; null for any other phrase. */
+    static String smeltAll(String text, String name) {
+        var items = SMELT.whole(text, name);
+        return items.isEmpty() ? null : "companion work smelt_items " + PlannedAction.WHOLE_STOCK + " " + String.join(",", items);
+    }
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
