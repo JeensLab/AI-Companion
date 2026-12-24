@@ -201,7 +201,7 @@ final class CompanionBuildSites {
             return;
         }
         var menu = CompanionGhostPlacement.menu();
-        if (mc.screen == null || mc.screen == menu) {
+        if (!CompanionCamera.watching() && (mc.screen == null || mc.screen == menu)) {
             Vec3 ray = pointer(event, mc, menu);
             if (ray != null) pointed = target(mc, event.getCamera().getPosition(), ray);
         }
