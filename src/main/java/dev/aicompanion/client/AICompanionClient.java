@@ -70,6 +70,7 @@ public final class AICompanionClient {
             GLFW.GLFW_KEY_N,
             "key.categories.aicompanion"
     );
+    private static final Component RECORDING = Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить");
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
     private long recordedActivityQuestion;
@@ -110,7 +111,7 @@ public final class AICompanionClient {
 
     /**
      * Joining a world: the guitar folder is read again. A recording put there since the last resource reload needs the sound engine
-     * to see it, so the resources are reloaded once — only when the folder differs from what the last built pack declared, so an
+     * to see it, so the resources are reloaded once — only when the folder differs from what the sound engine read last, so an
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
@@ -218,7 +219,6 @@ public final class AICompanionClient {
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
                 MicrophoneRecorder.start();
-                minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
         } else if (!pushToTalkDown && recordingListener != null) {
             SpeechListener listener = recordingListener;
@@ -233,6 +233,8 @@ public final class AICompanionClient {
                 }), recordedActivityQuestion);
             }
         }
+        // The game drops a line over the hotbar in three seconds; this one stays while the microphone listens.
+        if (MicrophoneRecorder.recording()) minecraft.gui.setOverlayMessage(RECORDING, false);
         wasPushToTalkDown = pushToTalkDown;
 
         while (TOGGLE_MARKER.consumeClick()) if (minecraft.level != null && minecraft.screen == null) CompanionMarker.toggle();

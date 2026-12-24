@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionFoundationOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue.Status;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBuildPlacement;
@@ -15,13 +16,17 @@ import dev.aicompanion.entity.CompanionFoundation.Material;
 import dev.aicompanion.entity.CompanionFoundation.Plan;
 import dev.aicompanion.entity.CompanionPillar;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -33,6 +38,8 @@ public final class CompanionFoundationTests {
     private static final BlockPos BASE = new BlockPos(16, 2, 14);
     private static final BlockPos HOLE = BASE.offset(2, 0, 1);
     private static final String HOUSE = "компактный дом";
+
+    @BeforeBatch(batch = "foundation_night") public static void night(ServerLevel level) { level.setDayTime(18000); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2000, batch = "foundation_cobblestone")
     public static void fillsAHoleCutsATreeAndSpendsRealCobblestone(GameTestHelper h) {
@@ -232,6 +239,8 @@ public final class CompanionFoundationTests {
         var step = order.step();
         h.assertTrue(order.equals(CompanionFoundationOrder.read(step.item(), step.slot(), step.location())), "Queued footprint changed");
         h.assertTrue(CompanionDialogue.describe(step).equals("Фундамент 3×2 · Земля"), "Wrong task title");
+        h.assertTrue(CompanionServerPlanPort.limitSeconds(step) == 0, "The plan would cut off a foundation that is still being laid after "
+                + CompanionServerPlanPort.limitSeconds(step) + " s");
         var ghost = CompanionFoundation.preview(plan.width(), plan.depth(), plan.material());
         h.assertTrue(ghost.sizeY() == 1 && ghost.blocks().size() == 6
                 && ghost.blocks().stream().allMatch(block -> block.rel().getY() == 0 && block.state().is(Blocks.DIRT)),
@@ -255,6 +264,19 @@ public final class CompanionFoundationTests {
             h.assertBlockPresent(Blocks.DIRT, missing);
             link.close();
         });
+    }
+
+    @GameTest(template = "empty")
+    public static void theHouseOfAReadyFoundationWaitsForThePlayerAndAFreeScreen(GameTestHelper h) {
+        var order = new CompanionFoundationOrder(new Plan(BlockPos.ZERO, 5, 5, Material.DIRT),
+                new CompanionBuildPlacement.Site(HOUSE, BlockPos.ZERO.above(), 1), "minecraft:overworld");
+        var next = new CompanionFoundationOrder.NextHouse();
+        next.ready(order);
+        h.assertTrue(next.take("minecraft:the_nether", false) == null, "The house was offered in another dimension");
+        h.assertTrue(next.take("minecraft:overworld", true) == null, "The house was offered over an open window");
+        h.assertTrue(next.take("minecraft:overworld", false) == order, "The house was dropped instead of waiting");
+        h.assertTrue(next.take("minecraft:overworld", false) == null, "The house was offered twice");
+        h.succeed();
     }
 
     @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "foundation_queue_cancel")
@@ -310,6 +332,112 @@ public final class CompanionFoundationTests {
         h.assertTrue(!setup.companion().temporaryPillar().failureReason().contains("switch off"),
                 "The foundation scaffold was refused by the way switch: " + outcome + " " + setup.companion().temporaryPillar().failureReason());
         h.succeed();
+    }
+
+    /**
+     * Somebody stands in a hole of the plot: the fill goes into neither him nor his cell. The rest is laid, he waits past the minute and a half
+     * after which a work that stands still is stopped, gives up after five minutes naming who is there, and finishes the same plot once he is gone.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 8000, batch = "foundation_occupied")
+    public static void theFillGoesIntoNobodyStandingInTheHole(GameTestHelper h) {
+        var setup = setup(h);
+        var other = BASE.offset(0, 0, 2);
+        h.setBlock(HOLE, Blocks.AIR);
+        h.setBlock(other, Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT, 2));
+        var chicken = h.spawn(EntityType.CHICKEN, HOLE);
+        chicken.setNoAi(true);
+        chicken.setNoGravity(true);
+        var plan = new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT);
+        CompanionBuildPlacement.FoundationOrder[] order = {CompanionBuildPlacement.startFoundation(setup.player(), plan, null)};
+        h.assertTrue(order[0].workId() != 0, "Foundation was refused: " + order[0].refusal());
+        h.onEachTick(() -> {
+            if (chicken.isRemoved()) return;
+            chicken.setPos(Vec3.atBottomCenterOf(h.absolutePos(HOLE)));
+            h.assertTrue(h.getBlockState(HOLE).isAir(), "The fill was put into the chicken");
+            var result = CompanionBuildPlacement.foundationResult(setup.player(), order[0].workId());
+            if (result == null) return;
+            h.assertTrue(!result.success() && result.message().contains("Жду уже 5 минут") && result.message().contains(chicken.getName().getString()), result.message());
+            h.assertBlockPresent(Blocks.DIRT, other);
+            chicken.discard();
+            order[0] = CompanionBuildPlacement.startFoundation(setup.player(), plan, null);
+            h.assertTrue(order[0].workId() != 0, "The same plot was refused: " + order[0].refusal());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(chicken.isRemoved(), "He has not given up yet: " + setup.companion().getLastTaskResult());
+            assertFinished(h, setup, order[0]);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+        });
+    }
+
+    /** A cover of snow and no shovel in the bag: he clears it by hand, as a player would. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "foundation_snow")
+    public static void aCoverOfSnowNeedsNoShovel(GameTestHelper h) {
+        var setup = setup(h);
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.setBlock(BASE.offset(x, 1, z), Blocks.SNOW);
+        h.setBlock(HOLE.above(), Blocks.AIR);
+        h.setBlock(HOLE, Blocks.AIR);
+        h.setBlock(HOLE, Blocks.SNOW);
+        h.setBlock(BASE.offset(0, 1, 2), Blocks.SNOW_BLOCK);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+            for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.assertBlockPresent(Blocks.AIR, BASE.offset(x, 1, z));
+        });
+    }
+
+    /** A surface raised a block over snowy ground: the gap beneath it is filled through the snow, as over bare ground. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void theGapUnderARaisedSurfaceIsCountedThroughSnow(GameTestHelper h) {
+        setup(h);
+        var plan = new Plan(h.absolutePos(BASE.above(2)), 4, 3, Material.DIRT);
+        int bare = CompanionFoundation.estimate(h.getLevel(), plan);
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.setBlock(BASE.offset(x, 1, z), Blocks.SNOW);
+        int snowy = CompanionFoundation.estimate(h.getLevel(), plan);
+        h.assertTrue(bare == 24 && snowy == bare, "Blocks over bare ground: " + bare + ", over snow: " + snowy);
+        h.succeed();
+    }
+
+    /**
+     * It snows all the while: a hole that is to be filled gets a layer too, and the fill goes over it, as a block a player puts on snow. The
+     * snow that lies on the finished surface is swept only once, or the order would never end.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "foundation_snowfall")
+    public static void snowThatFallsWhileHeWorksIsBuiltOver(GameTestHelper h) {
+        var setup = setup(h);
+        h.setBlock(HOLE, Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.onEachTick(() -> {
+            for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) {
+                var pos = BASE.offset(x, h.getBlockState(BASE.offset(x, 0, z)).is(Blocks.DIRT) ? 1 : 0, z);
+                if (h.getBlockState(pos).isAir()) h.setBlock(pos, Blocks.SNOW);
+            }
+        });
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+        });
+    }
+
+    /** A dark night and torches in the bag: he lights his way beside the plot, and none of his torches stands on it when it is done. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "foundation_night")
+    public static void hisPathTorchDoesNotStandOnThePlot(GameTestHelper h) {
+        var setup = setup(h);
+        setup.companion().setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        setup.companion().setItem(1, new ItemStack(Items.TORCH, 4));
+        setup.companion().setItem(2, new ItemStack(Items.IRON_SHOVEL));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 7, 7, Material.COBBLESTONE), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            for (BlockPos pos : BlockPos.betweenClosed(BASE, BASE.offset(6, 2, 6))) h.assertTrue(!h.getBlockState(pos).is(Blocks.TORCH), "His torch stands on the plot");
+            h.assertTrue(CompanionHouseTests.count(setup.companion(), Items.TORCH) < 4, "He lit nothing: it is not night");
+        });
     }
 
     private static void assertFinished(GameTestHelper h, Setup setup, CompanionBuildPlacement.FoundationOrder order) {
