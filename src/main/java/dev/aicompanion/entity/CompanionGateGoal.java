@@ -25,7 +25,10 @@ final class CompanionGateGoal extends Goal {
     private float gateDirX, gateDirZ;
     private int forgetTime;
 
-    CompanionGateGoal(CompanionEntity companion) { this.companion = companion; }
+    /** The shut iron doors he opens by a button, a lever or a plate (ticket 35); the walk is called by the navigation. */
+    final CompanionIronDoors iron;
+
+    CompanionGateGoal(CompanionEntity companion) { this.companion = companion; this.iron = new CompanionIronDoors(companion); }
 
     @Override public boolean canUse() {
         if (!companion.fenceGates()) return false;
@@ -95,12 +98,18 @@ final class CompanionGateGoal extends Goal {
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
     /**
-     * Shut the gate he opened himself: when he gives up, walks past it, or is taken out of the world in the middle of it
+     * Shut the gate he opened himself: when he gives up, walks past it, or dies or is discarded (or leaves by a portal) in the middle of it
      * (a goal's stop() is not called for an entity removed with the gate still open). A gate he did not open is left as it is.
      */
     void shutBehind() {
         if (opened && companion.level().isLoaded(gate)) set(false);
         opened = false; passed = false; forgetTime = 0;
+    }
+
+    /** He dies, is discarded or goes through a portal: the gate he opened is shut, the iron door's lever put back (ticket 35). */
+    void removed() {
+        shutBehind();
+        iron.removed();
     }
 
     /** A shut wooden gate he may open by hand: no redstone signal decides it. */

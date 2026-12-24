@@ -235,7 +235,7 @@ final class CompanionDigging {
     enum Verdict { OK, RESERVE, NO }
 
     /** A stack of his to wear: not one he carries for the player (CompanionSorting) nor the one he is giving him (CompanionHandOver). */
-    private static boolean his(CompanionEntity c, ItemStack stack) {
+    static boolean his(CompanionEntity c, ItemStack stack) {
         return stack.isEmpty() || !c.carriedForPlayer(stack) && stack.getCount() > c.work.handOver.reserved(stack);
     }
 
