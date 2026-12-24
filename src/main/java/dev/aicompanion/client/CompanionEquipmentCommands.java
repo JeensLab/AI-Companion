@@ -20,14 +20,27 @@ public final class CompanionEquipmentCommands {
             + "|в|во|на|из|с|со|(?:рук|голов|ног|груд|сумк|инвентар|рюкзак)\\p{L}*|(?:лев|прав)(?:ую|ой|ая)|вторую|себ[яе]|собой"
             + "|у|тебя|тебе|есть|как(?:ая|ой|ие)|котор\\p{L}+"
             // Words around the order: «хорошо, возьми меч», «возьми меч, крипер!».
-            + "|олежа|брат|ладно|ок|окей|ok|спасибо|слушай|так|теперь|тогда|срочно|просто|опять|снова|обратно|осторожно|там|тут|сзади|зомби|(?:крипер|скелет|паук|моб|монстр|враг)[ыи]?");
+            + "|олежа|брат|ты|а|да|же|ладно|ок|окей|ok|спасибо|слушай|так|теперь|тогда|срочно|просто|опять|снова|обратно|осторожно|там|тут|сзади|зомби|(?:крипер|скелет|паук|моб|монстр|враг)[ыи]?");
+
+    /**
+     * What an order for the whole set may not hold: a chest, or another thing to do («надень броню, иди домой»). Any other word is talk
+     * around it («держи сетик, надень его», «надень броню, а то умрёшь»), and a set sent to the model for one goes on as a single piece.
+     * ponytail: an order not named here is lost and only the set goes on; the way up is the whole set as a step of the model's plan.
+     */
+    private static final Pattern BESIDES_THE_SET = Pattern.compile("(?U)\\sи\\s|\\b(?:чары|зачаровани\\p{L}*|(?:сундук|бочк|ящик|шалкер|склад|стойк)\\p{L}*|дом(?:а|е|у|ой)?"
+            // «Возьми еду», but not «возьми вот эту броню».
+            + "|(?:возьми|достань|подними|\\p{L}*бери)\\s+(?!(?:(?!наде|оде)\\p{L}+\\s+){0,3}(?:сет|брон|комплект|доспех|вещ|ее|его|их|эт|все|то\\b|что\\b))\\p{L}+"
+            + "|пошли|пойдем|поешь|съешь|перекуси|покушай|добудь|добывай|поставь|скрафть|вернись|возвращайся|спустись|спускайся|поднимись|поднимайся|ложись|садись|сядь|встань"
+            + "|атакуй|дерись|сражайся|стреляй|охраняй|защищай|защити|помоги|помогай|прыгай|прыгни|продолжай|займись|ищи|поищи"
+            + "|\\p{L}*(?:йди|иди|ходи|беги|бегай|веди|вези|неси|дай|кинь|брось|бей|бивай|руби|копай|делай|крафти|строй|ложи|сади|готовь|плавь|жарь|чини|чаруй|крой"
+            + "|лезь|лети|плыви|спи|пей|корми|гони|кажи|грай|жги|зови))\\b");
 
     private CompanionEquipmentCommands() { }
 
     public static String parse(String text, String companionName) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (wholeSet(normalized)) return BESIDES_THE_SET.matcher(normalized).find() ? null : "companion equip armor auto";
         if (!oneThing(normalized, companionName)) return null;
-        if (wholeSet(normalized)) return "companion equip armor auto";
         boolean remove = normalized.matches("(?s).*(убери|сними|спрячь).*");
         boolean equip = normalized.matches("(?s).*(возьми|достань|экипируй|надень|одень|используй).*");
         // Neither, or both: «убери меч, возьми кирку».
@@ -75,11 +88,13 @@ public final class CompanionEquipmentCommands {
      * #271). Not a negation, a question, taking off, a named piece or material (the old path keeps those), or armor for someone else.
      */
     private static boolean wholeSet(String normalized) {
-        return normalized.matches("(?sU).*\\b(?:наден\\p{L}*|надева\\p{L}*|надеть|одень\\p{L}*|одева\\p{L}*|одеть|экипируй\\p{L}*)\\b.*")
+        return normalized.matches("(?sU).*\\b(?:(?:надень|надевай|одень|одевай|экипируй)\\p{L}*|надеть|одеть)\\b.*")
                 && normalized.matches("(?sU).*\\b(?:сет\\p{L}*|брон\\p{L}*|все|всю|весь|комплект\\p{L}*|доспех\\p{L}*)\\b.*")
                 && !normalized.matches("(?sU).*(?:\\?|\\bне\\b|убери|сними|снять|спрячь).*")
-                && !normalized.matches("(?sU).*(?:шлем|нагрудник|понож|ботин|щит|меч|кирк|топор|лопат|мотыг|деревян|камен|желез|золот"
+                && !normalized.matches("(?sU).*(?:шлем|нагрудник|понож|ботин|элитр|щит|меч|кирк|топор|лопат|мотыг|деревян|камен|желез|золот"
                         + "|алмаз|незерит|кожан|кольчуж).*")
+                // «Я забыл надеть броню», «какую броню лучше надеть».
+                && !normalized.matches("(?sU).*\\b(?:я|как\\p{L}*|что|зачем|почему)\\s+(?:\\p{L}+\\s+){0,3}(?:надеть|одеть)\\b.*")
                 && !normalized.matches("(?sU).*\\b(?:меня|мне|ему|ей|на\\s+(?!себя\\b)\\p{L}+)\\b.*");
     }
 }

@@ -228,7 +228,9 @@ public final class CompanionEquipmentTests {
         for (String phrase : new String[] {"Возьми кирку из сундука", "достань меч из сундука", "возьми щит из бочки", "убери меч в сундук", "Убери топор в сундук",
                 "возьми топор, сруби дерево", "Возьми топор сруби дерево", "возьми лопату, накопай песка", "Возьми кирку, накопай железа",
                 "Возьми кирку, добудь камень", "Олег, возьми меч, убей зомби", "убери меч, возьми кирку", "возьми меч, надень шлем", "возьми меч, щит",
-                "надень броню из сундука", "надень броню, иди домой", "надень броню, возьми меч", "убери факел из рук в сундук"})
+                "надень броню из сундука", "надень броню, иди домой", "надень броню, возьми меч", "убери факел из рук в сундук",
+                "в бочке лежит броня, надень её", "возьми еду, надень броню", "скрафти броню, надень её", "надень весь сет, сруби дерево",
+                "надень броню, выпей зелье", "я забыл надеть броню", "Олег, какую броню лучше надеть", "всё, надевай элитры"})
             if (route.apply(phrase) != null) wrong.append(phrase).append(" -> ").append(route.apply(phrase)).append("; ");
         helper.assertTrue(wrong.isEmpty(), "Not the model's: " + wrong);
         String[][] local = {{"возьми железную кирку", "companion equip minecraft:iron_pickaxe mainhand"}, {"возьми кирку из железа", "companion equip minecraft:iron_pickaxe mainhand"},
@@ -236,8 +238,13 @@ public final class CompanionEquipmentTests {
                 {"ну давай, Олег, достань меч из сумки", "companion equip sword mainhand"}, {"возьми щит в левую руку", "companion equip shield offhand"},
                 {"возьми топор в левую руку", "companion equip axe offhand"}, {"убери меч в инвентарь", "companion unequip mainhand"},
                 {"убери всё из рук", "companion unequip mainhand"}, {"сними с себя шлем", "companion unequip head"}, {"надень всё, что у тебя есть", "companion equip armor auto"},
-                {"надень лучшую броню, Олег", "companion equip armor auto"}};
-        for (String[] row : local) helper.assertValueEqual(route.apply(row[0]), row[1], row[0]);
+                {"надень лучшую броню, Олег", "companion equip armor auto"}, {"Олег, возьми ты меч", "companion equip sword mainhand"}};
+        for (String[] row : local) if (!row[1].equals(route.apply(row[0]))) wrong.append(row[0]).append(" -> ").append(route.apply(row[0])).append("; ");
+        // The whole set is no step of the model's, it would put on one piece (#271): any talk around the order leaves it here.
+        for (String phrase : new String[] {"держи сетик, надень его", "я тебе дал броню, надень её", "надень полный сет", "надень весь сет сразу", "Олег, надень ты броню",
+                "надо надеть броню", "надень всё, что я дал", "надень броню, а то умрёшь", "возьми вот эту броню, я тебе скрафтил, надень её", "там варден впереди, надевай доспехи"})
+            if (!"companion equip armor auto".equals(route.apply(phrase))) wrong.append(phrase).append(" -> ").append(route.apply(phrase)).append("; ");
+        helper.assertTrue(wrong.isEmpty(), "Not done at once: " + wrong);
         helper.succeed();
     }
 
