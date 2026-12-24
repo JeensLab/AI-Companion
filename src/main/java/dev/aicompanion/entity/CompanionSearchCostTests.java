@@ -99,6 +99,32 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /** A herd in a pen beside him steps about, the one cow a way leads to is far round a wall: chosen as soon as from a herd that stands (three ticks of search). */
+    @GameTest(template = "marathon_far", timeoutTicks = 300)
+    public static void aHerdThatStepsAboutDoesNotHoldTheChoiceOfTheCow(GameTestHelper h) {
+        box(h, 0, 0, 0, 60, 8, 62, Blocks.AIR);
+        box(h, 0, 1, 0, 60, 1, 62, Blocks.STONE);
+        for (int[] side : new int[][]{{0, 0, 60, 0}, {0, 62, 60, 62}, {0, 0, 0, 62}, {60, 0, 60, 62}}) box(h, side[0], 2, side[1], side[2], 4, side[3], Blocks.BARRIER);
+        box(h, 25, 2, 0, 25, 5, 57, Blocks.OAK_PLANKS);
+        box(h, 12, 2, 26, 19, 2, 34, Blocks.OAK_FENCE);
+        box(h, 13, 2, 27, 18, 2, 33, Blocks.AIR);
+        List<Cow> herd = new ArrayList<>();
+        for (int i = 0; i < 12; i++) { Cow cow = h.spawn(EntityType.COW, new BlockPos(14 + i % 4, 2, 28 + i / 4 * 2)); cow.setNoAi(true); herd.add(cow); }
+        Cow far = h.spawn(EntityType.COW, new BlockPos(35, 2, 30));
+        far.setNoAi(true);
+        CompanionEntity c = spawn(h, 9, 2, 30);
+        c.setSearchRadius(64);
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 20;
+            if (t < 0) return;
+            Cow steps = herd.get(t % herd.size());
+            steps.setPos(steps.getX(), steps.getY(), steps.getZ() + (t / herd.size() % 2 == 0 ? 1 : -1));
+            if (t == 0) h.assertTrue(CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "hunt_animals", "minecraft:cow", 1).success(), "Hunt not accepted");
+            if (far.getUUID().equals(c.work.gameTarget)) { h.succeed(); return; }
+            h.assertTrue(t <= 7, "No cow chosen in " + t + " ticks, target " + c.work.gameTarget + ", cells searched " + CompanionNavigation.meterOf(c).nodes());
+        });
+    }
+
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);
