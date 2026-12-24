@@ -427,7 +427,11 @@ final class CompanionExpeditionCave {
         if (occupied) { plugBreach(level, planCells); return true; }
         BlockPos stand = CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0));
         if (stand == null) return hostile && plugBreach(level, planCells) || planCells.isEmpty();
-        if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
+        // The normal arrival tolerance still lets his shoulder overlap the plug. Clear it before trying again.
+        if (stand.equals(owner.blockPosition()) && owner.getBoundingBox().intersects(new AABB(open.get(0)))) {
+            Vec3 aim = CompanionExpeditionLedge.aim(owner, stand);
+            if (aim != null) owner.getMoveControl().setWantedPosition(aim.x, aim.y, aim.z, 1);
+        } else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
         return true;
     }
 
