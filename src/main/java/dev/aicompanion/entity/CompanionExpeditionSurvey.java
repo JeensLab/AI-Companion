@@ -43,4 +43,21 @@ final class CompanionExpeditionSurvey {
     }
 
     boolean over() { return ring >= FAR_RADIUS; }
+
+    /**
+     * No stair is dug yet and the spot for it is far from him: it is given up and looked for anew from where he stands, near him first. Led off to good
+     * ground, he left it and went back to the foot of a cliff he had no way down to. Under a roof he may be in a cave: from there the spot is the way out.
+     */
+    static boolean forgets(ServerLevel level, CompanionMineSite mine, BlockPos here) {
+        if (dug(mine) || here.distSqr(mine.entrance()) <= NEAR_RADIUS * NEAR_RADIUS * 2 || !CompanionExpeditionRecord.underSky(level, here.above())) return false;
+        mine.clear();
+        return true;
+    }
+
+    private static boolean dug(CompanionMineSite mine) { return !mine.stands().isEmpty() || mine.openedTotal() > 0; }
+
+    /** ponytail: other ground still farther off is not tried after a walk that failed, the player is asked. Upgrade: the look goes on past the spot. */
+    static String noWay(CompanionMineSite mine) {
+        return "Не смог дойти до входа в шахту." + (dug(mine) ? "" : " Отведи меня туда, где земля или камень.");
+    }
 }

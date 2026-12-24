@@ -339,7 +339,7 @@ final class CompanionExpedition {
             boolean nearEntrance = here.distSqr(mine.entrance()) <= NEAR_ENTRANCE * NEAR_ENTRANCE;
             if (routeIndex < 0 && !nearEntrance && !mine.stands().isEmpty() && here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above())) { joining = joinedBelow = true; stage = Stage.CHECK_NEAR; return; }
             if (routeIndex < 0 && onSurface) { stage = Stage.CHECK_NEAR; return; }
-            if (routeIndex >= 0 || here.distSqr(mine.entrance()) <= FAR_ENTRANCE * FAR_ENTRANCE) { stage = Stage.CHECK_NEAR; return; }
+            if (routeIndex >= 0 || !CompanionExpeditionSurvey.forgets(level, mine, here) && here.distSqr(mine.entrance()) <= FAR_ENTRANCE * FAR_ENTRANCE) { stage = Stage.CHECK_NEAR; return; }
         }
         // Far from the entrance and under the ground with no stairs around: a new mine starts from where he stands, as the surface is no place to choose from.
         // A buried record is no reason to start again while he stands on the surface: only under the ground is the pit the place to go on from.
@@ -377,7 +377,7 @@ final class CompanionExpedition {
             if (owner.blockPosition().distManhattan(route.get(target)) <= OWN_STEPS) {
                 if (dig.reach(route.get(target))) { routeIndex = target; softFails = 0; wade.resetStairs(); }
                 else if (dig.walkStuck() && wade.begin(route.get(target))) return;
-                else if (dig.walkStuck() && ++softFails > SOFT_RETRIES) restartHere(joining ? "Не смог вернуться на свою лестницу." : "Не смог дойти до входа в шахту.");
+                else if (dig.walkStuck() && ++softFails > SOFT_RETRIES) restartHere(joining ? "Не смог вернуться на свою лестницу." : CompanionExpeditionSurvey.noWay(w.mine));
                 else if (dig.walkStuck()) walkAgain = level.getGameTime() + WALK_RETRY;
                 return;
             }
@@ -385,7 +385,7 @@ final class CompanionExpedition {
             if (walk == CompanionTravel.Step.NEAR) { routeIndex = target; softFails = 0; wade.resetStairs(); }
             else if (walk == CompanionTravel.Step.FAILED && wade.begin(route.get(target))) return;
             // A failed search can be a passing one (a mob in the way), and a restart gives up the whole staircase.
-            else if (walk == CompanionTravel.Step.FAILED && ++softFails > SOFT_RETRIES) restartHere(joining ? "Не смог вернуться на свою лестницу." : "Не смог дойти до входа в шахту.");
+            else if (walk == CompanionTravel.Step.FAILED && ++softFails > SOFT_RETRIES) restartHere(joining ? "Не смог вернуться на свою лестницу." : CompanionExpeditionSurvey.noWay(w.mine));
             else if (walk == CompanionTravel.Step.FAILED) walkAgain = level.getGameTime() + WALK_RETRY;
             return;
         }
