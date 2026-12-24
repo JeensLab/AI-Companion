@@ -68,6 +68,25 @@ public final class CompanionFinalPhraseTests {
         h.succeed();
     }
 
+    /** Stone and sand go in steps of 64: «добудь 128 камня» that runs out is told by the 128, and two whole steps of sand are one number. */
+    @GameTest(template = "empty")
+    public static void stoneAndSandInStepsAreCountedWhole(GameTestHelper h) {
+        var stone = plan("gather_stone 64", "gather_stone 64");
+        String done = "Добыл 64 блоков камня." + BAG, cut = "План остановлен: Добыл %d из 64. Проверил доступные выходы камня в пределах 32 блоков.";
+        says(h, stone, done + "\n" + cut.formatted(10), "Накопал только 74 из 128 камня — больше безопасного камня рядом не нашёл.");
+        says(h, stone, done + "\n" + cut.formatted(0), "Накопал только 64 из 128 камня — больше безопасного камня рядом не нашёл.");
+        says(h, stone, cut.formatted(40), "Накопал только 40 из 128 камня — больше безопасного камня рядом не нашёл.");
+        says(h, stone, cut.formatted(0), "Камня не добыл — не нашёл, как безопасно к нему подобраться.");
+        says(h, plan("gather_stone 64"), cut.formatted(10), "Накопал только 10 из 64 камня — больше безопасного камня рядом не нашёл.");
+        var sand = plan("gather_loose sand 64", "gather_loose sand 64");
+        String dug = "Добыча песка завершена: добыл 64 блоков." + BAG;
+        says(h, sand, dug + "\n" + dug, "Готово, накопал песка: 128. Возвращаюсь.");
+        says(h, sand, dug + "\nПлан остановлен: Нашёл только 10 из 64 блоков песка поблизости. Отведи меня от воды к открытому участку песка и попроси снова.",
+                "Накопал только 74 из 128 песка — больше безопасного участка рядом не нашёл.");
+        says(h, plan("gather_loose sand 64", "gather_loose gravel 10"), dug + "\nДобыча гравия завершена: добыл 10 блоков." + BAG, "Готово, накопал песка: 64, гравия: 10. Возвращаюсь.");
+        h.succeed();
+    }
+
     /** «Добудь 40 железа» that runs out on the third step: 37 of 40, not the 5 of 8 of that step. */
     @GameTest(template = "empty")
     public static void anOreOrderCutShortIsCountedWhole(GameTestHelper h) {

@@ -728,10 +728,10 @@ public final class CompanionDialogue {
         }
         if (actions.stream().anyMatch(action -> "gather_dirt".equals(action.type()))) return "Землю накопал, возвращаюсь.";
         if (actions.stream().anyMatch(action -> "gather_loose".equals(action.type()))) {
-            // The order is met only when that many of the item are in the bag, so the ordered counts are what he dug.
-            String dug = actions.stream().filter(action -> "gather_loose".equals(action.type()))
-                    .map(action -> looseGenitive(action) + ": " + action.count()).collect(java.util.stream.Collectors.joining(", "));
-            return "Готово, накопал " + dug + ". Возвращаюсь.";
+            // The order is met only when that many of the item are in the bag, so the ordered counts are what he dug; a large one is several steps.
+            var dug = new java.util.LinkedHashMap<String, Integer>();
+            for (var action : actions) if ("gather_loose".equals(action.type())) dug.merge(looseGenitive(action), action.count(), Integer::sum);
+            return "Готово, накопал " + dug.entrySet().stream().map(of -> of.getKey() + ": " + of.getValue()).collect(java.util.stream.Collectors.joining(", ")) + ". Возвращаюсь.";
         }
         if (actions.stream().anyMatch(action -> "gather_stone".equals(action.type()))) {
             int stone = Pattern.compile("Добыл (\\d+) блоков камня").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();
@@ -819,7 +819,7 @@ public final class CompanionDialogue {
         return ground == null ? "сыпучие блоки" : ground.accusative();
     }
 
-    private static String looseGenitive(PlannedAction action) {
+    static String looseGenitive(PlannedAction action) {
         if (CompanionPlanCodec.FLINT.equals(action.item())) return "кремня";
         var ground = dev.aicompanion.entity.CompanionGround.of(action.item());
         return ground == null ? "сыпучих блоков" : ground.genitive();

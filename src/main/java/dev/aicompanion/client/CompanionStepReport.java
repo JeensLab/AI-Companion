@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.MatchResult;
@@ -24,6 +25,8 @@ final class CompanionStepReport {
     /** «Добыл 16 блоков «железная руда»», «Добыл 5 из 8 блоков «железная руда»», «выпало 8 кремня», «Выпало 3 из 8 кремня». */
     private static final Pattern DUG = Pattern.compile("(?iu)(?:добыл|выпало) (\\d+)(?: из (\\d+))? (?:блок\\p{L}* «([^»]+)»|кремня)");
     private static final String FLINT = "кремня";
+    /** «Добыл 10 из 64. Проверил доступные выходы камня», «Нашёл только 10 из 64 блоков песка»: a step of stone or sand that fell short. */
+    private static final Pattern BULK_CUT = Pattern.compile("(?:Добыл|Нашёл только) (\\d+) из (\\d+)"), STONE_DONE = Pattern.compile("Добыл \\d+ блоков камня");
     /** The line of a craft refused as a repeat (CompanionEntity.alreadyMade). */
     private static final Pattern REPEAT = Pattern.compile("^«([^»]+)» я только что сделал");
 
@@ -61,11 +64,25 @@ final class CompanionStepReport {
      */
     static String whole(List<PlannedAction> actions, String report, String line) {
         var cut = DUG.matcher(line);
-        if (!cut.find() || cut.group(2) == null) return line;
+        if (!cut.find() || cut.group(2) == null) return wholeBulk(actions, report, line);
         String thing = thing(cut.toMatchResult());
         var steps = actions.stream().filter(step -> thing.equals(thing(step))).toList();
         int got = dug(report, thing), wanted = steps.stream().mapToInt(PlannedAction::count).sum();
         return steps.size() < 2 || got >= wanted ? line : line.substring(0, cut.start(1)) + got + " из " + wanted + line.substring(cut.end(2));
+    }
+
+    /** The same for stone, sand and gravel, dug in steps of 64: each step before the one that fell short gave the count asked of it. */
+    private static String wholeBulk(List<PlannedAction> actions, String report, String line) {
+        var cut = BULK_CUT.matcher(line);
+        var failed = actions.stream().filter(step -> "gather_loose".equals(step.type()) ? line.contains("блоков " + CompanionDialogue.looseGenitive(step))
+                : "gather_stone".equals(step.type()) && line.contains("камн")).findFirst().orElse(null);
+        if (failed == null || !cut.find()) return line;
+        String loose = "gather_loose".equals(failed.type()) ? "Добыча " + CompanionDialogue.looseGenitive(failed) + " завершена" : null;
+        long finished = report.lines().filter(step -> loose != null ? step.contains(loose) : STONE_DONE.matcher(step).find()).count();
+        int[] counts = actions.stream().filter(step -> failed.type().equals(step.type()) && Objects.equals(failed.item(), step.item())).mapToInt(PlannedAction::count).toArray();
+        if (counts.length < 2 || finished >= counts.length) return line;
+        int got = Integer.parseInt(cut.group(1)) + Arrays.stream(counts).limit(finished).sum();
+        return line.substring(0, cut.start(1)) + got + " из " + Arrays.stream(counts).sum() + line.substring(cut.end(2));
     }
 
     /** «Накопал железа: 5 блоков руды»: what the order's other kinds gave before {@code failed} fell short; empty when there is none. */
