@@ -11,8 +11,8 @@ import java.util.stream.Stream;
  * other phrase goes as it did. The phrase is its parts between stops, «а», «но», «только», «кроме», each written in signs: a capital
  * for a thing, «*» for «всё», «!» for the order, «&» for «и». ORDER: {@code ORDER ALL THING (and ALL? THING)*} in one of five word
  * orders, then exceptions, each a part of its own. A list goes on over commas only, and a part with no order or exception in it
- * stands as said, with no filler. BAN: «не VERB [N] X», «X не VERB», nothing else. The caller gives the verbs, the things, the
- * fillers and the line.
+ * stands as said, with no filler. BAN: «не VERB [N] X», «X не VERB», nothing else, with no comma or sentence end but before the
+ * number. The caller gives the verbs, the things, the fillers and the line.
  */
 final class CompanionWholeWork {
     /** {@code named}: the ways it is said. {@code planned}: the items of a plan's step a ban of it covers. {@code items}: what «всё» of it takes. */
@@ -22,7 +22,8 @@ final class CompanionWholeWork {
     private static final Pattern ORDER = Pattern.compile("!,{0,2}\\*L|!L\\*|\\*L!|L\\*!|L!\\*".replace("L", "[A-Z](?:[&,]\\*?[A-Z])*"));
     /** «Кроме X», «X не трогай», «X оставь», «X не надо», «не трогай X», «не VERB [N] X». */
     private static final Pattern EXCEPTION = Pattern.compile("%*(?:\\^L|L[-=]|-L|~#?L)".replace("L", LIST));
-    private static final Pattern BAN = Pattern.compile("~(?:,?#?L)?|L,?~".replace("L", LIST));
+    /** Its list goes on over «и» only: «уголь не копай» after «всё железо,» or another sentence may forbid the coal alone. */
+    private static final Pattern BAN = Pattern.compile("~(?:(?:,?#)?L)?|L~".replace("L", "\\*?[A-Z](?:&\\*?[A-Z])*"));
     /** Brackets, quotes, a colon, a dash on its own: they change how a phrase reads, so it is not this form. */
     private static final Pattern SIGNS = Pattern.compile("[^\\p{L}\\p{N}\\s,.!?;-]|(?<!\\p{L})-|-(?!\\p{L})");
     private static final Pattern BREAKS = Pattern.compile("(?<![\\p{L}\\p{N}])(?<!(?:а|но) )(?=(?:а|но|только|кроме)(?![\\p{L}\\p{N}]))");
@@ -88,7 +89,7 @@ final class CompanionWholeWork {
     /** The plan without the steps of this work a ban covers, all of them when it names nothing; any other phrase keeps the plan. */
     CompanionReply ban(String text, CompanionReply decoded, String type) {
         List<String> parts = read(lower(text), false, polite, "");
-        String said = parts == null ? "" : String.join(",", parts.stream().filter(part -> !part.isEmpty()).toList());
+        String said = parts == null ? "" : String.join(",", parts).replaceAll("^,+|,+$", "");
         if (text.contains("?") || !BAN.matcher(said).matches()) return decoded;
         List<Thing> named = things(said).toList();
         var kept = decoded.actions().stream().filter(step -> !step.type().equals(type) || !named.isEmpty()

@@ -90,15 +90,20 @@ public final class CompanionWorkCommands {
     /** A line of a ban of our own, of either work. */
     static boolean answers(String text) { return SMELT.answers(text) || ORE.answers(text); }
 
+    /** Where diamonds lie or that he sees them. «В шахте» is not one: they are searched for down there. */
+    private static final Pattern IN_SIGHT = Pattern.compile("рядом|поблизости|вокруг|в округе|тут|здесь|видишь|увидишь|видно|со стен|в этой|в пещере|в стене");
+
     /** «Добудь всю руду», understood whole: all of each kind named, without the model; null for any other phrase. */
     static String mineAll(String text, String name) {
         var items = ORE.whole(text, name);
-        // «Добудь все алмазы» stays the long goal of diamonds, down the mine; «все алмазы рядом» is the ore in sight.
-        if (items.isEmpty() || items.equals(java.util.List.of("minecraft:diamond_ore"))
-                && parse(text, name) instanceof PlannedAction goal && "pursue_goal".equals(goal.type())) return null;
+        if (items.isEmpty()) return null;
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        // Diamonds named themselves, not by «руду», are the search of them down the mine, read as before; «все алмазы рядом» is
+        // the ore in sight.
+        if (items.contains("minecraft:diamond_ore") && lower.contains("алмаз") && !IN_SIGHT.matcher(lower).find()) return null;
         // «Всю руду, кроме железа»: gold, diamonds and the like take an iron pickaxe, and he would dig iron for it. In a phrase
         // understood whole, iron said and not taken is iron left out.
-        if (!items.contains("minecraft:iron_ore") && text.toLowerCase(java.util.Locale.ROOT).contains("желез")
+        if (!items.contains("minecraft:iron_ore") && lower.contains("желез")
                 && items.stream().anyMatch(item -> dev.aicompanion.entity.CompanionOre.Kind.of(item).pickaxe == net.minecraft.world.item.Items.IRON_PICKAXE))
             return null;
         return "companion work mine_ore " + PlannedAction.ALL_CARRIED + " " + String.join(",", items);
