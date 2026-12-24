@@ -37,6 +37,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.util.Arrays;
 
@@ -47,6 +49,7 @@ public final class CompanionCameraClientProbe {
     private static KeyMapping key;
     private static int ticks, stage, since, frames;
     private static Vec3 origin, start;
+    private static boolean crosshair;
 
     private CompanionCameraClientProbe() { }
 
@@ -114,6 +117,8 @@ public final class CompanionCameraClientProbe {
             advance();
         // An order by sight is about the glass before him, not the air before the player's own body.
         } else if (stage == 4 && frames >= 8 && CompanionCamera.aimedBlock() instanceof PlannedAction order && "minecraft:glass".equals(order.item())) {
+            check(CompanionCamera.sight().startsWith("eyes:"), "A boat or marker order does not carry the picture");
+            check(crosshair, "No crosshair over his view");
             shot(mc, "companion-view");
             mc.options.keyUp.setDown(true);
             mc.options.keyAttack.setDown(true);
@@ -125,6 +130,7 @@ public final class CompanionCameraClientProbe {
             KeyMapping.click(key.getKey());
             advance();
         } else if (stage == 6 && frames >= 3) {
+            check("auto".equals(CompanionCamera.sight()), "An order still carries his picture");
             shot(mc, "player-view");
             key.setKey(InputConstants.Type.MOUSE.getOrCreate(4));
             KeyMapping.resetMapping();
@@ -163,10 +169,16 @@ public final class CompanionCameraClientProbe {
             server.execute(() -> CompanionEvents.getOwnedCompanion(server.getPlayerList().getPlayer(owner)).discard());
             advance();
         } else if (stage == 15 && frames >= 3) {
-            AICompanionMod.LOGGER.info("CAMERA_CLIENT_PASS: search, toggle, first person, order by sight, motion, input, restore, rebind, disabled, F5, damage, removal");
+            AICompanionMod.LOGGER.info("CAMERA_CLIENT_PASS: search, toggle, first person, order by sight, crosshair, motion, input, restore, rebind, disabled, F5, damage, removal");
             mc.stop();
             advance();
         }
+    }
+
+    /** Posted only for a layer nobody cancelled; the game draws the cross in the first person alone. */
+    @SubscribeEvent
+    public static void layer(RenderGuiLayerEvent.Post event) {
+        if (ENABLED && event.getName().equals(VanillaGuiLayers.CROSSHAIR)) crosshair = Minecraft.getInstance().options.getCameraType().isFirstPerson();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

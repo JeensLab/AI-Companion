@@ -57,7 +57,7 @@ public final class CompanionCamera {
     }
 
     /** The same picture for an order by sight the server resolves (CompanionOrderSight); «auto» for the player's own look, which the server reads itself. */
-    static String sight() { return watching() ? CompanionOrderSight.of(target).slot() : "auto"; }
+    public static String sight() { return watching() ? CompanionOrderSight.of(target).slot() : "auto"; }
 
     static void forgetWorld() {
         restore(Minecraft.getInstance());
@@ -201,8 +201,8 @@ public final class CompanionCamera {
             event.setCanceled(true);
             return;
         }
+        // The crosshair stays: an order by sight takes what is under it, and the game outlines no block for a camera that is not a player.
         if (!layer.equals(VanillaGuiLayers.CROSSHAIR)) return;
-        event.setCanceled(true);
         var mc = Minecraft.getInstance();
         if (mc.options.hideGui) return;
         var gui = event.getGuiGraphics();

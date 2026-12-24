@@ -97,10 +97,12 @@ public final class CompanionBreakBlockTests {
         var plain = CompanionMarkerBoard.addPointed(player, "у камня", "auto");
         h.assertTrue(plain.place() != null && plain.place().x() == own.getX(), "Without his view the marker is not at the player's aim: " + plain.message());
         var far = CompanionMarkerBoard.addPointed(player, "далеко", new CompanionOrderSight(view.eye().add(100, 0, 0), view.yaw(), view.pitch()).slot());
-        h.assertTrue(far.place() == null && far.message().contains("прицел"), "A view from far off him was taken: " + far.message());
+        h.assertTrue(far.place() == null && !far.message().contains("прицел"), "A view from far off him was taken, or the player is told to aim where he cannot: " + far.message());
         h.assertTrue(!rejected("[{\"action\":\"row_boat\",\"item\":\"ride:landmark\"}]")
                 && rejected("[{\"action\":\"row_boat\",\"item\":\"ride:landmark\",\"slot\":\"" + view.slot() + "\"}]"), "A model plan can name a view");
         h.assertTrue(CompanionBlockOrder.aimed(companion, new EntityHitResult(player)) == null, "A creature in the middle was looked through");
+        h.assertTrue(CompanionBlockOrder.noTarget("auto").contains("Наведи прицел") && !CompanionBlockOrder.noTarget(view.slot()).contains("прицел"),
+                "The mouse does not turn his view, and the player is told to aim: " + CompanionBlockOrder.noTarget(view.slot()));
         PlannedAction order = CompanionBlockOrder.aimed(companion, null);
         h.assertTrue(order != null && BlockPos.of(Long.parseLong(order.slot())).equals(his), "Not the block in his view: " + order);
         var plan = runAimed(h, companion, order);

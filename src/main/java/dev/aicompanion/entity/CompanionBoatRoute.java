@@ -128,6 +128,10 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         return hit == null ? null : hit.getLocation();
     }
 
+    static String noLandmark(String slot) {
+        return CompanionOrderSight.missing(slot, "Наведи прицел на ориентир на другом берегу и повтори команду.", "Не нашёл посередине экрана ориентира на другом берегу.");
+    }
+
     /** {@code slot}: the picture the order was given over (CompanionOrderSight), or «auto» for the player's own look. */
     static net.minecraft.world.phys.BlockHitResult aimedBlock(ServerPlayer player, String slot, ClipContext.Fluid fluids) {
         ServerLevel level = player.serverLevel();

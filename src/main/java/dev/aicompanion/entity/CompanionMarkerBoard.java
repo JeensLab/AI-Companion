@@ -158,7 +158,7 @@ public final class CompanionMarkerBoard {
             var companion = CompanionEvents.getOwnedCompanion(player);
             if (companion != null && !companion.markersEnabled()) return new AddResult(null, "Метки на карте выключены.");
             var hit = CompanionBoatRoute.aimedBlock(player, pointed, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY);
-            if (hit == null) return new AddResult(null, "Наведи прицел на воду или точку на берегу.");
+            if (hit == null) return new AddResult(null, CompanionOrderSight.missing(pointed, "Наведи прицел на воду или точку на берегу.", "Не нашёл посередине экрана ни воды, ни берега для метки."));
             pos = hit.getBlockPos();
         }
         CompanionMarkers.Added added = CompanionMarkers.get(server)

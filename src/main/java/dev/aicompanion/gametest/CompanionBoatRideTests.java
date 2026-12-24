@@ -189,6 +189,8 @@ public final class CompanionBoatRideTests {
                 .thenWaitUntil(() -> h.assertTrue(CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
                 .thenExecute(() -> {
                     scene.player.setYRot(-90);
+                    var sky = CompanionBoatCrossing.retarget(scene.player, "ride:landmark", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, -90).slot());
+                    h.assertTrue(sky != null && !sky.success() && sky.message().contains("посередине экрана"), "Over his view of the sky the player is told to aim: " + sky);
                     var aimed = CompanionBoatCrossing.retarget(scene.player, "ride:sight", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, 0).slot());
                     h.assertTrue(aimed != null && aimed.success(), "The course in his view was refused");
                 })

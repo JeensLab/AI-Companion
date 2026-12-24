@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionOrderSight;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
@@ -10,9 +11,14 @@ public final class CompanionBlockOrder {
     public static final String ACTION = "break_target";
     public static final String COMMAND = "companion work " + ACTION + " 1";
     public static final double RANGE = 5;
-    public static final String NO_TARGET = "Наведи прицел на блок не дальше пяти блоков и повтори команду.";
 
     private CompanionBlockOrder() { }
+
+    /** {@code sight}: CompanionCamera.sight() as the words were said. */
+    public static String noTarget(String sight) {
+        return CompanionOrderSight.missing(sight, "Наведи прицел на блок не дальше пяти блоков и повтори команду.",
+                "Посередине экрана нет блока ближе пяти блоков от меня.");
+    }
 
     /** {@code eyes}: whose view is on the screen; {@code hit}: what the game found in the middle of it. */
     public static PlannedAction aimed(Entity eyes, HitResult hit) {

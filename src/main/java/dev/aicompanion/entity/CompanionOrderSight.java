@@ -22,7 +22,12 @@ public record CompanionOrderSight(Vec3 eye, float yaw, float pitch) {
 
     public String slot() { return PREFIX + eye.x + "," + eye.y + "," + eye.z + "," + yaw + "," + pitch; }
 
-    static boolean valid(String slot) { return "auto".equals(slot) || parse(slot) != null; }
+    static boolean valid(String slot) { return "auto".equals(slot) || picture(slot); }
+
+    public static boolean picture(String slot) { return parse(slot) != null; }
+
+    /** The refusal when nothing is in the middle. The mouse does not turn his head, so over his picture the player is not told to aim. */
+    public static String missing(String slot, String byAim, String inPicture) { return picture(slot) ? inPicture : byAim; }
 
     /** The picture of this slot, or null when it holds none. */
     static CompanionOrderSight parse(String slot) {

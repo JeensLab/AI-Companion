@@ -271,7 +271,7 @@ public final class CompanionChatScreen extends Screen {
             if (!OpenRouterConfig.BREAK_TARGET.get()) {
                 addVoiceReply("Копание блока под прицелом выключено в настройках.", trace, CompanionBlockOrder.ACTION, false);
             } else if (aimedBlock == null) {
-                addVoiceReply(CompanionBlockOrder.NO_TARGET, trace, CompanionBlockOrder.ACTION, false);
+                addVoiceReply(CompanionBlockOrder.noTarget(sight), trace, CompanionBlockOrder.ACTION, false);
             } else runLocalActions(List.of(aimedBlock), trace);
             return;
         }

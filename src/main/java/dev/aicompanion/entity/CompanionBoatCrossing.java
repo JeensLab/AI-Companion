@@ -46,7 +46,6 @@ public final class CompanionBoatCrossing {
     private static final String RIDE = "ride:";
     private static final String NO_SEAT = "Нужна пустая двухместная лодка или плот. Оставь лодку у берега или положи её мне в сумку.";
     private static final String NO_WAY = "В этом направлении не нашёл безопасной переправы.";
-    private static final String NO_LANDMARK = "Наведи прицел на ориентир на другом берегу и повтори команду.";
     private static final double REACH = 3;
 
     private final CompanionWork work;
@@ -120,7 +119,7 @@ public final class CompanionBoatCrossing {
         boolean needsPoint = LANDMARK.equals(heading) || "island".equals(heading);
         Vec3 landmark = marker != null ? marker.point() : needsPoint ? CompanionBoatRoute.pointedLandmark(player, cell) : null;
         if (needsPoint && (landmark == null || horizontal(landmark, work.owner.position()) < 3))
-            return CompanionActionResult.blocked(NO_LANDMARK);
+            return CompanionActionResult.blocked(CompanionBoatRoute.noLandmark(cell));
         Vec3 direction = landmark == null ? CompanionCourse.compassVector(heading) : toward(work.owner.position(), landmark);
         Vec3 initialSide = null;
         if (direction == null) {
@@ -217,7 +216,7 @@ public final class CompanionBoatCrossing {
         }
         boolean needsPoint = LANDMARK.equals(aim) || "island".equals(aim);
         Vec3 point = needsPoint ? CompanionBoatRoute.pointedLandmark(player, slot) : null;
-        if (needsPoint && (point == null || horizontal(boat.position(), point) < 3)) return CompanionActionResult.blocked(NO_LANDMARK);
+        if (needsPoint && (point == null || horizontal(boat.position(), point) < 3)) return CompanionActionResult.blocked(CompanionBoatRoute.noLandmark(slot));
         if (CompanionBoatMarker.valid(aim)) {
             var marker = CompanionBoatMarker.resolve(owner, player, aim);
             if (marker.refusal() != null) return marker.refusal();
