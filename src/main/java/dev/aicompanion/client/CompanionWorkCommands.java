@@ -12,6 +12,44 @@ public final class CompanionWorkCommands {
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
+    /** Said for politeness or haste, they change neither an order nor a ban. */
+    private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
+
+    /** What «сплавь всё железо» and «не плавь» are said with (CompanionWholeWork). */
+    static final CompanionWholeWork SMELT = new CompanionWholeWork(
+            "сплавь|переплавь|расплавь|выплавь|плавь|поплавь|пережги|переплавляй|сплавляй|пожарь|зажарь|поджарь|жарь"
+                    // «Закинь всё железо в печку», «поставь жариться всё мясо»: putting into a furnace orders the same.
+                    + "|(?:закинь|кинь|положи|брось|поставь|загрузи|отправь)(?=.* (?:в (?:\\p{L}+ )?(?:печь|печку|печки)|плавиться|жариться) )",
+            "сплавить|переплавить|расплавить|выплавить|плавить|переплавлять|пережечь|пожарить|зажарить|поджарить|жарить",
+            // «Не пережарь», «не сожги» ask for care, they forbid nothing.
+            "\\p{L}*плав(?:ь|ьте|ить|ляй\\p{L}*)|(?:по|под|за)?жар(?:ь|ьте|ить)|жги(?:те)?",
+            "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом"
+                    + "|в (?:(?:большой|своей|ближайшей|доменной) )?(?:печь|печку|печи|печке|печах|печках)|из (?:сумки|инвентаря|рюкзака)"
+                    + "|(?:что|какое|которое|сколько) (?:у тебя(?: есть)?(?: (?:в сумке|в инвентаре))?|есть(?: (?:в сумке|в инвентаре))?|в сумке|в инвентаре)"
+                    + "|у тебя|в сумке|в инвентаре|плавиться|жариться|прямо сейчас|прямо|побыстрее|поскорее|дружище"
+                    + "|без остатка|целиком|полностью|подчистую|до конца|до последнего|в слитки|на слитки|в стекло|в камень"
+                    + "|" + POLITE + "|так|иди|пойди|сходи|быстро|быстренько|медленно|потихоньку|спокойно",
+            POLITE + "|олег",
+            "Новую плавку не начинаю. Если печи ещё заняты мной, скажи «стоп».",
+            java.util.List.of(
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:железо|железа)|желез(?:у|ом|е|к\\p{L}+|як\\p{L}+)", ".*iron.*", "minecraft:raw_iron"),
+                    smelted("(?:(?:сырое|сырого|рудное|рудного) )?(?:золото|золота)|золот(?:у|ом|е|ишк\\p{L}+)", ".*gold.*", "minecraft:raw_gold"),
+                    smelted("(?:(?:сырую|сырой) )?(?:медь|меди)|медью", ".*copper.*", "minecraft:raw_copper"),
+                    smelted("пес(?:ок|ка|ку|ком)", "(red_)?sand|glass", "minecraft:sand"),
+                    smelted("булыжник\\p{L}*", "cobblestone|stone", "minecraft:cobblestone"),
+                    smelted("(?:(?:сырое|сырого) )?(?:мясо|мяса)|мясом", ".*(meat|beef|porkchop|chicken|mutton|rabbit|cod|salmon).*",
+                            dev.aicompanion.entity.CompanionGame.ANY_MEAT)));
+
+    private static CompanionWholeWork.Thing smelted(String named, String planned, String item) {
+        return new CompanionWholeWork.Thing(named, planned, java.util.List.of(item));
+    }
+
+    /** «Сплавь всё железо», understood whole: every stack of it, without the model; null for any other phrase. */
+    static String smeltAll(String text, String name) {
+        var items = SMELT.whole(text, name);
+        return items.isEmpty() ? null : "companion work smelt_items " + PlannedAction.WHOLE_STOCK + " " + String.join(",", items);
+    }
+
     /** Buckets of water fetched at most without the model: a stack of empty buckets. */
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
@@ -124,7 +162,7 @@ public final class CompanionWorkCommands {
         return BREAK_TARGET.matcher(words).matches();
     }
     /** «…и отдай мне», «, дай его мне»: the block is to be handed over after. */
-    private static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
+    static final Pattern BREAK_GIVE = Pattern.compile("(?U)^(.*?)[,\\s]+(?:и\\s+)?(?:отдай|дай|передай|подай)(?:\\s+(?:мне|нам|его|ее|её|их|это|все|всё))*$");
     private static final Pattern BREAK_FILLER = Pattern.compile("(?U)\\b(?:вон|ту|тот|эту|этот|ближайш\\p{L}*|стоящ\\p{L}*|рядом|тут|здесь|пожалуйста|мне|нам|себе)\\b");
     private static final Pattern BREAK_NOUN = Pattern.compile("(?U)\\p{L}+(?: \\p{L}+){0,2}");
     private static final java.util.Set<String> MANY = java.util.Set.of("один", "одну", "одна", "одно", "два", "две", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять",
@@ -172,7 +210,7 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static String plain(String text, String name) {
+    static String plain(String text, String name) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').replace('\u00A0', ' ').trim();
         String address = name == null ? "" : name.toLowerCase(Locale.ROOT).replace('ё', 'е').trim();
         if (!address.isEmpty()) value = value.replaceFirst("^" + Pattern.quote(address) + "[,.! ]+", "");
@@ -499,7 +537,7 @@ public final class CompanionWorkCommands {
             if (said.count() <= 0) return new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, raw);
             return said.count() <= 64 ? new PlannedAction("smelt_items", 0, said.count(), raw) : null;
         }
-        if (value.matches("^(?:сделай|скрафти|создай)(?: мне| нам| себе)? каменную кирку$")) return new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe");
+        if (value.matches("^(?:сделай|скрафти|создай)(?: нам| себе)? каменную кирку$")) return new PlannedAction("craft_item", 0, 1, "minecraft:stone_pickaxe");
         // «Сделай кровать» (BEDCR): got by the chain from the bag, of the colour of the bag's wool (CompanionBeds).
         if (value.matches("^(?:сделай|скрафти|создай)(?: мне| нам| себе)? кровать$")) return new PlannedAction("obtain_item", 0, 1, dev.aicompanion.entity.CompanionBeds.ANY);
         var iron = Pattern.compile("^(?:сделай|скрафти|создай)(?: себе)? (железную кирку|железный топор|железный меч|железную лопату|железную мотыгу)$").matcher(value);
