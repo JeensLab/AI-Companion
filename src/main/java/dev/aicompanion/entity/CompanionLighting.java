@@ -126,6 +126,8 @@ public final class CompanionLighting {
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos)
                     || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos) || lost.contains(pos)) continue;
             if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos)) continue;
+            // The plank house and the foundation have no plan on the board. The house keeps its ground also while it is left unfinished.
+            if (owner.work.house.blocksLeft() && owner.work.house.holds(pos) || owner.work.foundation.holds(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;
             var hit = level.clip(new ClipContext(owner.getEyePosition(), pos.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS) return pos.immutable();
