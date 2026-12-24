@@ -37,7 +37,7 @@ public final class CompanionChatScreen extends Screen {
     private static DiscussedDeaths discussedDeaths;
     private static long deathConversationTurn;
     private EditBox input;
-    private int scrollOffset;
+    private int scrollOffset, ticks;
 
     public CompanionChatScreen() {
         super(Component.literal(companionName()));
@@ -63,6 +63,10 @@ public final class CompanionChatScreen extends Screen {
                 .build());
         setInitialFocus(input);
     }
+
+    @Override public void tick() { if (++ticks % 10 == 0) CompanionNavigation.refreshInventoryTab(this); }
+
+    boolean typing() { return input != null && !input.getValue().isBlank(); }
 
     private void sendMessage() {
         String text = input.getValue().trim();
@@ -1199,9 +1203,17 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
+    /** A clicked button takes the focus after its press; the next letters are for the field, as in the normal chat. */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean taken = super.mouseClicked(mouseX, mouseY, button);
+        setFocused(input);
+        return taken;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             sendMessage();
             return true;
         }
