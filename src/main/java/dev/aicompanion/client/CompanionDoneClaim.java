@@ -20,19 +20,29 @@ final class CompanionDoneClaim {
     /** {@code made}: the thing itself may be said to be ready; «еда готова» to «дай еды» is no claim that he gave it. */
     private record Deed(Pattern order, Pattern done, boolean made, String verbs) { }
 
+    /**
+     * What a thing may be like. A closed list: by its ending «дмитрий», «другой» or «зимой» is an adjective too. No word that
+     * serves as a nickname («серый», «малой», «старый»).
+     */
+    private static final String LIKE = "(?:сыр|жаренн?|печен|варен|гнил|свеж|вкусн|готов|каменн|деревянн|железн|золот|алмазн|кожан|медн|стеклянн"
+            + "|шерстян|обсидианов|изумрудн|дубов|березов|елов|нов|люб|всяк|больш)(?:ый|ий|ой|ая|яя|ое|ее|ую|юю|ые|ие|ых|их)";
+    private static final String OWN = "это|эту|этот|эти|его|ее|их|свою|свой|свои|мою|мой|мои|" + LIKE;
     /** Words that may stand between the verb and the thing: «дай мне две сырые …»; any other word («список», «волку») makes it another request. */
-    private static final String FILLERS = "мне|нам|тебе|пожалуйста|ка|это|эту|этот|эти|его|ее|их|свою|свой|свои|мою|мой|мои|еще|немного|чуть|пару|все|всю|весь|хоть|какую|какой|нибудь"
-            + "|один|одну|одно|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|[а-я]+надцать|[а-я]+дцать|сорок|\\d+|[а-я]{2,}(?:ый|ий|ой|ая|яя|ое|ее|ую|юю|ые|ие|ых|их)";
+    private static final String FILLERS = "мне|нам|тебе|пожалуйста|ка|еще|немного|чуть|пару|все|всю|весь|хоть|какую|какой|нибудь|" + OWN
+            + "|один|одну|одно|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|[а-я]+надцать|[а-я]+дцать|сорок|\\d+";
     private static final String FILLER = "(?:" + FILLERS + "|себе|сюда|под ноги|в ней|в нем|в печи|в печке)";
     /** Kinds of things; the words of one kind answer for each other («мясо» — «курица»). The last line is anything at all. */
     private static final List<Pattern> KINDS = kinds("печ[ьик]", "верстак", "сундук|сундуч", "бочк", "кроват", "факел", "ведр|ведер", "лодк", "двер", "лестниц", "забор",
-            "меч(?![а-я]*т)", "кирк|кирок", "топор", "лопат", "мотыг", "удочк", "стрел(?!я)", "лук(?:а|ом|и)?(?![а-я])", "щит", "брон[юяие]", "шлем", "нагрудник", "понож", "ботин", "инструмент|снаряж",
-            "ед[уыа](?![а-я])|мяс|плот[ьи]|гнилуш|курятин|куриц|курочк|говядин|баранин|свинин", "хлеб", "яблок", "рыб",
-            "дерев(?!н)|древесин|бревн|бревен", "доск|досок", "палк|палок", "камен|камн|булыж", "земл", "глин", "песок|песк", "грави", "стекл", "шерст", "кож[аиу]", "нит[ьи]|нитк", "кост[ьи]", "порох",
-            "желез|руд[ауы]|слит", "золот", "мед[ьи](?![а-я])", "угол|угл[яюе]", "алмаз", "изумруд", "лазурит", "редстоун", "обсидиан", "мешок|мешк", "семен|семян", "книг", "динамит|тнт",
+            "меч(?![а-я]*т)", "кирк|кирок", "топор", "лопат", "мотыг", "удочк", "стрел(?!я)", "лук(?:ом|и)?(?![а-я])", "щит", "брон[юяие]", "шлем", "нагрудник", "понож", "ботин", "инструмент|снаряж(?:ени)?",
+            "ед[уыа](?![а-я])|мяс|плот(?:ь|ью|и)(?![а-я])|гнилуш|курятин|куриц|курочк|говядин|баранин|свинин", "хлеб", "яблок", "рыб",
+            "дерев(?!н)|древесин|бревн|бревен", "доск|досок", "палк|палок", "камен|камн|булыж(?:ник)?", "земл", "глин", "песок|песк", "грави", "стекл", "шерст", "кож[аиу]", "нит(?:ь|ью|и)(?![а-я])|нитк", "кост(?:ь|ью|и|ей|ями)(?![а-я])", "порох",
+            "желез|руд[ауы]|слит", "золот", "мед(?:ь|ью|и)(?![а-я])", "угол|угл[яюе]", "алмаз", "изумруд", "лазурит", "редстоун", "обсидиан", "мешок|мешк", "семен(?:а|ам|ами|ах)(?![а-я])|семян", "книг", "динамит|тнт",
             "предмет|вещ|блок|ресурс|лут(?![а-я])|мусор");
     private static final int ANY = KINDS.size() - 1;
-    private static final String THING = "(?:" + String.join("|", KINDS.stream().map(Pattern::pattern).toList()) + ")[а-я]*";
+    /** Closed too: «рыбак», «мясник», «каменщик», «костик» start like a thing and are somebody. «Лука» and «Семен» are names, so not above. */
+    private static final String ENDING = "а|я|о|е|ы|и|у|ю|ь|й|ой|ей|ом|ем|ью|ья|ьев|ьям|ьями|ов|ев|ам|ям|ами|ями|ах|ях|м"
+            + "|ок|ек|ка|ки|ку|ке|ко|кой|ков|кам|ками|ик|ики|ушек|ушка|ушку|ушки";
+    private static final String THING = "(?:" + String.join("|", KINDS.stream().map(Pattern::pattern).toList()) + ")(?:" + ENDING + ")?(?![а-я])";
     private static final Pattern THING_WORD = Pattern.compile("(?<![а-я])" + THING);
     /** Where it is done, not what: «приготовил в печке», «положил в сундук». */
     private static final Pattern PLACE = Pattern.compile("(?<![а-я])(?:в|во|на|к|у|из|с|со|под|возле|около|для|рядом с) (?:[а-я]+ )?" + THING);
@@ -51,32 +61,36 @@ final class CompanionDoneClaim {
     /** «Мне нужна печь», «нужен верстак» — not «тебе нужна кирка» and not «сколько нужно железа». */
     private static final Pattern NEED = Pattern.compile("(?:мне |нам )?нуж(?:ен|на|но|ны)((?: " + FILLER + ")*) (" + THING + ").*");
 
+    /** A preposition only with its place or thing, cut off before the words are checked: «в восемь», «на ночь» tell when. */
+    private static final Pattern WHERE = Pattern.compile("(?<![а-я])(?:под ноги|с тобой|по одно(?:й|му)|в (?:ней|нем)"
+            + "|(?:в|во|на|из|с|со|под) (?:(?:" + OWN + ") ){0,2}" + THING + ")(?![а-я])");
     /**
      * The only words of a plain order. Any other («шучу», «вечером», «сам найду», «чат пишет») may take it back, put it off or tell of
      * somebody else's: the phrase passes as before. His own name may open the phrase and is cut off before this.
      */
     private static final Pattern ORDERLY = Pattern.compile(FILLERS + "|" + THING + "|" + String.join("|", DEEDS.stream().map(Deed::verbs).toList())
-            + "|нуж(?:ен|на|но|ны)|можешь|сможешь|можно|надо|давай|прошу|плиз|ну|а|и|да|я|быстро|быстрее|срочно|скорее|очень|тогда|теперь|себе|сюда|рядом|тут|здесь"
-            + "|в|во|на|из|по|с|под|ноги|ней|нем|тобой|скуша[а-я]*|поедим|голоден|голодна|голодаю|блин");
+            + "|нуж(?:ен|на|но|ны)|можешь|сможешь|надо|давай|прошу|плиз|ну|а|и|да|я|быстро|быстрее|срочно|скорее|очень|тогда|теперь|себе|сюда|рядом|тут|здесь"
+            + "|скушаем|поедим|голоден|голодна|голодаю|голодный|голодная|блин");
     /** «Не, дай хлеба», «хватит болтать, дай кирку», «ты не дал хлеб, дай хлеба»: a correction or impatience takes nothing back. */
     private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+"
             + "|(?<![а-я])(?:(?:хватит|хорош|кончай) (?:болтать|врать|тупить|тормозить|трындеть|шутить|стоять)|не (?:ври|тупи|тормози|болтай|молчи|гони|стой)"
             + "|(?:(?:ты|мне|нам|ничего|так|же|и) )*не (?:дал|отдал|принес|сделал|создал|поставил|построил)[аи]?)(?![а-я])");
-    /** Anywhere in the phrase: it is taken back, forbidden, a choice («печь или верстак») or somebody's words retold. */
-    private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
+    /** Anywhere in the phrase: it is taken back, forbidden, a choice, somebody's words retold; «Кость,» set off is Костя, no bone. */
+    private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?:^|,)\\s*кость\\s*(?:[,!.]|$)|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
             + "|(?:мне|нам|ему|ей|им) надо(?![а-я])|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
             // Put off by a word that looks like an adjective: «позднее», «на будущее», «на выходных».
             + "|(?:(?:по)?позднее|будущ|выходн)[а-я]*"
             + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|скаж|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
     /** With «?» these ask whether it has to be done («мне нужна печь?»); «можешь сделать печь?» is still an order. */
-    private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны)|можно)(?![а-я])");
+    private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны))(?![а-я])");
     /** A reply with any of these explains why not: nothing in it is a claim. */
     private static final Pattern REFUSAL = Pattern.compile("(?<![а-я])(?:нет|нету|нечего|нечем|некуда|негде|не (?:хвата|могу|смог|умею|буду|дам|отдам|получ|наш|вижу|пойду)[а-я]*|пуст[оаы]?|кончил[а-я]*|закончил[а-я]*|сломал[а-я]*|остал[а-я]*|жалко)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
     private static final Pattern NOT_NOW = Pattern.compile("(?<![а-я])(?:не|ни|уже|вчера|утром|вечером|ночью|днем|раньше|давно|тогда|прошл[а-я]+|последн[а-я]+|назад|всю|весь|почти|скоро|будет|ты|вы|сам|сама|меня|раз|если|когда|бы|пока|потом|чтобы|карман)(?![а-я])");
 
     /** Beside the done verb only these: «рыбу коту отдал», «ферму построил», «себе сделал» tell of something else by a word not listed. */
-    private static final Pattern PLAIN = Pattern.compile("я|мы|тут|там|здесь|вот|да|ну|на|окей|ок|ладно|только|что|сейчас|рядом|уж|" + FILLERS + "|" + THING);
+    private static final Pattern PLAIN = Pattern.compile("я|мы|тут|там|здесь|вот|да|ну|на|окей|ок|ладно|только|что|сейчас|рядом|уж|" + FILLERS
+            + "|[а-я]{2,}(?:ый|ий|ой|ая|яя|ое|ее|ую|юю|ые|ие|ых|их)|" + THING);
     /** Longer texts are no plain order and no plain claim; a cap also keeps the patterns shallow. */
     private static final int LONGEST = 1000;
 
@@ -109,7 +123,7 @@ final class CompanionDoneClaim {
         if (kept.contains(":") || NO_ORDER.matcher(kept).find() || order.matches(OpenRouterClient.PUT_OFF_PROMISE)
                 || order.contains("?") && WHETHER.matcher(order).find()) return true;
         // Every letter counts here: «дай Steve хлеба» names somebody else.
-        for (String word : kept.replaceAll("[^\\p{L}0-9]+", " ").trim().split(" "))
+        for (String word : WHERE.matcher(kept.replaceAll("[^\\p{L}0-9]+", " ")).replaceAll(" ").trim().split(" +"))
             if (!ORDERLY.matcher(word).matches()) return true;
         return false;
     }
@@ -165,7 +179,7 @@ final class CompanionDoneClaim {
     }
 
     private static Deed deed(String order, String asked, String done) {
-        String verb = "(?:(?:" + order + ")|(?:можешь|сможешь|можно|надо|давай|прошу) (?:" + FILLER + " ){0,2}(?:" + asked + "))";
+        String verb = "(?:(?:" + order + ")|(?:можешь|сможешь|надо|давай|прошу) (?:" + FILLER + " ){0,2}(?:" + asked + "))";
         // Two words may stand before it («саня ну дай кирку»), but no «не»; or the thing itself does («курятину пожарь нам»).
         return new Deed(Pattern.compile("(?:(?!не )[а-я]+ ){0,2}?" + verb + "(?: " + FILLER + ")*(?: (?<after>" + THING + ").*)?"
                 + "|(?:" + FILLER + " ){0,2}(?<before>" + THING + ") " + verb + "(?: " + FILLER + ")*"),

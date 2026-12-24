@@ -144,6 +144,45 @@ public final class CompanionDoneClaimTests {
         h.succeed();
     }
 
+    /** Found by the fourth review: an open adjective ending and an open noun tail let another name or recipient through. */
+    @GameTest(template = "empty")
+    public static void anotherNameOrRecipientIsNoWordOfAnOrder(GameTestHelper h) {
+        passes(h, new String[] {"Дмитрий, дай мне хлеба", "Юрий дай мне хлеба", "Василий, дай хлеба", "Валерий, дай мне хлеба",
+                "Виталий, дай мне хлеба", "Дай мне хлеба, Дмитрий", "Юрий, мне нужен хлеб", "Костик, дай мне хлеба", "Дай Костику хлеба",
+                "Лука, дай хлеба", "Серый, дай мне хлеба", "Кость, дай хлеба", "Дай хлеба, Кость", "Семён, дай хлеба",
+                "Дай рыбаку хлеба", "Дай хлеба рыбаку", "Дай каменщику хлеба", "Дай медику хлеба", "Дай другой хлеб", "Дай голодной хлеба"},
+                "Готово, запомнил.", new String[][] {{"Григорий дай мне кирку", "Вот тебе кирка."}, {"Евгений, приготовь мясо", "Готово."},
+                {"Отдай рыбаку рыбу", "Рыбу отдал."}, {"Отдай мяснику мясо", "Мясо отдал."}});
+    }
+
+    /** Found by the fourth review: «в восемь», «зимой» put the order off; a preposition belongs to a place or a thing only. */
+    @GameTest(template = "empty")
+    public static void anHourOrASeasonPutsTheOrderOff(GameTestHelper h) {
+        passes(h, new String[] {"В десять дай мне хлеба", "Дай мне хлеба в десять", "В семь дай мне хлеба", "В восемь дай мне хлеба",
+                "Дай мне хлеба в восемь", "Дай мне хлеба в 8", "Дай мне хлеба в 20", "Дай мне в восемь хлеба", "Приготовь мясо в семь",
+                "Зимой дай мне хлеба", "Весной дай мне хлеба", "Дай мне хлеба зимой", "Мне нужен хлеб зимой", "Дай мне хлеба на ночь"},
+                "Готово, запомнил.", new String[][] {{"Дай мне кирку весной", "Вот тебе кирка."}});
+    }
+
+    /** Found by the fourth review: voice input drops «?», so «можно» is a question or a thought and no order. */
+    @GameTest(template = "empty")
+    public static void mozhnoWithoutAQuestionMarkOrdersNothing(GameTestHelper h) {
+        passes(h, new String[] {"можно дать тебе хлеба"}, "Готово, запомнил.", new String[][] {{"из камня можно сделать печь", "Печь сделал."}});
+    }
+
+    /** The closed lists still hold the usual words of an order: what the thing is like, where it goes, how many. */
+    @GameTest(template = "empty")
+    public static void ordersWithDescribingWordsStillCount(GameTestHelper h) {
+        String[][] claims = {{"Дай мне новую железную кирку", "Вот тебе кирка."}, {"Приготовь сырое мясо в печи", "Готово."},
+                {"Положи всякий мусор в мой большой сундук", "Положил."}, {"Дай мне 8 хлеба", "Вот тебе хлеб."},
+                {"Дай мне кость", "Вот тебе кость."}, {"Дай мне рыбки", "Вот тебе рыбка."}, {"Дай хлебушек", "Держи!"},
+                {"Дай булыжников", "Держи!"}, {"Дай снаряжение", "Держи!"}, {"Дай гравий", "Вот тебе гравий."}, {"Добудь уголь", "Накопал угля."},
+                {"Сделай деревянный меч", "Меч я сделал."}, {"Дай мне еды, я голодный", "Держи!"}, {"Переплавь железную руду в печке", "Готово."},
+                {"Дай мне рыбу, по одной", "Вот тебе рыба."}};
+        for (String[] pair : claims) h.assertTrue(retried(pair[0], pair[1]), "Passed as done: «" + pair[0] + "» → «" + pair[1] + "»");
+        h.succeed();
+    }
+
     /** Found by the second review: a reply or a phrase of punctuation alone threw on an empty split. */
     @GameTest(template = "empty")
     public static void punctuationAloneDoesNotThrow(GameTestHelper h) {
@@ -161,6 +200,15 @@ public final class CompanionDoneClaimTests {
     public static void aClaimWithItsPlanPasses(GameTestHelper h) {
         var plan = new CompanionReply("Вот тебе кирка.", List.of(new PlannedAction("give_items", 0, 1, "minecraft:stone_pickaxe")));
         h.assertTrue(!OpenRouterClient.promiseWithoutPlan("дай мне кирку", false, plan, "Олег"), "A claim with its plan was asked again");
+        h.succeed();
+    }
+
+    /** Every order with the one reply, and each pair: none is asked again; all the wrong ones are named at once. */
+    private static void passes(GameTestHelper h, String[] orders, String reply, String[][] pairs) {
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String order : orders) if (retried(order, reply)) wrong.add(order);
+        for (String[] pair : pairs) if (retried(pair[0], pair[1])) wrong.add(pair[0]);
+        h.assertTrue(wrong.isEmpty(), "Taken for an order: " + String.join("; ", wrong));
         h.succeed();
     }
 
