@@ -83,6 +83,44 @@ public final class CompanionOtherAccountTests {
     }
 
     /**
+     * The world was already opened under the new account when he could not go over yet: he stood there, obeyed nobody, and talked. What he was
+     * told then is added to what he knew, the friendship is the old one, and a late answer about those lines takes no line out of the journal.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void whatHeWasToldBeforeHeWentOverIsAddedToWhatHeKnew(GameTestHelper h) {
+        var bonds = CompanionBonds.get(h.getLevel().getServer());
+        UUID former = UUID.randomUUID();
+        ServerPlayer player = CompanionLostTests.owner(h);
+        UUID now = player.getUUID();
+        CompanionEntity companion = registered(h, player, former);
+        bonds.rescued(former, 0);
+        bonds.setCallMe(former, "Петрович");
+        bonds.addLike(former, "рыбалка");
+        bonds.remember(former, CompanionMemory.PLAYER_FACT, "Строит башню у реки");
+        bonds.recordTalk(former, true, "Завтра пойдём в шахту");
+        bonds.happened(former, "gift", "Товарищ положил мне в сумку хлеб.", 1, CompanionHappenings.Importance.NORMAL);
+        bonds.setCallMe(now, "Капитан");
+        bonds.addLike(now, "пироги");
+        bonds.addDislike(now, "гроза");
+        bonds.remember(now, CompanionMemory.PLAYER_FACT, "Сменил имя");
+        bonds.recordTalk(now, true, "Почему ты меня не слушаешься");
+        bonds.recordTalk(now, false, "Я тебя слышу");
+        bonds.adapt(now, java.util.Map.of(), java.util.List.of("Интересно, кто жил здесь до нас"));
+        bonds.happened(now, "player_death", "Товарищ погиб.", 2, CompanionHappenings.Importance.HIGH);
+        long asked = bonds.pendingEnd(now);
+
+        CompanionOtherAccount.settle(player, companion.getUUID(), true);
+        bonds.ackPending(now, asked);
+        var memory = bonds.memory(now);
+        h.assertTrue(memory.likes().equals(java.util.List.of("рыбалка", "пироги")) && memory.entries().size() == 2, "He has forgotten one of the two: " + memory.likes() + " " + memory.entries());
+        h.assertTrue(bonds.bond(now).score() == CompanionBond.BASE + CompanionBond.RESCUE_POINTS, "The friendship is gone: " + bonds.bond(now).score());
+        h.assertTrue(memory.callMe().equals("Капитан") && memory.dislikes().contains("гроза") && memory.soul().ownTopics().size() == 1, "What he was told last is lost: " + memory.callMe());
+        h.assertTrue(memory.pendingTalk().size() == 3 && memory.recentTalk().size() == 3, "Lines of the talk are lost: " + memory.pendingTalk());
+        h.assertTrue(bonds.happenings(now).all().size() == 2, "What has happened is lost: " + bonds.happenings(now).all());
+        h.succeed();
+    }
+
+    /**
      * The former player is in the game as a guest: his file has the same registration. The companion of the world's own player is never
      * given to him, and he is not left without any: he gets a new one.
      */
@@ -135,6 +173,8 @@ public final class CompanionOtherAccountTests {
         spots.died(now, level.dimension(), h.absolutePos(BASE), 100, 1);
         spots.died(old, level.dimension(), h.absolutePos(OTHER_BASE), 100, 1);
         CompanionBonds.get(server).addLike(now, "рыбалка");
+        CompanionBonds.get(server).sharedDeed(now, 0); // with the one he had here; the friendship has faded since
+        CompanionBonds.get(server).advanceBond(now, 5);
         CompanionBonds.get(server).addLike(old, "шахта");
 
         CompanionOtherAccount.settle(player, companion.getUUID(), true);
