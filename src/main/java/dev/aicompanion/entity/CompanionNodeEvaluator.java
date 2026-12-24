@@ -107,6 +107,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         var state = currentContext.level().getBlockState(new net.minecraft.core.BlockPos(x, y, z));
         return state.is(net.minecraft.tags.BlockTags.CLIMBABLE) && !state.is(net.minecraft.world.level.block.Blocks.SCAFFOLDING);
     }
+    /**
+     * An open hatch in the floor of the cell, or in the cell itself, with nothing to stand on right under it: a hole. The game calls the cell of any
+     * trapdoor and the one over it safe, open or shut, and takes the top of an open plate for the floor: he walked in and fell (ticket 191, point 14).
+     * Not a hatch laid over the top of a ladder: he takes hold of it and climbs back out. ponytail: over a ladder that ends under a hatch in the
+     * floor he goes round too, as no move of his goes through a hatch. Upgrade: that move (up, down and by hand), and the ladder is no hole then.
+     */
+    boolean openHatchOverHole(int x, int y, int z) {
+        boolean inTheCell = openHatch(x, y, z);
+        if (!inTheCell && !openHatch(x, y - 1, z) || inTheCell && climbableAt(x, y - 1, z)) return false;
+        var under = new net.minecraft.core.BlockPos(x, inTheCell ? y - 1 : y - 2, z);
+        return !currentContext.level().getBlockState(under).isFaceSturdy(currentContext.level(), under, net.minecraft.core.Direction.UP);
+    }
+    private boolean openHatch(int x, int y, int z) {
+        var state = currentContext.level().getBlockState(new net.minecraft.core.BlockPos(x, y, z));
+        return state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock && state.getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN);
+    }
     /** A cell as a way lands on it from a fall of two blocks or more: a node of its own beside the plain one (CompanionMoves.fall). */
     static final class Landing extends Node {
         Landing(int x, int y, int z) { super(x, y, z); }
