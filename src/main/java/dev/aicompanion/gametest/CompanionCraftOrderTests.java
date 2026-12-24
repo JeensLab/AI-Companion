@@ -33,7 +33,7 @@ public final class CompanionCraftOrderTests {
     private static final Map<String, String> RU = Map.ofEntries(Map.entry("bucket", "Ведро"), Map.entry("water_bucket", "Ведро воды"),
             Map.entry("furnace", "Печь"), Map.entry("torch", "Факел"), Map.entry("stick", "Палка"), Map.entry("chest", "Сундук"),
             Map.entry("crafting_table", "Верстак"), Map.entry("compass", "Компас"), Map.entry("composter", "Компостница"),
-            Map.entry("stone_sword", "Каменный меч"), Map.entry("stone_pickaxe", "Каменная кирка"), Map.entry("iron_pickaxe", "Железная кирка"),
+            Map.entry("stone_sword", "Каменный меч"), Map.entry("wooden_axe", "Деревянный топор"), Map.entry("stone_pickaxe", "Каменная кирка"), Map.entry("iron_pickaxe", "Железная кирка"),
             Map.entry("oak_door", "Дубовая дверь"), Map.entry("spruce_door", "Еловая дверь"), Map.entry("oak_planks", "Дубовые доски"),
             Map.entry("glass", "Стекло"), Map.entry("saddle", "Седло"), Map.entry("brick", "Кирпич"), Map.entry("bricks", "Кирпичи"),
             Map.entry("stonecutter", "Камнерез"), Map.entry("bow", "Лук"), Map.entry("obsidian", "Обсидиан"),
@@ -352,6 +352,52 @@ public final class CompanionCraftOrderTests {
             h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
             check(h, s, Items.BREAD, 1, 1, plan.join().report());
         });
+    }
+
+    /** Wounded and with no other food: the loaf made for the player is not his meal on the way (review of 24.12). */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void theLoafMadeForThePlayerIsNotHisMeal(GameTestHelper h) { bread(h, "сделай мне хлеб", 1); }
+
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void theLoavesMadeForThePlayerAreNotHisMeal(GameTestHelper h) { bread(h, "сделай мне 3 хлеба", 3); }
+
+    private static void bread(GameTestHelper h, String phrase, int loaves) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.WHEAT, loaves * 3));
+        for (int x = 0; x < 30; x++) for (int z = 0; z < 30; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        BlockPos far = h.absolutePos(new BlockPos(28, 1, 28));
+        s.owner().teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        s.c().setHealth(s.c().getMaxHealth() - 6);
+        ends(h, s, Items.BREAD, 0, loaves, play(h, s.c(), CompanionLocalCommands.actions(route(phrase)), () -> false));
+    }
+
+    /** The axe he makes for himself to fell the tree for the ordered one is his. */
+    @GameTest(template = "large_search", timeoutTicks = 3600)
+    public static void theAxeHeMakesToFellTheTreeStaysHis(GameTestHelper h) {
+        Scene s = scene(h, TABLE);
+        for (int x : new int[]{10, 12}) {
+            for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, 10), Blocks.OAK_LOG);
+            for (BlockPos leaf : BlockPos.betweenClosed(new BlockPos(x - 1, 5, 9), new BlockPos(x + 1, 6, 11)))
+                if (h.getBlockState(leaf).isAir()) h.setBlock(leaf, Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 1));
+        }
+        ends(h, s, Items.WOODEN_AXE, 1, 1, play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне деревянный топор")), () -> false));
+    }
+
+    /** «2 ведра» with an empty one lying near: one is picked up, one made, and both are the player's. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aBucketPickedUpForTheNumberSaidIsHandedOverToo(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 3));
+        h.spawnItem(Items.BUCKET, 9.5F, 1, 9.5F);
+        ends(h, s, Items.BUCKET, 0, 2, play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне 2 ведра")), () -> false));
+    }
+
+    /** «Стой», then a sword for himself, then the player's order again: that in his bag was the player's, so he made his own. */
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void aSwordForHimselfInThePauseIsMade(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+        ends(h, s, Items.IRON_SWORD, 1, 1, play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне железный меч")), () -> count(s.c(), Items.IRON_SWORD) >= 1).thenCompose(stopped -> {
+            s.c().deferPlan(stopped.rest(), s.c().planDeferToken());
+            return play(h, s.c(), CompanionLocalCommands.actions(route("сделай себе железный меч")), () -> false);
+        }).thenCompose(own -> play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне железный меч")), () -> false)));
     }
 
     /** Not only the single things: the bucket that did not reach the player is handed over, and no iron is sought for another. */

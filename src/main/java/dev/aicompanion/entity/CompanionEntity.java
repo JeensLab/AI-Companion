@@ -1006,7 +1006,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (level().getGameTime() - at > REPEAT_WINDOW) return null;
         boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
         for (ItemStack stack : companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
+        if (!carried || forPlayer.kept(itemId) >= carriedCount(itemId)) return null;
         return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
                 + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }

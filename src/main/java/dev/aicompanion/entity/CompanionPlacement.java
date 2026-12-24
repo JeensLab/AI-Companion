@@ -64,7 +64,7 @@ final class CompanionPlacement {
     /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return walksToBench(atBench) ? null : craftItemResult(requestedItemId, requestedCount, atBench);
+        return walksToBench(atBench) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
     }
 
     /**

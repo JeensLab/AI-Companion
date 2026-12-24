@@ -536,8 +536,8 @@ public final class CompanionEvents {
             // Handed over physically: walked to the player and tossed at their feet, never put into their inventory.
             case "give_wood" -> companion.startWork("give_items", "logs", 64);
             case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> {
-                // Of a craft by name only what it made goes, however many were said: his own named one does not make up for a burnt one.
-                int most = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot) ? Math.min(count, companion.leftForPlayer(item, count)) : count;
+                // Of a craft by name only what the order brought goes, however many were said: his own named one does not make up for a burnt one.
+                int most = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot) ? companion.forPlayer.ofNamed(item, count) : count;
                 yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, item, most);
             }
             case "smelt_items" -> companion.startWork("smelt_items", item, count);

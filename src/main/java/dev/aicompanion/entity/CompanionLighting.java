@@ -92,7 +92,8 @@ public final class CompanionLighting {
     private int torches() {
         int count = 0;
         for (int slot = 0; slot < owner.getContainerSize(); slot++) count += spare(owner.getItem(slot));
-        return count;
+        // Made for the player and not on the way to them yet: a «стой» came between.
+        return Math.min(count, owner.carriedCount("minecraft:torch") - owner.forPlayer.kept("minecraft:torch"));
     }
     /** Torches of the stack that are his to put down: not those he is bringing to the player (CompanionHandOver.reserved). */
     private int spare(ItemStack stack) {
