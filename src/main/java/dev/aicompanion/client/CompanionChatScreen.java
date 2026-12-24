@@ -580,7 +580,8 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(), text)) {
+                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(),
+                        dev.aicompanion.CompanionActivityOfferSession.withoutName(text, companionName()))) {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
