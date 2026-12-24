@@ -123,8 +123,7 @@ public final class CompanionRoute {
             if (!reaches(path, cells, accuracy)) {
                 if (wideFailed.size() > 64) wideFailed.values().removeIf(old -> now - old.at() >= 100);
                 if (wideFailed.size() > 256) wideFailed.clear();
-                // A block changed under it on the way: its failure holds for a second, not five.
-                wideFailed.put(Set.copyOf(cells), new Wide(nav.lastSearchTouched() ? now - 100 + CompanionNavigation.KEEP_TOUCHED : now, nav.lastSearchExhausted()));
+                wideFailed.put(Set.copyOf(cells), new Wide(now, nav.lastSearchExhausted()));
                 // It went on while the short one was not asked: the short one, from here and in the world as it is now, first.
                 if (wideGoing) return new Reach(Kind.NONE, null, null, 0, BUSY);
                 return new Reach(Kind.NONE, null, null, 0, "no route");

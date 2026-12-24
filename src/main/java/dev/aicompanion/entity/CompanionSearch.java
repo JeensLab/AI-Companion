@@ -52,8 +52,6 @@ final class CompanionSearch {
         }
     }
     final Seen seen;
-    /** A block it may have read changed while it was going on: its answer may be of the world before. */
-    boolean touched;
 
     /** A path of this search, told from the game's own (CompanionNavigation leaves it to be walked as it is). */
     static final class Found extends Path {

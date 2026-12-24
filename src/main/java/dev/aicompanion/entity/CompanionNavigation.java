@@ -240,11 +240,13 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
+        // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
+        if (!seen.near(pos) && !seenBefore.near(pos)) {
+            if (pos.closerThan(mob.blockPosition(), followRange(3))) elsewhere++;
+            return super.shouldRecomputePath(pos);
+        }
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
-            // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
-            if (!seen.near(pos) && !seenBefore.near(pos)) { elsewhere++; return super.shouldRecomputePath(pos); }
-            for (CompanionSearch search : searches.values()) search.touched = true;
             changes++;
             searches.values().removeIf(old -> old.state() != CompanionSearch.State.RUNNING);
             explored.clear();
@@ -295,11 +297,6 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     boolean lastSearchExhausted() { return ranOut; }
     /** A finished search that did not arrive is kept (and not repeated) this many ticks; one in progress is dropped after this many. */
     private static final int KEEP = 40, STALE = 80;
-    /** The same for one that had a block change under it while it was going on: a second. */
-    static final int KEEP_TOUCHED = 20;
-    private static int keep(CompanionSearch search) { return search.touched ? KEEP_TOUCHED : KEEP; }
-    boolean lastSearchTouched() { return touched; }
-    private boolean touched;
     /** What a way may dig (CompanionMoves.dig): nothing; natural ground, stone and ore with a tool of his; or only what needs none. */
     private enum Dig { OFF, ALL, SOFT }
     /** {@code plugs}: the blocks the way may lay into narrow lava (CompanionMoves.bridge); 0 for every way but the route's. */
@@ -352,7 +349,6 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (search == null) return null;
         if (search.state() == CompanionSearch.State.RUNNING) return BUSY;
         ranOut = search.state() == CompanionSearch.State.EXHAUSTED && !search.complete();
-        touched = search.touched;
         Path way = search.from(mob.position());
         return way;
     }
@@ -509,7 +505,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private boolean stale(CompanionSearch search, long now) {
         if (search.state() == CompanionSearch.State.RUNNING) return now - search.born > STALE;
         if (search.state() == CompanionSearch.State.FOUND) return true;
-        if (now - search.ended > keep(search)) return true;
+        if (now - search.ended > KEEP) return true;
         if (search.origin.distanceToSqr(mob.position()) <= 9) return false;
         Path way = search.from(mob.position());
         return way == null || way.getNodeCount() < 2;
@@ -520,7 +516,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         Region region = new Region(key.range, key.plugs, key.dig);
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
-        if (now - whole.ended > keep(whole) || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
+        if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
         return whole.answer(key.targets, key.accuracy, now);
     }
 

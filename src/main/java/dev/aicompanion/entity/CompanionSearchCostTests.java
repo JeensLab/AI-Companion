@@ -347,32 +347,6 @@ public final class CompanionSearchCostTests {
         });
     }
 
-    /** The room is opened while the search is still going on, at a cell it has gone over already: the way in is found within a second of its answer, not five. */
-    @GameTest(template = "marathon_far", timeoutTicks = 200)
-    public static void aRoomOpenedBehindASearchGoingOnIsSeenWithinASecond(GameTestHelper h) {
-        box(h, 0, 0, 0, 80, 8, 80, Blocks.AIR);
-        box(h, 0, 1, 0, 80, 1, 80, Blocks.STONE);
-        for (int[] side : new int[][]{{0, 0, 80, 0}, {0, 80, 80, 80}, {0, 0, 0, 80}, {80, 0, 80, 80}}) box(h, side[0], 2, side[1], side[2], 7, side[3], Blocks.BARRIER);
-        BlockPos goal = sealed(h, 40, 2, 40);
-        CompanionEntity c = spawn(h, 34, 2, 42);
-        c.setSearchRadius(64);
-        long[] opened = {-1}, answered = {-1};
-        h.onEachTick(() -> {
-            if (h.getTick() < 20) return;
-            var reach = c.work.route.cells(Set.of(goal), 1);
-            if (opened[0] < 0) {
-                h.assertTrue(reach.busy() || h.getTick() < 24, "The search took no ticks: " + reach.reason());
-                if (CompanionNavigation.meterOf(c).nodes() < 2000) return;
-                box(h, 40, 2, 42, 40, 3, 42, Blocks.AIR);
-                opened[0] = h.getTick();
-                return;
-            }
-            if (reach.found()) { h.succeed(); return; }
-            if (answered[0] < 0 && !reach.busy()) answered[0] = h.getTick();
-            h.assertTrue(answered[0] < 0 || h.getTick() - answered[0] <= 40, "The room opened at " + opened[0] + ", «no way» said at " + answered[0] + " still holds");
-        });
-    }
-
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);
