@@ -19,6 +19,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -93,7 +94,7 @@ public final class CompanionTickCostTests {
         CompanionEntity c = spawn(h);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
         List<BlockPos> ores = new ArrayList<>();
-        for (BlockPos at : List.of(new BlockPos(10, GROUND + 2, 14), new BlockPos(18, GROUND + 2, 14))) { h.setBlock(at, Blocks.DIAMOND_ORE); ores.add(h.absolutePos(at)); }
+        for (BlockPos at : List.of(new BlockPos(10, GROUND + 2, 18), new BlockPos(18, GROUND + 2, 10))) { h.setBlock(at, Blocks.DIAMOND_ORE); ores.add(h.absolutePos(at)); }
         ores.sort(Comparator.comparingInt((BlockPos at) -> at.getZ()).thenComparingInt(at -> at.getX()));
         h.runAfterDelay(2, () -> {
             var ore = new CompanionExpeditionOre(c.work, new CompanionExpeditionDig(c.work));
@@ -129,6 +130,20 @@ public final class CompanionTickCostTests {
         stepped.home = cave.home;
         stepped.cave = cave.cave;
         h.assertTrue(stepped.nextWaypoint(h.getLevel()) != null, "No place to look from though steps lead up");
+        h.succeed();
+    }
+
+    /** A walk that ended at its own limit of 24 blocks says nothing of the other cells: one nearer to the steps still gets up. */
+    @GameTest(template = "tall_tree", timeoutTicks = 20)
+    public static void aFloorTooLongForOneWalkIsNoDeadEnd(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 11; z <= 13; z++) for (int y = 0; y <= 11; y++)
+            h.setBlock(new BlockPos(x, y, z), z != 12 || x == 0 || x == 31 || y < 5 + Math.max(0, x - 27) || y == 11 ? Blocks.STONE : Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 5, 5, 12);
+        Set<BlockPos> dead = new HashSet<>();
+        int up = h.absolutePos(new BlockPos(0, 8, 0)).getY();
+        h.assertTrue(!CompanionMiningNavigation.walksBackUp(c, h.absolutePos(new BlockPos(1, 5, 12)), up, dead), "Setup: the far end sees the steps");
+        h.assertTrue(dead.isEmpty(), "Dead cells of a walk that was cut: " + dead.size());
+        h.assertTrue(CompanionMiningNavigation.walksBackUp(c, h.absolutePos(new BlockPos(12, 5, 12)), up, dead), "No way up from a cell near the steps");
         h.succeed();
     }
 
