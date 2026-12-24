@@ -20,6 +20,8 @@ public final class CompanionAfterStop {
     /** A stop for later or at a place, not for now: «потом остановись», «когда дойдёшь, остановись», «остановись у реки». */
     private static final Pattern LATER = Pattern.compile("(?iuU)^\\s*и\\b|\\b(?:потом|затем|после|там|когда|если|пока)\\b");
     private static final Pattern AT = Pattern.compile("(?iuU)\\p{L}+\\s+(?:у|возле|около|перед|после|через|когда|если|там|где)\\b");
+    /** «Дом потом дострой», «построй дом завтра» are for later; «а потом сделай меч» and «добудь камень потом сделай печь» are not. */
+    private static final Pattern PUT_OFF = Pattern.compile("(?iuU)^(?!(?:а|и)\\s+потом\\b)([^,:—–.!?…;\\n]*?)\\b(?:потом|(?:по)?позже|завтра)\\b([^.!?…;\\n]*)");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\d-]+");
 
     private CompanionAfterStop() { }
@@ -34,6 +36,8 @@ public final class CompanionAfterStop {
         while (next.find()) {
             String stop = text.substring(0, next.end()).strip(), rest = text.substring(next.end()).strip(), order = JOINT.matcher(rest).replaceFirst("");
             if (!CompanionOrderForm.tells(order.split(SENTENCE, 2)[0])) continue;
+            var later = PUT_OFF.matcher(rest);
+            if (later.find() && !(CompanionOrderForm.tells(later.group(1)) && CompanionOrderForm.tells(later.group(2)))) continue;
             String said = CompanionLocalCommands.route(stop, name), after = CompanionLocalCommands.route(rest, name);
             // A «стоп» after the order takes it back: «стоп. Копай. Стоп!».
             if (STOP.equals(after) || !STOP.equals(said) && !(STAY.equals(said) && !STAY.equals(after) && STAY.equals(CompanionLocalCommands.route(text, name)))) continue;
