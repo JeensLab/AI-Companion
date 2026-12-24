@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -79,6 +80,29 @@ public final class CompanionGuardTests {
         });
     }
 
+    /** «Охраняй меня»: a slime is no Monster for the game, yet it beats the player as a zombie does. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aSlimeBesideTheGuardedPlayerIsFought(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setProtecting(true);
+        var slime = slime(h, EntityType.SLIME, 2, 13, 18);
+        h.succeedWhen(() -> h.assertTrue(slime.getLastHurtByMob() == companion, "He guards the player and leaves the slime beside him alone; target=" + companion.getTarget() + " slimeHp=" + slime.getHealth()));
+    }
+
+    /** «Убей монстров»: the smallest magma cube burns the player and is a target of the order, the smallest green slime hurts nobody and is none. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void theHuntOrderTakesTheMagmaCubeNotTheSmallestSlime(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        var cube = slime(h, EntityType.MAGMA_CUBE, 1, 11, 18);
+        var tiny = slime(h, EntityType.SLIME, 1, 20, 12);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!cube.isAlive(), "The magma cube is still alive: " + companion.getLastTaskResult());
+            h.assertTrue(tiny.getHealth() >= tiny.getMaxHealth(), "He went for the smallest slime too");
+        });
+    }
+
     private static CompanionEntity setup(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
@@ -99,6 +123,13 @@ public final class CompanionGuardTests {
         var zombie = h.spawn(EntityType.ZOMBIE, x, 1, z);
         zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
         return zombie;
+    }
+
+    private static <T extends Slime> T slime(GameTestHelper h, EntityType<T> type, int size, int x, int z) {
+        T slime = h.spawn(type, x, 1, z);
+        slime.setSize(size, true);
+        slime.setNoAi(true);
+        return slime;
     }
 
     private static ServerPlayer owner(GameTestHelper h, CompanionEntity companion) {

@@ -390,7 +390,7 @@ public final class OpenRouterClient {
             // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
             return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
-                return retried.actions().isEmpty() ? honest : retried;
+                return retried.actions().isEmpty() && !CompanionWorkCommands.SMELT.answers(retried.text()) ? honest : retried;
             }).exceptionally(error -> {
                 Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                 if (cause instanceof CancellationException cancelled) throw cancelled;
@@ -420,7 +420,7 @@ public final class OpenRouterClient {
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         // Our own question about the amount is not the model's words: it must reach the player.
-        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text())
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text()) && !CompanionWorkCommands.SMELT.answers(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
