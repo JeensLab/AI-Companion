@@ -138,6 +138,14 @@ public final class CompanionRescueBuildsTests {
         getsOut(h, c, chest);
     }
 
+    /** The bottom of a ravine too wide to be walked through, the home on its edge: the player nine higher, he cuts his way up its side. */
+    @GameTest(template = "tall_tree", timeoutTicks = OUT, skyAccess = true)
+    public static void outOfAWideRavineByTheHomeHeStillDigs(GameTestHelper h) {
+        rock(h);
+        box(h, 0, 2, 0, 16, 10, 31, Blocks.AIR);
+        getsOut(h, oleg(h, new BlockPos(12, 2, 15), new BlockPos(20, GROUND, 15)));
+    }
+
     /** Cut short on a step inside the wall, no sky over him and the pit half behind him: he goes on with the next rescue. */
     @GameTest(template = "tall_tree", timeoutTicks = OUT, skyAccess = true)
     public static void cutShortOnTheWayOutHeGoesOn(GameTestHelper h) {

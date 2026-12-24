@@ -126,7 +126,7 @@ final class CompanionClimbToPlayer {
     static boolean wild(ServerLevel level, BlockPos feet, BlockPos goal) {
         BlockPos at = level.getFluidState(feet).isEmpty() ? feet : feet.above();
         if (!CompanionExpeditionRecord.underSky(level, at)) return rim(level, at, false, true, true) >= 0;
-        return rim(level, at, true, true, false) >= 0 || goal.getY() - at.getY() >= RAVINE && !CompanionShaftPlan.builtAround(level, at);
+        return rim(level, at, true, true, false) >= 0 || goal.getY() - at.getY() >= RAVINE && rim(level, at, false, true, true) >= 0;
     }
 
     /**
