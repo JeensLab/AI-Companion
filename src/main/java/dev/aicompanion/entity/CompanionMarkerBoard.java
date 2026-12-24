@@ -112,6 +112,12 @@ public final class CompanionMarkerBoard {
         return moved;
     }
 
+    /** The point typed on the screen, or null while a field is empty or holds a bare «-»: never a zero the player did not type. */
+    public static BlockPos typed(String x, String y, String z) {
+        try { return new BlockPos(Integer.parseInt(x), Integer.parseInt(y), Integer.parseInt(z)); }
+        catch (NumberFormatException empty) { return null; }
+    }
+
     /** Saves a rename and a move together, as the settings screen does: a refused name leaves the point untouched. */
     public static Saved save(ServerPlayer player, UUID markerId, String name, int x, int y, int z) {
         if (player == null) return new Saved(false, false, "Тебя нет на сервере — метку сохранить не удалось.");

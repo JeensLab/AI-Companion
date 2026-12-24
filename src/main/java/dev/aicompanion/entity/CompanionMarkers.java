@@ -99,12 +99,12 @@ public final class CompanionMarkers extends SavedData {
         return null;
     }
 
-    /** The markers a spoken or written name means, in any Russian case form. */
+    /** The markers a spoken or written name means, in any Russian case form; the longer name wins ({@link CompanionMarkerNames#named}). */
     public List<Marker> matching(UUID owner, String said) {
         if (said == null || said.isBlank()) return List.of();
-        List<Marker> found = new ArrayList<>();
-        for (Marker marker : all(owner)) if (CompanionMarkerNames.matches(marker.name(), said)) found.add(marker);
-        return List.copyOf(found);
+        List<Marker> known = all(owner);
+        List<String> named = CompanionMarkerNames.named(known.stream().map(Marker::name).toList(), said);
+        return known.stream().filter(marker -> named.contains(marker.name())).toList();
     }
 
     /** Renames a marker; a name another marker already has is refused, so one name never means two places. */

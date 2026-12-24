@@ -8,6 +8,8 @@ import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionMarkerBoard;
+import dev.aicompanion.entity.CompanionMarkers;
 import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +22,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -450,6 +453,78 @@ public final class CompanionHomeTests {
             try { CompanionPlanCodec.parsePlan(JsonParser.parseString(bad)); } catch (RuntimeException expected) { refused = true; }
             h.assertTrue(refused, "Accepted: " + bad);
         }
+        h.succeed();
+    }
+
+    /** «Запомни, это наш дом» saved a marker «наш дом», and «иди домой» answered «Я ещё не знаю, где наш дом». The model's step is read the same. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void rememberThisIsOurHomeIsTheWalkHome(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        String route = CompanionLocalCommands.route("запомни, это наш дом", "Олег", java.util.List.of(), true);
+        var step = CompanionLocalCommands.action(route);
+        h.assertTrue(CompanionEvents.executeAction(player, step.type(), step.item(), 1).success(), "Not remembered: " + route);
+        h.assertTrue(CompanionEvents.executeAction(player, "remember_place", "наша шахта", 1).success(), "The model's marker was refused");
+        var mine = CompanionMarkers.get(h.getLevel().getServer()).matching(c.getOwnerId(), "шахту");
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом", 1);
+        h.assertTrue(walk.success(), route + ", then the walk home: " + walk.message());
+        h.assertTrue(mine.size() == 1 && mine.getFirst().name().equals("шахта"), "«Наша шахта» is not «шахта»: " + mine);
+        h.succeed();
+    }
+
+    /** «Это наш дом» at a new place left the marker «дом» at the old one, and «домой» went there. It comes along, out of the Nether or switched off too. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void namingTheHomeAgainMovesTheMarkerNamedHome(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        BlockPos here = player.blockPosition();
+        store.add(c.getOwnerId(), "дом друга", h.getLevel().dimension(), h.absolutePos(cell(70)), 1);
+        for (var before : java.util.List.of(h.getLevel().dimension(), Level.NETHER)) for (boolean on : new boolean[]{true, false}) {
+            store.add(c.getOwnerId(), "дом", before, h.absolutePos(cell(60)), 2);
+            c.setMarkersEnabled(on);
+            h.assertTrue(CompanionEvents.executeAction(player, "set_home", "", 1).success(), "Home not taken");
+            c.setMarkersEnabled(true);
+            String now = "marker in " + before.location() + ", markers on: " + on + ": ";
+            h.assertTrue(c.getPlacesForAi().contains("дом на " + here.toShortString()), now + c.getPlacesForAi());
+            var marked = store.matching(c.getOwnerId(), "дом");
+            h.assertTrue(marked.size() == 1 && marked.getFirst().pos().equals(here) && marked.getFirst().dimension().equals(h.getLevel().dimension()), now + marked);
+        }
+        h.assertTrue(store.matching(c.getOwnerId(), "дом друга").getFirst().pos().equals(h.absolutePos(cell(70))), "The friend's home moved too");
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом", 1);
+        h.assertTrue(walk.success(), "The walk home: " + walk.message());
+        h.succeed();
+    }
+
+    /** With «дом» saved as well, «дом друга» was only ever asked about: he walks to it by its full name. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void heWalksToTheHomeOfAFriendNotToHisOwn(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        BlockPos friends = h.absolutePos(cell(STAND + 12));
+        store.add(c.getOwnerId(), "дом", h.getLevel().dimension(), h.absolutePos(cell(60)), 1);
+        store.add(c.getOwnerId(), "дом друга", h.getLevel().dimension(), friends, 2);
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом друга", 1);
+        h.assertTrue(walk.success(), "The walk was refused: " + walk.message());
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «дом друга»") && c.blockPosition().distSqr(friends) <= 4 * 4,
+                    "He is at " + c.blockPosition() + ", the friend's home at " + friends + ": " + c.getLastTaskResult());
+        });
+    }
+
+    /** «Забудь дом друга и колодец» took «дом» off the list too. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void forgettingTheHomeOfAFriendKeepsHisOwn(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        for (String name : java.util.List.of("дом", "дом друга", "колодец")) store.add(c.getOwnerId(), name, h.getLevel().dimension(), c.blockPosition(), 1);
+        var forgotten = CompanionMarkerBoard.forgetSpoken(owner(h, c), "дом друга и колодец");
+        var left = store.all(c.getOwnerId());
+        h.assertTrue(forgotten.count() == 2 && left.size() == 1 && left.getFirst().name().equals("дом"), forgotten.message() + " Left: " + left);
         h.succeed();
     }
 

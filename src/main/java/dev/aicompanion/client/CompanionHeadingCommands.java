@@ -126,7 +126,7 @@ final class CompanionHeadingCommands {
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.clean(point.group(1));
+        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.nameIn(point.group(1));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
         String name = dev.aicompanion.entity.CompanionMarkerNames.clean(course.group(2).replaceFirst("[.!?]+$", ""));

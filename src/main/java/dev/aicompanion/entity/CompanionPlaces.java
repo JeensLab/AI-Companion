@@ -121,6 +121,13 @@ final class CompanionPlaces {
     /** The player's word: «это наш дом». Stands above anything he worked out himself. */
     void nameHome(BlockPos pos) {
         namedHome = new HomePlace(dimension(), pos.immutable());
+        // His marker «дом» is asked before the named home, so it comes along, from another dimension or switched off too:
+        // else «домой» would still lead to where he lived before.
+        if (owner.getOwnerId() != null && owner.level() instanceof ServerLevel level) {
+            var markers = CompanionMarkers.get(level.getServer());
+            var marked = markers.matching(owner.getOwnerId(), "дом");
+            if (marked.size() == 1) markers.add(owner.getOwnerId(), marked.getFirst().name(), level.dimension(), pos, level.getGameTime());
+        }
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension(), "position", pos);
     }
     /** Home in this dimension: the player's marker «дом», else the home named by «это наш дом», else where the player builds, else the house he finished himself. Null when there is none. */
