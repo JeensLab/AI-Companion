@@ -167,6 +167,22 @@ public final class CompanionNamedWoodTests {
         });
     }
 
+    /** No shovel, no log for one that fits, but room for the soil he was asked for: he digs it with his hands. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void soilIsDugWhenOnlyTheLogsForAShovelHaveNoRoom(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_OAK, Blocks.BIRCH_LOG);
+        for (int x = 18; x < 22; x++) h.setBlock(new BlockPos(x, 1, 19), Blocks.DIRT);
+        fullBag(companion, new ItemStack(Items.OAK_LOG, 1));
+        companion.setItem(1, new ItemStack(Items.DIRT, 20));
+        ServerPlayer owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_dirt", "", 3).success(), "Order not accepted");
+        h.succeedWhen(() -> {
+            idle(h, companion);
+            h.assertTrue(count(companion, Items.DIRT) == 23 && companion.didLastTaskSucceed(), "Ending: " + companion.getLastTaskResult());
+        });
+    }
+
     /** An axe in his hand and no empty cell: this stack and cobblestone in all the others. */
     private static void fullBag(CompanionEntity companion, ItemStack first) {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
