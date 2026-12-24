@@ -39,6 +39,9 @@ final class CompanionTravel {
     private BlockPos aim;
     private long unanswered;
     private static final int AIM_SHIFT = 8, AIM_AFTER = 10;
+    /** When he may look again whether the player is by now nearer on foot than the way to {@link #aim} ({@link #sooner}). */
+    private long lookAgain;
+    private static final int LOOK_EVERY = 20;
     // The last step was only waiting for a search (no leg is being walked): the walk makes no progress meanwhile.
     private boolean searchOnly;
     /** Nothing yet to walk: a search is under way (nextLeg's answer). */
@@ -161,10 +164,10 @@ final class CompanionTravel {
         if (!owner.onGround() && !owner.isInWater()) return Step.WALKING;
         boolean over = leg == null || owner.getNavigation().isDone() || owner.getNavigation().isStuck();
         searchOnly = false;
-        if (!over && !legPartial) return Step.WALKING;
         // A leg is over (or there was none): the next one. A search still going on is given its share every tick, and while it goes
-        // on the best part of the way found so far is walked; the whole route takes over when it is found.
-        Path next = nextLeg(level, distance, !over);
+        // on the best part of the way found so far is walked; the whole route takes over when it is found. A whole one is walked to its
+        // end, unless the player is much nearer by now.
+        Path next = !over && !legPartial ? sooner(now, owner.getNavigation().getPath()) : nextLeg(level, distance, !over);
         if (next == WAIT) {
             searchOnly = over;
             if (over) {
@@ -202,6 +205,9 @@ final class CompanionTravel {
         if (!going || level.getGameTime() - unanswered < AIM_AFTER || aim.distSqr(goal) > AIM_SHIFT * AIM_SHIFT) {
             if (!goal.equals(aim)) waiting = null;
             aim = goal;
+        } else {
+            Path sooner = sooner(level.getGameTime(), null);
+            if (sooner != null) return sooner;
         }
         // The whole way, or the part of it that ends nearer the goal: on rough ground the search runs out of steps before it arrives.
         if (!sideStep) {
@@ -212,7 +218,7 @@ final class CompanionTravel {
             CompanionSearch main = cells == null || wideGoing ? null : nav().advance(cells, near < 2 ? 1 : 2, nav().followRange(1));
             if (main != null && main.state() == CompanionSearch.State.RUNNING) { waiting = main; return WAIT; }
             Path route = main == null ? null : main.from(owner.position());
-            if (route != null && route.getNodeCount() > 1 && route.canReach()) return route;
+            if (route != null && route.getNodeCount() > 1 && route.canReach()) return found(route);
             // The way round may be longer than one search walks (a mine winding up, a cave, a cliff trail): a wider one still finds it
             // whole. For a goal within its reach it is asked before a part of the short one that merely ends nearer, which can lead into
             // a dead end; a goal beyond it is walked to by the parts nearer, as before. Reach: half as far again as one search sees: farther
@@ -261,6 +267,32 @@ final class CompanionTravel {
         return null;
     }
 
+    /** The whole way to {@link #aim}: its search is over (whatever goes on of it is no search of the next leg), and the next step looks where the player is by now. */
+    private Path found(Path way) { waiting = null; lookAgain = 0; return way; }
+
+    /**
+     * The player followed is no longer where he was searched for, and a much shorter walk leads to where he is (he came through the wall,
+     * jumped down beside him, walked back): that walk, or null. A look of a few cells once a second.
+     * {@code walked}: the whole way to where he was. Left only if it is a way round, and for a walk half as long as the rest of it at the most:
+     * of two ways about as long (the player pacing behind the middle of a wall) the first is kept. Null: that way is still searched for, and
+     * a walk fairly straight will do (one round something is left to the search, which weighs it against digging).
+     */
+    private Path sooner(long now, Path walked) {
+        if (!following || goal.equals(aim) || now < lookAgain) return null;
+        double straight = 2 * distance() + AIM_SHIFT;
+        int left = walked == null ? 0 : walked.getNodeCount() - walked.getNextNodeIndex();
+        if (walked != null && left < straight) return null;
+        Set<BlockPos> cells = nav().cellsOf(goal);
+        // Over the edge of a roof, or falling: the ground far under him is not where he is.
+        if (cells == null || goal.getY() - cells.iterator().next().getY() > 1) return null;
+        lookAgain = now + LOOK_EVERY;
+        Path way = nav().glance(cells, near < 2 ? 1 : 2);
+        if (way == null || way.getNodeCount() < 2 || way.getNodeCount() > (walked == null ? straight : left / 2)) return null;
+        drop();
+        aim = goal;
+        return way;
+    }
+
     /** The whole way by the wide search, or null; a search that found none is not repeated for five seconds. */
     private Path wideRound(ServerLevel level) {
         long now = level.getGameTime();
@@ -268,7 +300,7 @@ final class CompanionTravel {
         CompanionSearch wide = nav().advance(Set.of(aim), 2, nav().followRange(3));
         if (wide != null && wide.state() == CompanionSearch.State.RUNNING) { waiting = wide; return WAIT; }
         Path round = wide == null ? null : wide.from(owner.position());
-        if (round != null && round.getNodeCount() > 1 && round.canReach()) return round;
+        if (round != null && round.getNodeCount() > 1 && round.canReach()) return found(round);
         if (aim.equals(goal)) wideFailedAt = now;
         return null;
     }
