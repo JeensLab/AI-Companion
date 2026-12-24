@@ -560,6 +560,28 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         return search;
     }
 
+    /**
+     * A walk to one of these cells if a look finds one, {@link #GLANCE_CELLS} at the most, else null. For what is not worth a search to its end: that
+     * the player followed is by now beside him (CompanionTravel), a stroll. Not kept: no answer to one who wants to know whether there is a way.
+     */
+    Path glance(Set<BlockPos> targets, int accuracy) {
+        if (targets == null || !canUpdatePath()) return null;
+        long now = level.getGameTime(), start = System.nanoTime();
+        roll(now);
+        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS);
+        if (look == null) return null;
+        look.advance((int)Math.max(0, TICK_CELLS - tickCells), now);
+        searched += look.expanded(); tickShared += look.expanded(); maxTickCells = Math.max(maxTickCells, tickShared);
+        spent(System.nanoTime() - start, look.expanded());
+        return look.reached() ? look.from(mob.position()) : null;
+    }
+
+    /**
+     * A stroll beside the player, to a cell picked at random: only if it is near on foot. A cell of a cave under the ground he stands on has no way
+     * to it, and finding that out took a tick's whole share for choices (1500 cells, 11 to 14 ms).
+     */
+    void stroll(double x, double y, double z, double speed) { moveTo(glance(cellsOf(BlockPos.containing(x, y, z)), 1), speed); }
+
     /** The walk is over or its goal changed: the search to it is not gone on with. */
     void forget(CompanionSearch search) { searches.values().remove(search); }
 
@@ -635,6 +657,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /** Cells one tick's searches may expand together: counted in cells, not ms, so the answer does not depend on the machine's speed. */
     static final int TICK_CELLS = 600;
+    /** Cells of one look ({@link #glance}): a third of a tick's share; for the player followed once a second at the most. */
+    static final int GLANCE_CELLS = 200;
     /** Choices among many targets ask for the answer now and go through many searches; they get a larger share (a stone's faces: ten ticks to a search at 600 left him standing 10 s). */
     public static final int CHOICE_CELLS = 1500;
     /** The searches of this tick have expanded that many cells already: a choice that goes on searching waits for the next one. */
