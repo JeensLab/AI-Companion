@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -56,7 +57,8 @@ public final class CompanionCraftOrderTests {
                 {"сделай уголь", "1 minecraft:coal"}, {"сделай камень", "1 minecraft:stone"}, {"сделай 2 железных меча", "2 minecraft:iron_sword"},
                 {"сделай щит", "1 minecraft:shield"}, {"сделай 2 щита", "2 minecraft:shield"}, {"сделай пару факелов", "2 minecraft:torch"},
                 {"сделай железные ботинки", "1 minecraft:iron_boots"}, {"сделай часы", "1 minecraft:clock"},
-                {"сделай мне факелы", "-1 minecraft:torch give"}, {"сделай мне каменную кирку", "-1 minecraft:stone_pickaxe give"},
+                {"сделай мне факелы", "-1 minecraft:torch give"}, {"сделай мне ещё один железный меч", "1 minecraft:iron_sword give"},
+                {"сделай мне новый железный меч", "-1 minecraft:iron_sword give"}, {"сделай мне ещё железный меч", "-1 minecraft:iron_sword give"}, {"сделай мне каменную кирку", "-1 minecraft:stone_pickaxe give"},
                 {"сделай 3 штуки стекла", "3 minecraft:glass"}, {"сделай луки", "1 minecraft:bow"},
                 {"сделай 2 наковальни", "2 minecraft:anvil"}, {"сделай 3 котла", "3 minecraft:cauldron"},
                 {"сделай кирпич", "1 minecraft:brick"}, {"сделай кирпичи", "1 minecraft:bricks"},
@@ -73,7 +75,7 @@ public final class CompanionCraftOrderTests {
     @GameTest(template = "empty")
     public static void whatIsNoPlainOrderStaysWithTheModel(GameTestHelper h) {
         for (String phrase : List.of("сделай дверь", "сделай доски", "сделай меч", "сделай кирку", "сделай маску", "сделай полку", "сделай седло", "сделай компот",
-                "сделай пластинку", "сделай крюк", "сделай угол", "сделай час", "сделай ещё один щит", "сделай новый щит", "сделай пару железных ботинок", "сделай пару ножниц",
+                "сделай пластинку", "сделай крюк", "сделай угол", "сделай углы", "сделай 4 угла", "сделай час", "сделай ещё один щит", "сделай новый щит", "сделай пару железных ботинок", "сделай пару ножниц",
                 "сделай красивый сундук", "сделай ведро воды", "сделай печь и верстак", "создай печь и приготовь в ней мясо", "сделай ведро, потом сходи за водой",
                 "сделай 0 вёдер", "сделай светло-серый ковёр?", "сделай -серый краситель", "скрафти 100 факелов", "сделай все факелы", "сделай 2 ведра и 3 факела", "сделай ведро?", "не делай ведро",
                 "сделай сундук у дома", "сделай что-нибудь", "ты сделал ведро", "сделай", "сделай мне")) {
@@ -136,7 +138,7 @@ public final class CompanionCraftOrderTests {
     /** An urgent order put the plan aside before the craft: «продолжай» still hands over the whole craft. */
     @GameTest(template = "large_search", timeoutTicks = 800)
     public static void aPlanPutAsideStillHandsTheWholeCraft(GameTestHelper h) {
-        run(h, "сделай мне факелы", 0, 0, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
+        run(h, "сделай мне факелы", true, 0, 0, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
     }
 
     /** His own worn pickaxe lies first in the bag: the player gets the new one. */
@@ -148,13 +150,145 @@ public final class CompanionCraftOrderTests {
     /** The first sword is given away, so the second order right after it makes another and does not take his own. */
     @GameTest(template = "large_search", timeoutTicks = 1200)
     public static void theSameOrderAgainMakesAnotherAndLeavesHisOwn(GameTestHelper h) {
-        run(h, "сделай мне железный меч", 2, 0, Items.IRON_SWORD, 1, 2, worn(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+        run(h, "сделай мне железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 2, worn(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
     }
 
-    /** «Стой» right after the craft and «продолжай»: the bag of before the first craft is remembered, all that was made is handed over. */
+    /** «Себе», then «мне»: «I have just made it» is about his own order, the player's gets a new one (review of #495). */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aSwordForThePlayerRightAfterHisOwnIsANewOne(GameTestHelper h) {
+        run(h, "сделай себе железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 1, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aPickaxeForThePlayerRightAfterHisOwnIsANewOne(GameTestHelper h) {
+        run(h, "сделай себе каменную кирку; сделай мне каменную кирку", Items.STONE_PICKAXE, 1, 1, new ItemStack(Items.COBBLESTONE, 6), new ItemStack(Items.STICK, 4));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void oneSwordSaidByNumberIsANewOneToo(GameTestHelper h) {
+        run(h, "сделай себе железный меч; сделай мне один железный меч", Items.IRON_SWORD, 1, 1, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void hisOwnSwordRightAfterThePlayersIsMade(GameTestHelper h) {
+        run(h, "сделай мне железный меч; сделай себе железный меч", Items.IRON_SWORD, 1, 1, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+    }
+
+    /** Each craft says whom the latest one is for: the sword made «себе» in between stays with him. */
+    @GameTest(template = "large_search", timeoutTicks = 1800)
+    public static void hisOwnSwordBetweenTwoForThePlayerStaysWithHim(GameTestHelper h) {
+        run(h, "сделай мне железный меч; сделай себе железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 2,
+                new ItemStack(Items.IRON_INGOT, 6), new ItemStack(Items.STICK, 3));
+    }
+
+    /** The second sword needs its ingots smelted first: the craft becomes «get it», whose own craft is for the player too. */
+    @GameTest(template = "large_search", timeoutTicks = 1800)
+    public static void aSwordSmeltedForThePlayerRightAfterHisOwnIsANewOne(GameTestHelper h) {
+        h.setBlock(new BlockPos(3, 1, 6), Blocks.FURNACE);
+        run(h, "сделай себе железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 1,
+                new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.RAW_IRON, 2), new ItemStack(Items.COAL), new ItemStack(Items.STICK, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1800)
+    public static void withNothingForANewSwordHisOwnStays(GameTestHelper h) {
+        run(h, "сделай себе железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 0, new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.STICK));
+    }
+
+    /** «Стой» right after the craft and «продолжай»: only the hand-over is left, the second set of materials stays in the bag. */
     @GameTest(template = "large_search", timeoutTicks = 1200)
     public static void stoppedBetweenTheCraftAndTheHandOverHeKeepsOnlyTheOldOnes(GameTestHelper h) {
-        run(h, "сделай мне факелы", 1, 3, Items.TORCH, 2, 8, new ItemStack(Items.COAL, 2), new ItemStack(Items.STICK, 2), new ItemStack(Items.TORCH, 2));
+        run(h, "сделай мне факелы", false, 3, 1, Items.TORCH, 2, 4, new ItemStack(Items.COAL, 2), new ItemStack(Items.STICK, 2), new ItemStack(Items.TORCH, 2));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void stoppedAfterTheOnlyCraftThereIsHeJustHandsItOver(GameTestHelper h) {
+        run(h, "сделай мне факелы", false, 3, 0, Items.TORCH, 2, 4, new ItemStack(Items.COAL), new ItemStack(Items.STICK), new ItemStack(Items.TORCH, 2));
+    }
+
+    /**
+     * The game's port reads a walk's result once a second: a «стой» heard after the craft at the bench must not lose that it was done.
+     * A chest stacks, so no «I have just made it» hides a second craft.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void stoppedAsTheCraftAtAFarBenchEndsHeDoesNotMakeASecond(GameTestHelper h) {
+        Scene s = scene(h, new BlockPos(12, 1, 12), new ItemStack(Items.OAK_PLANKS, 16));
+        var order = CompanionLocalCommands.actions(route("сделай мне сундук"));
+        var port = CompanionServerPlanPort.forGoal(h.getLevel().getServer(), s.c().getOwnerId(), "gametest-craft-order", () -> count(s.c(), Items.CHEST) >= 1);
+        var future = CompanionPlanRunner.run(order, port).thenCompose(stopped -> {
+            s.c().deferPlan(stopped.rest(), s.c().planDeferToken());
+            return play(h, s.c(), GO_ON, () -> false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.CHEST, 0, 1, future.join().report());
+            h.assertTrue(count(s.c(), Items.OAK_PLANKS) == 8, "A second craft: " + s.c().getStoredItemsSummary());
+        });
+    }
+
+    /** «Стой» before the hand-over, then the order again instead of «продолжай»: the sword made for the player is the one he gets. */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void theOrderSaidAgainAfterAStopHandsOverTheSwordMadeForThePlayer(GameTestHelper h) {
+        Scene s = scene(h, TABLE, worn(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.STICK));
+        var order = CompanionLocalCommands.actions(route("сделай мне железный меч"));
+        var future = play(h, s.c(), order, () -> count(s.c(), Items.IRON_SWORD) >= 2).thenCompose(stopped -> play(h, s.c(), order, () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.IRON_SWORD, 1, 1, future.join().report());
+        });
+    }
+
+    /** He could not get to the player with it: asked again, he hands that one over. */
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void theOrderSaidAgainAfterAFailedHandOverGivesThatSword(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.STICK));
+        box(h, Blocks.BEDROCK);
+        var order = CompanionLocalCommands.actions(route("сделай мне железный меч"));
+        var future = play(h, s.c(), order, () -> false).thenCompose(failed -> {
+            h.assertTrue(count(s.c(), Items.IRON_SWORD) == 1, "Handed through a wall: " + failed.report());
+            box(h, Blocks.AIR);
+            return play(h, s.c(), order, () -> false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.IRON_SWORD, 0, 1, future.join().report());
+        });
+    }
+
+    /** The order is over with the hand-over: the sword he then makes for his own work is not «already made» for the player. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void whatHeMakesForHisWorkAfterTheHandOverIsHis(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+        var future = play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне железный меч")), () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            if (count(s.c(), Items.IRON_SWORD) == 0) h.assertTrue(s.c().craftItemResult("minecraft:iron_sword", 1).success(), "No sword of his own");
+            check(h, s, Items.IRON_SWORD, 1, 1, future.join().report());
+            h.assertTrue(!s.c().owed("minecraft:iron_sword"), "His own sword is taken for the player's");
+        });
+    }
+
+    /** Walls and a lid round the player's cell. */
+    private static void box(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+        for (int x = 5; x <= 7; x++) for (int z = 3; z <= 5; z++) for (int y = 1; y <= 3; y++)
+            if (x != 6 || z != 4 || y == 3) h.setBlock(new BlockPos(x, y, z), block);
+    }
+
+    /** What was made is gone by «продолжай»: nothing is handed over, and never «0», which is all he has. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void withTheNewTorchesGoneHisOldOnesStay(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.TORCH, 2), new ItemStack(Items.COAL), new ItemStack(Items.STICK));
+        var future = play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне факелы")), () -> count(s.c(), Items.TORCH) >= 3).thenCompose(stopped -> {
+            s.c().deferPlan(stopped.rest(), s.c().planDeferToken());
+            for (int slot = 0; slot < s.c().getContainerSize(); slot++) if (s.c().getItem(slot).is(Items.TORCH)) s.c().setItem(slot, ItemStack.EMPTY);
+            s.c().setItem(0, new ItemStack(Items.TORCH, 2));
+            return play(h, s.c(), GO_ON, () -> false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            String report = future.join().report();
+            check(h, s, Items.TORCH, 2, 0, report);
+            h.assertTrue(report.contains("своё не отдаю"), "No reason said: " + report);
+        });
     }
 
     private static ItemStack worn(Item item) {
@@ -163,19 +297,15 @@ public final class CompanionCraftOrderTests {
         return stack;
     }
 
-    private static void run(GameTestHelper h, String phrase, int kept) {
-        run(h, phrase, Items.BUCKET, kept, 1 - kept, new ItemStack(Items.IRON_INGOT, 3));
-    }
+    private static final BlockPos TABLE = new BlockPos(5, 1, 6);
+    private static final List<PlannedAction> GO_ON = List.of(new PlannedAction("goal_resume", 0, 1, ""));
 
-    private static void run(GameTestHelper h, String phrase, Item made, int kept, int given, ItemStack... bag) {
-        run(h, phrase, 1, 0, made, kept, given, bag);
-    }
+    private record Scene(CompanionEntity c, ServerPlayer owner, ItemStack[] bag) { }
 
-    /** The order said {@code times} times in a row, 0 when it is put aside first; {@code stopAt}: «стой» once he has so many of the thing, then «продолжай». */
-    private static void run(GameTestHelper h, String phrase, int times, int stopAt, Item made, int kept, int given, ItemStack... bag) {
+    private static Scene scene(GameTestHelper h, BlockPos table, ItemStack... bag) {
         for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         BlockPos at = new BlockPos(4, 1, 4);
-        h.setBlock(new BlockPos(5, 1, 6), Blocks.CRAFTING_TABLE);
+        h.setBlock(table, Blocks.CRAFTING_TABLE);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), at);
         var owner = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(new BlockPos(6, 1, 4));
@@ -184,27 +314,47 @@ public final class CompanionCraftOrderTests {
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
         for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot].copy());
-        var order = CompanionLocalCommands.actions(route(phrase));
-        var goOn = List.of(new PlannedAction("goal_resume", 0, 1, ""));
-        if (times == 0) c.deferPlan(order, c.planDeferToken());
-        var first = play(h, c, times == 0 ? goOn : order, () -> stopAt > 0 && count(c, made) >= stopAt);
-        var future = times < 2 && stopAt == 0 ? first : first.thenCompose(stopped -> {
+        return new Scene(c, owner, bag);
+    }
+
+    private static void run(GameTestHelper h, String phrase, int kept) {
+        run(h, phrase, Items.BUCKET, kept, 1 - kept, new ItemStack(Items.IRON_INGOT, 3));
+    }
+
+    private static void run(GameTestHelper h, String phrase, Item made, int kept, int given, ItemStack... bag) {
+        run(h, phrase, false, 0, 0, made, kept, given, bag);
+    }
+
+    /** Orders said in a row have «; » between them. {@code aside}: the order is put aside first; {@code stopAt}: «стой» once he has so many of the thing, then «продолжай». {@code spare}: of each material left. */
+    private static void run(GameTestHelper h, String phrase, boolean aside, int stopAt, int spare, Item made, int kept, int given, ItemStack... bag) {
+        Scene s = scene(h, TABLE, bag);
+        CompanionEntity c = s.c();
+        var orders = java.util.Arrays.stream(phrase.split("; ")).map(said -> CompanionLocalCommands.actions(route(said))).toList();
+        if (aside) c.deferPlan(orders.getFirst(), c.planDeferToken());
+        var future = play(h, c, aside ? GO_ON : orders.getFirst(), () -> stopAt > 0 && count(c, made) >= stopAt);
+        if (stopAt > 0) future = future.thenCompose(stopped -> {
             // The queue of orders puts the rest aside on «стой» (CompanionParkLink).
-            if (stopAt > 0) c.deferPlan(stopped.rest(), c.planDeferToken());
-            return play(h, c, stopAt > 0 ? goOn : order, () -> false);
+            c.deferPlan(stopped.rest(), c.planDeferToken());
+            return play(h, c, GO_ON, () -> false);
         });
+        for (var order : orders.subList(1, orders.size())) future = future.thenCompose(done -> play(h, c, order, () -> false));
+        var last = future;
         h.succeedWhen(() -> {
-            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
-            String report = future.join().report();
-            // Also what still flies to the player: a worn one in the air is as much given away as in his bag.
-            var gifts = java.util.stream.Stream.concat(owner.getInventory().items.stream(), h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                    owner.getBoundingBox().inflate(6)).stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)).filter(stack -> stack.is(made)).toList();
-            h.assertTrue(gifts.stream().noneMatch(ItemStack::isDamaged), "The player got his worn one: " + report);
-            for (ItemStack part : bag) h.assertTrue(part.is(made) || count(c, part.getItem()) == 0, "Not used: " + c.getStoredItemsSummary() + ", " + report);
-            h.assertTrue(count(c, made) == kept, "Bag: " + c.getStoredItemsSummary() + ", " + report);
-            int got = gifts.stream().mapToInt(ItemStack::getCount).sum();
-            h.assertTrue(got == given, "The player got " + got + " of " + given + ": " + report);
+            h.assertTrue(last.isDone() && !last.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = last.join().report();
+            for (ItemStack part : bag) h.assertTrue(part.is(made) || count(c, part.getItem()) == spare, "Materials: " + c.getStoredItemsSummary() + ", " + report);
+            check(h, s, made, kept, given, report);
         });
+    }
+
+    private static void check(GameTestHelper h, Scene s, Item made, int kept, int given, String report) {
+        // Also what still flies to the player: a worn one in the air is as much given away as in his bag.
+        var gifts = java.util.stream.Stream.concat(s.owner().getInventory().items.stream(), h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                s.owner().getBoundingBox().inflate(6)).stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)).filter(stack -> stack.is(made)).toList();
+        h.assertTrue(gifts.stream().noneMatch(ItemStack::isDamaged), "The player got his worn one: " + report);
+        h.assertTrue(count(s.c(), made) == kept, "Bag: " + s.c().getStoredItemsSummary() + ", " + report);
+        int got = gifts.stream().mapToInt(ItemStack::getCount).sum();
+        h.assertTrue(got == given, "The player got " + got + " of " + given + ": " + report);
     }
 
     private static java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> play(GameTestHelper h, CompanionEntity c, List<PlannedAction> plan, java.util.function.BooleanSupplier stop) {

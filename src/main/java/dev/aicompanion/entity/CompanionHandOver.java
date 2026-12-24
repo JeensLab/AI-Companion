@@ -279,7 +279,10 @@ final class CompanionHandOver {
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
         // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
-        for (ItemStack gift : tossed) w.owner.madeAt.remove(id(gift));
+        for (ItemStack gift : tossed) {
+            w.owner.madeAt.remove(id(gift));
+            w.owner.orderedForPlayer.remove(id(gift));
+        }
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

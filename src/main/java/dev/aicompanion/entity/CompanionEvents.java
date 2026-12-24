@@ -11,7 +11,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -45,6 +44,13 @@ public final class CompanionEvents {
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
+    }
+
+    /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
+    public static void onClone(PlayerEvent.Clone event) {
+        CompoundTag old = event.getOriginal().getPersistentData(), data = event.getEntity().getPersistentData();
+        // All of the mod's own: the registration, and what the player switched off.
+        for (String key : old.getAllKeys()) if (key.startsWith("aicompanion:")) data.put(key, old.get(key).copy());
     }
 
     public static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -123,7 +129,7 @@ public final class CompanionEvents {
                 .then(Commands.literal("summon").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     CompanionEntity companion = resolveCanonical(player, true);
-                    Vec3 at = companion == null ? null : arrival(player);
+                    Vec3 at = companion == null ? null : CompanionArrival.beside(player);
                     if (at != null && companion.level() != player.level()) {
                         // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
                         // as with a vanilla /tp; the work of the world he leaves stops there, as on «иди за мной».
@@ -138,8 +144,9 @@ public final class CompanionEvents {
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? "Компаньон сейчас выгружен из мира; он не создан повторно."
-                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды и лавы." : "Компаньон рядом."), false);
+                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся после гибели, когда рядом с тобой будет где встать."
+                            : "Компаньон сейчас выгружен из мира; он не создан повторно."
+                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
                 }))
                 .then(Commands.literal("follow").executes(context -> setFollowing(context.getSource().getPlayerOrException(), true)))
@@ -169,22 +176,6 @@ public final class CompanionEvents {
                         .executes(context -> unequip(context.getSource().getPlayerOrException(), StringArgumentType.getString(context, "slot")))))
                 .then(Commands.literal("givewood").executes(context -> giveWood(context.getSource().getPlayerOrException())))
                 .then(Commands.literal("stop").executes(context -> stopGathering(context.getSource().getPlayerOrException()))));
-    }
-
-    /**
-     * Where a summon puts him: beside the player where his body is free, out of any fluid and on something to stand on; the player's own
-     * cell last; null if there is no such place. Review 29.10: by a bridge over lava or the void he would fall, and everything he carries
-     * with him; in the game 29.10 a player standing in lava (creative) had him put into it, where he died.
-     */
-    private static Vec3 arrival(ServerPlayer player) {
-        var level = player.serverLevel();
-        for (int[] side : new int[][]{{1, 1}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-1, 1}, {0, 0}}) {
-            Vec3 at = player.position().add(side[0], 0, side[1]);
-            AABB body = AICompanionMod.COMPANION.get().getDimensions().makeBoundingBox(at);
-            if (level.noCollision(body) && !level.containsAnyLiquid(body) && !level.noCollision(new AABB(at.x - .3, at.y - .2, at.z - .3, at.x + .3, at.y, at.z + .3)))
-                return at;
-        }
-        return null;
     }
 
     private static int setFollowing(ServerPlayer player, boolean following) {
@@ -463,8 +454,9 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
             }
             case "craft_item" -> {
-                CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
+                CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item, dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot)) : null;
                 if (repeat != null) yield repeat;
+                companion.craftOrdered(item, dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot));
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
@@ -727,7 +719,8 @@ public final class CompanionEvents {
         var memorial = CompanionMemorial.get(server);
         for (UUID ownerId : memorial.waitingOwners()) {
             ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
-            if (owner != null && memorial.mayReturn(ownerId, server.overworld().getGameTime())) resolveCanonical(owner, true);
+            // No safe place, no search: the sweep of all entities is not run every second while he waits.
+            if (owner != null && memorial.mayReturn(ownerId, server.overworld().getGameTime()) && CompanionArrival.back(owner) != null) resolveCanonical(owner, true);
         }
     }
 
@@ -777,18 +770,20 @@ public final class CompanionEvents {
         // A fallen companion comes back only after the wait, with his memory.
         if (memorial.awaitsReturn(player.getUUID()) && !memorial.mayReturn(player.getUUID(), player.getServer().overworld().getGameTime())) return null;
         boolean returning = memorial.awaitsReturn(player.getUUID());
-        CompanionEntity companion = spawnFor(player, player.serverLevel());
+        // Asked here too, not only in tick(): an order after the wait comes to the same spawn. The first one, at login, is as it was.
+        Vec3 at = returning ? CompanionArrival.back(player) : player.position().add(1.0D, 0, 1.0D);
+        CompanionEntity companion = at == null ? null : spawnFor(player, player.serverLevel(), at);
         if (companion != null && returning) {
             companion.inheritMemory(memorial.returned(player.getUUID()));
             player.sendSystemMessage(Component.literal(companion.getName().getString() + " снова с тобой."));
         }
         return companion;
     }
-    private static CompanionEntity spawnFor(ServerPlayer player, ServerLevel level) {
+    private static CompanionEntity spawnFor(ServerPlayer player, ServerLevel level, Vec3 at) {
         CompanionEntity companion = AICompanionMod.COMPANION.get().create(level);
         if (companion == null) return null;
         companion.setOwnerId(player.getUUID());
-        companion.setPos(player.getX() + 1.0D, player.getY(), player.getZ() + 1.0D);
+        companion.setPos(at);
         player.getPersistentData().putUUID(CANONICAL_COMPANION, companion.getUUID());
         if (level.addFreshEntity(companion)) return companion;
         player.getPersistentData().remove(CANONICAL_COMPANION);

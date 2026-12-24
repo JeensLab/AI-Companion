@@ -25,12 +25,12 @@ final class CompanionCraftOrder {
     private static final Pattern FOR_PLAYER = Pattern.compile("(?U)\\b(?:для меня|мне)\\b");
     /** Words that change nothing in the order: craft_item makes new ones anyway (but see {@link #AGAIN}). */
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(?:для меня|мне|нам|себе|еще|нов(?:ый|ую|ое|ые|ых)|штук[иу]?)\\b");
-    /** «Ещё один щит»: a second single thing right after the first is refused (CompanionEntity.alreadyMade), so the model hears it. */
+    /** «Сделай ещё один щит»: a second single thing of his own is refused right after the first (CompanionEntity.alreadyMade), so the model hears it. */
     private static final Pattern AGAIN = Pattern.compile("(?U)\\b(?:еще|нов(?:ый|ую|ое|ые|ых))\\b");
     /** «Пару ботинок» is one item of the game, «пару факелов» two. */
     static final Pattern PAIR = Pattern.compile("(?U)\\bпар[ауы]\\b");
     /** Said of other things than the item: «сделай крюк», «дай свет», and forms that only sound like «Уголь» and «Часы». */
-    static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "час", "свет");
+    static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "угла", "углы", "час", "свет");
     private static final int MOST = 64;
 
     private CompanionCraftOrder() { }
@@ -59,7 +59,7 @@ final class CompanionCraftOrder {
         if (found.size() != 1) return null;
         Item item = found.getFirst();
         ItemStack one = new ItemStack(item);
-        if (AGAIN.matcher(rest).find() && one.getMaxStackSize() == 1
+        if (!give && AGAIN.matcher(rest).find() && one.getMaxStackSize() == 1
                 || PAIR.matcher(rest).find() && (one.is(ItemTags.FOOT_ARMOR) || one.is(ItemTags.LEG_ARMOR) || one.is(Items.SHEARS))) return null;
         // A «0» or a number no order holds is the model's.
         if (!hasRecipe(item) || counted && (said.count() < 1 || said.count() > MOST)) return null;
