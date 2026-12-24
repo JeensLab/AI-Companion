@@ -80,8 +80,6 @@ public final class CompanionAgendaData extends SavedData {
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
-        /** Waits for a crowd at the mine, counted apart from the food's; a trip that moved the bag clears them. Not saved. */
-        int crowdWaits;
 
         Goal(UUID id, String playbook, int tier) { this.id = id; this.playbook = playbook; this.tier = tier; }
 
@@ -89,7 +87,6 @@ public final class CompanionAgendaData extends SavedData {
         public String playbook() { return playbook; }
         public int tier() { return tier; }
         public State state() { return state; }
-        public long waitUntil() { return waitUntil; }
         public String reason() { return reason; }
         public boolean fallback() { return fallback; }
         public boolean shieldTrek() { return shieldTrek; }

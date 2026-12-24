@@ -227,7 +227,7 @@ public final class CompanionAgenda {
             if (next != null) { int[] counter = goal.counter(next.key()); counter[0] = 0; counter[1] = 0; }
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
-            goal.hungryWaits = 0; goal.crowdWaits = 0; goal.waitUntil = 0;
+            goal.hungryWaits = 0; goal.waitUntil = 0;
             goal.counter(MINE_STEPS)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
@@ -634,9 +634,7 @@ public final class CompanionAgenda {
         }
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
-        boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(CompanionFacts.of(c), goal.fallback, book.milestones())); // a step that moved the bag (ingots smelted, ore mined, meat hunted) is no failure
-        if (CompanionAgendaWaits.forCrowd(data, owner, goal, milestone, c, outcome, error, progressed)) return;
-        goal.hungryWaits = 0; goal.crowdWaits = 0;
+        goal.hungryWaits = 0;
         int[] counter = goal.counter(milestone.key());
         counter[0]++;
         CompanionFacts facts = CompanionFacts.of(c);
@@ -659,6 +657,8 @@ public final class CompanionAgenda {
             block(data, owner, goal, c, milestone.label(goal.fallback) + ": " + why + " Забери у меня лишнее или скажи сложить вещи в сундук.");
             return;
         }
+        // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
+        boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (progressed) {
             counter[1] = 0;
             // A mine step that opened new cells is the goal moving: steps and time are not counted against it.

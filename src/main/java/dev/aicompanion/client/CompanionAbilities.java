@@ -54,7 +54,7 @@ public final class CompanionAbilities {
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
-    private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы отхожу, а в шахте поднимаюсь";
+    private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",

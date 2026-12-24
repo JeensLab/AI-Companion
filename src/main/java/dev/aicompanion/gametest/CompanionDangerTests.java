@@ -6,9 +6,6 @@ import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionDangerAnswer;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
-import dev.aicompanion.entity.CompanionAgenda;
-import dev.aicompanion.entity.CompanionAgendaData;
-import dev.aicompanion.entity.CompanionAgendaWaits;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -431,43 +428,6 @@ public final class CompanionDangerTests {
         h.succeedWhen(() -> h.assertTrue(shot(zombies) && c.getItem(0).getCount() < 32, "No arrow of his hit the crowd on him, with the player near"));
     }
 
-    /** A goal's mine step that ended in the retreat from a crowd is not run again at once: the goal waits half a minute, a few times, then stops and says why. */
-    @GameTest(template = "empty", batch = "danger_agenda", timeoutTicks = 200)
-    public static void aMineStepEndedByACrowdIsWaitedOutAndThenTheGoalStops(GameTestHelper h) {
-        var r = CompanionDiamondGoalTests.bare(h);
-        CompanionDiamondGoalTests.start(h, r, 1);
-        var server = h.getLevel().getServer();
-        var data = CompanionAgendaData.get(server);
-        var goal = CompanionDiamondGoalTests.goal(h, r);
-        var mine = goal.book().milestones().stream().filter(m -> m.kind() == dev.aicompanion.entity.CompanionMilestones.Kind.EXPEDITION).findFirst().orElseThrow();
-        var crowd = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: врагов слишком много. Отдохнул, здоровье 20.", List.of(), 0, false, List.of());
-        var other = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: в пещере слишком опасно.", List.of(), 0, false, List.of());
-        h.assertTrue(!CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), other, null, false), "Another retreat was taken for a crowd");
-        for (int i = 0; i < 6; i++) {
-            h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false), "A crowd was not waited out, time " + i);
-            h.assertTrue(goal.waitUntil() >= h.getLevel().getGameTime() + 20 * 30 - 1 && goal.state() == CompanionAgenda.State.ACTIVE, "The wait did not hold the goal, time " + i + ": " + goal.waitUntil() + " " + goal.state());
-        }
-        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.BLOCKED && goal.reason().contains("врагов"), "The goal did not stop after six waits: " + goal.state() + " " + goal.reason());
-        h.succeed();
-    }
-
-    /** A trip that moved the bag before the crowd turned it back was no failed one: the count of waits starts again, and the goal is not stopped for it. */
-    @GameTest(template = "empty", batch = "danger_agenda", timeoutTicks = 200)
-    public static void aTripThatMovedTheBagBeforeTheCrowdDoesNotCountAgainstTheGoal(GameTestHelper h) {
-        var r = CompanionDiamondGoalTests.bare(h);
-        CompanionDiamondGoalTests.start(h, r, 1);
-        var data = CompanionAgendaData.get(h.getLevel().getServer());
-        var goal = CompanionDiamondGoalTests.goal(h, r);
-        var mine = goal.book().milestones().stream().filter(m -> m.kind() == dev.aicompanion.entity.CompanionMilestones.Kind.EXPEDITION).findFirst().orElseThrow();
-        var crowd = new dev.aicompanion.client.CompanionPlanRunner.Outcome("Прервал вылазку и отступил наверх: врагов слишком много. Отдохнул, здоровье 20.", List.of(), 0, false, List.of());
-        for (int i = 0; i < 6; i++) h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false), "Not waited out, time " + i);
-        // A seventh trip came back with ore: it waits again instead of stopping the goal, and five more empty ones fit before the stop.
-        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, true) && goal.state() == CompanionAgenda.State.ACTIVE, "A trip that brought ore stopped the goal: " + goal.state());
-        for (int i = 0; i < 5; i++) h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.ACTIVE, "Stopped early, time " + i + ": " + goal.state());
-        h.assertTrue(CompanionAgendaWaits.forCrowd(data, r.p().getUUID(), goal, mine, r.c(), crowd, null, false) && goal.state() == CompanionAgenda.State.BLOCKED, "Not stopped after six empty waits: " + goal.state());
-        h.succeed();
-    }
-
     /** The player on a pillar: the spot behind him cannot be walked to. He walks away from the crowd all the same, instead of standing where the crowd comes to him. */
     @GameTest(template = "empty", batch = "danger_pillar", timeoutTicks = 300)
     public static void withTheSpotBehindThePlayerOutOfReachHeWalksAwayFromTheCrowdAllTheSame(GameTestHelper h) {
@@ -544,23 +504,6 @@ public final class CompanionDangerTests {
         c.setFollowing(false);
         dev.aicompanion.client.CompanionPlanRunner.run(plan, new dev.aicompanion.client.CompanionServerPlanPort(h.getLevel().getServer(), rig.player().getUUID(), "gametest-flee", () -> false));
         h.succeedWhen(() -> h.assertTrue(!c.isProtecting() && c.isFollowing(), "Guard " + c.isProtecting() + ", following " + c.isFollowing()));
-    }
-
-    /** A trip: a crowd of twice his reserve (six zombies, 36 against 16) in sight sends him up the stairs (the trip's retreat), not into the fight and not standing still. */
-    @GameTest(template = "marathon_cave", batch = "danger_trip", timeoutTicks = 600)
-    public static void onATripACrowdInSightSendsHimUpTheStairs(GameTestHelper h) {
-        CompanionMineArena.mountain(h);
-        var c = CompanionMineFightTests.armed(h);
-        var stairs = CompanionMineArena.carveMine(h, c, 0);
-        var foot = CompanionMineFightTests.chamber(h, stairs);
-        CompanionMineFightTests.place(c, foot);
-        CompanionDanger.configure(c, true);
-        for (int k = 0; k < 6; k++) {
-            var zombie = CompanionMineFightTests.zombie(h, foot.offset(3, 0, k - 3));
-            zombie.setNoAi(true);
-        }
-        CompanionMineArena.start(h, c, 1);
-        h.succeedWhen(() -> h.assertTrue("RETREAT".equals(c.expeditionStage()), "The trip did not go up from the crowd: stage " + c.expeditionStage() + " | " + CompanionMineArena.report(c)));
     }
 
     /** The owner's reckoning (ticket 44): three skeletons (8 each) do not outweigh a man in iron with a shield (32.5); they did at 15 each. */

@@ -363,7 +363,7 @@ final class CompanionHighGround extends Goal {
     @Override public boolean canContinueToUse() { return !over && !c.temporaryPillar.isRecovering() && !(!c.temporaryPillar.hasSupports() && retreatDue()); }
 
     /**
-     * Wounded on a trip with a mob after him, or with an overwhelming crowd in sight (the trip's alarm, throttled in its look; asked after the cheap checks), where the trip starts a retreat (the rule of CompanionExpedition.tick: a step not run out, not on
+     * Wounded on a trip with a mob after him, where the trip starts a retreat (the rule of CompanionExpedition.tick: a step not run out, not on
      * the way to the mine, the climb or the retreat itself), the retreat is his answer; it begins in the work's turn, which this goal holds while
      * it runs. A column with no block laid yet gives way to it (ticket 137: such a raise held the turn ~200 ticks under blows); one begun stays,
      * as its blocks would else be left standing with him under them.
@@ -371,7 +371,7 @@ final class CompanionHighGround extends Goal {
     private boolean retreatDue() {
         CompanionExpedition trip = c.work.expedition;
         String stage = trip.stageName();
-        return !stage.isEmpty() && !"LOCATE".equals(stage) && !trip.climbing() && !trip.retreating() && c.level().getGameTime() < trip.stepEnd() && (trip.fight.fleeable() || c.combat.danger.tripAlarm());
+        return !stage.isEmpty() && !"LOCATE".equals(stage) && !trip.climbing() && !trip.retreating() && c.level().getGameTime() < trip.stepEnd() && trip.fight.fleeable();
     }
 
     @Override public boolean requiresUpdateEveryTick() { return true; }

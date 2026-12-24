@@ -126,7 +126,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
     public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
-            .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you, and on a mine trip climbs out; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. Off: as before, he fights whatever comes.")
+            .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
             .translation("config.aicompanion.danger_sense")
             .define("dangerSense", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER

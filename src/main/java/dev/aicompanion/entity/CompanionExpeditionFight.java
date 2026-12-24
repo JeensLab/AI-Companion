@@ -90,8 +90,7 @@ final class CompanionExpeditionFight {
         nearestWay = Double.MAX_VALUE;
         long now = level.getGameTime();
         // At low health with his way up under him and a mob on him that he can leave behind, the fight is over, whatever else is about: the climb takes the turn.
-        // So when the crowd in sight outweighs him (CompanionDanger): CompanionExpeditionDanger.now then sends him up.
-        if (fleeable() || owner.combat.danger.holdsOff()) { settle(now); return false; }
+        if (fleeable()) { settle(now); return false; }
         Monster foe = nearest(level);
         if (foe == null) {
             Monster near = pressing(level);
@@ -288,32 +287,22 @@ final class CompanionExpeditionFight {
      * made him {@link #caught}, and he stood on one step under all of them (run t120o 20261031/mobs: four zombies and a skeleton killed at
      * full pace, dead on the step). Up his own stairs they follow one by one, and the one that reaches him alone is struck back. Not when
      * one of them is farther up his way than he is (over him on the stairs, ahead of him in the tunnel): the climb cannot pass it, and a
-     * blow unanswered is the old death (run ct68). Off his way that says nothing: one behind him may have a higher step for his nearest
-     * (24.12: he stood and struck in their midst five to twenty seconds after he had made up his mind to go). Past the end of his way he is
-     * on it still ({@link #pastEnd}), and one nearer that end than he is stands before him. Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
+     * blow unanswered is the old death (run ct68). Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
      * there he goes nowhere, and a caught man strikes back.
      */
     private boolean crowded() {
         if (!w.expedition.fleeing()) return false;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         if (!gettingAway(way)) return false;
-        BlockPos here = owner.blockPosition(), end = way.getFirst();
-        int his = CompanionExpeditionRetreat.closest(way, here), near = 0;
-        boolean past = his == 0 && pastEnd(end, here), onWay = past || his >= 0 && way.get(his).distSqr(here) <= ON_WAY_SQR;
+        int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
         for (Monster foe : onHim()) {
             if (!owner.isWithinMeleeAttackRange(foe)) continue;
             // Sheltering he goes down his stairs: the foe in his way is the one below him.
             int foes = CompanionExpeditionRetreat.closest(way, foe.blockPosition());
-            if (onWay && (w.expedition.retreat.sheltering() ? foes < his : foes > his || past && end.distSqr(foe.blockPosition()) < end.distSqr(here))) return false;
+            if (w.expedition.retreat.sheltering() ? foes < his : foes > his) return false;
             near++;
         }
         return near > 1;
-    }
-
-    /** Beside the deepest cell of his way, level with it or a step down: where he stands on a cell he has cut and not yet written down (CompanionExpedition does on his arrival, which a fight puts off). */
-    private static boolean pastEnd(BlockPos end, BlockPos here) {
-        int down = end.getY() - here.getY();
-        return (down == 0 || down == 1) && end.below(down).distManhattan(here) == 1;
     }
 
     /**
@@ -335,14 +324,10 @@ final class CompanionExpeditionFight {
             least = Math.min(least, dx * dx + dy * dy + dz * dz);
         }
         long now = owner.level().getGameTime();
-        int left = w.expedition.retreat.back.left();
-        double gap = left < 0 ? Math.sqrt(least) : left;
+        double gap = Math.sqrt(least);
         if (gap <= nearestWay - GAIN) { nearestWay = gap; cameNearer = now; }
         return now - cameNearer < CAUGHT_TICKS;
     }
-
-    /** The walk back to his way begins, or begins again from another place: what he gains is counted from there. */
-    void wayAnew() { nearestWay = Double.MAX_VALUE; }
 
     boolean gettingAway() { return gettingAway(CompanionMineSite.wayOut(w.mine)); }
 

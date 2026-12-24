@@ -17,9 +17,9 @@ import java.util.List;
  * under a plug over his head ({@link #shelter}); the climb up, or the way down past it, takes the plug out.
  */
 final class CompanionExpeditionRetreat {
-    enum Result { WORKING, DONE, BACK_TO_TRIP }
+    enum Result { WORKING, DONE }
 
-    private enum Phase { BACK, CLIMB, PLUG, UP, REST }
+    private enum Phase { CLIMB, PLUG, UP, REST }
 
     /** The fit health he rests up to, the longest rest and the ticks a plug may take. */
     static final float FIT = 18;
@@ -33,8 +33,6 @@ final class CompanionExpeditionRetreat {
     private final CompanionEntity owner;
     private final CompanionExpeditionWalk walk;
     private final CompanionExpeditionShelter shelter;
-    /** The way on foot back to his stairs, from a crowd ({@link Phase#BACK}). */
-    final CompanionExpeditionWayBack back;
     private Phase phase = Phase.REST;
     private String reason = "";
     private BlockPos plugCell;
@@ -43,8 +41,6 @@ final class CompanionExpeditionRetreat {
     /** The stairs he shuts himself in by and the index in them of the stand he holds ({@link CompanionExpeditionShelter#hold}). */
     private List<BlockPos> shelterRoute = List.of();
     private int shelterHold;
-    /** An overwhelming crowd is why he goes ({@link CompanionExpeditionDanger#TOO_STRONG}), not merely about him. */
-    private boolean crowd;
     private boolean climbed, plugged, plugFailed, stuck, unmendable, sheltering;
     private long restEnd;
     private int tries;
@@ -54,42 +50,20 @@ final class CompanionExpeditionRetreat {
         this.owner = w.owner;
         this.walk = new CompanionExpeditionWalk(dig);
         this.shelter = new CompanionExpeditionShelter(w);
-        this.back = new CompanionExpeditionWayBack(w);
     }
 
     /**
      * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
      * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
-     * from as far as {@link #FLEE_REACH}. So he does from a {@code crowd} he cannot take, sound as he is, but by a way on foot and only under the ground. With no such way, in the open the trip
-     * ends where he stands and he steps off from the crowd as anywhere (CompanionCombat.StepOffGoal); under the ground it goes on ({@link Result#BACK_TO_TRIP}).
+     * from as far as {@link #FLEE_REACH}.
      */
-    void begin(String why, boolean hounded, boolean crowd) {
+    void begin(String why, boolean hounded) {
         reset();
-        this.crowd = crowd;
-        if (crowd && w.expedition.underground()) owner.combat.danger.fledFrom();
         reason = why;
         owner.getNavigation().stop();
         if (!w.mine.exists() || shelter(hounded)) return;
         planUp(hounded);
-        if (crowd && phase == Phase.REST && !inTheOpen()
-                && CompanionExpeditionRecord.nearest(CompanionMineSite.wayOut(w.mine), owner.blockPosition(), CompanionMineSite.NEAR_STAND) < 0) phase = Phase.BACK;
-    }
-
-    /**
-     * Asked at the alarm of a crowd, before anything of the trip is dropped: is there anywhere to go up to from here? On his stairs below their top, with no crowd he
-     * cannot take on the steps above him, or a way on foot to them that is not through the crowd. In the open there always is: the trip ends and he steps off.
-     */
-    boolean wayUp() {
-        if (inTheOpen()) return true;
-        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
-        int at = CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
-        return at >= 0 ? at < way.size() - 1 && !owner.combat.danger.cutOff(way, at) : back.leads(way);
-    }
-
-    /** On the surface, or out under the sky of a mine begun again under the ground. */
-    private boolean inTheOpen() {
-        return !w.expedition.underground() || w.mine.buried() && CompanionExpeditionRecord.underSky(owner.level(), owner.blockPosition().above());
     }
 
     /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
@@ -153,21 +127,12 @@ final class CompanionExpeditionRetreat {
 
     Result tick(ServerLevel level) {
         switch (phase) {
-            case BACK -> walkBack();
             case CLIMB -> climb();
             case PLUG -> plug(level);
             case UP -> up();
             case REST -> { return rest(level); }
         }
         return Result.WORKING;
-    }
-
-    /** On his way again he goes up it (or, wounded by now, down to shut himself in) as from any danger; with no way left on foot, wounded by now, he pushes straight for it as a hounded man does. */
-    private void walkBack() {
-        CompanionExpeditionWayBack.Result walked = back.tick(CompanionMineSite.wayOut(w.mine));
-        if (walked == CompanionExpeditionWayBack.Result.WALKING) return;
-        phase = Phase.REST;
-        if ((walked == CompanionExpeditionWayBack.Result.THERE || w.expedition.fight.wounded()) && !shelter(true)) planUp(true);
     }
 
     private void climb() {
@@ -219,17 +184,7 @@ final class CompanionExpeditionRetreat {
 
     private Result rest(ServerLevel level) {
         if (restEnd == 0) restEnd = level.getGameTime() + REST_TICKS;
-        // Nowhere to go from the crowd: no rest in the midst of it. The same when the way up failed him with them still at him.
-        if (crowd && (!climbed || stuck && owner.combat.danger.crowdNear()) && !sheltering) {
-            // In the open the trip ends and he steps off from them. Under the ground he does not step off deeper in: the trip goes on and he fights as on any trip.
-            if (inTheOpen()) return Result.DONE;
-            owner.combat.danger.standFast();
-            return Result.BACK_TO_TRIP;
-        }
         boolean fit = owner.getHealth() >= FIT;
-        // A fire or a cave is asked before the crowd (CompanionExpeditionDanger.now), so one with no way up may be about him unasked: sound, he ends no trip with foes about him.
-        // The trip goes on, he fights as on any trip, and a crowd twice his gear raises its own alarm, which asks about a way up.
-        if (!crowd && fit && (!climbed || stuck) && !sheltering && !inTheOpen() && owner.combat.danger.amongCrowd()) return Result.BACK_TO_TRIP;
         unmendable = !fit && cannotMend();
         return fit || level.getGameTime() >= restEnd || unmendable ? Result.DONE : Result.WORKING;
     }
@@ -247,11 +202,10 @@ final class CompanionExpeditionRetreat {
 
     /** What he did and how it ended, for the report. */
     String text() {
-        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : crowd ? "остановился" : "остановился отдохнуть").append(": ").append(reason).append('.');
+        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
         if (plugged) text.append(" Поставил пробку на лестнице.");
         if (plugFailed) text.append(" Пробку на лестнице поставить не вышло.");
         if (stuck) text.append(sheltering ? " Спуститься в укрытие по своей лестнице не вышло, остался где стою." : " Подняться по своей лестнице до конца не вышло, остался где стою.");
-        if (crowd && !climbed && !sheltering) return text.toString();
         int health = (int) owner.getHealth();
         if (owner.getHealth() >= FIT) text.append(" Отдохнул, здоровье ").append(health).append('.');
         else text.append(" Отдохнуть до ").append((int) FIT).append(unmendable ? " здоровья не вышло: " + NO_FOOD + ", сейчас " : " здоровья не вышло, сейчас ").append(health).append('.');
@@ -272,8 +226,6 @@ final class CompanionExpeditionRetreat {
 
     void reset() {
         walk.clear();
-        back.reset();
-        crowd = false;
         phase = Phase.REST;
         reason = "";
         plugCell = null;

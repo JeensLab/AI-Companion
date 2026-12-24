@@ -9,11 +9,9 @@ import net.minecraft.world.item.Items;
 import java.util.UUID;
 
 /** The waits of a goal's mine step for food and game, and the iron the ore search could not reach (moved out of {@link CompanionAgenda}). */
-public final class CompanionAgendaWaits {
+final class CompanionAgendaWaits {
     /** A retreat that ends in a rest he cannot take (hurt, nothing to eat) is waited out this many times, a minute each, before it counts as a failure of the mine step. */
     private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6, HUNGRY_WAIT_TICKS = 20 * 60;
-    /** A mine step ended by a crowd that outweighs him (CompanionDanger) is waited out: this long, this many times in a row, then the goal stops and says so. */
-    private static final int CROWD_WAITS = 6, CROWD_WAIT_TICKS = 20 * 30;
     /** What the hunt reports when no game of the kind is in range at all (CompanionHunting.finishHunt). */
     private static final String NO_GAME = "больше не нашёл";
 
@@ -50,25 +48,6 @@ public final class CompanionAgendaWaits {
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= HUNGRY_WAITS || !outcome.report().contains(CompanionExpeditionRetreat.NO_FOOD)) return false;
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а рана сама не заживает: подожду и поищу еду снова.");
         goal.waitUntil = c.level().getGameTime() + HUNGRY_WAIT_TICKS;
-        goal.reason = CompanionAgenda.reason(outcome.report());
-        data.setDirty();
-        return true;
-    }
-
-    /**
-     * A mine step that ended in the retreat from a crowd (CompanionExpeditionDanger.TOO_STRONG) is no failure of the mine and not to be run again at
-     * once, into the same crowd: the goal waits half a minute, a few times, and then stops and asks for help. A trip that moved the bag ({@code progressed})
-     * before the crowd turned it back was no failed one: the count starts again.
-     */
-    public static boolean forCrowd(CompanionAgendaData data, java.util.UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error, boolean progressed) {
-        if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || !outcome.report().contains(CompanionExpeditionDanger.TOO_STRONG)) return false;
-        if (progressed) goal.crowdWaits = 0;
-        if (goal.crowdWaits >= CROWD_WAITS) {
-            CompanionAgenda.block(data, owner, goal, c, "у шахты слишком много врагов, одному не справиться. Помоги мне или приходи позже.");
-            return true;
-        }
-        if (goal.crowdWaits++ == 0) c.autonomySay("Там слишком много врагов: пережду и попробую снова.");
-        goal.waitUntil = c.level().getGameTime() + CROWD_WAIT_TICKS;
         goal.reason = CompanionAgenda.reason(outcome.report());
         data.setDirty();
         return true;
