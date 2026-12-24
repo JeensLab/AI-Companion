@@ -23,14 +23,12 @@ final class CompanionExpedition {
     private static final int CAVE_RESERVE = 20 * 60;
     /** The most time the creeper guard may add to one step: a creeper that never leaves cannot hold the step open for ever. */
     private static final int GUARD_RESERVE = 20 * 120;
-    private static final int STEP_TICKS = 20 * 540, NEAR_RADIUS = 12, LIGHT_CLIMB_RETRY = 600;
+    private static final int STEP_TICKS = 20 * 540, LIGHT_CLIMB_RETRY = 600;
     private static final int SOFT_RETRIES = 3, WALK_RETRY = 40, OWN_STEPS = 4, MAX_TURNS = 8, FAR_ENTRANCE = 64, CLIMB_TICKS = 20 * 120, MAX_FRESH = 2;
     /** Liquid under the way down: this many stands back up, a level way this long off to the side, at most this many times a step. */
     private static final int WATER_RISE = 4, DRIFT = 16, MAX_DRIFTS = 3;
     /** Within this many blocks of the entrance he walks down his own stairs from it instead of searching a route to their far bottom. */
     private static final int NEAR_ENTRANCE = 16;
-    /** Afloat in a pool under a cliff, the surface lies above the reach of the entrance search from his height: it is looked for this much higher, up to the limit. */
-    private static final int POOL_RISE = 8, MAX_POOL_RISE = 32;
     /** Wear of the iron pickaxe kept for the diamond itself, and how near a diamond in sight must be to spend the rest on rock. */
     static final int DIAMOND_IRON = 4, DIAMOND_SIGHT = 8;
     static final double ENTRANCE_NEAR = 1.0;
@@ -54,6 +52,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionBench bench;
     private final CompanionExpeditionStock stock;
     private final CompanionExpeditionWade wade;
+    private final CompanionExpeditionSurvey survey;
     final CompanionExpeditionFight fight;
     private List<BlockPos> route = List.of();
     private CompanionExpeditionStep plan;
@@ -91,6 +90,7 @@ final class CompanionExpedition {
         this.digOut = new CompanionExpeditionDigOut(w, dig);
         this.bench = new CompanionExpeditionBench(w);
         this.stock = new CompanionExpeditionStock(w, dig);
+        this.survey = new CompanionExpeditionSurvey(owner);
     }
 
     /** What the stall watchdog sees move: blocks broken, steps finished, plugs placed in a cave, health regained while resting. */
@@ -186,6 +186,7 @@ final class CompanionExpedition {
         backtrack.reset();
         digOut.reset();
         wade.reset();
+        survey.reset();
         supply.reset();
         bench.reset();
         stock.reset();
@@ -343,12 +344,11 @@ final class CompanionExpedition {
         // Far from the entrance and under the ground with no stairs around: a new mine starts from where he stands, as the surface is no place to choose from.
         // A buried record is no reason to start again while he stands on the surface: only under the ground is the pit the place to go on from.
         if (mine.exists() && (mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above()) || here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above()))) { restartHere("Я под землёй, а своей лестницы рядом нет."); return; }
-        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, NEAR_RADIUS);
-        // Afloat in a pool at the foot of a cliff (a water-filled pit), the surface is out of the search's reach from his height: higher up, the walk or the way he cuts out of the water gets him there.
-        for (int up = POOL_RISE; entrance == null && owner.isInWater() && up <= MAX_POOL_RISE; up += POOL_RISE) entrance = CompanionShaftPlan.chooseEntrance(level, here.above(up), NEAR_RADIUS);
+        CompanionShaftPlan.Entrance entrance = survey.near(level, here);
         // No spot for a new entrance here (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
         if (entrance == null && mine.exists()) { stage = Stage.CHECK_NEAR; return; }
-        if (entrance == null) { end(Ending.BLOCKED, "Рядом нет места для входа в шахту: нужна твёрдая земля без построек и воды."); return; }
+        if (entrance == null) entrance = survey.far(level, here);
+        if (entrance == null) { if (survey.over()) end(Ending.BLOCKED, CompanionExpeditionSurvey.NO_GROUND); return; }
         mine.start(entrance.feet(), entrance.direction());
         route = List.of(entrance.feet());
         routeIndex = -1;
@@ -544,7 +544,7 @@ final class CompanionExpedition {
         // Open ground below the entrance is the surface too, as the climb that brought him there counts it.
         if (fresh >= MAX_FRESH || mine.origin() == null || here.getY() < mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH
                 && !CompanionExpeditionClimb.surface(level, mine, CompanionExpeditionRecord.standingCell(level, owner))) return false;
-        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, NEAR_RADIUS);
+        CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, CompanionExpeditionSurvey.NEAR_RADIUS);
         if (entrance == null) return false;
         Direction side = entrance.direction();
         if (entrance.feet().equals(mine.origin())) {
