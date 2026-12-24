@@ -94,7 +94,8 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-        if (stopThenOrder(text, trace, sampleInHand(), aimedBlock(), CompanionActionExecutor.askedNow())) return;
+        var stop = CompanionAfterStop.split(text, companionName());
+        if (stop != null) { stopThenOrder(stop, trace, sampleInHand(), aimedBlock(), CompanionActionExecutor.askedNow()); return; }
         // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
         boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
         if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
@@ -594,7 +595,9 @@ public final class CompanionChatScreen extends Screen {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
-                if (!stopThenOrder(text, trace, sample, aimed, askedAt)) sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
+                var stop = CompanionAfterStop.split(text, companionName());
+                if (stop != null) stopThenOrder(stop, trace, sample, aimed, askedAt);
+                else sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
             }
         }));
     }
@@ -669,12 +672,9 @@ public final class CompanionChatScreen extends Screen {
     }
 
     /** «Стоп. А теперь добудь камень»: he stops as at the bare word, and once he has, the order goes on as the next phrase; its line is in the chat already. */
-    private static boolean stopThenOrder(String text, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
-        var said = CompanionAfterStop.split(text, companionName());
-        if (said == null) return false;
+    private static void stopThenOrder(CompanionAfterStop.Said said, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
         sendVoiceMessage(said.stop(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths);
         CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
-        return true;
     }
 
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
