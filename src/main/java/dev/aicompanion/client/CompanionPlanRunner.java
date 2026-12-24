@@ -150,6 +150,7 @@ public final class CompanionPlanRunner {
         // Both numbers go into the step before the cancel check, so a plan put aside keeps them.
         for (int at = index; at < run.plan.size(); at++) {
             PlannedAction give = run.plan.get(at);
+            if (!"give_items".equals(give.type())) continue; // a count below zero is another word in the other actions
             boolean counted = give.count() < PlannedAction.JUST_MADE;
             if (counted ? at > index : give.count() != PlannedAction.JUST_MADE) continue;
             int place = at;
