@@ -317,6 +317,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void cameraSwitchOnlyHidesTheLocalCameraAbility(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove(abilityWithAction(CompanionAbilities.CAMERA_ACTION).phrase()) && enabled.equals(disabled),
+                "Disabling the camera must hide exactly its own ability");
+        h.assertTrue(!CompanionPlanCodec.ACTIONS.contains(CompanionAbilities.CAMERA_ACTION), "A model cannot switch the player's camera");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theRegistryMatchesTheActionsAndDeedsOfTheCode(GameTestHelper h) {
         // The same check the class runs at load: the shipped registry passes it in both directions.
         CompanionAbilities.verify(CompanionAbilities.all());
@@ -327,7 +341,7 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action),
+                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action),
                         "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
@@ -494,8 +508,8 @@ public final class CompanionAbilitiesTests {
     public static void theDangerSenseIsListedOnlyWhileEnabled(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
-        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
-        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
         h.assertTrue(enabled.remove("перед боем оцениваю силы: от толпы отхожу, а в шахте поднимаюсь") && enabled.equals(disabled),
                 "The switch must hide only the weighing of strength: " + disabled);
         h.succeed();
