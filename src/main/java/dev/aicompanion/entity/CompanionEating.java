@@ -99,7 +99,7 @@ final class CompanionEating {
     private void finishEating() {
         var properties = c.eating.get(net.minecraft.core.component.DataComponents.FOOD);
         for (ItemStack stack : c.companionInventory) if (ItemStack.isSameItemSameComponents(stack, c.eating)) {
-            stack.shrink(1); c.setChanged();
+            stack.shrink(1); c.setChanged(); c.forPlayer.used(c.eating);
             if (properties != null) { c.heal(properties.nutrition()); c.satiety = Math.min(40, c.satiety + Math.round(properties.saturation())); }
             // Stew leaves its bowl: into the bag, else on the floor.
             if (properties != null) properties.usingConvertsTo().ifPresent(left -> { ItemStack bowl = left.copy(); c.storeLoot(bowl); if (!bowl.isEmpty()) c.spawnAtLocation(bowl, .5F); });

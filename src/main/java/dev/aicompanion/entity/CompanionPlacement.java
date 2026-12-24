@@ -30,8 +30,6 @@ final class CompanionPlacement {
 
     /** The niche cut in the wall of his mine's stairs for a block with no free cell (ticket 170). */
     final CompanionNiche niche;
-    /** One piece of each thing as his last craft of it came out, with its components: forgotten once it is handed over ({@link #another}). */
-    final java.util.Map<String, ItemStack> crafted = new java.util.HashMap<>();
 
     CompanionPlacement(CompanionEntity c) { this.c = c; niche = new CompanionNiche(c); }
 
@@ -137,31 +135,9 @@ final class CompanionPlacement {
             serverLevel.playSound(null, tablePosition, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, .7F, 1F);
         }
         c.madeAt.put(requestedItemId, c.level().getGameTime());
-        crafted.put(requestedItemId, grown(bag, plan.inventory(), requestedItemId));
+        c.forPlayer.crafted(requestedItemId, bag, plan.inventory());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
-    }
-
-    /** What the craft added to the bag, one piece of it with its components; empty when nothing of it is there. */
-    private static ItemStack grown(java.util.List<ItemStack> before, java.util.List<ItemStack> after, String itemId) {
-        for (ItemStack stack : after)
-            if (BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(itemId) && alike(after, stack) > alike(before, stack)) return stack.copyWithCount(1);
-        return ItemStack.EMPTY;
-    }
-
-    private static int alike(java.util.List<ItemStack> bag, ItemStack stack) {
-        return bag.stream().filter(other -> ItemStack.isSameItemSameComponents(other, stack)).mapToInt(ItemStack::getCount).sum();
-    }
-
-    /**
-     * Not the thing as he crafted it last (or, not crafted, as it comes new), but one of the same kind with something of its own: a name, an
-     * enchantment, things inside. Wear does not count. Such a one is never the thing just made for the player.
-     */
-    boolean another(ItemStack stack) {
-        ItemStack made = crafted.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), ItemStack.EMPTY);
-        ItemStack like = made.isEmpty() ? new ItemStack(stack.getItem()) : made.copy();
-        if (like.isDamageableItem()) like.setDamageValue(stack.getDamageValue());
-        return !ItemStack.isSameItemSameComponents(like, stack);
     }
 
     private CompanionActionResult recordCraftResult(CompanionActionResult result) {

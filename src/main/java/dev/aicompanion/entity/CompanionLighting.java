@@ -63,7 +63,7 @@ public final class CompanionLighting {
         if (slot < 0) return;
         var state = Blocks.TORCH.defaultBlockState();
         if (!level.isEmptyBlock(place) || !state.canSurvive(level, place) || !level.setBlock(place, state, 3)) return;
-        owner.getItem(slot).shrink(1); owner.setChanged();
+        owner.getItem(slot).shrink(1); owner.setChanged(); owner.forPlayer.used(new ItemStack(Items.TORCH));
         owner.animateAction(1, place, new ItemStack(Items.TORCH));
         var sound = state.getSoundType();
         level.playSound(null, place, sound.getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
@@ -86,13 +86,17 @@ public final class CompanionLighting {
     }
     /** The torches an unfinished building still takes are its material, not path lights: only those above that count may be put down. */
     private int torchSlot() {
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(Items.TORCH) && !owner.carriedForPlayer(owner.getItem(slot))) return torches() > owner.work.buildingNeeds(Items.TORCH) ? slot : -1;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (spare(owner.getItem(slot)) > 0) return torches() > owner.work.buildingNeeds(Items.TORCH) ? slot : -1;
         return -1;
     }
     private int torches() {
         int count = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(Items.TORCH) && !owner.carriedForPlayer(owner.getItem(slot))) count += owner.getItem(slot).getCount();
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) count += spare(owner.getItem(slot));
         return count;
+    }
+    /** Torches of the stack that are his to put down: not those he is bringing to the player (CompanionHandOver.reserved). */
+    private int spare(ItemStack stack) {
+        return stack.is(Items.TORCH) && !owner.carriedForPlayer(stack) ? stack.getCount() - owner.work.handOver.reserved(stack) : 0;
     }
     private boolean hasStickMaterials() {
         int planks = 0;

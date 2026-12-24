@@ -100,16 +100,20 @@ final class CompanionHandOver {
 
     /**
      * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
-     * enchantment or things inside last (CompanionPlacement.another). The hands are after the bag, but not for a tool he has just made: the
+     * enchantment or things inside last (CompanionForPlayer.another). The hands are after the bag, but not for a tool he has just made: the
      * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
      */
     private int[] giftOrder() {
-        int size = w.owner.getContainerSize();
-        return java.util.stream.IntStream.range(0, giftSlots()).boxed().sorted(java.util.Comparator.comparingInt(index -> {
+        int size = w.owner.getContainerSize(), slots = giftSlots();
+        long[] keys = new long[slots];
+        for (int index = 0; index < slots; index++) {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            if (!giftMatches(stack) || index >= size && !justMade(stack)) return Integer.MAX_VALUE;
-            return stack.getDamageValue() + (w.owner.placement.another(stack) ? 1 << 20 : 0);
-        })).mapToInt(Integer::intValue).toArray();
+            int key = !giftMatches(stack) || index >= size && !justMade(stack) ? Integer.MAX_VALUE
+                    : stack.getDamageValue() + (w.owner.forPlayer.another(stack) ? 1 << 20 : 0);
+            keys[index] = (long) key << 32 | index;
+        }
+        java.util.Arrays.sort(keys);
+        return java.util.Arrays.stream(keys).mapToInt(key -> (int) key).toArray();
     }
 
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
@@ -265,10 +269,7 @@ final class CompanionHandOver {
             if (bundled()) templateOf(gift).shrink(gift.getCount());
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
-        // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
-        w.owner.madeAt.remove(w.requestedItem);
-        w.owner.placement.crafted.remove(w.requestedItem);
-        w.owner.orderedForPlayer.remove(w.requestedItem);
+        w.owner.forPlayer.given(w.requestedItem);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

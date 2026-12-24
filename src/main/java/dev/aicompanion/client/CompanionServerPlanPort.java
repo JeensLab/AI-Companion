@@ -415,7 +415,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     @Override public CompletableFuture<Integer> stock(String item) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            return companion == null ? 0 : companion.carriedCount(item) - (companion.owed(item) ? 1 : 0);
+            return companion == null ? 0 : companion.carriedCount(item) - companion.owed(item);
+        });
+    }
+
+    @Override public CompletableFuture<Integer> made(String item, int stock) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? 0 : companion.leftForPlayer(item, companion.carriedCount(item) - stock);
         });
     }
 

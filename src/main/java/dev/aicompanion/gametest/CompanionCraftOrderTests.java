@@ -43,7 +43,7 @@ public final class CompanionCraftOrderTests {
             Map.entry("music_disc_5", "Пластинка"), Map.entry("music_disc_13", "Пластинка"),
             Map.entry("iron_ingot", "Железный слиток"), Map.entry("firework_rocket", "Фейерверк"), Map.entry("red_dye", "Красный краситель"),
             Map.entry("light_gray_carpet", "Светло-серый ковёр"), Map.entry("light_gray_stained_glass", "Светло-серое стекло"),
-            Map.entry("light_gray_dye", "Светло-серый краситель"), Map.entry("shulker_box", "Шалкеровый ящик"));
+            Map.entry("light_gray_dye", "Светло-серый краситель"), Map.entry("shulker_box", "Шалкеровый ящик"), Map.entry("bread", "Хлеб"));
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"));
@@ -304,7 +304,114 @@ public final class CompanionCraftOrderTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
             if (count(s.c(), Items.IRON_SWORD) == 0) h.assertTrue(s.c().craftItemResult("minecraft:iron_sword", 1).success(), "No sword of his own");
             check(h, s, Items.IRON_SWORD, 1, 1, future.join().report());
-            h.assertTrue(!s.c().owed("minecraft:iron_sword"), "His own sword is taken for the player's");
+            h.assertTrue(s.c().owed("minecraft:iron_sword") == 0, "His own sword is taken for the player's");
+        });
+    }
+
+    /** The way to the player is dark: he does not light it with the torches he brings, nor makes them up with his named one (fourth review of #495). */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void inTheDarkAllTheNewTorchesReachThePlayer(GameTestHelper h) {
+        inTheDark(h, "сделай мне факелы", new BlockPos(18, 1, 18), 0, 1, new ItemStack(Items.COAL), new ItemStack(Items.STICK), named(Items.TORCH));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void inTheDarkTheNumberSaidIsOfNewTorches(GameTestHelper h) {
+        inTheDark(h, "сделай мне 4 факела", new BlockPos(18, 1, 18), 0, 1, new ItemStack(Items.COAL), new ItemStack(Items.STICK), named(Items.TORCH));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void inTheDarkWithNoTorchOfHisOwnHeSetsNone(GameTestHelper h) {
+        inTheDark(h, "сделай мне факелы", new BlockPos(18, 1, 18), 0, 0, new ItemStack(Items.COAL), new ItemStack(Items.STICK));
+    }
+
+    /** His own torches burn on the way to the coal: the craft made four all the same. */
+    @GameTest(template = "large_search", timeoutTicks = 3600)
+    public static void hisTorchesSetOnTheWayToTheCoalAreNotTakenOffTheGift(GameTestHelper h) {
+        for (int z = 1; z <= 4; z++) h.setBlock(new BlockPos(18, 1, z), Blocks.COAL_ORE);
+        inTheDark(h, "сделай мне факелы", new BlockPos(6, 1, 3), 0, 3, new ItemStack(Items.TORCH, 4), new ItemStack(Items.STICK, 4), new ItemStack(Items.STONE_PICKAXE));
+    }
+
+    /** His own iron pickaxe breaks on the ore for the new one: one before, one after, and that one is the player's. */
+    @GameTest(template = "large_search", timeoutTicks = 3600)
+    public static void hisOldPickaxeBrokenOnTheWayDoesNotKeepTheNewOne(GameTestHelper h) {
+        h.setBlock(new BlockPos(3, 1, 6), Blocks.FURNACE);
+        for (int x = 9; x <= 11; x++) h.setBlock(new BlockPos(x, 1, 9), Blocks.IRON_ORE);
+        ItemStack last = new ItemStack(Items.IRON_PICKAXE);
+        last.setDamageValue(last.getMaxDamage() - 1);
+        Scene s = scene(h, TABLE, last, new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.COAL, 2), new ItemStack(Items.STICK, 2));
+        ends(h, s, Items.IRON_PICKAXE, 0, 1, play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне железную кирку")), () -> false));
+    }
+
+    /** Wounded, he eats one of his loaves once the new one is made and before it is handed over. */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void aLoafEatenOnTheWayDoesNotKeepTheNewOne(GameTestHelper h) {
+        Scene s = scene(h, new BlockPos(12, 1, 12), new ItemStack(Items.BREAD, 2), new ItemStack(Items.WHEAT, 3));
+        s.c().setHealth(s.c().getMaxHealth() - 6);
+        var plan = play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне хлеб")), () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.BREAD, 1, 1, plan.join().report());
+        });
+    }
+
+    /** Not only the single things: the bucket that did not reach the player is handed over, and no iron is sought for another. */
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void theOrderSaidAgainAfterAFailedHandOverGivesThatBucket(GameTestHelper h) { againAfterAWall(h, "сделай мне ведро", Items.BUCKET, 0, 1, new ItemStack(Items.IRON_INGOT, 3)); }
+
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void theNumberSaidAgainAfterAFailedHandOverIsOfThoseTorches(GameTestHelper h) {
+        againAfterAWall(h, "сделай мне 3 факела", Items.TORCH, 1, 3, new ItemStack(Items.COAL), new ItemStack(Items.STICK));
+    }
+
+    /** «Стой», then a bucket for himself, then «продолжай»: his own stays with him. */
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void theBucketMadeForHimselfInThePauseStaysHis(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 6));
+        ends(h, s, Items.BUCKET, 1, 1, play(h, s.c(), CompanionLocalCommands.actions(route("сделай мне ведро")), () -> count(s.c(), Items.BUCKET) >= 1).thenCompose(stopped -> {
+            s.c().deferPlan(stopped.rest(), s.c().planDeferToken());
+            return play(h, s.c(), CompanionLocalCommands.actions(route("сделай себе ведро")), () -> false);
+        }).thenCompose(own -> play(h, s.c(), GO_ON, () -> false)));
+    }
+
+    /** The order while the player is behind a wall, then the same one with the wall gone. */
+    private static void againAfterAWall(GameTestHelper h, String phrase, Item made, int kept, int given, ItemStack... bag) {
+        Scene s = scene(h, TABLE, bag);
+        box(h, Blocks.BEDROCK);
+        var order = CompanionLocalCommands.actions(route(phrase));
+        ends(h, s, made, kept, given, play(h, s.c(), order, () -> false).thenCompose(failed -> {
+            h.assertTrue(count(s.c(), made) == kept + given, "Handed through a wall: " + failed.report());
+            box(h, Blocks.AIR);
+            return play(h, s.c(), order, () -> false);
+        }));
+    }
+
+    /** A dark hall with a light only where he stands. Four torches go to the player; of his own {@code least} to {@code most} are left. */
+    private static void inTheDark(GameTestHelper h, String phrase, BlockPos stand, int least, int most, ItemStack... bag) {
+        Scene s = scene(h, new BlockPos(3, 1, 5), bag);
+        for (int x = 0; x < 30; x++) for (int z = 0; z < 30; z++) {
+            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, 4, z), Blocks.BEDROCK);
+            if (x == 0 || z == 0 || x == 29 || z == 29) for (int y = 1; y < 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        }
+        h.setBlock(new BlockPos(4, 0, 4), Blocks.GLOWSTONE);
+        BlockPos at = h.absolutePos(stand);
+        s.owner().teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        s.c().setFollowing(false);
+        var plan = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        // The light of the hall is settled by then.
+        h.runAfterDelay(40, () -> plan.set(play(h, s.c(), CompanionLocalCommands.actions(route(phrase)), () -> false)));
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.get() != null && plan.get().isDone() && !plan.get().isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            int left = count(s.c(), Items.TORCH);
+            h.assertTrue(left >= least && left <= most, "He has " + left + " torches: " + plan.get().join().report());
+            check(h, s, Items.TORCH, left, 4, plan.get().join().report());
+        });
+    }
+
+    private static void ends(GameTestHelper h, Scene s, Item made, int kept, int given, java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome> plan) {
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, made, kept, given, plan.join().report());
         });
     }
 

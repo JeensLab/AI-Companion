@@ -65,8 +65,10 @@ public final class CompanionPlanRunner {
         default void progress(List<PlannedAction> plan, int index) { }
         /** How many of the item he carries now. */
         default CompletableFuture<Integer> carried(String item) { return CompletableFuture.completedFuture(0); }
-        /** carried without the thing already made for the player and not given yet: that one is part of what the hand-over owes. */
+        /** carried without the things already made for the player and not given yet: those are part of what the hand-over owes. */
         default CompletableFuture<Integer> stock(String item) { return carried(item); }
+        /** How many of the item made for the player he has now: those of the craft, or the growth over {@code stock} when it was no craft. */
+        default CompletableFuture<Integer> made(String item, int stock) { return carried(item).thenApply(have -> have - stock); }
         /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
         default CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return CompletableFuture.completedFuture(null); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
@@ -146,7 +148,7 @@ public final class CompanionPlanRunner {
         if (index >= run.plan.size() && !run.replan) return CompletableFuture.completedFuture(index);
         Port port = run.port;
         int number = index + 1;
-        // «Сделай мне факелы» (PlannedAction.JUST_MADE): the bag is counted before the craft, and the hand-over is of what it added.
+        // «Сделай мне факелы» (PlannedAction.JUST_MADE): the bag is counted before the craft, and the hand-over is of what was made.
         // Both numbers go into the step before the cancel check, so a plan put aside keeps them.
         for (int at = index; at < run.plan.size(); at++) {
             PlannedAction give = run.plan.get(at);
@@ -154,12 +156,12 @@ public final class CompanionPlanRunner {
             boolean counted = give.count() < PlannedAction.JUST_MADE;
             if (counted ? at > index : give.count() != PlannedAction.JUST_MADE) continue;
             int place = at;
-            return (counted ? port.carried(give.item()) : port.stock(give.item())).thenCompose(have -> {
-                int count = counted ? have - (PlannedAction.JUST_MADE - 1 - give.count()) : PlannedAction.JUST_MADE - 1 - have;
+            return (counted ? port.made(give.item(), PlannedAction.JUST_MADE - 1 - give.count()) : port.stock(give.item())).thenCompose(have -> {
+                int count = counted ? have : PlannedAction.JUST_MADE - 1 - have;
                 // Nothing of what was made is left (used up while the plan waited): no hand-over, as 0 is «всё» and the old ones stay.
                 if (counted && count <= 0) {
                     run.plan.remove(place);
-                    run.reports.add("План остановлен: «" + CompanionDialogue.itemName(give.item()) + "»: из того, что я сделал, у меня ничего не осталось, своё не отдаю.");
+                    run.reports.add("План остановлен: " + PlannedAction.noneLeft(CompanionDialogue.itemName(give.item())));
                     return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
                 }
                 run.plan.set(place, give.withCount(count));
@@ -244,9 +246,10 @@ public final class CompanionPlanRunner {
         boolean settle = isWork(action.type()) && (index > 0 || retried);
         return (settle ? idle(port, action, IDLE_WAIT_SECONDS) : port.state(action)).thenCompose(before -> {
             CompanionDiagnostics.event(port.trace(), "step_started", "step", number, "action", action, "attempt", retried ? 2 : 1);
-            // A craft the plan hands to the player, the one inside its obtain_item chain too (PlannedAction.FOR_PLAYER).
+            // A craft the plan hands to the player, the one inside its obtain_item chain too.
             PlannedAction sent = "craft_item".equals(action.type()) && run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))
-                    ? new PlannedAction(action.type(), 0, action.count(), action.item(), PlannedAction.FOR_PLAYER) : action;
+                    ? new PlannedAction(action.type(), 0, action.count(), action.item(),
+                            run.obtain != null && index < run.obtainEnd ? PlannedAction.FOR_PLAYER_MORE : PlannedAction.FOR_PLAYER) : action;
             return port.run(sent).thenCompose(attempt -> after(run, index, action, retried, before, attempt));
         });
     }
