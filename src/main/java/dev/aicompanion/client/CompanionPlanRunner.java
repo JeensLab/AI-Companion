@@ -244,7 +244,7 @@ public final class CompanionPlanRunner {
         int number = index + 1;
         // Pillar descent, loot pickup and similar tails of the previous step end before the next order.
         boolean settle = isWork(action.type()) && (index > 0 || retried);
-        // A hand-over turned away was promised («Закончу дело — отдам»): it waits for the end of that work, however long; a cancel ends it.
+        // A hand-over turned away was put off till later («Закончу дело — посмотрю»): it waits for the end of that work, however long; a cancel ends it.
         int wait = retried && "give_items".equals(action.type()) ? Integer.MAX_VALUE : IDLE_WAIT_SECONDS;
         return (settle ? idle(port, action, wait) : port.state(action)).thenCompose(before -> {
             CompanionDiagnostics.event(port.trace(), "step_started", "step", number, "action", action, "attempt", retried ? 2 : 1);

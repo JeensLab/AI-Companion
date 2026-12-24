@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -68,6 +69,12 @@ public final class CompanionGiftKind {
         CompanionItemWords.Forms forms = FORMS.get(item);
         if (forms != null) return forms.accusative();
         return CompanionGrinding.KINDS.contains(item) ? CompanionGrinding.words(item).accusative() : null;
+    }
+
+    /** The answer when the thing is on him: worn, it is taken off only by the player's «сними …», which lays it in the bag. */
+    static String worn(EquipmentSlot at) {
+        String piece = switch (at) { case HEAD -> "шлем"; case CHEST -> "нагрудник"; case LEGS -> "поножи"; default -> "ботинки"; };
+        return "Это надето на мне, с себя не отдаю. Скажи «сними " + piece + "» и повтори.";
     }
 
     /** The answer of a hand-over that has nothing to give. */

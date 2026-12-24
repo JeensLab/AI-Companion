@@ -26,6 +26,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -47,7 +48,10 @@ public final class CompanionGiveOrderTests {
             Map.entry("chest", "Сундук"), Map.entry("stone_sword", "Каменный меч"), Map.entry("oak_log", "Дубовое бревно"), Map.entry("oak_wood", "Дубовая древесина"),
             Map.entry("chicken", "Сырая курица"), Map.entry("cooked_chicken", "Жареная курица"), Map.entry("oak_door", "Дубовая дверь"),
             Map.entry("white_wool", "Белая шерсть"),
-            Map.entry("totem_of_undying", "Тотем бессмертия"), Map.entry("magma_cream", "Лавовый крем"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("map", "Карта"), Map.entry("ender_eye", "Око Края"), Map.entry("compass", "Компас"), Map.entry("clock", "Часы"));
+            Map.entry("totem_of_undying", "Тотем бессмертия"), Map.entry("netherite_scrap", "Незеритовый лом"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("map", "Чистая карта"), Map.entry("filled_map", "Карта"),
+            Map.entry("ender_eye", "Око Эндера"), Map.entry("ender_pearl", "Эндер-жемчуг"), Map.entry("diamond_pickaxe", "Алмазная кирка"), Map.entry("compass", "Компас"), Map.entry("clock", "Часы"));
+    /** Said at once to a hand-over that waits: it promises no thing, for nobody has looked into the bag yet. */
+    private static final String WAITS = "Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.";
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"), List.of(), false);
@@ -86,13 +90,14 @@ public final class CompanionGiveOrderTests {
     @GameTest(template = "empty")
     public static void everyVerbAndPoliteWordReadsTheSameOrder(GameTestHelper h) {
         List<String[]> table = new ArrayList<>();
-        for (String said : List.of("отдай мне кирку", "передай кирку", "подай кирку", "верни кирку", "брось кирку", "кинь кирку", "скинь кирку",
+        for (String said : List.of("отдай мне кирку", "передай кирку", "подай кирку", "брось кирку", "кинь кирку", "скинь кирку",
                 "подкинь кирку", "подбрось кирку", "дайте кирку", "дай-ка кирку", "дай ка кирку", "а дай мне кирку", "а, дай кирку", "мне дай кирку",
                 "ты можешь дать мне кирку", "сможешь кинуть мне кирку", "дашь кирку?", "отдашь кирку", "кинешь кирку", "бросишь мне кирку", "скинешь кирку",
                 "можно мне кирку", "а можешь дать кирку", "кирку дай мне", "выбрось мне кирку", "выкинь кирку под ноги", "дай сюда кирку", "дай уже кирку",
                 "дай плиз кирку", "дай мне кирку пж", "дай кирку, а?", "дай кирку, спасибо", "дай лишнюю кирку", "дай запасную кирку", "дай какую-нибудь кирку",
                 "дай какую нибудь кирку", "дай любую кирку", "ну дай кирку", "дай кирку, пожалуйста", "дай кирку, Олег?"))
             table.add(new String[]{said, "1 pickaxe"});
+        table.add(new String[]{"верни алмазную кирку", "1 minecraft:diamond_pickaxe"});
         table.add(new String[]{"мне кинь факелов", "64 minecraft:torch"});
         table.add(new String[]{"кинь сюда факелы", "64 minecraft:torch"});
         table.add(new String[]{"дай ещё факелов", "64 minecraft:torch"});
@@ -119,8 +124,10 @@ public final class CompanionGiveOrderTests {
                 {"дай удочку", "1 minecraft:fishing_rod"}, {"кинь мне удочку", "1 minecraft:fishing_rod"}, {"дай морской фонарь", "1 minecraft:sea_lantern"},
                 {"дай кожаные штаны", "1 minecraft:leather_leggings"}, {"дай железные штаны", "1 minecraft:iron_leggings"},
                 {"дай железные сапоги", "1 minecraft:iron_boots"},
+                // The thing's own name with the hyphen left out or the words turned round is still one of it.
+                {"дай эндер-жемчуг", "1 minecraft:ender_pearl"}, {"дай эндер жемчуг", "1 minecraft:ender_pearl"}, {"дай слиток железный", "1 minecraft:iron_ingot"},
                 // Names that end as an instrumental does.
-                {"дай тотем бессмертия", "1 minecraft:totem_of_undying"}, {"дай лавовый крем", "1 minecraft:magma_cream"}, {"дай железный шлем", "1 minecraft:iron_helmet"},
+                {"дай тотем бессмертия", "1 minecraft:totem_of_undying"}, {"дай незеритовый лом", "1 minecraft:netherite_scrap"}, {"дай железный шлем", "1 minecraft:iron_helmet"},
                 // What is poured or counted by the handful comes by the handful, whatever form of the word was said.
                 {"дай землю", "64 minecraft:dirt"}, {"дай земли", "64 minecraft:dirt"}, {"дай песок", "64 minecraft:sand"}, {"дай гравий", "64 minecraft:gravel"},
                 {"дай стекло", "64 minecraft:glass"}, {"дай порох", "64 minecraft:gunpowder"}, {"дай сахар", "64 minecraft:sugar"},
@@ -151,6 +158,8 @@ public final class CompanionGiveOrderTests {
                 "он мне: дай хлеба", "я сказал дай кирку", "я же просил: дай кирку", "чат говорит дай меч", "чат пишет дай хлеба", "скажи дай хлеба",
                 "он дал мне кирку", "Я говорил: «Дай мне кирку»?", "не ври, дай кирку", "ты мне не дал хлеб, дай хлеба", "мне нужна кирка", "есть кирка?",
                 // «Мой» is the player's own thing, not one of his; an instrumental is what to throw with; a rod cast is fishing.
+                // So does «верни» with no thing named: the pickaxe the player lent him, not any of his.
+                "верни кирку", "верни мне меч", "кирку верни", "верни вещь",
                 "верни мой меч", "отдай мои алмазы", "дай мне мою кирку", "кинь удочку", "брось удочку", "можешь бросить удочку", "кинь снежком",
                 "кинь камнем", "кинь факелом", "кинь тотемом бессмертия", "дай мечом", "дай топором", "кинь киркой", "дай мечом каменным", "кинь кирками",
                 "скинь лишнее", "дай ненужное", "выбрось мне лишнее");
@@ -160,8 +169,11 @@ public final class CompanionGiveOrderTests {
     @GameTest(template = "empty")
     public static void theGrammarsAroundKeepTheirPhrases(GameTestHelper h) {
         h.assertTrue("companion stop".equals(route("брось рубить")), "Stop: " + route("брось рубить"));
-        String eye = route("кинь око края");
-        h.assertTrue(eye != null && !eye.contains("give_items"), "Eye: " + eye);
+        for (String eye : List.of("кинь око края", "кинь око эндера", "брось око эндера"))
+            h.assertTrue("companion work walk_heading 0 stronghold".equals(route(eye)), "«" + eye + "» became " + route(eye));
+        notGiven(h, "можешь кинуть око эндера?");
+        for (String eye : List.of("кинь мне око эндера", "дай око эндера"))
+            h.assertTrue("companion work give_items 1 minecraft:ender_eye".equals(route(eye)), "«" + eye + "» became " + route(eye));
         for (String water : List.of("дай воды", "дай мне ведро воды")) h.assertTrue(route(water) != null && route(water).contains("water_bucket"), water + ": " + route(water));
         h.assertTrue("companion work give_items 1 all".equals(route("отдай мне все вещи")), "All: " + route("отдай мне все вещи"));
         h.assertTrue(route("кинь саженцы в компостер") != null && route("кинь саженцы в компостер").contains("compost"), "Compost: " + route("кинь саженцы в компостер"));
@@ -258,14 +270,48 @@ public final class CompanionGiveOrderTests {
         });
     }
 
-    /** What is worn stays on him. */
-    @GameTest(template = "large_search", timeoutTicks = 400)
+    /** What is worn stays on him, and he says that it is on him and how to get it; what he advises works. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
     public static void theChestplateHeWearsStaysOn(GameTestHelper h) {
         CompanionEntity c = scene(h);
+        Map<EquipmentSlot, Item> worn = Map.of(EquipmentSlot.HEAD, Items.IRON_HELMET, EquipmentSlot.CHEST, Items.IRON_CHESTPLATE,
+                EquipmentSlot.LEGS, Items.IRON_LEGGINGS, EquipmentSlot.FEET, Items.IRON_BOOTS);
+        worn.forEach((slot, item) -> c.setItemSlot(slot, new ItemStack(item)));
+        String[][] asked = {{"дай шлем", "сними шлем"}, {"дай штаны", "сними поножи"}, {"дай железные сапоги", "сними ботинки"}, {"дай нагрудник", "сними нагрудник"}};
+        CompletableFuture<String> chain = CompletableFuture.completedFuture("");
+        for (String[] one : asked) chain = chain.thenCompose(before -> {
+            var actions = CompanionLocalCommands.actions(route(one[0]));
+            return play(h, c, actions).thenApply(report -> {
+                String spoken = CompanionDialogue.summarize(actions, report);
+                h.assertTrue(("Это надето на мне, с себя не отдаю. Скажи «" + one[1] + "» и повтори.").equals(spoken), "«" + one[0] + "» is answered «" + spoken + "»");
+                worn.forEach((slot, item) -> h.assertTrue(c.getItemBySlot(slot).is(item), "Took off " + item));
+                h.assertTrue(around(h, c).isEmpty(), "Something was thrown: " + report);
+                return report;
+            });
+        });
+        var told = chain.thenCompose(before -> {
+            command(h, c, route("сними нагрудник"));
+            return say(h, c, "дай нагрудник");
+        });
+        done(h, told, () -> h.assertTrue(given(h, c, Items.IRON_CHESTPLATE) == 1 && c.getItemBySlot(EquipmentSlot.CHEST).isEmpty(), told.join()));
+    }
+
+    /** With another one in the bag that one goes, and the worn one stays. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void theSpareChestplateGoesAndTheWornOneStays(GameTestHelper h) {
+        CompanionEntity c = scene(h, new ItemStack(Items.DIAMOND_CHESTPLATE));
         c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
         var told = say(h, c, "дай нагрудник");
-        done(h, told, () -> h.assertTrue(told.join().contains("У меня нет нагрудника.") && c.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE)
-                && around(h, c).isEmpty(), told.join()));
+        done(h, told, () -> h.assertTrue(given(h, c, Items.DIAMOND_CHESTPLATE) == 1 && c.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE), told.join()));
+    }
+
+    /** What sits in his left hand is his to give too: «у меня нет меча» was said with the sword in it. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void theSwordOfHisLeftHandIsGiven(GameTestHelper h) {
+        CompanionEntity c = scene(h);
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_SWORD));
+        var told = say(h, c, "дай меч");
+        done(h, told, () -> h.assertTrue(given(h, c, Items.IRON_SWORD) == 1 && carried(c, Items.IRON_SWORD) == 0, told.join()));
     }
 
     /** «Любой предмет» is junk only, one of it; with no junk left everything stays. */
@@ -373,7 +419,7 @@ public final class CompanionGiveOrderTests {
         boolean[] asked = {false};
         h.succeedWhen(() -> {
             h.assertTrue(told.isDone(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(busy.equals(List.of("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.")), "Said while busy: " + busy);
+            h.assertTrue(busy.equals(List.of(WAITS)), "Said while busy: " + busy);
             // He digs with the better one, so the stone one is the one in the bag.
             h.assertTrue(pickaxesGiven(h, c) == 1 && carried(c, Items.COBBLESTONE) == 2, "Not handed over after the dig: " + told.join());
             if (!asked[0]) {
@@ -381,6 +427,36 @@ public final class CompanionGiveOrderTests {
                 link.submit(CompanionLocalCommands.actions(route("дай камень")), "give-idle", () -> false, null, idle::add);
             }
             h.assertTrue(idle.isEmpty(), "Said with nothing to do: " + idle);
+        });
+    }
+
+    /** Asked while he digs for what he does not have: the wait promises nothing, «нет» comes after the dig. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void busyHePromisesNoThingHeHasNot(GameTestHelper h) {
+        promisesNothing(h, "дай алмаз", false, "У меня нет ");
+    }
+
+    /** Nor to a player who has gone to another dimension: he has the pickaxe and cannot bring it there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "portal")
+    public static void busyHePromisesNothingAcrossDimensions(GameTestHelper h) {
+        promisesNothing(h, "дай мне кирку", true, "Я сейчас в другом измерении");
+    }
+
+    private static void promisesNothing(GameTestHelper h, String asked, boolean away, String answer) {
+        CompanionEntity c = digger(h);
+        CompanionParkLink link = link(h, c);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 2)), "give-nothing-dig", () -> false);
+        List<String> busy = new ArrayList<>();
+        List<CompletableFuture<String>> told = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (!told.isEmpty() || !c.isWorking()) return;
+            if (away) owner(h, c).teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0, 0, 0);
+            told.add(link.submit(CompanionLocalCommands.actions(route(asked)), "give-nothing", () -> false, null, busy::add));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!told.isEmpty() && told.getFirst().isDone(), "Still running: " + c.getLastTaskResult());
+            h.assertTrue(busy.equals(List.of(WAITS)), "Said while busy: " + busy);
+            h.assertTrue(told.getFirst().join().contains(answer) && carried(c, Items.COBBLESTONE) == 2, "After the dig: " + told.getFirst().join());
         });
     }
 
@@ -477,7 +553,7 @@ public final class CompanionGiveOrderTests {
                 askedAt[0] = h.getTick();
                 gave.add(link.submit(give, "give-resumed-ask", () -> false, null, busy::add));
             } else if (h.getTick() - askedAt[0] >= 5 && endedAt[0] < 0) {
-                h.assertTrue(busy.equals(List.of("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.")), "Said over the resumed dig: " + busy);
+                h.assertTrue(busy.equals(List.of(WAITS)), "Said over the resumed dig: " + busy);
                 if (stopped && h.getTick() - askedAt[0] >= 500) {
                     h.assertTrue(!gave.getFirst().isDone() && c.isWorking(), "Not waiting 25 s later: " + gave.getFirst().getNow("") + " " + c.getLastTaskResult());
                     endedAt[0] = h.getTick();

@@ -125,11 +125,13 @@ final class CompanionHandOver {
         return counts.entrySet().stream().map(sort -> sort.getValue() + " «" + sort.getKey() + "»").collect(java.util.stream.Collectors.joining(", "));
     }
 
-    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
+    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : 2); }
 
-    /** The left hand is given from for a sample, and when his own shield sits there: it is kept in that hand, not in the bag. */
-    private boolean givesOffhand() {
-        return w.sample != null || w.owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK);
+    /** The armour slot he wears what is asked for in, or null: it is not given, but «нет» would be untrue. */
+    private EquipmentSlot wornAt() {
+        for (EquipmentSlot slot : EquipmentSlot.values())
+            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && giftMatches(w.owner.getItemBySlot(slot))) return slot;
+        return null;
     }
 
     private EquipmentSlot handAt(int index) {
@@ -155,7 +157,7 @@ final class CompanionHandOver {
             // What he picked up at the player's death is not in the bag, and goes back by itself once the player is near.
             boolean theirs = !bundled() && w.owner.playersThings.held().stream().anyMatch(this::giftMatches);
             w.finish(false, theirs ? "Твои вещи у меня, подойди — отдам." : all() ? "Сумка пуста, отдавать нечего."
-                    : bundled() ? "У меня нет того, что нужно отдать." : CompanionGiftKind.none(w.requestedItem));
+                    : bundled() ? "У меня нет того, что нужно отдать." : wornAt() != null ? CompanionGiftKind.worn(wornAt()) : CompanionGiftKind.none(w.requestedItem));
             return;
         }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
@@ -245,7 +247,7 @@ final class CompanionHandOver {
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
         // Give from the bag first; the tool in his own hand goes only if nothing else is left, or if it is the one just made (giftOrder).
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
-        String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && givesOffhand() && giftMatches(w.owner.getOffhandItem())
+        String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
         for (int index : giftOrder()) {
             if (left <= 0) break;

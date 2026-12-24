@@ -36,7 +36,7 @@ final class CompanionGiveOrder {
     private static final Pattern NOUN = Pattern.compile("(?U)\\p{L}+(?:[ -]\\p{L}+)*");
     /** «Кинь снежком», «дай мечом»: what to throw or hit with, not what is asked for. A «шлем» only looks like it. */
     private static final Pattern WITH = Pattern.compile("(?U)\\b(?!шлем\\b)\\p{L}+(?:ом|ем|ами|ями)\\b|\\p{L}+(?:ой|ою|ью)$");
-    /** A rod thrown to nobody in particular is cast. */
+    /** A rod thrown to nobody in particular is cast, and an eye of ender shows the way to the stronghold. */
     private static final Pattern CAST = Pattern.compile("(?U)\\b(?:кинь|брось|кинуть|бросить|кинешь|бросишь)(?:те)?\\b");
     /** «Факел», «палку», «жареную курицу»: one of them was asked for. */
     private static final Pattern ONE = Pattern.compile("(?U)[ую]\\b");
@@ -70,7 +70,9 @@ final class CompanionGiveOrder {
         String kind = CompanionGiftKind.named(noun);
         Item item = kind == null ? only(noun, names) : null;
         if (kind == null && item == null || thrownWith(noun, item, names)) return null;
-        if (item == Items.FISHING_ROD && CAST.matcher(value).find() && !TO_PLAYER.matcher(value).find()) return null;
+        // «Верни кирку» is the one the player lent him, not any of his: only the talk knows which. «Верни алмазную кирку» names it.
+        if (kind != null && value.contains("верни")) return null;
+        if ((item == Items.FISHING_ROD || item == Items.ENDER_EYE) && CAST.matcher(value).find() && !TO_PLAYER.matcher(value).find()) return null;
         boolean food = item == null ? kind.equals("food") : new ItemStack(item).has(DataComponents.FOOD);
         int count = every ? 0 : many ? (food ? MOST_FOOD : MOST)
                 : !counted ? unsaid(noun, kind, item, food, names)
@@ -78,10 +80,15 @@ final class CompanionGiveOrder {
         return "companion work give_items " + count + " " + (item == null ? kind : BuiltInRegistries.ITEM.getKey(item));
     }
 
-    /** An instrumental form that the thing's own name does not hold as it is («тотем», «лавовый крем» only look like it). */
+    /** An instrumental form that the thing's own name does not hold as it is («тотем», «незеритовый лом» only look like it). */
     private static boolean thrownWith(String noun, Item item, Function<Item, String> names) {
-        List<String> own = item == null ? List.of() : List.of(names.apply(item).toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').split("[ -]"));
+        List<String> own = item == null ? List.of() : words(names.apply(item));
         return WITH.matcher(noun).results().anyMatch(word -> !own.contains(word.group()));
+    }
+
+    /** The words of a name in one order for all: «эндер жемчуг» is «Эндер-жемчуг», «слиток железный» «Железный слиток». */
+    private static List<String> words(String name) {
+        return java.util.Arrays.stream(name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').split("[ -]")).sorted().toList();
     }
 
     private static String squeezed(String text) { return text.replaceAll("\\s+", " ").trim(); }
@@ -101,9 +108,9 @@ final class CompanionGiveOrder {
         // «Часы» have no singular.
         if (one.getMaxStackSize() == 1 || item == Items.CLOCK) return 1;
         if (BY_THE_HANDFUL.contains(item) || one.is(ItemTags.COALS) || one.is(ItemTags.STONE_TOOL_MATERIALS)) return most;
-        String name = names.apply(item).toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String name = names.apply(item);
         // Its own name in the singular («алмаз»; «кирпичи» is a name too, but of many).
-        return ONE.matcher(noun).find() || noun.equals(name) && !name.endsWith("ы") && !name.endsWith("и") ? 1 : most;
+        return ONE.matcher(noun).find() || words(noun).equals(words(name)) && !name.endsWith("ы") && !name.endsWith("и") ? 1 : most;
     }
 
     /** «Пару ботинок» is one item of the game, «пару факелов» two. */

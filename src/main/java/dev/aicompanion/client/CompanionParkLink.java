@@ -138,7 +138,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
         var said = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable handOverWaits = () -> {
-            if (said.compareAndSet(false, true)) sortingNotice.accept("Закончу дело — отдам. Нужно сразу — скажи «стой» и повтори.");
+            if (said.compareAndSet(false, true)) sortingNotice.accept("Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.");
         };
         var task = enqueue(actions, trace, stale, null, asked, handOverWaits);
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) {
