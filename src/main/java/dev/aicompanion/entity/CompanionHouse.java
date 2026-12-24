@@ -522,7 +522,7 @@ final class CompanionHouse {
     private Result finished() {
         if (template) owner.work.buildPlans.finish(this);
         if (template) return new Result(State.DONE, "Построил: " + building.name() + ". Место: " + base.toShortString() + ".", 0);
-        String done = repair ? "Починил дом 5×5, все блоки снова на месте." : "Дом готов.";
+        String done = repair ? "Починил дом 5×5: чего не хватало, вернул на место." : "Дом готов.";
         repair = false;
         return new Result(State.DONE, done + " Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
     }
@@ -682,9 +682,10 @@ final class CompanionHouse {
             Step step = steps.get(index);
             if (!level.hasChunkAt(step.pos)) return Result.failed("Стройка сейчас за пределами загруженной области. Вернёмся поближе и продолжим.");
             if (edits != null && edits.steps().get(index)) { placed.set(index); continue; }
-            if (placed.get(index) && !site.matches(level, step)) placed.clear(index);
-            // A building is judged by its blocks in the world: one that already stands (a saved bit lost) is not placed again.
-            if (template && !placed.get(index) && site.matches(level, step)) placed.set(index);
+            // What the player set in place of a block of the plank house is his house now, not a hole in it.
+            if (placed.get(index) && (template ? !site.matches(level, step) : site.free(level, step))) placed.clear(index);
+            // A building is judged by its blocks in the world: one that already stands (a saved bit lost, a hole the player mended) is not placed again.
+            if (!placed.get(index) && site.matches(level, step)) placed.set(index);
             if (!placed.get(index) && !site.free(level, step)) {
                 if (!template) return Result.failed("На месте дома появились чужие блоки. Не буду их ломать; освободи площадку и попроси достроить дом.");
                 String why = obstruction(level, step);

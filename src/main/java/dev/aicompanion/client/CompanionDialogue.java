@@ -689,10 +689,10 @@ public final class CompanionDialogue {
                     && own.length() <= 100 && !raw.matches("(?s).*[A-Za-z].*")) return Character.toUpperCase(own.charAt(0)) + own.substring(1);
             return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
         }
+        if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5: чего не хватало, вернул на место.";
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
                 || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
-        if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5, все блоки снова на месте.";
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
         if (!crafted.isEmpty() && actions.stream().anyMatch(action -> "give_items".equals(action.type()) || "give_wood".equals(action.type())))
             return actions.stream().anyMatch(action -> "equip_item".equals(action.type())) ? "Готово: сделал, своё надел, твоё отдал." : "Готово, сделал и отдал тебе.";

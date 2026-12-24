@@ -46,9 +46,9 @@ final class CompanionHouseOrders {
         return resume(owner, plank, built, resume.substring("resume".length()).trim());
     }
 
-    /** Every block of the finished plank house is as it was set down; what is not loaded is taken on memory. */
+    /** No cell of the finished plank house is empty (the player's glass in a wall is no hole); what is not loaded is taken on memory. */
     private static boolean stands(CompanionEntity owner, CompanionHouse plank) {
-        return owner.level() instanceof ServerLevel level && plank.steps.stream().allMatch(step -> !level.hasChunkAt(step.pos()) || plank.site.matches(level, step));
+        return owner.level() instanceof ServerLevel level && plank.steps.stream().noneMatch(step -> level.hasChunkAt(step.pos()) && plank.site.free(level, step));
     }
 
     /**

@@ -202,7 +202,7 @@ public final class CompanionHousePlaceTests {
         return BlockPos.betweenClosedStream(new BlockPos(0, 2, 0), new BlockPos(31, 13, 31)).filter(pos -> !h.getBlockState(pos).isAir()).count();
     }
 
-    /** Ordered again far from the house that stands: a refusal that names its place and other houses, heard as it is, and the plan ends there. So it is when the house is not loaded. */
+    /** Ordered again far from the house that stands, glass of the player's in its wall: a refusal that names its place and other houses, heard as it is, and the plan ends there. So it is when the house is not loaded. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void aSecondPlainHouseIsRefusedWithThePlaceOfTheFirst(GameTestHelper h) {
         CompanionEntity oleg = arena(h);
@@ -210,6 +210,7 @@ public final class CompanionHousePlaceTests {
         oleg.teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
         oleg.getOwnerPlayer().teleportTo(away.getX() - 1.5, away.getY(), away.getZ() + .5);
         oleg.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        h.getLevel().setBlockAndUpdate(base.offset(0, 1, 2), Blocks.GLASS.defaultBlockState());
         long before = blocks(h);
         var plan = List.of(new PlannedAction("build_house", 0, 1), new PlannedAction("wait", 1, 1));
         var run = new AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
@@ -228,7 +229,7 @@ public final class CompanionHousePlaceTests {
         });
     }
 
-    /** Two blocks of a wall are gone, a stone of the player's in place of one: he leaves the stone alone, and with it taken away puts both back and tells of a repair. */
+    /** Two blocks of a wall are gone, a stone of the player's in place of one: he puts the other back, leaves the stone alone and tells of a repair. A hole the player mended himself is no stone of his. */
     @GameTest(template = "tall_tree", timeoutTicks = 800)
     public static void aDamagedPlainHouseIsRepairedAndToldSo(GameTestHelper h) {
         CompanionEntity oleg = arena(h);
@@ -238,19 +239,19 @@ public final class CompanionHousePlaceTests {
         level.removeBlock(gone, false); level.setBlockAndUpdate(taken, Blocks.COBBLESTONE.defaultBlockState());
         oleg.setItem(0, new ItemStack(Items.OAK_PLANKS, 2));
         orderPlainHouse(h, oleg);
-        boolean[] freed = {false};
+        boolean[] mended = {false};
         h.succeedWhen(() -> {
             String told = oleg.getLastTaskResult();
             h.assertTrue(!oleg.isWorking(), "Still at work: " + told);
-            if (!freed[0]) {
-                h.assertTrue(told.contains("чужие блоки") && level.getBlockState(taken).is(Blocks.COBBLESTONE), "The stone in the wall: " + told);
-                level.removeBlock(taken, false); freed[0] = true;
-                orderPlainHouse(h, oleg);
-            }
-            h.assertTrue(!oleg.isWorking() && level.getBlockState(gone).is(Blocks.OAK_PLANKS) && level.getBlockState(taken).is(Blocks.OAK_PLANKS), "Not put back: " + told);
-            h.assertTrue(oleg.didLastTaskSucceed() && oleg.work.items.countCarried(Items.OAK_PLANKS) == 0, "Planks from nowhere or no success: " + told);
+            h.assertTrue(level.getBlockState(gone).is(Blocks.OAK_PLANKS) && level.getBlockState(taken).is(Blocks.COBBLESTONE), "Not put back, or the stone taken: " + told);
+            h.assertTrue(oleg.didLastTaskSucceed() && oleg.work.items.countCarried(Items.OAK_PLANKS) == 1, "Planks from nowhere or no success: " + told);
+            if (mended[0]) return;
             String heard = CompanionDialogue.summarize(List.of(new PlannedAction("build_house", 0, 1)), told);
-            h.assertTrue(told.startsWith("Починил дом 5×5") && heard.equals("Починил дом 5×5, все блоки снова на месте."), "Told: " + told + " Heard: " + heard);
+            h.assertTrue(told.startsWith("Починил дом 5×5") && heard.equals("Починил дом 5×5: чего не хватало, вернул на место."), "Told: " + told + " Heard: " + heard);
+            // A hole he knew of, mended by the player with the same block: taken for built, not for another's.
+            mended[0] = true; oleg.work.house.placed.clear(0);
+            orderPlainHouse(h, oleg);
+            h.fail("Ordered again");
         });
     }
 
