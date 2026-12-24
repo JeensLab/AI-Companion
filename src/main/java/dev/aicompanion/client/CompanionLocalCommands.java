@@ -261,7 +261,7 @@ public final class CompanionLocalCommands {
         }
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
-        return CompanionEquipmentCommands.parse(normalized);
+        return CompanionEquipmentCommands.parse(normalized, companionName);
     }
 
     /**
