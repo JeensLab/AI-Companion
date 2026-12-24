@@ -247,6 +247,9 @@ final class CompanionHandOver {
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
         level.playSound(null, w.owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .4F, .8F);
+        // Fewer than asked for is said. The 64 of a kind («еда», give_wood) is «сколько есть», not a number of the player's.
+        boolean anyNumber = w.requestedCount == CompanionWholeStock.EVERY || w.requestedCount == 64 && !w.requestedItem.contains(":");
+        if (given < w.requestedCount && !anyNumber) kept += " У меня было только " + given + " из " + w.requestedCount + ".";
         if (w.sample != null) {
             String message = "Вот, держи «" + CompanionWork.itemName(w.requestedItem) + "» ×" + given + ".";
             if (given < w.requestedCount) message += spawnRefused ? " Остальное не удалось бросить, оно у меня."

@@ -87,6 +87,49 @@ public final class CompanionHandOverTests {
     }
 
     /**
+     * «Дай два алмаза» with one in the bag (issue 479): the one is thrown, and the line says it is one of two; logs of any wood the same. Both
+     * thrown (a renamed one is a stack of its own) or no number of the player's («еда» is ordered as 64) — nothing is added.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aShortHandOverSaysItIsShort(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 10, 1, 10);
+        var player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(companion.getX() + 2, companion.getY(), companion.getZ() + 2);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        ItemStack renamed = new ItemStack(Items.DIAMOND);
+        renamed.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Мой"));
+        var bags = List.of(List.of(new ItemStack(Items.DIAMOND)), List.of(new ItemStack(Items.DIAMOND), renamed),
+                List.of(new ItemStack(Items.BREAD, 3)), List.of(new ItemStack(Items.OAK_LOG), new ItemStack(Items.BIRCH_LOG, 2)));
+        var orders = List.of(new PlannedAction("give_items", 0, 2, "minecraft:diamond"), new PlannedAction("give_items", 0, 2, "minecraft:diamond"),
+                new PlannedAction("give_items", 0, 64, "food"), new PlannedAction("give_items", 0, 10, "logs"));
+        var told = new java.util.ArrayList<String>();
+        int[] given = {0};
+        h.onEachTick(() -> {
+            if (companion.isWorking() || told.size() == orders.size()) return;
+            if (given[0] > told.size()) {
+                h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+                told.add(companion.getLastTaskResult());
+                if (told.size() == orders.size()) return;
+            }
+            int next = given[0]++;
+            for (int slot = 0; slot < bags.get(next).size(); slot++) companion.setItem(slot, bags.get(next).get(slot).copy());
+            var order = orders.get(next);
+            h.assertTrue(CompanionEvents.executeAction(player, order.type(), order.item(), order.count()).success(), "Hand-over not accepted");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(told.size() == orders.size(), "Still giving: " + told);
+            int diamonds = player.getInventory().countItem(Items.DIAMOND) + h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6),
+                    e -> e.getItem().is(Items.DIAMOND)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(diamonds == 3 && count(companion, Items.DIAMOND) == 0, diamonds + " of 3 diamonds thrown, in the bag " + count(companion, Items.DIAMOND));
+            h.assertTrue(told.get(0).contains("1 из 2") && told.get(3).contains("3 из 10"), "Given short and nothing says so: " + told);
+            h.assertTrue(!told.get(1).contains(" из ") && !told.get(2).contains(" из "), "Called short: " + told);
+        });
+    }
+
+    /**
      * Game 27.10: two helmets made in a mine, the player 54 blocks off on the surface; the single direct path found no way and the
      * hand-over gave up after 40 s. Here a long wall stands between them, the way round is longer than one search of the pathfinder.
      */
