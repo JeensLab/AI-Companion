@@ -2,11 +2,13 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
@@ -145,6 +147,71 @@ public final class CompanionHuntTests {
             var outcome = future.join();
             h.assertTrue(outcome.report().contains("Никого не добыл") && !outcome.report().contains("жарить нечего")
                     && outcome.skipped().stream().anyMatch(step -> step.type().equals("smelt_items")), outcome.report());
+        });
+    }
+
+    /** «Подбери курицу» with none lying and no animals (issue #479): the hunt it falls back on fails, and the task list must not say «Завершено». */
+    @GameTest(template = "tall_tree", batch = "hunt_status_pickup", timeoutTicks = 1200)
+    public static void pickupThatEndsInAnEmptyHuntIsNotCompleted(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 12, 16);
+        companion.setPickUpNearby(true, 16);
+        CompanionParkLink link = link(h, companion);
+        var report = link.submit(List.of(new PlannedAction("pick_up", 0, 64, "minecraft:chicken")), "gametest-pickup-status", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(report.isDone() && report.join().contains("Никого не добыл"), "The hunt has not ended empty: " + companion.getLastTaskResult());
+            var status = link.tasks().getFirst().status();
+            h.assertTrue(status == CompanionTaskQueue.Status.BLOCKED, "The hunt failed on the server, the task is " + status + ": " + report.join());
+            // The report and the words stay those of the fallback: the plan is not stopped by it.
+            h.assertTrue(!report.join().contains("План остановлен"), report.join());
+            link.close();
+        });
+    }
+
+    /** The same hunt cut on the server («стоп» past the task list): a cancel, not a success, so the next step does not run. */
+    @GameTest(template = "tall_tree", batch = "hunt_status_cut", timeoutTicks = 1200)
+    public static void aPickupWhoseHuntWasStoppedDoesNotGoOn(GameTestHelper h) {
+        ground(h);
+        h.spawn(EntityType.COW, 27, GROUND + 1, 16).setNoAi(true);
+        CompanionEntity companion = spawn(h, 6, 16);
+        companion.setPickUpNearby(true, 16);
+        CompanionParkLink link = link(h, companion);
+        var report = link.submit(List.of(new PlannedAction("pick_up", 0, 64, "minecraft:beef"), new PlannedAction("wait", 1, 1)), "gametest-pickup-cut", () -> false);
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            if (stopped[0] || companion.workPhase().isEmpty() || !companion.isWorking()) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()), "stop", "", 1);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0] && report.isDone(), "The plan is still running: " + companion.getLastTaskResult());
+            var status = link.tasks().getFirst().status();
+            h.assertTrue(status == CompanionTaskQueue.Status.BLOCKED && report.join().contains("Работа прервана") && !report.join().contains("Остановился и жду."),
+                    "The cut hunt is " + status + ": " + report.join());
+            link.close();
+        });
+    }
+
+    /** A hunt ordered by itself ends in the task list as it ended on the server: nobody caught is «Не выполнено», the cow taken is «Завершено». */
+    @GameTest(template = "tall_tree", batch = "hunt_status_order", timeoutTicks = 2400)
+    public static void aHuntOrderEndsWithItsOwnStatus(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 12, 16);
+        CompanionParkLink link = link(h, companion);
+        var empty = link.submit(plan("any", 1), "gametest-hunt-status-empty", () -> false);
+        List<java.util.concurrent.CompletableFuture<String>> good = new java.util.ArrayList<>();
+        h.succeedWhen(() -> {
+            h.assertTrue(empty.isDone(), "The empty hunt is still running: " + companion.getLastTaskResult());
+            if (good.isEmpty()) {
+                var status = link.tasks().getFirst().status();
+                if (status != CompanionTaskQueue.Status.BLOCKED) h.fail("The empty hunt is " + status + ": " + empty.join());
+                h.spawn(EntityType.COW, 18, GROUND + 1, 16);
+                good.add(link.submit(plan("minecraft:cow", 1), "gametest-hunt-status-good", () -> false));
+            }
+            h.assertTrue(good.getFirst().isDone(), "The good hunt is still running: " + companion.getLastTaskResult());
+            var status = link.tasks().getFirst().status();
+            h.assertTrue(status == CompanionTaskQueue.Status.COMPLETED, "The good hunt is " + status + ": " + good.getFirst().join());
+            link.close();
         });
     }
 
@@ -440,6 +507,13 @@ public final class CompanionHuntTests {
         companion.setSearchRadius(16);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         return companion;
+    }
+
+    /** The task list as in the game. */
+    private static CompanionParkLink link(GameTestHelper h, CompanionEntity companion) {
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        return link;
     }
 
     private static long order(GameTestHelper h, CompanionEntity companion, String item, int count) {
