@@ -30,13 +30,13 @@ final class CompanionParkedOrder {
     private long parkedAt;
     /** The dig was put aside with a plan: it waits for «продолжай» and gives the plan's first step its count. */
     private boolean forPlan;
-    /** A hand-over lifted a «стой» over the dig and leaves him following at its end: the dig waits for «продолжай» or «за мной». */
-    private boolean waits;
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
     /** Game time of the «Отложил: …» line, a second after the last rest came, so the rests of one cancel are said once; 0 when none. */
     private long announceAt;
+    /** A hand-over lifted a «стой» over the dig and leaves him following at its end: the dig waits for «продолжай» or «за мной». */
+    private boolean waits;
     /** Counts the stops and the player's work orders: a rest of a plan that arrives after one of them is stale. */
     private long epoch;
 
@@ -271,11 +271,11 @@ final class CompanionParkedOrder {
         int left = Math.min(leftOf(parked), MAX_REMAINING);
         if (left < 1) return;
         tag.putString("ParkedAction", parked.action());
+        tag.putBoolean("ParkedWaits", waits);
         tag.putString("ParkedItem", parked.item());
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
         tag.putString("ParkedDimension", parked.dimension());
-        tag.putBoolean("ParkedWaits", waits);
     }
 
     /** A save from before this existed has none of the tags: nothing is parked. */
