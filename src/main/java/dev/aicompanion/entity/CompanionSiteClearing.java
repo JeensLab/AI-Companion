@@ -209,18 +209,23 @@ final class CompanionSiteClearing {
     /**
      * Frees the cells of the box above the floor (the building's and its air) that are not yet what the building put there, and what grows
      * above the roof and in the ring beside the walls ({@link #HEADROOM}); {@code built} is what already stands as planned. READY when
-     * nothing is left. {@code onScaffold}: he stands on a column, and only what is in sight from it is cleared.
+     * nothing is left. {@code onScaffold}: he stands on a column, and only what is in sight from it is cleared. A house begun is the player's to
+     * move into: the natural blocks he set down where none of the building goes (a hearth of stone, a flower bed) and the flowers by its walls stay.
      */
     Outcome tick(ServerLevel level, BlockPos base, Set<BlockPos> built, boolean onScaffold) {
         if (queue == null) {
             queue = new ArrayList<>(); extra.clear();
             var players = playerSites(level);
+            // On a lot with nothing on it but ground (which the building may count as its own) all of it goes: he saw the ghost over it.
+            boolean begun = built.stream().anyMatch(pos -> !natural(level.getBlockState(pos)));
+            Predicate<BlockPos> his = !begun || owner.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
             for (int x = -1; x <= sizeX; x++) for (int z = -1; z <= sizeZ; z++) for (int y = 1; y < sizeY + HEADROOM; y++) {
                 BlockPos pos = base.offset(x, y, z);
                 BlockState state = level.getBlockState(pos);
-                if (state.isAir()) continue;
+                if (state.isAir() || his.test(pos) && !own.contains(new BlockPos(x, y, z))) continue;
                 if (!outside(new BlockPos(x, 0, z)) && y < sizeY) { if (!built.contains(pos)) queue.add(pos); continue; }
                 // Round the box only what grew and may be broken: not the ground, not what a player put there.
+                if (begun && state.is(BlockTags.FLOWERS) && state.getCollisionShape(level, pos).isEmpty()) continue;
                 if (!terrain(state) && obstruction(level, pos, players) == null) { queue.add(pos); extra.add(pos); }
             }
             // What a stop left lying (the drops are not saved) is gone for again.
