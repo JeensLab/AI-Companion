@@ -102,7 +102,7 @@ final class CompanionOreMining {
             if (++w.ironSmelts > 3) { w.finish(false, "Для " + tool + " не хватает железных слитков: печь не отдала нужное. Вещи у меня."); return; }
             w.smelt = CompanionSmelting.resolve(level, "minecraft:raw_iron", w.items.carriedItems());
             if (w.smelt == null) { w.finish(false, "В этом мире нет рецепта плавки сырого железа."); return; }
-            w.smeltCount = Math.min(raw, missing); w.requestedCount = w.smeltCount; w.smeltAll = false;
+            w.smeltCount = Math.min(raw, missing); w.requestedCount = w.smeltCount; w.smeltAll = w.whole = false;
             w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null; w.ownFurnaceFailed = w.furnacesShort = false; w.furnacesPlaced = 0; w.craftAttempts = 0;
             w.ironPrep = true; w.phase = CompanionWork.Phase.FURNACE; w.resetTarget();
             w.owner.workStatus("Для " + tool + " переплавлю " + w.smeltCount + " сырого железа.");
