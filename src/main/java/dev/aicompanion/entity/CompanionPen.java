@@ -49,7 +49,7 @@ final class CompanionPen {
     private static final int WAIT_TICKS = 20 * 20;
     /** So many sites are searched to at once: a search that comes to none compares every cell it saw with every one of them. */
     private static final int BATCH = 16;
-    /** An order for no kind in particular means the pen begun this near; one left farther off is not what is asked for here. */
+    /** An order means the pen begun this near; one left farther off (a portal or a death ago) is not what is asked for here. */
     private static final int NEAR_BY = 64;
 
     final CompanionWork w;
@@ -88,7 +88,7 @@ final class CompanionPen {
         cancel();
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
         boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
-                && (requested == kind || requested == null && base.closerThan(w.owner.blockPosition(), NEAR_BY));
+                && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
         if (!goesOn) { base = null; kind = requested; }
         wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
         return null;
