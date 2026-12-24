@@ -57,7 +57,8 @@ public final class CompanionCraftOrderTests {
                 {"сделай уголь", "1 minecraft:coal"}, {"сделай камень", "1 minecraft:stone"}, {"сделай 2 железных меча", "2 minecraft:iron_sword"},
                 {"сделай щит", "1 minecraft:shield"}, {"сделай 2 щита", "2 minecraft:shield"}, {"сделай пару факелов", "2 minecraft:torch"},
                 {"сделай железные ботинки", "1 minecraft:iron_boots"}, {"сделай часы", "1 minecraft:clock"},
-                {"сделай мне факелы", "-1 minecraft:torch give"}, {"сделай мне каменную кирку", "-1 minecraft:stone_pickaxe give"},
+                {"сделай мне факелы", "-1 minecraft:torch give"}, {"сделай мне ещё один железный меч", "1 minecraft:iron_sword give"},
+                {"сделай мне новый железный меч", "-1 minecraft:iron_sword give"}, {"сделай мне ещё железный меч", "-1 minecraft:iron_sword give"}, {"сделай мне каменную кирку", "-1 minecraft:stone_pickaxe give"},
                 {"сделай 3 штуки стекла", "3 minecraft:glass"}, {"сделай луки", "1 minecraft:bow"},
                 {"сделай 2 наковальни", "2 minecraft:anvil"}, {"сделай 3 котла", "3 minecraft:cauldron"},
                 {"сделай кирпич", "1 minecraft:brick"}, {"сделай кирпичи", "1 minecraft:bricks"},
@@ -173,6 +174,13 @@ public final class CompanionCraftOrderTests {
         run(h, "сделай мне железный меч; сделай себе железный меч", Items.IRON_SWORD, 1, 1, new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
     }
 
+    /** Each craft says whom the latest one is for: the sword made «себе» in between stays with him. */
+    @GameTest(template = "large_search", timeoutTicks = 1800)
+    public static void hisOwnSwordBetweenTwoForThePlayerStaysWithHim(GameTestHelper h) {
+        run(h, "сделай мне железный меч; сделай себе железный меч; сделай мне железный меч", Items.IRON_SWORD, 1, 2,
+                new ItemStack(Items.IRON_INGOT, 6), new ItemStack(Items.STICK, 3));
+    }
+
     /** The second sword needs its ingots smelted first: the craft becomes «get it», whose own craft is for the player too. */
     @GameTest(template = "large_search", timeoutTicks = 1800)
     public static void aSwordSmeltedForThePlayerRightAfterHisOwnIsANewOne(GameTestHelper h) {
@@ -215,6 +223,41 @@ public final class CompanionCraftOrderTests {
             check(h, s, Items.CHEST, 0, 1, future.join().report());
             h.assertTrue(count(s.c(), Items.OAK_PLANKS) == 8, "A second craft: " + s.c().getStoredItemsSummary());
         });
+    }
+
+    /** «Стой» before the hand-over, then the order again instead of «продолжай»: the sword made for the player is the one he gets. */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void theOrderSaidAgainAfterAStopHandsOverTheSwordMadeForThePlayer(GameTestHelper h) {
+        Scene s = scene(h, TABLE, worn(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.STICK));
+        var order = CompanionLocalCommands.actions(route("сделай мне железный меч"));
+        var future = play(h, s.c(), order, () -> count(s.c(), Items.IRON_SWORD) >= 2).thenCompose(stopped -> play(h, s.c(), order, () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.IRON_SWORD, 1, 1, future.join().report());
+        });
+    }
+
+    /** He could not get to the player with it: asked again, he hands that one over. */
+    @GameTest(template = "large_search", timeoutTicks = 2000)
+    public static void theOrderSaidAgainAfterAFailedHandOverGivesThatSword(GameTestHelper h) {
+        Scene s = scene(h, TABLE, new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.STICK));
+        box(h, Blocks.BEDROCK);
+        var order = CompanionLocalCommands.actions(route("сделай мне железный меч"));
+        var future = play(h, s.c(), order, () -> false).thenCompose(failed -> {
+            h.assertTrue(count(s.c(), Items.IRON_SWORD) == 1, "Handed through a wall: " + failed.report());
+            box(h, Blocks.AIR);
+            return play(h, s.c(), order, () -> false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + s.c().getLastTaskResult());
+            check(h, s, Items.IRON_SWORD, 0, 1, future.join().report());
+        });
+    }
+
+    /** Walls and a lid round the player's cell. */
+    private static void box(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+        for (int x = 5; x <= 7; x++) for (int z = 3; z <= 5; z++) for (int y = 1; y <= 3; y++)
+            if (x != 6 || z != 4 || y == 3) h.setBlock(new BlockPos(x, y, z), block);
     }
 
     /** What was made is gone by «продолжай»: nothing is handed over, and never «0», which is all he has. */

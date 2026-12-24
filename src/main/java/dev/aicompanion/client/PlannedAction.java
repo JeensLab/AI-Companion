@@ -11,8 +11,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
      */
     public static final int JUST_MADE = -1;
     /**
-     * The slot of the give_items step of a craft by name («сделай мне меч»), and of its craft as it is dispatched: a thing made for
-     * the player is no repeat of «I have just made it» (CompanionEntity.alreadyMade), which is about an order of his own.
+     * The slot of the give_items step of a craft by name («сделай мне меч»), and of its craft as it is dispatched: for the player only
+     * a thing already made for them and not given yet is a repeat (CompanionEntity.alreadyMade), never one of his own.
      */
     public static final String FOR_PLAYER = "for_player";
     PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location); }

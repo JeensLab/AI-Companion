@@ -65,6 +65,8 @@ public final class CompanionPlanRunner {
         default void progress(List<PlannedAction> plan, int index) { }
         /** How many of the item he carries now. */
         default CompletableFuture<Integer> carried(String item) { return CompletableFuture.completedFuture(0); }
+        /** carried without the thing already made for the player and not given yet: that one is part of what the hand-over owes. */
+        default CompletableFuture<Integer> stock(String item) { return carried(item); }
         /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
         default CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return CompletableFuture.completedFuture(null); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
@@ -151,7 +153,7 @@ public final class CompanionPlanRunner {
             boolean counted = give.count() < PlannedAction.JUST_MADE;
             if (counted ? at > index : give.count() != PlannedAction.JUST_MADE) continue;
             int place = at;
-            return port.carried(give.item()).thenCompose(have -> {
+            return (counted ? port.carried(give.item()) : port.stock(give.item())).thenCompose(have -> {
                 int count = counted ? have - (PlannedAction.JUST_MADE - 1 - give.count()) : PlannedAction.JUST_MADE - 1 - have;
                 // Nothing of what was made is left (used up while the plan waited): no hand-over, as 0 is «всё» and the old ones stay.
                 if (counted && count <= 0) {
