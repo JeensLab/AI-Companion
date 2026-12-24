@@ -140,6 +140,14 @@ final class CompanionBoatClutch {
         return null;
     }
 
+    /** The boat he launched to row, stepped out of: broken and picked up as the boat of a fall is. */
+    void takeBack(Boat own) {
+        if (boat != null || drop != null) leave("again");
+        boat = own;
+        at = c.level().getGameTime() - HIT_EVERY;
+        hits = 0;
+    }
+
     /** His boat: a moment in it, then out and hit till it breaks. Gone, taken by someone or out of his reach, it is not his to take. */
     private void settle(ServerLevel level) {
         long now = level.getGameTime();
