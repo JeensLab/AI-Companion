@@ -185,6 +185,36 @@ public final class CompanionPlayerBuilds extends SavedData {
         setDirty();
     }
 
+    /** The world's new player gets what the old one has built beside his own; the old one keeps his. A place where both have built stays one. */
+    void handOver(UUID from, UUID to) {
+        join(stones, from, to);
+        for (Placed key : List.copyOf(placed.keySet())) if (key.player().equals(from)) join(placed, key, new Placed(to, key.dimension()));
+        for (Placed key : List.copyOf(pinned.keySet())) if (key.player().equals(from)) {
+            join(pinned, key, new Placed(to, key.dimension()));
+            pinned.remove(key); // the companion whose supports these are goes over: only he unpins them
+        }
+        List<Site> mine = owners.computeIfAbsent(to, key -> new ArrayList<>());
+        for (Site site : owners.getOrDefault(from, List.of())) {
+            Site same = mine.stream().filter(known -> known.dimension.equals(site.dimension) && known.takesIn(site.middle())).findFirst().orElse(null);
+            if (same == null) { mine.add(Site.load(site.save())); continue; }
+            same.points = Math.max(same.points, site.points);
+            same.lastBuilt = Math.max(same.lastBuilt, site.lastBuilt);
+            for (BlockPos chest : site.chests) if (same.chests.size() < MAX_CHESTS && !same.chests.contains(chest)) same.chests.add(chest);
+            for (BlockPos stash : site.stashes) if (same.stashes.size() < MAX_CHESTS && !same.stashes.contains(stash)) same.stashes.add(stash);
+        }
+        while (mine.size() > MAX_SITES) mine.stream().min(Comparator.comparingInt(Site::score)).ifPresent(mine::remove);
+        setDirty();
+    }
+
+    /** His own cells last: past the limit the oldest go first (record). */
+    private static <K> void join(Map<K, LinkedHashSet<Long>> cells, K from, K to) {
+        if (!cells.containsKey(from)) return;
+        LinkedHashSet<Long> both = new LinkedHashSet<>(cells.get(from)), own = cells.getOrDefault(to, new LinkedHashSet<>());
+        both.removeAll(own);
+        both.addAll(own);
+        cells.put(to, both);
+    }
+
     void rememberDoor(BlockPos lower) {
         if (doors.contains(lower.asLong())) return;
         if (doors.size() < MAX_DOORS) doors.add(lower.asLong());

@@ -70,7 +70,7 @@ public final class CompanionEvents {
         } else if (!data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) {
             UUID canonicalId = data.getUUID(CANONICAL_COMPANION);
             for (ServerLevel level : server.getAllLevels()) {
-                if (level.getEntity(canonicalId) instanceof CompanionEntity canonical && canonical.isAlive()) {
+                if (level.getEntity(canonicalId) instanceof CompanionEntity canonical && canonical.isAlive() && companion.getOwnerId().equals(canonical.getOwnerId())) { // else CompanionOtherAccount
                     canonical.mergeStoredItemsFrom(companion);
                     // Not added at all, instead of removing it in the middle of being added (review 22.10, М4).
                     event.setCanceled(true);
@@ -733,7 +733,7 @@ public final class CompanionEvents {
     }
 
     /** The player's persistent UUID prevents replacements when the companion's chunk is unloaded. */
-    private static CompanionEntity resolveCanonical(ServerPlayer player, boolean spawnIfUnregistered) {
+    static CompanionEntity resolveCanonical(ServerPlayer player, boolean spawnIfUnregistered) {
         var data = player.getPersistentData();
         var memorial = CompanionMemorial.get(player.getServer());
         if (data.hasUUID(CANONICAL_COMPANION) && memorial.isDead(data.getUUID(CANONICAL_COMPANION))) data.remove(CANONICAL_COMPANION);
@@ -767,7 +767,7 @@ public final class CompanionEvents {
         if (canonical != null) {
             for (CompanionEntity duplicate : owned) {
                 if (duplicate == canonical) continue;
-                canonical.mergeStoredItemsFrom(duplicate);
+                duplicate.work.cancel(); canonical.mergeStoredItemsFrom(duplicate); // what the work has out of the bag comes back first
                 duplicate.discard();
             }
             LAST_SWEEP.put(player.getUUID(), new Sweep(canonical.getUUID(), now));

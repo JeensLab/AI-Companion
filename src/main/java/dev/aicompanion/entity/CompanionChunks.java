@@ -117,7 +117,8 @@ public final class CompanionChunks {
         for (var player : server.getPlayerList().getPlayers()) {
             var data = player.getPersistentData();
             if (!data.hasUUID("aicompanion:canonical_companion")) continue;
-            UUID id = data.getUUID("aicompanion:canonical_companion"); if (here.contains(id)) continue;
+            UUID id = data.getUUID("aicompanion:canonical_companion");
+            if (CompanionOtherAccount.settle(player, id, server.isSingleplayerOwner(player.getGameProfile())) || here.contains(id)) continue;
             Set<GlobalPos> places = new HashSet<>(CompanionLastChunks.get(server).of(id));
             ResourceLocation dimension = ResourceLocation.tryParse(data.getString("aicompanion:last_dimension"));
             if (dimension != null && data.contains("aicompanion:last_chunk"))

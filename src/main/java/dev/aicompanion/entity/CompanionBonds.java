@@ -69,6 +69,17 @@ public final class CompanionBonds extends SavedData {
         }
     }
 
+    /**
+     * The world's player has another account now (CompanionOtherAccount). Whom he already knows as a guest he knows as before; a login alone
+     * makes an entry too, and that one is a stranger's.
+     */
+    void handOver(UUID from, UUID to) {
+        Slot own = slots.get(to);
+        if (own != null && (!own.memory.entries().isEmpty() || !own.memory.callMe().isEmpty() || !own.memory.likes().isEmpty()
+                || own.bond.ledgerKinds() > 0 || own.bond.score() != CompanionBond.BASE)) return;
+        if (slots.containsKey(from)) { slots.put(to, slots.remove(from)); setDirty(); }
+    }
+
     public CompanionMemory memory(UUID owner) {
         Slot slot = slots.get(owner);
         return slot == null ? new CompanionMemory() : slot.memory.copy();
