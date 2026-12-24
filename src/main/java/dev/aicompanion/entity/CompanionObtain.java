@@ -285,7 +285,9 @@ public final class CompanionObtain {
         boolean ok = target.startsWith(PLANKS) || target.equals("minecraft:stick")
                 ? planner.need(target, count, 1) && planner.addSplit("craft_item", id.toString(), count - carried(carried, item), 64)
                 : planner.need(target, count, 0);
-        if (!ok && newOnly && carried(carried, item) > 0) return new Plan(List.of(), null);
+        // A partial new order keeps the count he did bring; the one egg he lacked still gets its hen's explanation.
+        if (!ok && newOnly && carried(carried, item) > 0)
+            return new Plan(List.of(), item == Items.EGG ? planner.why : null);
         if (!ok && planner.errandRefusal != null) return new Plan(List.of(), planner.errandRefusal);
         if (!ok) {
             String reason = planner.why == null ? "Не знаю, как добыть «" + name(item) + "»." : planner.why;
