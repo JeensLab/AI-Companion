@@ -382,7 +382,8 @@ final class CompanionGhostPlacement {
             if (pending == null) { hiddenRequest = null; return; }
             if (pending.equals(hiddenRequest)) return;
             var screen = Minecraft.getInstance().screen;
-            if (screen == null || screen instanceof CompanionChatScreen || screen instanceof CompanionTasksScreen) show(pending);
+            // Over a half-typed line it would take the text and turn the next letters into its own keys: asked again in half a second.
+            if (screen == null || screen instanceof CompanionChatScreen chat && !chat.typing() || screen instanceof CompanionTasksScreen) show(pending);
         });
     }
 
@@ -479,7 +480,7 @@ final class CompanionGhostPlacement {
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
         HitResult hit = player.pick(LOOK_DISTANCE, 1F, foundationSelected());
-        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
+        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = CompanionBuildPlacement.aimed(minecraft.level, block.getBlockPos());
         else if (spot == null) {
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
             BlockPos column = BlockPos.containing(ahead);
