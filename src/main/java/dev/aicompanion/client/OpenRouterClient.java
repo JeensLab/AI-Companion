@@ -321,6 +321,7 @@ public final class OpenRouterClient {
     }
 
     public static synchronized CompletableFuture<CompanionReply> send(String userText, String worldSnapshot, String trace) {
+        synchronized (HISTORY) { CompanionTradeYes.heard(HISTORY, userText, trace, !pendingRequests.isDone()); }
         CompanionDiagnostics.event(trace, "model_request_queued", "configuredModel", OpenRouterConfig.MODEL.get(), "context", worldSnapshot);
         long requestGeneration = generation();
         CompletableFuture<CompanionReply> next = pendingRequests.handle((unused, error) -> null)
@@ -414,9 +415,8 @@ public final class OpenRouterClient {
     }
 
     /**
-     * A plan was required and none came: after an order the words are refused, the player hears that nothing was started. A question gets them
-     * (in game 29.10 «Как думаешь, что лучше построить первым делом — дом или шахту?» required a plan by its words and lost a good answer);
-     * «Можешь построить дом?» is an order, a mere promise to it is refused as before. An honest «такого нет» to an order is heard too.
+     * A plan was required and none came: the words after an order are refused, but an honest «такого нет» is heard. A question gets them (in game 29.10
+     * «Как думаешь, что лучше построить первым делом — дом или шахту?» lost a good answer); «Можешь построить дом?» is an order, a mere promise is refused.
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         // Our own question about the amount is not the model's words: it must reach the player.
@@ -431,7 +431,7 @@ public final class OpenRouterClient {
         if (choice.has("finish_reason") && "length".equals(choice.get("finish_reason").getAsString())) {
             throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
         }
-        CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionPlanCodec.decode(choice.getAsJsonObject("message")));
+        CompanionReply reply = CompanionPlanRequirements.apply(userText, CompanionTradeYes.agreed(trace, CompanionPlanCodec.decode(choice.getAsJsonObject("message"))));
         CompanionDiagnostics.event(trace, "model_decoded", "text", reply.text(), "repeat", reply.repeat(), "actions", reply.actions(), "forcePlan", forcePlan);
         return reply;
     }

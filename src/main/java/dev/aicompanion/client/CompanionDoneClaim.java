@@ -93,7 +93,7 @@ final class CompanionDoneClaim {
             + "|начина(?:ю|ем)|погнали|держи(?! карман)|лови|готово|(?:по|до)строил[аи]?|сделал[аи]?|сделано|скрафтил[аи]?|поставил[аи]?|нарубил[аи]?|накопал[аи]?|добыл[аи]?|переплавил[аи]?)(?![а-я])");
     /** Promises that {@link OpenRouterClient#PROMISE} does not know: «щас накопаем», «ща скую». «Давай скрафтим» and «Построим бревенчатый?» are offers. */
     private static final Pattern SOON = Pattern.compile("(?<![а-я])(?<!(?:не|давай|давай сначала) )(?:(?:по)?ищ(?:у|ем)|найд(?:у|ем)|добудем|(?:на|вы)копаем|выкопаю|(?:по|до)строим|(?:с|вы)ку(?:ю|ем)"
-            + "|(?:с|по)гоняю|сгоняем|сбегаем|сходим|(?:на|с)рубим|принесем|возьмем|соберем|поставим|раздобу(?:ду|дем))(?![а-я])");
+            + "|(?:с|по)гоняю|сгоняем|сбегаем|сходим|(?:на|с)рубим|принесем|возьмем|соберем|поставим|раздобу(?:ду|дем)|метнусь|начну)(?![а-я])");
     /** «Построю, если дашь брёвен»: it is the player's turn. */
     private static final Pattern IF = Pattern.compile("(?<![а-я])(?:если|когда|как только|как рассвет[а-я]*)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
@@ -112,8 +112,8 @@ final class CompanionDoneClaim {
         String said = plain(reply);
         if (!CANNOT.matcher(said).find() || AT_IT.matcher(said).find()) return false;
         if (IF.matcher(said).find()) return true;
-        // «Добуду, потом построю»: put off is only the clause that says so.
-        for (String clause : said.split("[,.;!?]"))
+        // «Добуду, потом построю»: put off is only the clause that says so. «Построю бревенчатый?» offers.
+        for (String clause : said.replaceAll("[^.!?]*\\?", "").split("[,.;!?]"))
             if (!clause.matches(OpenRouterClient.PUT_OFF_PROMISE) && (OpenRouterClient.PROMISE.matcher(clause).find() || !said.contains("?") && SOON.matcher(clause).find())) return false;
         return true;
     }
