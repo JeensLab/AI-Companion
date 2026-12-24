@@ -47,9 +47,9 @@ public final class CompanionDeathTrip {
 
     /** A walk longer than this, with a block's worth of time for every block of the way, is a walk that got stuck. */
     private static final int PATIENCE_TICKS = 20 * 120;
-    private static final int TICKS_PER_BLOCK = 4;
-    /** A walk that has been at it this long ends, whatever the game clock says. */
-    private static final int MOST_TICKS = 20 * 90;
+    private static final int TICKS_PER_BLOCK = 8;
+    /** A walk that has come no nearer to the place for this long ends, whatever the game clock says. */
+    private static final int STUCK_TICKS = 20 * 90;
     /** Standing in the pickup's reach this long: it did not take the stack, name the reason and go on. */
     private static final int WAIT_IN_REACH = 60;
     /** Walking at one stack this long without getting into its reach: give it up with a reason and go on. */
@@ -91,6 +91,9 @@ public final class CompanionDeathTrip {
     private long giveUpAt;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
+    /** How near he has got to the place, and at which of those ticks: a long way is no stuck walk while he comes nearer. */
+    private double nearest;
+    private int nearerAt;
     /** The game clock before which a walk the player's order put off is not started again. */
     private long heldUntil;
     /** The place's number in the settings list, as he said it when he set out. */
@@ -149,7 +152,7 @@ public final class CompanionDeathTrip {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         var server = level.getServer();
         // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
-        if (server == null || level.getGameTime() < heldUntil || c.errand.away()) return false;
+        if (server == null || level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
         CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
@@ -206,6 +209,9 @@ public final class CompanionDeathTrip {
         }
         return false;
     }
+
+    /** «Стой» and «охраняй» hold him till the player's next order. «Стоп» does not: he follows the player on after it. */
+    private boolean toldToStay() { return c.isProtecting() || c.autonomy().playerStopped() && !c.isFollowing(); }
 
     private boolean inEarshot(ServerLevel level) {
         var owner = c.getOwnerPlayer();
@@ -282,6 +288,8 @@ public final class CompanionDeathTrip {
         approach = 0;
         closest = Double.MAX_VALUE;
         ticks = 0;
+        nearest = Double.MAX_VALUE;
+        nearerAt = 0;
         giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2
                 + (long) (Math.sqrt(c.blockPosition().distSqr(place.pos())) * TICKS_PER_BLOCK);
         // Water is walked like a player walks it: he wades, and he swims where it is deep enough to float.
@@ -294,6 +302,8 @@ public final class CompanionDeathTrip {
         if (!(c.level() instanceof ServerLevel level)) { stop(); return false; }
         // The player turned the feature off: the walk ends here, as he asked, without a word about it.
         if (!c.deathRecovery()) { stop(); return false; }
+        // A typed «/companion stay» or «guard» comes past the plan's way in, where an order takes the walk away.
+        if (toldToStay()) { giveWay(); return false; }
         ticks++;
         // Moved out of the dimension by something else: the place waits, and the try was none of its own.
         if (!level.dimension().equals(spot.dimension())) {
@@ -301,7 +311,9 @@ public final class CompanionDeathTrip {
             stop();
             return false;
         }
-        if (ticks > MOST_TICKS || level.getGameTime() > giveUpAt) {
+        double way = Math.sqrt(c.distanceToSqr(spot.pos().getCenter()));
+        if (way + 1 < nearest) { nearest = way; nearerAt = ticks; }
+        if (ticks - nearerAt > STUCK_TICKS || level.getGameTime() > giveUpAt) {
             finish(level);
             return false;
         }
@@ -356,9 +368,10 @@ public final class CompanionDeathTrip {
             if (path == null) return true;
             if (!path.canReach()) {
                 // A search that ran out of its cells saw only part of the world: it proves nothing about the way it did
-                // not look at, so the leg it did find is walked and the way is asked again from there.
-                if (nav.lastSearchExhausted()) { CompanionMiningNavigation.walk(c, path); return true; }
+                // not look at, so the leg it did find is walked and the way is asked again from there. So is a way as long as
+                // one search goes: slantwise a stack within its range by the straight line is past it by the cells walked.
                 double range = c.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE);
+                if (nav.lastSearchExhausted() || path.getEndNode() != null && path.getEndNode().walkedDistance > range - 2) { CompanionMiningNavigation.walk(c, path); return true; }
                 if (item.distanceToSqr(c) <= range * range) {
                     dev.aicompanion.AICompanionMod.LOGGER.debug("[death] no route from {} to {} ({} cells)",
                             c.blockPosition(), item.blockPosition(), cells.size());
@@ -654,7 +667,7 @@ public final class CompanionDeathTrip {
     /**
      * An order of the player arrived: it comes first, so the walk gives way at once. The place stays (his things are still
      * lying there), the try it cost is given back, and he sets out again only once the order is done and a while has passed:
-     * «за мной» or «стой» leave him idle, and he must not walk off a second after being told.
+     * «за мной» leaves him idle, and he must not walk off a second after being told. «Стой» and «охраняй» hold longer (toldToStay).
      */
     void giveWay() {
         if (spot == null) return;

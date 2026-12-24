@@ -841,6 +841,52 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
+    /** «Стой здесь» said between two walks: he stands there till the next order, and only «за мной» lets him go for his things. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void toldToStayHeDoesNotLeaveForHisThings(GameTestHelper h) { keepsHisPost(h, "wait", false, 100); }
+
+    /** The same for «охраняй меня». */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void guardingHeDoesNotLeaveForHisThings(GameTestHelper h) { keepsHisPost(h, "protect", false, 100); }
+
+    /** Ordered to guard on his way there, he guards for as long as he is told to, not for the two minutes any order puts the walk off. */
+    @GameTest(template = "empty", timeoutTicks = 3200)
+    public static void guardingOutlastsTheWaitAfterAnOrder(GameTestHelper h) { keepsHisPost(h, "protect", true, 2600); }
+
+    private static void keepsHisPost(GameTestHelper h, String order, boolean onTheWay, int ticks) {
+        CompanionEntity c = spawn(h);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        settle(c);
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        if (onTheWay) h.assertTrue(setOut(h, c), "He did not set out");
+        h.assertTrue(CompanionEvents.executeAction(owner, order, "", 1).success(), "The order was refused");
+        boolean[] released = {false};
+        // The game's own ticks: he looks for a walk once a second of his own clock, and the wait after an order goes by the game's.
+        h.onEachTick(() -> h.assertTrue(released[0] || !c.deathTrip.active(), "He left his post for his things: " + c.deathTrip.lastLine()));
+        h.runAfterDelay(ticks, () -> released[0] = CompanionEvents.executeAction(owner, "follow", "", 1).success());
+        h.succeedWhen(() -> h.assertTrue(released[0] && c.deathTrip.lastLine().equals("Забрал свои вещи."),
+                "Let go, he did not fetch his things: " + c.deathTrip.lastLine()));
+    }
+
+    /** The typed command reaches him past the plan's way in: it stops the walk under way as well, and the place and its try are kept. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void theTypedStayStopsTheWalkForHisThings(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        settle(c);
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        UUID spotId = place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        h.assertTrue(setOut(h, c), "He did not set out");
+        owner.getServer().getCommands().performPrefixedCommand(owner.createCommandSourceStack(), "companion stay");
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(!c.deathTrip.active() && c.distanceToSqr(place.getCenter()) > 8 * 8, "Told to stay, he walked on: " + c.deathTrip.lastLine());
+            var kept = CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId);
+            h.assertTrue(kept != null && kept.attempts() == 0, "The place or its try was lost: " + kept);
+            h.succeed();
+        });
+    }
+
     /** A step of a goal of his is not the player's order: the walk goes on, and only the player's order takes it away. */
     @GameTest(template = "empty")
     public static void aGoalStepDoesNotTakeTheRefusal(GameTestHelper h) {
